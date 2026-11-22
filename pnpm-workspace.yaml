@@ -18,3 +18,16 @@ minimumReleaseAgeExclude:
 peerDependencyRules:
   allowedVersions:
     electron-vite>vite: '8'
+# Security review 22 Nov 2026, finding 26 (IDX-1337): fixed releases for advisories in production dependencies, each the
+# advisory's own fixed version or a later patch in the same major (checked on the npm registry 22 Nov). Remove a line once the
+# parent package ships the fix itself.
+overrides:
+  'zod@>=4.0.0 <4.6.6': 4.6.7
+  'lodash-es@<4.18.1': 4.18.1
+  'body-parser@>=2.0.0 <2.4.0': 2.4.0
+  'fast-uri@>=3.0.0 <3.1.9': 3.1.9
+  'qs@>=6.7.0 <6.16.1': 6.16.2
+  'ip-address@<10.7.4': 10.7.6
+  'node-forge@<1.4.3': 1.4.3
+  '@hono/node-server@>=2.0.0 <2.1.6': 2.1.6
+  'hono@<4.13.16': 4.13.16

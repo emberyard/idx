@@ -39,10 +39,17 @@ export function builderConfig(flavor: BuildFlavor, platform: 'darwin' | 'linux' 
     // IDX-33: Electron's Chromium + Node.js notices, which electron-builder leaves out on macOS.
     afterPack: copyRuntimeLicences,
     nodeGypRebuild: false,
-    // Never flip the runAsNode fuse: the host relies on ELECTRON_RUN_AS_NODE.
-    // IDX-1333: GrantFileProtocolExtraPrivileges is NOT flipped yet. The main window loads its module scripts from file:// and,
-    // measured on Electron 44.7.0 with the fuse off, they do not run (blank app). Browser-panel pages no longer load as file://
-    // (they use the idx-page scheme), so the fuse can go off once the main window moves to a custom scheme too.
+    // IDX-1336 (security review 22 Nov, findings 3 and 8): Electron fuses, flipped at package time and then signed.
+    // - grantFileProtocolExtraPrivileges off: the app window loads its UI from idx-app:// (main/app-scheme) and browser-panel pages
+    //   from idx-page://, so no file:// page may fetch other files, use service workers or reach file:// child frames.
+    // - enableNodeOptionsEnvironmentVariable / enableNodeCliInspectArguments off: NODE_OPTIONS, NODE_EXTRA_CA_CERTS, --inspect and
+    //   SIGUSR1 no longer load code into, or open a debugger on, the signed app. Live checks run the unpackaged dev app, never these.
+    // - runAsNode stays ON: the host (main/paths.ts resolveHostCommand), the CLI bridge (host cli-bridge/command.ts) and the Nightly
+    //   updater script (main/nightly/channel.ts) all run this binary with ELECTRON_RUN_AS_NODE=1. Turning it off needs a separate
+    //   signed Node helper for those three (finding 8).
+    // A local `package:dir` build is not signed afterwards, and flipping fuses breaks the binary's linker signature (macOS then kills
+    // it at launch), so the dev flavour is re-signed ad hoc right after the flip. Signed builds get their real signature next.
+    electronFuses: flavor === 'dev' ? { ...FUSES, resetAdHocDarwinSignature: true } : FUSES,
     // Source repo is private; installed apps read updates from the public releases repo. A dev build gets no feed
     // (no app-update.yml) so it can never update itself into the prod app.
     // Nightly publishes as a prerelease on the `nightly` channel. Prod stays `release` with no channel override
@@ -124,6 +131,14 @@ export const PACKAGE_EXCLUDES: readonly string[] = [
   '!**/node_modules/node-pty/prebuilds/{linux,win32}-*/**',
   '!**/node_modules/**/*.{map,d.ts,d.mts,d.cts}',
 ];
+
+/** IDX-1336: the fuse settings every packaged build gets (checked in packaging.test.ts). */
+export const FUSES = {
+  runAsNode: true,
+  grantFileProtocolExtraPrivileges: false,
+  enableNodeOptionsEnvironmentVariable: false,
+  enableNodeCliInspectArguments: false,
+} as const;
 
 /** Flavour from IDX_BUILD_FLAVOR (set by the package scripts); unset or anything but `dev` is prod. */
 export default builderConfig(buildFlavorFromEnv(process.env));

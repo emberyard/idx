@@ -10,7 +10,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, livePorts, log, openAllProjects, openProject, rendererFor, results, sleep, stallWatch, step, until } from './lib.mjs';
+import { hostRpc, launch, livePorts, log, openAllProjects, openProject, rendererFor, results, see, sleep, stallWatch, step, until } from './lib.mjs';
 
 const OUT = process.argv[2] ?? join(tmpdir(), 'idx-linksinside-shots');
 mkdirSync(OUT, { recursive: true });
@@ -131,13 +131,15 @@ try {
   await until('report tab', async () => (await tabs()).some((t) => /sync-review\.html$/.test(t.url)), WAIT);
   check('1 a local .html in the project opens in the built-in browser', (await tabs()).some((t) => t.active && t.url.startsWith('file://') && /sync-review\.html$/.test(t.url)) && (await outside()).length === 0, (await tabs()).map((t) => t.url));
   await until('page placed', () => M.eval(`!!document.querySelector('[data-testid=native-view-host][data-native=live]')`), WAIT);
-  await sleep(1200);
-  const pageNow = await (async () => {
+  // Wait for the page to be loaded and placed on its pane (no fixed wait): the heading is there and the native view sits on the box.
+  const readPage = async () => {
     const tab = (await tabs()).find((t) => t.active);
     const inPage = await run.main.eval(`(async () => { const { webContents } = process.mainModule.require('electron'); const w = webContents.getAllWebContents().find((x) => /sync-review\\.html$/.test(x.getURL())); return w ? w.executeJavaScript('document.querySelector("h1")?.innerText ?? ""') : null; })()`);
     const ui = await M.eval(`(async () => { const host = document.querySelector('[data-testid=native-view-host]'); const pane = host?.closest('[data-pane]'); const r = host?.getBoundingClientRect(); const shot = await window.idx.browser.snapshot(${JSON.stringify(tab?.id ?? '')}).catch(() => null); const v = shot?.page?.rect; return { panel: window.__idxTest.getState().rightPanel, pane: pane?.getAttribute('data-pane') ?? null, panes: [...document.querySelectorAll('[data-pane]')].map((p) => p.getAttribute('data-pane')), address: [...(pane ?? document).querySelectorAll('[data-address-display], input[aria-label=Address]')].map((e) => e.value ?? e.innerText).join(' | '), emptyStart: !!document.querySelector('[data-testid=browser-start]'), box: r ? [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)] : null, view: v ? [Math.round(v.x), Math.round(v.y), Math.round(v.width), Math.round(v.height)] : null }; })()`);
     return { ...ui, heading: inPage };
-  })();
+  };
+  const placed = (p) => p.heading === 'Sync review' && !!p.box && !!p.view && p.box.every((n, i) => Math.abs(n - p.view[i]) <= 1);
+  const pageNow = (await see('page drawn on its pane', async () => { const p = await readPage(); return placed(p) ? p : false; }, 8000)).value || await readPage();
   check('1 the page itself is loaded and drawn on its pane: the Reports tab is in front, no empty New tab, the address shows the file', pageNow.heading === 'Sync review' && pageNow.panel.tab === 'reports' && pageNow.emptyStart === false && /sync-review\.html/.test(pageNow.address) && !!pageNow.box && !!pageNow.view && pageNow.box.every((n, i) => Math.abs(n - pageNow.view[i]) <= 1) && pageNow.box[2] > 300, pageNow);
   // The app's own picture leaves native pages out: a still of the page is laid where main has it, for the picture only.
   const shotWithPage = async (file) => {

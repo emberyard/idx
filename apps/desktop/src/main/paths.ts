@@ -1,6 +1,7 @@
 import { join, resolve, sep } from 'node:path';
-import { type BuildFlavor, ENV_DATA_DIR, ENV_PHONE_DIR, appIdentity } from '@idx/protocol/config';
+import { type BuildFlavor, ENV_DATA_DIR, ENV_INSECURE_SECRETS, ENV_PHONE_DIR, ENV_SHIPPED_BUILD, appIdentity } from '@idx/protocol/config';
 import { ENV_HOST_NODE, ENV_RENDERER_URL } from '@idx/protocol/config-desktop';
+import { APP_ENTRY_URL } from './app-scheme/plan';
 
 export interface HostCommand {
   command: string;
@@ -33,6 +34,16 @@ export function resolveHostCommand(o: {
 }
 
 /**
+ * Finding 20 (security review 22 Nov): a packaged Stable or Nightly host is told it is a shipped build, and the test-key
+ * switch is blanked in its env (the spawner lays these over process.env), so IDX_INSECURE_SECRETS in the launch
+ * environment cannot take the data key out of the Keychain. The dev app and the `package:dir` IDX Dev build are unchanged.
+ */
+export function shippedHostEnv(o: { isPackaged: boolean; flavor: BuildFlavor }): Record<string, string> {
+  if (!o.isPackaged || o.flavor === 'dev') return {};
+  return { [ENV_SHIPPED_BUILD]: '1', [ENV_INSECURE_SECRETS]: '' };
+}
+
+/**
  * userData = host data root. ENV_DATA_DIR wins (dev/test); else `<appData>/IDX` for prod, `IDX-dev` for any dev
  * flavour (electron-vite dev and the package:dir "IDX Dev" app), so a dev build never shares data with prod (IDX-41).
  */
@@ -62,7 +73,11 @@ export function readBundleId(execPath: string, readFile: (p: string) => string):
   }
 }
 
-export type RendererEntry = { kind: 'url'; url: string } | { kind: 'file'; path: string };
+/**
+ * `scheme` (IDX-1336): a packaged app serves its built renderer folder (`root`) as `idx-app://app/…` and loads `url`, so file:// pages
+ * need no extra privileges (the GrantFileProtocolExtraPrivileges fuse is off). `file` is kept for callers that still pass a file.
+ */
+export type RendererEntry = { kind: 'url'; url: string } | { kind: 'file'; path: string } | { kind: 'scheme'; url: string; root: string };
 
 export function resolveRendererEntry(o: {
   isPackaged: boolean;
@@ -70,6 +85,6 @@ export function resolveRendererEntry(o: {
   resourcesPath: string;
   devDefaultUrl: string;
 }): RendererEntry {
-  if (o.isPackaged) return { kind: 'file', path: join(o.resourcesPath, 'renderer/index.html') };
+  if (o.isPackaged) return { kind: 'scheme', url: APP_ENTRY_URL, root: join(o.resourcesPath, 'renderer') };
   return { kind: 'url', url: o.env[ENV_RENDERER_URL] ?? o.devDefaultUrl };
 }
