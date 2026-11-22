@@ -1,5 +1,5 @@
 import { sha256 } from '@noble/hashes/sha2.js';
-import { fail } from './errors.ts';
+import { fail } from './errors.js';
 
 const BASE32 = 'abcdefghijklmnopqrstuvwxyz234567';
 

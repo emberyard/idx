@@ -22,6 +22,12 @@ export const ToolboxItemView = z.object({
   chatOff: z.boolean(),
   keysNote: z.string().nullable(),
   trusted: z.boolean().optional(),
+  /** IDX-1335 (finding 6): the exact command and every argument a server runs (secret-looking values masked). Null for a remote server. */
+  commandLine: z.string().nullable().optional(),
+  /** A remote server's address (secret-looking parts masked). */
+  address: z.string().optional(),
+  /** The file the server was read from (`~/…` under home). Null for one added by hand. */
+  sourceFile: z.string().nullable().optional(),
   powers: z.array(z.string()).optional(),
   worksWith: z.string().optional(),
   registryWarning: z.string().nullable().optional(),
@@ -40,6 +46,9 @@ export const ToolboxFound = z.object({
   agentName: z.string(),
   scopeLabel: z.string(),
   enabledThere: z.boolean(),
+  /** IDX-1335: for a server, the command it would run and the file it came from. */
+  commandLine: z.string().nullable().optional(),
+  sourceFile: z.string().nullable().optional(),
   cloud: z.boolean().optional(),
   cloudNote: z.string().nullable().optional(),
 });

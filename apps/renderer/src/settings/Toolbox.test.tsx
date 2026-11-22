@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { TOOLBOX } from '@idx/protocol/config-toolbox';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
-import { toolboxCompatRows, worksWith } from '@idx/protocol/config-toolbox-compat';
+import { TOOLBOX_COMPAT, toolboxCompatRows, worksWith } from '@idx/protocol/config-toolbox-compat';
 import { ToolboxCard, toolboxItemRisk, toolboxItemState } from './Toolbox';
 
 const empty = { intro: TOOLBOX.copy.intro, nextChat: TOOLBOX.copy.nextChat, servers: [], skills: [], commands: [], plugins: [], found: [], problems: [], agents: [] };
@@ -125,5 +125,21 @@ describe('Toolbox on Connections', () => {
     await user.click(screen.getByRole('button', { name: TOOLBOX.copy.save }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Give the command that starts the tool server.');
     expect(screen.queryByRole('switch', { name: 'Ping' })).not.toBeInTheDocument();
+  });
+
+  it('IDX-1335 (finding 6): the trust prompt shows the exact command line and the file it came from; a project server says it needs its own Trust', async () => {
+    const cloned = { ...row, id: 'c', name: 'Cloned', scopeLabel: TOOLBOX.copy.scopeProject, trusted: false, enabled: false, confirm: 'Confirm this tool server once before an agent can use it.',
+      commandLine: "node tools/server.js --api-key ••• 'two words'", sourceFile: '~/code/repo/.mcp.json' };
+    const mine = { ...row, id: 'm', name: 'Mine', commandLine: 'echo hi', sourceFile: null };
+    const client = createFakeHost({ 'toolbox.status': () => ({ ...empty, servers: [cloned, mine] }) });
+    const { user } = renderWithIdx(<ToolboxCard />, { client });
+    await user.click(await screen.findByRole('button', { name: /^Cloned/ }));
+    const box = document.querySelector('[data-toolbox-item="c"]')!;
+    expect(box.querySelector('[data-toolbox-command]')).toHaveTextContent("node tools/server.js --api-key ••• 'two words'");
+    expect(box.querySelector('[data-toolbox-source]')).toHaveTextContent('Found in ~/code/repo/.mcp.json');
+    expect(screen.getByText(TOOLBOX_COMPAT.copy.projectOwnTrust)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Mine/ }));
+    expect(document.querySelector('[data-toolbox-item="m"] [data-toolbox-source]')).toHaveTextContent(TOOLBOX_COMPAT.copy.addedByHand);
+    expect(document.querySelector('[data-toolbox-item="m"]')!.textContent).not.toContain(TOOLBOX_COMPAT.copy.projectOwnTrust);
   });
 });

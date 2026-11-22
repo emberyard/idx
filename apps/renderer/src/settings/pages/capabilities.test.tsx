@@ -44,7 +44,7 @@ describe('What IDX can do', () => {
     expect(row('toolbox')).toHaveAttribute('data-capability-state', 'on');
     expect(row('subagents')).toHaveAttribute('data-capability-state', 'always');
     expect(row('phone')).toHaveAttribute('data-capability-state', 'off');
-    expect(row('lan')).toHaveAttribute('data-capability-state', 'off');
+    expect(row('lan')).toBeNull(); // ticket 1335: plain home Wi-Fi for the phone is no longer offered
     expect(row('away-address')).toHaveAttribute('data-capability-state', 'off');
     expect(row('run-chats')).toHaveAttribute('data-capability-state', 'off');
     expect(row('act')).toHaveAttribute('data-capability-state', 'off');

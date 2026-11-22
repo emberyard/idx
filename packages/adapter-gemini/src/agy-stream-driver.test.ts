@@ -10,7 +10,7 @@ import { AGY_CHAT } from '@idx/protocol/config'
 import type { DriverMessage, DriverPermission, StatusEvent } from '@idx/protocol/driver'
 import type { AcpSpawn } from './acp-connection.js'
 import { AgyStreamDriver, decodeAgyId } from './agy-stream-driver.js'
-import { describeDenied, parseAgyLine, parseAgyModels, presentAgyTool, usageDelta } from './agy-stream-map.js'
+import { AGY_STREAM_MODE, describeDenied, parseAgyLine, parseAgyModels, presentAgyTool, usageDelta } from './agy-stream-map.js'
 import { GeminiSession } from './gemini-session.js'
 
 /** The fake `agy` replays fixtures/agy-1.3.3-stream.json (docs-derived turns + the real signed-out capture). */
@@ -92,6 +92,16 @@ describe('AgyStreamDriver (fake agy replaying the stream-json fixture)', () => {
     expect(t.providers).toContain(`agy:${CID}`)
     await until(() => t.parts().some((p) => p.type === 'usage'), 'usage')
     expect(t.parts().find((p) => p.type === 'usage')).toMatchObject({ inputTokens: 1200, outputTokens: 8, costUsd: 0 })
+  })
+
+  it('IDX-1335 (finding 7): Run without asking never starts agy with --dangerously-skip-permissions; the chat says agy still asks', async () => {
+    const t = rig()
+    await t.driver.start({ cwd: t.cwd, mode: 'bypass', profileEnv: {} })
+    expect(t.spawns[0]!.args).not.toContain('--dangerously-skip-permissions')
+    expect(t.spawns[0]!.args).toEqual(['--output-format', 'stream-json', '--input-format', 'stream-json', '--disable-slash-commands'])
+    expect(AGY_STREAM_MODE.bypass.args).toEqual([])
+    expect(AGY_STREAM_MODE.bypass.detail).toMatch(/still asks before commands/)
+    await t.driver.stop()
   })
 
   it('renders a write as a Write tool step, snapshots before it, and reports the file change', async () => {

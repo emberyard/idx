@@ -19,6 +19,7 @@ import { type GuardAccount, type GuardContext, guardCall } from './guard.js';
 import { PairingCodes } from './pairing.js';
 import { PhonePush, type PhonePushDeps, alertState } from './phone-push.js';
 import { PhoneStore } from './phone-store.js';
+import { PhoneStepUp, type IssuedStepUp, type StepUpAction } from './step-up.js';
 import { probeTailscale } from './tailscale.js';
 import { cleanAddress, wayOf } from '@idx/protocol/phone-ways';
 import { existsSync, readFileSync } from 'node:fs';
@@ -131,7 +132,8 @@ export function pairingBase(
     if (loopback) return `http://${PHONE_REMOTE.loopbackHost}:${s.port}`;
     return undefined;
   }
-  return s.lanUrls[0];
+  // IDX-1335 (finding 2): no pairing over plain home Wi-Fi. A passive listener could read the code and every request after it.
+  return undefined;
 }
 
 /**
@@ -143,6 +145,8 @@ export class PhoneService {
   /** IDX-624 S2: alerts to paired phones (`observe` gets every host broadcast). */
   readonly push: PhonePush;
   private readonly pairing: PairingCodes;
+  /** IDX-1335 (finding 5): step-up challenges for Run without asking from a phone. */
+  private readonly stepUp: PhoneStepUp;
   private gateway: Gateway | null = null;
   private bridge: RelayBridge | null = null;
   private error: string | undefined;
@@ -156,6 +160,7 @@ export class PhoneService {
     this.nightlyDir = deps.nightlyDir !== undefined ? deps.nightlyDir : process.env[PHONE_UPDATES.env] || null;
     this.store = new PhoneStore(deps.db, this.nightlyDir ? PHONE_UPDATES.nightlyPort : PHONE_REMOTE.defaultPort);
     this.pairing = new PairingCodes(deps.now);
+    this.stepUp = new PhoneStepUp({ macId: () => this.store.stepUpMacId(), now: deps.now });
     this.push = new PhonePush({ ...deps.push, store: this.store, now: deps.now, log: deps.log });
   }
 
@@ -182,24 +187,27 @@ export class PhoneService {
       this.error = undefined;
       const cfg = this.store.config();
       if (!cfg.enabled) return;
-      const host = cfg.lan ? PHONE_REMOTE.lanHost : PHONE_REMOTE.loopbackHost;
+      // IDX-1335 (finding 2): plain home Wi-Fi is gone. Only the Nightly host still listens there, and only for its signed iPhone app updates
+      // (the gateway refuses everything else that arrives over the local network).
+      const host = this.lanUpdates(cfg) ? PHONE_REMOTE.lanHost : PHONE_REMOTE.loopbackHost;
       try {
         this.gateway = await startGateway(host, cfg.port, {
           store: this.store,
           pairing: this.pairing,
           staticDir: this.deps.staticDir,
           upstreamUrl: this.deps.upstreamUrl,
-          guard: (method, params, caller) => guardCall(method, params, { folders: async () => this.folders().map((f) => f.path), account: this.deps.account, bypass: this.deps.bypass, attachments: this.deps.attachments, caller }),
+          guard: (method, params, caller) => guardCall(method, params, { folders: async () => this.folders().map((f) => f.path), account: this.deps.account, bypass: this.deps.bypass, attachments: this.deps.attachments, caller, stepUp: this.stepUpGate() }),
           onStop: (sessionId) => this.push.noteOwnStop(sessionId),
           allowedHosts: (port) => this.allowedHosts(port),
           macLogin: () => this.tailscaleCache?.value.selfLogin,
           awayHost: () => this.awayHost(),
-          addresses: () => [...(cfg.lan ? this.lan().map((ip) => `http://${ip}:${this.gateway?.port ?? cfg.port}`) : []), ...(this.awayOrigin() ? [this.awayOrigin()!] : [])],
+          addresses: () => (this.awayOrigin() ? [this.awayOrigin()!] : []),
           onUnknownHost: (h) => { if (h.split(':')[0]!.endsWith('.ts.net')) void this.tailscale(cfg.port, false, true).catch(() => undefined); },
           onAnswer: this.deps.onAnswer,
           onSessionCall: this.deps.onSessionCall,
           ...(this.deps.desktopEnabled ? { desktopEnabled: this.deps.desktopEnabled } : {}),
           ...(this.nightlyDir ? { nightly: this.nightlyUpdates(this.nightlyDir) } : {}),
+          stepUpMacId: () => this.store.stepUpMacId(),
           now: this.deps.now,
           log: this.deps.log,
           onChange: () => this.changed(),
@@ -226,7 +234,7 @@ export class PhoneService {
     if (dns) { out.add(dns); out.add(`${dns}:443`); }
     const away = this.awayHost();
     if (away) { out.add(away); out.add(`${away}:443`); }
-    if (this.store.config().lan) {
+    if (this.lanUpdates(this.store.config())) {
       for (const ip of this.lan()) out.add(`${ip}:${port}`);
       // IDX-1113: the Nightly iPhone app has its update address built in, so it names this Mac by its Bonjour name.
       const bonjour = (this.deps.localHostName ?? localHostName)();
@@ -277,6 +285,32 @@ export class PhoneService {
     return (this.deps.lanAddresses ?? lanAddresses)();
   }
 
+  /** IDX-1335: the Nightly host with its old home Wi-Fi switch still on keeps serving its signed iPhone app updates there, nothing else. */
+  private lanUpdates(cfg: { lan: boolean }): boolean {
+    return cfg.lan && this.nightlyDir !== null;
+  }
+
+  /** IDX-1335 (finding 5): what the guard needs for Run without asking from a phone. */
+  private stepUpGate(): NonNullable<GuardContext['stepUp']> {
+    const keyOf = (id: string): string | undefined => this.store.devices().find((d) => d.id === id)?.stepUpKey;
+    return {
+      allowed: () => this.store.config().bypassFromPhone === true,
+      hasKey: (id) => keyOf(id) !== undefined,
+      verify: (id, target, proof) => this.stepUp.verify(id, keyOf(id), target, proof),
+    };
+  }
+
+  /** IDX-1335: a step-up challenge for one phone, one action and one target. Refused while the Mac's switch is off or the phone has no key. */
+  startStepUp(deviceId: string, action: StepUpAction, target: string): IssuedStepUp {
+    if (this.store.config().bypassFromPhone !== true) throw new RpcError(RpcErrorCode.Forbidden, PHONE_REMOTE.copy.bypassOnMac);
+    const device = this.store.devices().find((d) => d.id === deviceId);
+    if (!device) throw new RpcError(RpcErrorCode.NotFound, PHONE_REMOTE.copy.bypassNeedsPair);
+    if (!device.stepUpKey) throw new RpcError(RpcErrorCode.Conflict, PHONE_REMOTE.copy.bypassNeedsPair);
+    const issued = this.stepUp.issue(deviceId, { action, target });
+    if (!issued) throw new RpcError(RpcErrorCode.InvalidParams, PHONE_REMOTE.copy.bypassStepUpFailed);
+    return issued;
+  }
+
   async status(fresh = false): Promise<PhoneRemoteStatus> {
     await this.applying;
     const cfg = this.store.config();
@@ -291,7 +325,9 @@ export class PhoneService {
       ...(this.awayOrigin() ? { awayAddress: this.awayOrigin()! } : {}),
       ...(cfg.relay ? { relayAddress: cfg.relay } : {}),
       ...(cfg.enabled ? { relayState: !cfg.relay ? 'off' as const : !this.gateway ? 'unreachable' as const : (this.bridge?.state ?? 'connecting') } : {}),
-      lanUrls: listening === 'lan' ? this.lan().map((ip) => `http://${ip}:${port}`) : [],
+      // IDX-1335: never offered to a phone any more (pairing and chats need Tailscale, the away address or the relay).
+      lanUrls: [],
+      bypassFromPhone: cfg.bypassFromPhone === true,
       tailscale: await this.tailscale(port, fresh),
       ...(this.gateway && this.pairing.locked() ? { pairingLocked: true } : {}),
       devices: this.store.devices().map((d) => ({
@@ -301,13 +337,14 @@ export class PhoneService {
         connected: this.gateway?.connections(d.id) ?? 0,
         alerts: alertState(d.alerts),
         ...(d.app?.version ? { appVersion: d.app.version } : {}),
+        ...(d.stepUpKey ? { stepUp: true } : {}),
         // IDX-746: only when the phone has told us something, and only when it is not fine.
         ...(d.app && phoneAppStatus({ appVersion: d.app.version, protocol: d.app.protocol }) !== 'ok' ? { compat: phoneAppStatus({ appVersion: d.app.version, protocol: d.app.protocol }) as 'phone-old' | 'mac-old' } : {}),
       })),
     };
   }
 
-  async configure(patch: { enabled?: boolean | undefined; lan?: boolean | undefined; port?: number | undefined; away?: string | null | undefined; relay?: string | null | undefined }): Promise<PhoneRemoteStatus> {
+  async configure(patch: { enabled?: boolean | undefined; lan?: boolean | undefined; port?: number | undefined; away?: string | null | undefined; relay?: string | null | undefined; bypassFromPhone?: boolean | undefined }): Promise<PhoneRemoteStatus> {
     const before = this.store.config();
     let away: string | null | undefined;
     if (patch.away !== undefined) {
@@ -345,6 +382,7 @@ export class PhoneService {
 
   async startPairing(via: 'tailscale' | 'lan' | 'away' | 'relay'): Promise<PhonePairing> {
     if (via === 'relay') return this.startRelayPairing();
+    if (via === 'lan') throw new RpcError(RpcErrorCode.Conflict, PHONE_REMOTE.copy.lanGone);
     const s = await this.status(true);
     if (s.listening === 'off') throw new RpcError(RpcErrorCode.Conflict, s.error ?? PHONE_REMOTE.copy.notListening);
     const base = pairingBase(s, via, this.deps.loopbackPairing === true, s.awayAddress);
@@ -442,9 +480,7 @@ export class PhoneService {
   }
 
   private relayAddresses(): string[] {
-    const cfg = this.store.config();
-    const port = this.gateway?.port ?? cfg.port;
-    return [...(cfg.lan ? this.lan().map((ip) => `http://${ip}:${port}`) : []), ...(this.awayOrigin() ? [this.awayOrigin()!] : [])];
+    return this.awayOrigin() ? [this.awayOrigin()!] : [];
   }
 
   /** A phone paired, connected or left: Settings refreshes (debounced; Tailscale facts from the cache). */

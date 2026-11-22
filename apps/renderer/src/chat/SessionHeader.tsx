@@ -1,6 +1,7 @@
 import { RulesDialog, useChatRules } from './RulesDisclosure';
+import { isAntigravityAgent } from '../store/profiles';
 import { PanelToggles } from '../shell/PanelToggles';
-import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, DETAIL_LEVEL, DETAILS, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, HEADER_TITLE, TURN, WORKING_RULES, KEEP_AWAKE } from '#config';
+import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, DETAIL_LEVEL, DETAILS, GEMINI, GEMINI_CLI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, HEADER_TITLE, TURN, WORKING_RULES, KEEP_AWAKE } from '#config';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
 import { Archive, ArrowDownToLine, Coffee, ChevronRight, ExternalLink, GitBranch, GitPullRequest, ListChecks, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MessageSquare, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, ShieldAlert, SquareTerminal, Trash2, X } from 'lucide-react';
@@ -228,6 +229,8 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const chatTerm = useChatTerminalTab(session?.projectId ?? null, sessionId);
   const sidebarOpen = useIdx((s) => s.sidebarOpen);
   const agyChat = useIsAntigravityChat(sessionId);
+  // ticket 1335: any Antigravity account (terminal-only or its chat view): agy keeps asking in Run without asking.
+  const agyAgent = useIdx((s) => { const sess = sessionId ? s.sessions[sessionId] : undefined; return sess !== undefined && isAntigravityAgent(s.profiles.find((p) => p.id === sess.profileId)); });
   const toggle = session ? chatTerminalToggle(session, { inViewWindow }) : ({ state: 'hidden' } as const);
   // A waiting chat keeps the terminal control in this slot, dimmed. Removing it made the icons jump.
   const terminalHold = toggle.state === 'disabled' ? toggle.reason : isBlocker(turn) ? turn?.text ?? CHAT_TERMINAL.copy.needsYou : null;
@@ -379,6 +382,9 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       ],
     });
     // ticket 1183 (R2A2, R2-67): the header's one ⋯ menu holds CHAT actions only. Search, open a project, tiles, the window menu and keep-awake left it (the palette, ⌘K, and their own keys have them).
+    // ticket 1335 (finding 7): Run without asking in a view where the CLI keeps asking itself (Gemini or Antigravity in a terminal, Antigravity's chat view): one plain line first.
+    const ownAsk = session.permissionMode === 'bypass' && session.kind === 'gemini' && (agyChat || agyAgent || Boolean(chatTerm)) ? GEMINI_CLI.bypassOwnAsk[agyChat || agyAgent ? 'agy' : 'gemini'] : null;
+    if (ownAsk) return [{ kind: 'item', id: 'bypass-own-ask', label: ownAsk.line, tooltip: ownAsk.detail, keepOpen: true, onSelect: () => undefined } satisfies MenuEntry, { kind: 'separator', id: 'sep-own-ask' }, ...chatMenu];
     return chatMenu;
   };
   const switchSurface = (v: ChatSurface) => {

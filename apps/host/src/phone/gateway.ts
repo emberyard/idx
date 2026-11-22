@@ -19,6 +19,8 @@ import { HOST_VERSION } from '../version.js';
 import { handleNightlyUpdate, type NightlyUpdateDeps } from './nightly-updates.js';
 import { phoneNeedsWireShape, shapeWireForPhone } from './old-phone-wire.js';
 import { linkFromNodeSocket, type PhoneLink } from './phone-link.js';
+import { validStepUpKey } from './step-up.js';
+import { PHONE_UPDATES } from '@idx/protocol/config-phone-updates';
 
 export type Via = 'tailscale' | 'lan' | 'away' | 'relay';
 
@@ -63,6 +65,8 @@ export interface GatewayDeps {
   desktopEnabled?: (() => boolean) | undefined;
   /** IDX-1113: the Nightly host only: serve the IDX Nightly iPhone app's updates to paired phones. Absent = no such routes. */
   nightly?: NightlyUpdateDeps | undefined;
+  /** IDX-1335: this Mac's id in step-up challenges, sent to a native phone that registered a step-up key when it paired. */
+  stepUpMacId?: (() => string) | undefined;
 }
 
 export interface Gateway {
@@ -194,9 +198,17 @@ export function serveLoginOk(req: IncomingMessage, macLogin: string | undefined)
   return typeof macLogin === 'string' && macLogin.length > 0 && login === macLogin;
 }
 
-/** IDX-1185: the web cookie is idle after `cookieIdleMs`. A missing last-seen uses the pairing time. */
+/** IDX-1185: the web cookie is idle after `cookieIdleMs`. A missing last-seen uses the pairing time. IDX-1335: and it ends `credentialMaxAgeMs` after pairing. */
 export function cookieFresh(device: { lastSeenAt?: number | undefined; pairedAt: number }, now: number): boolean {
-  return now - (device.lastSeenAt ?? device.pairedAt) <= PHONE_REMOTE.cookieIdleMs;
+  return now - (device.lastSeenAt ?? device.pairedAt) <= PHONE_REMOTE.cookieIdleMs && now - device.pairedAt <= PHONE_REMOTE.credentialMaxAgeMs;
+}
+
+/**
+ * IDX-1335 (security review finding 2): a phone's token, bearer or cookie, works for 30 days after its last use and never more than 180 days
+ * after pairing. After that the phone pairs again. Removing the phone in Settings ends it at once (the device row is gone).
+ */
+export function credentialFresh(device: { lastSeenAt?: number | undefined; pairedAt: number }, now: number): boolean {
+  return now - (device.lastSeenAt ?? device.pairedAt) <= PHONE_REMOTE.credentialIdleMs && now - device.pairedAt <= PHONE_REMOTE.credentialMaxAgeMs;
 }
 
 export function readCookie(req: IncomingMessage, name: string): string | null {
@@ -269,7 +281,10 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
   /** The paired device of a request: the web app's cookie, or the native app's bearer token (same store, same hash). */
   const deviceOf = (req: IncomingMessage): StoredDevice | null => {
     const bearer = readBearer(req);
-    if (bearer) return deps.store.find(bearer);
+    if (bearer) {
+      const found = deps.store.find(bearer);
+      return found && credentialFresh(found, deps.now()) ? found : null;
+    }
     const device = deps.store.find(readCookie(req, PHONE_REMOTE.cookieName));
     if (!device || !cookieFresh(device, deps.now())) return null;
     return device;
@@ -317,13 +332,15 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     const appVersion = isVersionString(body.appVersion) ? body.appVersion : null;
     const code = typeof body.code === 'string' ? body.code : '';
     const name = (typeof body.name === 'string' ? body.name.trim() : '').slice(0, PHONE_REMOTE.pairing.deviceNameMaxChars) || PHONE_REMOTE.pairPage.defaultName;
+    // IDX-1335: a step-up key comes only with a native pairing, is checked here, and is kept for this phone for good. A bad one is not stored.
+    const stepUpKey = native && validStepUpKey(body.stepUpKey) ? body.stepUpKey : undefined;
     const result = deps.pairing.consume(code, clientAddress(req));
     if (result !== 'ok') {
       deps.log(`phone pairing refused (${result})`);
       if (result === 'limited' || deps.pairing.locked()) deps.onChange(); // Settings says: make a new code
       return send(res, result === 'limited' ? S.tooMany : result === 'expired' ? S.gone : S.forbidden, JSON.stringify({ error: result }), 'application/json');
     }
-    const added = deps.store.add(name, deps.now());
+    const added = deps.store.add(name, deps.now(), stepUpKey);
     if (!added) return send(res, S.conflict, JSON.stringify({ error: 'full' }), 'application/json');
     touch(added.device, viaOf(req, awayHost()), true);
     const reported = protocolOf(body.protocol);
@@ -331,7 +348,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     if (native) {
       deps.log(`phone paired (${added.device.id}, native app${appVersion ? ` ${appVersion}` : ''})`);
       deps.onChange();
-      return send(res, S.ok, JSON.stringify({ ok: true, token: added.token, deviceId: added.device.id, ...(deps.addresses ? { addresses: deps.addresses() } : {}), ...capabilities() }), 'application/json');
+      return send(res, S.ok, JSON.stringify({ ok: true, token: added.token, deviceId: added.device.id, ...(deps.addresses ? { addresses: deps.addresses() } : {}), ...(stepUpKey && deps.stepUpMacId ? { stepUp: { macId: deps.stepUpMacId() } } : {}), ...capabilities() }), 'application/json');
     }
     const secure = isHttps(req) ? '; Secure' : '';
     res.setHeader('Set-Cookie', `${PHONE_REMOTE.cookieName}=${added.token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${PHONE_REMOTE.cookieMaxAgeSec}${secure}`);
@@ -371,6 +388,9 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     if (blocked(req)) return send(res, S.forbidden, '');
     if (misdirected(req)) return send(res, PHONE_REMOTE.misdirected, '');
     const pathname = new URL(req.url ?? '/', 'http://phone').pathname;
+    // IDX-1335 (finding 2): nothing a phone signs in with or works with is served over plain home Wi-Fi: no pairing, no cookie, no bearer,
+    // no app. Only the Nightly iPhone app's signed update routes answer there (their manifests carry the Mac's signature).
+    if (viaOf(req, awayHost()) === 'lan' && !(deps.nightly && pathname.startsWith(PHONE_UPDATES.routePrefix))) return send(res, S.forbidden, '');
     if (req.method === 'POST' && pathname === '/api/pair') {
       void handlePair(req, res).catch((err: unknown) => { deps.log('phone pairing failed', err); if (!res.headersSent) send(res, S.error, ''); });
       return;
@@ -420,6 +440,8 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
       const pathname = url.pathname;
       const desktopSocket = pathname === DESKTOP_BROWSER.wsPath;
       if (isFunnelRequest(req) || !serveLoginOk(req, deps.macLogin?.())) return reject(socket, '403 Forbidden');
+      // IDX-1335 (finding 2): no phone socket over plain home Wi-Fi.
+      if (viaOf(req, awayHost()) === 'lan') return reject(socket, '403 Forbidden');
       if (misdirected(req)) return reject(socket, '421 Misdirected Request');
       if (pathname !== '/ws' && !desktopSocket) return reject(socket, '404 Not Found');
       // Browser chat is a separate socket. It stays closed until its Labs switch is on.

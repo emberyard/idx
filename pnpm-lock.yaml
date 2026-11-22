@@ -239,6 +239,9 @@ importers:
       '@idx/adapter-opencode':
         specifier: workspace:*
         version: link:../../packages/adapter-opencode
+      '@idx/link':
+        specifier: workspace:*
+        version: link:../../packages/link
       '@idx/mcp':
         specifier: workspace:*
         version: link:../../packages/mcp

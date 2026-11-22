@@ -286,3 +286,14 @@ describe('riskOf (IDX-585)', () => {
     expect(make().riskOf('s1', { tool: 'Bash', input: safe })).toEqual({ level: 'serious', reason: 'You asked to always be asked for this kind', ruleId: id }); // IDX-660: the rule rides along (the card tells delete/spend from the rest)
   });
 });
+
+describe('IDX-1335 (finding 7) Antigravity chat view in Bypass', () => {
+  it('the re-run card for skipped commands always waits for the person; an ordinary command card is still answered', () => {
+    mode = 'bypass';
+    const a = make();
+    const card = { id: 'agy-1', tool: 'Antigravity', input: { skipped: ['rm -rf ~/elsewhere'], note: 'x' }, toolUseId: 'agy-denied:agy-1' };
+    expect(a.bypassAllows('s1', card)).toBe(false);
+    expect(a.bypassAllows('s1', { ...card, input: { skipped: ['ls'] } })).toBe(false);
+    expect(a.bypassAllows('s1', { id: 'b1', tool: 'Bash', input: safe, toolUseId: 'tu-1' })).not.toBe(false);
+  });
+});

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 import { keyIdOf, pskFromB64 } from '@idx/phone-relay';
+import { macId as linkMacId } from '@idx/link';
 import type { Db } from '../db/database.js';
 
 const CONFIG_KEY = 'phone:config';
@@ -10,12 +11,16 @@ const DEVICES_KEY = 'phone:devices';
 const VAPID_KEY = 'phone:vapid';
 /** Room id and per-phone secrets. Kept off the config row so a status log cannot print them. */
 const RELAY_KEY = 'phone:relay';
+/** IDX-1335: the seed of this Mac's step-up id. */
+const STEPUP_KEY = 'phone:stepup';
 
 const Config = z.object({ enabled: z.boolean(), lan: z.boolean(), port: z.number().int().min(PHONE_REMOTE.portRange.min).max(PHONE_REMOTE.portRange.max),
   /** IDX-1113: the address a phone uses away from home (https, set by the person); absent = none. */
   away: z.string().nullable().optional(),
   /** Relay server base. Null or absent means the relay is off. */
   relay: z.string().nullable().optional(),
+  /** IDX-1335 (finding 5): the person turned on Run without asking from the phone in Settings on the Mac. Absent = off (every profile before it). */
+  bypassFromPhone: z.boolean().optional(),
 });
 export type PhoneConfig = z.infer<typeof Config>;
 const DEFAULT_CONFIG: PhoneConfig = { enabled: false, lan: false, port: PHONE_REMOTE.defaultPort };
@@ -43,6 +48,8 @@ const StoredDevice = z.object({
   alerts: StoredAlerts.optional(),
   /** IDX-746: what the phone last told us about itself (handshake or pairing); versions only. */
   app: z.object({ version: z.string().optional(), protocol: z.object({ current: z.number().int(), min: z.number().int() }).optional() }).optional(),
+  /** IDX-1335: the phone's step-up public key (P-256, base64), given once in its pairing request; never changed after. Absent = it cannot confirm Bypass. */
+  stepUpKey: z.string().regex(PHONE_REMOTE.stepUp.keyPattern).optional(),
 });
 export type StoredDevice = z.infer<typeof StoredDevice>;
 
@@ -96,16 +103,26 @@ export class PhoneStore {
     return next;
   }
 
+  /**
+   * IDX-1335: this Mac's id inside step-up challenges (`@idx/link` macId of 32 random bytes made once and kept here). It only names the Mac
+   * in the signed bytes; it is not a secret and not a key.
+   */
+  stepUpMacId(): string {
+    let seed = this.read(STEPUP_KEY, z.string().regex(/^[0-9a-f]{64}$/).nullable(), null);
+    if (!seed) { seed = randomBytes(32).toString('hex'); this.write(STEPUP_KEY, seed); }
+    return linkMacId(new Uint8Array(Buffer.from(seed, 'hex')));
+  }
+
   devices(): StoredDevice[] {
     return this.read(DEVICES_KEY, z.array(StoredDevice), []);
   }
 
   /** A new device and its token (returned once, never stored). Null when `PHONE_REMOTE.maxDevices` are paired. */
-  add(name: string, now: number): { device: StoredDevice; token: string } | null {
+  add(name: string, now: number, stepUpKey?: string | undefined): { device: StoredDevice; token: string } | null {
     const devices = this.devices();
     if (devices.length >= PHONE_REMOTE.maxDevices) return null;
     const token = randomBytes(PHONE_REMOTE.tokenBytes).toString('hex');
-    const device: StoredDevice = { id: randomUUID(), name, tokenHash: hash(token), pairedAt: now };
+    const device: StoredDevice = { id: randomUUID(), name, tokenHash: hash(token), pairedAt: now, ...(stepUpKey ? { stepUpKey } : {}) };
     this.write(DEVICES_KEY, [...devices, device]);
     return { device, token };
   }

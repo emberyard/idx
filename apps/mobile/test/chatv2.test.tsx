@@ -287,19 +287,12 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(screen.queryByTestId('mode-dont-ask')).toBeNull();
     await act(async () => { await fireEvent.press(screen.getByTestId('mode-plan')); });
     expect(calls.filter(([k]) => k === 'session.setMode').at(-1)).toEqual(['session.setMode', { id: 's', mode: 'plan' }]);
-    // IDX-1113: Run without asking is listed with the desktop's words and, with the phone's own confirmation, can be chosen. Under the Mac-only setting the row is dimmed and says why.
+    // IDX-1335 (finding 5): the Mac decides. Run without asking is listed with the desktop's words, dimmed, and says to change it on the Mac; no call is sent.
     expect(screen.getByTestId('mode-bypass')).toHaveTextContent(/Run without asking/);
-    expect(screen.getByTestId('mode-bypass').props.accessibilityState).toMatchObject({ disabled: false });
-    await fireEvent.press(screen.getByTestId('settings-done'));
-    await fireEvent.press(screen.getByTestId('chat-details'));
+    expect(screen.getByTestId('mode-bypass').props.accessibilityState).toMatchObject({ disabled: true });
     await fireEvent.press(screen.getByTestId('mode-bypass'));
-    expect(screen.getByTestId('bypass-confirm')).toBeTruthy();
+    expect(screen.queryByTestId('bypass-confirm')).toBeNull();
     expect(calls.filter(([k]) => k === 'session.setMode')).toHaveLength(1);
-    // The confirmation on the phone (Face ID or the passcode) comes first; the call carries the proof only after it passed.
-    deviceAuth.current = { level: async () => 'device', confirm: async () => true };
-    await act(async () => { await Promise.resolve(); });
-    await act(async () => { await fireEvent.press(screen.getByTestId('bypass-ok')); });
-    expect(calls.filter(([k]) => k === 'session.setMode').at(-1)).toEqual(['session.setMode', { id: 's', mode: 'bypass', confirmBypass: true }]);
   });
 
   it('the settings sheet has no Stop or Continue; Stop stays on the composer while the chat works', async () => {

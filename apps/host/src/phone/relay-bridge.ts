@@ -4,7 +4,7 @@ import { PHONE_REMOTE } from '@idx/protocol/config';
 import { isVersionString, type ProtocolRange } from '@idx/protocol/config-compat';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 import { b64urlEncode, decodeRelay, encodeRelay, KIND_CLOSE, KIND_DATA, KIND_OPEN, startHostSession, type RelaySession } from '@idx/phone-relay';
-import type { Gateway, Via } from './gateway.js';
+import { credentialFresh, type Gateway, type Via } from './gateway.js';
 import type { PhoneLink } from './phone-link.js';
 import type { PairingCodes } from './pairing.js';
 import type { PhoneStore } from './phone-store.js';
@@ -270,7 +270,9 @@ class RelayLeg {
   private onAuth(body: Record<string, unknown>): void {
     const deps = this.deps;
     const token = typeof body.token === 'string' ? body.token : '';
-    const device = deps.store.find(token);
+    const found = deps.store.find(token);
+    // IDX-1335: the same idle and absolute limits as on the gateway: an old token makes the phone pair again.
+    const device = found && credentialFresh(found, deps.now()) ? found : null;
     if (!device) {
       this.reply({ t: 'error', error: 'unauthorized' });
       this.drop();

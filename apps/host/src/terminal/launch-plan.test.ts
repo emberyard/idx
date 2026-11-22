@@ -80,14 +80,21 @@ describe('planLaunch', () => {
     const G = '0e8b714c-9727-4e29-aab7-a45a93f9b6e0'
     it.each([
       ['ask', ''], ['accept-edits', " '--approval-mode' 'auto_edit'"], ['plan', " '--approval-mode' 'plan'"],
-      ['auto', " '--approval-mode' 'auto_edit'"], ['dont-ask', ''], ['bypass', " '--approval-mode' 'yolo'"],
+      // IDX-1335 (finding 7): Run without asking never passes yolo in a terminal: Gemini keeps asking there, so the hold list still holds.
+      ['auto', " '--approval-mode' 'auto_edit'"], ['dont-ask', ''], ['bypass', ''],
     ] as const)('gemini %s → approval mode flags', async (mode, flags) => {
       expect((await handoff(mode, `gemini:${G}`, 'gemini')).launchLine).toBe(`exec command 'gemini' '--resume' '${G}'${flags}`)
     })
     it.each([
-      ['ask', ''], ['accept-edits', " '--mode' 'accept-edits'"], ['plan', " '--mode' 'plan'"], ['auto', " '--mode' 'auto'"] /* IDX-734: agy 1.4.12 */, ['dont-ask', ''], ['bypass', " '--dangerously-skip-permissions'"],
+      ['ask', ''], ['accept-edits', " '--mode' 'accept-edits'"], ['plan', " '--mode' 'plan'"], ['auto', " '--mode' 'auto'"] /* IDX-734: agy 1.4.12 */, ['dont-ask', ''], ['bypass', ''] /* IDX-1335: never --dangerously-skip-permissions */,
     ] as const)('antigravity %s', async (mode, flags) => {
       expect((await handoff(mode, `agy:${G}`, 'gemini')).launchLine).toBe(`exec command 'agy' '--conversation' '${G}'${flags}`)
+    })
+    it('IDX-1335: no terminal launch of Gemini or Antigravity in Run without asking carries a skip-all flag', async () => {
+      for (const id of [`gemini:${G}`, `agy:${G}`]) {
+        const line = (await handoff('bypass', id, 'gemini')).launchLine ?? ''
+        expect(line).not.toMatch(/yolo|dangerously-skip-permissions|approval-mode/)
+      }
     })
   })
   describe('IDX-468: grok and cursor chats resume in their own CLI', () => {

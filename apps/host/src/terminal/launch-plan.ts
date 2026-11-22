@@ -103,7 +103,7 @@ export async function planLaunch(p: TerminalOpenParams, deps: LaunchDeps, termin
         const m = /^(gemini|agy):(.+)$/.exec(t.providerSessionId)
         const [bin, flag] = m?.[1] === 'agy' ? ['agy', '--conversation'] : ['gemini', '--resume']
         // IDX-77: the resolved binary of the chat when known (same install = same session store).
-        // ticket 169: the chat's mode as the CLI's own flags (Gemini --approval-mode; agy --mode / --dangerously-skip-permissions).
+        // ticket 169: the chat's mode as the CLI's own flags (Gemini --approval-mode; agy --mode). IDX-1335: Bypass passes no skip-all flag; the CLI keeps asking.
         const modeArgs = t.permissionMode ? (m?.[1] === 'agy' ? AGY_MODE : GEMINI_MODE)[t.permissionMode].args : []
         return { cwd: t.cwd, profileId: t.profileId ?? p.profileId, launchLine: buildExecLine(t.cliPath ?? bin, [flag, m?.[2] ?? t.providerSessionId, ...modeArgs]), captureClaude: false }
       }

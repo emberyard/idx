@@ -104,7 +104,7 @@ function tailscaleLine(s: PhoneRemoteStatus): string {
 }
 
 /**
- * ticket 624 Settings ▸ Phone: the switch (off by default), "Also allow home Wi-Fi", the Tailscale steps (read-only facts and the
+ * ticket 624 Settings ▸ Phone: the switch (off by default), "Run without asking from the phone" (ticket 1335; plain home Wi-Fi is gone), the Tailscale steps (read-only facts and the
  * one command to run), and the paired phones with Remove (takes effect at once). Pair a phone (QR + code) is offered only
  * while none are paired; Remove the last one and it comes back.
  */
@@ -135,11 +135,11 @@ export function PhoneSettings() {
   }, [pairing]);
   useEffect(() => { if (pairing && now > pairing.expiresAt) setPairing(null); }, [pairing, now]);
 
-  const configure = async (patch: { enabled?: boolean; lan?: boolean }) => {
+  const configure = async (patch: { enabled?: boolean; bypassFromPhone?: boolean }) => {
     setBusy(true);
     try {
       setStatus(await client.call('phone.configure', patch));
-      if (patch.enabled === false || patch.lan === false) { setPairing(null); setPairVia(null); }
+      if (patch.enabled === false) { setPairing(null); setPairVia(null); }
     } catch (e) {
       toast({ title: C.section, description: errorMessage(e), tone: 'error' });
     }
@@ -203,14 +203,15 @@ export function PhoneSettings() {
   const tailscaleReady = s.tailscale.running && s.tailscale.serving === true && Boolean(s.tailscale.dnsName);
   // One place: the pairing code and QR exist only while the paired list is empty.
   const offerPair = s.enabled && s.devices.length === 0;
-  const canPair = s.listening !== 'off' && (tailscaleReady || s.lanUrls.length > 0);
+  // ticket 1335 (finding 2): pairing needs Tailscale (or the away address or the relay rows below); plain home Wi-Fi is not offered.
+  const canPair = s.listening !== 'off' && tailscaleReady;
   const minutesLeft = pairing ? Math.max(0, Math.ceil((pairing.expiresAt - now) / UNITS.minuteMs)) : 0;
   const pairOff = async () => {
     setBusy(true);
     try {
       const next = await client.call('phone.configure', { enabled: true });
       setStatus(next);
-      const via = next.tailscale.running && next.tailscale.dnsName ? 'tailscale' : next.lanUrls.length > 0 ? 'lan' : null;
+      const via = next.tailscale.running && next.tailscale.dnsName ? 'tailscale' : null;
       if (via && next.listening !== 'off') {
         setPairVia(via);
         setPairing(await client.call('phone.startPairing', { via }));
@@ -234,8 +235,10 @@ export function PhoneSettings() {
             <SettingRow label={C.onLabel} help={listeningLine}>
               <Button size="sm" variant="secondary" data-testid="phone-turn-off" disabled={busy} onClick={() => void configure({ enabled: false })}>Turn off phone access</Button>
             </SettingRow>
-            <SettingRow label={C.lan} help={C.lanHelp}>
-              <Switch aria-label={C.lan} checked={s.lan} disabled={busy} onChange={(e) => void configure({ lan: e.target.checked })} />
+            {/* ticket 1335 (finding 5): a phone can turn on Run without asking only after the person allows it here; off by default. */}
+            <SettingRow label={C.bypassFromPhone} help={C.bypassFromPhoneHelp}
+              below={s.lan ? <p data-testid="phone-lan-gone" className="type-meta text-muted-foreground">{C.lanGone}</p> : undefined}>
+              <Switch aria-label={C.bypassFromPhone} data-testid="phone-bypass-from-phone" checked={s.bypassFromPhone === true} disabled={busy} onChange={(e) => void configure({ bypassFromPhone: e.target.checked })} />
             </SettingRow>
             <SettingRow label={C.awayTitle} help={C.awayHelp}>
               <div className="flex min-w-0 items-center gap-2">
@@ -285,10 +288,10 @@ export function PhoneSettings() {
             ) : null}
             {offerPair ? (
               <SettingRow label={C.pairTitle} help={canPair ? C.pairScan : C.pairNeedsAddress}
-                below={(s.pairingLocked && !pairing) || ((pairVia === 'lan' || pairVia === 'tailscale') && pairing) ? (
+                below={(s.pairingLocked && !pairing) || (pairVia === 'tailscale' && pairing) ? (
                   <>
                     {s.pairingLocked && !pairing ? <p role="alert" data-testid="phone-pair-locked" className="type-meta text-danger-text"><CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{C.pairLocked}</p> : null}
-                    {(pairVia === 'lan' || pairVia === 'tailscale') && pairing ? (
+                    {pairVia === 'tailscale' && pairing ? (
                       <div className="flex flex-wrap items-center gap-4" data-testid="phone-pairing">
                         <PairingQr matrix={pairing.qr} label={C.pairTitle} />
                         <div className="flex min-w-0 flex-col gap-2">
@@ -301,7 +304,7 @@ export function PhoneSettings() {
                     ) : null}
                   </>
                 ) : undefined}>
-                <Button size="sm" variant="primary" disabled={!canPair} data-testid={tailscaleReady ? 'phone-pair-tailscale' : 'phone-pair-lan'} onClick={() => void pair(tailscaleReady ? 'tailscale' : 'lan')}>{tailscaleReady ? C.pairViaTailscale : C.pairViaLan}</Button>
+                <Button size="sm" variant="primary" disabled={!canPair} data-testid="phone-pair-tailscale" onClick={() => void pair('tailscale')}>{C.pairViaTailscale}</Button>
               </SettingRow>
             ) : null}
           </>

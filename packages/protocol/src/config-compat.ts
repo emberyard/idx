@@ -61,6 +61,8 @@ export const PHONE_COMPAT = {
     // IDX-1113: pictures sent from a phone and shown in its chat. An older Mac refuses `input.attachments`; the phone hides the picture button.
     { id: 'phone.attachments', since: '0.1.91', methods: ['phone.attachment.put', 'session.image'] },
     { id: 'limit.resume', since: '0.1.90', methods: ['limitResume.list'] },
+    // IDX-1335: the step-up challenge for Run without asking from a phone. An older Mac does not list it; the phone keeps Bypass on the Mac.
+    { id: 'bypass.stepup', since: '0.1.92', methods: ['phone.stepUp.start'] },
   ],
   /** TestFlight's own link scheme: opens the TestFlight app (the phone's update path). */
   testflightUrl: 'itms-beta://',

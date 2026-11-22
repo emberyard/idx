@@ -547,6 +547,8 @@ export const PhoneDevice = z.object({
   /** IDX-746: the app version this phone last reported (handshake or pairing), and a notice when it and this Mac cannot work together. */
   appVersion: z.string().optional(),
   compat: z.enum(['phone-old', 'mac-old']).optional(),
+  /** IDX-1335: this phone registered a step-up key when it paired (it can confirm Run without asking once the Mac allows it). */
+  stepUp: z.boolean().optional(),
 });
 export type PhoneDevice = z.infer<typeof PhoneDevice>;
 
@@ -572,7 +574,7 @@ export const PhoneRemoteStatus = z.object({
   port: z.number().int().positive(),
   listening: z.enum(['off', 'loopback', 'lan']),
   error: z.string().optional(),
-  /** Addresses a phone on the same Wi-Fi can open (only while `lan`). */
+  /** IDX-1335: always empty now (plain home Wi-Fi is no longer offered); kept so an older desktop still parses the status. */
   lanUrls: z.array(z.string()),
   /** IDX-1113: the away address the person entered (https), if any. */
   awayAddress: z.string().optional(),
@@ -583,6 +585,8 @@ export const PhoneRemoteStatus = z.object({
   tailscale: PhoneTailscale,
   /** Too many wrong pairing codes: pairing is refused until a new code is shown (a new code starts a fresh budget). */
   pairingLocked: z.boolean().optional(),
+  /** IDX-1335 (finding 5): the person turned on Run without asking from the phone (off by default). */
+  bypassFromPhone: z.boolean().optional(),
   devices: z.array(PhoneDevice),
 });
 export type PhoneRemoteStatus = z.infer<typeof PhoneRemoteStatus>;
