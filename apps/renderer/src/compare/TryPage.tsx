@@ -66,7 +66,7 @@ function columnState(lane: CompareLane, session: Session | undefined, pending: r
 
 function LaneIcon({ kind }: { kind: string }) {
   if (kind === 'acp') {
-    return <span aria-hidden className="inline-flex size-4 shrink-0 items-center justify-center text-[10px] font-medium leading-none text-muted-foreground">Aa</span>;
+    return <span aria-hidden className="inline-flex size-4 shrink-0 items-center justify-center type-caption text-muted-foreground">Aa</span>;
   }
   if (!isBrand(kind)) return null;
   return <BrandIcon id={kind} size="icon-sm" />;

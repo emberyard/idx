@@ -53,5 +53,19 @@
       "raw-button"
     ],
     "reason": "The sidebar footer's usage preview is a two-line meter (mark, account, percent, bar) that anchors the usage popover; a Button's fixed height and centring do not fit it."
+  },
+  {
+    "path": "compare/TryPage.tsx",
+    "rules": [
+      "raw-textarea"
+    ],
+    "reason": "the try page's message box (\"Say this to all of them\"): it sits on the composer surface and owns the same send keys as the message-box editor"
+  },
+  {
+    "path": "overflow/main.tsx",
+    "rules": [
+      "raw-textarea"
+    ],
+    "reason": "the overflow check page draws a read-only copy of the message-box editor to measure how long text wraps in it"
   }
 ]

@@ -16,7 +16,7 @@ import { archiveMany } from '../store/putAway';
 import { useWaitingChats } from '../store/useWaiting';
 import { useSettledIds } from '../sidebar/settled';
 import { sectionMenuEntry } from '../sidebar/sections';
-import { Button, Card, Check, Dialog, DropdownMenu, DialogFooter, EmptyState, IconButton, SearchField, Tabs, Tooltip, Truncate, VirtualList, type VirtualListHandle, toast } from '../ui';
+import { Button, Card, Check, Dialog, DropdownMenu, DialogFooter, EmptyState, IconButton, Row, SearchField, Tabs, Tooltip, Truncate, VirtualList, type VirtualListHandle, toast } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { ChatRowMenu } from './RowMenus';
 import { isTryLane, useTryHideRev } from '../compare/tryHide';
@@ -416,21 +416,18 @@ function AllChatsBody({ startProject, back }: { startProject: string | null; bac
       </div>
       {accountId || hasFiles || filter === 'needsYou' ? <p className="type-caption text-muted-foreground">{LIBRARY.copy.filtersPast}</p> : null}
       {query.trim().length >= SEARCH.minQueryChars ? (
-        <div data-testid="all-chats-matches" className="max-h-40 shrink-0 overflow-y-auto rounded-lg border border-border bg-card">
+        <Card padded={false} data-testid="all-chats-matches" className="max-h-40 shrink-0 overflow-y-auto">
           <p className="px-3 pt-2 type-caption text-muted-foreground">{LIBRARY.copy.matches}</p>
           {lines.length === 0 ? <p className="px-3 pb-2 type-meta text-muted-foreground">{LIBRARY.copy.noMatches}</p> : (
             <ul>
               {lines.map((h) => (
                 <li key={`${h.source ?? 'chat'}:${h.messageId}`}>
-                  <button type="button" className="flex w-full flex-col px-3 py-1.5 text-left hover:bg-accent-surface" onClick={() => openLine(h)}>
-                    <span className="truncate type-ui text-foreground">{h.snippet}</span>
-                    <span className="truncate type-caption text-muted-foreground">{[h.title, h.before, h.after].filter(Boolean).join(' · ')}</span>
-                  </button>
+                  <Row size="lg" title={h.snippet} description={[h.title, h.before, h.after].filter(Boolean).join(' · ')} onClick={() => openLine(h)} controlProps={{ className: 'rounded-none px-3' }} />
                 </li>
               ))}
             </ul>
           )}
-        </div>
+        </Card>
       ) : null}
       <div className="flex min-h-0 flex-1 gap-4">
         <div className="group/keys @container/list flex min-h-0 min-w-0 flex-1 flex-col">

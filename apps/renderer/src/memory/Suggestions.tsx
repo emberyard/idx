@@ -1,3 +1,4 @@
+import { CircleAlert } from 'lucide-react';
 import { APP_MEMORY } from '#config';
 import { useState } from 'react';
 import { errorMessage, useAsync } from '../lib/useAsync';
@@ -38,7 +39,7 @@ export function MemorySuggestions({ sessionId }: { sessionId: string }) {
 
   return (
     <section data-testid="memory-suggestions" className="mx-auto mt-3 w-full max-w-reading rounded-lg border border-border px-4 py-3">
-      <h2 className="type-ui text-attn-text">{APP_MEMORY.copy.suggestionsTitle}</h2>
+      <h2 className="header-title">{APP_MEMORY.copy.suggestionsTitle}</h2>
       <p className="mt-0.5 type-meta text-muted-foreground">{APP_MEMORY.copy.suggestionsHelp}</p>
       <div className="mt-2">
         <Segmented label={APP_MEMORY.copy.pageTitle} size="sm" value={scope} onValueChange={setScope} options={[
@@ -61,7 +62,7 @@ export function MemorySuggestions({ sessionId }: { sessionId: string }) {
           <Button size="sm" disabled={busy} onClick={() => void decide(rows.map((r) => r.id), [])}>{APP_MEMORY.copy.acceptAll}</Button>
         </div>
       ) : null}
-      {error ? <p className="mt-1 type-meta text-danger-text" role="alert">{error}</p> : null}
+      {error ? <p className="mt-1 flex items-center gap-1 type-meta text-danger-text" role="alert"><CircleAlert aria-hidden className="size-icon-sm shrink-0" />{error}</p> : null}
     </section>
   );
 }

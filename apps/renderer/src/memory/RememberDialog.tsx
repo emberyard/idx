@@ -1,3 +1,4 @@
+import { CircleAlert } from 'lucide-react';
 import { APP_MEMORY } from '#config';
 import { maskMemoryText } from '@idx/protocol/app-memory';
 import { useEffect, useState } from 'react';
@@ -57,11 +58,11 @@ export function RememberDialog() {
             { value: 'project', label: APP_MEMORY.scope.project, disabled: !draft.projectId, hint: draft.projectId ? APP_MEMORY.copy.projectHelp : APP_MEMORY.copy.noProject },
           ]} />
           <Textarea aria-label={APP_MEMORY.copy.rememberTitle} data-testid="remember-text" rows={4} maxLength={APP_MEMORY.textMax} value={text} onChange={(e) => setText(e.target.value)} />
-          {masked.refused ? <p className="type-meta text-danger-text" role="alert">{APP_MEMORY.copy.secretRefused}</p> : null}
+          {masked.refused ? <p className="flex items-center gap-1 type-meta text-danger-text" role="alert"><CircleAlert aria-hidden className="size-icon-sm shrink-0" />{APP_MEMORY.copy.secretRefused}</p> : null}
           {!masked.refused && masked.text !== text ? (
             <p className="type-meta text-muted-foreground" data-testid="remember-masked">{APP_MEMORY.copy.maskedPreview}: {masked.text}</p>
           ) : null}
-          {error ? <p className="type-meta text-danger-text" role="alert">{error}</p> : null}
+          {error ? <p className="flex items-center gap-1 type-meta text-danger-text" role="alert"><CircleAlert aria-hidden className="size-icon-sm shrink-0" />{error}</p> : null}
           <DialogFooter className="p-0">
             <Button variant="ghost" type="button" onClick={() => actions.closeRemember()}>{APP_MEMORY.copy.cancel}</Button>
             <Button type="submit" data-testid="remember-save" disabled={busy || masked.refused || text.trim() === ''}>{APP_MEMORY.copy.save}</Button>

@@ -96,7 +96,7 @@ describe('pictures in the thread', () => {
     const call = jest.fn(async (_p: { id: string; messageId: string; index: number }) => ({ mime: 'image/jpeg' as const, data: 'QUJD' }));
     await render(<PictureCtx.Provider value={{ sessionId: 's', call }}><ThreadPicture messageId="m1" index={1} name="a.png" /></PictureCtx.Provider>);
     await waitFor(() => expect(call).toHaveBeenCalledWith({ id: 's', messageId: 'm1', index: 1 }));
-    expect(screen.getByTestId('thread-picture-m1-1')).toBeTruthy();
+    expect(screen.getByTestId('chat-picture-m1-1')).toBeTruthy();
   });
   it('a Mac that cannot serve previews keeps the old one-line note', async () => {
     const call = jest.fn(async () => { throw new Error('nope'); });

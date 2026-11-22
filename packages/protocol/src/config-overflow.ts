@@ -21,7 +21,7 @@ export const OWNER_TABLE = [
 ].join('\n');
 
 const UNBROKEN_URL = 'https://example.com/docs/overflow/this-address-has-no-spaces-and-must-stay-inside-its-own-cell-or-its-own-scroller/index.html';
-const UNBROKEN_PATH = '/Users/you/Library/Application Support/Example/sessions/overflow/this-file-name-has-no-break-and-must-not-cover-the-next-column.ts';
+const UNBROKEN_PATH = '/Users/you/Library/Application Support/Example/chats/overflow/this-file-name-has-no-break-and-must-not-cover-the-next-column.ts';
 
 /** Every other kind of reply text the guard renders beside the owner table. */
 export const OVERFLOW_REPLY = [
