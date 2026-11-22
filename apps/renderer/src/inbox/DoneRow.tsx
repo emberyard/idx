@@ -36,7 +36,7 @@ export const DoneRow = memo(function DoneRow({ row, now, active }: { row: DoneMo
   };
   const canReview = f.count > 0 && !!result.summaryId;
   return (
-    <li ref={root} data-testid="inbox-done-row" data-session={session.id} data-outcome={result.outcome} data-unread={row.unread || undefined} data-active={active || undefined} className="group/row">
+    <li data-reveal-group="" ref={root} data-testid="inbox-done-row" data-session={session.id} data-outcome={result.outcome} data-unread={row.unread || undefined} data-active={active || undefined} className="group/row">
       <Row variant="list" size="sm" selected={active} onClick={open} title={sessionLabel(session)} leading={<StatusGlyph kind={failed ? 'error' : 'done'} label={failed ? C.failed : 'Done'} />}
         controlProps={{ 'data-testid': 'row-title', 'aria-description': placeOf(project) }}
         meta={
@@ -53,7 +53,7 @@ export const DoneRow = memo(function DoneRow({ row, now, active }: { row: DoneMo
         {f.count > 0 ? <span data-testid="row-files" className="shrink-0 tabular-nums">{C.files(f.count, f.add, f.del)}</span> : null}
         {/* The slot is always there (Review shows on hover, focus, or while the row is unread), so nothing reflows. */}
         <span className="ml-auto flex shrink-0 items-center">
-          {canReview ? <Button size="xs" variant="quiet" data-testid="row-review" className={cn('-mr-2 transition-quick', !row.unread && 'opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100')} onClick={review}>{C.review}</Button> : null}
+          {canReview ? <Button size="xs" variant="quiet" data-testid="row-review" data-reveal="" data-shown={row.unread ? '' : undefined} className="-mr-2 transition-quick" onClick={review}>{C.review}</Button> : null}
         </span>
       </div>
       </Row>

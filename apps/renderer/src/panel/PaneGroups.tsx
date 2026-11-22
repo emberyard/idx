@@ -75,7 +75,7 @@ function Divider({ axis, label, ids, onCommit, onReset }: {
   return (
     <div role="separator" aria-orientation={axis === 'x' ? 'vertical' : 'horizontal'} aria-label={label} tabIndex={0} data-pane-divider={axis} data-dragging={dragging || undefined}
       onPointerDown={onPointerDown} onKeyDown={onKeyDown} onDoubleClick={onReset}
-      className={cn('group/div relative z-10 shrink-0 touch-none select-none bg-separator outline-none transition-quick', axis === 'x' ? 'w-px cursor-col-resize' : 'h-px cursor-row-resize',
+      className={cn('group/div relative layer-sticky shrink-0 touch-none select-none bg-separator outline-none transition-quick', axis === 'x' ? 'w-px cursor-col-resize' : 'h-px cursor-row-resize',
         'hover:bg-ring data-dragging:bg-ring focus-visible:bg-ring')}>
       {/* the 8 px to grab */}
       <span aria-hidden className={cn('absolute', axis === 'x' ? '-inset-x-1 inset-y-0' : '-inset-y-1 inset-x-0')} />

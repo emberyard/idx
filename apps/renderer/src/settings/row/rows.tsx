@@ -41,7 +41,7 @@ export function ResetSlot({ changed, label, onReset }: { changed: boolean; label
 
 /** A 6 px ink dot after the label: this value is not the default. Ink, never a hue. */
 function ChangedDot({ def }: { def: string }) {
-  return <span data-changed-dot role="img" aria-label={C.changed(def)} title={C.changed(def)} className="ml-1.5 inline-block size-1.5 shrink-0 translate-y-[-1px] rounded-full bg-foreground/70 align-middle opacity-0 transition-quick group-hover/row:opacity-100 group-focus-within/row:opacity-100" />;
+  return <span data-reveal="" data-changed-dot role="img" aria-label={C.changed(def)} title={C.changed(def)} className="ml-1.5 inline-block size-1.5 shrink-0 translate-y-[-1px] rounded-full bg-foreground/70 align-middle transition-quick" />;
 }
 
 export interface SettingRowProps {
@@ -92,7 +92,7 @@ export function SettingRow({ k, label, help, more, changed = false, defaultLabel
   return (
     <div data-settings-row {...(k ? { 'data-setting-key': k } : {})} {...attrs} data-setting-label={w.label} data-row-layout={stack ? 'stack' : 'split'} data-changed={changed || undefined} data-danger={dangerOn || undefined}
       onClick={onActivate && !disabled ? (e) => { if (!(e.target as HTMLElement).closest('button, a, input, label, [role=menuitem]')) onActivate(); } : undefined}
-      className={cn('group/row group/sw relative grid items-center gap-x-3 border-b border-border px-4 last:border-b-0', hasHelp ? 'min-h-13 py-2' : 'min-h-11 py-1.5',
+      data-reveal-group="" className={cn('group/row group/sw relative grid items-center gap-x-3 border-b border-border px-4 last:border-b-0', hasHelp ? 'min-h-13 py-2' : 'min-h-11 py-1.5',
         stack ? 'grid-cols-[minmax(0,1fr)_auto]' : 'grid-cols-[minmax(0,1fr)_auto_auto]', onActivate && !disabled && 'cursor-pointer')}>
       <div className="min-w-0 type-ui text-foreground">
         <span>{w.label}</span>
@@ -118,7 +118,7 @@ export function SettingRow({ k, label, help, more, changed = false, defaultLabel
 function MoreIcon({ open, controls, onToggle }: { open: boolean; controls?: string; onToggle(): void }) {
   return (
     <IconButton label={open ? C.less : C.more} size="xs" variant="quiet" aria-expanded={open} {...(controls ? { 'aria-controls': controls } : {})} onClick={onToggle}
-      className={cn('-my-1.5 ml-1 align-middle transition-quick [&_svg]:size-icon-sm', !open && 'opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 focus-visible:opacity-100')}>
+      data-reveal="" data-shown={open ? '' : undefined} className="-my-1.5 ml-1 align-middle transition-quick [&_svg]:size-icon-sm">
       <Info aria-hidden />
     </IconButton>
   );
@@ -295,9 +295,9 @@ export function ListRow({ k, label, help, more, items, onAdd, onRemove, placehol
           {items.length === 0 ? <p className="type-meta text-muted-foreground">{C.emptyList}</p> : (
             <ul className="flex flex-col">
               {items.map((it) => (
-                <li key={it} className="group/item flex h-7 items-center justify-between gap-2 type-ui">
+                <li data-reveal-group="" key={it} className="group/item flex h-7 items-center justify-between gap-2 type-ui">
                   <span className="min-w-0 truncate">{it}</span>
-                  <IconButton label={`Remove ${it}`} size="xs" variant="quiet" onClick={() => onRemove(it)} className="opacity-0 group-hover/item:opacity-100 focus-visible:opacity-100"><X aria-hidden /></IconButton>
+                  <IconButton data-reveal="" label={`Remove ${it}`} size="xs" variant="quiet" onClick={() => onRemove(it)} className=""><X aria-hidden /></IconButton>
                 </li>
               ))}
             </ul>

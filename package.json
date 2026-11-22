@@ -111,6 +111,7 @@
     "live:fileopen": "node --no-warnings scripts/live/fileopen-check.mjs",
     "live:rightpanel": "node --no-warnings scripts/live/rightpanel.mjs",
     "live:chatlinks": "node --no-warnings scripts/live/chatlinks-check.mjs",
+    "live:hover-reach": "node --no-warnings scripts/live/hover-reach-check.mjs",
     "live:limits": "node --no-warnings scripts/live/limits-check.mjs",
     "live:limitcard": "node --no-warnings scripts/live/limitcard-check.mjs",
     "live:geminiterm": "node --no-warnings scripts/live/geminiterm-check.mjs",

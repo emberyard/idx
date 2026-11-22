@@ -20,7 +20,7 @@ import { editedLines, thinkingLabel, workCounts, workVerbLine, workVerbs } from 
 import { hidesThinking, useDetailLevelInForce, useFoldDefault } from './detailLevel';
 import { useSimpler } from '../store/labs';
 import { followWorkDefault, useFollow } from './follow';
-import { Button, Tooltip } from '../ui';
+import { Button, Reveal, Tooltip } from '../ui';
 import { STEP_GRID } from './stepGrid';
 
 /** v5: the work line's key numbers ("2 threads", "3 files") in secondary ink at medium weight; the verbs around them stay tertiary. */
@@ -47,12 +47,12 @@ export function Entry({ entry, live = false, now = 0, foldId }: { entry: WorkEnt
   if (entry.kind === 'tool') return <ToolStep call={entry.call} live={live} now={now} />;
   return (
     <div data-fold={foldId}>
-      <div className="group/step flex min-w-0 items-center rounded-md hover:bg-hover">
+      <div data-reveal-group="" className="group/step flex min-w-0 items-center rounded-md hover:bg-hover">
         <Button variant="quiet" size="sm" {...fold.buttonProps} disabled={empty} className={cn('min-w-0 flex-1 justify-start font-normal disabled:opacity-100', STEP_GRID.row)}>
           <Brain aria-hidden className={cn(STEP_GRID.icon, 'text-muted-foreground')} />
           <span className="type-ui shrink-0 text-muted-foreground">{WORK_ROW.thoughtStep}</span>
           {empty || fold.open ? null : <span data-thought-line title={thinkingLabel(entry.text)} className="type-ui min-w-0 truncate text-foreground">{thoughtLine(entry.text)}</span>}
-          {empty ? null : <FoldChevron open={fold.open} className={cn(STEP_GRID.icon, 'text-muted-foreground invisible group-hover/step:visible group-focus-within/step:visible', fold.open && 'visible')} />}
+          {empty ? null : <Reveal shown={fold.open} className={STEP_GRID.icon}><FoldChevron open={fold.open} className="text-muted-foreground" /></Reveal>}
         </Button>
       </div>
       {fold.open ? <div {...fold.panelProps} className={cn('mb-2 text-sm text-muted-foreground', STEP_GRID.body)}><Markdown text={thinkingMarkdown(entry.text)} /></div> : null}

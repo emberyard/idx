@@ -65,8 +65,8 @@ describe('TurnEndCard', () => {
     await user.hover(btn);
     expect(await screen.findByRole('tooltip')).toHaveTextContent(FILE_OPEN.copy.chipTitle('greet.js'));
     expect(btn.textContent).toBe('');
-    expect(btn.className).toContain('opacity-0');
-    expect(btn.className).toContain('focus-visible:opacity-100');
+    expect(btn.closest('[data-reveal]')).not.toBeNull(); // ticket 1339: the kit reveal (hover or focus in the row)
+    expect(btn.closest('[data-reveal-group]')).not.toBeNull();
     expect(within(row).queryByText('Open file')).toBeNull();
   });
   it('ticket 529: without snapshots the menu has no Open diff but still the file rows', async () => {

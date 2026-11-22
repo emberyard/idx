@@ -103,13 +103,13 @@ export function Dialog({ open, onOpenChange, title, hideTitle = false, descripti
         // ticket 82: the dialog never runs past the window. The backdrop pads it below the top bar (window buttons) and off
         // the bottom edge; the dialog caps to what is left (max-h-full) and scrolls inside. ticket 1207: one definite row (grid-rows-1), or
         // max-h-full has no height to resolve against and the 805 px Settings dialog ran off any window shorter than that.
-        className={cn('app-no-drag fixed inset-0 z-50 grid grid-rows-1 px-4 pb-4 data-[closing]:pointer-events-none', dim ? '' : 'data-[behind]:invisible',
+        className={cn('app-no-drag fixed inset-0 layer-dialog grid grid-rows-1 px-4 pb-4 data-[closing]:pointer-events-none', dim ? '' : 'data-[behind]:invisible',
           placement === 'top' ? 'place-items-start justify-items-center pt-palette-top' : 'place-items-center pt-topbar')}
         onMouseDown={(e) => {
           if (e.target === e.currentTarget) onOpenChange(false);
         }}
       >
-        {dim ? <div data-dialog-scrim data-size={size} className="dialog-backdrop absolute inset-0 z-0 animate-tooltip-in data-[closing]:animate-toast-out" data-closing={closing || undefined} onMouseDown={() => onOpenChange(false)} /> : null}
+        {dim ? <div data-dialog-scrim data-size={size} className="dialog-backdrop absolute inset-0 layer-base animate-tooltip-in data-[closing]:animate-toast-out" data-closing={closing || undefined} onMouseDown={() => onOpenChange(false)} /> : null}
         <div
           ref={ref}
           role="dialog"
@@ -119,7 +119,7 @@ export function Dialog({ open, onOpenChange, title, hideTitle = false, descripti
           tabIndex={-1}
           data-severity={severity}
           data-kit="dialog" data-variant={danger ? 'danger' : variant} data-size={size}
-          className={cn('relative z-10 flex max-h-full w-full flex-col', size === 'settings' ? 'h-settings-dialog-h-fluid max-w-settings-dialog-fluid huge:h-settings-dialog-h-fluid-lg huge:max-w-settings-dialog-fluid-lg overflow-hidden' : cn(size === 'wide' ? 'max-w-dialog-wide' : 'max-w-dialog', 'overflow-y-auto overscroll-contain'), 'animate-popup-in animate-popup-in in-data-[closing]:animate-popup-out border border-border bg-popover text-foreground shadow-dialog outline-none', SHAPE[level.shape], className)}
+          className={cn('relative layer-sticky flex max-h-full w-full flex-col', size === 'settings' ? 'h-settings-dialog-h-fluid max-w-settings-dialog-fluid huge:h-settings-dialog-h-fluid-lg huge:max-w-settings-dialog-fluid-lg overflow-hidden' : cn(size === 'wide' ? 'max-w-dialog-wide' : 'max-w-dialog', 'overflow-y-auto overscroll-contain'), 'animate-popup-in animate-popup-in in-data-[closing]:animate-popup-out border border-border bg-popover text-foreground shadow-dialog outline-none', SHAPE[level.shape], className)}
         >
           {/* ticket 1183 r3: a danger dialog is told by its title and the button, not a rail or a shield. */}
           <h2 id={titleId} className={hideTitle ? 'sr-only' : cn('section-title shrink-0 px-4 pt-4', closeLabel && 'pr-12')}>

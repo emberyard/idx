@@ -131,12 +131,14 @@ describe('ticket 294 a click follows the setting, the other way is one step', ()
   it('the hover icon opens the other way, and says which way that is', async () => {
     setMode('panel');
     const { user } = renderChat(`[doc](${PLAIN})`);
-    const btn = screen.getByRole('button', { name: /^Open outside: / });
+    await user.hover(screen.getByRole('link', { name: 'doc' }));
+    const btn = await screen.findByRole('button', { name: /^Open outside: / });
     expect(btn).toHaveAttribute('data-other-way', 'outside');
     await user.click(btn);
     expect(pm().openExternal).toHaveBeenCalledWith(PLAIN);
     expect(pm().browser.newTab).not.toHaveBeenCalled();
     setMode('browser');
+    await user.hover(screen.getByRole('link', { name: 'doc' }));
     expect(await screen.findByRole('button', { name: /^Open in IDX: / })).toHaveAttribute('data-other-way', 'here');
   });
   it('the right-click menu has both choices, the per-site choices and Copy link', async () => {
