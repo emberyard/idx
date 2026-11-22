@@ -8,7 +8,7 @@ import { isHashPicture, nextPictureNumber } from './openedTabs';
  * front (`active`), and the "Picture N" number of each open picture whose file name is a code. References only. One local-storage entry per
  * chat (the same shape and rules as the fold memory, ticket 245: written after a short debounce and on page hide, every access guarded,
  * expired entries dropped), so a reload, a resume or a restart brings back the tabs and the one in front. Opening NEVER happens here by
- * itself: callers do it on a click or key, or Follow does it for the running sub-agent.
+ * itself: callers do it on a click or key, or Follow (when switched on) does it for the running sub-agent.
  */
 export interface ChatDetails {
   tabs: readonly ItemRef[]; active: ItemRef | null;
@@ -152,19 +152,13 @@ export const detailsMemory = {
     return ref;
   },
   /**
-   * Follow agent: the item the agent is working on now. Follow on (and not paused): it opens as a tab and comes to the front (no history
-   * entry, never counted as the user's own open). ticket 1338: Follow off or paused: it opens as a tab behind the one in front, and the
-   * return is true so the pane can highlight it briefly. False when nothing changed.
+   * Follow agent: the item the agent is working on now. Follow on (and not paused): it opens as a tab and comes to the front (no history entry,
+   * never counted as the user's own open). Follow off or paused: nothing opens by itself. Returns whether anything changed.
    */
   followTo(chat: string, ref: ItemRef): boolean {
     const d = load(chat);
-    if (d.follow && !d.paused) {
-      if (sameItem(d.active, ref)) return false;
-      commit(chat, shown(d, ref));
-      return true;
-    }
-    if (isOpen(d, ref)) return false;
-    commit(chat, { ...d, tabs: withTab(d, ref, d.active), active: d.active ?? ref });
+    if (!d.follow || d.paused || sameItem(d.active, ref)) return false;
+    commit(chat, shown(d, ref));
     return true;
   },
   setFollow(chat: string, on: boolean): void {

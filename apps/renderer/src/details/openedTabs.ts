@@ -1,5 +1,6 @@
 import { DETAILS } from '#config';
 import { basename } from '../lib/fileUrl';
+import { cutMiddle } from '../ui/MiddleText';
 import { fileKindOf } from './fileKinds';
 
 /**
@@ -7,13 +8,7 @@ import { fileKindOf } from './fileKinds';
  * `max` counts the "…". A name with no extension keeps its start and its last few letters.
  */
 export function middleCut(name: string, max: number = DETAILS.tabNameMaxChars, tailChars: number = DETAILS.tabNameTailChars): string {
-  if (name.length <= max) return name;
-  const dot = name.lastIndexOf('.');
-  const ext = dot > 0 && name.length - dot <= 8 ? name.slice(dot) : '';
-  const stem = ext ? name.slice(0, dot) : name;
-  const tail = stem.slice(-(ext ? tailChars : tailChars * 2)) + ext;
-  const head = Math.max(1, max - 1 - tail.length);
-  return `${name.slice(0, head)}…${tail}`;
+  return cutMiddle(name, max, tailChars);
 }
 
 /** A random-code stem: hex of 12 or more, a UUID, or 20+ letters and digits mixed with no separator (a word name has dashes or spaces). */
@@ -34,7 +29,7 @@ export function nextPictureNumber(pictures: Readonly<Record<string, number>>): n
   return Object.values(pictures).reduce((n, x) => Math.max(n, x), 0) + 1;
 }
 
-/** A file tab's name: "Picture N" for a code-named picture, else its base name, cut in the middle when long. */
+/** A file tab's name: "Picture N" for a code-named picture, else its whole base name (the tab cuts it in the middle when it has no room). */
 export function fileTabName(path: string, pictureNo: number | undefined): string {
-  return pictureNo !== undefined ? DETAILS.copy.pictureName(pictureNo) : middleCut(basename(path));
+  return pictureNo !== undefined ? DETAILS.copy.pictureName(pictureNo) : basename(path);
 }

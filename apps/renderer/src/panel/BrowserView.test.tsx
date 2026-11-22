@@ -793,9 +793,11 @@ describe('IDX-631: browser tabs and Recent', () => {
     expect(close('t2').className).toContain('invisible');
     expect(close('t2').className).toContain('group-hover:visible');
     // Each tab keeps a readable least width (token), and the strip leaves a gap between a tab's × and the next tab.
+    // Ticket 1338: the shared pane tab row uses the kit's tab gap, and a tab is no wider than its own content (capped by a token).
     const chip = document.querySelector<HTMLElement>('[data-browser-tab="t2"]')!;
     expect(chip.className).toContain('min-w-browser-tab-min');
-    expect(chip.parentElement!.className).toContain('gap-2');
+    expect(chip.className).toContain('max-w-browser-tab-max');
+    expect(chip.parentElement!.className).toContain('gap-1');
   });
 
   it('Recent shows no sign-in page and no query string; a search reads "Search: <text>"', () => {

@@ -34,7 +34,9 @@ const state = (messages: Message[] = msgs()) => ({
   messagesLoad: { s1: { status: 'ready' as const, error: null } },
   rightPanel: { open: true, tab: 'details' as const },
 });
-const tabNames = () => screen.getAllByRole('tab').map((t) => t.textContent);
+/** A tab's whole name (a middle-cut label keeps it in a screen-reader copy). */
+const nameOf = (t: HTMLElement) => t.querySelector('.sr-only')?.textContent ?? t.textContent;
+const tabNames = () => screen.getAllByRole('tab').map(nameOf);
 
 describe('ticket 1338 item 2: tab names', () => {
   it('a long name is cut in the middle: its start and its extension both show', () => {
@@ -43,7 +45,8 @@ describe('ticket 1338 item 2: tab names', () => {
     expect(cut.startsWith('4722216')).toBe(true);
     expect(cut.endsWith('…fb.png')).toBe(true);
     expect(middleCut('a.ts')).toBe('a.ts');
-    expect(fileTabName(CODE.id, undefined)).toBe(middleCut('PaymentSummaryPanel.tsx'));
+    // The tab gets the whole name; it is cut in the middle only when the tab has no room for it.
+    expect(fileTabName(CODE.id, undefined)).toBe('PaymentSummaryPanel.tsx');
   });
   it('only a picture with a code for a name counts as one; word names and code files do not', () => {
     expect(isHashPicture(HASH1.id)).toBe(true);
@@ -56,7 +59,7 @@ describe('ticket 1338 item 2: tab names', () => {
     try {
       detailsMemory.open('s1', HASH2); detailsMemory.open('s1', CODE); detailsMemory.open('s1', HASH1);
       renderWithIdx(<DetailsView projectId="p1" />, { state: state() });
-      expect(tabNames()).toEqual(['Picture 1', middleCut('PaymentSummaryPanel.tsx'), 'Picture 2']);
+      expect(tabNames()).toEqual(['Picture 1', 'PaymentSummaryPanel.tsx', 'Picture 2']);
       // The body names it once, the same way.
       expect(screen.getByTestId('item-title')).toHaveTextContent('Picture 2');
       fireEvent.pointerEnter(screen.getAllByRole('tab')[0]!.parentElement!);
@@ -90,22 +93,25 @@ describe('ticket 1338 item 4: no duplicate tabs', () => {
 });
 
 describe('ticket 1338 item 5: tabs that do not fit', () => {
-  it('go under "All tabs N"; the tab in front always stays visible; the list holds every tab', async () => {
+  it('go under "All tabs N"; the tab in front always stays visible; the searchable list holds every tab', async () => {
     const many = Array.from({ length: 20 }, (_, i) => file(`src/part-${i + 1}.ts`));
     for (const r of many) detailsMemory.open('s1', r);
     const { user } = renderWithIdx(<DetailsView projectId="p1" />, { state: state() });
     const tabs = screen.getAllByRole('tab');
     expect(tabs.length).toBeLessThanOrEqual(LIST_CAPS.tabStrip);
-    expect(tabs.at(-1)).toHaveTextContent('part-20.ts');
+    expect(nameOf(tabs.at(-1)!)).toBe('part-20.ts');
     expect(tabs.at(-1)).toHaveAttribute('aria-selected', 'true');
     const all = screen.getByTestId('opened-all-tabs');
     expect(all).toHaveTextContent(DETAILS.copy.allTabs(20));
     await user.click(all);
-    const menu = await screen.findByRole('menu');
-    expect(within(menu).getAllByRole('menuitemcheckbox').length + within(menu).queryAllByRole('menuitem').length).toBe(20);
-    await user.click(within(menu).getByText('part-3.ts'));
+    const list = await screen.findByTestId('opened-tab-picker');
+    expect(within(list).getAllByRole('option')).toHaveLength(20);
+    // The same search as the Browser pane's list.
+    await user.type(within(list).getByRole('combobox'), 'part-3');
+    expect(within(list).getAllByRole('option')).toHaveLength(1);
+    await user.click(within(list).getByText('part-3.ts'));
     expect(detailsMemory.get('s1').active).toEqual(many[2]);
-    expect(screen.getAllByRole('tab').some((t) => t.textContent === 'part-3.ts' && t.getAttribute('aria-selected') === 'true')).toBe(true);
+    expect(screen.getAllByRole('tab').some((t) => nameOf(t) === 'part-3.ts' && t.getAttribute('aria-selected') === 'true')).toBe(true);
   });
 });
 
@@ -129,7 +135,7 @@ describe('ticket 1338 item 7: the last tab', () => {
   it('closing it shows the pane\'s empty state; the pane stays open', async () => {
     detailsMemory.open('s1', CODE);
     const { user, store } = renderWithIdx(<DetailsView projectId="p1" />, { state: state() });
-    await user.click(screen.getByRole('button', { name: `${DETAILS.copy.closeItem}: ${middleCut('PaymentSummaryPanel.tsx')}` }));
+    await user.click(screen.getByRole('button', { name: `${DETAILS.copy.closeItem}: PaymentSummaryPanel.tsx` }));
     expect(screen.queryAllByRole('tab')).toHaveLength(0);
     expect(screen.getByText(DETAILS.copy.empty)).toBeInTheDocument();
     expect(store.getState().rightPanel.open).toBe(true);
@@ -138,32 +144,22 @@ describe('ticket 1338 item 7: the last tab', () => {
 
 describe('ticket 1338 item 9: Follow', () => {
   const AG = (id: string) => ({ kind: 'agent' as const, id });
-  it('on: the running item opens as a tab and comes to the front; off: it opens behind the front tab', () => {
+  it('on: the running item opens as a tab and comes to the front; off: nothing opens by itself', () => {
     detailsMemory.open('c1', CODE);
     detailsMemory.setFollow('c1', true);
     expect(detailsMemory.followTo('c1', AG('toolu_X'))).toBe(true);
     expect(detailsMemory.get('c1')).toMatchObject({ tabs: [CODE, AG('toolu_X')], active: AG('toolu_X') });
     detailsMemory.setFollow('c1', false);
-    expect(detailsMemory.followTo('c1', AG('toolu_Y'))).toBe(true);
-    expect(detailsMemory.get('c1')).toMatchObject({ tabs: [CODE, AG('toolu_X'), AG('toolu_Y')], active: AG('toolu_X') });
-    // Already open: nothing changes.
     expect(detailsMemory.followTo('c1', AG('toolu_Y'))).toBe(false);
+    expect(detailsMemory.get('c1')).toMatchObject({ tabs: [CODE, AG('toolu_X')], active: AG('toolu_X') });
   });
-  it('with Follow off, a sub-agent that starts while the pane shows opens as a background tab that glows briefly', () => {
-    vi.useFakeTimers();
-    try {
-      detailsMemory.open('s1', CODE);
-      const { store } = renderWithIdx(<DetailsView projectId="p1" />, { state: state() });
-      act(() => { (store as unknown as { setState: (p: unknown) => void }).setState({ messages: { s1: msgs(startC()).map((m) => ({ ...m, sessionId: 's1' })) } }); });
-      act(() => { vi.advanceTimersByTime(100); });
-      const tabs = screen.getAllByRole('tab');
-      expect(tabs).toHaveLength(2);
-      expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
-      const wrap = tabs[1]!.closest('[data-details-tab]')!;
-      expect(wrap).toHaveAttribute('data-tab-flash');
-      act(() => { vi.advanceTimersByTime(5000); });
-      expect(wrap).not.toHaveAttribute('data-tab-flash');
-    } finally { vi.useRealTimers(); }
+  it('with Follow off, a sub-agent that starts while the pane shows opens no tab (the empty-state line stays true)', () => {
+    detailsMemory.open('s1', CODE);
+    const { store } = renderWithIdx(<DetailsView projectId="p1" />, { state: state() });
+    act(() => { (store as unknown as { setState: (p: unknown) => void }).setState({ messages: { s1: msgs(startC()).map((m) => ({ ...m, sessionId: 's1' })) } }); });
+    expect(screen.getAllByRole('tab')).toHaveLength(1);
+    expect(detailsMemory.get('s1').active).toEqual(CODE);
+    expect(DETAILS.copy.emptyHint).toContain('Nothing opens by itself');
   });
   it('with Follow on, it opens as a tab and comes to the front', () => {
     detailsMemory.open('s1', CODE);

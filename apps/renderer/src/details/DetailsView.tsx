@@ -1,7 +1,7 @@
-import { APP_MEMORY, CHAT_MEMORY, CLI_FEATURES, CLI_LOADED, CONTEXT_CHANGES, CONTEXT_INTEL, DETAILS, HEALTH, keysFor, LIST_CAPS, PANEL_EMPTY, PANEL_MENU, shortcutInfo } from '#config';
+import { APP_MEMORY, BROWSER_LOAD, CHAT_MEMORY, CLI_FEATURES, CLI_LOADED, CONTEXT_CHANGES, CONTEXT_INTEL, DETAILS, HEALTH, keysFor, LIST_CAPS, PANEL_EMPTY, shortcutInfo } from '#config';
 import { Bot, BookOpen, Copy, Ellipsis, FileCode, FileImage, FileJson, FileSpreadsheet, FileText, FileType, History, Layers, type LucideIcon, PanelRight, Radio, Square } from 'lucide-react';
 import { size } from '@idx/tokens';
-import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { ChatLinksProvider } from '../chat/ChatLinks';
 import { DetailLevelContext, useChatDetailLevel } from '../chat/detailLevel';
 import { LazyMarkdown as Markdown } from '../chat/LazyMarkdown';
@@ -17,10 +17,11 @@ import { useActions, useClient, useIdx } from '../store/context';
 import { useLab } from '../store/labs';
 import type { ContextChangesView } from '../host/rpc';
 import { useChatSessionId } from '../store/chatScope';
-import { Button, Chip, EmptyState, IconButton, StatusGlyph, Tooltip } from '../ui';
+import { Button, EmptyState, IconButton, StatusGlyph, Tooltip } from '../ui';
 import { splitTabs, tabsThatFit, useStripRoom } from '../ui/TabOverflow';
 import { GroupTabs } from '../panel/GroupSlot';
 import { PaneTab, PaneTabList } from '../ui/PaneTab';
+import { type PickerCopy, type PickerTab, TabPicker } from '../ui/TabPicker';
 import { registerPanelCloser } from '../store/closeFocused';
 import { fileKindOf } from './fileKinds';
 import { fileTabName } from './openedTabs';
@@ -55,6 +56,7 @@ const hit = (e: KeyboardEvent, keys: readonly string[]) => keys.some((k) => matc
 const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
 
 const TAB_MIN_PX = Number.parseFloat(size['browser-tab-min']);
+const PICKER_COPY: PickerCopy = { allTabs: DETAILS.copy.allTabs, allTabsLabel: DETAILS.copy.allTabsLabel, search: BROWSER_LOAD.tabs.search, noMatch: BROWSER_LOAD.tabs.noMatch, closeOthers: BROWSER_LOAD.tabs.closeOthers, closeAll: BROWSER_LOAD.tabs.closeAll, closeTab: (label) => `${DETAILS.copy.closeItem}: ${label}` };
 
 /** ticket 1338: a file tab's icon says its kind: a picture, code, a table, data, a PDF, or a document. */
 function fileIcon(path: string): LucideIcon {
@@ -94,14 +96,13 @@ function tabInfo(items: ReturnType<typeof useChatTimeline>, ref: ItemRef, root: 
  * in front marked, × on it and on hover. Tabs that do not fit go under "All tabs N" (measured as the Browser row measures; the tab in front
  * always stays). Arrow keys move along the row. `tail` (Follow, More) sits at the row's end.
  */
-function OpenedTabs({ chat, items, root, flash, tail }: { chat: string; items: ReturnType<typeof useChatTimeline>; root: string; flash: ReadonlySet<string>; tail: ReactNode }) {
+function OpenedTabs({ chat, items, root, tail }: { chat: string; items: ReturnType<typeof useChatTimeline>; root: string; tail: ReactNode }) {
   const { details, closeItem } = useDetails(chat);
   // The row is moved into the group header once that exists (a portal), so it is measured on the element it ends up on, not the first one.
   const [stripEl, setStripEl] = useState<HTMLDivElement | null>(null);
   const stripRef = useMemo(() => ({ current: stripEl }), [stripEl]);
   const strip = useStripRoom(stripRef);
   const [allOpen, setAllOpen] = useState(false);
-  const allAnchor = useRef<HTMLSpanElement>(null);
   const tabs = details.tabs.map((ref, i) => ({ id: itemKey(ref), i, ref, ...tabInfo(items, ref, root, details.pictures) }));
   const activeKey = details.active ? itemKey(details.active) : null;
   const fit = splitTabs(tabs, activeKey, strip.room > 0 ? tabsThatFit(tabs.length, strip.room, TAB_MIN_PX, strip.gap, LIST_CAPS.tabStrip) : LIST_CAPS.tabStrip);
@@ -111,25 +112,22 @@ function OpenedTabs({ chat, items, root, flash, tail }: { chat: string; items: R
       <div ref={setStripEl} data-testid="opened-tabrow" className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
         <PaneTabList label={DETAILS.copy.tabs} onActivate={(id) => { const t = tabs.find((x) => x.id === id); if (t) select(t.ref); }}>
           {fit.visible.map((t) => (
-            <PaneTab key={t.id} data-details-tab={t.id} data-tab-flash={flash.has(t.id) || undefined} className="tab-flash"
+            <PaneTab key={t.id} data-details-tab={t.id}
               // A middle click closes the tab, as in the Browser pane.
               onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); closeItem(t.ref); } }}
               domId={`opened-tab-${t.i}`} tabId={t.id} selected={t.id === activeKey} icon={<t.Icon aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />}
-              label={t.label} tip={t.tip} onSelect={() => select(t.ref)}
+              label={t.label} {...(t.ref.kind === 'file' ? { cut: 'middle' as const } : {})} tip={t.tip} onSelect={() => select(t.ref)}
               closeLabel={`${DETAILS.copy.closeItem}: ${t.label}`} closeKeys={keysFor('close.focused')} onClose={() => closeItem(t.ref)}
               // A keyboard open moves focus to the tab in front.
               {...(t.id === activeKey ? { tabAttrs: { 'data-details-header': true } } : {})} />
           ))}
         </PaneTabList>
-        {fit.overflow.length > 0 ? (
-          <span ref={allAnchor} data-strip-tail className="flex shrink-0">
-            <Chip variant="value" size="sm" label={DETAILS.copy.allTabs(tabs.length)} haspopup="menu" expanded={allOpen} ariaLabel={DETAILS.copy.allTabsLabel} onClick={() => setAllOpen(!allOpen)} testId="opened-all-tabs" />
-          </span>
-        ) : null}
-        {allOpen ? (
-          <DropdownMenu label={DETAILS.copy.allTabsLabel} anchorRef={allAnchor} open onOpenChange={(o) => { if (!o) setAllOpen(false); }}
-            entries={tabs.map((t): MenuEntry => ({ kind: 'item', id: t.id, label: t.label, icon: t.Icon, tooltip: t.tip, oneLine: true, checked: t.id === activeKey, onSelect: () => select(t.ref) }))} />
-        ) : null}
+        {/* ticket 1338: the same searchable list as the Browser pane's "All tabs N". */}
+        <TabPicker tabs={tabs.map((t): PickerTab => ({ id: t.id, label: t.label, detail: t.ref.kind === 'file' ? projectRelative(root, t.ref.id) : t.tip, icon: <t.Icon aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />, group: DETAILS.copy.tab, current: t.id === activeKey }))}
+          groups={[DETAILS.copy.tab]} copy={PICKER_COPY} open={allOpen} onOpenChange={setAllOpen} showButton={fit.overflow.length > 0} testId="opened-all-tabs" listTestId="opened-tab-picker"
+          onSelect={(id) => { const t = tabs.find((x) => x.id === id); if (t) select(t.ref); }}
+          onClose={(id) => { const t = tabs.find((x) => x.id === id); if (t) closeItem(t.ref); }}
+          onCloseMany={(which, pivot) => { for (const t of tabs) if (which === 'all' || t.id !== pivot) closeItem(t.ref); }} />
         {tail}
       </div>
     </GroupTabs>
@@ -258,24 +256,10 @@ export function DetailsView({ projectId }: { projectId: string }) {
   // ticket 268: Follow agent. The running sub-agent that started last; the content switches to it, nothing else moves.
   const running = useMemo(() => agentItemsOf(timeline).filter((a) => agentState(a).state.glyph === 'working').at(-1), [timeline]);
   const runningId = running?.call.id ?? null;
-  // ticket 1338: Follow on: the running sub-agent opens as a tab and comes to the front. Off (or paused): a NEW run opens as a tab behind the one in
-  // front and glows once. A run already going when the pane shows is not added by itself.
-  const [flash, setFlash] = useState<ReadonlySet<string>>(() => new Set());
-  const flashTimers = useRef<number[]>([]);
-  useEffect(() => () => { for (const t of flashTimers.current) window.clearTimeout(t); }, []);
-  const flashTab = useCallback((key: string) => {
-    setFlash((f) => new Set([...f, key]));
-    flashTimers.current.push(window.setTimeout(() => setFlash((f) => { const n = new Set(f); n.delete(key); return n; }), PANEL_MENU.openedFlashMs));
-  }, []);
-  const seenRun = useRef<string | null>(runningId);
+  // ticket 268, 1338: Follow on: the running sub-agent opens as a tab and comes to the front. Off (or paused): nothing opens by itself.
   useEffect(() => {
-    if (!chat || !runningId) return;
-    const ref: ItemRef = { kind: 'agent', id: runningId };
-    if (details.follow && !details.paused) { seenRun.current = runningId; detailsMemory.followTo(chat, ref); return; }
-    if (seenRun.current === runningId) return;
-    seenRun.current = runningId;
-    if (detailsMemory.followTo(chat, ref)) flashTab(itemKey(ref));
-  }, [chat, runningId, details.follow, details.paused, details.active, flashTab]);
+    if (chat && runningId && details.follow && !details.paused) detailsMemory.followTo(chat, { kind: 'agent', id: runningId });
+  }, [chat, runningId, details.follow, details.paused, details.active]);
   // ticket 1338: ⌘W with the pane in focus closes the tab in front, as in the Browser pane. The last one leaves the empty state; with none, the pane closes.
   const closeFront = useRef<() => Promise<'closed' | 'none'>>(async () => 'none');
   closeFront.current = async () => {
@@ -328,7 +312,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
   };
   return (
     <div data-testid="details-panel" onKeyDown={onKeyDown} className="flex min-h-0 flex-1 flex-col">
-      <OpenedTabs chat={chat} items={timeline} root={project?.path ?? ''} flash={flash} tail={(
+      <OpenedTabs chat={chat} items={timeline} root={project?.path ?? ''} tail={(
         <>
           {hasAgents ? (
             <span data-strip-tail className="flex shrink-0">
