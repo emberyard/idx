@@ -236,7 +236,9 @@ describe('ticket 263: Changes and where files open from', () => {
     expect(store.getState().rightPanel).toMatchObject({ open: true, tab: 'files' });
     expect(detailsMemory.get('s1').active).toBeNull();
   });
-  it('[ and ] step through the files of the chat', async () => {
+  // ticket 1338: [ and ] move along the open tabs (each opened file is a tab).
+  it('[ and ] step through the open file tabs', async () => {
+    openFile(`${ROOT}/docs/b.md`);
     openFile(`${ROOT}/src/a.ts`);
     const two = [...edits, makeMessage({ id: 'a2', role: 'assistant', parts: [use('w2', 'Write', { file_path: `${ROOT}/docs/b.md`, content: 'x' })], ts: 4 }), makeMessage({ id: 'r2', role: 'tool', parts: [res('w2', 'ok')], ts: 5 })];
     const { user } = view({ 'src/a.ts': text('x'), 'docs/b.md': text('y') }, two);

@@ -162,12 +162,14 @@ describe('ticket 262: changes, plan and to-do in Details', () => {
     });
     expect(screen.getByTestId('todos-view')).toHaveTextContent('2 of 2 done');
   });
-  it('[ and ] step through items of the same kind only', async () => {
+  // ticket 1338: [ and ] move along the open tabs; each tab is named once, in its tab.
+  it('[ and ] step through the open tabs', async () => {
     const two = turn();
     two.push(makeMessage({ id: 'a2', role: 'assistant', parts: [use('t_edit2', 'Edit', { file_path: '/Users/r/site/src/b.ts', old_string: 'x', new_string: 'y' })], ts: 20 }), makeMessage({ id: 'r2', role: 'tool', parts: [res('t_edit2', 'ok')], ts: 21 }));
+    detailsMemory.open('s1', { kind: 'diff', id: 't_edit2' });
     detailsMemory.open('s1', { kind: 'diff', id: 't_edit' });
     const { user } = renderWithIdx(<DetailsView projectId="p1" />, { state: state(two, { rightPanel: { open: true, tab: 'details' } }) });
-    expect(screen.getByRole('heading', { level: 2, name: 'Change 1 of 2' })).toBeInTheDocument();
+    expect(screen.getAllByRole('tab')).toHaveLength(2);
     (document.querySelector('[data-details-header]') as HTMLElement).focus();
     await user.keyboard(']');
     expect(detailsMemory.get('s1').active).toEqual({ kind: 'diff', id: 't_edit2' });

@@ -1,5 +1,5 @@
 import { ChevronDown } from 'lucide-react';
-import { useLayoutEffect, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { DropdownMenu } from './DropdownMenu';
 
@@ -30,27 +30,43 @@ export function tabsThatFit(count: number, width: number, tabMin: number, gap: n
 }
 
 /**
+ * ticket 1338: how many tabs to show when the strip's measured `room` may already leave out the "All tabs N" button (`tailShown`: it was on
+ * screen when the room was read). Then the room is not reduced for it a second time; otherwise as `tabsThatFit`.
+ */
+export function tabsToShow(count: number, room: number, tabMin: number, gap: number, max: number, tailShown: boolean): number {
+  if (!(room > 0)) return Math.min(count, max);
+  if (!tailShown) return tabsThatFit(count, room, tabMin, gap, max);
+  return Math.max(1, Math.min(count, max, Math.floor((room + gap) / (tabMin + gap))));
+}
+
+/**
  * ticket 631: the room a tab strip has for its tabs, measured: the strip's inner width minus its trailing buttons (`[data-strip-tail]`,
  * each with the strip's gap before it), and that gap. `room` is 0 until measured (callers then show up to their count cap).
  */
 export function useStripRoom(ref: React.RefObject<HTMLElement | null>): { room: number; gap: number } {
   const [fit, setFit] = useState({ room: 0, gap: 0 });
+  const measure = useRef<() => void>(() => {});
+  measure.current = () => {
+    const el = ref.current;
+    if (!el) return;
+    const cs = getComputedStyle(el);
+    const gap = Number.parseFloat(cs.columnGap) || 0;
+    const tail = [...el.querySelectorAll<HTMLElement>('[data-strip-tail]')].reduce((n, t) => n + t.offsetWidth + gap, 0);
+    const pad = (Number.parseFloat(cs.paddingLeft) || 0) + (Number.parseFloat(cs.paddingRight) || 0);
+    const room = Math.max(0, Math.floor(el.clientWidth - pad - tail));
+    setFit((prev) => (prev.room === room && prev.gap === gap ? prev : { room, gap }));
+  };
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return undefined;
-    const measure = () => {
-      const cs = getComputedStyle(el);
-      const gap = Number.parseFloat(cs.columnGap) || 0;
-      const tail = [...el.querySelectorAll<HTMLElement>('[data-strip-tail]')].reduce((n, t) => n + t.offsetWidth + gap, 0);
-      const pad = (Number.parseFloat(cs.paddingLeft) || 0) + (Number.parseFloat(cs.paddingRight) || 0);
-      const room = Math.max(0, Math.floor(el.clientWidth - pad - tail));
-      setFit((prev) => (prev.room === room && prev.gap === gap ? prev : { room, gap }));
-    };
-    measure();
-    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    measure.current();
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => measure.current());
     ro?.observe(el);
     return () => ro?.disconnect();
   }, [ref]);
+  // ticket 1338: a trailing button that appears or changes (the "All tabs N" chip once some tabs overflow) changes the room without resizing the
+  // row itself, so the room is read again after every render (it only sets state when the number changes).
+  useLayoutEffect(() => { measure.current(); });
   return fit;
 }
 
