@@ -1054,10 +1054,11 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
  * v5: ONE work area. The chat, Details and the panes are a single sheet: the radius sits on its four OUTER corners, one rim, and between the regions
  * there are only straight hairlines (no gaps, no inner rounded corners). The sheet is the wrapper `[data-work-area]`.
  */
-/* Several chat groups: the shell column is desk, each column a sheet. */
-[data-desk] [data-sheet]:has([data-chat-column]:not([data-columns="1"])) { background: transparent; box-shadow: none; border-radius: 0; margin: 0; overflow: visible; }
-[data-desk] [data-sheet]:has([data-chat-column]:not([data-columns="1"])) header[role="banner"] { background: transparent; }
-[data-desk] [data-chat-columns]:has([data-chat-column]:not([data-columns="1"])) { gap: var(--sheet-gap); padding: 0 var(--sheet-gap) var(--sheet-gap) 0; }
+/* Several chat groups: the shell column is desk, each column a sheet. IDX-1349: `data-chat-groups` is set by ChatColumns, never a :has() here
+   (the sheet holds the composer: a :has() on it restyled the whole work area on every key). */
+[data-desk] [data-sheet][data-chat-groups] { background: transparent; box-shadow: none; border-radius: 0; margin: 0; overflow: visible; }
+[data-desk] [data-sheet][data-chat-groups] header[role="banner"] { background: transparent; }
+[data-desk] [data-chat-columns][data-chat-groups] { gap: var(--sheet-gap); padding: 0 var(--sheet-gap) var(--sheet-gap) 0; }
 [data-desk] [data-work-area] { box-shadow: none; }
 /* Softer layers (owner): a group's page, terminal and address field sit inset in the group with soft corners, and the address field is a faint pill with no border. */
 [data-pane="browser"] [data-testid="native-view-host"], [data-pane="terminal"] [role="tabpanel"] { margin: 0 calc(var(--idx-size-spacing) * 2.5) calc(var(--idx-size-spacing) * 2.5); border-radius: var(--idx-radius-md); }

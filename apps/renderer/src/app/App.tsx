@@ -91,7 +91,6 @@ const ActivityPage = lazy(() => import('../activity/ActivityPage').then((m) => (
 const MemoryPage = lazy(() => import('../memory/MemoryPage').then((m) => ({ default: m.MemoryPage })));
 const ScheduledPage = lazy(() => import('../schedules/ScheduledPage').then((m) => ({ default: m.ScheduledPage })));
 import { useIdleArchiveNotice } from '../archive/useIdleArchiveNotice';
-const ChatsPage = lazy(() => import('../browse/AllChatsPage').then((m) => ({ default: m.AllChatsPage })));
 const OutputsPage = lazy(() => import('../browse/OutputsPage').then((m) => ({ default: m.OutputsPage })));
 const TilesView = lazy(() => import('../shell/TilesView').then((m) => ({ default: m.TilesView })));
 import { ProjectsPage } from '../projects/ProjectsPage';
@@ -155,7 +154,7 @@ import { LookRoot } from '../look/look';
 import { ViewWindow } from '../views/ViewWindow';
 import { useObservability } from '../obs/useObservability';
 import { ReportIssueDialog } from '../obs/ReportIssueDialog';
-import { LazyBrowserView, LazyDiffView, LazySettingsShell, LazySlot, LazyTerminalDrawer, LazyTerminalPanel, preloadBrowserView } from './lazySurfaces';
+import { allChatsChunk, LazyAllChatsPage, LazyBrowserView, LazyDiffView, LazySettingsShell, LazySlot, LazyTerminalDrawer, LazyTerminalPanel, preloadBrowserView, settingsChunk } from './lazySurfaces';
 import { LazyFallback } from '../ui/LazyFallback';
 import { CloneDialog } from '../shell/CloneDialog';
 import { HostsDialog } from '../shell/HostsDialog';
@@ -259,7 +258,11 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   useEffect(() => {
     if (boot.status !== 'ready') return;
     const ric = window.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 0));
-    ric(() => { void preloadMarkdown(); });
+    // IDX-1349: then, one idle turn at a time, the Settings and All chats chunks: their first open took ~330 ms (measured; every later open
+    // ~25 ms). A preloaded page then opens without suspending (lazySurfaces `preloadable`).
+    // Tests skip the two pages (the real modules are heavy and no test opens them through this path).
+    const pages = (): void => { if (import.meta.env.MODE === 'test') return; void settingsChunk.preload().then(() => ric(() => { void allChatsChunk.preload(); })); };
+    ric(() => { void preloadMarkdown().then(() => ric(pages)); });
   }, [boot.status]);
   // The browser chunk starts in the same turn the panel is told to open, before this render mounts the lazy view.
   const store = useIdxStore();
@@ -305,7 +308,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <AppShell
         topBar={<TopBar />}
         sidebar={<Sidebar />}
-        main={<>{shown === 'projects' || shown === 'archive' ? <ProjectsPage /> : shown === 'home' ? <InboxPage /> : shown === 'chats' ? <Suspense fallback={<LazyFallback />}><ChatsPage /></Suspense> : shown === 'activity' ? <Suspense fallback={<LazyFallback />}><ActivityPage /></Suspense> : shown === 'memory' ? <Suspense fallback={<LazyFallback />}><MemoryPage /></Suspense> : shown === 'scheduled' ? <Suspense fallback={<LazyFallback />}><ScheduledPage /></Suspense> : shown === 'outputs' ? <Suspense fallback={<LazyFallback />}><OutputsPage /></Suspense> : shown === 'tiles' ? <Suspense fallback={<LazyFallback />}><TilesView /></Suspense> : <><ChatColumns />{drawerOpen ? <LazySlot label="Loading terminal"><LazyTerminalDrawer /></LazySlot> : null}</>}{view === 'settings' ? <LazySlot label="Loading settings"><LazySettingsShell /></LazySlot> : null}</>}
+        main={<>{shown === 'projects' || shown === 'archive' ? <ProjectsPage /> : shown === 'home' ? <InboxPage /> : shown === 'chats' ? <Suspense fallback={<LazyFallback />}><LazyAllChatsPage /></Suspense> : shown === 'activity' ? <Suspense fallback={<LazyFallback />}><ActivityPage /></Suspense> : shown === 'memory' ? <Suspense fallback={<LazyFallback />}><MemoryPage /></Suspense> : shown === 'scheduled' ? <Suspense fallback={<LazyFallback />}><ScheduledPage /></Suspense> : shown === 'outputs' ? <Suspense fallback={<LazyFallback />}><OutputsPage /></Suspense> : shown === 'tiles' ? <Suspense fallback={<LazyFallback />}><TilesView /></Suspense> : <><ChatColumns />{drawerOpen ? <LazySlot label="Loading terminal"><LazyTerminalDrawer /></LazySlot> : null}</>}{view === 'settings' ? <LazySlot label="Loading settings"><LazySettingsShell /></LazySlot> : null}</>}
         panel={projectId ? (
           <ErrorBoundary label="This panel">
             <RightPanel views={paneViews(projectId)} />

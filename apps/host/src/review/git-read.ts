@@ -67,16 +67,31 @@ export async function statusEntries(top: string): Promise<StatusEntry[]> {
   return out;
 }
 
+/**
+ * IDX-1349: `fn` over `items`, at most `limit` at a time, results in the items' order. The reads of one review are independent git
+ * processes; one after another they were the whole wait of the Changes pane.
+ */
+export async function mapInOrder<T, R>(items: readonly T[], limit: number, fn: (item: T, index: number) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const worker = async (): Promise<void> => { while (next < items.length) { const i = next++; out[i] = await fn(items[i]!, i); } };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, worker));
+  return out;
+}
+
 /** The file as git has it at HEAD (bytes untouched by any filter), its mode, or why not. */
 export async function headBlob(top: string, rel: string): Promise<{ bytes: Buffer; mode: number } | 'missing' | 'too_large'> {
   const spec = `HEAD:${rel.split(sep).join('/')}`;
-  const shown = await gitRead(top, ['show', spec], DIFFS.maxFileBytes + 1);
+  // IDX-1349: both reads at once (the mode read is cheap and simply unused when the blob is missing or too large).
+  const [shown, ls] = await Promise.all([
+    gitRead(top, ['show', spec], DIFFS.maxFileBytes + 1),
+    gitRead(top, ['ls-files', '-s', '--', rel.split(sep).join('/')], DIFFS.gitLineMaxBytes),
+  ]);
   if (shown.code !== 0) {
     // Over the cap the process is killed (code -1 / signal); a real "not in HEAD" is exit 128 with nothing on stdout.
     return shown.code === REVIEW.host.gitMissingExitCode ? 'missing' : 'too_large';
   }
   if (shown.stdout.length > DIFFS.maxFileBytes) return 'too_large';
-  const ls = await gitRead(top, ['ls-files', '-s', '--', rel.split(sep).join('/')], DIFFS.gitLineMaxBytes);
   // `ls-files -s` shows the index; HEAD's mode is the same unless the index differs, which the byte compare covers. Only the exec bit matters.
   const exec = /^100755 /.test(text(ls));
   return { bytes: shown.stdout, mode: exec ? REVIEW.host.executableFileMode : REVIEW.host.plainFileMode };

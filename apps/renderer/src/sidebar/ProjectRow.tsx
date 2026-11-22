@@ -1,6 +1,6 @@
 import { ALL_CHATS, LISTS, NEEDS_YOU, PROJECT_ROLLUP, SIDEBAR_NAV } from '#config';
 import { ChevronDown, ChevronRight, Pin } from 'lucide-react';
-import { type DragEvent, type KeyboardEvent, type MouseEvent, useMemo, useRef, useState } from 'react';
+import { type DragEvent, type KeyboardEvent, type MouseEvent, memo, useMemo, useRef, useState } from 'react';
 import type { Project } from '../host/rpc';
 import { preload } from '../host/preload';
 import { useOpenInEntries } from '../lib/editor';
@@ -89,7 +89,17 @@ export const PROJECT_HEADER = '[&_[data-row-title]]:sidebar-head [&_[data-row-ti
  * the drop like a strip tab's tear-off); dragging it onto another row of its group reorders (ticket 383, the tab strip follows).
  */
 /** `reorder` (ticket 298): the group this project sits in and the group as shown (Pinned, or the active ones). */
-export function ProjectRow({ project, now, reorder }: { project: Project; now: number; reorder?: RowReorder }) {
+type ProjectRowProps = { project: Project; now: number; reorder?: RowReorder };
+const sameReorder = (a: RowReorder | undefined, b: RowReorder | undefined): boolean =>
+  a === b || (a !== undefined && b !== undefined && a.list === b.list && a.visible.length === b.visible.length && a.visible.every((id, i) => id === b.visible[i]));
+/**
+ * IDX-1349: the list builds a new `reorder` object every render; by value it is the same. Without this every open project re-rendered with
+ * all its rows several times on each chat switch (240 project rows and ~6 000 components for one click, measured). What the row reads from the
+ * store still re-renders it as before.
+ */
+export const ProjectRow = memo(ProjectRowView, (a: ProjectRowProps, b: ProjectRowProps) => a.project === b.project && a.now === b.now && sameReorder(a.reorder, b.reorder));
+
+function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
   const actions = useActions();
   const store = useIdxStore();
   const openIn = useOpenInEntries();

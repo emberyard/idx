@@ -91,6 +91,8 @@ export const ROWS = [
     globs: ['scripts/live/hover-reach-check.mjs'] },
   { id: 'clip', suites: ['clip'], note: 'IDX-1345 no text or control clipped, cut off, squeezed or pushed out of its box (long names, four widths, panel open and closed)',
     globs: ['scripts/live/clip-check.mjs'] },
+  { id: 'speed', suites: ['speed'], note: 'IDX-1349 speed sweep on a heavy profile: click to paint, typing, streaming and scroll frames, cold start, memory, with budgets',
+    globs: ['scripts/live/speed-sweep-check.mjs', 'scripts/live/speed-sweep-seed.mjs', 'scripts/live/speed-sweep-page.mjs'] },
   { id: 'agent-token-scope', suites: ['token-scope'], note: 'IDX-1334 agents hold only a scoped chat token; the full host token never on disk',
     globs: ['packages/protocol/src/rpc/server.ts', 'packages/mcp/src/**', 'apps/host/src/lockfile.ts', 'apps/desktop/src/main/host/host-token.ts', 'scripts/live/agent-token-scope-check.mjs'] },
   { id: 'orchestration', suites: ['orchestration', 'subagents', 'layout'], note: 'IDX-729 child chats under a main chat: queue, quota gate, board, summary card',

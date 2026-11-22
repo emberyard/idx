@@ -12,7 +12,7 @@ import type { SnapshotService, TurnOwner } from '../snapshots/snapshot-service.j
 import type { RevertDetail, TurnSnapshots } from '../sessions/turn-snapshots.js';
 import { revertHunk, parseHunks } from '../sessions/turn-snapshots.js';
 import { applyOps, type FileOp } from './file-ops.js';
-import { generatedByAttribute, gitRead, headBlob, relativeToFolder, repoInfo, statusEntries } from './git-read.js';
+import { generatedByAttribute, gitRead, headBlob, mapInOrder, relativeToFolder, repoInfo, statusEntries } from './git-read.js';
 import { describe as describeDiff, hunkHashes, hunkLines, splitHunks } from './hunks.js';
 import { ReviewStore, type NoteEntry } from './review-store.js';
 import { folderPath, PathRefused, realFolder } from './safe-path.js';
@@ -174,17 +174,22 @@ export class ReviewService {
     const info = await repoInfo(s.cwd);
     if (!info) return none(REVIEW.copy.scopeDisabled.notGit);
     const base: ChangesBase = { label: info.head === null ? 'No commits yet' : `HEAD ${info.head.slice(0, 7)}`, at: null, sha: info.head };
-    if (info.head !== null) {
-      const t = await gitRead(info.top, ['show', '-s', '--format=%ct', 'HEAD'], REVIEW.host.gitOneLineMaxBytes);
+    // IDX-1349: the commit time and the status are independent reads: both at once.
+    const [t, status] = await Promise.all([
+      info.head === null ? null : gitRead(info.top, ['show', '-s', '--format=%ct', 'HEAD'], REVIEW.host.gitOneLineMaxBytes),
+      statusEntries(info.top),
+    ]);
+    if (t) {
       const secs = Number(t.stdout.toString('utf8').trim());
       if (t.code === 0 && Number.isFinite(secs)) base.at = secs * REVIEW.host.msPerSecond;
     }
-    const entries = (await statusEntries(info.top)).filter((e) => e.kind !== 'conflict');
+    const entries = status.filter((e) => e.kind !== 'conflict');
     const inside: Array<{ e: (typeof entries)[number]; rel: string }> = [];
     for (const e of entries) { const rel = relativeToFolder(info.top, s.cwd, e.path); if (rel !== null) inside.push({ e, rel }); }
     const truncated = inside.length > DIFFS.maxFilesPerTurn;
-    const rows: Array<{ rel: string; top: string; kind: string; before: Buffer | null; after: Buffer | null; big: boolean; bigSize?: number }> = [];
-    for (const { e, rel } of inside.slice(0, DIFFS.maxFilesPerTurn)) {
+    type Row = { rel: string; top: string; kind: string; before: Buffer | null; after: Buffer | null; big: boolean; bigSize?: number };
+    // IDX-1349: each file's HEAD read is its own git process; they run REVIEW.host.readConcurrency at a time, rows kept in status order.
+    const read = await mapInOrder(inside.slice(0, DIFFS.maxFilesPerTurn), REVIEW.host.readConcurrency, async ({ e, rel }): Promise<Row | null> => {
       const abs = join(realFolder(s.cwd), rel);
       let after: Buffer | null = null;
       let big = false;
@@ -192,17 +197,18 @@ export class ReviewService {
       if (e.kind !== 'deleted') {
         try {
           const st = lstatSync(abs);
-          if (!st.isFile()) continue; // a link or a folder: not a file the owner reviews here
+          if (!st.isFile()) return null; // a link or a folder: not a file the owner reviews here
           if (st.size > DIFFS.maxFileBytes) { big = true; bigSize = st.size; } else after = readFileSync(abs);
-        } catch { continue; }
+        } catch { return null; }
       }
       let before: Buffer | null = null;
       if (e.kind === 'modified' || e.kind === 'deleted') {
         const h = info.head === null ? 'missing' : await headBlob(info.top, e.path);
         if (h === 'too_large') big = true; else if (h !== 'missing') before = h.bytes;
       }
-      rows.push({ rel, top: e.path, kind: e.kind, before, after, big, ...(bigSize === undefined ? {} : { bigSize }) });
-    }
+      return { rel, top: e.path, kind: e.kind, before, after, big, ...(bigSize === undefined ? {} : { bigSize }) };
+    });
+    const rows = read.filter((r): r is Row => r !== null);
     // A rename: a file gone from git and a new file with the same bytes (never a guess on content that differs).
     const gone = rows.filter((r) => r.kind === 'deleted' && r.before !== null && r.before.length > 0);
     const renamed = new Map<string, string>();
@@ -212,24 +218,29 @@ export class ReviewService {
       const m = gone.find((g) => !used.has(g.rel) && g.before!.equals(r.after!));
       if (m) { renamed.set(r.rel, m.rel); used.add(m.rel); }
     }
-    const generated = await generatedByAttribute(info.top, rows.map((r) => r.top));
-    const files: FileDiff[] = [];
-    for (const r of rows) {
-      if (used.has(r.rel)) continue;
-      const status = renamed.has(r.rel) ? 'renamed' as const : r.kind === 'deleted' ? 'deleted' as const : r.kind === 'modified' ? 'modified' as const : 'added' as const;
-      let diff: FileDiff;
-      if (status === 'renamed') diff = { path: r.rel, patch: '', add: 0, del: 0, status, oldPath: renamed.get(r.rel)! };
-      else if (r.big) diff = { path: r.rel, patch: '', add: 0, del: 0, kind: 'too_large', status, ...(r.bigSize === undefined ? {} : { size: r.bigSize }) };
-      else {
-        diff = { ...(await this.deps.snapshots.diffBytes(r.rel, r.before, r.after, { ignoreWhitespace: ws })), status };
-        const bytes = r.after ?? r.before;
-        if (diff.kind === 'binary' && bytes) diff.size = bytes.length;
-      }
+    const kept = rows.filter((r) => !used.has(r.rel));
+    // IDX-1349: the attribute read and each file's diff (a git process each) run at once, files kept in order.
+    const [generated, files] = await Promise.all([
+      generatedByAttribute(info.top, rows.map((r) => r.top)),
+      mapInOrder(kept, REVIEW.host.readConcurrency, async (r): Promise<FileDiff> => {
+        const status = renamed.has(r.rel) ? 'renamed' as const : r.kind === 'deleted' ? 'deleted' as const : r.kind === 'modified' ? 'modified' as const : 'added' as const;
+        let diff: FileDiff;
+        if (status === 'renamed') diff = { path: r.rel, patch: '', add: 0, del: 0, status, oldPath: renamed.get(r.rel)! };
+        else if (r.big) diff = { path: r.rel, patch: '', add: 0, del: 0, kind: 'too_large', status, ...(r.bigSize === undefined ? {} : { size: r.bigSize }) };
+        else {
+          diff = { ...(await this.deps.snapshots.diffBytes(r.rel, r.before, r.after, { ignoreWhitespace: ws })), status };
+          const bytes = r.after ?? r.before;
+          if (diff.kind === 'binary' && bytes) diff.size = bytes.length;
+        }
+        return diff;
+      }),
+    ]);
+    const described = files.map((diff, i) => {
       const d = describeDiff(diff, { whitespaceHidden: ws });
-      if (generated.has(r.top)) d.generated = true;
-      files.push(d);
-    }
-    return { source: 'git', files, base, chatFiles, truncated };
+      if (generated.has(kept[i]!.top)) d.generated = true;
+      return d;
+    });
+    return { source: 'git', files: described, base, chatFiles, truncated };
   }
 
   // ---- revert -------------------------------------------------------------------------------------------------------------------

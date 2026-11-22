@@ -9098,6 +9098,8 @@ export const PERF = {
   deltaFlushFallbackMs: 100,
   /** Renderer (ticket 1143): window-state push decisions kept for the Dev live checks (`__idxTest.windowEcho()`). */
   windowEchoTrailMax: 30,
+  /** Renderer (IDX-1349): highlighted code blocks kept, so a chat opened again paints its colours in the first frame (80 ms a switch on a 400-turn chat). */
+  codePaintCache: 300,
   /**
    * Polish A (IDX-60) budgets, measured on a hidden scratch instance (CDP + main-process timers). Numbers and method:
    * docs/perf/perf-report.md ("Pass 2"). `perf-budgets.test.ts` guards the ones a unit test can see.

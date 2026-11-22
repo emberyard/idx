@@ -13,7 +13,8 @@ import { MARKER_ENV, TAG_ENV, runGuard } from './reaper.mjs';
 
 export const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const DESKTOP = join(ROOT, 'apps/desktop');
-const DIST = join(ROOT, 'apps/renderer/dist');
+// IDX-1349: IDX_LIVE_RENDERER_DIST serves another build of the renderer (the speed sweep's unminified build, for readable component names).
+const DIST = process.env.IDX_LIVE_RENDERER_DIST ? resolve(process.env.IDX_LIVE_RENDERER_DIST) : join(ROOT, 'apps/renderer/dist');
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Ticket 779: live runs the dev-flavor app, which prefixes the native title with "DEV · ". Assertions read the product title. */
@@ -318,6 +319,10 @@ export async function livePorts(names = ['cdp', 'inspector'], { min = 20000, max
   return out;
 }
 
+/** IDX-1349: a script every page of the next launches runs first in <head> (the speed sweep's boot clock). */
+let liveHeadScript = '';
+export function setLiveHeadScript(src) { liveHeadScript = src ?? ''; }
+
 /** Serves the built renderer (apps/renderer/dist) on 127.0.0.1; the unpackaged app loads it via IDX_RENDERER_URL. */
 function serveRenderer(port = 0, firstRun = false, whatsNew = false) {
   // IDX-219: a fresh data dir is a first run, and the "Set up permissions" dialog (IDX-168) then sits over the window and eats
@@ -336,7 +341,8 @@ function serveRenderer(port = 0, firstRun = false, whatsNew = false) {
     if (!file.startsWith(DIST) || !existsSync(file)) file = join(DIST, 'index.html');
     res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' });
     const body = readFileSync(file);
-    res.end(!firstRun && extname(file) === '.html' ? body.toString('utf8').replace('<head>', `<head>${seed}${seedWhatsNew}`) : body);
+    const head = liveHeadScript ? `<script>${liveHeadScript}</script>` : '';
+    res.end(extname(file) === '.html' && (head || !firstRun) ? body.toString('utf8').replace('<head>', `<head>${head}${firstRun ? '' : seed + seedWhatsNew}`) : body);
   });
   return new Promise((r) => server.listen(port, '127.0.0.1', () => r(server)));
 }
