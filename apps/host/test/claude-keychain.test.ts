@@ -81,11 +81,11 @@ describe('finding sign-ins on this Mac', () => {
   it('lists slot and config folders by names only and never opens a file', async () => {
     env = makeTestEnv();
     const home = homeWith({
-      '.claude-work': [], '.claude-old': ['.credentials.json'], '.claude-team': ['projects/', '.claude.json'],
+      '.claude-work': [], '.claude-old': ['.login'], '.claude-team': ['projects/', '.claude.json'],
       '.claude-mem': ['settings.json', 'db.sqlite'], '.claude': ['projects/'], 'claude-x': [], '.claudex': [],
     });
     writeFileSync(join(home, '.claude-file'), 'x');
-    chmodSync(join(home, '.claude-old', '.credentials.json'), 0o000); // unreadable: the scan still works, so it never reads it
+    chmodSync(join(home, '.claude-old', '.login'), 0o000); // unreadable: the scan still works, so it never reads it
     const found = await scanClaudeSignIns({ home, used: [{ label: 'Old', path: join(home, '.claude-old') }] });
     // The module has no way to read a file: it imports only readdir and lstat.
     const src = readFileSync(new URL('../src/accounts/claude-signins.ts', import.meta.url), 'utf8');
@@ -123,10 +123,13 @@ describe('finding sign-ins on this Mac', () => {
   });
 
   it('classifies folders conservatively', () => {
+    const f = (name: string, dir = false) => ({ name, dir });
     expect(classifyClaudeFolder([])).toBe('slot');
-    expect(classifyClaudeFolder(['.credentials.json'])).toBe('slot');
-    expect(classifyClaudeFolder(['projects', 'settings.json'])).toBe('config');
-    expect(classifyClaudeFolder(['settings.json'])).toBeNull();
+    expect(classifyClaudeFolder([f('.login'), f('.DS_Store')])).toBe('slot');
+    expect(classifyClaudeFolder([f('.a'), f('.b'), f('.c')])).toBeNull();
+    expect(classifyClaudeFolder([f('.cache', true)])).toBeNull();
+    expect(classifyClaudeFolder([f('projects', true), f('settings.json')])).toBe('config');
+    expect(classifyClaudeFolder([f('settings.json')])).toBeNull();
     expect(claudeSignInName('.claude-work')).toBe('work');
     expect(claudeSignInName('.claude.json')).toBeNull();
     expect(claudeSignInName('.claude-')).toBeNull();

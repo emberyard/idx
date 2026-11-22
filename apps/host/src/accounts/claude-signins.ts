@@ -28,6 +28,7 @@ export const realSignInFs: SignInFs = {
 };
 
 const nameOf = (e: Dirent | string): string => (typeof e === 'string' ? e : e.name);
+const entryOf = (e: Dirent | string): { name: string; dir: boolean } => (typeof e === 'string' ? { name: e, dir: false } : { name: e.name, dir: e.isDirectory() });
 
 /** The path as a shell writes it: `~` expanded and no trailing slash. Links are NOT resolved (the Keychain entry is a hash of this string). */
 export function plainSlotPath(typed: string, home: string): string {
@@ -47,7 +48,7 @@ export async function scanClaudeSignIns(o: { home: string; fs?: SignInFs; used: 
     if (!name) continue;
     const path = join(o.home, folder);
     if ((await fs.kindOf(path)) !== 'dir') continue;
-    const kind = classifyClaudeFolder((await fs.list(path)).map(nameOf));
+    const kind = classifyClaudeFolder((await fs.list(path)).map(entryOf));
     if (!kind) continue;
     const usedBy = o.used.find((u) => u.path === path)?.label;
     out.push({ path, name, kind, ...(usedBy ? { usedBy } : {}) });
@@ -72,8 +73,9 @@ export async function validateSlot(o: { typed: string; home: string; defaultConf
   else if (kind === 'link') checks.push({ id: 'exists', state: 'block', text: C.isLink });
   else {
     checks.push({ id: 'exists', state: 'ok', text: C.exists });
-    const names = (await fs.list(path)).map(nameOf);
-    const looks = classifyClaudeFolder(names);
+    const entries = (await fs.list(path)).map(entryOf);
+    const names = entries.map((e) => e.name);
+    const looks = classifyClaudeFolder(entries);
     if (looks === 'config') checks.push({ id: 'looks', state: 'block', text: C.looksConfig });
     else if (looks === 'slot') checks.push({ id: 'looks', state: 'ok', text: names.length === 0 || names.every((n) => n === '.DS_Store') ? C.empty : C.fallback });
     else checks.push({ id: 'looks', state: 'warn', text: C.looksOther });

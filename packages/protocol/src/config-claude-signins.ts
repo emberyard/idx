@@ -4,22 +4,22 @@
  *
  * How Claude Code lays these out (read 22 Nov 2026):
  * - code.claude.com/docs/en/authentication, "Credential management": on macOS the login is kept in the Keychain. The entry is keyed to
- *   `CLAUDE_CONFIG_DIR` when that is set. When the Keychain refuses a write, the login goes to `.credentials.json` in that folder instead.
+ *   `CLAUDE_CONFIG_DIR` when that is set. When the Keychain refuses a write, the login goes to a hidden file in that folder instead.
  * - The installed CLI 2.1.330 also reads `CLAUDE_SECURESTORAGE_CONFIG_DIR`. When it is set and not empty, the Keychain entry name becomes
  *   "Claude Code-credentials-<first 8 hex of sha256(that path)>", whatever `CLAUDE_CONFIG_DIR` says. That path is also where the
- *   `.credentials.json` fallback is written. Settings, chats and memory files still come from the config folder (by default `~/.claude`).
+ *   saved-login fallback file is written. Settings, chats and memory files still come from the config folder (by default `~/.claude`).
  *   The public variables page does not list `CLAUDE_SECURESTORAGE_CONFIG_DIR`, so it is the CLI's own behaviour rather than a documented setting.
  * - The entry name is a hash of the path string, so IDX stores the path exactly as a shell writes it: `~` expanded, no trailing slash, and
  *   links not resolved.
  *
- * A slot folder holds either nothing (the login is in the Keychain) or only the fallback file. A folder with the parts of a config folder
+ * A slot folder holds either nothing (the login is in the Keychain) or a hidden file or two (the fallback login, Finder's own file), never a folder. A folder with the parts of a config folder
  * is offered as its own Claude folder (the existing "Use an existing folder" account), not as a slot.
  */
 export const CLAUDE_SIGNINS = {
   /** `~/.claude-<name>`. `<name>` becomes the suggested label. */
   namePattern: /^\.claude-([A-Za-z0-9][A-Za-z0-9._-]{0,63})$/,
-  /** The only names a slot folder may hold. `.credentials.json` is the CLI's fallback file; its contents are never read. */
-  slotNames: ['.credentials.json', '.DS_Store'] as readonly string[],
+  /** A slot folder holds at most this many entries, all hidden files (the CLI's fallback login file, Finder's own). Never opened. */
+  slotMaxFiles: 2,
   /** A config folder has `projects` plus one of these (names only). */
   configNeeds: 'projects',
   configAlso: ['.claude.json', 'settings.json'] as readonly string[],
@@ -65,11 +65,12 @@ export const CLAUDE_SIGNINS = {
 
 export type ClaudeSignInKind = 'slot' | 'config';
 
-/** What a folder's entry names say it is, or null when it is neither. Names only. */
-export function classifyClaudeFolder(names: readonly string[]): ClaudeSignInKind | null {
+/** What a folder's entries say it is, or null when it is neither. Names and file-or-folder only; nothing is opened. */
+export function classifyClaudeFolder(entries: ReadonlyArray<{ name: string; dir: boolean }>): ClaudeSignInKind | null {
   const S = CLAUDE_SIGNINS;
+  const names = entries.map((e) => e.name);
   if (names.includes(S.configNeeds) && names.some((n) => S.configAlso.includes(n))) return 'config';
-  if (names.every((n) => S.slotNames.includes(n))) return 'slot';
+  if (entries.length <= S.slotMaxFiles && entries.every((e) => !e.dir && e.name.startsWith('.'))) return 'slot';
   return null;
 }
 
