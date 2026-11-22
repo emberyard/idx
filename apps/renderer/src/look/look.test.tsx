@@ -109,5 +109,6 @@ describe('Settings ▸ Appearance (IDX-1042)', () => {
     const names = [...group.querySelectorAll('[role=radio]')].map((el) => el.textContent);
     expect(names).toEqual(['System', 'Light', 'Dark']);
     expect(screen.queryByRole('radio', { name: 'Balanced' })).toBeNull();
-  });
+    // The whole Settings tree is imported cold inside this test; on a busy machine that alone passes the 5 s default.
+  }, 30_000);
 });

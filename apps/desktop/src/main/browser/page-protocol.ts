@@ -1,5 +1,5 @@
 import { createReadStream, realpathSync } from 'node:fs';
-import { realpath, stat } from 'node:fs/promises';
+import { open, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { Readable } from 'node:stream';
 import type { Session } from 'electron';
@@ -30,6 +30,10 @@ export function installPageProtocol(s: Session): void {
       roots,
       realpath: (p) => realpath(p),
       stat: async (p) => { try { return { isFile: (await stat(p)).isFile() }; } catch { return null; } },
+      head: async (p) => {
+        const f = await open(p, 'r');
+        try { const b = Buffer.alloc(LOCAL_PAGE.sniffBytes); const { bytesRead } = await f.read(b, 0, b.length, 0); return b.subarray(0, bytesRead).toString('latin1'); } finally { await f.close(); }
+      },
     });
     if (!plan.path || request.method === 'HEAD') return new Response(null, { status: plan.status, headers: plan.headers });
     const body = Readable.toWeb(createReadStream(plan.path)) as ReadableStream<Uint8Array>;

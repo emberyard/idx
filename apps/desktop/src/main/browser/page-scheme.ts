@@ -88,6 +88,8 @@ export interface PagePlanDeps {
   roots: PageRoots;
   realpath(p: string): Promise<string>;
   stat(p: string): Promise<{ isFile: boolean } | null>;
+  /** IDX-1342: the first bytes of a file (to spot a private key under any name). Absent: names only. */
+  head?(p: string): Promise<string>;
 }
 
 const BASE_HEADERS: Readonly<Record<string, string>> = {
@@ -112,6 +114,25 @@ export function isServable(real: string, root: PageRoot): boolean {
   return root.deep || parts.length === 1;
 }
 
+/**
+ * IDX-1342: files a local page never gets, even inside its own folder: private keys, key stores, credential and cookie stores, and IDX's own
+ * token, key and database. A page can still send what it reads out through a web image or script address (its CSP leaves those open so
+ * reports keep their web fonts, images and chart scripts), so these are refused at the door.
+ */
+const SECRET_NAMES: ReadonlySet<string> = new Set([
+  'credentials', 'known_hosts', 'authorized_keys', 'identity', 'host.json', 'secrets.key', 'idx.db', 'idx.db-wal', 'idx.db-shm',
+  'cookies', 'cookies.sqlite', 'login data', 'logins.json', 'key3.db', 'key4.db', 'keychain.db',
+]);
+const SECRET_EXT: ReadonlySet<string> = new Set(['.pem', '.key', '.p12', '.pfx', '.jks', '.keystore', '.kdbx', '.keychain', '.keychain-db', '.ppk']);
+const PRIVATE_KEY_NAME = /^id_(rsa|dsa|ecdsa|ed25519)(_sk)?$/i;
+/** The start of a PEM or OpenSSH private key, whatever the file is called. */
+const PRIVATE_KEY_HEAD = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/;
+
+export function isSecretFileName(p: string): boolean {
+  const name = basename(p).toLowerCase();
+  return SECRET_NAMES.has(name) || SECRET_EXT.has(extname(name)) || PRIVATE_KEY_NAME.test(name);
+}
+
 /** What to answer for one request on the scheme. */
 export async function planPageResponse(d: PagePlanDeps): Promise<PagePlan> {
   if (d.method !== 'GET' && d.method !== 'HEAD') return deny(HTTP_STATUS.methodNotAllowed);
@@ -134,5 +155,11 @@ export async function planPageResponse(d: PagePlanDeps): Promise<PagePlan> {
   const st = await d.stat(real);
   if (!st) return deny(HTTP_STATUS.notFound);
   if (!st.isFile) return deny(HTTP_STATUS.notFound); // no folder listing
+  if (isSecretFileName(real) || isSecretFileName(join(root.real, ...segs))) return deny(HTTP_STATUS.notFound);
+  if (d.head && !/^(image|font|video|audio)\/|^application\/(wasm|pdf)$/.test(contentTypeOf(real))) {
+    let first = '';
+    try { first = await d.head(real); } catch { /* unreadable: the stream below fails the same way */ }
+    if (PRIVATE_KEY_HEAD.test(first)) return deny(HTTP_STATUS.notFound);
+  }
   return { status: HTTP_STATUS.ok, headers: { ...BASE_HEADERS, 'Content-Type': contentTypeOf(real) }, path: real };
 }

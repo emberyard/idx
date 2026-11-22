@@ -262,13 +262,84 @@ export function registryWarning(command: string | null): string | null {
   return TOOLBOX_COMPAT.copy.unknownRegistry;
 }
 
-export function packagePin(command: string | null, args: readonly string[]): string | null {
-  const blob = [command, ...args].filter((x) => !!x).join(' ');
-  const npm = /@([0-9]+\.[0-9]+\.[0-9][\w.-]*)/.exec(blob);
-  if (npm?.[1]) return npm[1];
-  const py = /==([0-9]+\.[0-9]+\.[0-9][\w.]*)/.exec(blob);
-  if (py?.[1]) return py[1];
+/** `name@1.2.3` or `@scope/name@1.2.3`, the whole token. */
+const NPM_PIN = /^(?:@[^/@\s]+\/)?[^@\s/]+@([0-9]+\.[0-9]+\.[0-9][\w.+-]*)$/;
+/** `name==1.2.3` (extras allowed), the whole token. */
+const PY_PIN = /^[A-Za-z0-9][\w.[\],-]*==([0-9]+\.[0-9]+\.[0-9][\w.+-]*)$/;
+/** `registry/image:1.2.3` or `image@sha256:<64 hex>`, the whole token. */
+const IMAGE_PIN = /^[a-z0-9][\w./-]*(?::[\w.-]*?([0-9]+\.[0-9]+\.[0-9][\w.-]*)|@(sha256:[0-9a-f]{64}))$/;
+
+/**
+ * IDX-1342 (security review 22 Nov, finding 19): the package specs a launcher runs, read positionally. Null when the line is not a package
+ * run this can read (then there is no pin). Options that name the package (`-p`, `--package`, `--from`, `--spec`) win over the first word.
+ */
+function packageSpecs(base: string, args: readonly string[]): string[] | null {
+  let rest = [...args];
+  let named: readonly string[] = ['--package', '-p'];
+  let valued: readonly string[] = [];
+  if (base === 'npm') {
+    if (!['exec', 'x'].includes(rest[0] ?? '')) return null;
+    rest = rest.slice(1);
+    valued = ['--call', '-c'];
+  } else if (base === 'pnpm' || base === 'yarn') {
+    if (rest[0] !== 'dlx') return null;
+    rest = rest.slice(1);
+  } else if (base === 'npx') {
+    valued = ['--call', '-c'];
+  } else if (base === 'uvx' || base === 'uv') {
+    if (base === 'uv') { if (rest[0] !== 'tool' || rest[1] !== 'run') return null; rest = rest.slice(2); }
+    named = ['--from'];
+    valued = ['--with', '-w', '--python', '-p', '--index', '--index-url'];
+  } else if (base === 'pipx') {
+    if (rest[0] !== 'run') return null;
+    rest = rest.slice(1);
+    named = ['--spec'];
+    valued = ['--python', '--pip-args', '--index-url'];
+  } else if (base !== 'bunx') {
+    return null;
+  }
+  const picked: string[] = [];
+  for (let i = 0; i < rest.length; i++) {
+    const a = rest[i]!;
+    if (a === '--') { if (picked.length === 0 && rest[i + 1]) return [rest[i + 1]!]; break; }
+    const eq = a.indexOf('=');
+    const flag = a.startsWith('-') ? (eq > 0 ? a.slice(0, eq) : a) : null;
+    if (flag && named.includes(flag)) {
+      const v = eq > 0 ? a.slice(eq + 1) : rest[++i];
+      if (v) picked.push(v);
+      continue;
+    }
+    if (flag && valued.includes(flag)) { if (eq < 0) i++; continue; }
+    if (flag) continue;
+    return picked.length > 0 ? picked : [a];
+  }
+  return picked.length > 0 ? picked : null;
+}
+
+/** The image a `docker run` / `podman run` line names: tokens that look like an image reference with a tag or digest. */
+function imagePin(args: readonly string[]): string | null {
+  if (args[0] !== 'run') return null;
+  for (const a of args.slice(1)) {
+    if (a.startsWith('-') || a.includes('=')) continue;
+    const m = IMAGE_PIN.exec(a);
+    if (m) return m[1] ?? m[2] ?? null;
+  }
   return null;
+}
+
+export function packagePin(command: string | null, args: readonly string[]): string | null {
+  const base = commandBase(command);
+  if (base === 'docker' || base === 'podman') return imagePin(args);
+  const specs = packageSpecs(base, args);
+  if (!specs || specs.length === 0) return null;
+  const py = base === 'uvx' || base === 'uv' || base === 'pipx';
+  let pin: string | null = null;
+  for (const s of specs) {
+    const m = NPM_PIN.exec(s) ?? (py ? PY_PIN.exec(s) : null);
+    if (!m?.[1]) return null;
+    pin ??= m[1];
+  }
+  return pin;
 }
 
 export function unpinnedWarning(command: string | null, args: readonly string[]): string | null {
