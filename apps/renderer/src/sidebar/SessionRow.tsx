@@ -32,7 +32,7 @@ import { usePreferredModel } from '../composer/modelPrefs';
 import { quietModelName } from '../composer/models';
 import { START_FAILURE } from '@idx/protocol/config-start-failure';
 import { useFailedStarts } from '../startfailure/failedStarts';
-import { distinctPreview, modeBadge, modeHoverLabel, previewLine, rowDetail } from './rowDetail';
+import { distinctPreview, limitLine, modeBadge, modeHoverLabel, previewLine, rowDetail } from './rowDetail';
 import { Age, LEADING, ModeBadge, RowAgentMark, RowMark, rowMarkKind, STATE_WORD } from './marks';
 import { itemShown } from './layout';
 import { useMediaQuery } from '../lib/useMediaQuery';
@@ -222,7 +222,9 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   const chipText = [branch ? branch.branch : '', pr && pr.state === 'OPEN' ? `PR #${pr.number}` : ''].filter(Boolean).join(' \u00b7 ');
   // The short name is line 1 under the wide threshold and when the about line is off. The full first message stays in the hover.
   const fullAsk = session.titleFull && session.titleFull !== fullName ? session.titleFull : '';
-  const hoverText = [fullName, place ?? '', stateWord, limitTip ?? '', modeWord, smartHover, cliName, modelBit ?? '', ...meta, chipText, stoppedHint, fullAsk].filter(Boolean).join(' \u00b7 ');
+  // ticket 1328: a chat stopped at a usage limit says "Limit reached · resets Mon 15:30" once (its own reset time), in place of the state word, the account tip and the raw sentence.
+  const limitHover = limitLine(session, now);
+  const hoverText = [fullName, place ?? '', limitHover || stateWord, limitHover ? '' : limitTip ?? '', modeWord, smartHover, cliName, modelBit ?? '', ...meta.filter((m) => m !== limitHover), chipText, stoppedHint, fullAsk].filter(Boolean).join(' \u00b7 ');
   return (
     // ticket 1164 (K2): the row is the kit `Row` (list, 28): its outer element carries the reorder target, the yield measure and the data hooks; the meta sits on the Row's right edge and the hover actions overlay it.
     <>

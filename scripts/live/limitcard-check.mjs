@@ -84,7 +84,7 @@ try {
       await until(`${cli}: card on screen`, () => M.eval(`!!document.querySelector('[data-testid=limit-banner]')`), 15000);
       const title = await q('[data-testid=limit-title]');
       const next = await q('[data-testid=limit-next]');
-      check(`${cli}: the card names the limit and the CLI, says the reset is unknown, has no Wait`, /^Usage limit reached/.test(title ?? '') && next?.includes(NAME[cli]) && /did not say when/.test(next ?? '') && (await q('[data-testid=limit-wait]')) === null, { title, next });
+      check(`${cli}: the card names the limit and the CLI, says the reset is unknown, has no Wait`, / hit its limit$/.test((title ?? '').trim()) && next?.includes(NAME[cli]) && /did not say when/.test(next ?? '') && (await M.eval(`[...document.querySelectorAll('[data-testid=limit-when] [role=radio]')].every((o) => o.getAttribute('aria-disabled') === 'true')`)), { title, next });
       check(`${cli}: the hand-off button reads ${LIMIT_CARD.copy.continueElsewhere}`, (await q('[data-testid=limit-handoff]')) === LIMIT_CARD.copy.continueElsewhere, await q('[data-testid=limit-handoff]'));
       const tick = await M.eval(`(() => { const e = document.querySelector('[data-testid=limit-resume-tick]'); return e ? { checked: e.checked, disabled: e.disabled, label: e.getAttribute('aria-label') || e.closest('label')?.innerText || '' } : null })()`);
       const closed = await q('[data-testid=limit-resume-closed]');

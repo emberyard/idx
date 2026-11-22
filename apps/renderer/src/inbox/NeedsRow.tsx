@@ -1,7 +1,7 @@
 // Red (danger) is only for Failed and High risk rows, each with a word and a shape.
 import { ATTENTION_INBOX } from '@idx/protocol/config-attention-inbox';
 import { HOME_PAGE } from '@idx/protocol/config-home';
-import { APPROVALS, REPLY_CARD } from '#config';
+import { APPROVALS, LIMIT_REACHED, REPLY_CARD } from '#config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { Ellipsis } from 'lucide-react';
 import { memo, useEffect, useRef, useState } from 'react';
@@ -20,6 +20,8 @@ import { CliMark } from '../ui/CliMark';
 import { decisionOfTarget, useAnswered } from './answered';
 import { askText, type NeedsKind, riskTier, singleQuestion } from './inboxModel';
 import { handoffText } from './handoff';
+import { isLimitText } from '../accounts/limitText';
+import { LimitLine, LimitSwitch, useCanSwitchAgent } from './LimitNeeds';
 import { ApprovalCard } from '../approval/ApprovalCard';
 import { KEYS, useAgentName } from '../approval/parts';
 import { CardFrame } from '../approval/CardFrame';
@@ -27,7 +29,7 @@ import { CardFrame } from '../approval/CardFrame';
 const C = HOME_PAGE.copy;
 
 /** Where the row asks the person: the rail colour, the chip word and its shape, and the line under it. */
-function Chip({ word, tone, glyph }: { word: string; tone: 'calm' | 'medium' | 'high'; glyph: 'approval-safe' | 'approval' | 'approval-serious' | 'answer' | 'plan' | 'error' }) {
+function Chip({ word, tone, glyph }: { word: string; tone: 'calm' | 'medium' | 'high'; glyph: 'approval-safe' | 'approval' | 'approval-serious' | 'answer' | 'plan' | 'error' | 'limit' }) {
   return (
     <span data-testid="risk-chip" className={cn('inline-flex shrink-0 items-center gap-1.5 text-xs font-medium', tone === 'high' ? 'text-danger-text' : tone === 'medium' ? 'text-attn-text' : 'text-muted-foreground')}>
       <StatusGlyph kind={glyph} label={word} />{word}
@@ -141,7 +143,13 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
     ? (kind === 'plan' ? (typeof (request.input as { plan?: unknown } | null)?.plan === 'string' ? ((request.input as { plan: string }).plan.split('\n').find((l) => l.trim() !== '') ?? '') : '')
       : kind === 'form' ? (request.title ?? request.elicitation?.message ?? '') : (parseQuestions(request.input)[0]?.question ?? ''))
     : '';
+  // ticket 1328: the card title uses the card's width: the full first message when the short name was cut, two lines before it is cut here.
+  const label = sessionLabel(session);
+  const cardTitle = session.titleFull && /(…|\.\.\.)$/.test(label) ? session.titleFull : label;
   const stated = waiting.attention?.summary ?? session.lastError ?? '';
+  // ticket 1328: a chat stopped at a usage limit is not a failure: amber, "Limit reached", the reset time, and Switch agent on the card.
+  const limitStop = kind === 'error' && isLimitText(session.lastError);
+  const canSwitchAgent = useCanSwitchAgent(sessionId) && limitStop;
   const capture = (e: { target: EventTarget | null; stopPropagation(): void; preventDefault(): void }): void => {
     // The list just changed shape: a press aimed at the old row must not reach whatever moved under it.
     if (disarmed && (e.target as Element).closest?.('button')) { e.stopPropagation(); e.preventDefault(); return; }
@@ -174,7 +182,7 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
       onClickCapture={capture}
       className={cn('group/row relative flex flex-col rounded-lg transition-quick', !active && 'outline-none', active && 'row-current', arrived && 'rail-in', disarmed && '[&_button]:cursor-progress')}>
       {/* ticket 1259: the same card family as an approval: raised, the amber stripe (red for a failure), who asks and what kind in a small line, a plain title. */}
-      <CardFrame tier={kind === 'error' ? 'high' : 'medium'} variant="row" className="flex flex-col gap-1">
+      <CardFrame tier={kind === 'error' && !limitStop ? 'high' : 'medium'} variant="row" className="flex flex-col gap-1">
       {arming}
       <div className="flex min-h-6 min-w-0 items-center gap-2 type-meta text-muted-foreground">
         {kind === 'question' ? (
@@ -190,8 +198,8 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
         ) : null}
         {kind !== 'question' && showProject ? <span data-testid="row-project" className="max-w-1/3 shrink-0 truncate">{placeOf(project) || C.noProject}</span> : null}
         {kind !== 'question' ? <CliMark session={session} surface="panel" /> : null}
-        {kind !== 'question' ? <Button variant="quiet" size="md" data-testid="row-title" onClick={open} className="-ml-3 min-w-0 flex-1 justify-start"><span className="card-title min-w-0 truncate">{sessionLabel(session)}</span></Button> : null}
-        <time data-testid="row-age" className="shrink-0 text-sm tabular-nums transition-quick group-hover/row:opacity-0 group-has-[[data-row-menu]:focus-visible]/row:opacity-0" dateTime={new Date(entry.since).toISOString()} title={new Date(entry.since).toLocaleString()}>{formatAge(Math.max(0, now - entry.since))}</time>
+        {kind !== 'question' ? <TextLink tone="inherit" data-testid="row-title" onClick={open} className="block min-w-0 flex-1 text-left text-foreground no-underline hover:underline"><span className="card-title line-clamp-2 min-w-0 text-pretty">{cardTitle}</span></TextLink> : null}
+        <time data-testid="row-age" className="inline-flex h-6 shrink-0 items-center self-start text-sm tabular-nums transition-quick group-hover/row:opacity-0 group-has-[[data-row-menu]:focus-visible]/row:opacity-0" dateTime={new Date(entry.since).toISOString()} title={new Date(entry.since).toLocaleString()}>{formatAge(Math.max(0, now - entry.since))}</time>
         <Tooltip label={C.menu} className="absolute top-4 right-4">
           <IconButton size="xs" label={C.menu} data-row-menu aria-haspopup="menu" aria-expanded={menu} className="opacity-0 transition-quick group-hover/row:opacity-100 focus-visible:opacity-100"
             onClick={(e) => { anchor.current = e.currentTarget; setMenu(true); }}><Ellipsis aria-hidden /></IconButton>
@@ -208,11 +216,11 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
         <>
           {kind === 'terminal' ? null : (
             <div className="flex items-center gap-2">
-              <Chip word={kind === 'error' ? C.failedChip : kind === 'plan' ? PHONE_V2.copy.risk.plan : PHONE_V2.copy.risk.question}
-                tone={kind === 'error' ? 'high' : 'medium'} glyph={kind === 'error' ? 'error' : kind === 'plan' ? 'plan' : 'answer'} />
+              <Chip word={limitStop ? LIMIT_REACHED.copy.inboxChip : kind === 'error' ? C.failedChip : kind === 'plan' ? PHONE_V2.copy.risk.plan : PHONE_V2.copy.risk.question}
+                tone={kind === 'error' && !limitStop ? 'high' : 'medium'} glyph={limitStop ? 'limit' : kind === 'error' ? 'error' : kind === 'plan' ? 'plan' : 'answer'} />
             </div>
           )}
-          {(kind === 'error' ? stated : kind === 'terminal' ? stated : first) ? <p data-testid="row-ask" className="line-clamp-2 text-sm text-foreground">{kind === 'error' || kind === 'terminal' ? stated : first}</p> : null}
+          {limitStop ? <LimitLine sessionId={sessionId} lastError={session.lastError} /> : (kind === 'error' ? stated : kind === 'terminal' ? stated : first) ? <p data-testid="row-ask" className="line-clamp-2 text-sm text-foreground">{kind === 'error' || kind === 'terminal' ? stated : first}</p> : null}
           {kind === 'terminal' && waiting.cause === 'question' ? (
             <div className="mt-1 flex items-center gap-2">
               <Input data-testid="inbox-reply" aria-label="Reply" placeholder="Reply…" value={reply} size="sm" className="min-w-0 flex-1"
@@ -234,6 +242,7 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
             </div>
           ) : null}
           <div className="flex items-center justify-end gap-2">
+            {canSwitchAgent ? <LimitSwitch sessionId={sessionId} projectId={projectId} primary={primary} /> : null}
             <Button size="sm" variant={primary && kind !== 'error' ? 'primary' : 'secondary'} data-testid="inbox-open" onClick={open}>
               {kind === 'plan' ? C.openPlan : kind === 'questions' || kind === 'form' ? C.answer : C.openChat}
             </Button>
