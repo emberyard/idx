@@ -162,7 +162,7 @@ export const OUTPUTS = {
   copy: {
     command: 'Outputs',
     title: 'Outputs',
-    allProjects: 'All projects',
+    allProjects: 'Every project',
     byChat: 'By chat',
     byType: 'By type',
     empty: 'No files from chats yet.',

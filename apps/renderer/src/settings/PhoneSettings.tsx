@@ -259,7 +259,7 @@ export function PhoneSettings() {
                 <div className="flex flex-wrap items-center gap-4" data-testid="phone-pairing">
                   <PairingQr matrix={pairing.qr} label={R.pairButton} />
                   <div className="flex min-w-0 flex-col gap-2">
-                    <p className="type-stat font-mono tracking-widest" data-testid="phone-pair-code">{pairing.code.slice(0, 4)} {pairing.code.slice(4)}</p>
+                    <PairCode code={pairing.code} />
                     <p className="text-2xs text-muted-foreground">{s.relayAddress}</p>
                     <p className="text-xs text-muted-foreground">{C.pairExpires(minutesLeft)}</p>
                   </div>
@@ -274,7 +274,7 @@ export function PhoneSettings() {
                   <div className="flex flex-wrap items-center gap-4" data-testid="phone-pairing">
                     <PairingQr matrix={pairing.qr} label={C.pairTitle} />
                     <div className="flex min-w-0 flex-col gap-2">
-                      <p className="type-stat font-mono tracking-widest" data-testid="phone-pair-code">{pairing.code.slice(0, 4)} {pairing.code.slice(4)}</p>
+                      <PairCode code={pairing.code} />
                       {pairing.url.startsWith(PHONE_RELAY.scheme) ? null : <p className="text-2xs break-all text-muted-foreground" title={pairing.url}>{pairing.url.replace(/^https?:\/\//, '')}</p>}
                       <p className="text-xs text-muted-foreground">{C.pairExpires(minutesLeft)}</p>
                     </div>
@@ -292,7 +292,7 @@ export function PhoneSettings() {
                       <div className="flex flex-wrap items-center gap-4" data-testid="phone-pairing">
                         <PairingQr matrix={pairing.qr} label={C.pairTitle} />
                         <div className="flex min-w-0 flex-col gap-2">
-                          <p className="type-stat font-mono tracking-widest" data-testid="phone-pair-code">{pairing.code.slice(0, 4)} {pairing.code.slice(4)}</p>
+                          <PairCode code={pairing.code} />
                           {pairing.url.startsWith('http://') ? <p className="text-xs text-muted-foreground" data-testid="phone-pair-plain"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{C.pairPlainHttp}</p> : null}
                           {pairing.url.startsWith(PHONE_RELAY.scheme) ? null : <p className="text-2xs break-all text-muted-foreground" title={pairing.url}>{pairing.url.replace(/^https?:\/\//, '')}</p>}
                           <p className="text-xs text-muted-foreground">{C.pairExpires(minutesLeft)}</p>
@@ -378,4 +378,9 @@ export function PhoneSettings() {
       </Dialog>
     </div>
   );
+}
+
+/** The pairing code, in two groups of four. One place, so its spacing is set once. */
+function PairCode({ code }: { code: string }) {
+  return <p className="type-stat font-mono tracking-widest" data-testid="phone-pair-code">{code.slice(0, 4)} {code.slice(4)}</p>;
 }

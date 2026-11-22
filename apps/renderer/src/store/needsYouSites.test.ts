@@ -22,6 +22,8 @@ const NOT_A_COUNT: Record<string, string> = {
   'chat/TerminalAttention.tsx': 'one terminal chat\'s own attention glyph',
   'palette/CommandPalette.tsx': 'the palette\'s "running" mark, not a Needs-you count',
   'store/actions.ts': 'a mid-turn guard for one chat (midTurn)',
+  'compare/TryPage.tsx': 'ticket 1330: the status word and tab dot of one try lane, not a count',
+  'compare/tryHide.ts': 'ticket 1330: whether one try has a lane that waits; lanes are hidden from the chat list, and this module must not import the store (import cycle), so it reads the lane status it is given',
   'sidebar/rowDot.ts': 'ticket 885: picks the dot style for one chat row; it does not count chats',
 };
 

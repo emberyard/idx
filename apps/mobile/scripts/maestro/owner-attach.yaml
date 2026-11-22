@@ -40,7 +40,7 @@ appId: dev.emberyard.idx.phone
     id: send
 - extendedWaitUntil:
     visible:
-      id: "thread-picture-sent-.*"
+      id: "chat-picture-sent-.*"
     timeout: 15000
 - assertNotVisible:
     id: attach-thumb-0

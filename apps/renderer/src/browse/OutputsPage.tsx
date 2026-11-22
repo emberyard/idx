@@ -3,10 +3,9 @@ import { FileText } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Markdown } from '../chat/Markdown';
 import type { OutputFile, OutputPreview } from '../host/rpc';
-import { cn } from '../lib/cn';
 import { useActions, useClient, useIdx } from '../store/context';
 import { projectLabel } from '../store/selectors';
-import { Button, EmptyState, Tabs, toast } from '../ui';
+import { Button, Card, EmptyState, Row, Tabs, toast } from '../ui';
 
 type GroupBy = 'chat' | 'type';
 
@@ -75,20 +74,16 @@ export function OutputsPage() {
         <EmptyState variant="page" icon={FileText} title={OUTPUTS.copy.empty} description={OUTPUTS.copy.hint} />
       ) : null}
       {load.status === 'ready' && load.files.length > 0 ? (
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card @4xl:flex-row">
+        <Card padded={false} className="flex min-h-0 flex-1 flex-col overflow-hidden @4xl:flex-row">
           <div className="min-h-0 flex-1 overflow-y-auto" data-testid="outputs-list">
             {groups.map((g) => (
               <section key={g.id}>
-                <h2 className="sticky top-0 border-b border-border bg-card px-3 py-2 type-caption text-muted-foreground">{g.label}</h2>
+                <h2 className="sticky top-0 border-b border-border bg-card px-3 py-2 group-label text-muted-foreground">{g.label}</h2>
                 <ul>
                   {g.files.map((f) => (
                     <li key={f.id}>
-                      <button type="button" data-testid="outputs-row" data-output-id={f.id} aria-current={f.id === selected ? 'true' : undefined}
-                        onClick={() => setSelected(f.id)}
-                        className={cn('flex w-full items-baseline gap-3 border-b border-border px-3 py-2 text-left', f.id === selected && 'bg-accent-surface')}>
-                        <span className="min-w-0 flex-1 truncate type-ui text-foreground">{f.name}</span>
-                        <span className="shrink-0 type-caption text-muted-foreground">{OUTPUTS.kindLabel[f.kind]}</span>
-                      </button>
+                      <Row size="md" title={f.name} meta={OUTPUTS.kindLabel[f.kind]} selected={f.id === selected} accent onClick={() => setSelected(f.id)}
+                        className="border-b border-border" controlProps={{ 'data-testid': 'outputs-row', 'data-output-id': f.id, className: 'rounded-none px-3 py-2' }} />
                     </li>
                   ))}
                 </ul>
@@ -110,7 +105,7 @@ export function OutputsPage() {
               </div>
             ) : null}
           </aside>
-        </div>
+        </Card>
       ) : null}
     </section>
   );

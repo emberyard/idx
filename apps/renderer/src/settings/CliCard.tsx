@@ -89,7 +89,7 @@ export function CliCard({ id, title, brand, mark, cli, forget, rows, more, moreK
     <KitCard padded={false} role="region" data-cli-card={id} aria-label={title} ref={box} className="flex flex-col">
       {bare ? null : (
         <header className="flex min-h-12 items-center gap-2 border-b border-border/70 px-4 py-2">
-          {mark ? <span aria-hidden data-agent-mark={mark} className="inline-flex size-4 shrink-0 items-center justify-center text-[10px] font-medium leading-none text-muted-foreground">{mark.slice(0, 3)}</span> : painted ? <BrandIcon id={painted} size="icon" /> : null}
+          {mark ? <span aria-hidden data-agent-mark={mark} className="inline-flex size-4 shrink-0 items-center justify-center type-caption text-muted-foreground">{mark.slice(0, 3)}</span> : painted ? <BrandIcon id={painted} size="icon" /> : null}
           <h3 className="card-title">{title}</h3>
           <CliChip cli={cli ?? null} />
           <span className="flex-1" />
