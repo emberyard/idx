@@ -1,0 +1,174 @@
+#!/usr/bin/env node
+// Two Claude sign-ins on one Mac (IDX-1340): live, hidden scratch IDX Dev, in-memory fake agent, CDP and RPC only. Run after `pnpm build`:
+//
+//   scripts/live/live-lock.sh claudeaccts pnpm live:claudeaccts [outDir]
+//
+// The scratch HOME holds two invented Keychain slot folders (~/.claude-studio, ~/.claude-work), a spare one and a Claude folder of its own.
+// Proves: the names-only scan lists them; both are added as "Claude sign-in on this Mac" accounts; with Studio limited (the fake agent's
+// `!limit claude`) while its last usage reading still says 61% left, the picker shows one row per account, Studio "Limit reached", Work
+// its own percent; Switch agent opens with Work first and pre-selected ("Claude · Work · 80% left"); picking it moves the open chat to
+// Work with its history and a new reply arrives; the model chip then names the account and is not cut at 1440x900; the Run without
+// asking line says what to press; a chat with no reset time says "reset time not reported" once. Pictures go to outDir.
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { hostRpc, killLeftovers, launch, livePorts, log, openProject, rendererFor, results, sleep, until } from './lib.mjs';
+import { LIMIT_CONTINUE_COPY } from '../../packages/protocol/src/config-limit-continue.ts';
+
+const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-claudeaccts-'));
+mkdirSync(OUT, { recursive: true });
+const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-claudeaccts-scratch-')));
+const PORTS = await livePorts(['cdp', 'inspector', 'renderer']);
+const ENV = { IDX_FAKE_DRIVER: '1' };
+const { list, check } = results();
+const q = JSON.stringify;
+const SIZES = [{ n: '2560x1440', width: 2560, height: 1440 }, { n: '1440x900', width: 1440, height: 900 }];
+const HOME = join(DIR, 'home');
+for (const d of ['.claude-studio', '.claude-work', '.claude-side', '.claude-team/projects']) mkdirSync(join(HOME, d), { recursive: true });
+writeFileSync(join(HOME, '.claude-team', 'settings.json'), '{}');
+
+let run; let host; let M; let first;
+const key = async (k, code, vk) => { await M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code, windowsVirtualKeyCode: vk }); await M.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk }); await sleep(300); };
+const shot = async (name) => {
+  const r = await Promise.race([M.send('Page.captureScreenshot', { format: 'png' }), sleep(30000).then(() => null)]);
+  if (r) writeFileSync(join(OUT, name), Buffer.from(r.data, 'base64')); else log('picture skipped (capture slow)', name);
+};
+const trayOpen = () => M.eval(`!!document.querySelector('[data-model-tray]')`);
+const closeTray = async () => { for (let i = 0; i < 3 && await trayOpen(); i++) await key('Escape', 'Escape', 27); };
+const dark = () => M.eval(`localStorage.setItem('idx.theme','dark'); document.documentElement.dataset.theme='dark'; 0`);
+const boot = async () => {
+  run = await launch(DIR, PORTS, ENV);
+  host = await hostRpc(DIR);
+  await until('host ready', () => host.call('host.ping', {}).then(() => true), 20000);
+  first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
+  M = await rendererFor(PORTS, first.id);
+  await until('renderer ready', () => M.eval(`!!window.__idxTest`), 60000);
+};
+const rail = () => M.eval(`[...document.querySelectorAll('[data-switch-account], [data-switch-suggest]')].map((e) => ({ id: e.getAttribute('data-switch-account') ?? null, suggest: e.getAttribute('data-switch-suggest'), limit: e.getAttribute('data-limit'), inUse: e.hasAttribute('data-in-use'), selected: e.getAttribute('aria-pressed') === 'true' || e.getAttribute('data-selected') === 'true' || e.getAttribute('aria-selected') === 'true', text: e.innerText.replace(/\\s+/g, ' ').trim() }))`);
+
+try {
+  // 1. First launch: the scan, then the two accounts.
+  await boot();
+  const path = join(DIR, 'projects', 'harbor');
+  mkdirSync(path, { recursive: true });
+  const project = await host.call('project.create', { path });
+  const found = await host.call('account.claudeSignIns', {});
+  check('the scan lists the slot folders and the Claude folder by path, nothing else', q(found.map((f) => [f.name, f.kind])) === q([['side', 'slot'], ['studio', 'slot'], ['team', 'config'], ['work', 'slot']]), found);
+  const typedBad = await host.call('account.validateSlot', { path: '~/.claude-team' });
+  const typedOk = await host.call('account.validateSlot', { path: '~/.claude-side/' });
+  check('a typed folder is checked: a Claude folder of its own is refused as a slot, a slot passes in plain form', !typedBad.ok && typedOk.ok && typedOk.path === join(HOME, '.claude-side'), { typedBad, typedOk });
+  const studio = await host.call('account.create', { kind: 'claude-keychain', label: 'Studio', config: { secureStorageDir: join(HOME, '.claude-studio') } });
+  const work = await host.call('account.create', { kind: 'claude-keychain', label: 'Work', config: { secureStorageDir: join(HOME, '.claude-work') } });
+  check('both accounts are Claude sign-ins on this Mac with their slot recorded', studio.kind === 'claude-keychain' && work.kind === 'claude-keychain' && work.config?.secureStorageDir === join(HOME, '.claude-work'), [studio, work]);
+  const again = await host.call('account.claudeSignIns', {});
+  check('after adding, the scan says which account uses each slot', again.find((f) => f.name === 'work')?.usedBy === 'Work', again);
+  host.close(); await run.close(); run = undefined;
+
+  // 2. Seed each account's last usage reading: Studio's is older than its limit (61% left), Work has room (80% left).
+  const now = Date.now();
+  const usage = (id, five, week) => ({ usage: { accountId: id, current: 'five_hour', status: 'allowed', windows: [{ id: 'five_hour', percent: five, status: 'allowed', resetsAt: now + 3 * 3600_000 }, { id: 'seven_day', percent: week, status: 'allowed', resetsAt: now + 4 * 86400_000 }], updatedAt: now - 60_000 } });
+  mkdirSync(join(DIR, 'data', 'accounts'), { recursive: true });
+  writeFileSync(join(DIR, 'data', 'accounts', 'account-meta.json'), q({ [studio.id]: usage(studio.id, 39, 20), [work.id]: usage(work.id, 20, 10) }));
+  await boot();
+  await openProject(M, project.id);
+  await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText))?.click(); 0`);
+  await dark();
+  const s = await host.call('session.create', { projectId: project.id, kind: 'claude', profileId: studio.id, permissionMode: 'bypass' });
+  const status = async (id) => (await host.call('session.list', { projectId: project.id })).find((x) => x.id === id)?.status;
+  const calm = (id) => until('chat calm', async () => ['idle', 'done', 'error'].includes(await status(id)), 30000);
+  await host.call('session.send', { id: s.id, input: { text: 'Plan the harbor docs' } }); await calm(s.id);
+  await host.call('session.send', { id: s.id, input: { text: '!limit claude' } }); await calm(s.id);
+  const before = (await host.call('session.messages', { id: s.id })).messages;
+  const openChat = async (id) => { await M.eval(`window.__idxTest.actions.openChat(${q(project.id)}, ${q(id)}); 0`); await until('composer', () => M.eval(`!!document.querySelector('form[aria-label=Composer] textarea')`), 20000); await sleep(800); };
+  await openChat(s.id);
+  await until('limit bar', () => M.eval(`!!document.querySelector('[data-testid=limit-banner]')`), 20000);
+  const transcript = () => M.eval(`document.querySelector('main')?.innerText ?? document.body.innerText`);
+  check('the Run without asking line says what to press', (await transcript()).includes(LIMIT_CONTINUE_COPY.unattended) && !(await transcript()).includes('so it waits for you'), LIMIT_CONTINUE_COPY.unattended);
+
+  for (const z of SIZES) {
+    await run.main.eval(`__idxWindows.setBounds(${q(first.id)}, {x:0,y:0,width:${z.width},height:${z.height}})`); await sleep(1200);
+    await dark(); await openChat(s.id);
+    const bar = await M.eval(`document.querySelector('[data-testid=limit-title]')?.innerText ?? ''`);
+    check(`${z.n}: the limit bar names Studio and its reset time`, /Studio hit its limit · resets /.test(bar), bar);
+    await shot(`after-limit-chat-${z.n}.png`);
+    // The picker from the model chip: one row per Claude account, each with its own state.
+    await closeTray(); await M.eval(`document.querySelector('[data-picker=model]')?.click(); 0`); await until('tray', trayOpen, 5000);
+    const rows = await rail();
+    const st = rows.find((r) => r.id === studio.id);
+    const wk = rows.find((r) => r.id === work.id);
+    check(`${z.n}: the picker lists Studio and Work as their own rows`, !!st && !!wk, rows);
+    check(`${z.n}: Studio's row says Limit reached (never its old 61% left) and is marked in use`, st?.limit === 'limited' && /Limit reached/.test(st?.text ?? '') && !/61%/.test(st?.text ?? '') && st?.inUse === true, st);
+    check(`${z.n}: Work's row shows Work's own percent`, /80% left/.test(wk?.text ?? '') && wk?.limit !== 'limited', wk);
+    await shot(`after-picker-${z.n}.png`);
+    await closeTray();
+    // Switch agent: Work first, pre-selected, labelled with its agent, name and room.
+    const suggest = await M.eval(`document.querySelector('[data-testid=limit-handoff]')?.getAttribute('data-suggest') ?? null`);
+    check(`${z.n}: Switch agent suggests Work`, suggest === work.id, suggest);
+    await M.eval(`document.querySelector('[data-testid=limit-handoff]')?.click(); 0`); await until('tray from the bar', trayOpen, 5000);
+    const fromBar = await rail();
+    check(`${z.n}: Work is the first row, pre-selected, "Claude · Work · 80% left"`, fromBar[0]?.suggest === work.id && fromBar[0]?.selected === true && fromBar[0]?.text.includes('Claude · Work · 80% left'), fromBar.slice(0, 3));
+    await shot(`after-switch-agent-${z.n}.png`);
+    await closeTray();
+  }
+
+  // 3. Move the open chat to Work from the Switch agent picker, with the same confirmation, then ask again on Work.
+  await M.eval(`document.querySelector('[data-testid=limit-handoff]')?.click(); 0`); await until('tray', trayOpen, 5000);
+  await M.eval(`document.querySelector('[data-switch-suggest]')?.click(); 0`);
+  const confirm = await until('switch confirmation', () => M.eval(`(() => { const d = [...document.querySelectorAll('[role=dialog]')].find((x) => x.querySelector('[data-testid=switch-warning]')); return d ? d.innerText.replace(/\\s+/g, ' ') : null; })()`), 8000);
+  check('the move asks the same confirmation as an account switch', /Studio/.test(confirm) && /Work/.test(confirm), confirm.slice(0, 200));
+  await shot('after-switch-confirm-1440x900.png');
+  await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => b.innerText.trim() === 'Continue with it')?.click(); 0`);
+  await until('chat on Work', async () => (await host.call('session.list', { projectId: project.id })).find((x) => x.id === s.id)?.profileId === work.id, 15000);
+  await calm(s.id);
+  await host.call('session.send', { id: s.id, input: { text: 'Continue on Work' } }); await calm(s.id);
+  const after = (await host.call('session.messages', { id: s.id })).messages;
+  const kept = before.every((m) => after.some((x) => x.id === m.id));
+  const reply = after.filter((m) => m.role === 'assistant' && m.ts > before.at(-1).ts && m.parts.some((p) => p.type === 'text' && p.text.trim() !== ''));
+  check('the same chat moved to Work with its whole history', kept && after.length > before.length, { before: before.length, after: after.length });
+  check('a new reply arrived on Work', reply.length > 0, reply.map((m) => m.parts.find((p) => p.type === 'text')?.text?.slice(0, 60)));
+  for (const z of SIZES) {
+    await run.main.eval(`__idxWindows.setBounds(${q(first.id)}, {x:0,y:0,width:${z.width},height:${z.height}})`); await sleep(1200);
+    await dark(); await openChat(s.id);
+    const chip = await M.eval(`(() => { const b = document.querySelector('[data-picker=model]'); const l = b?.querySelector('[data-picker-label]'); const a = b?.querySelector('[data-picker-account]'); const r = b?.getBoundingClientRect(); return b ? { text: b.innerText.replace(/\\s+/g, ' ').trim(), aria: b.getAttribute('aria-label'), labelCut: l ? l.scrollWidth > l.clientWidth + 1 : null, accountCut: a ? a.scrollWidth > a.clientWidth + 1 : null, rect: r ? [r.left, r.top, r.width, r.height] : null, dpr: devicePixelRatio } : null; })()`);
+    check(`${z.n}: the model chip names the account ("· Work") and nothing in it is cut`, /· Work/.test(chip?.text ?? '') && chip?.labelCut === false && chip?.accountCut === false, chip);
+    await shot(`after-chat-on-work-${z.n}.png`);
+    writeFileSync(join(OUT, `chip-rect-${z.n}.json`), q(chip));
+  }
+
+  // 4. No reset time: the bar says "reset time not reported" once.
+  const s2 = await host.call('session.create', { projectId: project.id, kind: 'claude', profileId: studio.id, permissionMode: 'ask' });
+  await host.call('session.send', { id: s2.id, input: { text: 'hello' } }); await calm(s2.id);
+  await host.call('session.send', { id: s2.id, input: { text: '!limit claude notime' } }); await calm(s2.id);
+  await openChat(s2.id);
+  await until('limit bar', () => M.eval(`!!document.querySelector('[data-testid=limit-banner]')`), 20000);
+  const page = await transcript();
+  const times = (page.match(/reset time not reported/g) ?? []).length;
+  check('no reset time: "reset time not reported" shows once and no second sentence about it', times === 1 && !/did not say when it resets/.test(page), { times });
+  await shot('after-limit-notime-1440x900.png');
+
+  // 5. Add account › Use a sign-in already on this Mac.
+  for (const z of SIZES) {
+    await run.main.eval(`__idxWindows.setBounds(${q(first.id)}, {x:0,y:0,width:${z.width},height:${z.height}})`); await sleep(1000);
+    await dark();
+    await M.eval(`window.__idxTest.actions.openSettings('profiles'); 0`); await sleep(1200);
+    await M.eval(`[...document.querySelectorAll('button')].find((b) => (b.innerText || '').trim() === 'Add account' || b.getAttribute('aria-label') === 'Add account')?.click(); 0`);
+    await until('add dialog', () => M.eval(`!!document.querySelector('form[aria-label="Add an account"]')`), 8000);
+    await M.eval(`[...document.querySelectorAll('form[aria-label="Add an account"] [role=radio]')].find((b) => b.innerText.includes('Use a sign-in already on this Mac'))?.click(); 0`);
+    await until('found list', () => M.eval(`!!document.querySelector('[data-testid=claude-signins-list] [role=option]')`), 8000);
+    await M.eval(`[...document.querySelectorAll('[data-testid=claude-signins-list] [role=option]')].find((o) => o.innerText.includes('~/.claude-side'))?.click(); 0`); await sleep(500);
+    const form = await M.eval(`(() => { const f = document.querySelector('form[aria-label="Add an account"]'); return { rows: [...f.querySelectorAll('[data-testid=claude-signins-list] [role=option]')].map((e) => e.innerText.replace(/\\s+/g, ' ').trim()), name: f.querySelector('input[aria-label="Account name"]')?.value, shared: f.querySelector('[data-testid=claude-signin-shared]')?.innerText ?? null, add: !f.querySelector('button[type=submit]')?.disabled }; })()`);
+    check(`${z.n}: Add account lists the sign-ins by path, marks the used ones, and a pick fills the name and says the folder is shared`, form.rows.some((t) => t.includes('~/.claude-side')) && form.rows.some((t) => /Already added as Work/.test(t)) && form.name === 'side' && /chats, memory files and settings/.test(form.shared ?? '') && form.add, form);
+    await shot(`after-add-account-${z.n}.png`);
+    await key('Escape', 'Escape', 27);
+    await M.eval(`[...document.querySelectorAll('button')].find((b) => /^Back to /.test((b.innerText || '').trim()))?.click(); 0`); await sleep(600);
+  }
+} catch (e) {
+  check('the run finished', false, String(e?.stack ?? e).slice(0, 800));
+} finally {
+  try { host?.close(); } catch { /* gone */ }
+  try { await run?.close(); } catch { /* gone */ }
+  killLeftovers(DIR);
+}
+const failed = list.filter((r) => !r.ok);
+log(`${list.length - failed.length}/${list.length} passed; pictures in ${OUT}`);
+if (failed.length) process.exitCode = 1;

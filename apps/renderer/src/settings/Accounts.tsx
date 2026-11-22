@@ -16,7 +16,7 @@ import { autoLabel, rememberStatus, useAccountMeta, useAccountMetaFeed } from '.
 import { SignInPanel } from '../accounts/SignInPanel';
 import { AccountInfoPanel } from '../accounts/AccountInfoPanel';
 import { glanceEntries, glanceText } from '../accounts/info';
-import { WizardChoices, WizardNotes, kindOptionLabel, kindsOf } from '../accounts/AddAccountWizard';
+import { WizardChoices, WizardNotes, choiceOfKind, kindOptionLabel, kindsOf } from '../accounts/AddAccountWizard';
 import { ExistingFolder } from '../accounts/ExistingFolder';
 import { ClaudeSignInsOnMac, type PickedSignIn } from '../accounts/ClaudeSignInsOnMac';
 import { ShareSetup } from '../accounts/ShareSetup';
@@ -47,7 +47,7 @@ const FIELDS: Record<AccountKindId, Field[]> = {
   'claude-subscription': [
     { key: 'secureStorageDir', label: 'Keychain slot (older setting)', placeholder: '~/.claude-o4v', advanced: true, existingOnly: true, hint: 'CLAUDE_SECURESTORAGE_CONFIG_DIR. Claude Code already ties the saved login to the folder, so a new account does not need this. Kept only for an account that has it set.' },
   ],
-  // IDX-1340: a sign-in already on this Mac that shares the default Claude folder; only its Keychain slot is its own.
+  // ticket 1340: a sign-in already on this Mac that shares the default Claude folder; only its Keychain slot is its own.
   'claude-keychain': [
     { key: 'secureStorageDir', label: 'Keychain slot folder', placeholder: '~/.claude-work', hint: 'CLAUDE_SECURESTORAGE_CONFIG_DIR. It shares your Claude folder, so chats, memory files and settings are the same for both accounts.' },
   ],
@@ -299,7 +299,7 @@ function AddAccountDialog({ open, onOpenChange, initialKind, onAdded, existing }
   /** Ticket 281: a new sign-in with its own folder (recommended), or a folder the user already has. */
   const [source, setSource] = useState<'new' | 'existing' | 'onMac'>('new');
   const [folderOk, setFolderOk] = useState(false);
-  /** IDX-1340: a Claude sign-in already on this Mac (a Keychain slot, or a Claude folder of its own). */
+  /** ticket 1340: a Claude sign-in already on this Mac (a Keychain slot, or a Claude folder of its own). */
   const [onMac, setOnMac] = useState<PickedSignIn | null>(null);
   const first = useRef<HTMLInputElement>(null);
   useEffect(() => { if (open) setKind(initialKind); }, [open, initialKind]);
@@ -312,9 +312,11 @@ function AddAccountDialog({ open, onOpenChange, initialKind, onAdded, existing }
   const canExist = ACCOUNTS.share.kinds.includes(kind);
   const folderKey = info.provider === 'claude' ? 'configDir' : 'geminiHome';
   const useExisting = canExist && source === 'existing';
-  const fromMac = kind === 'claude-subscription' && source === 'onMac';
+  // ticket 1340: offered by the choice that lists the Keychain slot kind (Claude subscription), never by a kind check here.
+  const onMacOffered = canExist && (choiceOfKind(kind).via ?? []).includes('claude-keychain');
+  const fromMac = onMacOffered && source === 'onMac';
   // The name is asked for with a free default filled in; the same name twice is refused before it reaches the host.
-  // IDX-1340: a sign-in found on this Mac suggests its folder's name ("work" for ~/.claude-work).
+  // ticket 1340: a sign-in found on this Mac suggests its folder's name ("work" for ~/.claude-work).
   const label = typedLabel ?? (fromMac && onMac ? onMac.name : defaultAccountName(kind, existing));
   const clash = existing.find((a) => a.label.trim().toLowerCase() === label.trim().toLowerCase());
   const submit = async (e: FormEvent) => {
@@ -324,7 +326,7 @@ function AddAccountDialog({ open, onOpenChange, initialKind, onAdded, existing }
     setBusy(true);
     try {
       const config = Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim() !== ''));
-      // IDX-1340: a found Keychain slot is its own kind (shared folder, own slot); a found Claude folder is "Use an existing folder".
+      // ticket 1340: a found Keychain slot is its own kind (shared folder, own slot); a found Claude folder is "Use an existing folder".
       const p = fromMac && onMac
         ? await client.call('account.create', onMac.kind === 'slot' ? { kind: 'claude-keychain', label: name, config: { secureStorageDir: onMac.path } } : { kind: 'claude-subscription', label: name, config: { configDir: onMac.path } })
         : await client.call('account.create', { kind, label: name, config, ...(ACCOUNTS.share.kinds.includes(kind) && !useExisting ? { sharing: share ? 'share' as const : 'clean' as const } : {}) });
@@ -361,7 +363,7 @@ function AddAccountDialog({ open, onOpenChange, initialKind, onAdded, existing }
           </label>
           {canExist ? (
             <Segmented<'new' | 'existing' | 'onMac'> label="Where its sign-in lives" value={source}
-              options={[{ value: 'new', label: 'New sign-in, its own folder', hint: 'Recommended' }, ...(kind === 'claude-subscription' ? [{ value: 'onMac' as const, label: CLAUDE_SIGNINS.copy.heading }] : []), { value: 'existing', label: ACCOUNTS.validate.copy.heading }]}
+              options={[{ value: 'new', label: 'New sign-in, its own folder', hint: 'Recommended' }, ...(onMacOffered ? [{ value: 'onMac' as const, label: CLAUDE_SIGNINS.copy.heading }] : []), { value: 'existing', label: ACCOUNTS.validate.copy.heading }]}
               onValueChange={(v) => { setSource(v); setValues((cur) => { const { configDir: _c, geminiHome: _g, ...rest } = cur; return rest; }); setFolderOk(false); setOnMac(null); setTypedLabel(null); }} />
           ) : null}
           {fromMac ? <ClaudeSignInsOnMac picked={onMac} onPick={(p) => { setOnMac(p); setTypedLabel(null); }} /> : null}

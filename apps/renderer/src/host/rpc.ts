@@ -574,7 +574,7 @@ export interface RpcMap {
   'account.info': { params: { id: string }; result: AccountInfo };
   'account.setNote': { params: { id: string; note: string }; result: { ok: true } };
   'account.validateFolder': { params: { provider: 'claude' | 'gemini'; path: string; selfId?: string }; result: FolderValidation };
-  /** IDX-1340: Claude sign-ins already on this Mac (names only) and the checks for a typed Keychain slot folder. */
+  /** ticket 1340: Claude sign-ins already on this Mac (names only) and the checks for a typed Keychain slot folder. */
   'account.claudeSignIns': { params: Record<string, never>; result: ClaudeSignInCandidate[] };
   'account.validateSlot': { params: { path: string; selfId?: string }; result: FolderValidation };
   'account.sharing': { params: { id: string }; result: AccountSharing };

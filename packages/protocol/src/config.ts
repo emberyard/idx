@@ -11344,6 +11344,8 @@ export const ACCOUNT_WIZARD = {
     {
       id: 'claude-subscription', kinds: ['claude-subscription'], title: 'Claude subscription', pitch: 'Your Pro, Max or Team login: a new one, or one already on this Mac.',
       signIn: 'browser', signInText: 'Sign in opens your browser for the Claude page.',
+      // IDX-1340: "Use a sign-in already on this Mac" under this choice adds a Keychain slot as its own kind.
+      via: ['claude-keychain'],
     },
     {
       id: 'claude-api-key', kinds: ['claude-api-key'], title: 'Claude API key', pitch: 'A Console key. You pay per token.',
@@ -11367,7 +11369,7 @@ export const ACCOUNT_WIZARD = {
       signIn: 'browser', signInText: 'Sign in opens agy in a terminal, then your browser for the Google page.',
       warn: 'Terminal only on personal plans until you turn on the chat view in Settings. No automatic switching.',
     },
-  ] as ReadonlyArray<{ id: string; kinds: readonly AccountKindId[]; title: string; pitch: string; signIn: 'browser' | 'none' | 'outside'; signInText: string; warn?: string }>,
+  ] as ReadonlyArray<{ id: string; kinds: readonly AccountKindId[]; title: string; pitch: string; signIn: 'browser' | 'none' | 'outside'; signInText: string; warn?: string; /** Kinds this choice adds through one of its "Where its sign-in lives" options. */ via?: readonly AccountKindId[] }>,
   copy: {
     chooseHeading: 'What kind of account?',
     detailsHeading: 'Details',

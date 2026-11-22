@@ -5,6 +5,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { ACCOUNTS, ACCOUNT_KIND_INFO, ACCOUNT_KINDS, ANTIGRAVITY, GOOGLE_ROUTES, SECRETS, type AccountKindId } from '@idx/protocol/config';
 import { ACP_COPY, ACP_OWN_FOLDER_KINDS } from '@idx/protocol/config-acp-agents';
+import { CLAUDE_SIGNINS } from '@idx/protocol/config-claude-signins';
 import type { AccountConfig, ClaudeSignInCandidate, FolderValidation, Profile, Provider, RetiredFolder } from '@idx/protocol/schemas';
 import { pluginSeed, type ShareMode } from '../accounts/share-setup.js';
 import { deleteFolderFiles, folderInUse, folderNames, folderSize, plainAbsolute, relation, samePlace, unsafeToDelete } from '../accounts/account-folders.js';
@@ -245,7 +246,7 @@ export class ProfileService {
     }
     this.guardLabel(label);
     await this.guardFolder(info.provider, cleaned);
-    if (kind === 'claude-keychain') await this.guardSlot(cleaned.secureStorageDir ?? '');
+    if (kind === CLAUDE_SIGNINS.kind) await this.guardSlot(cleaned.secureStorageDir ?? '');
     if (Object.keys(cleaned).some(isSecretField)) await this.secrets.whenUnlocked(SECRETS.saveWaitMs);
     const id = randomUUID();
     this.deps.db.transaction(() => {
@@ -281,7 +282,7 @@ export class ProfileService {
     }
     if (patch.label !== undefined && patch.label.trim() !== '' && patch.label.trim() !== current.label) this.guardLabel(patch.label, id);
     await this.guardFolder(current.provider, Object.fromEntries(Object.entries(config).filter((e): e is [string, string] => e[1] !== null && e[1].trim() !== '').map(([k, v]) => [k, v.trim()])), id);
-    if (kindOf(current) === 'claude-keychain' && config.secureStorageDir !== undefined) await this.guardSlot(config.secureStorageDir ?? '', id);
+    if (kindOf(current) === CLAUDE_SIGNINS.kind && config.secureStorageDir !== undefined) await this.guardSlot(config.secureStorageDir ?? '', id);
     if (Object.entries(config).some(([k, v]) => v !== null && v.trim() !== '' && isSecretField(k))) await this.secrets.whenUnlocked(SECRETS.saveWaitMs);
     this.deps.db.transaction(() => {
       const r = this.row(id);

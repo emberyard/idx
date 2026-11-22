@@ -51,6 +51,7 @@
     "live:selectall": "node --no-warnings scripts/live/select-all-check.mjs",
     "live:paneltabs": "node --no-warnings scripts/live/panel-tabs-check.mjs",
     "live:modelmenu": "node --no-warnings scripts/live/model-menu-check.mjs",
+    "live:claudeaccts": "node --no-warnings scripts/live/claude-accounts-check.mjs",
     "live:lifecycle": "node scripts/live/lifecycle-test.mjs",
     "live:stopchat": "node --no-warnings scripts/live/stop-chat-check.mjs",
     "live:dock": "node scripts/live/dock-menu-test.mjs",

@@ -26,6 +26,8 @@ export const CLAUDE_SIGNINS = {
   /** The most folders listed. */
   max: 20,
   env: 'CLAUDE_SECURESTORAGE_CONFIG_DIR',
+  /** The account kind a Keychain slot is added as. */
+  kind: 'claude-keychain' as const,
   copy: {
     heading: 'Use a sign-in already on this Mac',
     intro: 'Claude logins this Mac already keeps in a Keychain slot or a folder of their own. Only folder names are looked at, never what is in them.',

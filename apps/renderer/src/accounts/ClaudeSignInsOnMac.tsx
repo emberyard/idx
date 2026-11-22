@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import type { ClaudeSignInCandidate, FolderValidation } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useActions, useClient } from '../store/context';
-import { Button, Input, Loader, Row, toast } from '../ui';
+import { Button, Input, Listbox, Loader, toast } from '../ui';
 
 const S = CLAUDE_SIGNINS.copy;
 const MARK = { ok: '✓', warn: '!', block: '✕' } as const;
@@ -22,7 +22,7 @@ export const nameFromPath = (path: string): string => {
   return /^\.claude-(.+)$/.exec(last)?.[1] ?? last;
 };
 
-/** IDX-1340: the found list. Asked once when this shows (the person chose it); names only, nothing is read or added. */
+/** ticket 1340: the found list. Asked once when this shows (the person chose it); names only, nothing is read or added. */
 export function useClaudeSignIns(enabled: boolean): { list: ClaudeSignInCandidate[] | null; failed: boolean } {
   const client = useClient();
   const [list, setList] = useState<ClaudeSignInCandidate[] | null>(null);
@@ -37,7 +37,7 @@ export function useClaudeSignIns(enabled: boolean): { list: ClaudeSignInCandidat
 }
 
 /**
- * IDX-1340 "Use a sign-in already on this Mac": the Keychain slot folders and Claude folders in the home folder, each shown by its path,
+ * ticket 1340 "Use a sign-in already on this Mac": the Keychain slot folders and Claude folders in the home folder, each shown by its path,
  * plus a field to type a slot folder. A pick only fills the form; the account is added by the form's own Add button.
  */
 export function ClaudeSignInsOnMac({ picked, onPick }: { picked: PickedSignIn | null; onPick(p: PickedSignIn | null): void }) {
@@ -45,6 +45,7 @@ export function ClaudeSignInsOnMac({ picked, onPick }: { picked: PickedSignIn | 
   const { list } = useClaudeSignIns(true);
   const home = list?.[0] ? list[0].path.slice(0, list[0].path.lastIndexOf('/')) : null;
   const [typed, setTyped] = useState('');
+  const [hover, setHover] = useState<string | null>(null);
   const [check, setCheck] = useState<FolderValidation | undefined>();
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -69,17 +70,15 @@ export function ClaudeSignInsOnMac({ picked, onPick }: { picked: PickedSignIn | 
       ) : list.length === 0 ? (
         <p data-testid="claude-signins-none" className="text-muted-foreground">{S.none}</p>
       ) : (
-        <div role="listbox" aria-label={S.heading} className="flex flex-col gap-0.5">
-          {list.map((c) => {
-            const on = picked?.path === c.path;
-            return (
-              <Row key={c.path} variant="selectable" size="lg" title={shortPath(c.path, home)} selected={on} disabled={c.usedBy !== undefined}
-                description={c.usedBy ? S.added(c.usedBy) : c.kind === 'slot' ? S.slot : S.config}
-                leading={<FolderKey aria-hidden />} trailing={on ? <Check aria-hidden /> : undefined} trailingOnHover={false}
-                onClick={() => { setTyped(''); onPick({ path: c.path, name: c.name, kind: c.kind }); }}
-                controlProps={{ role: 'option', 'aria-selected': on, 'data-signin': c.path, 'data-signin-kind': c.kind }} />
-            );
-          })}
+        <div data-testid="claude-signins-list" className="rounded-md border border-border">
+          <Listbox id="claude-signins-list" label={S.heading} activeId={hover ?? picked?.path ?? null} onActiveChange={setHover} emptyText={S.none}
+            onSelect={(id) => { const c = list.find((x) => x.path === id); if (!c) return; setTyped(''); onPick({ path: c.path, name: c.name, kind: c.kind }); }}
+            options={list.map((c) => ({
+              id: c.path, label: shortPath(c.path, home), icon: <FolderKey aria-hidden />,
+              description: c.usedBy ? S.added(c.usedBy) : c.kind === 'slot' ? S.slot : S.config,
+              ...(c.usedBy ? { disabled: true } : {}),
+              ...(picked?.path === c.path ? { trail: <Check aria-label={S.picked(shortPath(c.path, home))} className="shrink-0" /> } : {}),
+            }))} />
         </div>
       )}
       <label className="flex flex-col gap-1 text-muted-foreground">
@@ -103,7 +102,7 @@ export function ClaudeSignInsOnMac({ picked, onPick }: { picked: PickedSignIn | 
 }
 
 /**
- * IDX-1340: the same offer in first-run setup, shown only when a sign-in that no account uses yet is on this Mac. One press adds one
+ * ticket 1340: the same offer in first-run setup, shown only when a sign-in that no account uses yet is on this Mac. One press adds one
  * (label from its folder name), then the usual Check says whether it is signed in.
  */
 export function ClaudeSignInsFirstRun({ enabled }: { enabled: boolean }) {

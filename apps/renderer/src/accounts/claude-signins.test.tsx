@@ -46,7 +46,8 @@ describe('IDX-1340 Use a sign-in already on this Mac', () => {
     const list = await within(form).findByRole('listbox', { name: S.heading });
     expect(client.calls.filter((c) => c.method === 'account.claudeSignIns')).toHaveLength(1);
     expect(within(list).getByText('~/.claude-work')).toBeInTheDocument();
-    expect(within(list).getByText(S.slot, { selector: '[data-row-description]', exact: false })).toBeInTheDocument();
+    expect(within(list).getAllByText(S.slot)).toHaveLength(1);
+    expect(within(list).getByText(S.added('Old')).closest('[role=option]')).toHaveAttribute('aria-disabled', 'true');
     expect(within(list).getByText(S.added('Old'))).toBeInTheDocument();
     expect(within(form).getByRole('button', { name: 'Add' })).toBeDisabled();
   });
