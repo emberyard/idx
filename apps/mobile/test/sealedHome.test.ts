@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { createSign, generateKeyPairSync, randomBytes } from 'node:crypto';
+import { p256 } from '@noble/curves/nist.js';
+import { randomBytes } from '@noble/hashes/utils.js';
 
 const mockStore = new Map<string, string>();
 jest.mock('expo-secure-store', () => ({
@@ -32,14 +33,24 @@ const home = 'http://192.168.1.4:47624';
 const ts = 'https://studio.tail1.ts.net';
 const host = (over: Partial<PairedHost> = {}): PairedHost => ({ origin: home, deviceId: 'dev1', token: TOKEN, label: '192.168.1.4:47624', pairedAt: 1, addresses: [ts], ...over });
 
+const b64 = (b: Uint8Array): string => {
+  const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  let out = '';
+  for (let i = 0; i < b.length; i += 3) {
+    const n = (b[i]! << 16) | ((b[i + 1] ?? 0) << 8) | (b[i + 2] ?? 0);
+    out += A[(n >> 18) & 63]! + A[(n >> 12) & 63]! + (i + 1 < b.length ? A[(n >> 6) & 63]! : '=') + (i + 2 < b.length ? A[n & 63]! : '=');
+  }
+  return out;
+};
+
 function softwareKey(): DeviceSecurity & { signed: number } {
-  const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
-  const pub = Buffer.from(publicKey.export({ format: 'der', type: 'spki' }).subarray(-65)).toString('base64');
+  const secret = p256.utils.randomSecretKey();
+  const pub = b64(p256.getPublicKey(secret, false));
   const k = {
     secureEnclave: false, signed: 0,
-    random: (n: number) => new Uint8Array(randomBytes(n)),
+    random: (n: number) => randomBytes(n),
     publicKey: async () => pub,
-    sign: async (m: Uint8Array) => { k.signed += 1; return new Uint8Array(createSign('SHA256').update(m).sign(privateKey)); },
+    sign: async (m: Uint8Array) => { k.signed += 1; return p256.sign(m, secret, { prehash: true, format: 'der' }); },
   };
   return k;
 }
@@ -215,7 +226,7 @@ describe('Run without asking: the step-up is signed silently', () => {
       if (m === 'phone.stepUp.start') {
         const text = 'Run without asking: this chat (setMode chat-1)';
         const ch = issueStepUp({ macId: 'abcdefghijklmnopqrstuvwxyz234567', deviceId: 'dev1', permissionId: 'setMode-chat-1', decision: 'bypass', actionText: text, now: Date.now() });
-        return { id: 'c1', message: Buffer.from(ch.message).toString('base64'), actionText: text, expiresAtSec: ch.expiresAtSec, macId: ch.macId } as never;
+        return { id: 'c1', message: b64(ch.message), actionText: text, expiresAtSec: ch.expiresAtSec, macId: ch.macId } as never;
       }
       return { permissionMode: 'bypass' } as never;
     });
