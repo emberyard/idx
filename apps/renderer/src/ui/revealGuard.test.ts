@@ -35,7 +35,6 @@ export const RULES: Array<[string, RegExp]> = [
 /** file -> rule -> allowed count. */
 const ALLOW: Record<string, Record<string, [number, string]>> = {
   'apps/renderer/src/sidebar/marks.tsx': { 'hand-written hover reveal (Tailwind variant that shows or hides)': [1, 'emphasis: a mark at 80% ink goes to full ink on hover; nothing appears'] },
-  'apps/renderer/src/ui/TabPicker.tsx': { 'hand-written hover reveal (Tailwind variant that shows or hides)': [1, 'the Opened pane tabs (ticket 1338) moved the tab picker here on 22 Nov; its close button moves to the kit reveal with that pane'] },
   'apps/renderer/src/styles.css': {
     'hand-written hover reveal (CSS :hover / :focus-within rule that shows or hides)': [2, 'a permission card shows its key hints while it has focus (keyboard help, not a control); the Stop button widens to show its own word (hover on the control itself, nothing else appears)'],
   },

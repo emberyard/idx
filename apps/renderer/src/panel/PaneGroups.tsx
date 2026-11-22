@@ -99,9 +99,10 @@ function GroupHeader({ kind, enlarged, onEnlarge, onClose, onSlot, children }: {
   ]) : [];
   return (
     <div ref={anchor} data-group-header={kind} onContextMenu={(e) => { if ((e.target as HTMLElement).closest('button, input, [role="tab"]')) return; e.preventDefault(); setMenu(true); }}
-      className="relative flex h-group-header shrink-0 items-center gap-1 pl-3 pr-1.5 [&_button]:app-no-drag">
+      className="@container/group relative flex h-group-header shrink-0 items-center gap-1 pl-3 pr-1.5 [&_button]:app-no-drag">
+      {/* ticket 1345: in a narrow pane (under 24rem) the name's word gives its room to the tabs; the icon stays (the section is named for readers). */}
       <span data-group-name className="flex shrink-0 items-center gap-1.5 pr-1 type-meta text-muted-foreground [&_svg]:size-icon-sm">
-        <Icon aria-hidden />{name}
+        <Icon aria-hidden /><span className="@max-sm/group:hidden">{name}</span>
       </span>
       <div ref={onSlot} data-group-tabs className="flex h-full min-w-0 flex-1 items-center gap-1" />
       {children}

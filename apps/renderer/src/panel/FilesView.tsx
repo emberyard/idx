@@ -18,7 +18,7 @@ import { fuzzyScore } from '../lib/fuzzy';
 import { useActions, useClient, useIdx } from '../store/context';
 import { foldMemory } from '../store/foldMemory';
 import { useFoldRegion } from '../store/foldRegions';
-import { AsyncBoundary, Button, DropdownMenu, EmptyState, FoldAllIconButton, IconButton, Input, SkeletonList, TruncatePath, useScopeFolds } from '../ui';
+import { AsyncBoundary, Button, DropdownMenu, EmptyState, FoldAllIconButton, IconButton, Input, MiddleText, SkeletonList, TruncatePath, useScopeFolds } from '../ui';
 import { FileView } from '../details/FileView';
 import { GroupTabs } from './GroupSlot';
 import { useChatTimeline } from '../details/useChatItems';
@@ -314,25 +314,34 @@ const ancestorsOf = (dir: string): string[] => dir.split('/').map((_, i, parts) 
 
 /**
  * ticket 1247 r2: where the open file sits, as steps back: Files (the whole tree), each folder (opens it in the tree), then the file. A deep
- * path keeps its first and last two folders; the middle is one "…".
+ * path keeps its first and last two folders; the middle is one "…". ticket 1345: a folder step keeps a readable width (never a 2 px sliver); in a
+ * narrow pane the folders fold into the "…" by the bar's own width (container query), the last folder last, and the file name is cut in the
+ * middle so its end (the extension) stays.
  */
 function Breadcrumb({ path, onRoot, onFolder }: { path: string; onRoot: () => void; onFolder: (dir: string) => void }) {
   const parts = path.split('/');
   const name = parts.pop() ?? path;
   const dirs = parts.map((p, i) => ({ label: p, dir: parts.slice(0, i + 1).join('/') }));
-  const shown = dirs.length > 3 ? [dirs[0]!, null, ...dirs.slice(-2)] : dirs;
+  // Folders before the last one ("lead"; a deep path keeps its first and next-to-last), then one "…" gap, then the last folder.
+  // Below 28rem the lead folders fold away (the gap stands for them); below 18rem the last folder does too.
+  const lead = dirs.length > 3 ? [dirs[0]!, dirs.at(-2)!] : dirs.slice(0, -1);
+  const last = dirs.at(-1);
+  const gapAt = dirs.length > 3 ? 'flex' : lead.length > 0 ? 'hidden @max-md/crumb:flex' : last ? 'hidden @max-2xs/crumb:flex' : null;
   const sep = <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-subtle-foreground" />;
-  return (
-    <nav aria-label={FILES_PANEL.copy.crumbLabel} data-testid="files-breadcrumb" className="flex h-control shrink-0 items-center gap-0.5 border-b border-border px-2 type-meta">
-      <Button size="sm" variant="quiet" data-crumb="root" onClick={onRoot} className="shrink-0">{FILES_PANEL.copy.crumbRoot}</Button>
-      {shown.map((d, i) => (
-        <span key={d?.dir ?? `gap-${i}`} className="flex min-w-0 items-center gap-0.5">
-          {sep}
-          {d ? <Button size="sm" variant="quiet" data-crumb={d.dir} aria-label={d.dir} onClick={() => onFolder(d.dir)} className="min-w-0 shrink"><span className="truncate">{d.label}</span></Button> : <span aria-hidden className="px-1 text-subtle-foreground">…</span>}
-        </span>
-      ))}
+  const step = (d: (typeof dirs)[number], fold: string) => (
+    <span key={d.dir} className={cn('flex shrink-0 items-center gap-0.5', fold)}>
       {sep}
-      <span aria-current="page" title={path} className="min-w-0 truncate px-1 font-medium text-foreground">{name}</span>
+      <Button size="sm" variant="quiet" data-crumb={d.dir} aria-label={d.dir} onClick={() => onFolder(d.dir)} className="max-w-[16ch]"><span className="truncate">{d.label}</span></Button>
+    </span>
+  );
+  const gap = gapAt ? <span key="gap" aria-hidden className={cn('shrink-0 items-center gap-0.5', gapAt)}>{sep}<span className="px-1 text-subtle-foreground">…</span></span> : null;
+  return (
+    <nav aria-label={FILES_PANEL.copy.crumbLabel} data-testid="files-breadcrumb" className="@container/crumb flex h-control shrink-0 items-center gap-0.5 overflow-hidden border-b border-border px-2 type-meta">
+      <Button size="sm" variant="quiet" data-crumb="root" onClick={onRoot} className="shrink-0">{FILES_PANEL.copy.crumbRoot}</Button>
+      {dirs.length > 3 ? [step(lead[0]!, '@max-md/crumb:hidden'), gap, step(lead[1]!, '@max-md/crumb:hidden')] : [...lead.map((d) => step(d, '@max-md/crumb:hidden')), gap]}
+      {last ? step(last, '@max-2xs/crumb:hidden') : null}
+      {sep}
+      <span aria-current="page" title={path} className="flex min-w-16 flex-1 px-1 font-medium text-foreground"><MiddleText text={name} className="flex-1" /></span>
     </nav>
   );
 }

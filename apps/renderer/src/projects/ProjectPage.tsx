@@ -16,7 +16,7 @@ import { useActions, useClient, useIdx } from '../store/context';
 import { useWaitingChats } from '../store/useWaiting';
 import { useTryHideRev } from '../compare/tryHide';
 import { projectChats, projectLabel, sessionLabel } from '../store/selectors';
-import { Button, Kbd, Row, Tooltip, Truncate, TruncatePath } from '../ui';
+import { Button, Kbd, MiddleText, Row, Tooltip, Truncate, TruncatePath } from '../ui';
 import { CliMark } from '../ui/CliMark';
 import { shortPath } from '../browse/Browser';
 import { CopyInclude } from './CopyInclude';
@@ -66,7 +66,7 @@ export function ProjectPage({ projectId, onBack, onAllChats }: { projectId: stri
         {card?.description ? <p data-project-description className="max-w-prose text-pretty type-ui text-muted-foreground">{card.description}</p> : null}
         <p className="flex min-w-0 items-center gap-1.5 type-meta text-subtle-foreground">
           <span title={project.path} className="flex min-w-0"><TruncatePath path={shortPath(project.path)} className="type-meta text-subtle-foreground" /></span>
-          {branch ? <><span aria-hidden>·</span><GitBranch aria-hidden className="size-icon-sm shrink-0" /><span className="truncate">{branch}</span></> : null}
+          {branch ? <><span aria-hidden>·</span><GitBranch aria-hidden className="size-icon-sm shrink-0" /><MiddleText text={branch} className="min-w-0 shrink" /></> : null}
         </p>
       </header>
 

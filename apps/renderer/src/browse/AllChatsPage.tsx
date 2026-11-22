@@ -165,8 +165,9 @@ const ChatRow = memo(function ChatRow({ asks, c, idx, domId, now, active, picked
           {c.pinned ? <Pin aria-label={C.pinnedGroup} className="size-icon-status shrink-0 text-muted-foreground" /> : null}
         </span>
         <span className="flex min-w-0 items-center gap-1.5 type-meta text-muted-foreground">
-          <span className="shrink-0 @5xl/list:hidden">{c.projectName}</span>
-          {second ? <><span aria-hidden className="@5xl/list:hidden">·</span><span className={cn('min-w-0 truncate', !hit && asks && (c.session.status === 'error' ? 'text-danger' : 'text-attn-text'))} data-chat-second={hit ? 'hit' : asks ? 'asks' : 'preview'}>{hit ? <><span className="text-accent-text">{C.messageHit}: </span>{hit}</> : second}</span></> : null}
+          {/* ticket 1345: a long project name shares the line (at most half of it) instead of squeezing the preview to a sliver. */}
+          <span className="min-w-0 max-w-[50%] shrink truncate @5xl/list:hidden" title={c.projectName}>{c.projectName}</span>
+          {second ? <><span aria-hidden className="shrink-0 @5xl/list:hidden">·</span><span className={cn('min-w-0 truncate', !hit && asks && (c.session.status === 'error' ? 'text-danger' : 'text-attn-text'))} data-chat-second={hit ? 'hit' : asks ? 'asks' : 'preview'}>{hit ? <><span className="text-accent-text">{C.messageHit}: </span>{hit}</> : second}</span></> : null}
         </span>
       </span>
       {/* Wide list: the project gets its own column, so the line under the title is all preview. */}

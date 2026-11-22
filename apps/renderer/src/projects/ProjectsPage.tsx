@@ -97,7 +97,8 @@ export function ProjectsPage() {
             : sideBySide ? (
               <div data-projects-split className="grid min-h-0 flex-1 grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
                 <div className="flex min-h-0 min-w-0 flex-col pr-10">{list}</div>
-                <div data-testid="projects-detail" data-drill={pageId ?? 'none'} className="min-h-0 min-w-0 overflow-y-auto border-l border-border pl-10">
+                {/* ticket 1345: pr-2 is the room for the quiet buttons that pull 8 px past the column (-mr-2, text on the edge); a scroller cut their fill. */}
+                <div data-testid="projects-detail" data-drill={pageId ?? 'none'} className="min-h-0 min-w-0 overflow-y-auto border-l border-border pl-10 pr-2">
                   {pageId ? <ProjectPage projectId={pageId} onAllChats={() => setDrill(pageId)} /> : <p className="type-meta text-muted-foreground">{PROJECTS_PAGE.page.pick}</p>}
                 </div>
               </div>

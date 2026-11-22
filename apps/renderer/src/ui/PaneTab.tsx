@@ -47,7 +47,9 @@ export function PaneTab({ domId, tabId, selected, icon, label, cut = 'end', widt
   return (
     <div {...wrapper} {...(selected ? {} : revealGroup())} data-pane-tab={tabId}
       style={width ? { ...style, width } : style}
-      className={cn('relative flex h-7 min-w-browser-tab-min max-w-browser-tab-max shrink-0 items-center gap-1 rounded-md pl-2 text-sm', !selected && 'pr-2',
+      // ticket 1345: the floor and the cap never exceed the tab list's own width, so a lone tab in a narrow strip cuts its name instead of running
+      // out of the list under the "All tabs" chip (the strip already moves the tabs that do not fit there).
+      className={cn('relative flex h-7 min-w-[min(var(--spacing-browser-tab-min),100%)] max-w-[min(var(--spacing-browser-tab-max),100%)] shrink-0 items-center gap-1 rounded-md pl-2 text-sm', !selected && 'pr-2',
         selected ? 'bg-overlay-selected text-foreground' : 'text-muted-foreground hover:text-foreground', className)}>
       {icon}
       <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1">
