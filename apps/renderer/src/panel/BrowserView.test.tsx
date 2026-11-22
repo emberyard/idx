@@ -13,6 +13,7 @@ import { useGlobalShortcuts } from '../app/useGlobalShortcuts';
 import { BrowserView } from './BrowserView';
 import { preload } from '../host/preload';
 import { makeSession } from '../test/fixtures';
+import { installResizeObserver } from '../test/resizeObserver';
 
 function Keys() { useGlobalShortcuts(); return null; }
 
@@ -480,6 +481,30 @@ describe('BrowserView', () => {
     expect(screen.queryByRole('tablist')).toBeNull();
     expect(pm().browser.placeTab).toHaveBeenCalledWith('t2', { x: 600, y: 120, width: 500, height: 700 });
     expect(screen.getByRole('textbox', { name: 'Address' })).toHaveValue('https://x.dev/');
+  });
+});
+
+describe('ticket 1352: a lone tab in front keeps a readable name', () => {
+  const two = () => [tab({ id: 't1', title: 'Quarterly onboarding metrics dashboard 2', active: true }), tab({ id: 't2', title: 'Other page', active: false })];
+  const isStrip = (el: Element) => !!el.querySelector(':scope > [role="tablist"]');
+  it('when only the front tab fits and "All tabs 2" would leave it under 12 characters, the chip shrinks to its count and the tab takes its room', () => {
+    const ro = installResizeObserver();
+    renderWithIdx(<BrowserView projectId="p1" />);
+    act(() => push(state(two())));
+    ro.resizeAll(130, isStrip);
+    const strip = screen.getByRole('tablist', { name: 'Browser tabs' });
+    expect(strip.querySelectorAll('[role="tab"]')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'All browser tabs' })).toHaveTextContent(/^2$/);
+    ro.restore();
+  });
+  it('with room for 12 characters beside it the chip keeps its words', () => {
+    const ro = installResizeObserver();
+    renderWithIdx(<BrowserView projectId="p1" />);
+    act(() => push(state(two())));
+    ro.resizeAll(200, isStrip);
+    expect(screen.getByRole('tablist', { name: 'Browser tabs' }).querySelectorAll('[role="tab"]')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'All browser tabs' })).toHaveTextContent('All tabs 2');
+    ro.restore();
   });
 });
 
