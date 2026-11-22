@@ -341,6 +341,11 @@ export function PhoneSettings() {
                       {d.compat === 'phone-old' ? PHONE_COMPAT.copy.phoneOld.body(d.appVersion ?? '') : PHONE_COMPAT.copy.macBehind.body}
                     </p>
                   ) : null}
+                  {d.securityChangedAt !== undefined ? (
+                    <p className="pb-2 text-xs text-muted-foreground" data-testid="phone-security-change">
+                      {(d.securityChange === 'link' ? PHONE_LINK.copy.linkChanged : PHONE_LINK.copy.keyChanged)(formatAge(Date.now() - d.securityChangedAt))}
+                    </p>
+                  ) : null}
                   <PhoneAlertsRows device={d} onChange={(a) => setStatus((prev) => (prev ? { ...prev, devices: prev.devices.map((x) => (x.id === d.id ? { ...x, alerts: { subscribed: a.subscribed, channels: a.channels, enabled: a.enabled, kinds: a.kinds, custom: a.custom, ...(a.problem !== undefined ? { problem: a.problem } : {}), ...(a.lastSentAt !== undefined ? { lastSentAt: a.lastSentAt } : {}) } } : x)) } : prev))} />
                 </>
               )}>

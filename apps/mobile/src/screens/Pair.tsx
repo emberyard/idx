@@ -1,3 +1,4 @@
+import { PHONE_LINK } from '@idx/protocol/config-phone-link';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { KeyboardAvoidingView, Linking, Platform, ScrollView, StyleSheet, type TextInput, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
@@ -17,7 +18,7 @@ import { openInSafari } from './UpdateNeeded';
 const N = PHONE_REMOTE.native.copy;
 const NS = PHONE_NATIVE.settings;
 const P = PHONE_REMOTE.pairPage;
-const ERRORS: Record<PairError | 'plain', string> = { plain: WAY_COPY.plain, wrong: P.wrong, expired: P.expired, limited: P.limited, full: P.full, failed: P.failed, outdated: PHONE_COMPAT.copy.macPairing.body(featureSince('pair.native')), appOutdated: PHONE_COMPAT.copy.appOld.body(null) };
+const ERRORS: Record<PairError | 'plain' | 'noSeal' | 'sealUsed', string> = { noSeal: PHONE_LINK.copy.noSeal, sealUsed: PHONE_LINK.copy.sealUsed, plain: WAY_COPY.plain, wrong: P.wrong, expired: P.expired, limited: P.limited, full: P.full, failed: P.failed, outdated: PHONE_COMPAT.copy.macPairing.body(featureSince('pair.native')), appOutdated: PHONE_COMPAT.copy.appOld.body(null) };
 type Problem = { title: string; text: string; /** IDX-746: the Mac or the app needs an update: offers Try again and Use in Safari. */ update?: PairTarget };
 const problem = (k: keyof typeof N.pairErrorTitle, text: string, update?: PairTarget): Problem => ({ title: N.pairErrorTitle[k], text, ...(update ? { update } : {}) });
 

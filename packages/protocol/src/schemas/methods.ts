@@ -723,20 +723,23 @@ export const methods = {
     result: z.object({ id: z.string(), message: z.string(), actionText: z.string(), expiresAtSec: z.number().int(), macId: z.string() }),
   },
   /**
-   * IDX-1347: a phone that paired before it had a device key registers its P-256 public key (SEC1, base64) once, over its own connection
-   * (trust on first use). The same key again is fine; a different one is refused. `macId` is this Mac's id in step-up challenges.
+   * IDX-1347: a phone that paired before it had a device key registers its P-256 public key (SEC1, base64) once, over an encrypted
+   * connection only (never plain home Wi-Fi). The same key again is fine; a different one is refused. `macId` is this Mac's id in step-up challenges.
    */
   'phone.stepUp.register': {
     params: z.object({ deviceId: Id, key: z.string().max(120) }),
     result: z.object({ ok: z.literal(true), macId: z.string() }),
   },
   /**
-   * IDX-1347: the sealed home Wi-Fi secret for this phone (base64url, 32 bytes) and the Mac's link id. Refused on a plain home Wi-Fi
-   * connection: only over Tailscale, the away address or the seal itself. A new call replaces the phone's previous secret.
+   * IDX-1347: the sealed home Wi-Fi secret for this phone (base64url, 32 bytes) and the Mac's link id, plus a new token (`token`) that
+   * replaces the one this phone used before. Only over an encrypted connection (https through Tailscale Serve or the away address, the
+   * relay, or the seal itself), and only for a phone without a secret yet or one already inside its own seal (proof of the old secret).
+   * Until the phone uses the new token, the old one keeps working; from then on the old one is gone and the new one is never accepted
+   * on plain home Wi-Fi. A Mac before the token rotation returns no `token`.
    */
   'phone.link.enroll': {
     params: z.object({ deviceId: Id }),
-    result: z.object({ psk: z.string(), room: z.string() }),
+    result: z.object({ psk: z.string(), room: z.string(), token: z.string().optional() }),
   },
   'phone.alerts.get': { params: z.object({ deviceId: Id }), result: PhoneAlerts },
   'phone.alerts.set': {

@@ -114,6 +114,18 @@ describe('Settings > Phone (ticket 624)', () => {
     void user;
   });
 
+  it('IDX-1347: a phone whose device key or sealed secret changed after pairing says so, quietly, on its row', async () => {
+    const at = Date.now() - 5 * 60_000;
+    const client = createFakeHost({ 'phone.status': () => on({ lan: true, listening: 'lan', devices: [
+      { id: 'a', name: 'Phone a', pairedAt: 1, connected: 0, securityChangedAt: at, securityChange: 'link' },
+      { id: 'b', name: 'Phone b', pairedAt: 1, connected: 0, securityChangedAt: at, securityChange: 'key' },
+      { id: 'c', name: 'Phone c', pairedAt: 1, connected: 0 },
+    ] }) });
+    renderWithIdx(ui, { ...phone, client });
+    const lines = await screen.findAllByTestId('phone-security-change');
+    expect(lines.map((l) => l.textContent)).toEqual([PHONE_LINK.copy.linkChanged('5m'), PHONE_LINK.copy.keyChanged('5m')]);
+  });
+
   it('shows the Tailscale steps and the exact serve command while Tailscale is not set up', async () => {
     const client = createFakeHost({ 'phone.status': () => on() });
     const { user } = renderWithIdx(ui, { ...phone, client });

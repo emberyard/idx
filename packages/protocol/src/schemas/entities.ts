@@ -558,8 +558,12 @@ export const PhoneDevice = z.object({
   compat: z.enum(['phone-old', 'mac-old']).optional(),
   /** IDX-1335: this phone registered a step-up key when it paired (it can confirm Run without asking once the Mac allows it). */
   stepUp: z.boolean().optional(),
-  /** IDX-1347: this phone has the sealed home Wi-Fi secret (it never sends its key unsealed on home Wi-Fi). */
+  /** IDX-1347: this phone has proved its sealed home Wi-Fi secret by opening a sealed session with it (not merely been handed one). */
   sealed: z.boolean().optional(),
+  /** IDX-1347: when this phone's device key or sealed secret last changed after pairing (ms). Absent = only what came with the pairing. */
+  securityChangedAt: z.number().optional(),
+  /** IDX-1347: what changed then. */
+  securityChange: z.enum(['key', 'link']).optional(),
 });
 export type PhoneDevice = z.infer<typeof PhoneDevice>;
 

@@ -34,7 +34,7 @@ export interface GatewayDeps {
   /** The host's own RPC socket, with its token (loopback only). */
   upstreamUrl: () => string;
   /** `caller` = the paired phone making the call and its checked page Origin (device-scoped methods act on that phone only). */
-  guard: (method: string, params: unknown, caller: { deviceId: string; origin: string | undefined; via?: Via | undefined; sealed?: boolean | undefined }) => Promise<GuardResult>;
+  guard: (method: string, params: unknown, caller: { deviceId: string; origin: string | undefined; via?: Via | undefined; sealed?: boolean | undefined; encrypted?: boolean | undefined; ownSeal?: boolean | undefined }) => Promise<GuardResult>;
   now: () => number;
   /** IDX-746: this Mac's version for `/api/info` and the pairing reply (tests set it; default = the host package). */
   hostVersion?: string | undefined;
@@ -289,16 +289,21 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
   /** The device is still paired (it may have been removed while its socket was opening). */
   const stillPaired = (id: string): boolean => deps.store.devices().some((d) => d.id === id);
 
-  /** The paired device of a request: the web app's cookie, or the native app's bearer token (same store, same hash). */
-  const deviceOf = (req: IncomingMessage): StoredDevice | null => {
+  /**
+   * The paired device of a request: the web app's cookie, or the native app's bearer token (same store, same hash). IDX-1347: a token
+   * that is only for encrypted paths (a sealed phone's) is refused on any plain connection ('sealedOnly'); the new token from
+   * `phone.link.enroll` replaces the old one the first time it is accepted.
+   */
+  const deviceOf = (req: IncomingMessage): StoredDevice | 'sealedOnly' | null => {
     const bearer = readBearer(req);
-    if (bearer) {
-      const found = deps.store.find(bearer);
-      return found && credentialFresh(found, deps.now()) ? found : null;
-    }
-    const device = deps.store.find(readCookie(req, PHONE_REMOTE.cookieName));
-    if (!device || !cookieFresh(device, deps.now())) return null;
-    return device;
+    const cred = deps.store.credential(bearer ?? readCookie(req, PHONE_REMOTE.cookieName));
+    if (!cred) return null;
+    if (!(bearer ? credentialFresh(cred.device, deps.now()) : cookieFresh(cred.device, deps.now()))) return null;
+    // Not loopback = straight over a network in the clear (home Wi-Fi, or plain http to a 100.x address, which is the Wi-Fi too when
+    // Tailscale is off on either side). Tailscale Serve and the away tunnel arrive on loopback.
+    if (cred.sealedOnly && !isLoopback(req)) return 'sealedOnly';
+    if (cred.next) deps.store.promoteToken(cred.device.id);
+    return cred.device;
   };
   /** Funnel and a Serve login that is not this Mac's are refused before any pairing code is used or any device is written. */
   const awayHost = (): string | undefined => deps.awayHost?.();
@@ -306,6 +311,9 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
   /** IDX-1347: a request straight over the home network (not loopback, not Tailscale) while the person turned plain home Wi-Fi off. */
   const plainRefused = (req: IncomingMessage): boolean => deps.plainHome?.() === false && viaOf(req, awayHost()) === 'lan';
   const linkConnects = new Map<string, number[]>();
+  /** IDX-1347: sealed-path sockets that have not finished their handshake (ended on close; at most a few per address at once). */
+  const linkPending = new Map<WebSocket, string>();
+  const pendingFrom = (addr: string): number => { let n = 0; for (const a of linkPending.values()) if (a === addr) n += 1; return n; };
   /** Pre-handshake limit on the sealed path, per socket address. */
   const linkLimited = (addr: string): boolean => {
     const t = deps.now();
@@ -433,7 +441,9 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     if (PUBLIC_FILES.has(pathname)) return serveStatic(req, res, pathname);
     // IDX-1113: Nightly phone updates carry their own proof (the device's update key), after the Host and Funnel checks above.
     if (deps.nightly && handleNightlyUpdate(req, res, pathname, `${isHttps(req) ? 'https' : 'http'}://${header(req, 'host') ?? ''}`, deps.nightly)) return;
-    const device = deviceOf(req);
+    const who = deviceOf(req);
+    if (who === 'sealedOnly') return send(res, S.forbidden, '');
+    const device = who;
     if (pathname === DESKTOP_BROWSER.pagePath || pathname === `${DESKTOP_BROWSER.pagePath}/`) {
       if (!deps.desktopEnabled?.()) {
         securityHeaders(res, "default-src 'none'; frame-ancestors 'none'");
@@ -474,15 +484,18 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
         // credential outside the seal. Who the phone is gets proven inside the seal, then the gateway serves it like any other socket.
         if (header(req, 'origin') !== undefined || readBearer(req) !== null || url.search !== '') return reject(socket, '403 Forbidden');
         const addr = clientAddress(req);
-        if (linkLimited(addr)) return reject(socket, '429 Too Many Requests');
+        if (linkLimited(addr) || pendingFrom(addr) >= PHONE_LINK.pendingPerAddress) return reject(socket, '429 Too Many Requests');
         const via = viaOf(req, awayHost());
         wss.handleUpgrade(req, socket, head, (ws) => {
+          linkPending.set(ws, addr);
+          ws.once('close', () => linkPending.delete(ws));
           startLinkLeg(ws, {
             store: deps.store, pairing: deps.pairing, now: deps.now, clientAddress: addr, capabilities, addresses: () => deps.addresses?.() ?? [],
             stepUpMacId: () => deps.stepUpMacId?.() ?? '', validKey: validStepUpKey, fresh: (d) => credentialFresh(d, deps.now()),
-            adopt: (link, device) => {
+            adopt: (link, device, ownSeal) => {
+              linkPending.delete(ws);
               if (!stillPaired(device.id) || (sockets.get(device.id)?.size ?? 0) >= PHONE_REMOTE.limits.connectionsPerDevice) return false;
-              onPhone(link, device, via, undefined, 'phone', true);
+              onPhone(link, device, via, undefined, 'phone', { sealed: true, encrypted: true, ownSeal });
               return true;
             },
             log: (m) => deps.log(m), onChange: deps.onChange,
@@ -497,7 +510,9 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
       // A token in the address is never a credential (it would land in logs). The cookie or the bearer header is the proof.
       if (url.searchParams.has('token')) return reject(socket, '401 Unauthorized');
       if (!originOk(req, allowed(), readBearer(req) !== null)) return reject(socket, '403 Forbidden');
-      const device = deviceOf(req);
+      const who = deviceOf(req);
+      if (who === 'sealedOnly') return reject(socket, '403 Forbidden');
+      const device = who;
       if (!device) return reject(socket, '401 Unauthorized');
       if ((sockets.get(device.id)?.size ?? 0) >= PHONE_REMOTE.limits.connectionsPerDevice) return reject(socket, '429 Too Many Requests');
       const via = viaOf(req, awayHost());
@@ -505,14 +520,15 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
       wss.handleUpgrade(req, socket, head, (ws) => {
         // Removed while the upgrade was in flight: the socket never starts.
         if (!stillPaired(device.id)) return void ws.close(PHONE_REMOTE.wsCloseRevoked, 'removed');
-        onPhone(linkFromNodeSocket(ws), device, via, origin, desktopSocket ? 'desktop' : 'phone');
+        onPhone(linkFromNodeSocket(ws), device, via, origin, desktopSocket ? 'desktop' : 'phone', { sealed: false, encrypted: isLoopback(req) });
       });
     } catch {
       socket.destroy();
     }
   });
 
-  function onPhone(link: PhoneLink, device: StoredDevice, via: Via, origin: string | undefined, surface: 'phone' | 'desktop' = 'phone', sealed = false): void {
+  function onPhone(link: PhoneLink, device: StoredDevice, via: Via, origin: string | undefined, surface: 'phone' | 'desktop', trust: { sealed: boolean; encrypted: boolean; ownSeal?: boolean }): void {
+    const { sealed } = trust;
     const set = sockets.get(device.id) ?? new Set<PhoneLink>();
     sockets.set(device.id, set);
     set.add(link);
@@ -592,7 +608,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
       if (!stillPaired(device.id)) return void link.close(PHONE_REMOTE.wsCloseRevoked, 'removed');
       if (!bucket.take()) return toPhone(encodeError(id, new RpcError(RpcErrorCode.Forbidden, 'Too many requests. Slow down.')));
       touch(device, via);
-      void deps.guard(method, params, { deviceId: device.id, origin, via, sealed }).then((g) => {
+      void deps.guard(method, params, { deviceId: device.id, origin, via, sealed, encrypted: trust.encrypted, ownSeal: trust.ownSeal === true }).then((g) => {
         if (!g.ok) return toPhone(encodeError(id, new RpcError(RpcErrorCode.Forbidden, g.message)));
         if (method === 'session.answerPermission') {
           const a = g.params as { permissionId?: unknown; decision?: unknown };
@@ -657,7 +673,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     adopt(link, device, via) {
       if (!stillPaired(device.id)) return false;
       if ((sockets.get(device.id)?.size ?? 0) >= PHONE_REMOTE.limits.connectionsPerDevice) return false;
-      onPhone(link, device, via, undefined, 'phone', true);
+      onPhone(link, device, via, undefined, 'phone', { sealed: true, encrypted: true });
       return true;
     },
     dropPlainHome() {
@@ -666,6 +682,8 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     close: () => new Promise<void>((ok) => {
       for (const set of sockets.values()) for (const link of set) link.terminate();
       sockets.clear();
+      for (const ws of linkPending.keys()) ws.terminate();
+      linkPending.clear();
       wss.close();
       server.closeAllConnections();
       server.close(() => ok());

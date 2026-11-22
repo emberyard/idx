@@ -18,7 +18,7 @@ export interface PairedHost {
    * IDX-1347: the sealed home Wi-Fi secret this phone shares with the Mac (base64url, 32 bytes) and the Mac's link id. Set: home
    * addresses are reached only through the seal, and the token is never sent unsealed on home Wi-Fi. Kept in the Keychain like the token.
    */
-  link?: { psk: string; room: string };
+  link?: { psk: string; room: string; paused?: true };
   /** IDX-1347: this phone registered its device key with the Mac (`macId` = the Mac's id inside step-up challenges). */
   stepUp?: { macId: string };
 }
@@ -58,8 +58,9 @@ const valid = (h: unknown): h is PairedHost => {
 };
 
 const linkOk = (v: unknown): boolean => {
-  const l = v as { psk?: unknown; room?: unknown } | null;
-  return typeof l === 'object' && l !== null && typeof l.psk === 'string' && /^[A-Za-z0-9_-]{43}$/.test(l.psk) && typeof l.room === 'string' && /^[0-9a-f]{32}$/.test(l.room);
+  const l = v as { psk?: unknown; room?: unknown; paused?: unknown } | null;
+  return typeof l === 'object' && l !== null && typeof l.psk === 'string' && /^[A-Za-z0-9_-]{43}$/.test(l.psk) && typeof l.room === 'string' && /^[0-9a-f]{32}$/.test(l.room)
+    && (l.paused === undefined || l.paused === true);
 };
 
 /** The paired Macs (one today; a remote host later is a second entry). A damaged entry reads as none (pair again). */
@@ -113,13 +114,15 @@ export async function updateAddresses(origin: string, told: readonly unknown[], 
  * IDX-1347: change this Mac's sealed-path secret or device-key record (`null` removes one). Token, origin and addresses are untouched.
  * Returns the updated host, or null when it is gone.
  */
-export async function updateSecure(origin: string, patch: { link?: PairedHost['link'] | null; stepUp?: PairedHost['stepUp'] | null }): Promise<PairedHost | null> {
+export async function updateSecure(origin: string, patch: { link?: PairedHost['link'] | null; stepUp?: PairedHost['stepUp'] | null; token?: string }): Promise<PairedHost | null> {
   const hosts = await loadHosts();
   const at = hosts.findIndex((x) => x.origin === origin);
   if (at < 0) return null;
   const next: PairedHost = { ...hosts[at]! };
   if (patch.link === null) delete next.link; else if (patch.link) next.link = patch.link;
   if (patch.stepUp === null) delete next.stepUp; else if (patch.stepUp) next.stepUp = patch.stepUp;
+  // IDX-1347: the secret and the new token arrive together and are saved in one Keychain write.
+  if (patch.token !== undefined && /^[0-9a-f]{64}$/.test(patch.token)) next.token = patch.token;
   await save(hosts.map((x, i) => (i === at ? next : x)));
   return next;
 }

@@ -1,5 +1,5 @@
 import { Connection, originOfSocketUrl, pairOutcome, probeHost, socketUrlOf, type Negotiated, type PairError, type PairTarget } from '@idx/phone-core';
-import { PHONE_LINK } from '@idx/protocol/config-phone-link';
+import { encryptedOrigin, PHONE_LINK } from '@idx/protocol/config-phone-link';
 import type { MethodName, MethodParams, MethodResult } from '@idx/protocol/schemas';
 import { deviceSecurity } from './secure/device';
 import { linkInfoOf, pairSealed, sealedSocket, signStepUp, stepUpTargetOf } from '@idx/phone-relay/link';
@@ -75,8 +75,13 @@ export class PhoneConnection extends Connection {
   }
 }
 
-/** IDX-1347: this home address is reached only through the seal (the binary can, and the Mac gave this phone its secret). */
-const sealedHome = (ref: SecureRef, origin: string): boolean => deviceSecurity() !== null && ref.host.link !== undefined && wayOf(origin) === 'home';
+/**
+ * IDX-1347: this phone has its sealed secret (and the binary can use it), so its token goes only through the seal or an encrypted
+ * address. A paused secret (the Mac proved over an encrypted path that it went back to a version without the seal) is not used.
+ */
+const sealedPhone = (ref: SecureRef): boolean => deviceSecurity() !== null && ref.host.link !== undefined && ref.host.link.paused !== true;
+/** A plain-http address of a sealed phone: home is reached only through the seal; any other plain address (http://100.x) not at all. */
+const sealedPlain = (ref: SecureRef, origin: string): boolean => sealedPhone(ref) && origin.startsWith('http://');
 
 /** One socket to one paired Mac (the same Connection the web phone app uses; only how a socket opens differs). */
 export function connect(h: PairedHost): PhoneConnection {
@@ -93,7 +98,7 @@ export function connect(h: PairedHost): PhoneConnection {
     let sealedOnly = false;
     for (const o of (conn ? conn.addresses.map(originOfSocketUrl) : originsOf(h))) {
       if (o.startsWith(PHONE_RELAY.originPrefix)) continue;
-      if (sealedHome(ref, o)) { sealedOnly = true; continue; }
+      if (sealedPlain(ref, o)) { sealedOnly = true; continue; }
       sawHttp = true;
       try {
         const r = await fetch(`${o}/`, { method: 'HEAD', headers: auth(ref.host) });
@@ -101,20 +106,39 @@ export function connect(h: PairedHost): PhoneConnection {
       } catch { /* this address is not reachable from here */ }
     }
     if (!sawHttp && !sealedOnly) return false;
+    if (sealedOnly) void strandedCheck(conn ? conn.addresses.map(originOfSocketUrl) : originsOf(h));
     throw new Error('unreachable');
   };
   conn = new PhoneConnection(originsOf(h).map(socketUrlOf), probe, (url) => {
     if (isRelaySocket(url)) return closedSocket();
     const origin = originOfSocketUrl(url);
     const sec = deviceSecurity();
-    if (sec && ref.host.link && wayOf(origin) === 'home') {
-      // IDX-1347: never the plain socket for a home address once this phone has its sealed secret (no fallback to plain).
-      return sealedSocket(origin, ref.host.link, ref.host.token, sec, () => { ref.unpaired = true; }) ?? closedSocket();
+    if (sec && sealedPlain(ref, origin)) {
+      // IDX-1347: never the plain socket once this phone has its sealed secret (no fallback to plain): home goes through the seal,
+      // another plain address is not used at all.
+      if (wayOf(origin) !== 'home') return closedSocket();
+      return sealedSocket(origin, ref.host.link!, ref.host.token, sec, () => { ref.unpaired = true; }) ?? closedSocket();
     }
     return new Ws(url, undefined, { headers: auth(ref.host) });
   }, APP_IDENTITY, CONNECTION_OPTIONS);
   conn.secure = ref;
   return conn;
+}
+
+/**
+ * IDX-1347: why a sealed phone cannot connect, for one line on the Mac card. Home Wi-Fi answers its public probe but does not offer
+ * the sealed path (e.g. the Mac went back a version): the phone says how to reconnect. This answer is not authenticated, so it only
+ * picks the words shown; it never makes the phone use plain home Wi-Fi.
+ */
+async function strandedCheck(origins: readonly string[]): Promise<void> {
+  const home = origins.find((o) => wayOf(o) === 'home' && o.startsWith('http://'));
+  if (!home) return;
+  try {
+    const r = await fetch(`${home}${PHONE_COMPAT.infoPath}`);
+    const body = await r.json().catch(() => null) as unknown;
+    const stranded = r.status === PHONE_REMOTE.http.ok && linkInfoOf(body) === null;
+    if (stranded !== (useApp.getState().sealedStranded === true)) useApp.setState({ sealedStranded: stranded });
+  } catch { /* home not reachable either: the Mac is away or asleep */ }
 }
 
 /**
@@ -138,16 +162,28 @@ export async function secureAfterHello(c: PhoneConnection, n: Negotiated): Promi
   const ref = c.secure;
   if (!sec || !ref || n.source !== 'hello') return;
   const origin = ref.host.origin;
-  const way = wayOf(originOfSocketUrl(c.activeUrl));
-  const sealedNow = way === 'home' && ref.host.link !== undefined;
+  const active = originOfSocketUrl(c.activeUrl);
+  const way = wayOf(active);
+  const sealedNow = way === 'home' && ref.host.link !== undefined && ref.host.link.paused !== true;
+  // Encrypted = the seal, https (Tailscale Serve, the away address) or the relay. Plain http to a 100.x address is not.
+  const encrypted = sealedNow || encryptedOrigin(active);
+  if (useApp.getState().sealedStranded) useApp.setState({ sealedStranded: false });
   if (!n.features.has(PHONE_LINK.feature)) {
-    // Only an authentic answer may turn the seal off: one over an encrypted path (never plain home Wi-Fi).
-    if (ref.host.link && (way !== 'home' || sealedNow)) {
-      const next = await updateSecure(origin, { link: null }).catch(() => null);
+    // Only an authentic answer over an encrypted path may pause the seal (the Mac went back to a version without it). The secret is kept,
+    // paused, so it comes back by itself when the Mac offers the seal again.
+    if (ref.host.link && !ref.host.link.paused && encrypted) {
+      const next = await updateSecure(origin, { link: { ...ref.host.link, paused: true } }).catch(() => null);
       if (next) ref.host = next;
     }
     return;
   }
+  if (ref.host.link?.paused && encrypted) {
+    const { paused: _p, ...link } = ref.host.link;
+    const next = await updateSecure(origin, { link }).catch(() => null);
+    if (next) ref.host = next;
+  }
+  // A device key and the sealed secret are only ever set up over an encrypted path, never plain home Wi-Fi.
+  if (!encrypted) return;
   if (!ref.host.stepUp && n.features.has(STEPUP_FEATURE)) {
     try {
       const key = await sec.publicKey();
@@ -156,11 +192,12 @@ export async function secureAfterHello(c: PhoneConnection, n: Negotiated): Promi
       if (next) ref.host = next;
     } catch { /* tried again on the next connect */ }
   }
-  if (!ref.host.link && (way === 'tailscale' || way === 'away')) {
+  if (!ref.host.link) {
     try {
       const r = await c.call('phone.link.enroll', { deviceId: ref.host.deviceId });
       if (/^[A-Za-z0-9_-]{43}$/.test(r.psk) && /^[0-9a-f]{32}$/.test(r.room)) {
-        const next = await updateSecure(origin, { link: { psk: r.psk, room: r.room } });
+        // The new token comes with the secret (one Keychain write). The old token ends on the Mac once this one is used.
+        const next = await updateSecure(origin, { link: { psk: r.psk, room: r.room }, ...(typeof r.token === 'string' ? { token: r.token } : {}) });
         if (next) ref.host = next;
       }
     } catch { /* tried again on the next connect */ }
@@ -180,7 +217,7 @@ export const CONNECTION_OPTIONS = {
 };
 
 /** Pairs with the code from the QR (or typed). The reply's body carries the token; nothing is stored until it is in the Keychain. */
-export async function pair(t: PairTarget, name: string): Promise<{ ok: true; host: PairedHost } | { ok: false; error: PairError | 'plain' }> {
+export async function pair(t: PairTarget, name: string): Promise<{ ok: true; host: PairedHost } | { ok: false; error: PairError | 'plain' | 'noSeal' | 'sealUsed' }> {
   // A relay QR needs a secure random source this app does not have. Nothing is sent.
   if (t.relay) return { ok: false, error: 'failed' };
   // IDX-1113: plain http is for the home network and Tailscale only. Nothing is sent (no code, no probe) to any other http address.
@@ -202,9 +239,12 @@ export async function pair(t: PairTarget, name: string): Promise<{ ok: true; hos
   const sec = deviceSecurity();
   // IDX-1347: both sides can: pair inside the seal on home Wi-Fi. The code, the token and the key never travel in the clear.
   const linkInfo = probe.kind === 'info' ? linkInfoOf(infoBody) : null;
-  if (sec && t.link && linkInfo && wayOf(t.origin) === 'home') {
+  if (sec && t.link && t.origin.startsWith('http://')) {
+    // The QR itself proves this Mac has the seal, so an answer on the Wi-Fi that leaves it out (rewritten, or a different machine at that
+    // address) never makes the phone send the code in the clear: nothing is sent.
+    if (!linkInfo || wayOf(t.origin) !== 'home') return { ok: false, error: 'noSeal' };
     const r = await pairSealed({ origin: t.origin, room: linkInfo.room, secret: t.link, code: t.code, name, appVersion: APP_VERSION, sec });
-    if (!r.ok) return { ok: false, error: (['wrong', 'expired', 'limited', 'full'] as const).find((e) => e === r.error) ?? 'failed' };
+    if (!r.ok) return { ok: false, error: (['wrong', 'expired', 'limited', 'full'] as const).find((e) => e === r.error) ?? ('sealRefused' in r && r.sealRefused ? 'sealUsed' : 'failed') };
     const addresses = keptAddresses(t.origin, r.addresses);
     return { ok: true, host: {
       origin: t.origin, deviceId: r.deviceId, token: r.token, label: new URL(t.origin).host, pairedAt: Date.now(),

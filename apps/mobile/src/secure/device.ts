@@ -13,6 +13,8 @@ export type { DeviceSecurity } from '@idx/phone-relay/link';
 interface DeviceKeyNative {
   readonly secureEnclave: boolean;
   publicKey(tag: string): Promise<string>;
+  /** Whether the key with this tag really lives in the Secure Enclave (false for the Keychain fallback). */
+  inEnclave?(tag: string): Promise<boolean>;
   sign(tag: string, message: Uint8Array): Promise<Uint8Array>;
 }
 
@@ -38,8 +40,10 @@ function nativeSecurity(): DeviceSecurity | null {
   }
   const k = key;
   const fill = getRandomValues;
+  // Known once the key exists: read from the key itself, never assumed from the device.
+  let enclave = false;
   return {
-    secureEnclave: k.secureEnclave === true,
+    get secureEnclave() { return enclave; },
     random(n) {
       const out = new Uint8Array(n);
       fill(out);
@@ -47,7 +51,11 @@ function nativeSecurity(): DeviceSecurity | null {
       if (n >= 16 && out.every((b) => b === 0)) throw new Error('random');
       return out;
     },
-    publicKey: () => k.publicKey(DEVICE_KEY_TAG),
+    async publicKey() {
+      const pub = await k.publicKey(DEVICE_KEY_TAG);
+      enclave = (await k.inEnclave?.(DEVICE_KEY_TAG).catch(() => false)) === true;
+      return pub;
+    },
     async sign(message) { return new Uint8Array(await k.sign(DEVICE_KEY_TAG, message)); },
   };
 }

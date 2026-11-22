@@ -23,8 +23,8 @@ export interface LinkLegDeps {
   validKey: (key: unknown) => key is string;
   /** Whether a token is still usable (the gateway's idle rule). */
   fresh: (device: StoredDevice) => boolean;
-  /** Hands the proven phone to the gateway's normal phone API. False = gone or too many sockets. */
-  adopt: (link: PhoneLink, device: StoredDevice) => boolean;
+  /** Hands the proven phone to the gateway's normal phone API. `ownSeal` = opened with its own secret. False = gone or too many sockets. */
+  adopt: (link: PhoneLink, device: StoredDevice, ownSeal: boolean) => boolean;
   log: (message: string) => void;
   onChange: () => void;
 }
@@ -92,10 +92,10 @@ export function startLinkLeg(ws: WebSocket, deps: LinkLegDeps): void {
     return keyId !== null && deps.store.linkDeviceForKey(keyId) === null;
   };
 
-  const goLive = (device: StoredDevice): void => {
+  const goLive = (device: StoredDevice, ownSeal: boolean): void => {
     phase = 'live';
     clearTimeout(timer);
-    if (!deps.adopt(link, device)) end();
+    if (!deps.adopt(link, device, ownSeal)) end();
   };
 
   const onPair = (body: Record<string, unknown>): void => {
@@ -110,7 +110,8 @@ export function startLinkLeg(ws: WebSocket, deps: LinkLegDeps): void {
       return end();
     }
     const stepUpKey = deps.validKey(body.stepUpKey) ? body.stepUpKey : undefined;
-    const added = deps.store.add(name, deps.now(), stepUpKey);
+    // The token is born inside the seal, so it is only ever for encrypted paths.
+    const added = deps.store.add(name, deps.now(), stepUpKey, true);
     if (!added) { reply({ t: 'error', error: 'full' }); return end(); }
     deviceId = added.device.id;
     const version = isVersionString(body.appVersion) ? body.appVersion : undefined;
@@ -134,12 +135,13 @@ export function startLinkLeg(ws: WebSocket, deps: LinkLegDeps): void {
     deps.onChange();
     const device = deps.store.devices().find((d) => d.id === deviceId);
     if (!device) return end();
-    goLive(device);
+    goLive(device, false);
   };
 
   const onAuth = (body: Record<string, unknown>): void => {
     const token = typeof body.token === 'string' ? body.token : '';
-    const found = deps.store.find(token);
+    const cred = deps.store.credential(token);
+    const found = cred?.device ?? null;
     const keyId = session.acceptedKeyId();
     // The token must belong to the phone whose secret opened this session: one phone's secret never carries another phone's token.
     const owner = keyId ? deps.store.linkDeviceForKey(keyId) : null;
@@ -147,8 +149,12 @@ export function startLinkLeg(ws: WebSocket, deps: LinkLegDeps): void {
     if (!device) { reply({ t: 'error', error: 'unauthorized' }); return end(); }
     deviceId = device.id;
     committed = true;
+    // The phone proved it holds its sealed secret (and, with the enrolled token, that it kept both): Settings may now call it sealed.
+    if (cred?.next) deps.store.promoteToken(device.id);
+    deps.store.markLinkProven(device.id, deps.now());
+    deps.onChange();
     reply({ t: 'authed' });
-    goLive(device);
+    goLive(device, true);
   };
 
   const onPlain = (bytes: Uint8Array): void => {

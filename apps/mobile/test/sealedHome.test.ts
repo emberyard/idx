@@ -20,6 +20,7 @@ import { issueStepUp } from '@idx/link';
 import { APP_VERSION } from '../src/appInfo';
 import { addHost, loadHosts, type PairedHost } from '../src/hosts';
 import { connect, pair, secureAfterHello, type PhoneConnection } from '../src/net';
+import { useApp } from '../src/store';
 import { deviceSecurity, deviceSecurityOverride, type DeviceSecurity } from '../src/secure/device';
 
 /**
@@ -132,7 +133,39 @@ describe('a binary with the native parts', () => {
     const c = connect(host({ link: LINK, addresses: ['http://mac.local:47624', ts] }));
     const probe = (c as unknown as { probePaired: () => Promise<boolean> }).probePaired;
     await expect(probe()).rejects.toThrow('unreachable');
-    expect(asked.map((a) => a.url)).toEqual([`${ts}/`]);
+    // Only the encrypted address is asked with the token; a plain address at most gets the public, token-free probe (for the hint).
+    expect(asked.filter((a) => a.headers !== undefined).map((a) => a.url)).toEqual([`${ts}/`]);
+    expect(asked.filter((a) => a.url.startsWith('http://')).every((a) => a.headers === undefined && a.url.endsWith(PHONE_COMPAT.infoPath))).toBe(true);
+  });
+
+  it('a sealed phone never opens a plain socket, not even to a 100.x Tailscale address', () => {
+    deviceSecurityOverride.current = softwareKey();
+    const plainTs = 'http://100.101.102.103:47624';
+    opened.length = 0;
+    const c = connect(host({ origin: plainTs, addresses: [], link: LINK }));
+    c.start();
+    c.stop();
+    expect(opened).toEqual([]);
+  });
+
+  it('home answers without the sealed path and nothing encrypted answers: one line says how to reconnect; nothing is sent in the clear', async () => {
+    deviceSecurityOverride.current = softwareKey();
+    useApp.setState({ sealedStranded: false });
+    const asked: Array<{ url: string; headers: unknown }> = [];
+    globalThis.fetch = jest.fn(async (url: unknown, init?: RequestInit) => {
+      asked.push({ url: String(url), headers: init?.headers });
+      if (String(url).startsWith(home) && String(url).endsWith(PHONE_COMPAT.infoPath)) {
+        return { status: 200, json: async () => ({ app: 'idx', hostVersion: '0.1.90', protocol: PHONE_COMPAT.protocol, features: ['chat.core'] }) } as unknown as Response;
+      }
+      throw new Error('offline');
+    }) as typeof fetch;
+    const c = connect(host({ link: LINK }));
+    const probe = (c as unknown as { probePaired: () => Promise<boolean> }).probePaired;
+    await expect(probe()).rejects.toThrow('unreachable');
+    for (let i = 0; i < 5 && !useApp.getState().sealedStranded; i += 1) await new Promise<void>((r) => { setTimeout(r, 0); });
+    expect(useApp.getState().sealedStranded).toBe(true);
+    expect(asked.filter((a) => a.url.startsWith('http://')).every((a) => a.headers === undefined)).toBe(true);
+    expect(opened.filter((o) => o.url.endsWith('/ws') && o.url.startsWith('ws://'))).toEqual([]);
   });
 
   it('pairs inside the seal when the QR carries the secret and the Mac has the sealed path: the code is never POSTed', async () => {
@@ -186,12 +219,24 @@ describe('after the handshake (no prompt, nothing shown)', () => {
     expect(f.calls).toHaveLength(2);
   });
 
-  it('on plain home Wi-Fi it may register the key but never asks for the sealed secret', async () => {
+  it('on plain home Wi-Fi, or plain http to a 100.x address, it neither registers its key nor asks for the sealed secret', async () => {
     deviceSecurityOverride.current = softwareKey();
     await addHost(host());
-    const f = fakeConn(host(), 'ws://192.168.1.4:47624/ws', () => ({ ok: true, macId: 'mac-id' }));
+    for (const url of ['ws://192.168.1.4:47624/ws', 'ws://100.101.102.103:47624/ws']) {
+      const f = fakeConn(host(), url, () => ({ ok: true, macId: 'mac-id' }));
+      await secureAfterHello(f.c, negotiated([PHONE_LINK.feature, 'bypass.stepup']));
+      expect(f.calls).toEqual([]);
+    }
+  });
+
+  it('saves the new token that comes with the sealed secret, in the same write', async () => {
+    deviceSecurityOverride.current = softwareKey();
+    await addHost(host());
+    const NEW = 'd'.repeat(64);
+    const f = fakeConn(host(), 'wss://studio.tail1.ts.net/ws', (m) => (m === 'phone.stepUp.register' ? { ok: true, macId: 'mac-id' } : { psk: LINK.psk, room: LINK.room, token: NEW }));
     await secureAfterHello(f.c, negotiated([PHONE_LINK.feature, 'bypass.stepup']));
-    expect(f.calls.map((x) => x.m)).toEqual(['phone.stepUp.register']);
+    expect((await loadHosts())[0]).toMatchObject({ link: LINK, token: NEW });
+    expect(f.c.secure.host.token).toBe(NEW);
   });
 
   it('(d) a Mac on the current release (no sealed path) is never called with the new methods; a binary without the parts calls nothing', async () => {
@@ -204,13 +249,25 @@ describe('after the handshake (no prompt, nothing shown)', () => {
     expect(f.calls).toEqual([]);
   });
 
-  it('a Mac that went back to an older IDX (answering over Tailscale) makes the phone forget its sealed secret', async () => {
+  it('a Mac that went back a version (said over an encrypted path) pauses the seal, so home works the old way; it comes back by itself', async () => {
     deviceSecurityOverride.current = softwareKey();
     await addHost(host({ link: LINK }));
     const f = fakeConn(host({ link: LINK }), 'wss://studio.tail1.ts.net/ws', () => ({}));
     await secureAfterHello(f.c, negotiated(['chat.core']));
-    expect((await loadHosts())[0]!.link).toBeUndefined();
-    expect(f.c.secure.host.link).toBeUndefined();
+    expect((await loadHosts())[0]!.link).toEqual({ ...LINK, paused: true });
+    // Paused: home goes back to today's plain socket.
+    expect(firstSocket(f.c.secure.host).url).toBe('ws://192.168.1.4:47624/ws');
+    // The Mac offers the seal again (over an encrypted path): the same secret is used again.
+    await secureAfterHello(f.c, negotiated([PHONE_LINK.feature]));
+    expect((await loadHosts())[0]!.link).toEqual(LINK);
+  });
+
+  it('an answer that is not authenticated never turns the seal off (plain http to 100.x saying "no seal" is ignored)', async () => {
+    deviceSecurityOverride.current = softwareKey();
+    await addHost(host({ link: LINK }));
+    const f = fakeConn(host({ link: LINK }), 'ws://100.101.102.103:47624/ws', () => ({}));
+    await secureAfterHello(f.c, negotiated(['chat.core']));
+    expect((await loadHosts())[0]!.link).toEqual(LINK);
   });
 });
 
@@ -253,5 +310,58 @@ describe('Run without asking: the step-up is signed silently', () => {
       ['session.setMode', { id: 'chat-1', mode: 'bypass', confirmBypass: true }],
       ['session.setMode', { id: 'chat-1', mode: 'bypass', confirmBypass: true }],
     ]);
+  });
+});
+
+describe('IDX-1347 review: pairing cannot be downgraded (was evidence/advDowngrade.test.ts, now inverted)', () => {
+  it('a QR WITH the sealed secret + a /api/info answer stripped on the Wi-Fi: nothing is POSTed, the code and token never cross in clear', async () => {
+    deviceSecurityOverride.current = softwareKey();
+    const calls: Array<{ url: string; body?: string }> = [];
+    globalThis.fetch = jest.fn(async (url: unknown, init?: RequestInit) => {
+      calls.push({ url: String(url), ...(init?.body ? { body: String(init.body) } : {}) });
+      // Attacker on the Wi-Fi removed `link` and the link.v1 feature from the plain-HTTP probe answer.
+      const json = String(url).endsWith('/api/info') ? { app: 'idx', hostVersion: '0.1.93', protocol: PHONE_COMPAT.protocol, features: ['chat.core'], pairing: { native: true } } : { ok: true, token: TOKEN, deviceId: 'dev1' };
+      return { status: 200, json: async () => json, clone() { return this; } } as unknown as Response;
+    }) as typeof fetch;
+    const t = parsePairingUrl(`${home}/pair?${PHONE_LINK.qrParam}=${'B'.repeat(43)}#ABCD2345`)!;
+    expect(t.link).toBeTruthy();
+    const r = await pair(t, 'iPhone');
+    expect(r).toEqual({ ok: false, error: 'noSeal' });
+    expect(calls.map((c) => c.url)).toEqual([`${home}/api/info`]);
+    expect(calls.some((c) => c.body?.includes('ABCD2345'))).toBe(false);
+    expect(opened.length).toBe(0);
+  });
+
+  it('a QR whose one-time secret was already used (the Camera opened it first): says so, nothing is POSTed', async () => {
+    deviceSecurityOverride.current = softwareKey();
+    const calls: string[] = [];
+    globalThis.fetch = jest.fn(async (url: unknown) => {
+      calls.push(String(url));
+      const json = { app: 'idx', hostVersion: '0.1.93', protocol: PHONE_COMPAT.protocol, features: [PHONE_LINK.feature], pairing: { native: true }, link: { path: PHONE_LINK.path, room: LINK.room } };
+      return { status: 200, json: async () => json, clone() { return this; } } as unknown as Response;
+    }) as typeof fetch;
+    // A socket that opens, receives the Mac's leg announcement, then closes without a handshake (the Mac no longer holds that secret).
+    class RefusingWs {
+      readyState = 0;
+      binaryType = 'arraybuffer';
+      private l = new Map<string, Array<(e: unknown) => void>>();
+      constructor(public url: string) {
+        opened.push({ url, opts: undefined, args: 1 });
+        setTimeout(() => {
+          this.readyState = 1;
+          this.fire('open', {});
+          // The Mac announces leg 1 (relay frame: version 1, kind HELLO = 2, u64 leg id, no payload).
+          this.fire('message', { data: Uint8Array.of(1, 2, 0, 0, 0, 0, 0, 0, 0, 1).buffer });
+        }, 0);
+      }
+      fire(t: string, e: unknown) { for (const f of this.l.get(t) ?? []) f(e); }
+      send() { setTimeout(() => { this.readyState = 3; this.fire('close', {}); }, 0); }
+      close() { this.readyState = 3; }
+      addEventListener(t: string, f: (e: unknown) => void) { this.l.set(t, [...(this.l.get(t) ?? []), f]); }
+    }
+    (globalThis as { WebSocket: unknown }).WebSocket = RefusingWs;
+    const r = await pair(parsePairingUrl(`${home}/pair?${PHONE_LINK.qrParam}=${'B'.repeat(43)}#ABCD2345`)!, 'iPhone');
+    expect(r).toEqual({ ok: false, error: 'sealUsed' });
+    expect(calls).toEqual([`${home}/api/info`]);
   });
 });

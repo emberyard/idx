@@ -20,6 +20,8 @@ export const PHONE_LINK = {
   qrParam: 's',
   /** New connects per socket address per minute on the sealed path, before any handshake. */
   connectsPerMinute: 30,
+  /** Sockets on the sealed path from one address that have not finished their handshake, at once. */
+  pendingPerAddress: 4,
   connectWindowMs: 60_000,
   /** The handshake and the first auth or pair message must finish within this. */
   handshakeMs: 10_000,
@@ -33,6 +35,16 @@ export const PHONE_LINK = {
     enrollPlain: 'This needs an encrypted connection (Tailscale or the away address).',
     keyTaken: 'This phone already registered a different key.',
     keyBad: 'That is not a key this Mac can use.',
+    linkTaken: 'This phone already has its sealed connection.',
+    /** Pairing: the QR carried the sealed secret, but the Mac's answer on the Wi-Fi did not offer the sealed path. Nothing was sent. */
+    noSeal: 'Your Mac did not offer its encrypted connection, so the code was not sent. Show a new QR code on the Mac and try again.',
+    /** Pairing: the QR's one-time secret was refused (another app, such as the Camera, opened the link first, or it expired). */
+    sealUsed: 'This QR code was already opened in another app, or it expired. Show a new one on the Mac and scan it in this app.',
+    /** The phone has its sealed secret but home Wi-Fi does not take it and no encrypted address answers (e.g. the Mac went back a version). */
+    reconnect: 'To reconnect, open this app once over Tailscale or the away address, or pair again.',
+    /** Settings ▸ Phone, a phone's row: its key or secret changed after pairing. */
+    keyChanged: (at: string) => `Device key added ${at}`,
+    linkChanged: (at: string) => `Encrypted home Wi-Fi set up ${at}`,
   },
 } as const;
 
@@ -52,6 +64,14 @@ export function linkSecretOf(scanned: string): string | null {
   try { u = new URL(head); } catch { return null; }
   const s = u.searchParams.get(PHONE_LINK.qrParam);
   return s && /^[A-Za-z0-9_-]{43}$/.test(s) ? s : null;
+}
+
+/**
+ * Whether an address is an encrypted path for the sealed secret and the device key: https (Tailscale Serve, the away address) or the
+ * relay. Plain http, even to a 100.x Tailscale address, is not proof: with Tailscale off on either side it is just the Wi-Fi.
+ */
+export function encryptedOrigin(origin: string): boolean {
+  return origin.startsWith('https://') || origin.startsWith('relay+');
 }
 
 /** The sealed socket of a home origin: `http://192.168.1.5:47624` -> `ws://192.168.1.5:47624/v1/link`. Null for anything that is not plain http. */

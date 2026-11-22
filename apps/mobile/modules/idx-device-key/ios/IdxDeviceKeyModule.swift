@@ -17,8 +17,16 @@ public final class IdxDeviceKeyModule: Module {
   public func definition() -> ModuleDefinition {
     Name("IdxDeviceKey")
 
-    /// True when keys made here live in the Secure Enclave.
+    /// True when this device can hold keys in the Secure Enclave (not whether a given key is there: see `inEnclave`).
     Constant("secureEnclave") { IdxDeviceKeyModule.enclaveAvailable() }
+
+    /// Whether the key with this tag actually lives in the Secure Enclave (false for the Keychain fallback, or no key yet).
+    AsyncFunction("inEnclave") { (tag: String) -> Bool in
+      IdxDeviceKeyModule.lock.lock()
+      defer { IdxDeviceKeyModule.lock.unlock() }
+      guard let key = IdxDeviceKeyModule.existing(tag: Data(tag.utf8)) else { return false }
+      return IdxDeviceKeyModule.isEnclave(key)
+    }
 
     AsyncFunction("publicKey") { (tag: String) -> String in
       let key = try IdxDeviceKeyModule.privateKey(tag: tag)
@@ -46,19 +54,35 @@ public final class IdxDeviceKeyModule: Module {
     #endif
   }
 
-  static func privateKey(tag: String) throws -> SecKey {
-    let tagData = Data(tag.utf8)
+  /// Serialises look-up-or-create: two calls at once on first use would otherwise both miss and make two keys under one tag.
+  static let lock = NSLock()
+
+  static func existing(tag: Data) -> SecKey? {
     let query: [String: Any] = [
       kSecClass as String: kSecClassKey,
-      kSecAttrApplicationTag as String: tagData,
+      kSecAttrApplicationTag as String: tag,
       kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
+      kSecAttrKeyClass as String: kSecAttrKeyClassPrivate,
       kSecReturnRef as String: true,
     ]
     var item: CFTypeRef?
-    if SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess, let found = item {
-      return (found as! SecKey)
-    }
+    guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess, let found = item, CFGetTypeID(found) == SecKeyGetTypeID() else { return nil }
+    return (found as! SecKey)
+  }
+
+  /// Read from the key itself: its token id is the Secure Enclave's only when it was really made there.
+  static func isEnclave(_ key: SecKey) -> Bool {
+    guard let attrs = SecKeyCopyAttributes(key) as? [String: Any] else { return false }
+    return (attrs[kSecAttrTokenID as String] as? String) == (kSecAttrTokenIDSecureEnclave as String)
+  }
+
+  static func privateKey(tag: String) throws -> SecKey {
+    lock.lock()
+    defer { lock.unlock() }
+    let tagData = Data(tag.utf8)
+    if let found = existing(tag: tagData) { return found }
     if enclaveAvailable(), let made = try? make(tag: tagData, enclave: true) { return made }
+    // The Secure Enclave refused (or there is none): a Keychain key, which `inEnclave` then reports truthfully as not in the enclave.
     return try make(tag: tagData, enclave: false)
   }
 

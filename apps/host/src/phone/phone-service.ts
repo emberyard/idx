@@ -18,7 +18,7 @@ import type { NightlyUpdateDeps } from './nightly-updates.js';
 import { type GuardAccount, type GuardContext, guardCall } from './guard.js';
 import { PairingCodes } from './pairing.js';
 import { PhonePush, type PhonePushDeps, alertState } from './phone-push.js';
-import { PhoneStore } from './phone-store.js';
+import { PhoneStore, type StoredDevice } from './phone-store.js';
 import { PhoneStepUp, validStepUpKey, type IssuedStepUp, type StepUpAction } from './step-up.js';
 import { PHONE_LINK, linkPairingUrl } from '@idx/protocol/config-phone-link';
 import { probeTailscale } from './tailscale.js';
@@ -200,7 +200,7 @@ export class PhoneService {
           pairing: this.pairing,
           staticDir: this.deps.staticDir,
           upstreamUrl: this.deps.upstreamUrl,
-          guard: (method, params, caller) => guardCall(method, params, { folders: async () => this.folders().map((f) => f.path), account: this.deps.account, bypass: this.deps.bypass, attachments: this.deps.attachments, caller, stepUp: this.stepUpGate() }),
+          guard: (method, params, caller) => guardCall(method, params, { folders: async () => this.folders().map((f) => f.path), account: this.deps.account, bypass: this.deps.bypass, attachments: this.deps.attachments, caller, stepUp: this.stepUpGate(), link: { has: (id) => this.store.hasLink(id) } }),
           onStop: (sessionId) => this.push.noteOwnStop(sessionId),
           allowedHosts: (port) => this.allowedHosts(port),
           macLogin: () => this.tailscaleCache?.value.selfLogin,
@@ -326,17 +326,21 @@ export class PhoneService {
   }
 
   /**
-   * IDX-1347: this phone's sealed home Wi-Fi secret (a new one replaces the old). The guard lets this through only on a connection that is
-   * already encrypted (Tailscale, the away address, the relay or the seal itself). The secret is the phone's to keep; it is never logged.
+   * IDX-1347: this phone's sealed home Wi-Fi secret, and a new token to go with it (the old token, which may have crossed home Wi-Fi in
+   * the clear, ends the first time the new one is used). The guard lets this through only on an encrypted connection, and for a phone
+   * that already has a secret only from inside its own seal. Neither secret is ever logged.
    */
-  enrollLink(deviceId: string): { psk: string; room: string } {
+  enrollLink(deviceId: string): { psk: string; room: string; token: string } {
     if (!this.store.devices().some((d) => d.id === deviceId)) throw new RpcError(RpcErrorCode.NotFound, PHONE_LINK.copy.enrollPlain);
+    const token = this.store.issueNextToken(deviceId);
+    if (!token) throw new RpcError(RpcErrorCode.NotFound, PHONE_LINK.copy.enrollPlain);
     const secret = randomBytes(PHONE_RELAY.pskBytes);
     const psk = b64urlEncode(secret);
     secret.fill(0);
-    this.store.bindLink(deviceId, psk, null);
+    this.store.bindLink(deviceId, psk, null, this.deps.now());
+    this.deps.log(`phone got its sealed home Wi-Fi secret (${deviceId})`);
     this.changed();
-    return { psk, room: this.store.linkRoom() };
+    return { psk, room: this.store.linkRoom(), token };
   }
 
   async status(fresh = false): Promise<PhoneRemoteStatus> {
@@ -366,7 +370,8 @@ export class PhoneService {
         alerts: alertState(d.alerts),
         ...(d.app?.version ? { appVersion: d.app.version } : {}),
         ...(d.stepUpKey ? { stepUp: true } : {}),
-        ...(this.store.hasLink(d.id) ? { sealed: true } : {}),
+        ...(this.store.hasLink(d.id) && d.linkProvenAt !== undefined ? { sealed: true } : {}),
+        ...securityChange(d),
         // IDX-746: only when the phone has told us something, and only when it is not fine.
         ...(d.app && phoneAppStatus({ appVersion: d.app.version, protocol: d.app.protocol }) !== 'ok' ? { compat: phoneAppStatus({ appVersion: d.app.version, protocol: d.app.protocol }) as 'phone-old' | 'mac-old' } : {}),
       })),
@@ -551,4 +556,12 @@ export class PhoneService {
     }, PHONE_REMOTE.statusDebounceMs);
     this.changeTimer.unref?.();
   }
+}
+
+/** IDX-1347: the latest change to a phone's device key or sealed secret after pairing, for its row in Settings ▸ Phone. */
+function securityChange(d: StoredDevice): { securityChangedAt?: number; securityChange?: 'key' | 'link' } {
+  const key = d.stepUpKeyLaterAt ?? -1;
+  const link = d.linkLaterAt ?? -1;
+  if (key < 0 && link < 0) return {};
+  return link > key ? { securityChangedAt: link, securityChange: 'link' } : { securityChangedAt: key, securityChange: 'key' };
 }

@@ -33,7 +33,7 @@ export interface PairRelayOptions {
 
 export type PairRelayResult =
   | { ok: true; token: string; deviceId: string; addresses: string[]; psk: string; stepUpMacId?: string; features?: string[] }
-  | { ok: false; error: string };
+  | { ok: false; error: string; /** IDX-1347: the secret was refused (no handshake): the other side does not hold it (any more). */ sealRefused?: true };
 
 class Frames {
   private q: RelayFrame[] = [];
@@ -139,19 +139,22 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
  */
 export async function pairThroughRelay(opts: PairRelayOptions): Promise<PairRelayResult> {
   const frames = attach(opts.socket);
+  const progress = { opened: false, sealed: false };
   try {
-    return await withTimeout(runPair(opts, frames), opts.timeoutMs);
+    return await withTimeout(runPair(opts, frames, progress), opts.timeoutMs);
   } catch {
-    return { ok: false, error: 'failed' };
+    return { ok: false, error: 'failed', ...(progress.opened && !progress.sealed ? { sealRefused: true as const } : {}) };
   } finally {
     try { opts.socket.close(); } catch { /* already closed */ }
     wipe(opts.psk);
   }
 }
 
-async function runPair(opts: PairRelayOptions, frames: Frames): Promise<PairRelayResult> {
+async function runPair(opts: PairRelayOptions, frames: Frames, progress: { opened: boolean; sealed: boolean }): Promise<PairRelayResult> {
   await waitOpen(opts.socket);
+  progress.opened = true;
   const { session, conn } = await handshake(opts.socket, frames, opts.psk, opts.roomId, opts.random);
+  progress.sealed = true;
   sendData(opts.socket, conn, session.send(utf8(JSON.stringify({
     ...(opts.extra ?? {}), t: 'pair', code: opts.code, name: opts.name, client: 'native', appVersion: opts.appVersion, protocol: opts.protocol, features: opts.features,
   }))));

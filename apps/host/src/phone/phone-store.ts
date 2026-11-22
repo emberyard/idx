@@ -56,6 +56,17 @@ const StoredDevice = z.object({
   stepUpKey: z.string().regex(PHONE_REMOTE.stepUp.keyPattern).optional(),
   /** IDX-1347: when the key was registered after pairing (trust on first use, over the phone's own connection). Absent = it came with the pairing. */
   stepUpKeyLaterAt: z.number().optional(),
+  /**
+   * IDX-1347: this phone's token was only ever handed out encrypted (inside the seal, or in an encrypted `phone.link.enroll` reply that
+   * the phone has since used). Such a token is refused on plain home Wi-Fi: it is never meant to travel there.
+   */
+  tokenSealed: z.boolean().optional(),
+  /** IDX-1347: the token `phone.link.enroll` handed out, until the phone first uses it (then it replaces `tokenHash`). */
+  nextTokenHash: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+  /** IDX-1347: when the phone last opened a sealed session with its own sealed secret (it proved it holds it). */
+  linkProvenAt: z.number().optional(),
+  /** IDX-1347: when the sealed secret was set after pairing (enrolled over an encrypted path). */
+  linkLaterAt: z.number().optional(),
 });
 export type StoredDevice = z.infer<typeof StoredDevice>;
 
@@ -131,24 +142,66 @@ export class PhoneStore {
   }
 
   /** A new device and its token (returned once, never stored). Null when `PHONE_REMOTE.maxDevices` are paired. */
-  add(name: string, now: number, stepUpKey?: string | undefined): { device: StoredDevice; token: string } | null {
+  add(name: string, now: number, stepUpKey?: string | undefined, sealed = false): { device: StoredDevice; token: string } | null {
     const devices = this.devices();
     if (devices.length >= PHONE_REMOTE.maxDevices) return null;
     const token = randomBytes(PHONE_REMOTE.tokenBytes).toString('hex');
-    const device: StoredDevice = { id: randomUUID(), name, tokenHash: hash(token), pairedAt: now, ...(stepUpKey ? { stepUpKey } : {}) };
+    const device: StoredDevice = { id: randomUUID(), name, tokenHash: hash(token), pairedAt: now, ...(stepUpKey ? { stepUpKey } : {}), ...(sealed ? { tokenSealed: true } : {}) };
     this.write(DEVICES_KEY, [...devices, device]);
     return { device, token };
   }
 
-  /** The device this token belongs to (compared in constant time against every stored hash). */
+  /** The device this token belongs to (compared in constant time against every stored hash, the pending enrolled token included). */
   find(token: string | null | undefined): StoredDevice | null {
+    return this.credential(token)?.device ?? null;
+  }
+
+  /**
+   * IDX-1347: the device of a token and how it may be used. `sealedOnly` = never accepted on plain home Wi-Fi (an encrypted-only token,
+   * or the one `phone.link.enroll` just handed out); `next` = it is that pending token (the caller promotes it once it is accepted).
+   */
+  credential(token: string | null | undefined): { device: StoredDevice; sealedOnly: boolean; next: boolean } | null {
     if (typeof token !== 'string' || !/^[0-9a-f]+$/.test(token) || token.length !== PHONE_REMOTE.tokenBytes * 2) return null;
     const probe = Buffer.from(hash(token), 'hex');
-    let found: StoredDevice | null = null;
+    let found: { device: StoredDevice; sealedOnly: boolean; next: boolean } | null = null;
     for (const d of this.devices()) {
-      if (timingSafeEqual(probe, Buffer.from(d.tokenHash, 'hex'))) found = d;
+      const cur = timingSafeEqual(probe, Buffer.from(d.tokenHash, 'hex'));
+      const nxt = timingSafeEqual(probe, Buffer.from(d.nextTokenHash ?? d.tokenHash, 'hex')) && d.nextTokenHash !== undefined;
+      if (cur) found = { device: d, sealedOnly: d.tokenSealed === true, next: false };
+      else if (nxt) found = { device: d, sealedOnly: true, next: true };
     }
     return found;
+  }
+
+  /** IDX-1347: a new token for this phone, handed out encrypted with its sealed secret. The old one works until the phone uses this one. */
+  issueNextToken(id: string): string | null {
+    const devices = this.devices();
+    const i = devices.findIndex((d) => d.id === id);
+    if (i < 0) return null;
+    const token = randomBytes(PHONE_REMOTE.tokenBytes).toString('hex');
+    devices[i] = { ...devices[i]!, nextTokenHash: hash(token) };
+    this.write(DEVICES_KEY, devices);
+    return token;
+  }
+
+  /** IDX-1347: the phone used its new token: the old one is gone, and the new one is never accepted on plain home Wi-Fi. */
+  promoteToken(id: string): void {
+    const devices = this.devices();
+    const i = devices.findIndex((d) => d.id === id);
+    const d = devices[i];
+    if (!d?.nextTokenHash) return;
+    const { nextTokenHash, ...rest } = d;
+    devices[i] = { ...rest, tokenHash: nextTokenHash, tokenSealed: true };
+    this.write(DEVICES_KEY, devices);
+  }
+
+  /** IDX-1347: the phone opened a sealed session with its own secret. */
+  markLinkProven(id: string, now: number): void {
+    const devices = this.devices();
+    const i = devices.findIndex((d) => d.id === id);
+    if (i < 0) return;
+    devices[i] = { ...devices[i]!, linkProvenAt: now };
+    this.write(DEVICES_KEY, devices);
   }
 
   /**
@@ -338,12 +391,21 @@ export class PhoneStore {
     return timingSafeEqual(Buffer.from(psk), Buffer.from(cur.pending.psk));
   }
 
-  /** A phone's sealed-path secret (replaces any earlier one). The QR secret is dropped when it is the one this handshake used. */
-  bindLink(deviceId: string, psk: string, keyId: Uint8Array | null): void {
+  /**
+   * A phone's sealed-path secret (replaces any earlier one). The QR secret is dropped when it is the one this handshake used. `laterAt` =
+   * set after pairing (enrolled): recorded for Settings. Either way the phone has not proved it holds the new secret yet.
+   */
+  bindLink(deviceId: string, psk: string, keyId: Uint8Array | null, laterAt?: number): void {
     const roomId = this.linkRoom();
     const cur = this.linkSecrets()!;
     const pending = cur.pending && keyId && keyMatches(cur.pending.psk, keyId) ? undefined : cur.pending;
     this.write(LINK_KEY, { roomId, devices: { ...cur.devices, [deviceId]: psk }, ...(pending ? { pending } : {}) });
+    const devices = this.devices();
+    const i = devices.findIndex((d) => d.id === deviceId);
+    if (i < 0) return;
+    const { linkProvenAt: _was, ...rest } = devices[i]!;
+    devices[i] = { ...rest, ...(laterAt !== undefined ? { linkLaterAt: laterAt } : {}) };
+    this.write(DEVICES_KEY, devices);
   }
 
   hasLink(deviceId: string): boolean {
