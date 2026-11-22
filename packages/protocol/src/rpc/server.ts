@@ -6,6 +6,7 @@ import type { Duplex } from 'node:stream';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { z } from 'zod';
 import { HOST_RPC_SCOPE } from '../config.js';
+import { APP_SCHEME } from '../config-desktop.js';
 import { REMOTE_HOST } from '../config-remote-host.js';
 import { healthOk, parsePreviewPath, previewUpstreamPath } from '../remote-host.js';
 import { proxyHttp, proxyUpgrade } from '../preview-proxy.js';
@@ -59,6 +60,8 @@ export interface RpcServerOptions {
   /** IDX-1334: a scoped caller was refused a method (e.g. an older desktop pinging with the old-shape token). */
   onScopedRefused?: ((client: RpcClientInfo, method: string) => void) | undefined;
   onError?: (err: unknown) => void;
+  /** IDX-1342: wrong-token backoff (default `REMOTE_HOST.authBackoff`). */
+  authBackoff?: { freeFailures: number; windowMs: number; delayMs: number; maxHeld: number } | undefined;
   /** GET /health. The body is sent as JSON and must not include the token (it is stripped if present). */
   health?: () => Record<string, unknown>;
 }
@@ -87,6 +90,39 @@ function tokenMatches(expected: string, actual: string | null): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+/**
+ * IDX-1342 (security review 22 Nov, finding 23): which pages may open the host socket. No Origin (the app's own Node clients, the CLI, a
+ * remote desktop's main process), the app's own page (`idx-app:`, or `file:` / `null` for an older build), or a loopback http(s) page (the
+ * dev renderer). A web page or a local page in the Browser panel (`idx-page:`) is refused before its token is even compared.
+ */
+export function socketOriginAllowed(origin: string | undefined): boolean {
+  if (origin === undefined || origin === '' || origin === 'null') return true;
+  let u: URL;
+  try { u = new URL(origin); } catch { return false; }
+  if (u.protocol === `${APP_SCHEME.scheme}:` || u.protocol === 'file:') return true;
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+  return u.hostname === 'localhost' || u.hostname === '[::1]' || /^127(\.\d{1,3}){3}$/.test(u.hostname);
+}
+
+/** IDX-1342: counts wrong-token upgrades; past the free allowance each 401 waits, so guessing is slow. A right token never waits. */
+export function authFailureGate(cfg: { freeFailures: number; windowMs: number; delayMs: number; maxHeld: number }, now: () => number = Date.now) {
+  let stamps: number[] = [];
+  let held = 0;
+  return {
+    /** Record one failure; how to answer it: `now`, `wait` (ms), or `drop` (too many already waiting). */
+    fail(): { kind: 'now' } | { kind: 'wait'; ms: number } | { kind: 'drop' } {
+      const t = now();
+      stamps = stamps.filter((s) => t - s < cfg.windowMs);
+      stamps.push(t);
+      if (stamps.length <= cfg.freeFailures) return { kind: 'now' };
+      if (held >= cfg.maxHeld) return { kind: 'drop' };
+      return { kind: 'wait', ms: cfg.delayMs };
+    },
+    hold(): void { held++; },
+    release(): void { held = Math.max(0, held - 1); },
+  };
+}
+
 function presentedToken(req: IncomingMessage, url: URL): string | null {
   const header = req.headers[REMOTE_HOST.tokenHeader];
   if (typeof header === 'string' && header.length > 0) return header;
@@ -100,6 +136,11 @@ function presentedToken(req: IncomingMessage, url: URL): string | null {
 
 function reject401(socket: Duplex): void {
   socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+  socket.destroy();
+}
+
+function reject403(socket: Duplex): void {
+  socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
   socket.destroy();
 }
 
@@ -117,6 +158,19 @@ export async function startRpcServer(opts: RpcServerOptions): Promise<RpcServer>
   const roleOf = new WeakMap<IncomingMessage, { role: RpcRole; chatId?: string }>();
   let nextClientId = 1;
   const wss = new WebSocketServer({ noServer: true });
+  const failures = authFailureGate(opts.authBackoff ?? REMOTE_HOST.authBackoff);
+  /** A wrong token: 401 at once, or after a wait once guesses pile up. */
+  const refuse = (socket: Duplex): void => {
+    const a = failures.fail();
+    if (a.kind === 'now') { reject401(socket); return; }
+    if (a.kind === 'drop') { socket.destroy(); return; }
+    failures.hold();
+    let done = false;
+    const end = (): void => { if (done) return; done = true; clearTimeout(timer); failures.release(); };
+    const timer = setTimeout(() => { end(); reject401(socket); }, a.ms);
+    timer.unref?.();
+    socket.once('close', end);
+  };
 
   const send = (socket: WebSocket, frame: string): void => {
     if (socket.readyState === socket.OPEN) socket.send(frame);
@@ -187,8 +241,9 @@ export async function startRpcServer(opts: RpcServerOptions): Promise<RpcServer>
   });
 
   /** IDX-1334: which credential the upgrade presented. Full first; then the bridge-only token; then a chat id with its caller token. */
-  const roleFor = (url: URL): { role: RpcRole; chatId?: string } | null => {
-    const presented = url.searchParams.get('token');
+  const roleFor = (req: IncomingMessage, url: URL): { role: RpcRole; chatId?: string } | null => {
+    // IDX-1342: the token header (or Authorization: Bearer) works on the upgrade too, so a client can keep it out of the URL.
+    const presented = presentedToken(req, url);
     if (tokenMatches(opts.token, presented)) return { role: 'full' };
     const bridge = opts.scoped?.bridgeToken?.();
     if (bridge && tokenMatches(bridge, presented)) return { role: 'bridge' };
@@ -201,7 +256,7 @@ export async function startRpcServer(opts: RpcServerOptions): Promise<RpcServer>
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');
     const preview = parsePreviewPath(url.pathname);
     if (preview) {
-      if (!tokenMatches(opts.token, presentedToken(req, url))) { reject401(socket); return; }
+      if (!tokenMatches(opts.token, presentedToken(req, url))) { refuse(socket); return; }
       const own = (httpServer.address() as AddressInfo | null)?.port;
       if (preview.port === own) {
         const body = JSON.stringify({ ok: false, error: REMOTE_HOST.copy.previewRefused });
@@ -212,8 +267,9 @@ export async function startRpcServer(opts: RpcServerOptions): Promise<RpcServer>
       proxyUpgrade(req, socket, head, { host: '127.0.0.1', port: preview.port, path: previewUpstreamPath(preview.path, url.search) });
       return;
     }
-    const who = roleFor(url);
-    if (!who) { reject401(socket); return; }
+    if (!socketOriginAllowed(req.headers.origin)) { reject403(socket); return; }
+    const who = roleFor(req, url);
+    if (!who) { refuse(socket); return; }
     roleOf.set(req, who);
     wss.handleUpgrade(req, socket, head, (ws) => { wss.emit('connection', ws, req); });
   });

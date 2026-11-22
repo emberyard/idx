@@ -17,6 +17,11 @@ export const REMOTE_HOST = {
   /** Same shape as a generated host token (64 hex chars) and a hand-typed one. */
   tokenPattern: /^[A-Za-z0-9._~-]{16,128}$/,
   /**
+   * IDX-1342 (security review 22 Nov, finding 23): wrong-token upgrades past `freeFailures` in `windowMs` wait `delayMs` before their 401,
+   * at most `maxHeld` at once (more are closed at once). A right token is never slowed.
+   */
+  authBackoff: { freeFailures: 20, windowMs: 60_000, delayMs: 1_000, maxHeld: 32 },
+  /**
    * IDX-1334: where a headless host that made its own token keeps it: `~/<tokenDir>/<data folder, encoded>.token` (0600, folder 0700), outside
    * the data folder and never in host.json. The risk rater rates reading it serious. The ssh flow reads it there.
    */
