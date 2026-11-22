@@ -275,7 +275,7 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   approvalCautionWhenAway: { access: 'dangerous', default: false, help: 'Also allow caution requests on timeout while no window is in front.' },
   autonomousStart: { access: 'dangerous', default: false, help: 'New chats start in Autonomous (Run without asking with the held list).' },
   autonomousOffer: { access: 'hidden', default: null, help: '' },
-  approvalAwayMinutes: { access: 'dangerous', default: 0, help: 'Minutes a question or plan waits while you are away before it is answered for you. 0 = wait for you.' },
+  approvalAwayMinutes: { access: 'dangerous', default: 0, help: 'Minutes a simple question waits while you are away before it is answered for you with its first option. Plans always wait. 0 = wait for you.' },
   quietFilesAskFirst: { access: 'dangerous', default: QUIET_FILES.askFirstDefault, help: 'Ask before letting an agent skip its "trust this folder" question.' },
   approvalBypassAskSecrets: { access: 'hidden', default: null, help: '' },
   approvalBypassHeld: { access: 'dangerous', default: [...BYPASS_HELD.defaultHeld], help: 'The kinds of risky action set to "Hold and ask" in Run without asking; every other kind runs and you are told.' },

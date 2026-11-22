@@ -39,6 +39,7 @@ const ALLOW: Record<string, Record<string, [number, string]>> = {
     'hand-written hover reveal (Tailwind variant that shows or hides)': [2, 'the Opened pane is being rebuilt (ticket 1338); its copy-path button moves to the kit reveal there'],
     'z-index literal (use a layer-* step)': [2, 'the Opened pane is being rebuilt (ticket 1338); its sticky table header moves to layer-sticky there'],
   },
+  'apps/renderer/src/ui/TabPicker.tsx': { 'hand-written hover reveal (Tailwind variant that shows or hides)': [1, 'the Opened pane tabs (ticket 1338) moved the tab picker here on 22 Nov; its close button moves to the kit reveal with that pane'] },
   'apps/renderer/src/styles.css': {
     'hand-written hover reveal (CSS :hover / :focus-within rule that shows or hides)': [2, 'a permission card shows its key hints while it has focus (keyboard help, not a control); the Stop button widens to show its own word (hover on the control itself, nothing else appears)'],
   },

@@ -81,7 +81,7 @@ export function Tooltip({ label, keys, side = 'top', className, gap, children }:
             data-closing={closing || undefined}
             className="pointer-events-none fixed layer-tooltip flex overflow-hidden animate-tooltip-in items-center gap-2 rounded-md border border-popover-border bg-popover px-2 py-1 type-caption text-foreground shadow-menu data-[closing]:animate-tooltip-out"
           >
-            <span className="whitespace-pre-line">{label}</span>
+            <span className="whitespace-pre-line wrap-anywhere">{label}</span>
             {keys ? <Kbd keys={keys} /> : null}
           </div>
         </Portal>

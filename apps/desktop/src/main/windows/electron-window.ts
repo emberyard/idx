@@ -52,7 +52,7 @@ export function createElectronWindowFactory(o: {
         return { action: 'deny' };
       });
       if (!o.hidden) win.once('ready-to-show', () => win.show());
-      if (o.renderer.kind === 'url') void win.loadURL(o.renderer.url);
+      if (o.renderer.kind === 'url' || o.renderer.kind === 'scheme') void win.loadURL(o.renderer.url);
       else void win.loadFile(o.renderer.path);
       return toHandle(win, o.hidden === true);
     },

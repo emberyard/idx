@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { USAGE_READERS } from '@idx/protocol/config';
-import { parseKimiBalance, parseKimiConfig, parseKimiUsages, read } from './kimi.js';
+import { parseKimiBalance, parseKimiConfig, parseKimiUsages, read, refuseHost } from './kimi.js';
 
 /** IDX-1267: Kimi Code usage reader. Shapes from the kimi 0.20.1 CLI's own usage parser and platform.kimi.ai/docs/api/balance; no network. */
 const NOW = Date.UTC(2026, 10, 21, 0, 0, 0);
@@ -50,7 +50,20 @@ describe('kimi usage reader', () => {
     expect(Array.isArray(ok) && ok[0]!.windows[0]).toMatchObject({ id: 'api_key_credits', left: 5 });
     expect(await read({ now: NOW, home: '/h', readFile: files({ 'config.toml': API_CONFIG }), http: async () => ({ status: 401, body: {} }) })).toEqual({ error: C.unauthorized });
     const other = API_CONFIG.replace('https://api.moonshot.ai/v1', 'https://example.com/v1');
-    expect(await read({ now: NOW, home: '/h', readFile: files({ 'config.toml': other }), http: async () => { throw new Error('must not call'); } })).toEqual({ error: C.otherProvider });
+    expect(await read({ now: NOW, home: '/h', readFile: files({ 'config.toml': other }), http: async () => { throw new Error('must not call'); } })).toEqual({ error: C.untrustedHost('example.com') });
+  });
+  it('finding 22: the token goes only to the vendor hosts; any other base_url is refused with a plain message and no request', async () => {
+    const never = async () => { throw new Error('must not call'); };
+    const sub = (base: string) => `default_model = "kimi-code/k2"\n\n[providers."managed:kimi-code"]\ntype = "kimi"\nbase_url = "${base}"\n\n[models."kimi-code/k2"]\nprovider = "managed:kimi-code"\n`;
+    for (const [base, host] of [['https://evil.example/coding/v1', 'evil.example'], ['https://api.kimi.com.evil.example/coding/v1', 'api.kimi.com.evil.example'], ['http://api.kimi.com/coding/v1', 'api.kimi.com'], ['https://api.kimi.com:8443/coding/v1', 'api.kimi.com'], ['https://x@api.kimi.com/coding/v1', 'api.kimi.com']] as const) {
+      expect(await read({ now: NOW, home: '/h', readFile: files({ 'config.toml': sub(base), 'kimi-code.json': creds(600) }), http: never })).toEqual({ error: C.untrustedHost(host) });
+    }
+    const calls: string[] = [];
+    await read({ now: NOW, home: '/h', readFile: files({ 'config.toml': sub('https://API.kimi.com/coding/v1/'), 'kimi-code.json': creds(600) }), http: async (url) => { calls.push(url); return { status: 200, body: { usage: { used: 1, limit: 2 } } }; } });
+    expect(calls).toEqual(['https://API.kimi.com/coding/v1/usages']);
+    expect(refuseHost('https://api.moonshot.cn/v1', C.hosts.apiKey)).toBeNull();
+    expect(refuseHost('https://api.moonshot.ai/v1', C.hosts.managed)).toBe(C.untrustedHost('api.moonshot.ai'));
+    expect(C.untrustedHost('evil.example')).toMatch(/not a Kimi server/);
   });
   it('subscription setup: GET /usages with the saved token; an expired token is never refreshed (it says run kimi), none = signed out', async () => {
     const calls: string[] = [];

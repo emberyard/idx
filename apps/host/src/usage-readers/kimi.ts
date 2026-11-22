@@ -47,6 +47,8 @@ export async function read(opts: KimiReadOpts = {}): Promise<UsageReadResult> {
   const route = routeOf(config);
   if (route.kind === 'api-key') {
     const base = (route.baseUrl ?? '').replace(/\/+$/, '');
+    const refused = refuseHost(base, C.hosts.apiKey);
+    if (refused) return { error: refused };
     if (!/^https:\/\/api\.moonshot\.(ai|cn)\/v1$/.test(base)) return { error: C.otherProvider };
     let res: { status: number; body: unknown };
     try { res = await http(`${base}/users/me/balance`, route.apiKey); } catch { return { error: C.failed }; }
@@ -60,13 +62,27 @@ export async function read(opts: KimiReadOpts = {}): Promise<UsageReadResult> {
   if (!isObj(creds) || typeof creds.access_token !== 'string' || creds.access_token === '') return { error: C.signedOut };
   if (typeof creds.expires_at === 'number' && creds.expires_at - now / UNITS.secondMs <= EXPIRY_SLACK_S) return { error: C.expired };
   const base = (route.kind === 'managed' && route.baseUrl ? route.baseUrl : DEFAULT_BASE).replace(/\/+$/, '');
-  if (!/^https:\/\//.test(base)) return { error: C.otherProvider };
+  const refused = refuseHost(base, C.hosts.managed);
+  if (refused) return { error: refused };
   let res: { status: number; body: unknown };
   try { res = await http(`${base}/usages`, creds.access_token); } catch { return { error: C.failed }; }
   if (res.status === USAGE_READERS.httpUnauthorized || res.status === USAGE_READERS.httpForbidden) return { error: C.expired };
   if (res.status !== USAGE_READERS.httpOk) return { error: C.http(res.status) };
   const got = parseKimiUsages(res.body, now);
   return 'error' in got ? { error: C.badShape } : [got];
+}
+
+/**
+ * Finding 22: null when `base` is https on the default port, with no user info, to one of `hosts`; else the plain message to show.
+ * The token is never sent anywhere else, whatever `base_url` the config file says.
+ */
+export function refuseHost(base: string, hosts: readonly string[]): string | null {
+  const C = USAGE_READERS.kimi;
+  let u: URL;
+  try { u = new URL(base); } catch { return C.otherProvider; }
+  const host = u.hostname.toLowerCase();
+  if (u.protocol !== 'https:' || u.port !== '' || u.username !== '' || u.password !== '' || !hosts.includes(host)) return C.untrustedHost(host || base);
+  return null;
 }
 
 /** The `/usages` answer: the weekly bucket from `usage`, the 5-hour one from `limits[]`. Numbers may come as strings; spellings drifted. */

@@ -16,7 +16,8 @@ import type { IdxState } from './store';
  *  - the project strip: the project tab in focus (its idle chats' processes stop now, a busy chat's keeps running until idle;
  *    ticket 299); in a project's own window its last tab takes the window, as before;
  *  - Settings / All chats: back to the chat; the Projects page: nothing;
- *  - the panel: its Browser / Terminal tab (focus moves to the neighbour tab; the panel goes with its last tab); Files or Diff: the panel;
+ *  - the panel: its Browser / Terminal / Opened tab (focus moves to the neighbour tab; the panel goes with its last Browser or Terminal tab,
+ *    Opened shows its empty state first); Files or Diff: the panel;
  *  - the drawer: the drawer hides (its shell keeps running);
  *  - main: the focused chat column (ticket 217), else the chat in front (its view closes, back to the project's empty composer;
  *    its CLI stops unless busy, ticket 157).
@@ -28,7 +29,7 @@ export type FocusPane = 'panel' | 'drawer' | 'strip' | 'main';
 export type CloseStep =
   | { do: 'window' }
   | { do: 'settings' }
-  | { do: 'panelTab'; projectId: string; tab: 'browser' | 'terminal' }
+  | { do: 'panelTab'; projectId: string; tab: PanelCloserTab }
   | { do: 'panel'; projectId: string | null }
   | { do: 'drawer'; projectId: string }
   | { do: 'column'; projectId: string; index: number }
@@ -56,7 +57,7 @@ export function nextClose(s: ChainState, pane: FocusPane, stripProjectId?: strin
   if (pane === 'panel') {
     if (!s.rightPanel.open) return { do: 'none' };
     const t = s.rightPanel.tab;
-    return p && (t === 'browser' || t === 'terminal') ? { do: 'panelTab', projectId: p, tab: t } : { do: 'panel', projectId: p };
+    return p && (t === 'browser' || t === 'terminal' || t === 'details') ? { do: 'panelTab', projectId: p, tab: t } : { do: 'panel', projectId: p };
   }
   if (pane === 'drawer') return s.drawer.open && p ? { do: 'drawer', projectId: p } : { do: 'none' };
   if (!p) return { do: 'none' };
@@ -74,10 +75,11 @@ export function nextClose(s: ChainState, pane: FocusPane, stripProjectId?: strin
 export type PanelCloseResult = 'closed' | 'last' | 'none' | 'pending';
 type PanelCloser = () => Promise<PanelCloseResult>;
 
-/** The Browser and Terminal panels own their current tab (and the terminal registry): they register how to close it. */
-const closers = new Map<'browser' | 'terminal', PanelCloser[]>();
+/** The Browser, Terminal and Opened (`details`, ticket 1338) panes own their current tab (and the terminal registry): they register how to close it. */
+export type PanelCloserTab = 'browser' | 'terminal' | 'details';
+const closers = new Map<PanelCloserTab, PanelCloser[]>();
 
-export function registerPanelCloser(tab: 'browser' | 'terminal', fn: PanelCloser): () => void {
+export function registerPanelCloser(tab: PanelCloserTab, fn: PanelCloser): () => void {
   const list = closers.get(tab) ?? [];
   list.push(fn);
   closers.set(tab, list);
@@ -89,7 +91,7 @@ export function registerPanelCloser(tab: 'browser' | 'terminal', fn: PanelCloser
 }
 
 /** The most recently mounted closer for that tab, or `none` when that panel is not mounted. */
-export async function closePanelTab(tab: 'browser' | 'terminal'): Promise<PanelCloseResult> {
+export async function closePanelTab(tab: PanelCloserTab): Promise<PanelCloseResult> {
   const fn = closers.get(tab)?.at(-1);
   return fn ? fn() : 'none';
 }

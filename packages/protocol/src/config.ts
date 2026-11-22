@@ -189,7 +189,7 @@ export const BYPASS_HELD = {
     undoLabel: 'To undo',
     /** Email. */
     emailLabel: 'Email me what Run without asking ran',
-    emailHelp: 'Risky actions that cannot be taken back, are public or cost money: an email right away. The rest: one Activity email at most every 10 minutes. Each shows the whole command, why, what it touched and how to undo it. Uses your Resend key (RESEND_API_KEY in IDX’s environment, or a key file). Empty = no email.',
+    emailHelp: 'Risky actions that cannot be taken back, are public or cost money: an email right away. The rest: one Activity email at most every 10 minutes. Each shows the command, why, what it touched and how to undo it, with anything that looks like a password or key hidden. The command text leaves your Mac: it is sent through Resend to this mailbox. Uses your Resend key (RESEND_API_KEY in IDX’s environment, or a key file). Empty = no email.',
     emailPlaceholder: 'you@example.com',
     emailKeyFileLabel: 'Resend key file',
     emailKeyFileHelp: 'Optional: a file with a line RESEND_API_KEY=… (read when an email goes out, never shown or stored by IDX).',
@@ -731,6 +731,16 @@ export const FAKE_DRIVER_HOLD_PROMPT = '!hold';
  * (`SECRETS.insecureKeyFile`), i.e. NOT protected by the OS keychain. The app never sets it.
  */
 export const ENV_INSECURE_SECRETS = 'IDX_INSECURE_SECRETS';
+/**
+ * Security review 22 Nov, finding 20: set to `1` by desktop main when it spawns the host from a packaged Stable or Nightly
+ * build. Such a host ignores IDX_INSECURE_SECRETS, so a launch environment can never move the data key out of the Keychain
+ * into a plain file. The unpackaged dev app and the `package:dir` IDX Dev build (live checks, tests) keep the test key.
+ */
+export const ENV_SHIPPED_BUILD = 'IDX_SHIPPED_BUILD';
+/** Finding 20: the test key is honoured only when asked for AND the host is not a shipped build. */
+export function insecureSecretsAllowed(env: Record<string, string | undefined>): boolean {
+  return env[ENV_INSECURE_SECRETS] === '1' && env[ENV_SHIPPED_BUILD] !== '1';
+}
 /**
  * IDX-34: `1` tells the host that desktop main writes the provider token (a random one-time secret per spawn) as the
  * first line of its stdin. `secrets.provide` / `secrets.reset` must carry that token, so a window (which also holds the
@@ -6767,6 +6777,14 @@ export const USAGE_READERS = {
     expired: 'Kimi sign-in has expired. Run kimi once in a terminal, then check again.',
     unauthorized: 'Kimi refused the saved API key.',
     otherProvider: 'Kimi uses a provider whose usage IDX cannot read.',
+    /**
+     * Security review 22 Nov, finding 22: the saved Kimi token or key is sent only to Moonshot's own API hosts, over https on the
+     * default port. Checked live 22 Nov 2026: kimi.com/code/docs (KIMI_CODE_BASE_URL default https://api.kimi.com/coding/v1;
+     * KIMI_BASE_URL default https://api.moonshot.ai/v1) and platform.kimi.ai/docs/api/balance (api.moonshot.cn for China accounts).
+     */
+    hosts: { managed: ['api.kimi.com'], apiKey: ['api.moonshot.ai', 'api.moonshot.cn'] },
+    /** A base_url outside those hosts: refused before any token leaves the Mac. */
+    untrustedHost: (host: string) => `Kimi's config points usage at ${host}, which is not a Kimi server, so IDX did not send your Kimi sign-in there.`,
     failed: 'Kimi usage could not be checked.',
     badShape: 'Kimi usage was not the expected shape.',
     http: (status: number) => `Kimi usage failed (HTTP ${status}).`,
@@ -13314,11 +13332,17 @@ export const WORK_ROW = {
 } as const;
 
 export const DETAILS = {
-  /** Local-storage key prefix: `idx.details.<chat id>` holds `{ v: { pinned, preview, active }, at }`. */
+  /** Local-storage key prefix: `idx.details.<chat id>` holds `{ v: { tabs, active, history, cursor, pictures }, at }` (older entries: `pinned` + `preview`). */
   keyPrefix: 'idx.details.',
   saveDebounceMs: 400,
-  /** Most pinned items per chat (the oldest pin is dropped first). */
-  maxPinned: 12,
+  /** IDX-1338: most open tabs per chat in Opened (the oldest tab that is not in front is dropped first). */
+  maxTabs: 40,
+  /** IDX-1338: a tab name longer than this is cut in the middle, so its start and its extension both show ("4722216…fb.png"). */
+  tabNameMaxChars: 18,
+  /** IDX-1338: letters kept before the extension when a tab name is cut ("…fb.png"). */
+  tabNameTailChars: 2,
+  /** IDX-1338: the file name at the end of a file's path line is cut in the middle past this many characters (the folder part shortens first). */
+  pathNameMaxChars: 40,
   /** Items kept in a chat's back / forward history (the oldest is dropped first). */
   historyMax: 30,
   /** The Details panel never docks narrower than this (px, after Display size zoom). */
@@ -13343,16 +13367,14 @@ export const DETAILS = {
     gone: 'This item is no longer available',
     goneHint: 'It is not in the part of this chat that is loaded. Scroll up in the chat to load earlier messages.',
     open: 'Open',
-    pinTab: 'Keep open',
-    unpinTab: 'Stop keeping',
-    /** The hover text of a tab that is only a preview (the next item you open replaces it). */
-    previewHint: 'Preview: the next item you open replaces this tab. Double-click to keep it open.',
     closeItem: 'Close item',
+    /** IDX-1338: the tab row of Opened, its list of every tab when some do not fit, and the name of a picture whose file name is a random code. */
+    tabs: 'Opened items',
+    allTabs: (n: number): string => `All tabs ${n}`,
+    allTabsLabel: 'All opened items',
+    pictureName: (n: number): string => `Picture ${n}`,
+    copyPath: 'Copy path',
     closePanel: 'Close Opened',
-    /** The panel header over an item: its place among the chat's items of that kind (the item's own name is in the view below). */
-    itemTitle: (kind: string, index: number, total: number): string => { const k = ({ agent: 'Sub-agent', output: 'Output', diff: 'Change', plan: 'Plan', todos: 'To-do', file: 'File' } as Record<string, string>)[kind] ?? 'Item'; return total > 1 && index >= 0 ? `${k} ${index + 1} of ${total}` : k; },
-    previousOf: (kind: string): string => `Previous ${({ agent: 'sub-agent', output: 'output', diff: 'change', plan: 'plan', todos: 'item', file: 'file' } as Record<string, string>)[kind] ?? 'item'}`,
-    nextOf: (kind: string): string => `Next ${({ agent: 'sub-agent', output: 'output', diff: 'change', plan: 'plan', todos: 'item', file: 'file' } as Record<string, string>)[kind] ?? 'item'}`,
     prompt: 'Prompt',
     steps: 'Steps',
     result: 'Result',

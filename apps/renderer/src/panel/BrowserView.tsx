@@ -31,14 +31,15 @@ import { useDevServers } from './devServer';
 import { NativeViewHost } from './NativeViewHost';
 import { useBrowserReports } from './BrowserReports';
 import { type BrowserMode, keepSeenFront, pageJustAsked, type SeenFront, takeSeenFront } from './reportsModel';
-import { splitTabs, tabsThatFit, useStripRoom } from '../ui/TabOverflow';
+import { splitTabs, tabsToShow, useStripRoom } from '../ui/TabOverflow';
 import { matchShortcut, SHORTCUTS } from '../keys/shortcuts';
 import { BrowserTabPicker, TabIcon } from './BrowserTabPicker';
 import { BrowserSideTabs } from './BrowserSideTabs';
+import { PaneTab, PaneTabList } from '../ui/PaneTab';
+import { TAB, useTabFont, useTabWidths } from '../ui/tabFit';
 import { GroupTabs, useCloseGroupWhenEmpty, useGroup } from './GroupSlot';
 import { useBrowserLayout } from './browserLayout';
 import { type CloseMany, fileNameOf, folderOf, tabLabel, tabsToClose } from './browserTabs';
-import { size } from '@idx/tokens';
 
 /** ticket 341: the drag payload of a browser tab (its project and id: a drop from another project's strip does nothing). */
 const TAB_MIME = 'application/x-idx-browser-tab';
@@ -51,7 +52,6 @@ const toAddress = (v: string): string => v.trim();
 const EMPTY: BrowserState = { tabs: [], canGoBack: false, canGoForward: false, loading: false, recent: [] };
 
 /** ticket 631: a browser tab's least width in CSS px (the `browser-tab-min` token), for the measured fit. */
-const TAB_MIN_PX = Number.parseFloat(size['browser-tab-min']);
 
 /** ticket 657: a tab's name in the strip and the All tabs list: title, else the file's name, else the site. */
 const browserTabLabel = (t: BrowserTab): string => tabLabel(t, BROWSER_LOAD.bar.newTab);
@@ -368,7 +368,12 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
   const strip = useStripRoom(stripRef);
   const sideTabs = sideTabsOn && kind === 'sites' && !onlyTab;
   const stripTabs = sideTabs ? [] : rep.siteTabs;
-  const tabStrip = splitTabs(stripTabs, active?.id, strip.room > 0 ? tabsThatFit(stripTabs.length, strip.room, TAB_MIN_PX, strip.gap, LIST_CAPS.tabStrip) : LIST_CAPS.tabStrip);
+  const chipShown = useRef(false);
+  const tabStrip = splitTabs(stripTabs, active?.id, tabsToShow(stripTabs.length, strip.room, TAB.min, TAB.gap, LIST_CAPS.tabStrip, chipShown.current));
+  chipShown.current = tabStrip.overflow.length > 0 && !sideTabs;
+  // ticket 1338: each shown tab gets its width (its whole title when there is room, up to the max); the tab in front keeps its width longest.
+  const tabFont = useTabFont(stripRef.current, tabStrip.visible.length);
+  const tabWidths = useTabWidths(tabStrip.visible.map(browserTabLabel), tabStrip.visible.findIndex((t) => t.id === active?.id), strip.room, tabFont);
   // ticket 341: drag a tab to put it before or after another (main keeps the order per project, saved with the project's tabs).
   const [dropAt, setDropAt] = useState<{ id: string; side: 'before' | 'after' } | null>(null);
   const sideOf = (e: React.DragEvent): 'before' | 'after' => { const r = e.currentTarget.getBoundingClientRect(); return e.clientX < r.left + r.width / 2 ? 'before' : 'after'; };
@@ -381,16 +386,9 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
     <>
         {/* ticket 659: the strip stays mounted (hidden in Reports) so its measured room is right the moment Sites shows. */}
         <div ref={stripRef} hidden={kind === 'reports' || undefined} className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
-        <div role="tablist" aria-label={bar.tabs} className="flex min-w-0 flex-1 items-center gap-2"
-          onKeyDown={(e) => {
-            const tab = rovingTab(e.nativeEvent);
-            if (!tab) return;
-            const id = tab.dataset.tabId;
-            if (id) api.selectTab(projectId, id);
-            tab.focus();
-          }}>
-          {tabStrip.visible.map((t) => (
-            <div key={t.id} draggable data-browser-tab={t.id} data-drop={dropAt?.id === t.id ? dropAt.side : undefined}
+        <PaneTabList label={bar.tabs} onActivate={(id) => api.selectTab(projectId, id)}>
+          {tabStrip.visible.map((t, i) => (
+            <PaneTab key={t.id} draggable data-browser-tab={t.id} data-drop={dropAt?.id === t.id ? dropAt.side : undefined}
               title={readable(t.error?.url ?? t.url) || undefined}
               onContextMenu={(e) => { e.preventDefault(); tabMenuAnchor.current = e.currentTarget; setTabMenu(t.id); }}
               // ticket 657: a middle click closes the tab, as in every browser (⌘⇧T brings it back).
@@ -414,16 +412,12 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
                 if (from.projectId !== projectId || !from.id || from.id === t.id || !dragSlop.far()) return;
                 api.moveTab(projectId, from.id, (liveReorder.moved() ? liveReorder.result() : null) ?? (sideOf(e) === 'before' ? { before: t.id } : { after: t.id }));
               }}
-              data-reveal-group="" className={cn('group flex h-7 min-w-browser-tab-min items-center gap-1 rounded-md pl-2 text-sm', TAB_DROP, t.active ? 'bg-overlay-selected text-foreground' : 'text-muted-foreground hover:text-foreground')}>
-              <TabIcon tab={t} />
-              <button type="button" role="tab" id={`browser-tab-${t.id}`} data-tab-id={t.id} aria-selected={t.active} tabIndex={t.active ? 0 : -1} onClick={() => api.selectTab(projectId, t.id)}
-                className="idx-tab min-w-0 max-w-browser-tab-max flex-1 truncate text-left">{browserTabLabel(t)}</button>
-              {/* ticket 631: × only on the tab in front and on hover / keyboard focus; elsewhere it is not there to be hit (it keeps its room). */}
-              <Tooltip label={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())} {...(t.active ? { keys: keysFor('close.focused') } : {})}><IconButton label={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())} tabIndex={-1} size="xs" variant="quiet" data-tab-close={t.id}
-                data-reveal="" data-shown={grouped || t.active ? '' : undefined} className="shrink-0" onClick={() => closeOne(t)}><X /></IconButton></Tooltip>
-            </div>
+              className={TAB_DROP}
+              domId={`browser-tab-${t.id}`} tabId={t.id} selected={t.active} icon={<TabIcon tab={t} />} label={browserTabLabel(t)} onSelect={() => api.selectTab(projectId, t.id)}
+              // ticket 631, 1338: × on the tab in front; on the others only on hover / keyboard focus, over the tab's end (PaneTab).
+              closeLabel={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())} closeKeys={keysFor('close.focused')} onClose={() => closeOne(t)} width={tabWidths?.[i]} />
           ))}
-        </div>
+        </PaneTabList>
           {kind === 'sites' ? allTabs(!sideTabs && tabStrip.overflow.length > 0) : null}
           {tabMenu ? <DropdownMenu label={bar.tabs} entries={tabMenuEntries} anchorRef={tabMenuAnchor} open onOpenChange={(o) => { if (!o) setTabMenu(null); }} /> : null}
           <span data-strip-tail className="flex shrink-0"><Tooltip label={bar.newTab} keys={keysFor('session.new')}><IconButton label={bar.newTab} size="xs" variant="quiet" onClick={() => api.newTab(projectId)}><Plus /></IconButton></Tooltip></span>
