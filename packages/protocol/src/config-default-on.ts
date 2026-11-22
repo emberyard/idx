@@ -56,8 +56,8 @@ export const LAB_ALREADY_DRAWN = ['settings.cli-bridge'] as const;
 export const labHome = (id: string): LabHome | 'labs' => (id in LAB_HOMES ? LAB_HOMES[id as LabHomeId] : 'labs');
 /**
  * IDX-1327: agents the app does not offer yet, because its driver has not carried real work on this Mac. A held agent has no card on Agents and accounts,
- * no row on Labs and no line in the Toolbox lists while its lab is Off (it ships Off). The one switch is Settings ▸ What IDX can do ▸ "Codex as an agent".
- * To offer an agent again, take it out of this list.
+ * no row on Labs, no switch on the capabilities page and no line in the Toolbox lists. Its lab ships Off and has no switch on screen while it is held.
+ * To offer an agent again, take it out of this list: its switch comes back on the capabilities page and its card follows that switch.
  */
 export const HELD_AGENTS = { codex: 'agents.codex' } as const satisfies Record<string, string>;
 export const agentHeld = (agentId: string): boolean => agentId in HELD_AGENTS;

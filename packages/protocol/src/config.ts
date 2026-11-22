@@ -9684,7 +9684,7 @@ export const SEARCH = {
     /** ⌘K footer: how many rows are on screen. */
     resultCount: (n: number) => (n === 1 ? '1 result' : `${n.toLocaleString('en-US')} results`),
     /** IDX-1327: a row that stands for several identical hits in one chat. */
-    sameLine: (n: number) => `${n} matches`,
+    sameLine: (n: number) => (n === 1 ? '1 match' : `${n} matches`),
     filterHint: 'Tip: in:project and cli:grok narrow the search.',
     noTerm: 'Add a word to search for.',
   },
@@ -15326,6 +15326,8 @@ export const CLI_BRIDGE = {
     command: 'Add it to Claude Code', commandHelp: 'Run this in a terminal once. The same server works for any agent that supports MCP.',
     copyCommand: 'Copy command', copied: 'Command copied', copyFailed: 'Could not copy the command', saveFailed: 'Could not save that switch',
     toolsTitle: 'Tools an agent gets', toolsHint: 'Each needs the switch it is listed under.', laterTitle: 'Later', toolsByGroup: (n: number) => (n === 1 ? "1 tool" : `${n} tools`),
+    /** IDX-1327: the per-kind switches are one row that says how many are on (and names a dangerous one that is on); it opens in place. */
+    accessTitle: 'What agents may do', accessSummary: (on: number, total: number) => `${on} of ${total} on`, accessDanger: (name: string) => `${name} is on`,
     changesTitle: 'Recent changes by an agent', noChanges: 'No changes yet.', undo: 'Undo', undone: 'Undone', undoFailed: 'Could not undo: it has changed since.', fromChat: 'from a chat',
     off: 'The agent connection is off. Turn it on in Settings > Connections.',
     readOff: 'Read tools are off in Settings > Connections.',

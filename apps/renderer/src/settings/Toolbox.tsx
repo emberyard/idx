@@ -57,18 +57,16 @@ export function ToolboxCard() {
           {kind !== 'plugin' ? <Add kind={kind} projectId={projectId} onAdd={(input) => void run(client.call('toolbox.add', input))}
             {...(kind === 'server' && status && !lookHasRows(status) ? { lead: <Button size="sm" variant="secondary" disabled={loaded.status === 'loading'} onClick={() => void run(client.call('toolbox.scan', {}))}>{TOOLBOX.copy.look}</Button> } : {})} /> : null}
           {kind === 'server' ? <Apply agentNote={status?.nextChat ?? ''} projectId={projectId} onPreview={(p) => client.call('toolbox.preview', p)} onApply={(p) => run(client.call('toolbox.apply', p))} /> : null}
+          {/* ticket 1327: the reference table is the last row of this card, closed; opened, one row per kind, each opening to one line per agent. */}
+          {kind === 'server' && status?.compat && status.compat.length > 0 ? (
+            <div data-toolbox-compat-all className="border-t border-border px-3">
+              <Fold headerClassName="min-h-10 gap-2" label={<><span className="shrink-0 text-foreground">{TOOLBOX_COMPAT.copy.compatTitle}</span><span className="min-w-0 truncate">{TOOLBOX_COMPAT.copy.compatAll(status.compat.length)}</span></>}>
+                {status.compat.map((row) => <Compat key={row.id} row={row} />)}
+              </Fold>
+            </div>
+          ) : null}
         </Section>
       ))}
-      {status?.compat && status.compat.length > 0 ? (
-        <Section name={TOOLBOX_COMPAT.copy.compatTitle} title={TOOLBOX_COMPAT.copy.compatTitle} more="One line for each kind of thing, and which agents can use it.">
-          {/* ticket 1327: a reference table, so it is one closed row; opened, one row per kind, each opening to one line per agent. */}
-          <div data-toolbox-compat-all className="px-3 py-1">
-            <Fold headerClassName="min-h-10 gap-2" label={<span className="min-w-0 truncate text-foreground">{TOOLBOX_COMPAT.copy.compatAll(status.compat.length)}</span>}>
-              {status.compat.map((row) => <Compat key={row.id} row={row} />)}
-            </Fold>
-          </div>
-        </Section>
-      ) : null}
     </>
   );
 }
@@ -89,8 +87,8 @@ function Capped({ rows }: { rows: ReactNode[] }) {
     <>
       {rows.slice(0, first)}
       {all ? <div id={id}>{rows.slice(first)}</div> : null}
-      <div className="border-b border-border px-3 py-1">
-        <FoldToggle open={all} controls={id} data-toolbox-show-all onToggle={() => setAll(!all)}>{all ? TOOLBOX_COMPAT.copy.showFewer : TOOLBOX_COMPAT.copy.showAll(rows.length)}</FoldToggle>
+      <div className="border-b border-border px-3">
+        <FoldToggle open={all} controls={id} data-toolbox-show-all onToggle={() => setAll(!all)} className="h-10">{all ? TOOLBOX_COMPAT.copy.showFewer : TOOLBOX_COMPAT.copy.showAll(rows.length)}</FoldToggle>
       </div>
     </>
   );
@@ -171,7 +169,7 @@ function Item({ item, sessionId, onSet, onRemove, onCheck, onTrust }: {
   const state = toolboxItemState(item);
   const risk = toolboxItemRisk(item);
   return (
-    <div data-toolbox-item={item.id} data-toolbox-risk={risk || undefined} className="border-b border-border px-3 py-1 last:border-b-0">
+    <div data-toolbox-item={item.id} data-toolbox-risk={risk || undefined} className="border-b border-border px-3 last:border-b-0">
       <Fold headerClassName="min-h-10 gap-2" panelClassName="flex flex-col gap-2 pb-2 pl-6"
         label={<><span className="shrink-0 text-foreground">{item.name}</span>{item.about ? <span className="min-w-0 truncate" title={item.about}>{item.about}</span> : null}</>}
         actions={(
@@ -229,7 +227,7 @@ function Add({ kind, projectId, onAdd, lead }: { kind: 'server' | 'skill' | 'com
   const [scope, setScope] = useState<'user' | 'project'>('user');
   const label = kind === 'server' ? TOOLBOX.copy.addServer : kind === 'skill' ? TOOLBOX.copy.addSkill : TOOLBOX.copy.addCommand;
   if (!open) return (
-    <div className="flex flex-wrap gap-2 px-3 py-3">
+    <div className="flex flex-wrap gap-2 px-3 py-2">
       {lead}
       <Button size="sm" variant="secondary" onClick={() => { setStore(false); setOpen(true); }}>{label}</Button>
       {kind === 'server' ? <Button size="sm" variant="secondary" onClick={() => { setStore(true); setOpen(true); }}>{TOOLBOX_COMPAT.copy.addStore}</Button> : null}
@@ -296,7 +294,7 @@ function Apply({ projectId, agentNote, onPreview, onApply }: {
     void onPreview(p).then((view) => { setPending(p); setNote(`${view.note}\n${view.files.map((f) => `${f.action} ${f.file}`).join('\n')}`.trim()); }).catch((err: unknown) => setNote(err instanceof Error ? err.message : String(err)));
   };
   return (
-    <div className="flex flex-col gap-2 px-3 py-3">
+    <div className="flex flex-col gap-2 px-3 py-2">
       <div className="flex flex-wrap items-center gap-2">
         <p className="min-w-0 flex-1 basis-64 type-meta text-muted-foreground">{agentNote}</p>
         {['claude', 'gemini', 'codex'].filter((agent) => !agentHeld(agent)).map((agent) => <Button key={agent} size="sm" variant="secondary" onClick={() => ask(agent)}>{TOOLBOX.copy.previewTitle(agent === 'claude' ? 'Claude' : agent === 'gemini' ? 'Gemini' : 'Codex')}</Button>)}

@@ -37,6 +37,8 @@ export interface ListboxProps {
   onActiveChange: (id: string) => void;
   onSelect: (id: string) => void;
   emptyText: string;
+  /** ticket 1327: a row's label takes the whole row before it is cut; the description gets what is left (the search palette). Without it the label stops at three fifths. */
+  titleFirst?: boolean;
   className?: string;
   /** Set when this list itself is focused (a time list). Omit it and focus stays on the owner, as `Select` does. */
   tabIndex?: number;
@@ -52,7 +54,9 @@ export interface ListboxProps {
 /** ticket 1164: one variant, the picker (a search box over it is the owner's own input; the list is the same). */
 export const LISTBOX_VARIANTS = ['picker'] as const;
 export const LISTBOX_SIZE_TOKENS = { md: 'menu-item' } as const;
-export function Listbox({ id, label, options, activeId, onActiveChange, onSelect, emptyText, className, tabIndex, onKeyDown }: ListboxProps) {
+export function Listbox({ id, label, options, activeId, onActiveChange, onSelect, emptyText, titleFirst = false, className, tabIndex, onKeyDown }: ListboxProps) {
+  // The description starts from nothing and grows into what the label leaves; it gives way first.
+  const descClass = titleFirst ? 'min-w-0 grow shrink-[999] basis-0 truncate text-xs text-muted-foreground' : 'min-w-0 flex-1 truncate text-xs text-muted-foreground';
   // Keep the active option visible when the list scrolls inside its container (arrows, paging).
   useEffect(() => {
     if (activeId === null) return;
@@ -94,16 +98,16 @@ export function Listbox({ id, label, options, activeId, onActiveChange, onSelect
                     <span data-option-title className="min-w-0 truncate">{o.label}</span>
                     {o.trail}
                     {o.tag ? <Badge>{o.tag}</Badge> : null}
-                    {o.description ? <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{o.description}</span> : null}
+                    {o.description ? <span className={descClass}>{o.description}</span> : null}
                   </span>
                   <span data-option-second className="min-w-0 truncate text-xs text-muted-foreground">{o.second.marks && o.second.marks.length > 0 ? <Marked text={o.second.text} marks={o.second.marks} /> : o.second.text}</span>
                 </span>
               ) : (
                 <>
-                  <span className={o.description ? 'min-w-0 max-w-3/5 shrink-0 truncate' : 'min-w-0 flex-1 truncate'}>{o.marks && o.marks.length > 0 ? <Marked text={o.label} marks={o.marks} /> : o.label}</span>
+                  <span data-option-title className={!o.description ? 'min-w-0 flex-1 truncate' : titleFirst ? 'min-w-0 truncate' : 'min-w-0 max-w-3/5 shrink-0 truncate'}>{o.marks && o.marks.length > 0 ? <Marked text={o.label} marks={o.marks} /> : o.label}</span>
                   {o.trail}
-                  {o.tag ? <Badge>{o.tag}</Badge> : null}
-                  {o.description ? <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{o.description}</span> : null}
+                  {o.tag ? <Badge className="shrink-0">{o.tag}</Badge> : null}
+                  {o.description ? <span className={descClass}>{o.description}</span> : null}
                 </>
               )}
               {o.meta ? <span data-option-meta className="max-w-[40%] min-w-24 shrink-0 whitespace-nowrap text-right text-xs tabular-nums text-muted-foreground">{o.meta}</span> : null}

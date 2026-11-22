@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LABS } from '#config';
-import { distinctHint, dropLoneHeadings, headingOf, inDrawnOrder, matchScore, mergeRepeats, type PaletteItem, rankPalette } from './palette';
+import { distinctHint, dropLoneHeadings, foldHitsIntoChats, fullTitle, headingOf, inDrawnOrder, matchScore, oncePerChat, type PaletteItem, rankPalette } from './palette';
 
 const item = (o: Partial<PaletteItem>): PaletteItem => ({ id: o.label ?? 'x', group: 'Projects', label: 'x', recency: 0, running: false, run: () => {}, ...o });
 const now = 10 * 86_400_000;
@@ -96,20 +96,33 @@ describe('ticket 1183 palette search', () => {
 
 describe('ticket 1327: search hits read as two lines and repeats are one row', () => {
   const hit = (id: string, chatKey: string | undefined, label: string): PaletteItem => item({ id, group: 'Messages', label, ...(chatKey ? { chatKey } : {}) });
-  it('identical hits that follow each other in one chat become one row with a count; the first hit is the one kept', () => {
-    const out = mergeRepeats([
+  it('a chat is one row in a group: every hit in it joins the first hit, which carries the count', () => {
+    const out = oncePerChat([
       hit('1', 'session:a', 'echo: add rate limiting'),
-      hit('2', 'session:a', 'echo: add rate limiting '),
-      hit('3', 'session:a', 'echo: add rate limiting'),
-      hit('4', 'session:a', 'a different line'),
-      hit('5', 'session:b', 'a different line'),
-      hit('6', 'session:a', 'echo: add rate limiting'),
+      hit('2', 'session:b', 'a different line'),
+      hit('3', 'session:a', 'another line in the first chat'),
+      hit('4', 'session:a', 'echo: add rate limiting'),
+      hit('5', undefined, 'a memory'),
+      hit('6', undefined, 'a memory'),
     ]);
-    expect(out.map((r) => [r.id, r.repeats ?? 1])).toEqual([['1', 3], ['4', 1], ['5', 1], ['6', 1]]);
+    expect(out.map((r) => [r.id, r.repeats ?? 1])).toEqual([['1', 3], ['2', 1], ['5', 1], ['6', 1]]);
+    expect(oncePerChat([])).toEqual([]);
   });
-  it('a row without a chat is never merged, and an empty list stays empty', () => {
-    expect(mergeRepeats([hit('1', undefined, 'same'), hit('2', undefined, 'same')]).map((r) => r.id)).toEqual(['1', '2']);
-    expect(mergeRepeats([])).toEqual([]);
+  it('a chat listed under Chats is not listed again under Messages: its hits become a count on its own row', () => {
+    const top = [item({ id: 'session:a', group: 'Chats', label: 'Rate limiting', sessionId: 'a' }), item({ id: 'project:p', group: 'Projects', label: 'atlas-api' })];
+    const { top: t, hits } = foldHitsIntoChats(top, [hit('1', 'session:a', 'x'), hit('2', 'session:a', 'y'), hit('3', 'session:b', 'z'), hit('4', 'session:b', 'z2'), hit('5', undefined, 'memory')]);
+    expect(t.map((r) => [r.id, r.repeats ?? 0])).toEqual([['session:a', 2], ['project:p', 0]]);
+    expect(hits.map((r) => [r.id, r.repeats ?? 1])).toEqual([['3', 2], ['5', 1]]);
+    // every chat appears at most once in each group
+    const keys = hits.map((r) => r.chatKey).filter(Boolean);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+  it('a title cut from the first message is shown in full, so the row decides where it is cut', () => {
+    expect(fullTitle('Write the sync conflict tests for two\u2026', 'Write the sync conflict tests for two devices editing one note.')).toBe('Write the sync conflict tests for two devices editing one note.');
+    expect(fullTitle('Write the sync conflict tests for two...', 'Write the sync conflict tests for two devices.\nSecond line')).toBe('Write the sync conflict tests for two devices.');
+    expect(fullTitle('Billing page', 'Billing page and more')).toBe('Billing page'); // a whole title is never swapped for the message
+    expect(fullTitle('Renamed by hand\u2026', 'Something else entirely')).toBe('Renamed by hand\u2026');
+    expect(fullTitle('Long\u2026', `Long ${'x'.repeat(300)}`).length).toBe(160);
   });
   it('chats saved outside the app are headed with the words Settings uses for them', () => {
     const lab = LABS.features.find((f) => f.id === 'chats.started-elsewhere')!;

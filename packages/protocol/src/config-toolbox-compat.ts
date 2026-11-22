@@ -214,7 +214,7 @@ export const TOOLBOX_COMPAT = {
     needsOk: 'Needs your OK',
     stateOff: 'Off',
     compatSummary: (ok: number, total: number): string => `${ok} of ${total} agents`,
-    compatAll: (kinds: number): string => `Show the table · ${kinds} kinds of thing`,
+    compatAll: (kinds: number): string => `${kinds} kinds of thing, one line per agent`,
     showAll: (n: number): string => `Show all ${n}`,
     showFewer: 'Show fewer',
     here: 'On this Mac',

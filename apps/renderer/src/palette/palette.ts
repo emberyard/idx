@@ -184,18 +184,49 @@ export const GROUP_HEADINGS: Partial<Record<PaletteItem['group'], string>> = { '
 export const headingOf = (i: Pick<PaletteItem, 'group' | 'heading'>): string => i.heading ?? GROUP_HEADINGS[i.group] ?? i.group;
 
 /**
- * ticket 1327: identical hits that follow each other in one chat (an agent that repeated a line eight times) are one row that says how many.
- * The first hit is kept, so Enter opens the first place the line appears. Rows without a `chatKey` are never merged.
+ * ticket 1327: a chat is one row in a group. Every hit in the same chat becomes the first hit's row, which says how many there are ("3 matches");
+ * Enter opens the first place it matched. Rows without a `chatKey` (a memory, an output) are left as they are.
  */
-export function mergeRepeats<T extends Pick<PaletteItem, 'label' | 'chatKey' | 'repeats'>>(rows: readonly T[]): T[] {
+export function oncePerChat<T extends Pick<PaletteItem, 'chatKey' | 'repeats'>>(rows: readonly T[]): T[] {
+  const at = new Map<string, number>();
   const out: T[] = [];
   for (const r of rows) {
-    const last = out[out.length - 1];
-    if (last && r.chatKey !== undefined && last.chatKey === r.chatKey && last.label.trim() === r.label.trim()) {
-      out[out.length - 1] = { ...last, repeats: (last.repeats ?? 1) + (r.repeats ?? 1) };
-    } else out.push(r);
+    const i = r.chatKey === undefined ? undefined : at.get(r.chatKey);
+    if (i === undefined) { if (r.chatKey !== undefined) at.set(r.chatKey, out.length); out.push(r); }
+    else out[i] = { ...out[i]!, repeats: (out[i]!.repeats ?? 1) + (r.repeats ?? 1) };
   }
   return out;
+}
+
+/**
+ * ticket 1327: a chat already listed under Chats is not listed again under Messages. Its hits are counted on the chat's own row ("3 matches") and
+ * the Messages rows for it are dropped; hits in chats that are not listed stay under Messages, one row per chat.
+ */
+export function foldHitsIntoChats(top: readonly PaletteItem[], hits: readonly PaletteItem[]): { top: PaletteItem[]; hits: PaletteItem[] } {
+  const merged = oncePerChat(hits);
+  const listed = new Set(top.filter((r) => r.group === 'Chats' || r.group === 'Needs you').map((r) => r.sessionId ? `session:${r.sessionId}` : r.id));
+  const counts = new Map<string, number>();
+  const rest: PaletteItem[] = [];
+  for (const h of merged) {
+    if (h.chatKey && listed.has(h.chatKey)) counts.set(h.chatKey, (counts.get(h.chatKey) ?? 0) + (h.repeats ?? 1));
+    else rest.push(h);
+  }
+  return {
+    top: top.map((r) => { const n = r.group === 'Chats' ? counts.get(r.sessionId ? `session:${r.sessionId}` : r.id) : undefined; return n ? { ...r, repeats: n } : r; }),
+    hits: rest,
+  };
+}
+
+/**
+ * ticket 1327: a chat's title as wide as the row allows. A stored title is its first message cut short ("Write the sync conflict tests for two…");
+ * when the first message is known and the title is its start, the row shows the message (first line, at most `max` characters) and the row cuts it
+ * only where it runs out of room.
+ */
+export function fullTitle(label: string, first: string | undefined, max = 160): string {
+  const l = core(label);
+  const f = (first ?? '').split('\n')[0]!.trim();
+  if (!f || !l || l === label.trim() || !f.toLowerCase().startsWith(l.toLowerCase()) || f.length <= l.length) return label;
+  return f.length > max ? `${f.slice(0, max - 1).trimEnd()}\u2026` : f;
 }
 
 /**

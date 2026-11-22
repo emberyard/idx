@@ -51,7 +51,7 @@ const rendered = async () => {
     });
     const r = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: page, projects: { p1: makeProject({ id: 'p1', name: 'demo' }) } } });
     await settle();
-    for (const t of document.querySelectorAll<HTMLButtonElement>('[data-advanced-toggle][aria-expanded=false]')) await act(async () => { t.click(); });
+    for (const t of document.querySelectorAll<HTMLButtonElement>('[data-advanced-toggle][aria-expanded=false], [data-cli-access-toggle][aria-expanded=false]')) await act(async () => { t.click(); });
     await settle();
     const counts = new Map<string, number>();
     for (const el of document.querySelectorAll<HTMLElement>('[data-setting-key]')) counts.set(el.dataset.settingKey!, (counts.get(el.dataset.settingKey!) ?? 0) + 1);

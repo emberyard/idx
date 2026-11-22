@@ -41,14 +41,14 @@ describe('⌘K message search', () => {
     expect(row.querySelector('[data-option-meta]')).toHaveTextContent(/^3h$/);
   });
 
-  it('a matching line stays when the chat is already listed', async () => {
+  it('ticket 1327: a chat already listed carries its matching lines as a count, and is not listed again under Messages', async () => {
     const client = createFakeHost({ 'session.search': () => [hit({ snippet: 'launch post draft', matchStart: 0, matchLength: 6, matches: [[0, 6]] })] });
     const { user } = renderWithIdx(<CommandPalette />, { state, client });
     await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'launch');
     const chats = await screen.findByRole('group', { name: 'Chats' });
-    expect(within(chats).getByRole('option', { name: /Launch post/ })).toBeInTheDocument();
-    const messages = await screen.findByRole('group', { name: 'Messages' });
-    expect(within(messages).getByRole('option', { name: /launch post draft/ })).toBeInTheDocument();
+    await waitFor(() => expect(within(chats).getByRole('option', { name: /Launch post/ })).toHaveTextContent('1 match'));
+    expect(screen.queryByRole('group', { name: 'Messages' })).toBeNull();
+    expect(screen.queryByRole('option', { name: /launch post draft/ })).toBeNull();
   });
 
   it('sends the whole query to the host, prefixes included, and still ranks projects and chats on the words alone', async () => {

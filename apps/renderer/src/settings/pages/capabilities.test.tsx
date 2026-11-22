@@ -48,7 +48,7 @@ describe('What IDX can do', () => {
     expect(row('away-address')).toHaveAttribute('data-capability-state', 'off');
     expect(row('run-chats')).toHaveAttribute('data-capability-state', 'off');
     expect(row('act')).toHaveAttribute('data-capability-state', 'off');
-    expect(row('codex')).toHaveAttribute('data-capability-state', 'off');
+    expect(document.querySelector('[data-capability="codex"]')).toBeNull(); // ticket 1327: a held agent has no switch
     expect(row('deepseek')).toHaveAttribute('data-capability-state', 'needs');
     expect(row('browser-chat')).toHaveAttribute('data-capability-state', 'off');
   });
@@ -76,7 +76,7 @@ describe('What IDX can do', () => {
     renderWithIdx(<CapabilityCatalogue />, { client });
     expect(row('agents-talk')).toHaveAttribute('data-capability-state', 'on');
     expect(row('phone')).toHaveAttribute('data-capability-state', 'off');
-    expect(row('codex')).toHaveAttribute('data-capability-state', 'off');
+    expect(document.querySelector('[data-capability="codex"]')).toBeNull(); // ticket 1327: a held agent has no switch
     expect(client.calls.map((c) => c.method).filter((m) => m !== 'labs.get')).toEqual([]);
   });
 });

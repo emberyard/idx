@@ -52,7 +52,7 @@ import { REVIEW } from '@idx/protocol/config-review';
 import { openSheet as openShipSheet } from '../ship/shipStore';
 import { Dialog, Kbd, Listbox, moveActive, optionDomId, toast } from '../ui';
 import { refreshFrecency, useFrecencyScores } from '../store/frecency';
-import { distinctHint, dropLoneHeadings, headingOf, inDrawnOrder, mergeRepeats, type PaletteItem, rankPalette } from './palette';
+import { distinctHint, dropLoneHeadings, foldHitsIntoChats, fullTitle, headingOf, inDrawnOrder, oncePerChat, type PaletteItem, rankPalette } from './palette';
 import { shortPath } from '../browse/Browser';
 import { distinctChatLabel } from '../store/chatTitles';
 import { type ArchiveEntry, matchesArchive, reasonText } from '../archive/entries';
@@ -62,8 +62,8 @@ import { TILES } from '@idx/protocol/config-tiles';
 import { runTileCommand } from '../store/tiles';
 
 const LIST_ID = 'palette-list';
-/** ticket 1327: a row's tag, with the count when it stands for several identical hits ("Archived · 3 matches"). */
-const hitTag = (r: PaletteItem): string => [r.tag, r.repeats && r.repeats > 1 ? SEARCH.copy.sameLine(r.repeats) : ''].filter(Boolean).join(' · ');
+/** ticket 1327: a row's tag, with the count when it stands for several hits in one chat ("Archived · 3 matches"); a chat row says even one, since its Messages row is gone. */
+const hitTag = (r: PaletteItem): string => [r.tag, r.repeats && (r.repeats > 1 || r.group === 'Chats') ? SEARCH.copy.sameLine(r.repeats) : ''].filter(Boolean).join(' · ');
 const clipLine = (s: string | undefined): string => {
   if (!s) return '';
   const one = s.replace(/\s+/g, ' ').trim();
@@ -147,10 +147,10 @@ export function CommandPalette() {
     // The age column already says when; a "Today 08:01" telling same-titled chats apart is left out (the project heading tells them apart).
     const tellApart = (x: (typeof listed)[number]): string => { const t = secondary.get(x.id); return t && t !== compactTime(x.lastEventAt, now) ? t : x.preview ?? ''; };
     const sessionItems = listed.map((x): PaletteItem => ({
-      id: `session:${x.id}`, group: 'Chats', label: sessionLabel(x), recency: activityAt(x), sessionId: x.id, ...(fre ? { frecency: fre.chat[x.id] ?? 0 } : {}),
+      id: `session:${x.id}`, group: 'Chats', label: fullTitle(sessionLabel(x), x.preview), recency: activityAt(x), sessionId: x.id, ...(fre ? { frecency: fre.chat[x.id] ?? 0 } : {}),
       heading: isQuickChat(projects[x.projectId]) || !projects[x.projectId] ? PALETTE_MATCH.copy.chatsNoProject : PALETTE_MATCH.copy.chatsIn(projectLabel(projects[x.projectId]!)),
-      hint: distinctHint(sessionLabel(x), x.smart?.summary || tellApart(x)),
-      loneHint: [placeOf(projects[x.projectId]), distinctHint(sessionLabel(x), x.smart?.summary || tellApart(x))].filter(Boolean).join(' · '),
+      hint: distinctHint(fullTitle(sessionLabel(x), x.preview), x.smart?.summary || tellApart(x)),
+      loneHint: [placeOf(projects[x.projectId]), distinctHint(fullTitle(sessionLabel(x), x.preview), x.smart?.summary || tellApart(x))].filter(Boolean).join(' · '),
       match: [placeOf(projects[x.projectId]), x.kind, x.model ?? '', x.smart?.summary, ...(x.smart?.tags ?? [])].filter(Boolean).join(' '),
       meta: <Age at={activityAt(x)} now={now} />,
       running: x.status === 'working' || x.status === 'needs_you',
@@ -439,7 +439,7 @@ export function CommandPalette() {
     const chat = session ?? archivedEntry?.session;
     if (!chat && !archivedEntry) return [];
     const where = session ? placeOf(projects[h.projectId]) : archivedEntry!.where;
-    const chatName = chat ? sessionLabel(chat) : archivedEntry!.title;
+    const chatName = chat ? fullTitle(sessionLabel(chat), chat.preview) : archivedEntry!.title;
     const projectName = projects[h.projectId] ? projectLabel(projects[h.projectId]) : where;
     const reveal = () => actions.revealMessage({ projectId: h.projectId, sessionId: h.sessionId, messageId: h.messageId, ts: h.ts, term: parsed.text });
     return [{
@@ -511,8 +511,9 @@ export function CommandPalette() {
   const results = useMemo(() => {
     const top = rankPalette(ranked, rankQuery, Date.now(), tuned('paletteResults'), { ...LIST_CAPS.palette, 'Needs you': Number.POSITIVE_INFINITY });
     // A matching line stays even when the chat row is already listed: the line opens that message.
-    // ticket 1327: identical hits that follow each other in one chat are one row with a count, merged before the cap so the cap counts rows drawn.
-    return inDrawnOrder(dropLoneHeadings([...top, ...mergeRepeats(messageItems).slice(0, LIST_CAPS.palette.Messages), ...mergeRepeats(pastItems).slice(0, LIST_CAPS.palette['Past chats'])]));
+    // ticket 1327: a chat is one row per group. A chat listed under Chats carries its hits as a count; the rest are one Messages row per chat, folded before the cap so the cap counts rows drawn.
+    const folded = foldHitsIntoChats(top, messageItems);
+    return inDrawnOrder(dropLoneHeadings([...folded.top, ...folded.hits.slice(0, LIST_CAPS.palette.Messages), ...oncePerChat(pastItems).slice(0, LIST_CAPS.palette['Past chats'])]));
   }, [ranked, rankQuery, messageItems, pastItems]);
   // ticket 935: Enter with nothing to open says so again (the empty note flashes) instead of doing nothing at all.
   const [nudge, setNudge] = useState(0);
@@ -570,7 +571,7 @@ export function CommandPalette() {
             <p className="text-xs text-muted-foreground">{SETTINGS_SEARCH.copy.paletteEmptyHint}</p>
           </div>
         ) : (
-        <Listbox id={LIST_ID} label="Results" activeId={activeId} onActiveChange={setActive} onSelect={run} emptyText="No matches"
+        <Listbox id={LIST_ID} label="Results" titleFirst activeId={activeId} onActiveChange={setActive} onSelect={run} emptyText="No matches"
           options={results.map((r) => {
             const chat = r.sessionId ? sessions[r.sessionId] : undefined;
             // ticket 935: a chat row carries a status mark only when it says something (working, needs you, error); idle and read rows have none.
