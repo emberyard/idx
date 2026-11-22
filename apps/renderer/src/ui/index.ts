@@ -24,6 +24,7 @@ export * from './Listbox';
 export * from './Tabs';
 export * from './ResizeHandle';
 export * from './Truncate';
+export * from './MiddleText';
 export * from './presence';
 export * from './VirtualList';
 export * from './Segmented';

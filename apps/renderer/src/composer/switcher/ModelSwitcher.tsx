@@ -422,12 +422,10 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
                     <Tooltip key={a.id} className="w-full" label={tip}>
                       <Row variant="selectable" size="lg" className="w-full" title={g.accounts.length > 1 ? a.label : g.name} selected={selected}
                         leading={g.accounts.length > 1 ? <LimitMark tone={a.limit.tone} /> : <AgentMark agent={g.agent} mark={g.mark ?? a.mark} />}
-                        meta={!g.ready ? <span className="type-caption text-subtle-foreground">{C.notReady}</span> : (
-                          <span className="flex items-center gap-1.5">
-                            {short.text ? <span data-limit-short className={cn('type-caption', a.limit.tone === 'limited' ? 'font-medium' : 'font-mono', short.hot ? 'text-attn-text' : 'text-subtle-foreground')}>{short.text}</span> : null}
-                            {inUse && g.accounts.length > 1 ? <Check data-switch-in-use aria-label={C.inUse} className="size-icon-sm shrink-0 text-foreground" /> : null}
-                          </span>
-                        )}
+                        // ticket 1345: the limit sits on the row's second line (a 40 px row has one), so in the narrow agent column neither the
+                        // name nor the limit is squeezed to a few letters; the meta keeps only the short marks.
+                        note={g.ready && short.text ? <span data-limit-short className={cn('truncate type-caption', a.limit.tone === 'limited' ? 'font-medium' : 'font-mono', short.hot ? 'text-attn-text' : 'text-subtle-foreground')}>{short.text}</span> : undefined}
+                        meta={!g.ready ? <span className="type-caption text-subtle-foreground">{C.notReady}</span> : inUse && g.accounts.length > 1 ? <Check data-switch-in-use aria-label={C.inUse} className="size-icon-sm shrink-0 text-foreground" /> : undefined}
                         onClick={() => pickRail(a)}
                         controlProps={{ 'data-switch-account': a.id, 'data-limit': a.limit.tone, 'data-in-use': inUse ? '' : undefined, 'aria-label': tip }} />
                     </Tooltip>

@@ -1,5 +1,7 @@
-import { type KeyboardEvent, useRef } from 'react';
+import { type KeyboardEvent, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
+import { Select } from './Select';
+import { Truncate } from './Truncate';
 
 /** `disabled`: cannot be picked right now; `hint` then says why (tooltip). */
 export interface SegmentedOption<V extends string> { value: V; label: string; hint?: string; disabled?: boolean;
@@ -21,7 +23,9 @@ export interface SegmentedProps<V extends string> {
  * ticket 82: one choice out of a few, as a segmented control (radiogroup). Replaces plain browser radios, which were
  * faint in dark and made the picked option look less prominent than the rest. ticket 1175 (polish X13 / X14): the picked segment is the
  * `overlay-selected` fill (11%, the one selected look everywhere) with strong text, never a near-white pill; the default size is `sm` (28),
- * the height of the controls beside it in a settings row. ←/→ move the choice (roving focus).
+ * the height of the controls beside it in a settings row. ←/→ move the choice (roving focus). ticket 1345: when its labels cannot all show whole
+ * (a narrow pane), it becomes a kit Select with the same choices: never segments squeezed to a few letters, never scrolled out of sight behind a
+ * hidden scrollbar. Its natural width is read from an invisible copy of the labels; when its box grows again it tries the segments once more.
  */
 /** ticket 1164: text segments; sizes `sm` 28 and `xs` 24 are the control tokens. */
 export const SEGMENTED_VARIANTS = ['text'] as const;
@@ -39,19 +43,53 @@ export function Segmented<V extends string>({ label, options, value, onValueChan
     refs.current[next.value]?.focus();
   };
   const tabStop = options.some((o) => o.value === value) ? value : options[0]?.value;
+  const root = useRef<HTMLDivElement>(null);
+  const natural = useRef<HTMLSpanElement>(null);
+  const [menu, setMenu] = useState(false);
+  const labels = options.map((o) => `${o.label}${o.badge ?? ''}`).join('|');
+  // The parent's width when the segments last did not fit: as a menu, only a parent wider than that tries the segments again (no flip-flop).
+  const roomAtMenu = useRef(0);
+  useLayoutEffect(() => {
+    const box = root.current; const need = natural.current; const parent = box?.parentElement;
+    if (!box || !need || !parent) return undefined;
+    // As segments, `box` is shrunk to the room it has; `need` is the labels at their whole width.
+    const fit = () => {
+      if (!menu) { if (box.clientWidth > 0 && need.scrollWidth > box.clientWidth + 1) { roomAtMenu.current = parent.clientWidth; setMenu(true); } return; }
+      if (parent.clientWidth > roomAtMenu.current + 1) setMenu(false);
+    };
+    if (!menu) fit();
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
+    ro?.observe(parent);
+    return () => ro?.disconnect();
+  }, [labels, menu]);
+  const measure = (
+    <span ref={natural} aria-hidden data-segmented-natural className={cn('pointer-events-none invisible absolute left-0 top-0 flex h-0 w-max gap-0.5 overflow-hidden p-0.5 font-medium whitespace-nowrap', size === 'xs' ? 'text-xs' : 'text-sm')}>
+      {options.map((o) => <span key={o.value} className="border border-transparent px-2">{o.label}{o.badge ? <span className="ml-1 px-1 text-xs">{o.badge}</span> : null}</span>)}
+    </span>
+  );
+  if (menu) {
+    return (
+      <div ref={root} data-kit="segmented" data-variant="menu" data-size={size} className={cn('relative min-w-0 max-w-full', className)}>
+        {measure}
+        <Select label={label} size="sm" value={value} onValueChange={(v) => onValueChange(v as V)} emptyText={label}
+          options={options.map((o) => ({ id: o.value, label: o.badge ? `${o.label} (${o.badge})` : o.label, ...(o.disabled ? { disabled: true, description: o.hint ?? '' } : {}) }))} />
+      </div>
+    );
+  }
   return (
-    <div role="radiogroup" aria-label={label} onKeyDown={onKeyDown} data-kit="segmented" data-variant="text" data-size={size}
-      className={cn('inline-flex min-w-0 max-w-full flex-nowrap items-center gap-0.5 overflow-x-auto rounded-md border border-border bg-input/40 p-0.5', className)}>
+    <div ref={root} role="radiogroup" aria-label={label} onKeyDown={onKeyDown} data-kit="segmented" data-variant="text" data-size={size}
+      className={cn('relative inline-flex min-w-0 max-w-full flex-nowrap items-center gap-0.5 overflow-hidden rounded-md border border-border bg-input/40 p-0.5', className)}>
+      {measure}
       {options.map((o) => {
         const on = o.value === value;
         return (
           <button key={o.value} ref={(el) => { refs.current[o.value] = el; }} type="button" role="radio" aria-checked={on}
             tabIndex={o.value === tabStop ? 0 : -1} title={o.hint} aria-label={o.badge ? `${o.label}, ${o.badge}` : undefined} aria-disabled={o.disabled || undefined} onClick={() => { if (!o.disabled) onValueChange(o.value); }}
-            className={cn('rounded-sm border border-transparent px-2 font-medium whitespace-nowrap transition-quick focus-ring-inset',
-              className?.includes('w-full') && 'min-w-0 flex-1',
+            className={cn('inline-flex min-w-0 items-center rounded-sm border border-transparent px-2 font-medium whitespace-nowrap transition-quick focus-ring-inset',
+              className?.includes('w-full') && 'flex-1 justify-center',
               size === 'xs' ? 'h-control-xs text-xs' : 'h-control-sm text-sm',
               on ? (o.quiet ? 'border-muted-foreground bg-transparent text-foreground-strong' : 'border-muted-foreground bg-overlay-selected text-foreground-strong') : o.disabled ? 'cursor-not-allowed text-muted-foreground opacity-(--idx-effect-disabled-opacity)' : 'text-muted-foreground hover:bg-overlay-hover hover:text-foreground active:bg-overlay-pressed')}>
-            {o.badge ? <span className="inline-flex items-center gap-1">{o.label}<span data-segment-badge className="rounded-sm bg-hover px-1 text-xs tabular-nums text-muted-foreground">{o.badge}</span></span> : o.label}
+            {o.badge ? <span className="inline-flex min-w-0 items-center gap-1"><Truncate text={o.label} /><span data-segment-badge className="shrink-0 rounded-sm bg-hover px-1 text-xs tabular-nums text-muted-foreground">{o.badge}</span></span> : <Truncate text={o.label} />}
           </button>
         );
       })}

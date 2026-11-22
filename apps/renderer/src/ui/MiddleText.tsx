@@ -50,10 +50,15 @@ export function MiddleText({ text, reserve = 0, className }: { text: string; res
       if (next !== shown) setShown(next);
     }
   }, [shown, text, reserve]);
+  const cut = shown !== text;
+  // ticket 1345: the sizer (the whole text drawn by a pseudo-element, so it is not in the text content; invisible, no height) makes the box's natural width the WHOLE text's, as a truncating box has: in a
+  // row that sizes by content it gets back its room when the row widens (the cut text alone would keep it narrow). The hover title shows while cut.
   return (
-    <span ref={box} className={cn('block min-w-0 overflow-hidden whitespace-nowrap', className)}>
-      <span ref={shownRef} aria-hidden data-middle-text className="inline-block">{shown}</span>
-      <span className="sr-only">{text}</span>
+    <span ref={box} title={cut ? text : undefined} data-middle-cut={cut ? '' : undefined} className={cn('block min-w-0 overflow-hidden whitespace-nowrap', className)}>
+      {/* Uncut, the text is drawn once and read as is. Cut, the drawn copy is hidden from readers and from a copy (select-none); the whole text is read and copied. */}
+      <span ref={shownRef} aria-hidden={cut || undefined} data-middle-text className={cn('inline-block', cut && 'select-none')}>{shown}</span>
+      <span aria-hidden data-middle-sizer data-full={text} className="invisible block h-0 overflow-hidden before:content-[attr(data-full)]" />
+      {cut ? <span className="sr-only">{text}</span> : null}
     </span>
   );
 }

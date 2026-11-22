@@ -89,6 +89,8 @@ export const ROWS = [
     note: 'constants files: the suites of the files that read the CHANGED constants (compared old vs new); full if that cannot be told' },
   { id: 'hover-reach', suites: ['hover-reach'], note: 'IDX-1339 hover buttons stay reachable (row added under IDX-1334: dev had no row, the drift test failed)',
     globs: ['scripts/live/hover-reach-check.mjs'] },
+  { id: 'clip', suites: ['clip'], note: 'IDX-1345 no text or control clipped, cut off, squeezed or pushed out of its box (long names, four widths, panel open and closed)',
+    globs: ['scripts/live/clip-check.mjs'] },
   { id: 'agent-token-scope', suites: ['token-scope'], note: 'IDX-1334 agents hold only a scoped chat token; the full host token never on disk',
     globs: ['packages/protocol/src/rpc/server.ts', 'packages/mcp/src/**', 'apps/host/src/lockfile.ts', 'apps/desktop/src/main/host/host-token.ts', 'scripts/live/agent-token-scope-check.mjs'] },
   { id: 'orchestration', suites: ['orchestration', 'subagents', 'layout'], note: 'IDX-729 child chats under a main chat: queue, quota gate, board, summary card',

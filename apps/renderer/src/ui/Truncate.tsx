@@ -1,5 +1,6 @@
 import { memo, type ReactNode, type RefObject, useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
+import { MiddleText } from './MiddleText';
 
 const overflows = (el: HTMLElement): boolean => el.scrollWidth > el.clientWidth + 1;
 
@@ -107,7 +108,8 @@ export function splitPath(path: string): { dir: string; base: string } {
 
 /**
  * A path that loses its folders before its file name: "src/some/ver…/long-file-name.ts". The folder part shrinks
- * and ellipsizes first; the name only ellipsizes once the folders are gone. Full path on hover while cut off.
+ * and ellipsizes first; once the folders are gone the name is cut in its MIDDLE (ticket 1345: its end, the extension or the folder's last
+ * words, stays). Full path on hover while cut off.
  */
 export const TruncatePath = memo(function TruncatePath({ path, className }: { path: string; className?: string }) {
   const dirRef = useRef<HTMLSpanElement>(null);
@@ -117,7 +119,7 @@ export const TruncatePath = memo(function TruncatePath({ path, className }: { pa
   return (
     <span title={over ? path : undefined} data-path className={cn('flex min-w-0', className)}>
       {dir ? <span ref={dirRef} className="min-w-0 shrink truncate">{dir}</span> : null}
-      <span ref={baseRef} className="min-w-0 max-w-full shrink-0 truncate">{base}</span>
+      <span ref={baseRef} className="flex min-w-0 max-w-full shrink-0"><MiddleText text={base} className="min-w-0 flex-1" /></span>
     </span>
   );
 });

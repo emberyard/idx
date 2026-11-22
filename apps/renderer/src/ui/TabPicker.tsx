@@ -5,7 +5,9 @@ import { Button, IconButton } from './Button';
 import { Chip } from './Chip';
 import { Input } from './Input';
 import { Kbd } from './Kbd';
+import { MiddleText } from './MiddleText';
 import { Popover } from './Popover';
+import { Reveal, revealGroup } from './Reveal';
 
 /** One row of the list: a tab's name, a second line (its path or address), its icon and the group it is listed under. */
 export interface PickerTab { id: string; label: string; detail: string; icon: ReactNode; group: string; current: boolean }
@@ -84,16 +86,19 @@ export function TabPicker({ tabs, groups, copy, keys, open, onOpenChange, onSele
                   {listed.length > 1 ? <div className="px-2 pb-1 pt-2 text-xs font-medium text-muted-foreground">{name}</div> : null}
                   {list.map((t) => (
                     <div key={t.id} id={`${listId}-${t.id}`} role="option" aria-selected={t.id === active} data-picker-tab={t.id} data-current={t.current || undefined}
+                      {...revealGroup(t.id === active)}
                       onMouseMove={() => t.id !== active && setActive(t.id)} onMouseDown={(e) => e.preventDefault()} onClick={() => go(t.id)}
-                      className="group flex min-h-menu-item cursor-default items-center gap-2 rounded-sm px-2 py-1 aria-selected:bg-overlay-selected">
+                      className="flex min-h-menu-item cursor-default items-center gap-2 rounded-sm px-2 py-1 aria-selected:bg-overlay-selected">
                       {t.icon}
                       <span className="flex min-w-0 flex-1 flex-col">
                         <span className={cn('truncate', t.current && 'font-medium')}>{t.label}</span>
-                        <span className="truncate text-xs text-muted-foreground">{t.detail}</span>
+                        <MiddleText text={t.detail} className="text-xs text-muted-foreground" />
                       </span>
-                      <IconButton label={copy.closeTab(t.label)} size="xs" variant="quiet" data-picker-close={t.id}
-                        className={cn('shrink-0', t.id !== active && 'invisible group-hover:visible')}
-                        onClick={(e) => { e.stopPropagation(); onClose(t.id); }}><X /></IconButton>
+                      {/* ticket 1345: the kit reveal (shown on the highlighted row, on hover or focus, opacity only, with the leave delay). */}
+                      <Reveal className="flex shrink-0 items-center">
+                        <IconButton label={copy.closeTab(t.label)} size="xs" variant="quiet" data-picker-close={t.id} className="shrink-0"
+                          onClick={(e) => { e.stopPropagation(); onClose(t.id); }}><X /></IconButton>
+                      </Reveal>
                     </div>
                   ))}
                 </div>

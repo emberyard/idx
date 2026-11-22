@@ -806,8 +806,9 @@ describe('IDX-631: browser tabs and Recent', () => {
     fireEvent.pointerEnter(chip); fireEvent.pointerLeave(chip);
     expect(close('t2')).not.toBeNull();
     // Each tab keeps a readable least width and a most width (tokens); the row uses the kit's tab gap.
-    expect(chip.className).toContain('min-w-browser-tab-min');
-    expect(chip.className).toContain('max-w-browser-tab-max');
+    // (ticket 1345: never more than the tab list's own width, so a lone tab in a narrow strip cuts its name instead of running under its neighbours)
+    expect(chip.className).toContain('min-w-[min(var(--spacing-browser-tab-min),100%)]');
+    expect(chip.className).toContain('max-w-[min(var(--spacing-browser-tab-max),100%)]');
     expect(chip.parentElement!.className).toContain('gap-1');
   });
 

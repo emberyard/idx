@@ -66,12 +66,13 @@ export function Row({ variant = 'list', size = 'sm', title, titleFull, titleData
   const inner = (
     <span data-row-body {...(hoverTrail ? { 'data-reveal-narrow': '' } : {})} className={cn('row-start-1 flex min-w-0 items-center gap-2', bodySpan)}>
       {loading ? <span aria-hidden data-row-leading className="inline-grid size-icon shrink-0 place-items-center"><Loader className="size-icon-status" /></span> : leading ? <span data-row-leading className="inline-grid size-icon shrink-0 place-items-center text-muted-foreground [&_svg:not([class*=size-])]:size-icon">{leading}</span> : null}
-      <span className="flex min-w-0 flex-1 flex-col">
+      {/* ticket 1345: the title keeps a floor (6rem, or half a narrow row) before `meta` may take room; meta then shrinks and cuts with "…". */}
+      <span className={cn('flex min-w-0 flex-1 flex-col', meta ? 'min-w-[min(6rem,50%)]' : undefined)}>
         <Truncate text={titleFull && titleFull !== title ? withoutCutMark(title) : title} full={titleFull} className={cn('type-ui', selected ? 'text-foreground-strong' : 'text-foreground')} data-row-title="" {...titleData} />
         {description ? <Truncate text={description} className="type-meta text-muted-foreground" data-row-description="" /> : null}
         {note}
       </span>
-      {meta ? <span data-row-meta className="ml-auto inline-flex h-5 shrink-0 items-center justify-end pl-2 text-right text-meta tabular-nums text-muted-foreground">{meta}</span> : null}
+      {meta ? <span data-row-meta className="ml-auto inline-flex h-5 min-w-0 shrink items-center justify-end overflow-hidden pl-2 text-right text-meta tabular-nums text-muted-foreground [&_*]:min-w-0 [&_span]:truncate">{meta}</span> : null}
     </span>
   );
   const frame = cn('col-span-full row-start-1 grid w-full min-w-0 grid-cols-subgrid items-center rounded-md px-2 text-left transition-quick', heights[size], size === 'lg' && 'py-1');
