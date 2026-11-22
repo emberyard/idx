@@ -298,16 +298,21 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
 }
 /* Words only (an age, a branch, a state mark), never a control: [data-reveal-in] joins the row while it is active, [data-reveal-out] leaves it.
    Their width may differ, so the row's title truncates to make room; the swap waits the same leave delay. */
+/* [data-reveal-narrow]: a kit Row's title body. It takes the whole row at rest and the first column while the row's actions show, so they never sit
+   on its words; it widens again only after the same leave delay (a snap-back drew the fading actions over the age). */
+[data-reveal-narrow] { grid-column: 1 / -1; }
 @media (prefers-reduced-motion: no-preference), (prefers-reduced-motion: reduce) {
+  [data-reveal-narrow] { transition: grid-column var(--idx-motion-instant) linear var(--reveal-delay, calc(var(--idx-motion-reveal-leave) + var(--idx-motion-fast))); transition-behavior: allow-discrete; }
   [data-reveal-in], [data-reveal-out] { transition: display var(--idx-motion-instant) linear var(--reveal-delay, var(--idx-motion-reveal-leave)); transition-behavior: allow-discrete; }
 }
-[data-reveal-group]:is(:hover, :focus-within, [data-menu-open], [data-reveal-on], :has([aria-haspopup][aria-expanded='true'])) :is([data-reveal], [data-reveal-rest], [data-reveal-in], [data-reveal-out]):not([data-reveal-group]:is(:hover, :focus-within, [data-menu-open], [data-reveal-on], :has([aria-haspopup][aria-expanded='true'])) [data-reveal-group]:not(:hover, :focus-within, [data-menu-open], [data-reveal-on], :has([aria-haspopup][aria-expanded='true'])) *),
+[data-reveal-group]:is(:hover, :focus-within, [data-menu-open], [data-reveal-on], :has([aria-haspopup][aria-expanded='true'])) :is([data-reveal], [data-reveal-rest], [data-reveal-in], [data-reveal-out], [data-reveal-narrow]):not([data-reveal-group]:is(:hover, :focus-within, [data-menu-open], [data-reveal-on], :has([aria-haspopup][aria-expanded='true'])) [data-reveal-group]:not(:hover, :focus-within, [data-menu-open], [data-reveal-on], :has([aria-haspopup][aria-expanded='true'])) *),
 [data-reveal]:is(:hover, :focus-within, [data-shown], :has([aria-haspopup][aria-expanded='true'])) {
   --reveal-delay: var(--idx-motion-instant);
   &[data-reveal] { opacity: 1; }
   &[data-reveal-rest] { opacity: 0; }
   &[data-reveal-in] { display: revert-layer; }
   &[data-reveal-out] { display: none; }
+  &[data-reveal-narrow] { grid-column: 1 / 2; }
 }
 @media (hover: none) { [data-reveal] { opacity: 1; } [data-reveal-rest] { opacity: 0; } [data-reveal-in] { display: revert-layer; } [data-reveal-out] { display: none; } }
 /* RevealSlot: the resting content and the control share one grid cell, so the slot is as wide as the wider of them, always. */

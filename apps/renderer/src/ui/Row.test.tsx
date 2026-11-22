@@ -39,8 +39,7 @@ it('puts trailing actions beside the control (never inside it), reveals them wit
   expect(container.querySelector('[data-kit=row]')).toHaveAttribute('data-reveal-group');
   // The title takes the whole row at rest and the first column while the row is active, so the actions never sit on its words.
   const body = container.querySelector('[data-row-body]')!;
-  expect(body.className).toMatch(/\bcol-span-full\b/);
-  expect(body.className).toMatch(/group-hover\/row:col-span-1/);
+  expect(body).toHaveAttribute('data-reveal-narrow'); // full width at rest, first column while active (styles.css, with the leave delay)
   expect(trailing.className).toMatch(/\bcol-start-2\b/);
   rerender(<Row title="Chat" onClick={() => {}} trailingOnHover={false} trailing={<button type="button">More</button>} />);
   expect(container.querySelector('[data-row-trailing]')).not.toHaveAttribute('data-reveal');

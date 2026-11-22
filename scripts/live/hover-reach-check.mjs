@@ -84,9 +84,11 @@ const HELPERS = String.raw`(() => {
       }
       return hits;
     },
-    inside(id, rowSel) {
+    inside(id, rowSel, margins) {
       const { ctrl, reveal, btn } = T.get(id); const b = rect(btn);
       const rowEl = (rowSel && rowSel !== 'GAP' ? ctrl.closest(rowSel) : null) ?? reveal; const r = rect(rowEl);
+      // An inline icon in a paragraph: its row is the paragraph's margin box (a 28 px control on a ~24 px last line reaches into the paragraph's own margin, never into text).
+      if (margins) { const cs = getComputedStyle(rowEl); r.top -= parseFloat(cs.marginTop) || 0; r.bottom += parseFloat(cs.marginBottom) || 0; }
       // 'GAP': the control sits in the gap under its row (an earlier answer's bar, owner-measured spacing of 21 Nov): it must end above the next row's words.
       const next = rowSel === 'GAP' ? [...document.querySelectorAll('[role=log] [data-user-row], [role=log] [data-answer]')].filter((e) => e.getBoundingClientRect().top > r.bottom - 1).map((e) => Math.min(...textRects(e).map((t) => t.r.top), Infinity)).find((t) => Number.isFinite(t)) : undefined;
       const limit = rowSel === 'GAP' ? (next ?? innerHeight) : r.bottom;
@@ -145,8 +147,8 @@ const hv = (expr) => M.eval(`(() => { ${HELPERS}; return ${expr}; })()`);
  * (`ctrl.closest(reveal)`); `row`: the box it must stay inside (default: the revealer). Selectors exist in the old and the new code.
  */
 const TARGETS = [
-  { name: 'chat link: open-other-way icon after a web link', ctrl: '[role=log] span:has(a[data-web-link]:not([data-code-link])) > [data-link-out]', reveal: 'span:has(> a[data-web-link]), span:has(> span > a[data-web-link])', row: 'p, li, td, th, blockquote', shot: 'chat-link-icon' },
-  { name: 'chat link: open-other-way icon after a file path', ctrl: '[role=log] span:has(a[data-file-link]:not([data-code-link])) > [data-link-out]', reveal: 'span:has(> a[data-file-link]), span:has(> span > a[data-file-link])', row: 'p, li, td, th, blockquote' },
+  { name: 'chat link: open-other-way icon after a web link', ctrl: '[role=log] span:has(a[data-web-link]:not([data-code-link])) > [data-link-out]', reveal: 'span:has(> a[data-web-link]), span:has(> span > a[data-web-link])', row: 'p, li, td, th, blockquote', rowMargins: true, shot: 'chat-link-icon' },
+  { name: 'chat link: open-other-way icon after a file path', ctrl: '[role=log] span:has(a[data-file-link]:not([data-code-link])) > [data-link-out]', reveal: 'span:has(> a[data-file-link]), span:has(> span > a[data-file-link])', row: 'p, li, td, th, blockquote', rowMargins: true },
   { name: 'code block: copy and wrap bar', ctrl: '[role=log] [data-testid=code-block] [data-code-header]', reveal: '[data-testid=code-block]' },
   { name: 'earlier answer: action bar (Copy, Retry, More)', ctrl: '[role=log] [data-answer-actions] [role=group]:not([data-latest])', reveal: '[data-reveal-group], .group\\/answer', row: 'GAP', shot: 'answer-actions' },
   { name: 'your message: actions menu', ctrl: '[role=log] [data-testid=prompt-menu]', reveal: '[data-reveal-group], .group\\/user', menu: true },
@@ -191,13 +193,16 @@ async function probe(t, tag) {
   check(`${N}: (v) nothing around it moves when it appears`, shift.length === 0, shift.slice(0, 4));
   const cov = await hv(`__hv.covered(${id})`);
   check(`${N}: (vi) it covers no text`, cov.length === 0, cov.slice(0, 4));
-  const ins = await hv(`__hv.inside(${id}, ${JSON.stringify(t.row ?? null)})`);
+  const ins = await hv(`__hv.inside(${id}, ${JSON.stringify(t.row ?? null)}, ${t.rowMargins === true})`);
   check(`${N}: (vi) inside its row and the window`, ins.inRow && ins.inWin, ins);
   if (SHOTS && t.shot && tag.startsWith('[2560')) await M.shot(join(OUT, `${PHASE}-${t.shot}.png`));
   // (vii) leave delay
   const a = await hv(`__hv.away(${id})`);
   await move(a.x, a.y); await sleep(45);
   const soon = await hv(`__hv.state(${id})`);
+  // While it fades out it still must not sit on any words (a row that widened back at once drew its fading actions over the age).
+  const covLeave = soon.shown > 0.05 ? await hv(`__hv.covered(${id})`) : [];
+  check(`${N}: (vi) covers no text while it hides either`, covLeave.length === 0, covLeave.slice(0, 4));
   await sleep(500);
   const late = await hv(`__hv.state(${id})`);
   if (atRest.shown > 0.9) log(`note: ${N}: shown at rest here (always-on state), leave delay not applicable`);
@@ -354,6 +359,7 @@ try {
     await sleep(600);
     await hv('true');
     for (const t of TARGETS) {
+      if (process.env.ONLY && !t.name.includes(process.env.ONLY)) continue;
       if (t.pre === 'browserTabs') await openBrowserTabs();
       try { await probe(t, tag); } catch (e) { check(`${tag} ${t.name}: probe ran`, false, String(e).slice(0, 300)); }
       await move(2, 2); await key('Escape'); await sleep(100);

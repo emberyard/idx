@@ -62,11 +62,9 @@ export function Row({ variant = 'list', size = 'sm', title, titleFull, titleData
   const hoverTrail = Boolean(trailing) && trailingOnHover;
   // ticket 1339: the body takes the whole row at rest; while the row is active (hover, focus inside, a menu open) and its trailing actions show,
   // it narrows to the first column, so the title truncates to make room and the actions never sit on its words. Nothing else moves.
-  const bodySpan = !trailing ? 'col-span-full' : hoverTrail
-    ? 'col-span-full group-hover/row:col-span-1 group-focus-within/row:col-span-1 group-data-[menu-open]/row:col-span-1 group-data-[reveal-on]/row:col-span-1 group-has-[[aria-haspopup][aria-expanded=true]]/row:col-span-1'
-    : 'col-span-1';
+  const bodySpan = !trailing ? 'col-span-full' : hoverTrail ? undefined : 'col-span-1';
   const inner = (
-    <span data-row-body className={cn('row-start-1 flex min-w-0 items-center gap-2', bodySpan)}>
+    <span data-row-body {...(hoverTrail ? { 'data-reveal-narrow': '' } : {})} className={cn('row-start-1 flex min-w-0 items-center gap-2', bodySpan)}>
       {loading ? <span aria-hidden data-row-leading className="inline-grid size-icon shrink-0 place-items-center"><Loader className="size-icon-status" /></span> : leading ? <span data-row-leading className="inline-grid size-icon shrink-0 place-items-center text-muted-foreground [&_svg:not([class*=size-])]:size-icon">{leading}</span> : null}
       <span className="flex min-w-0 flex-1 flex-col">
         <Truncate text={titleFull && titleFull !== title ? withoutCutMark(title) : title} full={titleFull} className={cn('type-ui', selected ? 'text-foreground-strong' : 'text-foreground')} data-row-title="" {...titleData} />
