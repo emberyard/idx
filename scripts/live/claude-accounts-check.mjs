@@ -30,6 +30,7 @@ writeFileSync(join(HOME, '.claude-team', 'settings.json'), '{}');
 let run; let host; let M; let first;
 const key = async (k, code, vk) => { await M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code, windowsVirtualKeyCode: vk }); await M.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk }); await sleep(300); };
 const shot = async (name) => {
+  await sleep(700); // menus and dialogs finish fading in
   const r = await Promise.race([M.send('Page.captureScreenshot', { format: 'png' }), sleep(30000).then(() => null)]);
   if (r) writeFileSync(join(OUT, name), Buffer.from(r.data, 'base64')); else log('picture skipped (capture slow)', name);
 };
@@ -153,7 +154,7 @@ try {
     await M.eval(`window.__idxTest.actions.openSettings('profiles'); 0`); await sleep(1200);
     await M.eval(`[...document.querySelectorAll('button')].find((b) => (b.innerText || '').trim() === 'Add account' || b.getAttribute('aria-label') === 'Add account')?.click(); 0`);
     await until('add dialog', () => M.eval(`!!document.querySelector('form[aria-label="Add an account"]')`), 8000);
-    await M.eval(`[...document.querySelectorAll('form[aria-label="Add an account"] [role=radio]')].find((b) => b.innerText.includes('Use a sign-in already on this Mac'))?.click(); 0`);
+    await M.eval(`[...document.querySelectorAll('form[aria-label="Add an account"] [role=radio]')].find((b) => b.innerText.trim() === 'Already on this Mac')?.click(); 0`);
     await until('found list', () => M.eval(`!!document.querySelector('[data-testid=claude-signins-list] [role=option]')`), 8000);
     await M.eval(`[...document.querySelectorAll('[data-testid=claude-signins-list] [role=option]')].find((o) => o.innerText.includes('~/.claude-side'))?.click(); 0`); await sleep(500);
     const form = await M.eval(`(() => { const f = document.querySelector('form[aria-label="Add an account"]'); return { rows: [...f.querySelectorAll('[data-testid=claude-signins-list] [role=option]')].map((e) => e.innerText.replace(/\\s+/g, ' ').trim()), name: f.querySelector('input[aria-label="Account name"]')?.value, shared: f.querySelector('[data-testid=claude-signin-shared]')?.innerText ?? null, add: !f.querySelector('button[type=submit]')?.disabled }; })()`);

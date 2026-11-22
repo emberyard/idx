@@ -30,6 +30,8 @@ export const CLAUDE_SIGNINS = {
   kind: 'claude-keychain' as const,
   copy: {
     heading: 'Use a sign-in already on this Mac',
+    /** The three short choices of "Where its sign-in lives" when this one is offered (three long ones do not fit the dialog). */
+    sources: { new: 'New sign-in', onMac: 'Already on this Mac', existing: 'Existing folder' },
     intro: 'Claude logins this Mac already keeps in a Keychain slot or a folder of their own. Only folder names are looked at, never what is in them.',
     find: 'Look for sign-ins',
     looking: 'Looking…',

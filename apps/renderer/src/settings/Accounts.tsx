@@ -363,7 +363,9 @@ function AddAccountDialog({ open, onOpenChange, initialKind, onAdded, existing }
           </label>
           {canExist ? (
             <Segmented<'new' | 'existing' | 'onMac'> label="Where its sign-in lives" value={source}
-              options={[{ value: 'new', label: 'New sign-in, its own folder', hint: 'Recommended' }, ...(onMacOffered ? [{ value: 'onMac' as const, label: CLAUDE_SIGNINS.copy.heading }] : []), { value: 'existing', label: ACCOUNTS.validate.copy.heading }]}
+              options={onMacOffered
+                ? [{ value: 'new', label: CLAUDE_SIGNINS.copy.sources.new, hint: 'Recommended. Its own folder.' }, { value: 'onMac', label: CLAUDE_SIGNINS.copy.sources.onMac, hint: CLAUDE_SIGNINS.copy.heading }, { value: 'existing', label: CLAUDE_SIGNINS.copy.sources.existing, hint: ACCOUNTS.validate.copy.heading }]
+                : [{ value: 'new', label: 'New sign-in, its own folder', hint: 'Recommended' }, { value: 'existing', label: ACCOUNTS.validate.copy.heading }]}
               onValueChange={(v) => { setSource(v); setValues((cur) => { const { configDir: _c, geminiHome: _g, ...rest } = cur; return rest; }); setFolderOk(false); setOnMac(null); setTypedLabel(null); }} />
           ) : null}
           {fromMac ? <ClaudeSignInsOnMac picked={onMac} onPick={(p) => { setOnMac(p); setTypedLabel(null); }} /> : null}

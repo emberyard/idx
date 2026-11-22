@@ -42,7 +42,7 @@ describe('IDX-1340 Use a sign-in already on this Mac', () => {
     const { user, client } = setup();
     const form = await openOnMac(user);
     expect(client.calls.some((c) => c.method === 'account.claudeSignIns')).toBe(false);
-    await user.click(within(form).getByRole('radio', { name: S.heading }));
+    await user.click(within(form).getByRole('radio', { name: S.sources.onMac }));
     const list = await within(form).findByRole('listbox', { name: S.heading });
     expect(client.calls.filter((c) => c.method === 'account.claudeSignIns')).toHaveLength(1);
     expect(within(list).getByText('~/.claude-work')).toBeInTheDocument();
@@ -55,7 +55,7 @@ describe('IDX-1340 Use a sign-in already on this Mac', () => {
   it('picking a slot prefills the label from the folder name, says the folder is shared, and adds a claude-keychain account', async () => {
     const { user, client } = setup();
     const form = await openOnMac(user);
-    await user.click(within(form).getByRole('radio', { name: S.heading }));
+    await user.click(within(form).getByRole('radio', { name: S.sources.onMac }));
     await user.click(await within(form).findByText('~/.claude-work'));
     expect(within(form).getByLabelText('Account name')).toHaveValue('work');
     expect(within(form).getByTestId('claude-signin-shared')).toHaveTextContent(S.shared);
@@ -68,7 +68,7 @@ describe('IDX-1340 Use a sign-in already on this Mac', () => {
   it('a found Claude folder of its own is added as an existing folder, not a slot', async () => {
     const { user, client } = setup();
     const form = await openOnMac(user);
-    await user.click(within(form).getByRole('radio', { name: S.heading }));
+    await user.click(within(form).getByRole('radio', { name: S.sources.onMac }));
     await user.click(await within(form).findByText('~/.claude-team'));
     expect(within(form).getByTestId('claude-signin-shared')).toHaveTextContent(S.ownFolder);
     await user.click(within(form).getByRole('button', { name: 'Add' }));
@@ -78,7 +78,7 @@ describe('IDX-1340 Use a sign-in already on this Mac', () => {
   it('a typed slot folder is checked by the host; a block keeps Add off, a pass picks it', async () => {
     const { user, client } = setup([]);
     const form = await openOnMac(user);
-    await user.click(within(form).getByRole('radio', { name: S.heading }));
+    await user.click(within(form).getByRole('radio', { name: S.sources.onMac }));
     expect(await within(form).findByTestId('claude-signins-none')).toHaveTextContent(S.none);
     const field = within(form).getByLabelText(S.typeLabel);
     await user.type(field, '~/.claude');
