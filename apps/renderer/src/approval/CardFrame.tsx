@@ -48,7 +48,7 @@ export interface CardFrameProps extends Omit<HTMLAttributes<HTMLElement>, 'class
 export const CardFrame = forwardRef<HTMLElement, CardFrameProps>(function CardFrame({ tier, variant = 'full', enter = false, className, children, ...rest }, ref) {
   return (
     <Card ref={ref as never} variant="raised" shape="transcript" role="group" tabIndex={-1} data-variant={variant} data-risk={tier} data-stripe={tier} data-accent={tier === 'high' ? 'danger' : 'needs'} {...rest}
-      data-reveal-group="" className={cn('group/perm request-card relative pl-5 outline-none focus-ring', enter && 'animate-message-in', className)}>
+      data-reveal-group={variant === 'row' ? undefined : ''} className={cn('group/perm request-card relative pl-5 outline-none focus-ring', enter && 'animate-message-in', className)}>
       {children}
     </Card>
   );

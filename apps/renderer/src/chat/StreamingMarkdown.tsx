@@ -57,10 +57,10 @@ function openFence(tail: string): { lang: string | undefined; code: string } | n
 function CodeShell({ lang, code }: { lang: string | undefined; code: string }) {
   return (
     <div data-reveal-group="" data-testid="code-block-streaming" data-block className="group/code relative overflow-hidden rounded-lg bg-well text-well-foreground">
-      <div data-reveal="" data-code-header className="absolute right-1.5 top-1.5 layer-sticky rounded-md bg-well-raised px-1 type-code transition-quick">
-        <span className="text-well-muted">{lang ? lang : 'Code'}</span>
+      <div data-code-header className="flex h-control-sm items-center border-b border-well-border pl-3 pr-1 type-code">
+        <span className="mr-auto min-w-0 truncate text-well-muted">{lang ? lang : 'Code'}</span>
       </div>
-      <pre className="code-scroll p-3 type-code"><code>{code}</code></pre>
+      <pre className="code-scroll px-3 pt-2 pb-3 type-code"><code>{code}</code></pre>
     </div>
   );
 }

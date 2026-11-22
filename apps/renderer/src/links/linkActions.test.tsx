@@ -36,28 +36,25 @@ beforeEach(() => {
 });
 
 /*
- * IDX-1331: the one thing a link shows on hover is a small "open the other way" icon right after its last word, in the same line. It
- * takes no room, so nothing moves. There is no pop-up box and no bar; Copy is in the right-click menu; the full address or path is
- * the link's tip, shown under the link.
+ * ticket 1339 (was IDX-1331's inline icon): a link in running text shows nothing beside it at rest, so no paragraph moves. On hover or
+ * keyboard focus a small bar floats under the link's end in the shared layer: the full address or path, the other way, Copy.
  */
-describe('the hover icon of a link', () => {
-  it('sits right after the link, in the line, inside the link\'s hover group, on its own room (ticket 1339)', () => {
-    renderReply('See https://github.com/emberyard/idx/pull/1129 once the reply continues.');
+describe('the link bar', () => {
+  it('nothing sits beside the link at rest; hovering shows the bar in the shared layer, not in the paragraph', async () => {
+    const { user } = renderReply('See https://github.com/emberyard/idx/pull/1129 once the reply continues.');
     const link = document.querySelector('a[data-web-link]') as HTMLElement;
-    const group = link.closest('[data-reveal-group]') as HTMLElement;
-    const out = group.querySelector('[data-link-out]') as HTMLElement;
-    expect(link.compareDocumentPosition(out) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // ticket 1339: the icon is the kit reveal INSIDE the link's group, on its own inline room (control-xs wide, no line height), so the
-    // pointer never leaves the group on its way to it and it never covers the words after the link.
-    expect(out).toHaveAttribute('data-reveal');
-    expect(out.className.split(/\s+/)).toEqual(expect.arrayContaining(['inline-block', 'h-0', 'w-control-xs']));
-    expect(out.querySelector('button')).not.toBeNull();
-    expect(group.querySelectorAll('button')).toHaveLength(1);
-    expect(group.nextSibling?.textContent ?? '').toMatch(/once the reply continues/);
-    // No bar above the line and no pop-up tip any more.
-    expect(document.querySelector('[data-link-actions]')).toBeNull();
-    expect(CSS).not.toContain('[data-link-actions]');
-    expect(LINK_PARTS).not.toMatch(/LINK_TIP_GAP|linkActionsAlign/);
+    const para = link.closest('p')!;
+    expect(para.querySelectorAll('button')).toHaveLength(0);
+    expect(document.querySelector('[data-link-bar]')).toBeNull();
+    expect(para.textContent).toMatch(/pull\/1129 once the reply continues/);
+    await user.hover(link);
+    const bar = await waitFor(() => { const b = document.querySelector('[data-link-bar]'); if (!b) throw new Error('no bar'); return b as HTMLElement; });
+    expect(para.contains(bar)).toBe(false);
+    expect(bar.className).toContain('layer-menu');
+    expect(bar.querySelector('[data-link-tip]')).toHaveTextContent('1129');
+    expect([...bar.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Open outside', 'Copy link']);
+    expect(CSS).not.toContain('[data-link-out]');
+    expect(LINK_PARTS).not.toMatch(/LINK_TIP_GAP|linkActionsAlign|w-control-xs/);
   });
 
   it('an address is shown as written, in the one link look', () => {
@@ -71,23 +68,29 @@ describe('the hover icon of a link', () => {
     expect(pr.className.split(/\s+/)).toEqual(expect.arrayContaining(['text-accent-text', 'no-underline', 'hover:underline', 'focus-ring']));
   });
 
-  it('keyboard reaches the icon right after the link', async () => {
+  it('keyboard: focus on the link shows the bar, Tab enters it, Tab past its last button goes on', async () => {
     const { user } = renderReply('Read [the notes](https://example.com/docs) once the reply continues.');
     const plain = screen.getByRole('link', { name: 'the notes' });
+    await user.keyboard('{Shift}');
     plain.focus();
+    const out = await screen.findByRole('button', { name: /^Open outside: / });
     await user.tab();
-    expect(plain.closest('[data-reveal-group]')?.querySelector('[data-other-way]')).toHaveFocus();
+    expect(out).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Copy link' })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(document.querySelector('[data-link-bar]:not([data-closing])')).toBeNull());
   });
 
-  it('a file path has the same icon and the same look; hovering it shows the full path under the link', async () => {
+  it('a file path has the same bar and the same look: the full path first', async () => {
     const { user } = renderReply(`Open ${FILE} once the notes are in.`);
     const file = await screen.findByRole('link', { name: FILE });
     expect(file).toHaveAttribute('data-file-link', FILE);
-    await user.hover(file);
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(FILE);
     expect(file.className.split(/\s+/)).toEqual(expect.arrayContaining(['text-accent-text', 'no-underline', 'hover:underline']));
-    const out = file.closest('[data-reveal-group]')?.querySelector('[data-link-out] button');
-    expect(out).toHaveAccessibleName(`Open outside: ${FILE}`);
+    await user.hover(file);
+    expect(await screen.findByRole('button', { name: `Open outside: ${FILE}` })).toBeInTheDocument();
+    expect(document.querySelector('[data-link-tip]')).toHaveTextContent(FILE.split('/').at(-1)!);
+    expect(screen.getByRole('button', { name: 'Copy path' })).toBeInTheDocument();
     expect(document.body.textContent).toMatch(/once the notes are in/);
   });
 
@@ -96,8 +99,9 @@ describe('the hover icon of a link', () => {
     expect(RUN_VIEW).toContain('<Markdown text={result} />');
   });
 
-  it('the icon opens the other way', async () => {
+  it('the bar opens the other way', async () => {
     const { user } = renderReply('[doc](https://example.com/docs)');
+    await user.hover(screen.getByRole('link', { name: 'doc' }));
     await waitFor(() => expect(screen.getByRole('button', { name: /^Open outside: / })).toBeInTheDocument());
     await user.click(screen.getByRole('button', { name: /^Open outside: / }));
     expect(pm().openExternal).toHaveBeenCalledWith('https://example.com/docs');

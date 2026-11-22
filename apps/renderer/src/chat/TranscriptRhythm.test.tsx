@@ -118,8 +118,9 @@ describe('transcript rhythm (IDX-27)', () => {
     expect(block).toHaveAttribute('data-block');
     expect(block.className).not.toMatch(/\bmy-\d/);
     const header = block.querySelector('[data-code-header]') as HTMLElement;
-    expect(header).toHaveClass('bg-well-raised', 'absolute');
-    expect(header.className).not.toMatch(/\bborder-b\b/);
+    // ticket 1339: an in-flow strip (never laid over the code's first line), language left, actions right.
+    expect(header).not.toHaveClass('absolute');
+    expect(header).toHaveClass('h-control-sm', 'border-b');
     expect(header).toHaveTextContent('ts');
     expect(within(header).getByRole('button', { name: 'Copy code' })).toHaveClass('text-well-muted');
   });

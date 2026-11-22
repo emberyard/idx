@@ -8,6 +8,7 @@ import { useActionsOr, useClient, useIdx, useIdxStore } from '../store/context';
 import { sessionLabel } from '../store/selectors';
 import type { IdxState, IdxStore } from '../store/store';
 import { Button, Card, Check, Tooltip } from '../ui';
+import { AnchoredLayer } from '../ui/AnchoredLayer';
 import { toast, useToasts } from '../ui/Toast';
 import { isChatStopped } from '../chat/stoppedAsk';
 import { PRESSED_ALLOW } from './pressedCopy';
@@ -281,11 +282,12 @@ export function AllowAllSafeButton({ className }: { className?: string }) {
   }, [phase]);
 
   const root = useRef<HTMLDivElement>(null);
+  const layer = useRef<HTMLDivElement | null>(null);
   // ticket 1183 (R2-29): Escape and a press outside close the confirmation (it stayed open across pages and resizes).
   useEffect(() => {
     if (phase !== 'confirm') return;
     const onKey = (e: KeyboardEvent): void => { if (e.key === 'Escape') closeFlow(); };
-    const onDown = (e: PointerEvent): void => { if (e.target instanceof Node && !root.current?.contains(e.target)) closeFlow(); };
+    const onDown = (e: PointerEvent): void => { if (e.target instanceof Node && !root.current?.contains(e.target) && !layer.current?.contains(e.target)) closeFlow(); };
     window.addEventListener('keydown', onKey);
     window.addEventListener('pointerdown', onDown);
     return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('pointerdown', onDown); };
@@ -303,12 +305,15 @@ export function AllowAllSafeButton({ className }: { className?: string }) {
         </Button></Tooltip>
       ) : null}
       {phase === 'confirm' ? (
+        // ticket 1339: drawn in the shared floating layer under the button (flips above near the window's bottom), so no card or list can cut it.
+        <AnchoredLayer ref={layer} side="bottom" align="end" match={false}>{(room) => (
         <Card variant="raised" size="sm"
           data-testid="allow-all-safe-confirm"
+          style={{ maxHeight: room }}
           role="group"
           aria-label={C.confirmTitle(chosen.length)}
           onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); closeFlow(); } }}
-          className="absolute right-0 top-full layer-popup mt-2 w-xl max-w-[90vw] border-border shadow-menu"
+          className="w-xl max-w-[90vw] overflow-y-auto border-border shadow-menu"
         >
           <p className="font-medium text-foreground">{C.confirmTitle(chosen.length)}</p>
           <p className="mt-0.5 text-xs text-muted-foreground">{C.confirmNote}</p>
@@ -335,6 +340,7 @@ export function AllowAllSafeButton({ className }: { className?: string }) {
             <Button data-testid="allow-all-safe-go" disabled={chosen.length === 0} onClick={() => start(client, store)}>{C.confirmGo(chosen.length)}</Button>
           </div>
         </Card>
+        )}</AnchoredLayer>
       ) : null}
       {phase === 'undo' ? (
         <div data-testid="allow-all-safe-undo" role="status" className="flex items-center gap-2 text-sm text-foreground">

@@ -135,9 +135,10 @@ describe('IDX-1331 ⌘-click, the hover button and the menu open outside', () =>
     const { user } = answer('`~/Library/Caches/reports/REVIEW.html`');
     const link = await screen.findByRole('link', { name: '~/Library/Caches/reports/REVIEW.html' });
     await user.hover(link);
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('/Users/sam/Library/Caches/reports/REVIEW.html');
-    const group = link.closest('[data-reveal-group]')!;
-    expect(group.querySelectorAll('button')).toHaveLength(1);
+    // ticket 1339: the link bar: the full path first, then Open outside and Copy path.
+    const bar = await waitFor(() => { const b = document.querySelector('[data-link-bar]'); if (!b) throw new Error('no bar'); return b as HTMLElement; });
+    expect(bar.querySelector('[data-link-tip]')).toHaveTextContent('REVIEW.html');
+    expect(bar.querySelectorAll('button')).toHaveLength(2);
     await user.click(screen.getByRole('button', { name: 'Open outside: /Users/sam/Library/Caches/reports/REVIEW.html' }));
     expect(pm().openInEditor).toHaveBeenCalledWith('/Users/sam/Library/Caches/reports/REVIEW.html', expect.anything());
     expect(pm().browser.newTab).not.toHaveBeenCalled();
@@ -148,7 +149,8 @@ describe('IDX-1331 ⌘-click, the hover button and the menu open outside', () =>
 
   it('hover on a web link: the same icon opens the default browser', async () => {
     const { user } = answer('[docs](https://example.com/docs)');
-    await user.click(screen.getByRole('button', { name: /^Open outside: / }));
+    await user.hover(screen.getByRole('link', { name: 'docs' }));
+    await user.click(await screen.findByRole('button', { name: /^Open outside: / }));
     expect(pm().openExternal).toHaveBeenCalledWith('https://example.com/docs');
   });
 

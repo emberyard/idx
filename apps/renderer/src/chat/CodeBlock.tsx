@@ -2,7 +2,7 @@ import { ANSWER_MARKUP, CODE_FOLD } from '#config';
 import { Check, Copy, WrapText } from 'lucide-react';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
-import { IconButton } from '../ui';
+import { IconButton, Reveal } from '../ui';
 import { FoldChevron, useFold } from '../ui/Fold';
 import { CodeFoldMinContext, codeFoldId, codeFolds, codeLineCount, codePreview } from './codeFold';
 import { useFoldDefault } from './detailLevel';
@@ -93,8 +93,10 @@ export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetN
   }, [html, targetLine, targetNonce]);
   return (
     <div data-reveal-group="" data-testid="code-block" data-block data-wide-block data-folded={folded || undefined} className="group/code relative overflow-hidden rounded-lg bg-well text-well-foreground">
-      <div data-reveal="" data-code-header className="absolute right-1.5 top-1.5 layer-sticky flex items-center gap-0.5 rounded-md bg-well-raised px-1 type-code transition-quick">
-        <span className="text-well-muted">{lang ? lang : 'Code'}{foldable ? ` · ${CODE_FOLD.copy.lines(total)}` : ''}</span>
+      {/* ticket 1339: a slim header strip in the flow (language left, actions right), so the actions never sit on the end of a long first line. */}
+      <div data-code-header className="flex h-control-sm items-center gap-0.5 border-b border-well-border pl-3 pr-1 type-code">
+        <span className="mr-auto min-w-0 truncate text-well-muted">{lang ? lang : 'Code'}{foldable ? ` · ${CODE_FOLD.copy.lines(total)}` : ''}</span>
+        <Reveal className="flex items-center gap-0.5">
         {run ? <RunButtons run={run} /> : null}
         {wrapProp === undefined ? (
           <IconButton label={wrap ? ANSWER_MARKUP.copy.wrapOff : ANSWER_MARKUP.copy.wrapOn} aria-pressed={wrap} size="xs" variant="quiet"
@@ -107,13 +109,14 @@ export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetN
           onClick={() => { void navigator.clipboard?.writeText(code); setCopied(true); }}>
           {copied ? <Check /> : <Copy />}
         </IconButton>
+        </Reveal>
       </div>
       {run?.confirming ? <RunConfirm run={run} /> : null}
       {html ? (
-        <div ref={body} {...(foldable ? fold.panelProps : {})} {...codeLinks.bodyProps} className="code-html code-scroll p-3 type-code" data-wrap={wrap || undefined} data-line-numbers={lineNumbers || undefined} data-hscroll-fade={(wrapProp === false) || undefined}
+        <div ref={body} {...(foldable ? fold.panelProps : {})} {...codeLinks.bodyProps} className="code-html code-scroll px-3 pt-2 pb-3 type-code" data-wrap={wrap || undefined} data-line-numbers={lineNumbers || undefined} data-hscroll-fade={(wrapProp === false) || undefined}
           dangerouslySetInnerHTML={{ __html: html }} />
       ) : (
-        <pre {...(foldable ? fold.panelProps : {})} className="code-scroll p-3 type-code" data-wrap={wrap || undefined}><code>{shown}</code></pre>
+        <pre {...(foldable ? fold.panelProps : {})} className="code-scroll px-3 pt-2 pb-3 type-code" data-wrap={wrap || undefined}><code>{shown}</code></pre>
       )}
       {codeLinks.menuEl}
       {foldable ? (

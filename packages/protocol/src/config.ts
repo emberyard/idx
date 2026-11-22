@@ -6010,6 +6010,10 @@ export const CHAT_LINKS = {
   openInPanel: `Open in ${PRODUCT_NAME}`,
   openInBrowser: 'Open outside',
   copyLink: 'Copy link',
+  /** IDX-1339: a link in running text shows its bar (the full address or path, Open outside, Copy) after the pointer rests this long; keyboard focus shows it at once. */
+  barShowMs: 150,
+  /** IDX-1339: the bar's group label for screen readers. */
+  barLabel: 'Link actions',
   /** IDX-1331: a folder outside the chat's project cannot be listed by the Files pane (it lists the project's own tree), so it opens in Finder and says so. */
   folderOutsideProject: 'Opened in Finder',
   folderOutsideProjectWhy: 'The Files pane lists this project\'s folder only.',

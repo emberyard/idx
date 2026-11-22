@@ -1123,9 +1123,3 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 button[data-picker] .lucide-chevron-down { display: none; }
 /* Details and every pane that is alone in its stack: its name is the title (14 px, medium, primary ink), not a tab with a bar under it. */
 
-/*
- * ticket 1331: the one icon a link shows on hover sits right after its last word (LinkOutsideButton). A lab scene or a picture run can
- * hold it shown without a pointer.
- */
-[data-show-link-actions] [data-link-out],
-[data-demo-actions] [data-link-out] { opacity: 1; }
