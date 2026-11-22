@@ -1,6 +1,6 @@
 import { AGENT_CHOICE_LABEL, CLI_CHIP, type AgentChoice } from '#config';
 import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { CompareRun, HostClient, ModelInfo, Profile } from '../host/rpc';
 import { cn } from '../lib/cn';
@@ -9,7 +9,7 @@ import { useClient, useIdx, useIdxStore } from '../store/context';
 import { loadMessages, loadSessions } from '../store/hydrate';
 import { useLab } from '../store/labs';
 import { isAntigravity, kindInfo } from '../store/profiles';
-import { Button, Dialog, DialogFooter, DropdownMenu, Fold, Input, Textarea, type MenuEntry } from '../ui';
+import { Button, Dialog, DialogFooter, DropdownMenu, Fold, IconButton, Input, Textarea, type MenuEntry } from '../ui';
 import { BrandIcon } from '../ui/BrandIcon';
 import { noteStarted } from './tryHide';
 
@@ -70,7 +70,7 @@ function nextLane(rows: readonly LanePick[], profiles: readonly Profile[]): Lane
 
 function AgentMark({ agent, className }: { agent: AgentChoice; className?: string | undefined }) {
   if (agent === 'acp') {
-    return <span aria-hidden className={cn('inline-flex size-4 shrink-0 items-center justify-center text-[10px] font-medium leading-none text-muted-foreground', className)}>Aa</span>;
+    return <span aria-hidden className={cn('inline-flex size-4 shrink-0 items-center justify-center type-caption text-muted-foreground', className)}>Aa</span>;
   }
   return <BrandIcon id={agent} size="icon" {...(className ? { className } : {})} />;
 }
@@ -118,7 +118,7 @@ function AgentRow({ profiles, models, pick, onPick, onRemove, canRemove }: {
           <ChevronDown className="shrink-0" />
         </Button>
       )} />
-      {canRemove ? <Button variant="ghost" size="xs" aria-label={C.removeRun} onClick={onRemove} className="shrink-0 text-muted-foreground">✕</Button> : null}
+      {canRemove ? <IconButton label={C.removeRun} size="xs" variant="quiet" onClick={onRemove} className="shrink-0"><X aria-hidden /></IconButton> : null}
     </div>
   );
 }
@@ -189,14 +189,14 @@ function StartForm({ client, projectId, seed, onCancel, onStarted }: { client: H
       <div className={quoted ? 'prose-idx px-4' : 'px-4'}>
         {quoted ? (
           <blockquote>
-            <Textarea aria-label={C.taskLabel} data-compare-task value={task} rows={3} maxLength={TRY_N_WAYS.maxTaskChars} onChange={(e) => { setTask(e.target.value); }} className="border-0 bg-transparent p-0 text-foreground shadow-none" />
+            <Textarea aria-label={C.taskLabel} data-compare-task value={task} rows={3} maxLength={TRY_N_WAYS.maxTaskChars} onChange={(e) => { setTask(e.target.value); }} className="border-0 p-0 text-foreground shadow-none" />
           </blockquote>
         ) : (
           <Textarea aria-label={C.taskLabel} data-compare-task value={task} rows={3} maxLength={TRY_N_WAYS.maxTaskChars} placeholder={C.taskPlaceholder} onChange={(e) => { setTask(e.target.value); }} className="min-h-[calc(3lh+1rem)] [field-sizing:fixed]" />
         )}
       </div>
       <div className="flex flex-col gap-1">
-        <h3 className="px-4 text-sm font-medium text-foreground">{C.agents}</h3>
+        <h3 className="header-title px-4">{C.agents}</h3>
         {rows.map((row, i) => (
           <AgentRow key={i} profiles={profiles} models={models} pick={row} canRemove={rows.length > TRY_N_WAYS.runs.min}
             onPick={(next) => { setRows((cur) => cur.map((r, j) => j === i ? next : r)); }}

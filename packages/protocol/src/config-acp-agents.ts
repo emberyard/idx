@@ -6,10 +6,10 @@
  */
 
 export const ACP_USAGE = {
-  gemini: 'Gemini reports the tokens of each turn (`_meta.quota.token_count`), not a plan window. `/stats` only runs inside a Gemini session, and IDX does not call Google with a saved login.',
-  opencode: 'OpenCode reports tokens and a cost for each turn (`usage_update`), not a plan window. There is no plan-limit reading to show.',
+  gemini: 'Gemini reports the tokens of each reply (`_meta.quota.token_count`), not a plan window. `/stats` only runs inside Gemini itself, and IDX does not call Google with a saved login.',
+  opencode: 'OpenCode reports tokens and a cost for each reply (`usage_update`), not a plan window. There is no plan-limit reading to show.',
   dsh: 'DeepSeek Harness reports context used after a reply, not a plan window. No plan endpoint is documented, and usage bytes were not captured.',
-  acp: 'An added agent has no shared plan window. When it sends usage_update (used and size) or a prompt usage block, those tokens are kept on the turn. Otherwise usage is not reported.',
+  acp: 'An added agent has no shared plan window. When it sends usage_update (used and size) or a prompt usage block, those tokens are kept on that reply. Otherwise usage is not reported.',
 } as const
 
 /** Why a plan window is not shown. Undefined when this kind is not one of the three that report no plan. */
@@ -41,7 +41,7 @@ export const ACP_ISOLATION = {
   grok: 'GROK_HOME is this account\'s own folder. Run grok once in a terminal to sign in.',
   cursor: 'CURSOR_CONFIG_DIR is this account\'s config folder. Sign-in may still be the Keychain login Cursor uses for every account, so usage can be the same reading.',
   opencode: 'OPENCODE_CONFIG_DIR is an extra directory. It does not replace the sign-in OpenCode already uses. Sign in with opencode login in a terminal.',
-  dsh: 'No separate config directory is documented, so IDX keeps one account.',
+  dsh: 'No separate settings folder is documented, so IDX keeps one account.',
   acp: 'An extra account gets its own home folder, plus XDG_CONFIG_HOME and XDG_DATA_HOME inside it.',
 } as const
 

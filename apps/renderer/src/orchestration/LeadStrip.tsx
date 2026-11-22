@@ -84,16 +84,16 @@ export function WorkerRow({ row, onStop, onRerun, onBring, onNote }: {
       </div>
       {doing ? <p className="truncate pl-5 type-meta text-muted-foreground" data-worker-doing>{doing}</p> : null}
       <div className="flex flex-wrap items-center gap-1 pl-5">
-        {row.sessionId ? <Button size="xs" variant="quiet" onClick={() => { void actions.openChat(projectId, row.sessionId!); }}>{LEAD.open}</Button> : null}
-        {row.sessionId ? <Button size="xs" variant="quiet" data-worker-steer aria-expanded={open} onClick={() => setOpen((v) => !v)}>{LEAD.steer}</Button> : null}
-        {live ? <Button size="xs" variant="quiet" data-worker-stop onClick={() => onStop(row.childId)}>{LEAD.stop}</Button> : null}
-        {!live && row.state !== 'queued' ? <Button size="xs" variant="quiet" data-worker-rerun onClick={() => onRerun(row.childId)}>{LEAD.rerun}</Button> : null}
-        {row.result && !row.result.broughtIn ? <Button size="xs" variant="quiet" data-worker-bring onClick={() => onBring(row.childId)}>{LEAD.bringIn}</Button> : null}
+        {row.sessionId ? <Button size="sm" variant="quiet" onClick={() => { void actions.openChat(projectId, row.sessionId!); }}>{LEAD.open}</Button> : null}
+        {row.sessionId ? <Button size="sm" variant="quiet" data-worker-steer aria-expanded={open} onClick={() => setOpen((v) => !v)}>{LEAD.steer}</Button> : null}
+        {live ? <Button size="sm" variant="quiet" data-worker-stop onClick={() => onStop(row.childId)}>{LEAD.stop}</Button> : null}
+        {!live && row.state !== 'queued' ? <Button size="sm" variant="quiet" data-worker-rerun onClick={() => onRerun(row.childId)}>{LEAD.rerun}</Button> : null}
+        {row.result && !row.result.broughtIn ? <Button size="sm" variant="quiet" data-worker-bring onClick={() => onBring(row.childId)}>{LEAD.bringIn}</Button> : null}
       </div>
       {open ? (
         <form className="flex items-center gap-1 pl-5" onSubmit={(e) => { e.preventDefault(); send(); }}>
           <Input size="sm" aria-label={LEAD.notePlaceholder} placeholder={LEAD.notePlaceholder} value={text} maxLength={4000} onChange={(e) => setText(e.target.value)} />
-          <Button size="xs" variant="quiet" type="submit" disabled={text.trim() === ''}>{LEAD.sendNote}</Button>
+          <Button size="sm" variant="quiet" type="submit" disabled={text.trim() === ''}>{LEAD.sendNote}</Button>
         </form>
       ) : null}
     </div>
@@ -110,7 +110,7 @@ function WorkerList({ w }: { w: ReturnType<typeof useWorkers> }) {
       {rows.map((r) => <WorkerRow key={r.childId} row={r} onStop={w.stop} onRerun={w.rerun} onBring={w.bringIn} onNote={w.note} />)}
       {live ? (
         <div className="flex justify-end px-3 py-1">
-          <Button size="xs" variant="quiet" data-worker-stop-all onClick={w.stopAll}>{LEAD.stopAll}</Button>
+          <Button size="sm" variant="quiet" data-worker-stop-all onClick={w.stopAll}>{LEAD.stopAll}</Button>
         </div>
       ) : null}
     </>

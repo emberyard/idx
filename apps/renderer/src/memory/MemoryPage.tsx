@@ -1,11 +1,11 @@
 import { APP_MEMORY } from '#config';
-import { BookOpen } from 'lucide-react';
+import { BookOpen, CircleAlert } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import type { AppMemoryFileRow, AppMemoryImportRow, AppMemoryItem, Message } from '../host/rpc';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { usePageColumn } from '../shell/pageFrame';
 import { useActions, useClient, useIdx } from '../store/context';
-import { Button, Check, Dialog, DialogFooter, EmptyState, Input, Segmented, Switch } from '../ui';
+import { Button, Check, Dialog, DialogFooter, EmptyState, Input, Row, Segmented, Switch } from '../ui';
 import { Textarea } from '../ui/Textarea';
 
 /** Notes the app keeps, at two levels, plus the files and chats of the project in front. */
@@ -58,7 +58,7 @@ export function MemoryPage() {
           {blocked ? (
             blocked === APP_MEMORY.copy.noProject
               ? <EmptyState icon={BookOpen} title={APP_MEMORY.copy.noProject} />
-              : <p className="type-meta text-danger-text" role="alert">{blocked}</p>
+              : <p className="flex items-center gap-1 type-meta text-danger-text" role="alert"><CircleAlert aria-hidden className="size-icon-sm shrink-0" />{blocked}</p>
           ) : (
             <div className="overflow-hidden rounded-lg border border-border">
               <Section title={APP_MEMORY.copy.pageTitle} help={null}>
@@ -77,20 +77,16 @@ export function MemoryPage() {
               {scope === 'project' && projectId ? (
                 <Section title={APP_MEMORY.copy.pastChats} help={null}>
                   {chats.length === 0 ? <p className="px-4 py-3 type-meta text-muted-foreground">{APP_MEMORY.copy.pastEmpty}</p> : chats.map((c) => (
-                    <button key={c.id} type="button" className="flex w-full flex-col gap-0.5 border-b border-border px-4 py-2 text-left last:border-b-0 hover:bg-overlay-hover" onClick={() => void actions.openChat(projectId, c.id)}>
-                      <span className="type-ui text-foreground">{c.title}</span>
-                      {c.preview ? <span className="truncate type-caption text-muted-foreground">{c.preview}</span> : null}
-                    </button>
+                    <Row key={c.id} size="lg" title={c.title} {...(c.preview ? { description: c.preview } : {})} onClick={() => void actions.openChat(projectId, c.id)}
+                      className="border-b border-border last:border-b-0" controlProps={{ className: 'rounded-none px-4 py-2' }} />
                   ))}
                 </Section>
               ) : null}
               {scope === 'project' && projectId ? (
                 <Section title={APP_MEMORY.copy.outputs} help={null}>
                   {said.length === 0 ? <p className="px-4 py-3 type-meta text-muted-foreground">{APP_MEMORY.copy.outputsEmpty}</p> : said.map((c) => (
-                    <button key={c.id} type="button" className="flex w-full flex-col gap-0.5 border-b border-border px-4 py-2 text-left last:border-b-0 hover:bg-overlay-hover" onClick={() => void actions.openChat(projectId, c.id)}>
-                      <span className="type-ui text-foreground">{c.title}</span>
-                      <span className="truncate type-caption text-muted-foreground">{c.line}</span>
-                    </button>
+                    <Row key={c.id} size="lg" title={c.title} {...(c.line ? { description: c.line } : {})} onClick={() => void actions.openChat(projectId, c.id)}
+                      className="border-b border-border last:border-b-0" controlProps={{ className: 'rounded-none px-4 py-2' }} />
                   ))}
                 </Section>
               ) : null}
@@ -109,7 +105,7 @@ function Section({ title, help, children }: { title: string; help: string | null
   return (
     <section className="border-b border-border last:border-b-0">
       <header className="px-4 pt-3 pb-1">
-        <h2 className="type-ui text-foreground">{title}</h2>
+        <h2 className="header-title">{title}</h2>
         {help ? <p className="type-caption text-muted-foreground">{help}</p> : null}
       </header>
       {children}
@@ -181,7 +177,7 @@ function NoteRow({ item }: { item: AppMemoryItem }) {
           </>
         ) : <Button size="sm" variant="quiet" onClick={() => setAsk(true)}>{APP_MEMORY.copy.delete}</Button>}
       </div>
-      {error ? <p className="type-meta text-danger-text" role="alert">{error}</p> : null}
+      {error ? <p className="flex items-center gap-1 type-meta text-danger-text" role="alert"><CircleAlert aria-hidden className="size-icon-sm shrink-0" />{error}</p> : null}
       <AgentsDialog item={item} open={agentsOpen} onOpenChange={setAgentsOpen} onSave={(agents) => run(() => client.call('memory.update', { id: item.id, agents }))} />
     </div>
   );
@@ -253,7 +249,7 @@ function ImportRow({ row, scope, projectId }: { row: AppMemoryImportRow; scope: 
             .then(() => { setDone(true); actions.touchMemory(); }, (e: unknown) => setError(errorMessage(e)));
         }}>{done ? APP_MEMORY.copy.copied : APP_MEMORY.copy.copyIn}</Button>
       </div>
-      {error ? <p className="type-meta text-danger-text" role="alert">{error}</p> : null}
+      {error ? <p className="flex items-center gap-1 type-meta text-danger-text" role="alert"><CircleAlert aria-hidden className="size-icon-sm shrink-0" />{error}</p> : null}
     </div>
   );
 }

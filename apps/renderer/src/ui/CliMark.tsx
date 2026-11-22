@@ -87,7 +87,7 @@ export function CliMark({ session, agent: given, className, always = false, size
   const ink = coloured && painted?.kind !== 'flat' && painted?.kind !== 'art';
   const icon = brand
     ? <BrandIcon id={brand} size="icon" tone={coloured ? 'auto' : 'mono'} />
-    : <span className="text-[10px] font-medium leading-none">{CLI_MARK.marks[agent]}</span>;
+    : <span className="type-caption">{CLI_MARK.marks[agent]}</span>;
   return (
     <span data-cli-mark={agent} data-cli-tone={coloured ? 'colour' : 'mono'} role="img" aria-label={label} title={label}
       className={cn('inline-flex size-4 shrink-0 select-none items-center justify-center font-medium tracking-normal', words && 'w-auto gap-1', bare ? 'text-muted-foreground' : cn(SIZE[size], !coloured && MONO[surface], ink && INK_TINT[agent]), className)}>
