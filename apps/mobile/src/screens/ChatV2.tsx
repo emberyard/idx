@@ -1,4 +1,5 @@
 import { createContext, useContext, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { reportMeasure } from '../truncation';
 import { memo } from 'react';
 import { PERF_ON, perfCount } from '../perfCount';
 import { Animated, FlatList, KeyboardAvoidingView, Platform, RefreshControl, Share, StyleSheet, View } from 'react-native';
@@ -105,6 +106,32 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const dragged = useRef(false);
   const flushing = useRef(false);
   const list = useRef<FlatList<ThreadItem>>(null);
+  // IDX-1343: the list's own scrollToEnd uses its cached content length, which misses a footer that grew after it was counted (the decision
+  // card's row below it): measured 48 pt short on the simulator, so the end of the thread sat under the message box. The native scroll view
+  // scrolls to its real content end.
+  const toEnd = useCallback((animated: boolean) => {
+    const native = list.current?.getNativeScrollRef() as { scrollToEnd?: (o: { animated: boolean }) => void } | null | undefined;
+    if (native?.scrollToEnd) native.scrollToEnd({ animated });
+    else list.current?.scrollToEnd({ animated });
+  }, []);
+  // IDX-1343 (pictures build only): with the thread at its end, how far the decision card's bottom sits above the message box.
+  const cardRef = useRef<React.ComponentRef<typeof View>>(null);
+  const composerRef = useRef<React.ComponentRef<typeof View>>(null);
+  const gapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const endGap = useRef(0);
+  const measureCardGap = useCallback(() => {
+    if (process.env.EXPO_PUBLIC_PHONE_SHOTS !== '1') return;
+    if (gapTimer.current) clearTimeout(gapTimer.current);
+    gapTimer.current = setTimeout(() => {
+      // Measures where the thread itself settled (no scroll of its own), so the number is the real one.
+      gapTimer.current = setTimeout(() => {
+        cardRef.current?.measureInWindow((_x, cy, _w, ch) => {
+          composerRef.current?.measureInWindow((_x2, ty) => { reportMeasure('cardToComposer', ty - (cy + ch - SPACE.sm)); reportMeasure('threadLeftBelow', endGap.current); });
+        });
+      }, 400);
+    }, 600);
+  }, []);
+  useEffect(() => () => { if (gapTimer.current) clearTimeout(gapTimer.current); }, []);
   // One pending follow at a time (a frame after the last layout), cleared on the next follow and on unmount.
   const followFrame = useRef<ReturnType<typeof requestAnimationFrame> | null>(null);
   useEffect(() => { dragged.current = false; stick.current = true; }, [id]);
@@ -170,7 +197,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
     if (!firstIdRef.current || !b.cardH || !b.viewH) return;
     const to = decisionScroll({ ...b, padBottom: SPACE.lg, margin: SPACE.md });
     stick.current = to.kind === 'end';
-    if (to.kind === 'end') list.current?.scrollToEnd({ animated: false });
+    if (to.kind === 'end') toEnd(false);
     else list.current?.scrollToOffset({ offset: to.y, animated: false });
     shownFor.current = firstIdRef.current;
   }, []);
@@ -186,11 +213,11 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const followIfStuck = useCallback(() => {
     if (firstIdRef.current && shownFor.current !== firstIdRef.current) { showDecision(); return; }
     if (stick.current) {
-      list.current?.scrollToEnd({ animated: false });
+      toEnd(false);
       // The decision rows measure their width after the first paint and grow the footer. Every growth fires this again;
       // one more scroll a frame after the last layout lands on the true end.
       if (followFrame.current !== null) cancelAnimationFrame(followFrame.current);
-      followFrame.current = requestAnimationFrame(() => { followFrame.current = null; if (stick.current) list.current?.scrollToEnd({ animated: false }); });
+      followFrame.current = requestAnimationFrame(() => { followFrame.current = null; if (stick.current) toEnd(false); });
     } else setShowJump(true);
   }, [showDecision]);
 
@@ -316,13 +343,14 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
         <View style={[s.fill, { overflow: 'hidden' }]}>
           <FlatList ref={list} style={s.fill} data={listItems} keyExtractor={(item) => item.key} renderItem={renderItem}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadChat(conn, id).finally(() => setRefreshing(false)); }} tintColor={c['ink-2']} />}
-            ListFooterComponent={<View style={st.footer} onLayout={(e) => { box.current.footerH = e.nativeEvent.layout.height; }}>{working ? <LiveLine messages={messages} cards={cardList} /> : null}{items.some((item) => item.kind === 'user' && item.queued) || queued.length > 0 ? <T style={[TYPE.meta, { color: c['ink-3'] }]}>{PHONE_WEB.copy.willSend}</T> : null}{items.filter((item) => item.kind === 'user' && item.queued).map((item) => <ThreadRow key={item.key} item={item} />)}{queued.map((q, i) => <View key={`${i}:${q}`} style={st.userWrap} testID="queued-bubble"><T style={[TYPE.meta, { color: c['ink-3'] }]}>Queued</T><Bubble testID="queued-bubble-text"><Prose text={q} color={c['foreground-strong']} /></Bubble></View>)}{failed ? <RunFailed onRetry={retry} onAskFix={askFix} /> : null}{first ? null : <ShipCard id={id} conn={conn} working={!!working} result={result} noHead={lastChanged} />}{first ? <View style={st.flowCard} testID="flow-approval" onLayout={(e) => { box.current.cardY = e.nativeEvent.layout.y; box.current.cardH = e.nativeEvent.layout.height; showDecision(); }}><Approval key={first.id} p={first} sessionId={id} conn={conn} more={pending.length - 1} /></View> : null}{first ? <ShipCard id={id} conn={conn} working={!!working} result={result} compact /> : answeredHere.current ? <NextWaiting sessionId={id} /> : null}</View>}
+            ListFooterComponent={<View style={st.footer} onLayout={(e) => { box.current.footerH = e.nativeEvent.layout.height; }}>{working ? <LiveLine messages={messages} cards={cardList} /> : null}{items.some((item) => item.kind === 'user' && item.queued) || queued.length > 0 ? <T style={[TYPE.meta, { color: c['ink-3'] }]}>{PHONE_WEB.copy.willSend}</T> : null}{items.filter((item) => item.kind === 'user' && item.queued).map((item) => <ThreadRow key={item.key} item={item} />)}{queued.map((q, i) => <View key={`${i}:${q}`} style={st.userWrap} testID="queued-bubble"><T style={[TYPE.meta, { color: c['ink-3'] }]}>Queued</T><Bubble testID="queued-bubble-text"><Prose text={q} color={c['foreground-strong']} /></Bubble></View>)}{failed ? <RunFailed onRetry={retry} onAskFix={askFix} /> : null}{first ? null : <ShipCard id={id} conn={conn} working={!!working} result={result} noHead={lastChanged} />}{first ? <View ref={cardRef} style={st.flowCard} testID="flow-approval" onLayout={(e) => { box.current.cardY = e.nativeEvent.layout.y; box.current.cardH = e.nativeEvent.layout.height; showDecision(); measureCardGap(); }}><Approval key={first.id} p={first} sessionId={id} conn={conn} more={pending.length - 1} /></View> : null}{first ? <ShipCard id={id} conn={conn} working={!!working} result={result} compact /> : answeredHere.current ? <NextWaiting sessionId={id} /> : null}</View>}
             contentContainerStyle={[st.thread, { paddingBottom: SPACE.xl }]} keyboardDismissMode="interactive" testID="chat-thread"
             // Small batches often (a long answer is costly to mount), and a wider window rendered ahead while idle, so scrolling meets rows already built.
             initialNumToRender={PHONE_CHAT_V2.virtualInitial} maxToRenderPerBatch={LIST_BATCH} updateCellsBatchingPeriod={LIST_BATCH_MS} windowSize={LIST_WINDOW}
             onScrollBeginDrag={() => { dragged.current = true; }}
             onScroll={(e) => {
               const top = (e.nativeEvent.contentOffset?.y ?? 0) > 0;
+              endGap.current = (e.nativeEvent.contentSize?.height ?? 0) - (e.nativeEvent.contentOffset?.y ?? 0) - (e.nativeEvent.layoutMeasurement?.height ?? 0);
               setScrolled((cur) => (cur === top ? cur : top));
               if (!dragged.current) return;
               const ne = e.nativeEvent;
@@ -336,11 +364,13 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
               else setShowJump(true);
             }}
             scrollEventThrottle={32}
-            onLayout={(e) => { box.current.viewH = e.nativeEvent.layout.height; }}
+            // IDX-1343: the keyboard (or a taller message box) shrinks the thread's view; a thread that was at its end stays at its end, so the
+            // decision card is not left under the message box (measured 297 pt under it on the simulator before this).
+            onLayout={(e) => { const h = e.nativeEvent.layout.height; const changed = box.current.viewH !== h; box.current.viewH = h; if (changed && stick.current) followIfStuck(); }}
             onContentSizeChange={(_w, h) => { box.current.contentH = h; followIfStuck(); }} />
-          <JumpButton visible={showJump} label={C.jumpLatest} bottom={SPACE.md} onPress={() => { stick.current = true; setShowJump(false); list.current?.scrollToEnd({ animated: true }); }} />
+          <JumpButton visible={showJump} label={C.jumpLatest} bottom={SPACE.md} onPress={() => { stick.current = true; setShowJump(false); toEnd(true); }} />
         </View>
-        <View style={{ paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }}>
+        <View ref={composerRef} onLayout={measureCardGap} style={{ paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }}>
           <Composer compact autoFocus={shotFocus} value={text} onChangeText={setText} placeholder={A.messagePlaceholder}
             onSend={() => void send()} sendEnabled={sendEnabled} sendLabel={offline ? CN.offline : A.send}
             working={!!working} onStop={stop} optionsLabel={CN.options} onOptions={() => setAttachOpen(true)} attachments={<AttachStrip items={attach.items} notice={attach.notice} onRemove={attach.remove} />}

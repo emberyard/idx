@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
+import { StyleSheet } from 'react-native';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { APPROVAL_TEST_IDS, forgetBypassConfirms, type Connection } from '@idx/phone-core';
@@ -110,6 +111,15 @@ describe('Always allow (item 4)', () => {
     await act(async () => { await fireEvent.press(always); });
     expect(answers(calls)).toEqual(['always']);
     expect(screen.queryByTestId(APPROVAL_TEST_IDS.confirm)).toBeNull();
+  });
+
+  it('is a full 44 pt target set apart below Deny and Allow (gap measured on the simulator: 20 pt)', async () => {
+    const { conn } = fake();
+    useApp.setState({ conn: 'online' });
+    await card(perm('caution', { allowAlways: true }), conn);
+    const always = screen.getByTestId(APPROVAL_TEST_IDS.always);
+    expect(StyleSheet.flatten(always.props.style).minHeight).toBeGreaterThanOrEqual(44);
+    expect(StyleSheet.flatten(always.parent!.parent!.props.style ?? {}).marginTop ?? StyleSheet.flatten(always.parent!.props.style ?? {}).marginTop).toBeGreaterThanOrEqual(8);
   });
 
   it('is not offered where the Mac does not offer it, nor for high', async () => {

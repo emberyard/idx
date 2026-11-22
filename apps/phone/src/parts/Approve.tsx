@@ -345,7 +345,7 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview, ctx = nu
           {high
             ? <Button variant="primary" data-testid={APPROVAL_TEST_IDS.review} disabled={busy || (!online && variant === 'chat')} onClick={() => request('allow')}>{PHONE_WORDS.buttons.review}</Button>
             : <Button variant="primary" data-testid={APPROVAL_TEST_IDS.allow} disabled={busy || !online} onClick={() => request('allow')}>{PHONE_WORDS.buttons.allow}</Button>}
-          {variant === 'chat' && alwaysAllowOffered(p, risk) ? <Button variant="quiet" wide data-testid={APPROVAL_TEST_IDS.always} disabled={busy || !online} onClick={() => request('always')}>{W.alwaysChat}</Button> : null}
+          {variant === 'chat' && alwaysAllowOffered(p, risk) ? <Button variant="quiet" wide className="always-allow" data-testid={APPROVAL_TEST_IDS.always} disabled={busy || !online} onClick={() => request('always')}>{W.alwaysChat}</Button> : null}
         </div>
       )}
       {note !== null ? (

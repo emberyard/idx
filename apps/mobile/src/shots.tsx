@@ -398,6 +398,8 @@ export const SCENES: Record<string, SceneDef> = {
   'chat-running': { data: base, screen: chat('r1') },
   /** The keyboard up over a chat: the message box must sit right above it (IDX-1256). */
   'chat-keyboard': { data: base, focus: true, screen: chat('d1') },
+  /** IDX-1343: the medium decision card (with Always allow) and the keyboard up: the card must stay clear of the message box. */
+  'chat-medium-keyboard': { data: base, pending: { n2: [P_MED] }, focus: true, screen: chat('n2') },
   'new-keyboard': { data: base, focus: true, screen: () => <NewChatScreen conn={conn} autoFocus /> },
   'chat-running-many': { data: base, screen: chat('r2') },
   'chat-error': { data: base, screen: chat('d3') },

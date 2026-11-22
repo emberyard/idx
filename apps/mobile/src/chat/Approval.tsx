@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { reportMeasure } from '../truncation';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import {
   allowStep,
@@ -158,6 +159,15 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
   const [confirm, setConfirm] = useState<'medium' | 'serious' | null>(openSheet ?? null);
   useEffect(() => { if (confirm === null) onSheetClose?.(); }, [confirm]); // eslint-disable-line react-hooks/exhaustive-deps
   const [noteOpen, setNoteOpen] = useState(false);
+  // Pictures build only: Always allow's height and its distance below the Deny / Allow row.
+  const answersBox = useRef<{ y: number; height: number } | null>(null);
+  const alwaysBox = useRef<{ y: number; height: number } | null>(null);
+  const reportAlways = () => {
+    const a = answersBox.current; const b = alwaysBox.current;
+    if (!a || !b) return;
+    reportMeasure('alwaysHeight', b.height);
+    reportMeasure('alwaysGapBelowAnswers', b.y - (a.y + a.height));
+  };
   const [note, setNote] = useState('');
   const [picked, setPicked] = useState<Record<string, string[]>>({});
   const [other, setOther] = useState<Record<string, string>>({});
@@ -345,11 +355,16 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
       : <Button variant={right.emphasis === 'primary' ? 'primary' : 'secondary'} label={PHONE_WORDS.buttons.allow} disabled={off} onPress={press} testID={APPROVAL_TEST_IDS.allow} style={st.answer} />;
     footer = (
       <>
-        <View style={st.actions}>
+        <View style={st.actions} onLayout={(e) => { answersBox.current = e.nativeEvent.layout; reportAlways(); }}>
           {left.action === 'deny' ? denyButton : allowButton}
           {right.action === 'deny' ? denyButton : allowButton}
         </View>
-        {offerAlways ? <Button variant="quiet" label={A.always} disabled={off} onPress={always} testID={APPROVAL_TEST_IDS.always} /> : null}
+        {/* IDX-1343: one visible tap, 44 pt tall, set apart from Deny and Allow by its own gap so a thumb on either cannot reach it. */}
+        {offerAlways ? (
+          <View style={st.always} onLayout={(e) => { alwaysBox.current = e.nativeEvent.layout; reportAlways(); }}>
+            <Button variant="quiet" label={A.always} disabled={off} onPress={always} testID={APPROVAL_TEST_IDS.always} />
+          </View>
+        ) : null}
         <PendingAllowToast />
       </>
     );
@@ -386,6 +401,7 @@ const st = StyleSheet.create({
   /** Side by side until the words no longer fit, then each takes the row. The label wraps; it is never cut. */
   answer: { flexGrow: 1, flexShrink: 1, flexBasis: '48%', minWidth: '48%' },
   scrollInner: { gap: SPACE.md },
+  always: { marginTop: SPACE.sm },
   plan: { maxHeight: TYPE.subhead.lineHeight! * 8, padding: SPACE.md, borderRadius: RADIUS.control, flexGrow: 0 },
   well: { borderRadius: RADIUS.control, borderWidth: HAIRLINE, paddingHorizontal: SPACE.md, paddingBottom: SPACE.sm, gap: SPACE.xs },
   wellHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: HIT - SPACE.sm, gap: SPACE.sm },

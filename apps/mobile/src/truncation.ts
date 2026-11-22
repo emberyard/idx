@@ -33,6 +33,17 @@ let cutReporting = true;
 export function setCutReporting(on: boolean): void { cutReporting = on; }
 export const reportsCutText = (): boolean => process.env.EXPO_PUBLIC_PHONE_SHOTS === '1' && cutReporting;
 
+/**
+ * IDX-1343: a layout number for the pictures run (points), e.g. the room between the decision card and the message box. Shots build only;
+ * the scene server lists it and `shots.mjs` records it next to the picture (and fails the picture when a rule is broken).
+ */
+export function reportMeasure(name: string, value: number): void {
+  if (process.env.EXPO_PUBLIC_PHONE_SHOTS !== '1') return;
+  let port = process.env.EXPO_PUBLIC_SHOT_PORT ?? '8765';
+  try { const v: unknown = Settings.get('IDX_SHOT_PORT'); if ((typeof v === 'string' && /^\d+$/.test(v)) || typeof v === 'number') port = String(v); } catch { /* no user defaults */ }
+  void fetch(`http://127.0.0.1:${port}/measure?name=${encodeURIComponent(name)}&pt=${Math.round(value * 10) / 10}`).catch(() => undefined);
+}
+
 /** Says the text is cut now (`cut`), or whole again after a later layout (`cut: false` takes it off the list). */
 export function reportCut(source: string, cut = true): void {
   // The capture run hands its port as a launch argument (read as a user default); the build's port is the fallback.
