@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACP_ON_THE_PHONE_SINCE, CODEX_ON_THE_PHONE_SINCE, OLD_PHONE_WIRE, shapeWireForPhone } from '../src/phone/old-phone-wire.js';
+import { ACP_ON_THE_PHONE_SINCE, CLAUDE_KEYCHAIN_ON_THE_PHONE_SINCE, CODEX_ON_THE_PHONE_SINCE, OLD_PHONE_WIRE, shapeWireForPhone } from '../src/phone/old-phone-wire.js';
 
 const account = { id: 'p1', provider: 'codex', kind: 'codex-default', label: 'Codex' };
 const session = { id: 's1', kind: 'codex', title: 'Ship the notes', status: 'needs_you' };
@@ -97,5 +97,15 @@ describe('IDX-1189 old phone wire', () => {
     const chat = addedSamples['session-kind-acp'];
     expect(JSON.stringify(shapeWireForPhone(chat, '0.1.82'))).not.toContain('"acp"');
     expect(JSON.stringify(shapeWireForPhone(chat, '0.1.84'))).toContain('"opencode"');
+  });
+
+  it('IDX-1340: a phone older than 0.1.89 gets the Keychain-slot Claude account as a Claude subscription, same id and label; 0.1.89 gets the real kind', () => {
+    const list = [{ id: 'w', label: 'Work', provider: 'claude', env: {}, kind: 'claude-keychain', config: { secureStorageDir: '/h/.claude-work' } }];
+    expect(CLAUDE_KEYCHAIN_ON_THE_PHONE_SINCE).toBe('0.1.89');
+    for (const v of [undefined, '0.1.77', '0.1.84', '0.1.88']) expect(shapeWireForPhone(list, v)).toEqual([{ ...list[0], kind: 'claude-subscription' }]);
+    expect(shapeWireForPhone(list, '0.1.89')).toBe(list);
+    // A session's own kind is never touched by the account row.
+    const chat = [{ id: 's', kind: 'claude', title: 'x' }];
+    expect(shapeWireForPhone(chat, '0.1.84')).toBe(chat);
   });
 });
