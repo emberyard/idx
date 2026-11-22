@@ -158,7 +158,7 @@ describe('ticket 365: the file-open model (one function, every surface)', () => 
       expect(await screen.findByRole('heading', { name: 'Findings' })).toBeInTheDocument();
       expect(screen.getByRole('table')).toBeInTheDocument();
       expect(pm().readMarkdown).toHaveBeenCalledWith(abs);
-      expect(screen.getAllByTitle(abs).length).toBeGreaterThan(0); // the file path is shown on top
+      expect(screen.getByTestId('file-path')).toHaveTextContent('notes.md'); // ticket 1338: the path line (full path in its tooltip)
       await user.click(screen.getByRole('tab', { name: 'Raw' }));
       await waitFor(() => expect(screen.getByTestId('file-view').textContent).toContain('# Findings'));
     });
