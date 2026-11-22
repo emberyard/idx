@@ -111,3 +111,37 @@ describe('IDX-1333 idx-page:// serves only the page\'s own folder tree', () => {
     expect(isServable('/Users/sam/.ssh/id_ed25519', shallow)).toBe(false);
   });
 });
+
+// IDX-1342: a page's CSP still lets it put what it reads into a web image or script address, so keys and credential stores are never served.
+describe('IDX-1342 idx-page:// never serves keys or credential stores, even from the page\'s own folder', () => {
+  const KEY = '-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAA\n-----END OPENSSH PRIVATE KEY-----\n';
+  w('reports/bench/id_ed25519', KEY);
+  w('reports/bench/id_ed25519.pub', 'ssh-ed25519 AAAA me@mac');
+  w('reports/bench/server.pem', '-----BEGIN CERTIFICATE-----');
+  w('reports/bench/notes.txt', `my key\n${KEY}`);
+  w('reports/bench/host.json', '{"token":"abc"}');
+  w('reports/bench/credentials', '[default]\naws_secret_access_key=x');
+  w('reports/bench/data.json', '{"rows":[1,2,3]}');
+  w('reports/bench/README', 'plain');
+  const head = async (p: string): Promise<string> => (await import('node:fs/promises')).readFile(p, 'latin1').then((s) => s.slice(0, 512));
+
+  it('refuses private keys, key files, credential files and IDX\'s token file by name, and a private key under any name by its first line', async () => {
+    const { roots, base } = setup();
+    const ask = (rel: string) => planPageResponse({ method: 'GET', url: new URL(rel, base).href, roots, ...fs, head });
+    for (const rel of ['id_ed25519', 'server.pem', 'notes.txt', 'host.json', 'credentials']) {
+      const r = await ask(rel);
+      expect(r.path, rel).toBeUndefined();
+      expect(r.status, rel).toBe(404);
+    }
+  });
+
+  it('still serves the page\'s ordinary files: data, a public key, a file with no extension', async () => {
+    const { roots, base } = setup();
+    const ask = (rel: string) => planPageResponse({ method: 'GET', url: new URL(rel, base).href, roots, ...fs, head });
+    for (const rel of ['data.json', 'id_ed25519.pub', 'README', 'style.css', 'js/app.js', 'index.html']) {
+      const r = await ask(rel);
+      expect(r.status, rel).toBe(200);
+      expect(r.path, rel).toBeDefined();
+    }
+  });
+});

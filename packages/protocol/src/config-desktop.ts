@@ -429,6 +429,8 @@ export const LOCAL_PAGE = {
     '.wasm': 'application/wasm', '.pdf': 'application/pdf',
   } as Readonly<Record<string, string>>,
   fallbackContentType: 'application/octet-stream',
+  /** IDX-1342: bytes read from the start of a file to spot a private key under any name (PEM and OpenSSH keys start with their header). */
+  sniffBytes: 512,
   /** Script stays on (reports need it); the page can still load web css, fonts and images, but cannot fetch, post or open sockets to another origin. */
   csp: "connect-src 'self'; form-action 'self'; base-uri 'self'; object-src 'none'",
 } as const;
