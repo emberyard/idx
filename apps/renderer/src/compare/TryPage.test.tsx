@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
 import type { CompareLane, CompareRun } from '../host/rpc';
@@ -167,6 +167,38 @@ describe('try page', () => {
     ]));
     expect([...document.querySelectorAll('[data-lane-name]')].map((el) => el.textContent)).toEqual(['Claude · 1', 'Gemini', 'Claude · 2']);
     expect(document.querySelector('[data-lane-number]')?.className).toContain('text-muted-foreground');
+  });
+
+  it('a lane opens at its newest line and follows new output, until the person scrolls up in it', async () => {
+    const first = [
+      makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('Explain the flag')] }),
+      makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('First answer.')] }),
+    ];
+    const proto = HTMLElement.prototype;
+    const tops = new WeakMap<Element, number>();
+    let height = 2000;
+    const lane1 = (el: Element): boolean => el.hasAttribute('data-lane-scroll');
+    Object.defineProperty(proto, 'scrollHeight', { configurable: true, get(this: Element) { return lane1(this) ? height : 0; } });
+    Object.defineProperty(proto, 'clientHeight', { configurable: true, get(this: Element) { return lane1(this) ? 400 : 0; } });
+    Object.defineProperty(proto, 'scrollTop', {
+      configurable: true,
+      get(this: Element) { return tops.get(this) ?? 0; },
+      set(this: Element, value: number) { if ((tops.get(this) ?? 0) === value) return; tops.set(this, value); this.dispatchEvent(new Event('scroll')); },
+    });
+    try {
+      const { store } = await shown(runOf([lane({ n: 1, sessionId: 's1', status: 'done' })]), { messages: { s1: first } });
+      const el = document.querySelector<HTMLElement>('[data-try-lane="1"] [data-lane-scroll]')!;
+      expect(el.scrollTop).toBe(2000);
+      height = 2600;
+      act(() => { store.setState({ messages: { s1: [...first, makeMessage({ id: 'a2', sessionId: 's1', role: 'assistant', parts: [textPart('More.')] })] } }); });
+      expect(el.scrollTop).toBe(2600);
+      act(() => { el.scrollTop = 900; });
+      height = 3200;
+      act(() => { store.setState({ messages: { s1: [...first, makeMessage({ id: 'a3', sessionId: 's1', role: 'assistant', parts: [textPart('Even more.')] })] } }); });
+      expect(el.scrollTop).toBe(900);
+    } finally {
+      for (const key of ['scrollTop', 'scrollHeight', 'clientHeight']) delete (proto as unknown as Record<string, unknown>)[key];
+    }
   });
 
   it('Keep this one and Open chat sit in the lane header', async () => {

@@ -5,6 +5,7 @@ import { STATUS_RULE } from '@idx/tokens';
 import { ArrowUp, Ellipsis } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { CompareLane, CompareRun, Message, Permission, Session } from '../host/rpc';
+import { useFollowLatest } from '../chat/JumpToLatest';
 import { ReplyBody } from '../chat/LongReplyFoldView';
 import { PromptBubble } from '../chat/PromptBubble';
 import { PermissionCard } from '../chat/PermissionCard';
@@ -84,14 +85,9 @@ function LaneColumn({ run, lane, number, session, messages, pending, busy, onKee
   const meta = metaLine(lane.ms, lane.costUsd);
   const name = laneName(lane);
   const done = state.word === STATUS_RULE.done.label;
-  // Each lane scrolls on its own and follows its newest line, like a chat.
+  // Each lane scrolls on its own. It opens at its newest line and follows new output until the person scrolls up (the chat's own rule).
   const scroller = useRef<HTMLDivElement>(null);
-  const last = items[items.length - 1];
-  const tail = `${items.length}:${last?.id ?? ''}:${last?.text.length ?? 0}:${pending.length}`;
-  useEffect(() => {
-    const el = scroller.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [tail]);
+  useFollowLatest(scroller, [messages, pending], lane.sessionId, state.working);
   return (
     <section data-try-lane={lane.n} aria-label={number ? `${name} ${number}` : name} className="flex min-h-0 min-w-0 flex-1 flex-col border-l border-border first:border-l-0">
       <header data-lane-header className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-border px-3 py-2">
