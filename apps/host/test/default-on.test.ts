@@ -16,14 +16,14 @@ describe('unset means on (IDX-1259)', () => {
     expect(labs.state('settings.cli-bridge')).toBe('on');
     expect(labs.state('chats.worktree-per-task')).toBe('on');
     expect(labs.state('chats.memory-vectors')).toBe('on');
-    expect(labs.state('chats.auto-park')).toBe('on');
+    expect(labs.state('chats.auto-park')).toBe('off'); // archives chats on its own: never on without a yes
     expect(labs.state('agents.codex')).toBe('off');
     expect(labs.state('desktop.browser')).toBe('off');
     expect(env.deps.db.prepare("SELECT count(*) AS n FROM settings WHERE key LIKE 'lab:%'").get()).toEqual({ n: 0 });
     labs.set({ id: 'settings.cli-bridge', state: 'off' });
     const again = new LabsService({ db: env.deps.db, log: () => {}, features: LABS.features });
     expect(again.state('settings.cli-bridge')).toBe('off');
-    expect(again.state('chats.auto-park')).toBe('on');
+    expect(again.state('chats.auto-park')).toBe('off');
   });
 
   it('a fresh settings table archives empty chats, and an explicit off stays off', () => {

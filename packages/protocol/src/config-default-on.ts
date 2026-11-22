@@ -1,6 +1,7 @@
 /**
  * Working features are on when nobody has chosen. A missing row means on. A stored off stays off.
- * Nothing here writes a data folder. Exceptions stay off: money, data leaving this Mac, or a vendor's terms.
+ * Nothing here writes a data folder. Exceptions stay off: money, data leaving this Mac, a vendor's terms, and anything that
+ * archives, hides, moves, stops or removes the person's chats or files on its own.
  * Browser-safe: no node built-ins.
  */
 import { PRODUCT_NAME } from './config.js';
@@ -112,7 +113,7 @@ export const CAPABILITIES: readonly Capability[] = [
   { id: 'review', name: 'Review a shorter note', line: 'Asks you to check a compaction note before the next message.', group: 'chats', control: { kind: 'lab', labId: 'chats.context-review' }, defaultOn: true, show: show('general') },
   { id: 'elsewhere', name: 'Chats started elsewhere', line: 'Lists chats each agent saved outside the app.', group: 'chats', control: { kind: 'lab', labId: 'chats.started-elsewhere' }, defaultOn: true, show: show('data') },
   { id: 'snapshots', name: 'Reply snapshots', line: 'Saves the project folder before and after each reply, so a reply can be undone.', group: 'chats', control: { kind: 'lab', labId: 'files.turn-snapshots' }, defaultOn: true, show: show('data') },
-  { id: 'archive', name: 'Auto-archive old chats', line: 'Archives a chat after 7 idle days. Restore it from Archive.', group: 'chats', control: { kind: 'lab', labId: 'chats.auto-park' }, defaultOn: true, show: show('data') },
+  { id: 'archive', name: 'Auto-archive old chats', line: 'Archives a chat after 7 idle days. Restore it from Archive.', group: 'needs', control: { kind: 'lab', labId: 'chats.auto-park' }, defaultOn: false, reason: 'Moving chats out of your lists needs your yes.', show: show('data') },
   { id: 'tidy', name: 'Archive empty chats', line: 'A chat that never got a message is archived once it sits idle.', group: 'chats', control: { kind: 'setting', key: 'tidyEmptyChats' }, defaultOn: true, show: show('data', 'tidyEmptyChats') },
   { id: 'finished', name: 'Notify when a chat finishes', line: 'A notification when a reply finishes in a chat you are not looking at.', group: 'chats', control: { kind: 'setting', key: 'notifyFinished' }, defaultOn: true, show: show('notifications', 'notifyFinished') },
   { id: 'guide', name: 'Guide', line: 'A short guide from Help and the command palette.', group: 'chats', control: { kind: 'lab', labId: 'help.guide' }, defaultOn: true, show: show('general') },
