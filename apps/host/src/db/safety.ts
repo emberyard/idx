@@ -155,12 +155,24 @@ function verifyCopy(file: string, schema: number): void {
  * "is a migration pending?" (user_version < appSchema), not which one, so a future migration is covered without change.
  * Returns the backup, or null when nothing is pending or there is nothing to protect.
  */
+/** A failed upgrade retried within this window reuses the copy it already has. */
+const PRE_MIGRATION_REUSE_MS = 6 * 60 * 60 * 1000;
+
 export async function backupBeforeMigration(dataDir: string, appSchema: number, o: { now: number; keep: number }): Promise<BackupInfo | null> {
   const file = dbFile(dataDir);
   if (!existsSync(file) || statSync(file).size === 0) return null;
   const db = new Database(file, { readonly: true, fileMustExist: true });
   try {
-    if ((db.pragma('user_version', { simple: true }) as number) >= appSchema) return null;
+    const schema = db.pragma('user_version', { simple: true }) as number;
+    if (schema >= appSchema) return null;
+    // An upgrade that fails is retried on the next start with the file unchanged. One copy of that file is enough:
+    // reuse the copy taken for this schema when the file has not been written since, or when it is only minutes old.
+    const earlier = listBackups(dataDir).find((b) => b.reason === 'pre-migration' && b.schema === schema && b.usable);
+    if (earlier) {
+      let written = statSync(file).mtimeMs;
+      try { written = Math.max(written, statSync(`${file}-wal`).mtimeMs); } catch { /* no write-ahead file */ }
+      if (earlier.createdAt >= written || o.now - earlier.createdAt < PRE_MIGRATION_REUSE_MS) return earlier;
+    }
     return await backupDatabase(db, dataDir, { reason: 'pre-migration', ...o });
   } finally {
     db.close();

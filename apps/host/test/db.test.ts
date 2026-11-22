@@ -192,7 +192,7 @@ describe('database', () => {
     const cols = (t: string): string[] => (db.prepare(`PRAGMA table_info(${t})`).all() as Array<{ name: string }>).map((c) => c.name);
     // IDX-62 (v7), IDX-63 (v8), IDX-68 accounts (v9), IDX-65 browser views (v10), IDX-76 preview (v11), IDX-77 handoff (v12)
     // IDX-110 quick (v13), IDX-174 archive reason (v14) and IDX-180 title source (v15) land, in that order.
-    expect(migrations.length).toBe(62); // v62 added agents; v61 schedules; v60 chat outputs; v59 agent updates; v58 limit resumes; v57 agent audit + memory items; v56 codex kind; v55 ship state; v54 review marks, comments and notes; v53 smart titles; v52 dsh kind; v51 OpenCode kind; v50 Kimi kind; v49 job process group; v48 chat copies
+    expect(migrations.length).toBe(63); // v62 added agents; v61 schedules; v60 chat outputs; v59 agent updates; v58 limit resumes; v57 agent audit + memory items; v56 codex kind; v55 ship state; v54 review marks, comments and notes; v53 smart titles; v52 dsh kind; v51 OpenCode kind; v50 Kimi kind; v49 job process group; v48 chat copies
     expect(cols('time_spans')).toEqual(expect.arrayContaining(['kind', 'start_ts', 'end_ts', 'hb_ts', 'basis', 'cause', 'end_cause', 'closed_by_restart'])); // IDX-732 (v33)
     expect(cols('job_history')).toEqual(expect.arrayContaining(['kind', 'start_ts', 'end_ts', 'outcome', 'stuck', 'closed_by_restart'])); // IDX-732 P5 (v34)
     expect(cols('messages')).toContain('delivered'); // IDX-739 (v35)

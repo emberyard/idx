@@ -1159,10 +1159,13 @@ export const migrations: readonly string[] = [
   );
   CREATE INDEX agent_updates_ts ON agent_updates(ts);
   `,
+  // v60 and v61 are written so that running either twice changes nothing (IF NOT EXISTS): a Nightly build of 21 Nov 2026 shipped the
+  // schedules tables as v60 before the outputs table took that number, so some files reached v60 with the schedules tables
+  // and without chat_outputs. v63 below brings both histories to the same tables.
   // v60: a copy of each report, picture, page or document a chat wrote. No foreign keys: the copy stays when the chat
   // or its working tree is removed. `source_path` is the file the chat wrote; `copy_path` is the copy in the app data folder.
   `
-  CREATE TABLE chat_outputs (
+  CREATE TABLE IF NOT EXISTS chat_outputs (
     id TEXT PRIMARY KEY,
     session_id TEXT NOT NULL,
     project_id TEXT NOT NULL,
@@ -1177,13 +1180,13 @@ export const migrations: readonly string[] = [
     created_at INTEGER NOT NULL,
     UNIQUE (session_id, source_path)
   );
-  CREATE INDEX chat_outputs_project ON chat_outputs(project_id, created_at DESC);
-  CREATE INDEX chat_outputs_session ON chat_outputs(session_id);
+  CREATE INDEX IF NOT EXISTS chat_outputs_project ON chat_outputs(project_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS chat_outputs_session ON chat_outputs(session_id);
   `,
   // v61: schedules the host starts while it is open. One row per schedule, one row per run. Additive: two new tables, no foreign keys
   // (a chat that is gone is skipped when read). An older build ignores the tables.
   `
-  CREATE TABLE work_schedules (
+  CREATE TABLE IF NOT EXISTS work_schedules (
     id TEXT PRIMARY KEY,
     project_id TEXT NOT NULL,
     prompt TEXT NOT NULL,
@@ -1208,7 +1211,7 @@ export const migrations: readonly string[] = [
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
   );
-  CREATE TABLE work_schedule_runs (
+  CREATE TABLE IF NOT EXISTS work_schedule_runs (
     id TEXT PRIMARY KEY,
     schedule_id TEXT NOT NULL,
     started_at INTEGER NOT NULL,
@@ -1217,7 +1220,7 @@ export const migrations: readonly string[] = [
     reason TEXT,
     session_ids TEXT NOT NULL DEFAULT '[]'
   );
-  CREATE INDEX work_schedule_runs_sched ON work_schedule_runs(schedule_id, started_at DESC);
+  CREATE INDEX IF NOT EXISTS work_schedule_runs_sched ON work_schedule_runs(schedule_id, started_at DESC);
   `,
   // v62: a profile's provider and a chat's kind may now be 'acp'. Same rebuild as v56 (foreign keys are off while migrate runs).
   // acp_agents holds an agent added by command: the command, its arguments, its environment, and the mark shown in the picker.
@@ -1277,5 +1280,61 @@ export const migrations: readonly string[] = [
     note TEXT,
     created_at INTEGER NOT NULL
   );
+  `,
+  // v63: repair for the number collision described at v60. Creates whichever of the outputs and schedules tables a file is missing;
+  // a file that already has them is unchanged.
+  `
+  CREATE TABLE IF NOT EXISTS chat_outputs (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    project_id TEXT NOT NULL,
+    chat_title TEXT NOT NULL DEFAULT '',
+    source_path TEXT NOT NULL,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    bytes INTEGER NOT NULL,
+    copy_path TEXT NOT NULL,
+    excerpt TEXT,
+    source_mtime REAL,
+    created_at INTEGER NOT NULL,
+    UNIQUE (session_id, source_path)
+  );
+  CREATE INDEX IF NOT EXISTS chat_outputs_project ON chat_outputs(project_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS chat_outputs_session ON chat_outputs(session_id);
+  CREATE TABLE IF NOT EXISTS work_schedules (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    prompt TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    profile_id TEXT,
+    permission_mode TEXT NOT NULL,
+    allow_without_asking INTEGER NOT NULL DEFAULT 0,
+    cadence_json TEXT NOT NULL,
+    where_chat TEXT NOT NULL CHECK (where_chat IN ('new','same')),
+    session_id TEXT,
+    skip_if_running INTEGER NOT NULL DEFAULT 1,
+    stop_after_min INTEGER,
+    pause_near_limit INTEGER NOT NULL DEFAULT 1,
+    catch_up INTEGER NOT NULL DEFAULT 1,
+    shape TEXT NOT NULL CHECK (shape IN ('one','try','lead')),
+    try_count INTEGER,
+    worker_count INTEGER,
+    paused INTEGER NOT NULL DEFAULT 0,
+    pause_reason TEXT,
+    paused_by TEXT CHECK (paused_by IS NULL OR paused_by IN ('you','limit')),
+    next_at INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS work_schedule_runs (
+    id TEXT PRIMARY KEY,
+    schedule_id TEXT NOT NULL,
+    started_at INTEGER NOT NULL,
+    finished_at INTEGER,
+    state TEXT NOT NULL,
+    reason TEXT,
+    session_ids TEXT NOT NULL DEFAULT '[]'
+  );
+  CREATE INDEX IF NOT EXISTS work_schedule_runs_sched ON work_schedule_runs(schedule_id, started_at DESC);
   `,
 ];
