@@ -36,6 +36,9 @@ if (process.type === 'browser') setImmediate(() => {
   // IDX-358: no file opens in a real app from a scratch run (Ctrl+G opens the draft file in the default app); each path is recorded (globalThis.__idxOpenedPaths).
   const openedPaths = (globalThis.__idxOpenedPaths = []);
   shell.openPath = async (p) => { openedPaths.push(String(p)); return ''; };
+  // IDX-1333: no Finder window opens either; each reveal is recorded (globalThis.__idxRevealedPaths).
+  const revealedPaths = (globalThis.__idxRevealedPaths = []);
+  shell.showItemInFolder = (p) => { revealedPaths.push(String(p)); };
   app.on('browser-window-created', (_e, win) => {
     try { win.setOpacity(0); win.setIgnoreMouseEvents(true); } catch { /* window already gone */ }
   });

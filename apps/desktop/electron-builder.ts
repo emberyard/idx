@@ -40,6 +40,9 @@ export function builderConfig(flavor: BuildFlavor, platform: 'darwin' | 'linux' 
     afterPack: copyRuntimeLicences,
     nodeGypRebuild: false,
     // Never flip the runAsNode fuse: the host relies on ELECTRON_RUN_AS_NODE.
+    // IDX-1333: GrantFileProtocolExtraPrivileges is NOT flipped yet. The main window loads its module scripts from file:// and,
+    // measured on Electron 44.7.0 with the fuse off, they do not run (blank app). Browser-panel pages no longer load as file://
+    // (they use the idx-page scheme), so the fuse can go off once the main window moves to a custom scheme too.
     // Source repo is private; installed apps read updates from the public releases repo. A dev build gets no feed
     // (no app-update.yml) so it can never update itself into the prod app.
     // Nightly publishes as a prerelease on the `nightly` channel. Prod stays `release` with no channel override

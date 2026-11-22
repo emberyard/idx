@@ -95,7 +95,8 @@ describe('IDX-634 files and links in chat open in one predictable place', () => 
     expect(store.getState().rightPanel).toEqual({ open: true, tab: 'files' });
     expect(pm().openInEditor).not.toHaveBeenCalled();
     fireEvent.click(dir, { metaKey: true });
-    expect(pm().openInEditor).toHaveBeenCalledWith(`${SB}/design-bench/skill-test-2`, 'default');
+    expect(pm().revealInFinder).toHaveBeenCalledWith(`${SB}/design-bench/skill-test-2`); // IDX-1333: revealed, never opened with the OS
+    expect(pm().openInEditor).not.toHaveBeenCalled();
   });
 
   it('⌘-click opens the file in the editor / default app; right-click has Open in IDX, Open outside, Copy path, Reveal in Finder (IDX-1331)', async () => {
