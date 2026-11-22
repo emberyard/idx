@@ -10,6 +10,7 @@ import { makeMessage, makePermission, makeProject, makeSession, textPart } from 
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { projectChats } from '../store/selectors';
+import { shownAsk } from './laneAsk';
 import { TryPage } from './TryPage';
 import { TryRows } from './TryRows';
 import { resetTryHide, setTryRuns, triesFor } from './tryHide';
@@ -81,12 +82,76 @@ describe('try page', () => {
     });
     expect(document.querySelectorAll('[data-glyph="working"]')).toHaveLength(2);
     expect(screen.getByText('The flag stays on.')).toBeInTheDocument();
-    expect(screen.queryByText('Explain the flag', { selector: '[data-try-lane] *' })).toBeNull();
     const asking = document.querySelector('[data-try-lane="2"]');
     expect(asking?.textContent).toContain('The flag stays on.');
-    expect(asking?.textContent).not.toContain('Explain the flag');
     expect(screen.getAllByRole('button', { name: C.stopLane })).toHaveLength(3);
     expect(screen.queryByText('No answer yet.')).toBeNull();
+  });
+
+  it('each lane reads like a chat: the task as the person\'s bubble, then the answer', async () => {
+    const loaded = lane({ n: 1, sessionId: 's1', status: 'done' });
+    const notLoaded = lane({ n: 2, sessionId: 's2', label: 'Gemini', status: 'working' });
+    await shown(runOf([loaded, notLoaded]), {
+      messages: {
+        s1: [
+          makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('Explain the flag')] }),
+          makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('The flag stays on.')] }),
+        ],
+      },
+    });
+    for (const n of ['1', '2']) {
+      const bubbles = [...document.querySelectorAll(`[data-try-lane="${n}"] [data-user-row] [data-bubble]`)].map((el) => el.textContent);
+      expect(bubbles).toEqual(['Explain the flag']);
+    }
+    const first = document.querySelector('[data-try-lane="1"] [data-lane-scroll]')!;
+    const bubble = first.querySelector('[data-user-row]')!;
+    const answer = first.querySelector('[data-lane-answer]')!;
+    expect(bubble.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(bubble.className).toContain('justify-end');
+  });
+
+  it('a follow-up said to all of them shows in every lane, in order, before that lane\'s reply', async () => {
+    const ask = (sessionId: string) => [
+      makeMessage({ id: `${sessionId}-u1`, sessionId, role: 'user', parts: [textPart('Explain the flag')] }),
+      makeMessage({ id: `${sessionId}-a1`, sessionId, role: 'assistant', parts: [textPart('First answer.')] }),
+      makeMessage({ id: `${sessionId}-u2`, sessionId, role: 'user', parts: [textPart('Keep it short.')] }),
+    ];
+    await shown(runOf([lane({ n: 1, sessionId: 's1', status: 'done' }), lane({ n: 2, sessionId: 's2', label: 'Gemini', status: 'working' })]), {
+      messages: {
+        s1: [...ask('s1'), makeMessage({ id: 's1-a2', sessionId: 's1', role: 'assistant', parts: [textPart('Short answer.')] })],
+        s2: [...ask('s2').slice(0, 2), makeMessage({ id: 's2-u2', sessionId: 's2', role: 'user', queued: true, parts: [textPart('Keep it short.')] })],
+      },
+    });
+    const order = (n: string) => [...document.querySelectorAll(`[data-try-lane="${n}"] [data-user-row] [data-bubble], [data-try-lane="${n}"] [data-lane-answer]`)].map((el) => el.textContent);
+    expect(order('1')).toEqual(['Explain the flag', 'First answer.', 'Keep it short.', 'Short answer.']);
+    expect(order('2')).toEqual(['Explain the flag', 'First answer.', 'Keep it short.']);
+  });
+
+  it('lines the app adds for the agent never show', async () => {
+    const code = lane({ n: 1, sessionId: 's1', status: 'done', port: 4100 });
+    const research = lane({ n: 2, sessionId: 's2', label: 'Gemini', status: 'done' });
+    await shown(runOf([code, research]), {
+      messages: {
+        s1: [makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart(`Explain the flag\n\n${C.portAsk(4100)}\n\nKeep it short.`)] })],
+        s2: [makeMessage({ id: 'u2', sessionId: 's2', role: 'user', parts: [textPart(`${C.answersOnly}\n\nExplain the flag`)] })],
+      },
+    });
+    const text = document.querySelector('[data-try-page]')?.textContent ?? '';
+    expect(text).not.toContain('dev server');
+    expect(text).not.toContain(C.answersOnly);
+    expect(shownAsk(`Explain the flag\n\n${C.portAsk(4100)}\n\nKeep it short.`)).toBe('Explain the flag\n\nKeep it short.');
+    expect(shownAsk(`${C.answersOnly}\n\nExplain the flag`)).toBe('Explain the flag');
+    expect(shownAsk('Use port 4100 if you like.')).toBe('Use port 4100 if you like.');
+  });
+
+  it('Keep this one and Open chat sit in the lane header', async () => {
+    await shown(runOf([lane({ n: 1, sessionId: 's1', status: 'done', answer: 'Use the flag.' })]), {
+      sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'done' }) },
+    });
+    const header = document.querySelector('[data-try-lane="1"] [data-lane-header]')!;
+    const names = [...header.querySelectorAll('button')].map((button) => button.textContent);
+    expect(names).toEqual([C.open_chat, C.keep]);
+    expect(document.querySelector('[data-try-lane="1"] footer')).toBeNull();
   });
 
   it('a run that needs the person shows the request in the column', async () => {

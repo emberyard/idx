@@ -6,6 +6,7 @@ import { ArrowUp, Ellipsis } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { CompareLane, CompareRun, Message, Permission, Session } from '../host/rpc';
 import { ReplyBody } from '../chat/LongReplyFoldView';
+import { PromptBubble } from '../chat/PromptBubble';
 import { PermissionCard } from '../chat/PermissionCard';
 import { formatDuration, formatUsd } from '../lib/format';
 import { cn } from '../lib/cn';
@@ -13,6 +14,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadMessages } from '../store/hydrate';
 import { BrandIcon } from '../ui/BrandIcon';
 import { Button, DropdownMenu, IconButton, StatusGlyph, Tabs, Truncate } from '../ui';
+import { laneItems } from './laneAsk';
 import { forgetTry, noteLaneIds, tryById } from './tryHide';
 
 const C = TRY_N_WAYS.copy;
@@ -37,16 +39,6 @@ function metaLine(ms: number | null | undefined, costUsd: number | null | undefi
   if (ms != null && ms > 0) parts.push(formatDuration(ms));
   if (costUsd != null && costUsd > 0) parts.push(formatUsd(costUsd));
   return parts.length > 0 ? parts.join(' · ') : null;
-}
-
-function assistantTexts(messages: readonly Message[]): { id: string; text: string }[] {
-  const out: { id: string; text: string }[] = [];
-  for (const message of messages) {
-    if (message.role !== 'assistant') continue;
-    const text = message.parts.flatMap((part) => part.type === 'text' ? [part.text] : []).join('');
-    if (text.trim() !== '') out.push({ id: message.id, text });
-  }
-  return out;
 }
 
 function columnState(lane: CompareLane, session: Session | undefined, pending: readonly Permission[], kept: boolean): { word: string; ink: string; working: boolean } {
@@ -78,31 +70,41 @@ function LaneColumn({ run, lane, session, messages, pending, busy, onKeep, onSto
 }) {
   const kept = run.keptLane === lane.n;
   const state = columnState(lane, session, pending, kept);
-  const answers = assistantTexts(messages);
-  const fallback = answers.length === 0 && lane.answer ? lane.answer : null;
+  const items = laneItems(messages, run.task, lane.sessionId, lane.answer);
+  const answered = items.some((item) => item.kind === 'answer');
   const meta = metaLine(lane.ms, lane.costUsd);
   const name = laneName(lane);
+  const done = state.word === STATUS_RULE.done.label;
+  // Each lane scrolls on its own and follows its newest line, like a chat.
+  const scroller = useRef<HTMLDivElement>(null);
+  const last = items[items.length - 1];
+  const tail = `${items.length}:${last?.id ?? ''}:${last?.text.length ?? 0}:${pending.length}`;
+  useEffect(() => {
+    const el = scroller.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [tail]);
   return (
     <section data-try-lane={lane.n} aria-label={name} className="flex min-h-0 min-w-0 flex-1 flex-col border-l border-border first:border-l-0">
-      <header className="flex shrink-0 items-center gap-2 px-3 pt-3">
+      <header data-lane-header className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-border px-3 py-2">
         <LaneIcon kind={lane.kind} />
-        <span data-lane-name className="min-w-0 truncate text-sm font-medium text-foreground">{name}</span>
-        <span data-lane-status className={cn('ml-auto shrink-0 text-xs', state.ink)}>{state.word}</span>
+        <span data-lane-name className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{name}</span>
+        <span data-lane-status className={cn('shrink-0 text-xs', state.ink)}>{state.word}</span>
+        <div data-lane-actions className="ml-auto flex shrink-0 items-center gap-1">
+          {state.working ? <Button size="sm" variant="quiet" disabled={busy} onClick={onStop}>{C.stopLane}</Button> : null}
+          <Button size="sm" variant="quiet" onClick={onOpen}>{C.open_chat}</Button>
+          {run.keptLane === null && lane.state === 'active' ? <Button size="sm" variant={done ? 'primary' : 'quiet'} disabled={busy} onClick={onKeep}>{C.keep}</Button> : null}
+        </div>
       </header>
-      {meta ? <p data-lane-meta className="shrink-0 px-3 pt-0.5 text-xs text-muted-foreground">{meta}</p> : null}
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-3">
-        <div className="mx-auto flex w-full max-w-chat-fluid flex-col gap-3">
-          {answers.map((answer) => <ReplyBody key={answer.id} id={answer.id} text={answer.text} />)}
-          {fallback ? <ReplyBody id={`${lane.sessionId}-answer`} text={fallback} /> : null}
+      {meta ? <p data-lane-meta className="shrink-0 px-3 pt-2 text-xs text-muted-foreground">{meta}</p> : null}
+      <div ref={scroller} data-lane-scroll className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto px-3 py-3">
+        <div className="mx-auto flex w-full min-w-0 max-w-chat-fluid flex-col gap-transcript break-words">
+          {items.map((item) => item.kind === 'ask'
+            ? <PromptBubble key={item.id} id={item.id} text={item.text} />
+            : <div key={item.id} data-lane-answer className="min-w-0"><ReplyBody id={item.id} text={item.text} /></div>)}
           {pending.map((permission) => <PermissionCard key={permission.id} permission={permission} active />)}
-          {state.working && answers.length === 0 && !fallback && pending.length === 0 ? <StatusGlyph kind="working" label={STATUS_RULE.running.label} /> : null}
+          {state.working && !answered && pending.length === 0 ? <StatusGlyph kind="working" label={STATUS_RULE.running.label} /> : null}
         </div>
       </div>
-      <footer className="flex shrink-0 flex-wrap items-center gap-2 px-3 py-3">
-        {run.keptLane === null && lane.state === 'active' ? <Button size="sm" variant={state.word === STATUS_RULE.done.label ? 'primary' : 'quiet'} disabled={busy} onClick={onKeep}>{C.keep}</Button> : null}
-        <Button size="sm" variant="quiet" onClick={onOpen}>{C.open_chat}</Button>
-        {state.working ? <Button size="sm" variant="quiet" disabled={busy} onClick={onStop}>{C.stopLane}</Button> : null}
-      </footer>
     </section>
   );
 }
