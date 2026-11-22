@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { REMOTE_HOST } from '@idx/protocol/config-remote-host';
-import { hostTokenOk } from '@idx/protocol/remote-host';
+import { headlessTokenPath, hostTokenOk } from '@idx/protocol/remote-host';
 import { APPROVALS, HOST_RPC_SCOPE, COMPOSER, COVERAGE_FLUSH_MS, NEXT_STEPS, ENV_DATA_DIR, HEADLESS, hostUrl, GROK_CLI, ENV_FAKE_DRIVER, ENV_SECRETS_PROVIDER_STDIN, SECRETS, scrubClaudeSessionEnv } from '@idx/protocol/config';
 import { readClaudeDefaults } from './claude/user-settings.js';
 import { ShellEnvService } from './env/shell-env.js';
@@ -133,8 +133,9 @@ try {
     log: obs.log, errors: obs.errors,
     ...(headless ? {
       headless: true, bind: headless.bind, port: headless.port,
-      // IDX-1334: an explicit --token stays off disk; a token the host makes itself is written to host.json (the ssh flow reads it there).
-      ...(headless.token ? { token: headless.token } : { lockToken: true }),
+      // IDX-1334: an explicit --token stays off disk; a token the host makes itself goes to its own owner-only file outside the data folder
+      // (`~/.config/idx-host/<data folder>.token`), which the ssh flow reads. Never host.json.
+      ...(headless.token ? { token: headless.token } : { tokenFile: headlessTokenPath(homedir(), headless.dataDir) }),
       secretsSelfProvide: () => headlessSecretsKey({
         root: headless.dataDir, mode: headless.secrets,
         warn: (m) => { process.stderr.write(`[idx-host] ${m}\n`); obs.log(m); },
@@ -154,9 +155,9 @@ starting = false;
 // The only stdout line on a good start. The desktop supervisor matches on pid; the token is read from the 0600 lockfile, never printed.
 process.stdout.write(`${JSON.stringify({ type: 'ready', port: host.port, pid: process.pid })}\n`);
 if (headless) {
-  // Never the token: it is in the owner-only host.json of the data folder.
+  // Never the token: it is in its owner-only file (~/.config/idx-host/<data folder>.token), or the person gave it with --token.
   const where = hostUrl(host.port, '', headless.bind).replace(/\?token=$/, '');
-  process.stderr.write(`[idx-host] headless host ${HOST_VERSION} listening on ${where} (data ${headless.dataDir}; token in host.json, owner-only)\n`);
+  process.stderr.write(`[idx-host] headless host ${HOST_VERSION} listening on ${where} (data ${headless.dataDir}; token in ~/.config/idx-host, owner-only)\n`);
 }
 
 // IDX-158: last resort if the host exits without close() (an uncaught error path): no CLI group outlives it.

@@ -6,6 +6,7 @@ import { WebSocket } from 'ws';
 import { createRpcClient, type RpcClient } from '@idx/protocol/rpc';
 import { HEADLESS, SECRETS, fallbackShellFor, hostUrl } from '@idx/protocol/config';
 import { REMOTE_HOST } from '@idx/protocol/config-remote-host';
+import { headlessTokenPath } from '@idx/protocol/remote-host';
 import { readLock, startHost, type RunningHost } from '../src/index.js';
 import { FakeDriver } from '../src/testing.js';
 import { bindAllowed, defaultHeadlessDataDir, parseHostArgs } from '../src/headless/options.js';
@@ -173,6 +174,24 @@ describe('IDX-701 headless host', () => {
     await c.ready;
     return c;
   };
+
+  it('IDX-1334: a self-made token goes to its own owner-only file outside the data folder, never to host.json', async () => {
+    const home = realpathSync(mkdtempSync(join(tmpdir(), 'idx-headless-home-')));
+    const file = headlessTokenPath(home, dataDir);
+    const host = await startHost({
+      dataDir, eagerResume: 0, log: () => undefined, headless: true, bind: '127.0.0.1', insecureSecrets: false, tokenFile: file,
+      drivers: { claude: (id) => new FakeDriver(id, { autoReply: true }) },
+      secretsSelfProvide: () => headlessSecretsKey({ root: dataDir, mode: 'keyfile', warn: () => undefined }),
+    });
+    hosts.push(host);
+    expect(file.startsWith(`${home}/${REMOTE_HOST.tokenDir}/`)).toBe(true);
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ token: host.token, port: host.port });
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(statSync(join(home, REMOTE_HOST.tokenDir)).mode & 0o777).toBe(0o700);
+    expect(readFileSync(host.paths.lockfile, 'utf8')).not.toContain(host.token);
+    expect(readLock(host.paths.lockfile)?.token).toBeUndefined();
+    rmSync(home, { recursive: true, force: true });
+  });
 
   it('unlocks itself, says how the key is kept, and keeps its host id and saved keys across a restart', async () => {
     const h1 = await boot();

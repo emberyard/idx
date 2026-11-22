@@ -336,7 +336,14 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
  * never gets more than the default mode from a scoped caller (`Act for me` counts as off for it). Only the person, in the app, does these.
  */
 export const SCOPED_REFUSED_TOOLS: readonly string[] = ['idx_approval_answer', 'idx_settings_set', 'idx_settings_reset', 'idx_alerts_set', 'idx_undo'];
+/**
+ * IDX-1334: the switches an agent's tool server can never use (its calls are scoped), so Settings does not show them as working switches. The
+ * settings themselves stay (a full-token caller of the app's own still reads them).
+ */
+export const SCOPED_DEAD_GROUPS: readonly string[] = ['settings', 'dangerous'];
 export const SCOPED_COPY = {
+  /** Settings ▸ What agents may do: said once in place of the two switches. */
+  onlyYou: 'Agents cannot change settings or answer approvals. Only you can, in the app.',
   refused: 'Only the person can do this, in the app. An agent cannot approve, change settings or change a chat\'s mode.',
   mode: 'Only the person can change a chat\'s mode, in the app. The model can be changed without a mode.',
 } as const;

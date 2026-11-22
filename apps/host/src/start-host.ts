@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { accessSync, chmodSync, constants, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { accessSync, chmodSync, constants, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { EMAIL } from '@idx/protocol/config-email';
 import { execFileSync } from 'node:child_process';
 import { cpus, homedir, hostname, loadavg } from 'node:os';
@@ -146,7 +146,7 @@ import { FRECENCY } from '@idx/protocol/config-frecency';
 import { ACCOUNT_KIND_INFO, AGENT_CHOICE_LABEL, ANTIGRAVITY, APPROVALS, CODEX_CLI, COMPOSER, QUIET_FILES, CLI_BRIDGE, CHAT_MEMORY, CHAT_PROCESSES, CONTEXT_CHANGES, CONTEXT_INTEL, CONTEXT_REVIEW, GROK_CLI, HEALTH, LABS, LESSONS, LIMIT_CARD, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_BAR, USAGE_LEDGER, USAGE_SAMPLES, type LabFeature } from '@idx/protocol/config';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { describeError } from '@idx/protocol/observability';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { GeminiCliService } from './gemini/gemini-cli-service.js';
 import { GrokCliService } from './grok/grok-cli-service.js';
 import { GrokDriver } from '@idx/adapter-grok';
@@ -199,11 +199,11 @@ export interface StartHostOptions {
   bind?: string | undefined;
   /**
    * The FULL connection token. IDX-1334: the desktop passes it over stdin and it is never written to disk. Absent: a new random token,
-   * returned as `RunningHost.token`; only a headless host also writes it to host.json (`lockToken`), because the ssh flow reads it there.
+   * returned as `RunningHost.token`. A headless host that made its own also writes it to `tokenFile` (the ssh flow reads it there).
    */
   token?: string | undefined;
-  /** IDX-1334: write the full token to host.json. Only a headless host that made its own token sets this. */
-  lockToken?: boolean | undefined;
+  /** IDX-1334: a headless host's own token file, outside the data folder (`headlessTokenPath`): `{ token, port }`, 0600 in a 0700 folder. */
+  tokenFile?: string | undefined;
   /** IDX-701: started with `--headless` (no desktop); reported by `host.info`. */
   headless?: boolean | undefined;
   /** IDX-701: a headless host's own secrets key (Secret Service or key file), instead of waiting for the desktop. */
@@ -312,6 +312,16 @@ export interface HostContext {
   readonly errors: ErrorStore;
   /** IDX-624 phone remote; IDX-690: tests wait on `phone.push.idle()` instead of sleeping. */
   readonly phone: PhoneService;
+}
+
+/** IDX-1334: a headless host's own token, written atomically and owner-only; never into the data folder. */
+function writeTokenFile(file: string, token: string, port: number): void {
+  const dir = dirname(file);
+  mkdirSync(dir, { recursive: true, mode: DATA_PERMISSIONS.dirMode });
+  chmodSync(dir, DATA_PERMISSIONS.dirMode);
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify({ token, port }), { mode: DATA_PERMISSIONS.fileMode });
+  renameSync(tmp, file);
 }
 
 export interface RunningHost {
@@ -1323,7 +1333,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const context: HostContext = { deps, server, profiles, accounts, projects, windows, attention, sessions, settings, secrets, subsystemE, claudeCli, geminiCli, grokCli, metrics, usage, time, errors, phone };
   try {
     await options.register?.(context);
-    writeLock(paths.lockfile, { pid: process.pid, port: server.port, ...(options.lockToken === true ? { token } : {}), bridgeToken, version: HOST_VERSION, protocol: PROTOCOL_VERSION, startedAt: now(), address: bind, hostId });
+    if (options.tokenFile) writeTokenFile(options.tokenFile, token, server.port);
+    writeLock(paths.lockfile, { pid: process.pid, port: server.port, bridgeToken, version: HOST_VERSION, protocol: PROTOCOL_VERSION, startedAt: now(), address: bind, hostId });
     // IDX-700: past chat text is indexed once, in the background, in short chunks (a no-op when it is already done or switched off).
     sessions.searchIndex().startBackfill();
     outside.start(); // IDX-716: first background pass after OUTSIDE_CHATS.background.firstMs (never at startup itself)

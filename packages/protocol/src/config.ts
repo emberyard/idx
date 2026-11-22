@@ -13069,14 +13069,16 @@ export const APPROVALS = {
    * Sub-folders an agent is pointed at (screenshots, outputs, skills) are judged as before.
    */
   appDataDirs: ['/library/application support/idx/', '/library/application support/idx-nightly/', '/library/application support/idx-dev/',
-    '/.local/share/idx/', '/.local/share/idx-nightly/', '/.local/share/idx-dev/'] as readonly string[],
+    '/.local/share/idx/', '/.local/share/idx-nightly/', '/.local/share/idx-dev/',
+    // A headless host's own token file (REMOTE_HOST.tokenDir), kept outside the data folder.
+    '/.config/idx-host/'] as readonly string[],
   /** IDX-1334: the app's secret files by name, wherever the data folder is (a custom IDX_DATA_DIR too). */
   appDataFiles: '^(host\\.json|host-token\\.sealed|secrets\\.key|secrets\\.headless\\.key|secrets\\.provider|secrets\\.insecure\\.key|idx\\.db(-wal|-shm|-journal)?)$',
   /**
    * IDX-1334: the same, over a whole command line (lower-cased, `\\ ` read as a space), so a substitution, a quote or an unknown command
    * cannot hide it: a secret file's name, or a data folder named on its own (`ls ~/Library/Application\\ Support/IDX`, `grep -r x …/IDX/`).
    */
-  appDataLine: `(^|[\\s/'"=<>(:])(host\\.json|host-token\\.sealed|secrets\\.(key|headless\\.key|provider|insecure\\.key)|idx\\.db(-wal|-shm|-journal)?)($|[\\s'")|;&>])|(application support|\\.local/share)/idx(-nightly|-dev)?/?($|[\\s'"*|;&)])`,
+  appDataLine: `(^|[\\s/'"=<>(:])(host\\.json|host-token\\.sealed|secrets\\.(key|headless\\.key|provider|insecure\\.key)|idx\\.db(-wal|-shm|-journal)?)($|[\\s'")|;&>])|(application support|\\.local/share)/idx(-nightly|-dev)?/?($|[\\s'"*|;&)])|\\.config/idx-host(/|$|[\\s'"*|;&)])`,
   /** ticket 1259: a packager's options that take the next word (`pnpm --filter web test` runs `test`). */
   packagerValueFlags: ['--filter', '-F', '--dir', '-C', '--prefix', '--workspace', '--cwd'],
   /** ticket 1259: commands that delete what they are given (`find -exec rm`, `xargs rm`). */

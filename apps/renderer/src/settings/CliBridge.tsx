@@ -1,5 +1,5 @@
 import { AGENT_CHOICE_LABEL, CLI_BRIDGE, SETTING_HOMES } from '#config';
-import { ORCH_MCP } from '@idx/protocol/config-control';
+import { ORCH_MCP, SCOPED_COPY, SCOPED_DEAD_GROUPS } from '@idx/protocol/config-control';
 import { CONTROL_TOOLS } from '@idx/protocol/control-tools';
 import { TriangleAlert } from 'lucide-react';
 import type { CliBridgeChange, CliBridgeState, HostSettings } from '@idx/protocol/schemas';
@@ -66,7 +66,8 @@ export function CliBridge() {
   const undo = (id: string) => {
     client.call('mcp.undo', { id }).then(() => { toast({ title: C.undone }); refresh(); }, () => { toast({ title: C.undoFailed, tone: 'error' }); refresh(); });
   };
-  const groups = (st?.groups ?? []).filter((g) => g.id !== 'orchestrate');
+  // IDX-1334: "Change settings" and "Act for me" do nothing for an agent (its tool server is scoped), so they are not shown as switches.
+  const groups = (st?.groups ?? []).filter((g) => g.id !== 'orchestrate' && !SCOPED_DEAD_GROUPS.includes(g.id));
   const differing = groups.filter((g) => !g.isDefault);
   const label = (g: Group): string => g.label;
   /** What the reset changes, said once: "Chat titles and text: on → off". */
@@ -105,7 +106,7 @@ export function CliBridge() {
                 {groups.filter((g) => dangerous(g) && g.on).map((g) => <span key={g.id} data-cli-access-danger className="flex shrink-0 items-center gap-1 text-danger-text"><TriangleAlert aria-hidden className="size-icon-sm" />{C.accessDanger(g.label)}</span>)}
               </FoldToggle>
             </div>
-            {accessOpen ? <div id={accessId}>{groups.map((g) => (
+            {accessOpen ? <div id={accessId}><p data-cli-only-you className="border-b border-border/70 px-4 py-2 type-meta text-muted-foreground">{SCOPED_COPY.onlyYou}</p>{groups.map((g) => (
               <KeySwitchRow key={g.id} k={g.setting} checked={g.on} onChange={(v) => { void flip(g, v); }} switchProps={{ 'data-cli-group': g.id }}
                 {...(dangerous(g) ? { legacyHelp: <><span className="font-medium text-foreground" data-cli-group-risk><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{C.actsAsYou}</span> {homeHelp(g.setting)}</> } : {})} />
             ))}</div> : null}

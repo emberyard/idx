@@ -25,7 +25,7 @@ is never printed or logged.
 
 ## Connect
 
-- `<data>/host.json` (mode 0600) holds `{ pid, port, token, bridgeToken, version, protocol, startedAt, address, hostId }`. `token` is written only when the host made its own (no `--token`); with `--token` it stays off disk (IDX-1334).
+- `<data>/host.json` (mode 0600) holds `{ pid, port, token, bridgeToken, version, protocol, startedAt, address, hostId }`. `token` is never written here (IDX-1334). A host that made its own token (no `--token`) keeps it in `~/.config/idx-host/<data folder, %-encoded>.token` as `{ token, port }` (0600); with `--token` it stays off disk.
 - Connect to `ws://<address>:<port>/?token=<token>`; a wrong token is refused before the socket opens.
 - `host.info` returns `{ hostId, platform, headless, address, version }`. `hostId` is this data folder's stable id
   (`<data>/host-id`, 0600): the `host` of a `{ host, path }` pair (`HostPath` in the protocol). Every path a host

@@ -103,10 +103,25 @@ export function sshStartArgv(target: SshTarget, dataDir: string, port: number, b
   return ['ssh', ...sshCommonArgs(target), target.target, command];
 }
 
-/** Read the connection token. This is host.json, never an agent login. */
+/** IDX-1334: the file name of a headless host's own token, one per data folder (every character outside [A-Za-z0-9._-] is %XX). */
+export function headlessTokenName(dataDir: string): string {
+  const clean = dataDir.length > 1 ? dataDir.replace(/\/+$/, '') : dataDir;
+  return `${clean.replace(/[^A-Za-z0-9._-]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`)}.token`;
+}
+
+/** IDX-1334: that file under a home folder: `~/.config/idx-host/<name>.token`. */
+export function headlessTokenPath(home: string, dataDir: string): string {
+  return `${home.replace(/\/+$/, '')}/${REMOTE_HOST.tokenDir}/${headlessTokenName(dataDir)}`;
+}
+
+/**
+ * Read the connection token, never an agent login. IDX-1334: from the host's own token file outside the data folder; a host from before
+ * IDX-1334 kept it in host.json, which is read only when that file is missing.
+ */
 export function sshTokenArgv(target: SshTarget, dataDir: string): string[] {
-  const file = dataDir.endsWith('/') ? `${dataDir}host.json` : `${dataDir}/host.json`;
-  return ['ssh', ...sshCommonArgs(target), target.target, `cat ${shellQuote(file)}`];
+  const lock = dataDir.endsWith('/') ? `${dataDir}host.json` : `${dataDir}/host.json`;
+  const own = `${REMOTE_HOST.tokenDir}/${headlessTokenName(dataDir)}`;
+  return ['ssh', ...sshCommonArgs(target), target.target, `cat "$HOME"/${shellQuote(own)} 2>/dev/null || cat ${shellQuote(lock)}`];
 }
 
 /** One local forward of the host port. Previews ride the same port. */

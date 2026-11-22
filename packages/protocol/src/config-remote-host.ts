@@ -16,6 +16,11 @@ export const REMOTE_HOST = {
   tokenMax: 128,
   /** Same shape as a generated host token (64 hex chars) and a hand-typed one. */
   tokenPattern: /^[A-Za-z0-9._~-]{16,128}$/,
+  /**
+   * IDX-1334: where a headless host that made its own token keeps it: `~/<tokenDir>/<data folder, encoded>.token` (0600, folder 0700), outside
+   * the data folder and never in host.json. The risk rater rates reading it serious. The ssh flow reads it there.
+   */
+  tokenDir: '.config/idx-host',
   /** How long `start --detach` waits for /health before giving up. */
   detachTimeoutMs: 20_000,
   healthPollMs: 200,
@@ -47,7 +52,7 @@ export const REMOTE_HOST = {
     identity: 'Key file (optional)',
     remotePort: 'Port on that machine',
     signIn: 'Sign in to an agent in a terminal on this host. This app never copies or stores a subscription login.',
-    tokenHelp: "The token is in the host's host.json. It only lets this app connect. It is not an agent login.",
+    tokenHelp: "The token is in ~/.config/idx-host on that machine. It only lets this app connect. It is not an agent login.",
     clone: 'Clone a git URL',
     cloneHelp: 'The folder is created on this host, not on this Mac.',
     cloneAction: 'Clone on this host',

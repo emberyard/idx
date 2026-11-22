@@ -5,7 +5,7 @@ import { useLabsStore } from '../store/labs';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { CliBridge } from './CliBridge';
-import { ORCH_MCP } from '@idx/protocol/config-control';
+import { ORCH_MCP, SCOPED_COPY } from '@idx/protocol/config-control';
 
 const C = CLI_BRIDGE.copy;
 /** The words of a switch come from the key's home, not from the host's group label. */
@@ -19,6 +19,8 @@ const GROUPS = [
   { id: 'chats', setting: 'mcpControlChats', label: 'Run chats', help: 'Chats.', on: false, isDefault: true },
   { id: 'dangerous', setting: 'mcpDangerous', label: 'Act for me', help: 'Approvals.', on: false, isDefault: true },
 ];
+/** IDX-1334: the switches Settings shows; "Change settings" and "Act for me" do nothing for an agent and are not shown. */
+const SHOWN = GROUPS.filter((g) => g.id !== 'settings' && g.id !== 'dangerous');
 const bridge = (over: Record<string, unknown> = {}) => ({
   on: true, readTools: true, writeSettings: false, readChats: false, command: 'claude mcp add x -- y', groups: GROUPS,
   tools: [{ name: 'idx_about', kind: 'read', help: 'h', group: 'read', title: 'About the app' }, { name: 'idx_chat_send', kind: 'write', help: 'h', group: 'chats', title: 'Send a message' }],
@@ -44,21 +46,23 @@ describe('Settings ▸ Connections ▸ CLI access (ticket 831, IDX-932)', () => 
     // ticket 1327: closed, the row says how many kinds are on and shows no switch; a dangerous kind that is on is named in red.
     const access = document.querySelector('[data-cli-access-toggle]') as HTMLElement;
     expect(access).toHaveAttribute('aria-expanded', 'false');
-    expect(access).toHaveTextContent(C.accessSummary(GROUPS.filter((g) => g.on).length, GROUPS.length));
+    expect(access).toHaveTextContent(C.accessSummary(SHOWN.filter((g) => g.on).length, SHOWN.length));
     expect(screen.queryByRole('switch', { name: name('mcpDangerous') })).toBeNull();
     expect(document.querySelector('[data-cli-access-danger]')).toBeNull();
     await user.click(await screen.findByRole('button', { name: new RegExp(C.accessTitle) })); // ticket 1327: the per-kind switches are one closed row
-    for (const g of GROUPS) expect((screen.getByRole('switch', { name: name(g.setting) }) as HTMLInputElement).checked, g.label).toBe(g.on);
+    for (const g of SHOWN) expect((screen.getByRole('switch', { name: name(g.setting) }) as HTMLInputElement).checked, g.label).toBe(g.on);
     expect(screen.getByRole('switch', { name: name('mcpReadTools') })).toBeChecked();
-    expect(screen.getByRole('switch', { name: name('mcpDangerous') })).not.toBeChecked();
+    // IDX-1334: no switch that does nothing; one plain line says who can.
+    expect(screen.queryByRole('switch', { name: name('mcpDangerous') })).toBeNull();
+    expect(screen.queryByRole('switch', { name: name('mcpWriteSettings') })).toBeNull();
+    expect(document.querySelector('[data-cli-only-you]')).toHaveTextContent(SCOPED_COPY.onlyYou);
     // each key once, on its own row
-    for (const k of ['projectMemory', ...GROUPS.map((g) => g.setting)]) expect(document.querySelectorAll(`[data-setting-key="${k}"]`), k).toHaveLength(1);
+    for (const k of ['projectMemory', ...SHOWN.map((g) => g.setting)]) expect(document.querySelectorAll(`[data-setting-key="${k}"]`), k).toHaveLength(1);
     // nothing differs from the default: the heading menu offers Reset switches, disabled
     await openMenu(user);
     expect(await screen.findByRole('menuitem', { name: `${C.resetSwitches}…` })).toHaveAttribute('aria-disabled', 'true');
     await user.keyboard('{Escape}');
-    expect(document.querySelectorAll('[data-cli-group-risk]')).toHaveLength(1);
-    expect(screen.getByText(C.actsAsYou)).toBeInTheDocument();
+    expect(document.querySelectorAll('[data-cli-group-risk]')).toHaveLength(0);
     expect(screen.queryByText('About the app')).toBeNull();
     await user.click(screen.getByRole('button', { name: new RegExp(C.toolsTitle) }));
     expect(screen.getByText(`Read · ${C.toolsByGroup(1)}`)).toBeInTheDocument();
@@ -69,7 +73,7 @@ describe('Settings ▸ Connections ▸ CLI access (ticket 831, IDX-932)', () => 
     expect(document.querySelector(`[data-settings-section="${C.changesTitle}"]`)).toBeNull();
   });
 
-  it('flipping a switch saves that group\'s setting; Reset switches appears once one differs and resets all five', async () => {
+  it('flipping a switch saves that group\'s setting; Reset switches appears once one differs and resets the shown ones', async () => {
     setLabState('on');
     const client = createFakeHost({
       'mcp.state': () => bridge({ groups: GROUPS.map((g) => (g.id === 'chats' ? { ...g, on: true, isDefault: false } : g)) }) as never,
@@ -78,9 +82,8 @@ describe('Settings ▸ Connections ▸ CLI access (ticket 831, IDX-932)', () => 
     });
     const { user } = renderWithIdx(<CliBridge />, { client });
     await user.click(await screen.findByRole('button', { name: new RegExp(C.accessTitle) })); // ticket 1327: the per-kind switches are one closed row
-    await user.click(await screen.findByRole('switch', { name: name('mcpDangerous') }));
-    expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ mcpDangerous: true });
-    expect(document.querySelectorAll('[data-cli-group-risk]')).toHaveLength(1);
+    await user.click(await screen.findByRole('switch', { name: name('mcpReadChats') }));
+    expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ mcpReadChats: true });
     // Reset switches asks first, names the change, and writes nothing until confirmed
     await openMenu(user);
     await user.click(await screen.findByRole('menuitem', { name: `${C.resetSwitches}…` }));
@@ -92,18 +95,18 @@ describe('Settings ▸ Connections ▸ CLI access (ticket 831, IDX-932)', () => 
     await openMenu(user);
     await user.click(await screen.findByRole('menuitem', { name: `${C.resetSwitches}…` }));
     await user.click(within(await screen.findByTestId('reset-switches-confirm')).getByRole('button', { name: C.resetSwitches }));
-    expect(client.calls.find((c) => c.method === 'settings.reset')?.params).toEqual({ keys: GROUPS.map((g) => g.setting) });
+    expect(client.calls.find((c) => c.method === 'settings.reset')?.params).toEqual({ keys: SHOWN.map((g) => g.setting) });
   });
 
-  it('Project memory writes projectMemory, and the dangerous key keeps its warning line', async () => {
+  it('Project memory writes projectMemory; Act for me is not shown (IDX-1334: an agent can never use it)', async () => {
     setLabState('on');
     const client = createFakeHost({ 'mcp.state': () => bridge() as never, 'settings.set': () => ({}) as never });
     const { user } = renderWithIdx(<CliBridge />, { client });
     await user.click(await screen.findByRole('switch', { name: name('projectMemory') }));
     expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ projectMemory: false });
     await user.click(await screen.findByRole('button', { name: new RegExp(C.accessTitle) })); // ticket 1327: the per-kind switches are one closed row
-    const danger = document.querySelector('[data-setting-key="mcpDangerous"]') as HTMLElement;
-    expect(within(danger).getByText(C.actsAsYou)).toBeInTheDocument();
+    expect(document.querySelector('[data-setting-key="mcpDangerous"]')).toBeNull();
+    expect(screen.queryByText(C.actsAsYou)).toBeNull();
   });
 
   it('changes: a plain sentence, "from a chat" when a chat made it, Undo only where it can be undone', async () => {

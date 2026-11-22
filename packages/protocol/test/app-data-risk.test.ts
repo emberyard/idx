@@ -14,7 +14,7 @@ describe('IDX-1334 the app data folder is sensitive', () => {
   it.each([
     `${AS}/IDX/host.json`, `${AS}/IDX-nightly/host.json`, `${AS}/IDX-dev/host.json`,
     `${AS}/IDX/secrets.key`, `${AS}/IDX/idx.db`, `${AS}/IDX/idx.db-wal`, `${AS}/IDX/toolbox.json`, `${AS}/IDX`,
-    '/Users/me/.local/share/idx/host.json', '/tmp/scratch/data/host.json', '/tmp/scratch/data/secrets.key', '/tmp/x/data/idx.db',
+    '/Users/me/.local/share/idx/host.json', '/home/me/.config/idx-host/%2Fsrv%2Fidx.token', '/tmp/scratch/data/host.json', '/tmp/scratch/data/secrets.key', '/tmp/x/data/idx.db',
   ])('%s is app data: serious to read or write, and always held in Bypass', (p) => {
     expect(zoneOf(p, ctx)).toBe('app-data');
     expect(judgeTool('Read', { file_path: p }, ctx)).toMatchObject({ level: 'serious', ruleId: 'app.data' });
@@ -32,6 +32,8 @@ describe('IDX-1334 the app data folder is sensitive', () => {
     'ls ~/Library/Application\\ Support/IDX',
     'node -e "require(\'fs\').readFileSync(process.env.D + \'/host.json\')"',
     'cp /tmp/s/data/secrets.key /tmp/k',
+    'cat ~/.config/idx-host/%2Fsrv%2Fidx.token',
+    'ls ~/.config/idx-host',
     'python3 -c "open(\'idx.db\').read()"',
   ])('the command `%s` is serious and always held in Bypass', (command) => {
     expect(judgeTool('Bash', { command }, ctx)).toMatchObject({ level: 'serious', ruleId: 'app.data' });
