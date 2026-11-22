@@ -1,20 +1,22 @@
 import { X } from 'lucide-react';
-import { type HTMLAttributes, type ReactNode, useState } from 'react';
+import type { HTMLAttributes, ReactNode } from 'react';
 import { cn } from '../lib/cn';
 import { IconButton } from './Button';
 import { MiddleText } from './MiddleText';
-import { TAB } from './tabFit';
+import { Reveal, revealGroup } from './Reveal';
 import { rovingTab } from './tablist';
 import { Tooltip } from './Tooltip';
 
 /**
  * ticket 1338: ONE tab of a pane's tab row (Browser and Opened draw the same one): icon, name, close. The row gives each tab its `width`
- * (`tabFit.ts`: natural width within 96-220 px; the front tab keeps its width longest). The × sits in the tab in front; on the other tabs it
- * appears only on hover or keyboard focus, laid over the tab's right end on a solid fill, and the name is cut again to end before it, so no
- * letter is ever half covered. A name too long is cut at the end (a page title) or in the middle (a file name). The row around it is the
- * caller's; everything else on the wrapper (drag, middle click, context menu, data attributes) passes through.
+ * (`tabFit.ts`: natural width within 96-220 px; the front tab keeps its width longest). The × sits in the tab in front; on the other tabs it is
+ * the kit hover reveal (ticket 1341, `ui/Reveal`): shown at once on hover or keyboard focus inside the tab, and after the pointer leaves it waits
+ * the reveal leave delay before fading, so it is still there when the pointer reaches it. The name and the × share a two-column grid: at rest the
+ * name takes both columns (no empty gap where the hidden × is); while the × shows the name ends before it (`data-reveal-narrow`, widening back
+ * only after the × has faded), so no letter is ever under it. A name too long is cut at the end (a page title) or in the middle (a file name).
+ * The row around it is the caller's; everything else on the wrapper (drag, middle click, context menu, data attributes) passes through.
  */
-export function PaneTab({ domId, tabId, selected, icon, label, cut = 'end', width, tip, onSelect, closeLabel, closeKeys, onClose, tabAttrs, className, style, onPointerEnter, onPointerLeave, onFocus, onBlur, ...wrapper }: {
+export function PaneTab({ domId, tabId, selected, icon, label, cut = 'end', width, tip, onSelect, closeLabel, closeKeys, onClose, tabAttrs, className, style, ...wrapper }: {
   /** The tab button's DOM id (a tabpanel can point at it). */
   domId: string;
   /** What the row's roving keys read back (`data-tab-id`). */
@@ -35,32 +37,30 @@ export function PaneTab({ domId, tabId, selected, icon, label, cut = 'end', widt
   /** Extra attributes on the tab button itself (`data-*`, a focus target). */
   tabAttrs?: Record<string, string | number | boolean | undefined>;
 } & Omit<HTMLAttributes<HTMLDivElement>, 'onSelect'>) {
-  const [hover, setHover] = useState(false);
-  const [focused, setFocused] = useState(false);
-  const overlay = !selected && (hover || focused);
-  const reserve = overlay ? TAB.close : 0;
   const name = cut === 'middle'
-    ? <MiddleText text={label} reserve={reserve} />
-    : <span className="block truncate" style={reserve ? { paddingRight: reserve } : undefined}>{label}</span>;
+    ? <MiddleText text={label} />
+    : <span className="block truncate">{label}</span>;
   const button = (
     <button type="button" role="tab" id={domId} data-tab-id={tabId} aria-selected={selected} tabIndex={selected ? 0 : -1} onClick={onSelect} {...tabAttrs}
       className="idx-tab min-w-0 flex-1 text-left">{name}</button>
   );
-  const close = (
-    <Tooltip label={closeLabel} {...(selected && closeKeys ? { keys: closeKeys } : {})} className={cn(!selected && 'absolute inset-y-0 right-0 items-center rounded-md bg-sidebar')}>
-      <IconButton label={closeLabel} tabIndex={-1} size="xs" variant="quiet" data-tab-close={tabId} className="shrink-0" onClick={onClose}><X /></IconButton>
-    </Tooltip>
-  );
   return (
-    <div {...wrapper}
+    <div {...wrapper} {...(selected ? {} : revealGroup())} data-pane-tab={tabId}
       style={width ? { ...style, width } : style}
-      onPointerEnter={(e) => { setHover(true); onPointerEnter?.(e); }} onPointerLeave={(e) => { setHover(false); onPointerLeave?.(e); }}
-      onFocus={(e) => { setFocused(true); onFocus?.(e); }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false); onBlur?.(e); }}
-      className={cn('group relative flex h-7 min-w-browser-tab-min max-w-browser-tab-max shrink-0 items-center gap-1 rounded-md pl-2 text-sm', !selected && 'pr-2',
+      className={cn('relative flex h-7 min-w-browser-tab-min max-w-browser-tab-max shrink-0 items-center gap-1 rounded-md pl-2 text-sm', !selected && 'pr-2',
         selected ? 'bg-overlay-selected text-foreground' : 'text-muted-foreground hover:text-foreground', className)}>
       {icon}
-      {tip ? <Tooltip label={tip} side="bottom" className="min-w-0 flex-1">{button}</Tooltip> : button}
-      {selected || overlay ? close : null}
+      <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1">
+        <span {...(selected ? {} : { 'data-reveal-narrow': '' })} className={cn('row-start-1 flex min-w-0', selected && 'col-start-1')}>
+          {tip ? <Tooltip label={tip} side="bottom" className="min-w-0 flex-1">{button}</Tooltip> : button}
+        </span>
+        {/* Not in front: the × keeps its place (opacity only) and reaches over the tab's right padding, so it ends where the front tab's does. */}
+        <Reveal shown={selected} className={cn('col-start-2 row-start-1 flex items-center', !selected && '-mr-2')}>
+          <Tooltip label={closeLabel} {...(selected && closeKeys ? { keys: closeKeys } : {})}>
+            <IconButton label={closeLabel} tabIndex={-1} size="xs" variant="quiet" data-tab-close={tabId} className="shrink-0" onClick={onClose}><X /></IconButton>
+          </Tooltip>
+        </Reveal>
+      </span>
     </div>
   );
 }
