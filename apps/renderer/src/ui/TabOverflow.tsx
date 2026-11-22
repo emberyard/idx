@@ -56,17 +56,57 @@ export function useStripRoom(ref: React.RefObject<HTMLElement | null>): { room: 
     const room = Math.max(0, Math.floor(el.clientWidth - pad - tail));
     setFit((prev) => (prev.room === room && prev.gap === gap ? prev : { room, gap }));
   };
+  const ro = useRef<ResizeObserver | null>(null);
+  const tails = useRef<HTMLElement[]>([]);
+  // ticket 1352: widths as the observer reports them (the strip's content box, each trailing button's border box), so working out the room reads
+  // no layout. Reading widths on each render forced a layout of the whole window (~10-15 ms of a 400-turn chat switch).
+  const widths = useRef(new Map<Element, number>());
+  const gapPx = useRef<number | null>(null);
+  const fromObserved = (): void => {
+    const el = ref.current;
+    const w = el ? widths.current.get(el) : undefined;
+    if (!el || w === undefined) return;
+    if (gapPx.current === null) gapPx.current = Number.parseFloat(getComputedStyle(el).columnGap) || 0;
+    const gap = gapPx.current;
+    const tail = tails.current.reduce((n, t) => n + (widths.current.get(t) ?? 0) + gap, 0);
+    const room = Math.max(0, Math.floor(w - tail));
+    setFit((prev) => (prev.room === room && prev.gap === gap ? prev : { room, gap }));
+  };
+  const observed = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => () => { ro.current?.disconnect(); ro.current = null; observed.current = null; tails.current = []; widths.current.clear(); }, []);
+  // ticket 1338: a trailing button that appears or changes (the "All tabs N" chip once some tabs overflow) changes the room without resizing the
+  // row itself. It is observed (a change of its width reports through the observer). Checking which strip and which trailing buttons are on
+  // screen reads no layout; the strip element itself can be replaced (the row moves into a group's header), so it is checked on every render.
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el) return undefined;
-    measure.current();
-    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => measure.current());
-    ro?.observe(el);
-    return () => ro?.disconnect();
-  }, [ref]);
-  // ticket 1338: a trailing button that appears or changes (the "All tabs N" chip once some tabs overflow) changes the room without resizing the
-  // row itself, so the room is read again after every render (it only sets state when the number changes).
-  useLayoutEffect(() => { measure.current(); });
+    if (typeof ResizeObserver === 'undefined') {
+      if (!el) return;
+      const now = [...el.querySelectorAll<HTMLElement>('[data-strip-tail]')];
+      if (el !== observed.current || now.length !== tails.current.length || now.some((t, i) => t !== tails.current[i])) { observed.current = el; tails.current = now; measure.current(); }
+      return;
+    }
+    if (el !== observed.current) {
+      ro.current?.disconnect(); widths.current.clear(); tails.current = []; observed.current = el;
+      if (!el) { ro.current = null; return; }
+      // The first report arrives after the browser lays the strip out, before it paints: no measuring here.
+      const obs = new ResizeObserver((entries) => {
+        for (const e of entries) widths.current.set(e.target, e.target === observed.current ? e.contentRect.width : (e.borderBoxSize?.[0]?.inlineSize ?? (e.target as HTMLElement).offsetWidth));
+        fromObserved();
+      });
+      ro.current = obs;
+      obs.observe(el);
+    }
+    if (!el) return;
+    const obs = ro.current!;
+    const now = [...el.querySelectorAll<HTMLElement>('[data-strip-tail]')];
+    const was = tails.current;
+    if (now.length === was.length && now.every((t, i) => t === was[i])) return;
+    tails.current = now;
+    for (const t of was) if (!now.includes(t)) { obs.unobserve(t); widths.current.delete(t); }
+    for (const t of now) if (!was.includes(t)) obs.observe(t);
+    // A button that left gives its room back now; a new one reports its width through the observer.
+    if (was.some((t) => !now.includes(t))) fromObserved();
+  });
   return fit;
 }
 
