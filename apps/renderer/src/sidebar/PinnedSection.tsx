@@ -10,6 +10,7 @@ import { useActions, useIdx } from '../store/context';
 import { byActivity, focusedProjectId, isQuickChat, isUnread, projectLabel, selectActiveSessionId } from '../store/selectors';
 import { useMergedChats } from './autoPark';
 import { useMergedPrs, useSettledIds } from './settled';
+import { nestedUnder, useNestRev } from './nest';
 import { pinnedChatIds } from './pinned';
 import { Button, DropdownMenu, IconButton, Tooltip } from '../ui';
 import { cn } from '../lib/cn';
@@ -102,8 +103,11 @@ export function SettledSection() {
   const [extra, setExtra] = useState(0);
   const shownCount = cap + extra;
   const sectioned = useSectionIndex();
-  const ids = useMemo(() => [...settled].filter((id) => { const x = sessions[id]; if (sectioned.has(id)) return false; const p = x ? projects[x.projectId] : undefined; return !!x && !!p && !p.archived && !isQuickChat(p) && (only === null || x.projectId === only); })
-    .sort((a, b) => byActivity(sessions[a]!, sessions[b]!)), [settled, sessions, projects, only, sectioned]);
+  const nestRev = useNestRev();
+  const pendingArchive = useIdx((s) => s.pendingArchive);
+  // ticket 1329: a settled worker stays under its lead's row (a window of one project keeps its flat list).
+  const ids = useMemo(() => [...settled].filter((id) => { const x = sessions[id]; if (sectioned.has(id)) return false; if (x && only === null && nestedUnder(x, { sessions, pendingArchive }, sectioned) !== null) return false; const p = x ? projects[x.projectId] : undefined; return !!x && !!p && !p.archived && !isQuickChat(p) && (only === null || x.projectId === only); })
+    .sort((a, b) => byActivity(sessions[a]!, sessions[b]!)), [settled, sessions, projects, only, sectioned, nestRev, pendingArchive]);
   if (ids.length === 0) return null;
   return (
     <section aria-label={ALL_CHATS.copy.settledGroup} data-sidebar-section="settled" data-testid="settled-group" data-count={ids.length} className="mt-2 flex flex-col">

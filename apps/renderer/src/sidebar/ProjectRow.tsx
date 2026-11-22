@@ -29,6 +29,7 @@ import { dragEndAsClick, dragSlop } from '../lib/clickSlop';
 import { SessionRow } from './SessionRow';
 import { notPinned } from './waitingOnce';
 import { useSectionIndex } from './sections';
+import { nestedUnder, useNestRev, workersUnder } from './nest';
 import { useSmartTag } from './smartTag';
 import type { MoveTo } from './manualOrder';
 import { moveEntries } from './moveEntries';
@@ -103,7 +104,9 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
   const summary = useMemo(() => projectSummary({ sessions, pendingArchive: pending, attention, permissions }, project), [sessions, pending, attention, permissions, project, hideRev]);
   const tag = useSmartTag();
   const sectioned = useSectionIndex();
-  const chats = useMemo(() => (expanded ? projectChats({ sessions, pendingArchive: pending }, project.id).filter((s) => notPinned(s) && !sectioned.has(s.id) && (!tag || s.smart?.tags.includes(tag))) : []), [expanded, sessions, pending, project.id, tag, sectioned, hideRev]);
+  const nestRev = useNestRev();
+  // ticket 1329: a worker is listed under its lead's row, not as a chat of its own.
+  const chats = useMemo(() => { const st = { sessions, pendingArchive: pending }; return expanded ? projectChats(st, project.id).filter((s) => notPinned(s) && !sectioned.has(s.id) && nestedUnder(s, st, sectioned) === null && (!tag || s.smart?.tags.includes(tag))) : []; }, [expanded, sessions, pending, project.id, tag, sectioned, hideRev, nestRev]);
   const card = useProjectCard(project.id);
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -191,7 +194,8 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
       {expanded ? (
         <div ref={listRef} className={PROJECT_CHATS_NESTED}>
           <TryRows projectId={project.id} />
-          {shown.length > LISTS.virtualizeOver ? (
+          {/* ticket 1329: a row with workers under it is taller than one line, so such a list is not windowed. */}
+          {shown.length > LISTS.virtualizeOver && !shown.some(({ x }) => workersUnder(x.id, { sessions, pendingArchive: pending }, sectioned).length > 0) ? (
             <VirtualList items={shown} rowPx={NEEDS_YOU.rowPx.one} label={projectLabel(project)} virtualizeOver={LISTS.virtualizeOver} className="max-h-80"
               getKey={(item) => item.x.id}
               renderRow={({ x, group }) => (

@@ -76,7 +76,7 @@ describe('children board', () => {
 });
 
 describe('delegate dialog', () => {
-  it('Start child sends the task with the chosen CLI; nothing is sent before the click', async () => {
+  it('Start worker sends the task with the chosen CLI; nothing is sent before the click', async () => {
     const client = createFakeHost({
       'orchestration.board': () => board([]),
       'orchestration.delegate': (p) => ({ status: 'started', row: row(5, { task: p.task }) }),

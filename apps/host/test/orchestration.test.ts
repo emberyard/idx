@@ -139,6 +139,14 @@ describe('OrchestrationService', () => {
     expect(extra.status).toBe('queued');
   });
 
+  it('IDX-1329: links name every started worker with its lead, newest first; a queued worker has no chat yet and is left out', async () => {
+    const h = setup({ cap: 1 });
+    await h.svc.delegate(task());
+    await h.svc.delegate(task());
+    expect(h.svc.links().rows).toEqual([{ childId: h.svc.board('main').rows.find((r) => r.sessionId === 'child1')!.childId, mainId: 'main', sessionId: 'child1' }]);
+    expect(h.svc.board('main').rows.map((r) => r.state)).toContain('queued');
+  });
+
   it('collects a finished child into one summary card in the main chat: its own words, quoted, marked as from a child', async () => {
     const h = setup();
     await h.svc.delegate(task());
@@ -147,7 +155,7 @@ describe('OrchestrationService', () => {
     const part = h.posted[0]!.parts[0]!;
     expect(part).toMatchObject({ type: 'notice', kind: 'info', linkSessionId: 'child1', childResult: { outcome: 'done', cli: 'claude', filesChanged: 2 } });
     expect((part as { detail: string }).detail).toContain('Added 12 tests; all pass.');
-    expect((part as { title: string }).title).toContain('Child Done');
+    expect((part as { title: string }).title).toContain('Worker done');
     const row = h.svc.collect(h.svc.board('main').rows[0]!.childId);
     expect(row).toMatchObject({ state: 'done', result: { outcome: 'done', filesChanged: 2, text: 'Added 12 tests; all pass.' } });
     // Finishing twice (a repeated status) posts one card.

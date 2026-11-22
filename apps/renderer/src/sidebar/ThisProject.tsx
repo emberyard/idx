@@ -20,6 +20,7 @@ import { StartedElsewhereRow } from './StartedElsewhereRow';
 import { ROW_NESTED } from './geometry';
 import { SessionRow } from './SessionRow';
 import { notPinned } from './waitingOnce';
+import { nestedUnder, useNestRev } from './nest';
 import { useSettledIds } from './settled';
 import { useSectionIndex } from './sections';
 import { rollupFor, useAttentionByProject } from '../store/attention';
@@ -54,7 +55,9 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
   const sectioned = useSectionIndex(); // ticket 1264: a chat in a section the person made is listed there
   const settled = useSettledIds(); // ticket 1264: finished, quiet chats are in the Settled group
   const hideRev = useTryHideRev();
-  const chats = useMemo(() => projectChats({ sessions, pendingArchive: pending }, projectId).filter((x) => notPinned(x) && !settled.has(x.id) && !sectioned.has(x.id)), [sessions, pending, projectId, settled, sectioned, hideRev]);
+  const nestRev = useNestRev();
+  // ticket 1329: a worker is listed under its lead's row, not as a chat of its own (a window of one project keeps its flat list).
+  const chats = useMemo(() => { const st = { sessions, pendingArchive: pending }; return projectChats(st, projectId).filter((x) => notPinned(x) && !sectioned.has(x.id) && (header ? nestedUnder(x, st, sectioned) === null : true) && !settled.has(x.id)); }, [sessions, pending, projectId, settled, sectioned, hideRev, nestRev, header]);
   const list = useProjectChatList(projectId, chats, activeSession, now);
   const { sections } = list;
   const byId = useMemo(() => new Map(chats.map((x) => [x.id, x])), [chats]);
