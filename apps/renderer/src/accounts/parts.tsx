@@ -21,7 +21,7 @@ export const AccountIcon = ({ account, className }: { account: Pick<Profile, 'ki
   if (kind === 'acp' || kind === 'acp-home') {
     const mark = account.config?.acpMark;
     const letters = mark && mark.length <= 3 ? mark : 'Aa';
-    return <span aria-hidden data-agent-mark={letters} className={cn('inline-flex size-4 shrink-0 items-center justify-center text-[10px] font-medium leading-none', className)}>{letters}</span>;
+    return <span aria-hidden data-agent-mark={letters} className={cn('inline-flex size-4 shrink-0 items-center justify-center type-caption', className)}>{letters}</span>;
   }
   const id = GENERIC[kind] ?? brandIconForAccountKind(kind) ?? 'claude';
   return <BrandIcon id={id} size="icon" className={cn('text-muted-foreground', className)} />;

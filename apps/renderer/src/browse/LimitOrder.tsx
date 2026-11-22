@@ -67,7 +67,7 @@ export function LimitOrderDialog({ projectId, onClose }: { projectId: string; on
   const agents = [...new Set(profiles.map((p) => p.provider))].filter((id) => (C.agents as readonly string[]).includes(id));
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={C.orderTitle} description={C.terms}>
-      <div className="flex max-h-[28rem] flex-col gap-3 overflow-y-auto px-4 pb-1">
+      <div className="flex max-h-112 flex-col gap-3 overflow-y-auto px-4 pb-1">
         <p className="text-sm text-muted-foreground">{C.orderHint}</p>
         {steps.length === 0 ? <p className="text-sm text-muted-foreground">{C.orderEmpty}</p> : (
           <ol className="flex flex-col">

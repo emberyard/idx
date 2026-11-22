@@ -448,7 +448,7 @@ export function ScheduledPage() {
               </div>
               {saved ? (
                 <section className="flex flex-col gap-1 border-t border-border pt-4">
-                  <h2 className="type-ui font-medium text-foreground">{C.runs}</h2>
+                  <h2 className="header-title">{C.runs}</h2>
                   {runs.length === 0 ? <p className="type-meta text-muted-foreground">{C.noRuns}</p> : null}
                   {runs.map((run) => (
                     <div key={run.id} className="flex flex-col gap-1 border-t border-border py-2">
