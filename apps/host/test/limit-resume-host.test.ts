@@ -98,4 +98,56 @@ describe('continue at the limit reset over the host', () => {
     await a.call('limitResume.clear', { sessionId: chat.id });
     expect(await a.call('limitResume.list', {})).toEqual([]);
   }, 30_000);
+
+  // IDX-1348: the person's own choice under Ask me first (the default): the banner's "Continue by itself" after a rejection. The host must keep
+  // exactly what was picked: armed means one waiting row that is sent once at the reset; Cancel means nothing is left and nothing is sent.
+  it('Ask me first: a rejection arms nothing; Continue by itself schedules one continue, Cancel clears it, the last choice is what happens at the reset', async () => {
+    dir = realpathSync(mkdtempSync(join(tmpdir(), 'idx-limit-ask-')));
+    let h = await boot();
+    let a = await connect(h);
+    const project = await a.call('project.createSandbox', { name: 'Limits' });
+    const chat = await a.call('session.create', { projectId: project.id, kind: 'claude' });
+    const other = await a.call('session.create', { projectId: project.id, kind: 'claude' });
+    for (const c of [chat, other]) {
+      await a.call('session.send', { id: c.id, input: { text: `build ${c.id === chat.id ? 'it' : 'that'}` } });
+      await waitFor(() => (drivers.get(c.id)?.status === 'done' ? true : undefined));
+    }
+    const reset = clock + 5 * HOUR;
+    for (const c of [chat, other]) {
+      drivers.get(c.id)!.events.emit('message', {
+        id: `limit:${c.id}`, sessionId: c.id, role: 'system', ts: clock,
+        parts: [{ type: 'notice', kind: 'limit', title: 'Usage limit reached · weekly limit', limitStatus: 'rejected', tone: 'error', resetsAt: reset }],
+      });
+    }
+    // The default policy says so in the chat and schedules nothing by itself.
+    await waitFor(async () => {
+      const page = await a.call('session.messages', { id: chat.id, limit: 100 });
+      const list: Message[] = Array.isArray(page) ? page : (page as { messages: Message[] }).messages;
+      return list.some((m) => m.role === 'system' && m.parts.some((p) => p.type === 'notice' && p.kind === 'info')) ? true : undefined;
+    });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(await a.call('limitResume.list', {})).toEqual([]);
+
+    // Pick, cancel, pick again on one chat; pick then cancel on the other.
+    const row = await a.call('limitResume.arm', { sessionId: chat.id, at: reset });
+    expect(row).toMatchObject({ sessionId: chat.id, at: reset, state: 'waiting', source: 'you' });
+    expect(await a.call('limitResume.list', {})).toEqual([row]);
+    await a.call('limitResume.clear', { sessionId: chat.id });
+    expect(await a.call('limitResume.list', {})).toEqual([]);
+    await a.call('limitResume.arm', { sessionId: chat.id, at: reset });
+    await a.call('limitResume.arm', { sessionId: other.id, at: reset });
+    await a.call('limitResume.clear', { sessionId: other.id });
+    const kept = await a.call('limitResume.list', {});
+    expect(kept.map((r) => [r.sessionId, r.state, r.source])).toEqual([[chat.id, 'waiting', 'you']]);
+
+    // Across the reset (closed in between): only the chat still picked continues, once.
+    await close();
+    clock = reset + LIMIT_CARD.resume.graceMs + 1000;
+    h = await boot();
+    a = await connect(h);
+    await waitFor(async () => ((await userTexts(a, chat.id)).length === 2 ? true : undefined));
+    expect(await userTexts(a, chat.id)).toEqual(['build it', INTERRUPT.continuePrompt]);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(await userTexts(a, other.id)).toEqual(['build that']);
+  }, 30_000);
 });
