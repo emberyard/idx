@@ -9,7 +9,10 @@
 //      vitest `related` / jest `--findRelatedTests`, the whole import graph); a changed file outside the packages pulls in the tests that
 //      name it; minus the daily-only tests of scripts/ci/test-tiers.json; plus the SAFETY entries whose paths changed.
 //      A failed package group runs once more on its own (timing tests fail falsely on a loaded Mac); it fails only if both runs fail.
-// Everything else (full suites, guards, look and wording checks, meta-tests, drift, live suites) is daily or pre-stable.
+//   5. IDX-1332, whatever files changed: the ALWAYS set of scripts/ci/test-tiers.json: the custom lint rules (raw controls, motion, icons)
+//      and the tests that read the whole source tree or pin a repo-wide count (wording, look, kit and source guards; the migration count
+//      and fingerprints). One hop never selects them, so 54 guard failures and 5 raw buttons reached dev unseen on 21-22 Nov.
+// Everything else (full suites, meta-tests, drift, live suites) is daily or pre-stable.
 //   node scripts/dev/gate.mjs [--base origin/dev] [--title T] [--branch B] [--files <name-status file>] [--plan]
 //   node scripts/dev/gate.mjs --safety <name|all> [--plan]       one safety entry by name (or all), whatever changed
 // Output: one "PASS|FAIL <secs>s  <step>" line per step, then the step logs. Exit 0 pass, 1 fail, 2 usage.
@@ -104,7 +107,7 @@ export function directTests(changed, tests, aliases = {}) {
  * so 7 changed renderer files selected 392 of 613 renderer test files (PR 1195, about 3 minutes); one hop selected 6.
  * Result: [{ dir, targets: [package-relative paths], exclude: [package-relative daily tests], deep, why: [...] }]
  */
-export function planTests({ files, tests, tiers, safety, aliases = () => ({}), deep = false }) {
+export function planTests({ files, tests, tiers, safety, aliases = () => ({}), deep = false, always = [] }) {
   const daily = new Set(tiers.daily.flatMap((g) => g.tests));
   const changedSet = new Set(files);
   const groups = new Map();
@@ -138,6 +141,13 @@ export function planTests({ files, tests, tiers, safety, aliases = () => ({}), d
     get(p.dir).targets.add(p.rel);
     get(p.dir).why.add(`safety: ${e.name}`);
   }
+  // The ALWAYS set: tree-reading tests run on every change, daily-only or not.
+  for (const t of always) {
+    const p = inPackage(t);
+    if (!p) continue;
+    get(p.dir).targets.add(p.rel);
+    get(p.dir).why.add('always: tree guards');
+  }
   return [...groups.values()].filter((g) => g.targets.size).map((g) => ({
     dir: g.dir,
     targets: [...g.targets].sort(),
@@ -157,6 +167,9 @@ export function testCommand(g, kind) {
   if (kind === 'jest') return ['pnpm', ['exec', 'jest', '--ci', '--passWithNoTests', ...g.exclude.flatMap((e) => ['--testPathIgnorePatterns', esc(e)]), '--findRelatedTests', ...g.targets]];
   return ['pnpm', ['exec', 'vitest', 'related', '--run', '--passWithNoTests', ...g.exclude.flatMap((e) => ['--exclude', e]), ...g.targets]];
 }
+
+/** Pure: the repo paths of the ALWAYS tests (tiers.always.tests: [{ path, why }]). */
+export function alwaysTests(tiers) { return (tiers.always?.tests ?? []).map((t) => t.path); }
 
 export function loadTiers(root) { return JSON.parse(readFileSync(join(root, TIERS_FILE), 'utf8')); }
 
@@ -232,7 +245,11 @@ async function main(argv) {
   }
   console.log(`safety: ${safety.map((e) => e.name).join(', ') || '-'}`);
   const aliases = (dir) => { try { return JSON.parse(readFileSync(join(root, dir, 'package.json'), 'utf8')).imports ?? {}; } catch { return {}; } };
-  const groups = planTests({ files, tests: only ? {} : readTests(root), tiers, safety, aliases, deep: process.env.GATE_RELATED === 'deep' });
+  // --safety <name> runs that entry alone; a change runs the ALWAYS set too.
+  const always = only ? [] : alwaysTests(tiers);
+  if (!only) console.log(`always: ${tiers.always?.name ?? '-'} (${always.length} test file(s), ${(tiers.always?.commands ?? []).length} lint rule(s))`);
+  if (!only) for (const cmd of tiers.always?.commands ?? []) await step(`always ${cmd.slice(1).join(' ')}`, () => sh(cmd[0], cmd.slice(1), root));
+  const groups = planTests({ files, tests: only ? {} : readTests(root), tiers, safety, aliases, deep: process.env.GATE_RELATED === 'deep', always });
   for (const g of groups) console.log(`tests ${g.dir}: ${g.targets.length} target(s), ${g.exclude.length} daily-only excluded (${g.why.join('; ')})`);
   if (dryRun) for (const g of groups) { const [c, a] = testCommand(g, runnerOf(root, g.dir)); console.log(`   (cd ${g.dir} && ${c} ${a.join(' ')})`); }
   const limit = Math.max(1, Number(process.env.RELATED_JOBS) || 2);

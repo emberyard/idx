@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { directTests, importsOf, loadTiers, patternRe, planTests, safetyFor, testCommand, typecheckSet } from './gate.mjs';
+import { alwaysTests, directTests, importsOf, loadTiers, patternRe, planTests, safetyFor, testCommand, typecheckSet } from './gate.mjs';
 import { configsOf, fastConfig } from './typecheck-fast.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -58,6 +58,24 @@ test('a daily-only test runs per change only when the change edits it', () => {
   const tests = { 'apps/renderer/src/lib/tokenGuard.test.ts': 'scan()' };
   const g = planTests({ files, tests, tiers, safety: [] }).find((x) => x.dir === 'apps/renderer');
   assert.ok(g.targets.includes('src/lib/tokenGuard.test.ts') && !g.exclude.includes('src/lib/tokenGuard.test.ts'));
+});
+
+test('IDX-1332: the always set runs whatever changed: every tree guard and migration pin, each with a reason, and the lint rules', () => {
+  const always = alwaysTests(tiers);
+  assert.ok(always.length >= 40);
+  for (const t of tiers.always.tests) { assert.ok(existsSync(join(root, t.path)), `${t.path} does not exist`); assert.ok(t.why && t.why.length > 10, `${t.path} has no reason`); }
+  assert.equal(new Set(always).size, always.length);
+  // every daily guard group that reads the tree is in it, so a new guard added to those groups cannot be forgotten
+  for (const g of tiers.daily.filter((d) => /wording guards|look guards|kit guards|source guards/.test(d.group))) for (const t of g.tests) assert.ok(always.includes(t), `${t} is a tree guard but not in always`);
+  for (const t of ['apps/host/test/db.test.ts', 'apps/host/test/migration-collision.test.ts', 'apps/renderer/src/lib/tokenGuard.test.ts', 'apps/renderer/src/ui/rawControls.test.ts']) assert.ok(always.includes(t));
+  assert.ok(tiers.always.commands.some((c) => c.join(' ') === 'node scripts/lint/raw-controls.mjs'));
+  // a change that touches one unrelated doc still runs them
+  const groups = planTests({ files: ['docs/KT.md'], tests: {}, tiers, safety: [], always });
+  const r = groups.find((x) => x.dir === 'apps/renderer');
+  assert.ok(r.targets.includes('src/ui/kitGuard.test.ts') && r.targets.includes('src/uxWriting.test.ts'));
+  assert.ok(groups.find((x) => x.dir === 'apps/host').targets.includes('test/frecency.test.ts'));
+  // and without the set nothing is selected: this is the hole
+  assert.equal(planTests({ files: ['docs/KT.md'], tests: {}, tiers, safety: [] }).length, 0);
 });
 
 test('commands: one hop names test files; deep mode is vitest related with excludes / jest findRelatedTests', () => {
