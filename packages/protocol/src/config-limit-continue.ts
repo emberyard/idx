@@ -51,9 +51,9 @@ export type LimitStep =
   | { kind: 'agent'; agent: string; profileId?: string | undefined };
 
 export const LIMIT_CONTINUE_COPY = {
-  cardTitle: (agent: string, account: string, when?: string): string =>
-    // IDX-1328: one short line: who, and when it resets (left out when the agent did not say).
-    when ? `${agent} ${account} hit its limit · resets ${when}` : `${agent} ${account} hit its limit`,
+  cardTitle: (agent: string, account: string, when?: string, unknown = false): string =>
+    // IDX-1328: one short line: who, and when it resets. IDX-1340: when nothing reported a reset, the bar says so once.
+    when ? `${agent} ${account} hit its limit · resets ${when}` : unknown ? `${agent} ${account} hit its limit · reset time not reported` : `${agent} ${account} hit its limit`,
   waiting: (when: string): string => `Waiting until ${when}.`,
   continued: (account: string): string => `Continued on ${account}.`,
   handed: (agent: string): string => `Handed to ${agent}.`,
@@ -61,7 +61,8 @@ export const LIMIT_CONTINUE_COPY = {
   claimed: (name: string): string => `Another chat is using ${name}.`,
   waitingForYou: 'Waiting for you.',
   noTime: 'It did not say when it resets, so this chat cannot wait on its own.',
-  unattended: 'This chat runs without asking, so it waits for you.',
+  /** IDX-1340: the IDX-1286 rule (no account switch by itself in Run without asking or Auto) said as what to press. */
+  unattended: 'It will not switch account by itself in Run without asking. Press Switch agent to continue.',
   toolStill: 'A tool was still running.',
   noAccount: 'No other account of this agent is ready.',
   noAgent: 'No other agent is ready.',
