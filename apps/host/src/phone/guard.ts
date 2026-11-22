@@ -1,4 +1,3 @@
-import { PHONE_LINK } from '@idx/protocol/config-phone-link';
 import type { TakeResult } from './attachments.js';
 import type { StepUpTarget } from './step-up.js';
 import { PHONE_REMOTE, bypassConfirmedFor, type BypassFacts } from '@idx/protocol/config';
@@ -48,14 +47,7 @@ export interface GuardContext {
    * Absent = the switch is on and no phone has a key (the `confirmBypass: true` rule).
    */
   stepUp?: { allowed: () => boolean; hasKey: (deviceId: string) => boolean; verify: (deviceId: string, target: StepUpTarget, proof: unknown) => boolean } | undefined;
-  /**
-   * `via` = how the socket reached the Mac; `sealed` = it runs inside the seal (the sealed home Wi-Fi path or the relay); `encrypted` = it
-   * never crossed a network in the clear (the seal, the relay, or a loopback connection from Tailscale Serve or the away tunnel; a plain
-   * connection from a 100.x address is not); `ownSeal` = the seal was opened with this phone's own sealed home Wi-Fi secret.
-   */
-  caller?: { deviceId: string; origin: string | undefined; via?: 'tailscale' | 'lan' | 'away' | 'relay' | undefined; sealed?: boolean | undefined; encrypted?: boolean | undefined; ownSeal?: boolean | undefined } | undefined;
-  /** IDX-1347: whether a phone already has a sealed home Wi-Fi secret. */
-  link?: { has: (deviceId: string) => boolean } | undefined;
+  caller?: { deviceId: string; origin: string | undefined } | undefined;
   /** IDX-1113: the pictures this Mac holds for phones. Without it a phone cannot send any. */
   attachments?: { take: (deviceId: string, sessionId: string, ids: readonly unknown[]) => TakeResult } | undefined;
 }
@@ -97,11 +89,6 @@ export async function guardCall(method: string, raw: unknown, ctx: GuardContext)
   // A phone's own alerts: always the calling phone (a `deviceId` in the params is replaced), never another one.
   if (DEVICE_SCOPED.has(method)) {
     if (!ctx.caller) return refuse(GUARD_COPY.method);
-    // IDX-1347: the sealed home Wi-Fi secret and a device key are taken only over a connection that is already encrypted, never over
-    // plain home Wi-Fi (where a sniffed token could race the real phone). A phone that already has a secret gets a new one only from
-    // inside its own seal (proof that it holds the old one), so a stolen token cannot replace it.
-    if ((method === 'phone.link.enroll' || method === 'phone.stepUp.register') && ctx.caller.encrypted !== true) return refuse(PHONE_LINK.copy.enrollPlain);
-    if (method === 'phone.link.enroll' && ctx.link?.has(ctx.caller.deviceId) && ctx.caller.ownSeal !== true) return refuse(PHONE_LINK.copy.linkTaken);
     const { deviceId: _ignored, origin: _origin, ...rest } = p;
     return { ok: true, params: { ...rest, deviceId: ctx.caller.deviceId, ...(method === 'phone.alerts.subscribe' && ctx.caller.origin ? { origin: ctx.caller.origin } : {}) } };
   }

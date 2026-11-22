@@ -34,7 +34,7 @@ export interface GatewayDeps {
   /** The host's own RPC socket, with its token (loopback only). */
   upstreamUrl: () => string;
   /** `caller` = the paired phone making the call and its checked page Origin (device-scoped methods act on that phone only). */
-  guard: (method: string, params: unknown, caller: { deviceId: string; origin: string | undefined; via?: Via | undefined; sealed?: boolean | undefined; encrypted?: boolean | undefined; ownSeal?: boolean | undefined }) => Promise<GuardResult>;
+  guard: (method: string, params: unknown, caller: { deviceId: string; origin: string | undefined }) => Promise<GuardResult>;
   now: () => number;
   /** IDX-746: this Mac's version for `/api/info` and the pairing reply (tests set it; default = the host package). */
   hostVersion?: string | undefined;
@@ -291,20 +291,18 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
 
   /**
    * The paired device of a request: the web app's cookie, or the native app's bearer token (same store, same hash). IDX-1347: a token
-   * that is only for encrypted paths (a sealed phone's) is refused on any plain connection ('sealedOnly'); the new token from
-   * `phone.link.enroll` replaces the old one the first time it is accepted.
+   * from a sealed pairing is accepted only over https (Tailscale Serve, shown by its headers, or the away address); on any plain
+   * connection, a bare loopback one included, it is refused ('sealedOnly'). Its own seal and the relay are separate paths.
    */
   const deviceOf = (req: IncomingMessage): StoredDevice | 'sealedOnly' | null => {
     const bearer = readBearer(req);
     const cred = deps.store.credential(bearer ?? readCookie(req, PHONE_REMOTE.cookieName));
     if (!cred) return null;
     if (!(bearer ? credentialFresh(cred.device, deps.now()) : cookieFresh(cred.device, deps.now()))) return null;
-    // Not loopback = straight over a network in the clear (home Wi-Fi, or plain http to a 100.x address, which is the Wi-Fi too when
-    // Tailscale is off on either side). Tailscale Serve and the away tunnel arrive on loopback.
-    if (cred.sealedOnly && !isLoopback(req)) return 'sealedOnly';
-    if (cred.next) deps.store.promoteToken(cred.device.id);
+    if (cred.sealedOnly && !(isAwayRequest(req, awayHost()) || serveShaped(req))) return 'sealedOnly';
     return cred.device;
   };
+
   /** Funnel and a Serve login that is not this Mac's are refused before any pairing code is used or any device is written. */
   const awayHost = (): string | undefined => deps.awayHost?.();
   const blocked = (req: IncomingMessage): boolean => isFunnelRequest(req) || (!isAwayRequest(req, awayHost()) && !serveLoginOk(req, deps.macLogin?.()));
@@ -371,7 +369,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
       if (result === 'limited' || deps.pairing.locked()) deps.onChange(); // Settings says: make a new code
       return send(res, result === 'limited' ? S.tooMany : result === 'expired' ? S.gone : S.forbidden, JSON.stringify({ error: result }), 'application/json');
     }
-    const added = deps.store.add(name, deps.now(), stepUpKey);
+    const added = deps.store.add(name, deps.now(), stepUpKey, { native });
     if (!added) return send(res, S.conflict, JSON.stringify({ error: 'full' }), 'application/json');
     touch(added.device, viaOf(req, awayHost()), true);
     const reported = protocolOf(body.protocol);
@@ -492,11 +490,15 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
           startLinkLeg(ws, {
             store: deps.store, pairing: deps.pairing, now: deps.now, clientAddress: addr, capabilities, addresses: () => deps.addresses?.() ?? [],
             stepUpMacId: () => deps.stepUpMacId?.() ?? '', validKey: validStepUpKey, fresh: (d) => credentialFresh(d, deps.now()),
-            adopt: (link, device, ownSeal) => {
+            adopt: (link, device) => {
               linkPending.delete(ws);
               if (!stillPaired(device.id) || (sockets.get(device.id)?.size ?? 0) >= PHONE_REMOTE.limits.connectionsPerDevice) return false;
-              onPhone(link, device, via, undefined, 'phone', { sealed: true, encrypted: true, ownSeal });
+              onPhone(link, device, via, undefined, 'phone', true);
               return true;
+            },
+            replaced: (id) => {
+              for (const l of sockets.get(id) ?? []) l.terminate();
+              if (deps.store.remove(id)) deps.log(`phone paired again: its earlier pairing ended (${id})`);
             },
             log: (m) => deps.log(m), onChange: deps.onChange,
           });
@@ -520,15 +522,14 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
       wss.handleUpgrade(req, socket, head, (ws) => {
         // Removed while the upgrade was in flight: the socket never starts.
         if (!stillPaired(device.id)) return void ws.close(PHONE_REMOTE.wsCloseRevoked, 'removed');
-        onPhone(linkFromNodeSocket(ws), device, via, origin, desktopSocket ? 'desktop' : 'phone', { sealed: false, encrypted: isLoopback(req) });
+        onPhone(linkFromNodeSocket(ws), device, via, origin, desktopSocket ? 'desktop' : 'phone', false);
       });
     } catch {
       socket.destroy();
     }
   });
 
-  function onPhone(link: PhoneLink, device: StoredDevice, via: Via, origin: string | undefined, surface: 'phone' | 'desktop', trust: { sealed: boolean; encrypted: boolean; ownSeal?: boolean }): void {
-    const { sealed } = trust;
+  function onPhone(link: PhoneLink, device: StoredDevice, via: Via, origin: string | undefined, surface: 'phone' | 'desktop', sealed: boolean): void {
     const set = sockets.get(device.id) ?? new Set<PhoneLink>();
     sockets.set(device.id, set);
     set.add(link);
@@ -582,6 +583,9 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
         // Additive: an older phone's decoder drops the unknown field. A failing address list never blocks the hello.
         let addresses: string[] | null = null;
         try { addresses = deps.addresses?.() ?? null; } catch { addresses = null; }
+        // IDX-1347: a sealed phone never gets the list over a plain home Wi-Fi socket (a sniffer would learn the away address). Such a
+        // socket cannot open for it anyway; this keeps it so. Unsealed phones get it as before (#1301).
+        if (device.tokenSealed && via === 'lan' && !sealed) addresses = null;
         if (addresses && r !== null && typeof r === 'object' && !Array.isArray(r)) {
           const next = encodeResult(decoded.frame.id, { ...(r as object), addresses });
           const again = decodeFrame(next);
@@ -608,7 +612,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
       if (!stillPaired(device.id)) return void link.close(PHONE_REMOTE.wsCloseRevoked, 'removed');
       if (!bucket.take()) return toPhone(encodeError(id, new RpcError(RpcErrorCode.Forbidden, 'Too many requests. Slow down.')));
       touch(device, via);
-      void deps.guard(method, params, { deviceId: device.id, origin, via, sealed, encrypted: trust.encrypted, ownSeal: trust.ownSeal === true }).then((g) => {
+      void deps.guard(method, params, { deviceId: device.id, origin }).then((g) => {
         if (!g.ok) return toPhone(encodeError(id, new RpcError(RpcErrorCode.Forbidden, g.message)));
         if (method === 'session.answerPermission') {
           const a = g.params as { permissionId?: unknown; decision?: unknown };
@@ -631,7 +635,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
           const pr = protocolOf(a?.protocol) ?? undefined;
           if (v || pr) deps.store.setApp(device.id, { version: v, protocol: pr });
           advertised = new Set(Array.isArray(a?.features) ? a.features.filter((x): x is string => typeof x === 'string' && x.length <= PHONE_COMPAT.versionMaxChars) : []);
-          if (surface === 'phone' && (a as { client?: unknown } | null)?.client === 'native') helloIds.add(id);
+          if (surface === 'phone' && (a as { client?: unknown } | null)?.client === 'native') { helloIds.add(id); deps.store.markNative(device.id); }
         }
         // IDX-1134: fcm answers exist only for a phone that advertised alerts-fcm on this socket.
         const feat = featureOfMethod(method);
@@ -673,7 +677,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     adopt(link, device, via) {
       if (!stillPaired(device.id)) return false;
       if ((sockets.get(device.id)?.size ?? 0) >= PHONE_REMOTE.limits.connectionsPerDevice) return false;
-      onPhone(link, device, via, undefined, 'phone', { sealed: true, encrypted: true });
+      onPhone(link, device, via, undefined, 'phone', true);
       return true;
     },
     dropPlainHome() {

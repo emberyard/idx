@@ -114,16 +114,22 @@ describe('Settings > Phone (ticket 624)', () => {
     void user;
   });
 
-  it('IDX-1347: a phone whose device key or sealed secret changed after pairing says so, quietly, on its row', async () => {
-    const at = Date.now() - 5 * 60_000;
-    const client = createFakeHost({ 'phone.status': () => on({ lan: true, listening: 'lan', devices: [
-      { id: 'a', name: 'Phone a', pairedAt: 1, connected: 0, securityChangedAt: at, securityChange: 'link' },
-      { id: 'b', name: 'Phone b', pairedAt: 1, connected: 0, securityChangedAt: at, securityChange: 'key' },
-      { id: 'c', name: 'Phone c', pairedAt: 1, connected: 0 },
-    ] }) });
-    renderWithIdx(ui, { ...phone, client });
-    const lines = await screen.findAllByTestId('phone-security-change');
-    expect(lines.map((l) => l.textContent)).toEqual([PHONE_LINK.copy.linkChanged('5m'), PHONE_LINK.copy.keyChanged('5m')]);
+  it('IDX-1347: an iPhone app not paired with the seal gets one quiet line, Pair again, with the home Wi-Fi QR button', async () => {
+    let calls = 0;
+    const client = createFakeHost({
+      'phone.status': () => on({ lan: true, listening: 'lan', lanUrls: ['http://192.168.1.5:47624'], devices: [
+        { id: 'a', name: 'Phone a', pairedAt: 1, connected: 0, pairAgain: true },
+        { id: 'b', name: 'Phone b', pairedAt: 1, connected: 0, sealed: true },
+        { id: 'c', name: 'Web phone', pairedAt: 1, connected: 0 },
+      ] }),
+      'phone.startPairing': (p) => { calls += 1; expect(p).toEqual({ via: 'lan' }); return { code: 'ABCD2345', url: 'http://192.168.1.5:47624/pair', expiresAt: Date.now() + 60_000, qr: [[true]] } as never; },
+    });
+    const { user } = renderWithIdx(ui, { ...phone, client });
+    const lines = await screen.findAllByTestId('phone-pair-again');
+    expect(lines).toHaveLength(1);
+    expect(lines[0]!.textContent).toContain(PHONE_LINK.copy.pairAgain);
+    await user.click(within(lines[0]!).getByRole('button'));
+    expect(calls).toBe(1);
   });
 
   it('shows the Tailscale steps and the exact serve command while Tailscale is not set up', async () => {

@@ -9,7 +9,7 @@ import { PHONE_REMOTE, isTailscaleIPv4 } from '@idx/protocol/config';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { PHONE_LINK, linkSecretOf, linkSocketOf } from '@idx/protocol/config-phone-link';
 import { createRpcClient, type RpcClient } from '@idx/protocol/rpc';
-import { KIND_DATA, decodeRelay, encodeRelay, keyIdOf, pskFromB64, sealPhoneSocket, type RawSocket } from '@idx/phone-relay';
+import { KIND_DATA, decodeRelay, encodeRelay, keyIdOf, pairThroughRelay, pskFromB64, sealPhoneSocket, type RawSocket } from '@idx/phone-relay';
 import { startHost, type RunningHost } from '../src/index.js';
 import { FakeDriver } from '../src/testing.js';
 import { GUARD_COPY } from '../src/phone/guard.js';
@@ -88,7 +88,7 @@ function upgradeStatus(url: string, headers: Record<string, string>): Promise<nu
   });
 }
 
-describe('IDX-1347 review attacks now fail', { timeout: 120_000 }, () => {
+describe('IDX-1347 review attacks (rounds 1 and 2) now fail', { timeout: 120_000 }, () => {
   let dataDir: string;
   let host: RunningHost | null = null;
   const clients: RpcClient[] = [];
@@ -126,71 +126,119 @@ describe('IDX-1347 review attacks now fail', { timeout: 120_000 }, () => {
     const r = await fetch(`${origin}/api/pair`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: pairing.code, name: 'Owner iPhone', client: 'native', appVersion: '0.1.80' }) });
     return (await r.json()) as { token: string; deviceId: string };
   }
-  /** Loopback stands in for an encrypted path (Tailscale Serve and the away tunnel arrive on loopback). */
-  async function encrypted(port: number, token: string) {
+
+  /** A plain-home-Wi-Fi socket from the LAN address. */
+  async function plainWs(port: number, token: string) {
+    const c = createRpcClient(new WebSocket(`ws://${ADDR}:${port}/ws`, { headers: { authorization: `Bearer ${token}` } }));
+    clients.push(c);
+    await c.ready;
+    return c;
+  }
+  /** What the away tunnel or a local process looks like: loopback, no Tailscale Serve headers. */
+  async function bareLoopback(port: number, token: string) {
     const c = createRpcClient(new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers: { authorization: `Bearer ${token}` } }));
     clients.push(c);
     await c.ready;
     return c;
   }
+  async function sealedPairWith(desk: RpcClient, origin: string, room: string, key: { pub: string }) {
+    const pairing = await desk.call('phone.startPairing', { via: 'lan' });
+    const r = await pairThroughRelay({
+      socket: captured(new WebSocket(linkSocketOf(origin)!), []), psk: pskFromB64(linkSecretOf(pairing.scan!)!)!, roomId: room, code: pairing.code,
+      name: 'Sealed', appVersion: '0.1.93', protocol: PHONE_COMPAT.protocol, features: [], timeoutMs: 8000, awaitReady: true, extra: { stepUpKey: key.pub },
+    });
+    if (!r.ok) throw new Error('sealed pair');
+    return r;
+  }
 
-  it('was "TOFU race": a sniffed token on plain home Wi-Fi can no longer register its key; the real phone registers over an encrypted path and keeps Run without asking', async () => {
-    if (!ON_LAN) return;
-    const { desk, port, origin, chat } = await boot();
+  it('no call other than QR pairing sets or changes a key or a secret, on any transport (plain, bare loopback, the away address, inside the seal, the desktop)', async () => {
+    const { desk, port, origin, info } = await boot();
     const owner = await plainPair(desk, origin);
-    const thief = createRpcClient(new WebSocket(`ws://${ADDR}:${port}/ws`, { headers: { authorization: `Bearer ${owner.token}` } }));
-    clients.push(thief);
-    await thief.ready;
+    const sealedKey = phoneKey();
+    const sealed = await sealedPairWith(desk, origin, info.link!.room, sealedKey);
+    const before = JSON.stringify((await desk.call('phone.status', {})).devices.map((d) => ({ id: d.id, stepUp: d.stepUp ?? false })));
+    const k = phoneKey();
+    const tries: Array<[string, RpcClient]> = [];
+    if (ON_LAN) tries.push(['plain home Wi-Fi', await plainWs(port, owner.token)]);
+    tries.push(['bare loopback (away tunnel, local process)', await bareLoopback(port, owner.token)]);
+    await desk.call('phone.configure', { away: 'https://mac.example.test' });
+    const away = createRpcClient(new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers: { authorization: `Bearer ${sealed.token}`, host: 'mac.example.test' } }));
+    clients.push(away);
+    await away.ready;
+    tries.push(['the away address (https)', away]);
+    const inSeal = createRpcClient(sealPhoneSocket(captured(new WebSocket(linkSocketOf(origin)!), []), { psk: pskFromB64(sealed.psk)!, roomId: info.link!.room, token: sealed.token, timeoutMs: 5000 }));
+    clients.push(inSeal);
+    tries.push(['inside its own seal', inSeal]);
+    for (const [where, c] of tries) {
+      for (const m of ['phone.stepUp.register', 'phone.link.enroll']) {
+        expect(await messageOf(c.call(m as never, { deviceId: 'x', key: k.pub } as never)), `${m} ${where}`).toBe(GUARD_COPY.method);
+      }
+    }
+    // The Mac's own (desktop) connection has no such method either.
+    for (const m of ['phone.stepUp.register', 'phone.link.enroll']) expect(await messageOf(desk.call(m as never, { deviceId: owner.deviceId, key: k.pub } as never)), m).not.toBe('ok');
+    // A plain pairing POST cannot name and end another pairing.
+    const pairing = await desk.call('phone.startPairing', { via: 'lan' });
+    await fetch(`${origin}/api/pair`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: pairing.code, name: 'x', client: 'native', replaces: { deviceId: sealed.deviceId, token: sealed.token } }) });
+    // A pairing message sent inside a paired phone's own seal (not the QR's) is refused.
+    const re = await pairThroughRelay({
+      socket: captured(new WebSocket(linkSocketOf(origin)!), []), psk: pskFromB64(sealed.psk)!, roomId: info.link!.room, code: 'ABCD2345',
+      name: 'x', appVersion: '0.1.93', protocol: PHONE_COMPAT.protocol, features: [], timeoutMs: 3000, extra: { stepUpKey: k.pub },
+    });
+    expect(re.ok).toBe(false);
+    const after = (await desk.call('phone.status', {})).devices;
+    // The two phones are exactly as they were (the plain POST only added a third, unkeyed phone).
+    expect(JSON.stringify(after.filter((d) => d.id === owner.deviceId || d.id === sealed.deviceId).map((d) => ({ id: d.id, stepUp: d.stepUp ?? false })))).toBe(before);
+    expect(after.some((d) => d.id === sealed.deviceId)).toBe(true);
+    expect(after.find((d) => d.id === owner.deviceId)).not.toHaveProperty('stepUp');
+  });
+
+  it('was R2-A: a sniffed plain token on loopback cannot take a key or a secret, cannot open a seal, and never makes Settings say "sealed"', async () => {
+    if (!ON_LAN) return;
+    const { desk, port, origin, chat, info } = await boot();
+    const owner = await plainPair(desk, origin);
+    const thief = await bareLoopback(port, owner.token);
     const tk = phoneKey();
-    expect(await messageOf(thief.call('phone.stepUp.register', { deviceId: 'x', key: tk.pub }))).toBe(PHONE_LINK.copy.enrollPlain);
-    expect((await desk.call('phone.status', {})).devices[0]).not.toHaveProperty('stepUp');
-    const real = await encrypted(port, owner.token);
-    const rk = phoneKey();
-    expect((await real.call('phone.stepUp.register', { deviceId: 'x', key: rk.pub })).ok).toBe(true);
-    // The thief's own key never works, and its confirmBypass alone is refused now that the phone has a key.
-    const ch = await thief.call('phone.stepUp.start', { deviceId: 'x', action: 'setMode', target: chat.id });
-    expect(await messageOf(thief.call('session.setMode', { id: chat.id, mode: 'bypass', stepUp: { id: ch.id, signature: tk.sign(ch.message) } } as never))).toBe(GUARD_COPY.bypassStepUpFailed);
-    expect(await messageOf(thief.call('session.setMode', { id: chat.id, mode: 'bypass', confirmBypass: true } as never))).toBe(GUARD_COPY.bypassConfirm);
-    // The real phone signs and gets Run without asking.
-    const ok = await real.call('phone.stepUp.start', { deviceId: 'x', action: 'setMode', target: chat.id });
-    expect((await real.call('session.setMode', { id: chat.id, mode: 'bypass', stepUp: { id: ok.id, signature: rk.sign(ok.message) } } as never)).permissionMode).toBe('bypass');
-  });
-
-  it('was "enroll is not TOFU": once the phone has its secret, a stolen token cannot replace it, and the real phone keeps home Wi-Fi', async () => {
-    const { desk, port, origin, info } = await boot();
-    const owner = await plainPair(desk, origin);
-    const real = await encrypted(port, owner.token);
-    const mine = await real.call('phone.link.enroll', { deviceId: 'x' });
-    expect(mine.token).toBeTruthy();
-    const thief = await encrypted(port, owner.token);
-    expect(await messageOf(thief.call('phone.link.enroll', { deviceId: 'x' }))).toBe(PHONE_LINK.copy.linkTaken);
-    const realSealed = createRpcClient(sealPhoneSocket(captured(new WebSocket(linkSocketOf(origin)!), []), { psk: pskFromB64(mine.psk)!, roomId: info.link!.room, token: mine.token!, timeoutMs: 5000 }));
-    clients.push(realSealed);
-    expect((await realSealed.call('host.ping', {})).pong).toBe(true);
-    // From inside its own seal the phone may renew its secret (proof that it holds the old one).
-    const renewed = await realSealed.call('phone.link.enroll', { deviceId: 'x' });
-    expect(renewed.psk).not.toBe(mine.psk);
-    // The thief's (old) token is gone now that the phone used its new one.
-    expect(await upgradeStatus(`ws://127.0.0.1:${port}/ws`, { authorization: `Bearer ${owner.token}` })).toBe(401);
-  });
-
-  it('was "no rotation": after the phone gets its secret and uses its new token, the token that crossed Wi-Fi in clear no longer works on plain /ws or HTTP', async () => {
-    if (!ON_LAN) return;
-    const { desk, port, origin, info } = await boot();
-    const owner = await plainPair(desk, origin);
-    const real = await encrypted(port, owner.token);
-    const got = await real.call('phone.link.enroll', { deviceId: 'x' });
-    const sealed = createRpcClient(sealPhoneSocket(captured(new WebSocket(linkSocketOf(origin)!), []), { psk: pskFromB64(got.psk)!, roomId: info.link!.room, token: got.token!, timeoutMs: 5000 }));
-    clients.push(sealed);
-    await sealed.call('host.ping', {});
+    expect(await messageOf(thief.call('phone.stepUp.register' as never, { deviceId: 'x', key: tk.pub } as never))).toBe(GUARD_COPY.method);
+    expect(await messageOf(thief.call('phone.link.enroll' as never, { deviceId: 'x' } as never))).toBe(GUARD_COPY.method);
+    // The real phone (released binary) keeps today's rule: confirmBypass still works for it.
+    const real = await plainWs(port, owner.token);
+    expect((await real.call('session.setMode', { id: chat.id, mode: 'bypass', confirmBypass: true } as never)).permissionMode).toBe('bypass');
+    // The thief has no sealed secret for this phone; a seal with a guessed one never opens, and the plain token never rides another's seal.
+    const someone = await sealedPairWith(desk, origin, info.link!.room, phoneKey());
+    const mixed = createRpcClient(sealPhoneSocket(captured(new WebSocket(linkSocketOf(origin)!), []), { psk: pskFromB64(someone.psk)!, roomId: info.link!.room, token: owner.token, timeoutMs: 3000 }));
+    clients.push(mixed);
+    expect(await codeOf(mixed.call('host.ping', {}))).not.toBe('ok');
     const st = await desk.call('phone.status', {});
-    expect(st.devices[0]).toMatchObject({ sealed: true });
-    expect(st.plainHome).toBe(true);
-    expect(await upgradeStatus(`ws://${ADDR}:${port}/ws`, { authorization: `Bearer ${owner.token}` })).toBe(401);
-    expect((await fetch(`${origin}/`, { headers: { authorization: `Bearer ${owner.token}` } })).status).toBe(401);
-    // And the new token is refused on plain home Wi-Fi too.
-    expect(await upgradeStatus(`ws://${ADDR}:${port}/ws`, { authorization: `Bearer ${got.token!}` })).toBe(403);
-    expect((await fetch(`${origin}/`, { headers: { authorization: `Bearer ${got.token!}` } })).status).toBe(403);
+    const dev = st.devices.find((d) => d.id === owner.deviceId)!;
+    expect(dev).not.toHaveProperty('sealed');
+    expect(dev).toMatchObject({ pairAgain: true });
+  });
+
+  it('was R2-B: there is no enrol reply to lose; a pairing whose last step is lost is undone on the Mac and never kept by the phone', async () => {
+    const { desk, origin, info } = await boot();
+    const pairing = await desk.call('phone.startPairing', { via: 'lan' });
+    // The phone takes the pairing reply and the rotated secret, then the socket dies before `rotated` reaches the Mac.
+    const ws = new WebSocket(linkSocketOf(origin)!);
+    const raw = captured(ws, []);
+    const dying: RawSocket = { ...raw, get readyState() { return raw.readyState; }, send(d) { const f = decodeRelay(d); if (f && seen >= 2) { ws.terminate(); return; } raw.send(d); }, close: raw.close, addEventListener: raw.addEventListener };
+    let seen = 0;
+    ws.on('message', () => { seen += 1; });
+    const r = await pairThroughRelay({
+      socket: dying, psk: pskFromB64(linkSecretOf(pairing.scan!)!)!, roomId: info.link!.room, code: pairing.code,
+      name: 'Lost', appVersion: '0.1.93', protocol: PHONE_COMPAT.protocol, features: [], timeoutMs: 4000, awaitReady: true,
+    });
+    expect(r.ok).toBe(false);
+    await new Promise((ok) => setTimeout(ok, 200));
+    expect((await desk.call('phone.status', {})).devices).toHaveLength(0);
+  });
+
+  it('R2-C (kept, documented): held unfinished sockets from one address get 429 on /v1/link; the phone is never pushed to plain (only an on-path attacker can do this, and it can drop packets anyway)', async () => {
+    const { origin } = await boot();
+    const url = linkSocketOf(origin)!;
+    const hold = await Promise.all(Array.from({ length: PHONE_LINK.pendingPerAddress }, () => new Promise<WebSocket>((ok) => { const w = new WebSocket(url); w.on('open', () => ok(w)); w.on('error', () => undefined); })));
+    expect(await upgradeStatus(url, {})).toBe(429);
+    expect((await fetch(`${origin}${PHONE_COMPAT.infoPath}`)).status).toBe(200);
+    for (const w of hold) w.terminate();
   });
 
   /** Opens /v1/link, waits for the Mac's HELLO, sends `bad`, reports how it ended. */

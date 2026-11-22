@@ -63,8 +63,8 @@ export const PHONE_COMPAT = {
     { id: 'limit.resume', since: '0.1.90', methods: ['limitResume.list'] },
     // IDX-1335: the step-up challenge for Run without asking from a phone. An older Mac does not list it; the phone keeps Bypass on the Mac.
     { id: 'bypass.stepup', since: '0.1.92', methods: ['phone.stepUp.start'] },
-    // IDX-1347: the sealed home Wi-Fi path (`/v1/link`) and registering a device key after pairing. An older Mac does not list it; the phone stays on plain home Wi-Fi.
-    { id: 'link.v1', since: '0.1.93', methods: ['phone.link.enroll', 'phone.stepUp.register'] },
+    // IDX-1347: the sealed home Wi-Fi path (`/v1/link`), set up only at QR pairing. An older Mac does not list it; the phone pairs plain.
+    { id: 'link.v1', since: '0.1.93', methods: [] },
   ],
   /** TestFlight's own link scheme: opens the TestFlight app (the phone's update path). */
   testflightUrl: 'itms-beta://',

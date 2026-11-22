@@ -270,10 +270,7 @@ class RelayLeg {
   private onAuth(body: Record<string, unknown>): void {
     const deps = this.deps;
     const token = typeof body.token === 'string' ? body.token : '';
-    const cred = deps.store.credential(token);
-    const found = cred?.device ?? null;
-    // IDX-1347: the relay is encrypted: a phone's new (enrolled) token replaces its old one the first time it is used here.
-    if (cred?.next) deps.store.promoteToken(cred.device.id);
+    const found = deps.store.find(token);
     // IDX-1335: the same idle and absolute limits as on the gateway: an old token makes the phone pair again.
     const device = found && credentialFresh(found, deps.now()) ? found : null;
     if (!device) {

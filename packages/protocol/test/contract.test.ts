@@ -46,7 +46,6 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   'phone.status', 'phone.configure', 'phone.startPairing', 'phone.revoke', 'phone.unpairAll', 'phone.folders', 'phone.usage',
   // IDX-624 S2: phone alerts.
   'phone.stepUp.start', // IDX-1335: Run without asking from a phone needs a signed single-use challenge
-  'phone.stepUp.register', 'phone.link.enroll', // IDX-1347: device key after pairing; the sealed home Wi-Fi secret (encrypted paths only)
   'phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test',
   'phone.alerts.fcm.get', 'phone.alerts.fcm.subscribe', 'phone.alerts.fcm.unsubscribe',
   'health.summary', 'session.timeline' /* IDX-521 */, 'orchestration.board', 'orchestration.delegate', 'orchestration.stop', 'orchestration.collect' /* IDX-729 */, 'orchestration.bringIn', 'orchestration.note', 'orchestration.stopAll', 'orchestration.rerun', 'orchestration.setLead' /* IDX-1286 */, 'orchestration.waiting', 'orchestration.links' /* IDX-1329 */, 'limitResume.list', 'limitResume.arm', 'limitResume.clear' /* IDX-800 */, 'agentUpdates.get', 'agentUpdates.run', 'agentUpdates.inventory' /* IDX-1113 */, 'acpAgents.list', 'acpAgents.catalog', 'acpAgents.add', 'acpAgents.remove', 'snooze.list', 'snooze.set', 'snooze.wake' /* IDX-698 */, 'frecency.record', 'frecency.scores', 'frecency.forget' /* IDX-539 */, 'annotate.list', 'annotate.add', 'annotate.resolve', 'annotate.remove' /* IDX-516 */, 'session.recap', 'session.suggest', 'session.mergedPrs' /* IDX-705 */, 'session.result', 'session.results' /* IDX-674 */,
@@ -88,7 +87,7 @@ describe('rpc contract', () => {
     expect(phone.has('safety.get')).toBe(true);
     // IDX-624 S2: every method about the phone itself is device-scoped (the gateway sets its deviceId), and only those.
     for (const m of PHONE_REMOTE.deviceScoped) expect(phone.has(m)).toBe(true);
-    expect([...phone].filter((m) => m.startsWith('phone.alerts.') || m === 'phone.attachment.put' || m.startsWith('phone.stepUp.') || m === 'phone.link.enroll')).toEqual([...PHONE_REMOTE.deviceScoped]); // IDX-1113: one picture per call, for the calling phone only
+    expect([...phone].filter((m) => m.startsWith('phone.alerts.') || m === 'phone.attachment.put' || m === 'phone.stepUp.start')).toEqual([...PHONE_REMOTE.deviceScoped]); // IDX-1113: one picture per call, for the calling phone only
   });
 
   it('covers every event in spec §5', () => {

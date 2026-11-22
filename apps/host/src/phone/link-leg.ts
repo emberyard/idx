@@ -23,8 +23,10 @@ export interface LinkLegDeps {
   validKey: (key: unknown) => key is string;
   /** Whether a token is still usable (the gateway's idle rule). */
   fresh: (device: StoredDevice) => boolean;
-  /** Hands the proven phone to the gateway's normal phone API. `ownSeal` = opened with its own secret. False = gone or too many sockets. */
-  adopt: (link: PhoneLink, device: StoredDevice, ownSeal: boolean) => boolean;
+  /** Hands the proven phone to the gateway's normal phone API. False = gone or too many sockets. */
+  adopt: (link: PhoneLink, device: StoredDevice) => boolean;
+  /** A new sealed pairing of the same phone replaced this device: it ends now (its sockets, token, key and secret). */
+  replaced: (deviceId: string) => void;
   log: (message: string) => void;
   onChange: () => void;
 }
@@ -43,6 +45,7 @@ export function startLinkLeg(ws: WebSocket, deps: LinkLegDeps): void {
   let deviceId: string | null = null;
   let committed = false;
   let rotated: string | null = null;
+  let replaces: string | null = null;
   let rpcCb: ((text: string) => void) | null = null;
   let closeCb: (() => void) | null = null;
   let pongCb: (() => void) | null = null;
@@ -92,10 +95,10 @@ export function startLinkLeg(ws: WebSocket, deps: LinkLegDeps): void {
     return keyId !== null && deps.store.linkDeviceForKey(keyId) === null;
   };
 
-  const goLive = (device: StoredDevice, ownSeal: boolean): void => {
+  const goLive = (device: StoredDevice): void => {
     phase = 'live';
     clearTimeout(timer);
-    if (!deps.adopt(link, device, ownSeal)) end();
+    if (!deps.adopt(link, device)) end();
   };
 
   const onPair = (body: Record<string, unknown>): void => {
@@ -110,8 +113,12 @@ export function startLinkLeg(ws: WebSocket, deps: LinkLegDeps): void {
       return end();
     }
     const stepUpKey = deps.validKey(body.stepUpKey) ? body.stepUpKey : undefined;
-    // The token is born inside the seal, so it is only ever for encrypted paths.
-    const added = deps.store.add(name, deps.now(), stepUpKey, true);
+    // Pairing the same phone again: it names its old pairing and proves it with the old token. That pairing ends once this one commits.
+    const old = body.replaces as { deviceId?: unknown; token?: unknown } | undefined;
+    const oldDevice = old && typeof old.token === 'string' ? deps.store.find(old.token) : null;
+    replaces = oldDevice && oldDevice.id === old?.deviceId ? oldDevice.id : null;
+    // The token is born inside the seal, so it is only ever accepted inside it, over https or the relay.
+    const added = deps.store.add(name, deps.now(), stepUpKey, { sealed: true });
     if (!added) { reply({ t: 'error', error: 'full' }); return end(); }
     deviceId = added.device.id;
     const version = isVersionString(body.appVersion) ? body.appVersion : undefined;
@@ -131,30 +138,32 @@ export function startLinkLeg(ws: WebSocket, deps: LinkLegDeps): void {
     committed = true;
     deps.store.bindLink(deviceId, rotated, session.acceptedKeyId());
     rotated = null;
+    if (replaces && replaces !== deviceId) { deps.replaced(replaces); replaces = null; }
     deps.log('phone paired (sealed home Wi-Fi)');
     deps.onChange();
+    // The phone saves its pairing only after this: a lost `rotated` never leaves it holding a pairing the Mac undid.
+    reply({ t: 'ready' });
     const device = deps.store.devices().find((d) => d.id === deviceId);
     if (!device) return end();
-    goLive(device, false);
+    goLive(device);
   };
 
   const onAuth = (body: Record<string, unknown>): void => {
     const token = typeof body.token === 'string' ? body.token : '';
-    const cred = deps.store.credential(token);
-    const found = cred?.device ?? null;
+    const found = deps.store.find(token);
     const keyId = session.acceptedKeyId();
-    // The token must belong to the phone whose secret opened this session: one phone's secret never carries another phone's token.
+    // Both halves of the sealed pairing: the secret that opened this session and the token born with it, of the same phone. One phone's
+    // secret never carries another phone's token, and a token from a plain pairing never rides a seal. A removed phone's secret still
+    // opens the seal (owner null), so the answer below tells it, authentically, that it is no longer paired.
     const owner = keyId ? deps.store.linkDeviceForKey(keyId) : null;
-    const device = found && owner === found.id && deps.fresh(found) ? found : null;
+    const device = found && owner === found.id && found.tokenSealed === true && deps.fresh(found) ? found : null;
     if (!device) { reply({ t: 'error', error: 'unauthorized' }); return end(); }
     deviceId = device.id;
     committed = true;
-    // The phone proved it holds its sealed secret (and, with the enrolled token, that it kept both): Settings may now call it sealed.
-    if (cred?.next) deps.store.promoteToken(device.id);
     deps.store.markLinkProven(device.id, deps.now());
     deps.onChange();
     reply({ t: 'authed' });
-    goLive(device, true);
+    goLive(device);
   };
 
   const onPlain = (bytes: Uint8Array): void => {

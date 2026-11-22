@@ -29,6 +29,8 @@ export interface PairRelayOptions {
   extra?: Record<string, unknown>;
   /** IDX-1347: the secure random source (the iPhone app passes its native one). Default: `crypto.getRandomValues`. */
   random?: (n: number) => Uint8Array;
+  /** IDX-1347: wait for the Mac's `ready` after `rotated` (the sealed home Wi-Fi path sends it once the pairing is committed). */
+  awaitReady?: boolean;
 }
 
 export type PairRelayResult =
@@ -167,6 +169,11 @@ async function runPair(opts: PairRelayOptions, frames: Frames, progress: { opene
   const next = rotate && typeof rotate === 'object' ? (rotate as { t?: unknown; psk?: unknown }) : null;
   if (!next || next.t !== 'rotate' || typeof next.psk !== 'string' || !PHONE_RELAY.pskRe.test(next.psk)) return { ok: false, error: 'failed' };
   sendData(opts.socket, conn, session.send(utf8(JSON.stringify({ t: 'rotated' }))));
+  if (opts.awaitReady) {
+    // Nothing is kept until the Mac says the pairing is committed: a lost `rotated` must not leave a pairing the Mac undid.
+    const ready = await nextPlain(opts.socket, frames, session, conn);
+    if (!ready || typeof ready !== 'object' || (ready as { t?: unknown }).t !== 'ready') return { ok: false, error: 'failed' };
+  }
   const addresses = Array.isArray(row.addresses) ? row.addresses.filter((a): a is string => typeof a === 'string') : [];
   session.wipe();
   const macId = row.stepUp && typeof row.stepUp === 'object' ? (row.stepUp as { macId?: unknown }).macId : undefined;

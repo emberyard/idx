@@ -11,7 +11,7 @@ jest.mock('expo-secure-store', () => ({
 }));
 
 // eslint-disable-next-line import/first -- after the mock
-import { Connection, parsePairingUrl, type Negotiated } from '@idx/phone-core';
+import { Connection, parsePairingUrl } from '@idx/phone-core';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { PHONE_LINK } from '@idx/protocol/config-phone-link';
 import { PHONE_REMOTE } from '@idx/protocol/config';
@@ -19,8 +19,11 @@ import { PHONE_REMOTE } from '@idx/protocol/config';
 import { issueStepUp } from '@idx/link';
 import { APP_VERSION } from '../src/appInfo';
 import { addHost, loadHosts, type PairedHost } from '../src/hosts';
-import { connect, pair, secureAfterHello, type PhoneConnection } from '../src/net';
+import { connect, pair, type PhoneConnection } from '../src/net';
+import * as netModule from '../src/net';
+import { methods as schemaMethods } from '@idx/protocol/schemas';
 import { useApp } from '../src/store';
+import * as linkClient from '@idx/phone-relay/link';
 import { deviceSecurity, deviceSecurityOverride, type DeviceSecurity } from '../src/secure/device';
 
 /**
@@ -183,7 +186,7 @@ describe('a binary with the native parts', () => {
     expect(opened.map((o) => o.url)).toEqual([`ws://192.168.1.4:47624${PHONE_LINK.path}`]);
   }, 20_000);
 
-  it('against a Mac on the current release (no sealed path) pairs by the plain POST as before, adding only its public key', async () => {
+  it('against a Mac on the current release (no sealed path) pairs by the plain POST as before; the key goes only over https', async () => {
     const sec = softwareKey();
     deviceSecurityOverride.current = sec;
     const bodies: string[] = [];
@@ -193,81 +196,41 @@ describe('a binary with the native parts', () => {
       return { status: 200, json: async () => json, clone() { return this; } } as unknown as Response;
     }) as typeof fetch;
     const r = await pair(parsePairingUrl(`${home}/pair#ABCD2345`)!, 'iPhone');
-    expect(r.ok && r.host.stepUp).toBeFalsy(); // that Mac did not take the key, so Bypass stays on today's rule
-    expect(JSON.parse(bodies[0]!)).toMatchObject({ code: 'ABCD2345', stepUpKey: await sec.publicKey() });
+    expect(r.ok && r.host.stepUp).toBeFalsy();
+    expect(JSON.parse(bodies[0]!)).not.toHaveProperty('stepUpKey'); // plain http: exactly as on dev
+    await pair(parsePairingUrl(`${ts}/pair#ABCD2345`)!, 'iPhone');
+    expect(JSON.parse(bodies[1]!)).toMatchObject({ code: 'ABCD2345', stepUpKey: await sec.publicKey() });
+  });
+
+  it('pairing again from a home QR names the earlier pairing inside the seal, so the Mac ends it', async () => {
+    deviceSecurityOverride.current = softwareKey();
+    await addHost(host());
+    globalThis.fetch = jest.fn(async () => {
+      const info = { app: 'idx', hostVersion: '0.1.93', protocol: PHONE_COMPAT.protocol, features: [PHONE_LINK.feature], pairing: { native: true }, link: { path: PHONE_LINK.path, room: LINK.room } };
+      return { status: 200, json: async () => info, clone() { return this; } } as unknown as Response;
+    }) as typeof fetch;
+    const spy = jest.spyOn(linkClient, 'pairSealed').mockResolvedValue({ ok: false, error: 'failed' });
+    await pair(parsePairingUrl(`${home}/pair?${PHONE_LINK.qrParam}=${'B'.repeat(43)}#ABCD2345`)!, 'iPhone');
+    expect(spy.mock.calls[0]![0]).toMatchObject({ replaces: { deviceId: 'dev1', token: TOKEN } });
+  });
+
+  it('plain home Wi-Fi off on the Mac (403 at home): one line says so; nothing else changes', async () => {
+    deviceSecurityOverride.current = softwareKey();
+    useApp.setState({ plainOffAtHome: false });
+    globalThis.fetch = jest.fn(async () => ({ status: 403 }) as unknown as Response) as typeof fetch;
+    const c = connect(host({ addresses: [] }));
+    const probe = (c as unknown as { probePaired: () => Promise<boolean> }).probePaired;
+    expect(await probe()).toBe(true); // still paired: no "removed"
+    expect(useApp.getState().plainOffAtHome).toBe(true);
   });
 });
 
-describe('after the handshake (no prompt, nothing shown)', () => {
-  const negotiated = (features: string[]): Negotiated => ({ source: 'hello', hostVersion: '0.1.93', protocol: PHONE_COMPAT.protocol, features: new Set(features), phoneMin: null, phoneLatest: null, verdict: 'ok' });
-  const fakeConn = (h: PairedHost, activeUrl: string, answer: (m: string, p: unknown) => unknown) => {
-    const calls: Array<{ m: string; p: unknown }> = [];
-    const c = { secure: { host: h, unpaired: false }, activeUrl, call: async (m: string, p: unknown) => { calls.push({ m, p }); return answer(m, p); } };
-    return { c: c as unknown as PhoneConnection, calls };
-  };
-
-  it('(e) an already paired phone registers its key once and fetches its sealed secret only over Tailscale', async () => {
-    deviceSecurityOverride.current = softwareKey();
-    await addHost(host());
-    const f = fakeConn(host(), 'wss://studio.tail1.ts.net/ws', (m) => (m === 'phone.stepUp.register' ? { ok: true, macId: 'mac-id' } : { psk: LINK.psk, room: LINK.room }));
-    await secureAfterHello(f.c, negotiated([PHONE_LINK.feature, 'bypass.stepup']));
-    expect(f.calls.map((x) => x.m)).toEqual(['phone.stepUp.register', 'phone.link.enroll']);
-    expect((await loadHosts())[0]).toMatchObject({ link: LINK, stepUp: { macId: 'mac-id' }, token: TOKEN });
-    expect(f.c.secure.host.link).toEqual(LINK);
-    // Next connect: nothing more to do.
-    await secureAfterHello(f.c, negotiated([PHONE_LINK.feature, 'bypass.stepup']));
-    expect(f.calls).toHaveLength(2);
-  });
-
-  it('on plain home Wi-Fi, or plain http to a 100.x address, it neither registers its key nor asks for the sealed secret', async () => {
-    deviceSecurityOverride.current = softwareKey();
-    await addHost(host());
-    for (const url of ['ws://192.168.1.4:47624/ws', 'ws://100.101.102.103:47624/ws']) {
-      const f = fakeConn(host(), url, () => ({ ok: true, macId: 'mac-id' }));
-      await secureAfterHello(f.c, negotiated([PHONE_LINK.feature, 'bypass.stepup']));
-      expect(f.calls).toEqual([]);
-    }
-  });
-
-  it('saves the new token that comes with the sealed secret, in the same write', async () => {
-    deviceSecurityOverride.current = softwareKey();
-    await addHost(host());
-    const NEW = 'd'.repeat(64);
-    const f = fakeConn(host(), 'wss://studio.tail1.ts.net/ws', (m) => (m === 'phone.stepUp.register' ? { ok: true, macId: 'mac-id' } : { psk: LINK.psk, room: LINK.room, token: NEW }));
-    await secureAfterHello(f.c, negotiated([PHONE_LINK.feature, 'bypass.stepup']));
-    expect((await loadHosts())[0]).toMatchObject({ link: LINK, token: NEW });
-    expect(f.c.secure.host.token).toBe(NEW);
-  });
-
-  it('(d) a Mac on the current release (no sealed path) is never called with the new methods; a binary without the parts calls nothing', async () => {
-    deviceSecurityOverride.current = softwareKey();
-    const f = fakeConn(host(), 'wss://studio.tail1.ts.net/ws', () => ({}));
-    await secureAfterHello(f.c, negotiated(['chat.core', 'bypass.stepup']));
-    expect(f.calls).toEqual([]);
-    deviceSecurityOverride.current = null;
-    await secureAfterHello(f.c, negotiated([PHONE_LINK.feature, 'bypass.stepup']));
-    expect(f.calls).toEqual([]);
-  });
-
-  it('a Mac that went back a version (said over an encrypted path) pauses the seal, so home works the old way; it comes back by itself', async () => {
-    deviceSecurityOverride.current = softwareKey();
-    await addHost(host({ link: LINK }));
-    const f = fakeConn(host({ link: LINK }), 'wss://studio.tail1.ts.net/ws', () => ({}));
-    await secureAfterHello(f.c, negotiated(['chat.core']));
-    expect((await loadHosts())[0]!.link).toEqual({ ...LINK, paused: true });
-    // Paused: home goes back to today's plain socket.
-    expect(firstSocket(f.c.secure.host).url).toBe('ws://192.168.1.4:47624/ws');
-    // The Mac offers the seal again (over an encrypted path): the same secret is used again.
-    await secureAfterHello(f.c, negotiated([PHONE_LINK.feature]));
-    expect((await loadHosts())[0]!.link).toEqual(LINK);
-  });
-
-  it('an answer that is not authenticated never turns the seal off (plain http to 100.x saying "no seal" is ignored)', async () => {
-    deviceSecurityOverride.current = softwareKey();
-    await addHost(host({ link: LINK }));
-    const f = fakeConn(host({ link: LINK }), 'ws://100.101.102.103:47624/ws', () => ({}));
-    await secureAfterHello(f.c, negotiated(['chat.core']));
-    expect((await loadHosts())[0]!.link).toEqual(LINK);
+describe('nothing after pairing sets a key or a secret', () => {
+  it('the app has no post-pairing setup call, and a connect sends no new methods', async () => {
+    expect(netModule).not.toHaveProperty('secureAfterHello');
+    const methods = Object.keys(schemaMethods);
+    expect(methods).not.toContain('phone.link.enroll');
+    expect(methods).not.toContain('phone.stepUp.register');
   });
 });
 

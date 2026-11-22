@@ -47,6 +47,8 @@ export function linkInfoOf(info: unknown): { room: string } | null {
 /** Pairs inside the seal with the QR's one-time secret; the code, the token and the device key never travel in the clear. */
 export async function pairSealed(opts: {
   origin: string; room: string; secret: string; code: string; name: string; appVersion: string; sec: DeviceSecurity; Ws?: RawCtor;
+  /** This phone's earlier pairing with this Mac (pairing again replaces it; the old token proves it is this phone's). Inside the seal only. */
+  replaces?: { deviceId: string; token: string } | undefined;
 }): Promise<PairRelayResult & { stepUpKey?: string }> {
   const psk = pskFromB64(opts.secret);
   const raw = rawLinkSocket(opts.origin, opts.Ws);
@@ -56,7 +58,7 @@ export async function pairSealed(opts: {
   const r = await pairThroughRelay({
     socket: raw, psk, roomId: opts.room, code: opts.code, name: opts.name, appVersion: opts.appVersion,
     protocol: PHONE_COMPAT.protocol, features: PHONE_COMPAT.features.map((f) => f.id), timeoutMs: PHONE_LINK.handshakeMs,
-    ...(stepUpKey ? { extra: { stepUpKey } } : {}), random: (n) => opts.sec.random(n),
+    extra: { ...(stepUpKey ? { stepUpKey } : {}), ...(opts.replaces ? { replaces: opts.replaces } : {}) }, random: (n) => opts.sec.random(n), awaitReady: true,
   });
   return r;
 }

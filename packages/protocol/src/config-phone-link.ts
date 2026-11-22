@@ -23,28 +23,31 @@ export const PHONE_LINK = {
   /** Sockets on the sealed path from one address that have not finished their handshake, at once. */
   pendingPerAddress: 4,
   connectWindowMs: 60_000,
+  /** A removed phone's secret is kept this long (at most `removedKeep` of them) so the phone can be told, inside its seal, that it was removed. */
+  removedKeepMs: 30 * 24 * 60 * 60_000,
+  removedKeep: 20,
   /** The handshake and the first auth or pair message must finish within this. */
   handshakeMs: 10_000,
   /** Wire feature id (PHONE_COMPAT) and the info field the probe reads. */
   feature: 'link.v1',
-  /** Copy. Settings ▸ Phone shows one line, only when every paired phone uses the sealed path (or plain is already off). */
+  /**
+   * Copy. The device key and the sealed secret are set only at QR pairing (the secret in the QR, the key in the sealed pairing request);
+   * nothing after pairing can set or replace them. Settings ▸ Phone shows the plain switch only when every paired phone is sealed.
+   */
   copy: {
     plainOff: 'Plain home Wi-Fi',
     plainOffHelp: 'Every paired phone now talks to this Mac sealed on home Wi-Fi. Turn this off to refuse unsealed home Wi-Fi connections. Older phone apps and the web phone then need Tailscale or the away address.',
     plainOffOnHelp: 'Unsealed home Wi-Fi connections are refused. Older phone apps and the web phone need Tailscale or the away address.',
-    enrollPlain: 'This needs an encrypted connection (Tailscale or the away address).',
-    keyTaken: 'This phone already registered a different key.',
-    keyBad: 'That is not a key this Mac can use.',
-    linkTaken: 'This phone already has its sealed connection.',
     /** Pairing: the QR carried the sealed secret, but the Mac's answer on the Wi-Fi did not offer the sealed path. Nothing was sent. */
     noSeal: 'Your Mac did not offer its encrypted connection, so the code was not sent. Show a new QR code on the Mac and try again.',
     /** Pairing: the QR's one-time secret was refused (another app, such as the Camera, opened the link first, or it expired). */
     sealUsed: 'This QR code was already opened in another app, or it expired. Show a new one on the Mac and scan it in this app.',
-    /** The phone has its sealed secret but home Wi-Fi does not take it and no encrypted address answers (e.g. the Mac went back a version). */
-    reconnect: 'To reconnect, open this app once over Tailscale or the away address, or pair again.',
-    /** Settings ▸ Phone, a phone's row: its key or secret changed after pairing. */
-    keyChanged: (at: string) => `Device key added ${at}`,
-    linkChanged: (at: string) => `Encrypted home Wi-Fi set up ${at}`,
+    /** A sealed phone: home Wi-Fi answers but no longer offers the seal (the Mac went back a version) and nothing encrypted answers. */
+    reconnect: 'Your Mac no longer offers encrypted home Wi-Fi. Pair again to connect at home.',
+    /** Home Wi-Fi refused this phone's plain connection (plain home Wi-Fi is off on the Mac). */
+    plainOffPhone: 'Plain home Wi-Fi is off on your Mac. Pair again to connect at home.',
+    /** Settings ▸ Phone, the row of an iPhone app not paired with the seal. */
+    pairAgain: 'Pair again to encrypt home Wi-Fi',
   },
 } as const;
 
@@ -64,14 +67,6 @@ export function linkSecretOf(scanned: string): string | null {
   try { u = new URL(head); } catch { return null; }
   const s = u.searchParams.get(PHONE_LINK.qrParam);
   return s && /^[A-Za-z0-9_-]{43}$/.test(s) ? s : null;
-}
-
-/**
- * Whether an address is an encrypted path for the sealed secret and the device key: https (Tailscale Serve, the away address) or the
- * relay. Plain http, even to a 100.x Tailscale address, is not proof: with Tailscale off on either side it is just the Wi-Fi.
- */
-export function encryptedOrigin(origin: string): boolean {
-  return origin.startsWith('https://') || origin.startsWith('relay+');
 }
 
 /** The sealed socket of a home origin: `http://192.168.1.5:47624` -> `ws://192.168.1.5:47624/v1/link`. Null for anything that is not plain http. */

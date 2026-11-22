@@ -200,7 +200,7 @@ export class PhoneService {
           pairing: this.pairing,
           staticDir: this.deps.staticDir,
           upstreamUrl: this.deps.upstreamUrl,
-          guard: (method, params, caller) => guardCall(method, params, { folders: async () => this.folders().map((f) => f.path), account: this.deps.account, bypass: this.deps.bypass, attachments: this.deps.attachments, caller, stepUp: this.stepUpGate(), link: { has: (id) => this.store.hasLink(id) } }),
+          guard: (method, params, caller) => guardCall(method, params, { folders: async () => this.folders().map((f) => f.path), account: this.deps.account, bypass: this.deps.bypass, attachments: this.deps.attachments, caller, stepUp: this.stepUpGate() }),
           onStop: (sessionId) => this.push.noteOwnStop(sessionId),
           allowedHosts: (port) => this.allowedHosts(port),
           macLogin: () => this.tailscaleCache?.value.selfLogin,
@@ -312,37 +312,6 @@ export class PhoneService {
     return issued;
   }
 
-  /**
-   * IDX-1347: a phone that paired before it had a device key registers it once over its own connection (trust on first use). The same key
-   * again is fine; a different one is refused, so a stolen token cannot swap in its own key later.
-   */
-  registerStepUpKey(deviceId: string, key: string): { ok: true; macId: string } {
-    if (!validStepUpKey(key)) throw new RpcError(RpcErrorCode.InvalidParams, PHONE_LINK.copy.keyBad);
-    const r = this.store.registerStepUpKey(deviceId, key, this.deps.now());
-    if (r === 'gone') throw new RpcError(RpcErrorCode.NotFound, PHONE_LINK.copy.keyBad);
-    if (r === 'taken') throw new RpcError(RpcErrorCode.Conflict, PHONE_LINK.copy.keyTaken);
-    if (r === 'added') { this.deps.log(`phone registered a device key after pairing (${deviceId})`); this.changed(); }
-    return { ok: true, macId: this.store.stepUpMacId() };
-  }
-
-  /**
-   * IDX-1347: this phone's sealed home Wi-Fi secret, and a new token to go with it (the old token, which may have crossed home Wi-Fi in
-   * the clear, ends the first time the new one is used). The guard lets this through only on an encrypted connection, and for a phone
-   * that already has a secret only from inside its own seal. Neither secret is ever logged.
-   */
-  enrollLink(deviceId: string): { psk: string; room: string; token: string } {
-    if (!this.store.devices().some((d) => d.id === deviceId)) throw new RpcError(RpcErrorCode.NotFound, PHONE_LINK.copy.enrollPlain);
-    const token = this.store.issueNextToken(deviceId);
-    if (!token) throw new RpcError(RpcErrorCode.NotFound, PHONE_LINK.copy.enrollPlain);
-    const secret = randomBytes(PHONE_RELAY.pskBytes);
-    const psk = b64urlEncode(secret);
-    secret.fill(0);
-    this.store.bindLink(deviceId, psk, null, this.deps.now());
-    this.deps.log(`phone got its sealed home Wi-Fi secret (${deviceId})`);
-    this.changed();
-    return { psk, room: this.store.linkRoom(), token };
-  }
-
   async status(fresh = false): Promise<PhoneRemoteStatus> {
     await this.applying;
     const cfg = this.store.config();
@@ -370,8 +339,10 @@ export class PhoneService {
         alerts: alertState(d.alerts),
         ...(d.app?.version ? { appVersion: d.app.version } : {}),
         ...(d.stepUpKey ? { stepUp: true } : {}),
-        ...(this.store.hasLink(d.id) && d.linkProvenAt !== undefined ? { sealed: true } : {}),
-        ...securityChange(d),
+        // IDX-1347: sealed = paired from a QR inside the seal and has since opened a sealed session with that pairing's secret and token.
+        ...(d.tokenSealed && this.store.hasLink(d.id) && d.linkProvenAt !== undefined ? { sealed: true } : {}),
+        // An iPhone app not paired with the seal: pairing it again from a QR encrypts home Wi-Fi. The web phone cannot, so it gets no line.
+        ...(d.native && !d.tokenSealed ? { pairAgain: true } : {}),
         // IDX-746: only when the phone has told us something, and only when it is not fine.
         ...(d.app && phoneAppStatus({ appVersion: d.app.version, protocol: d.app.protocol }) !== 'ok' ? { compat: phoneAppStatus({ appVersion: d.app.version, protocol: d.app.protocol }) as 'phone-old' | 'mac-old' } : {}),
       })),
@@ -558,10 +529,3 @@ export class PhoneService {
   }
 }
 
-/** IDX-1347: the latest change to a phone's device key or sealed secret after pairing, for its row in Settings ▸ Phone. */
-function securityChange(d: StoredDevice): { securityChangedAt?: number; securityChange?: 'key' | 'link' } {
-  const key = d.stepUpKeyLaterAt ?? -1;
-  const link = d.linkLaterAt ?? -1;
-  if (key < 0 && link < 0) return {};
-  return link > key ? { securityChangedAt: link, securityChange: 'link' } : { securityChangedAt: key, securityChange: 'key' };
-}

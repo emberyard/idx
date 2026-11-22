@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypt
 import { z } from 'zod';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
+import { PHONE_LINK } from '@idx/protocol/config-phone-link';
 import { keyIdOf, pskFromB64 } from '@idx/phone-relay';
 import { macId as linkMacId } from '@idx/link';
 import type { Db } from '../db/database.js';
@@ -54,19 +55,15 @@ const StoredDevice = z.object({
   app: z.object({ version: z.string().optional(), protocol: z.object({ current: z.number().int(), min: z.number().int() }).optional() }).optional(),
   /** IDX-1335: the phone's step-up public key (P-256, base64), given once in its pairing request; never changed after. Absent = it cannot confirm Bypass. */
   stepUpKey: z.string().regex(PHONE_REMOTE.stepUp.keyPattern).optional(),
-  /** IDX-1347: when the key was registered after pairing (trust on first use, over the phone's own connection). Absent = it came with the pairing. */
-  stepUpKeyLaterAt: z.number().optional(),
   /**
-   * IDX-1347: this phone's token was only ever handed out encrypted (inside the seal, or in an encrypted `phone.link.enroll` reply that
-   * the phone has since used). Such a token is refused on plain home Wi-Fi: it is never meant to travel there.
+   * IDX-1347: paired from a QR inside the seal. Its token was born there and is only ever accepted inside its own seal, over https
+   * (Tailscale Serve, the away address) or the relay: never on a plain connection.
    */
   tokenSealed: z.boolean().optional(),
-  /** IDX-1347: the token `phone.link.enroll` handed out, until the phone first uses it (then it replaces `tokenHash`). */
-  nextTokenHash: z.string().regex(/^[0-9a-f]{64}$/).optional(),
-  /** IDX-1347: when the phone last opened a sealed session with its own sealed secret (it proved it holds it). */
+  /** IDX-1347: when the phone last opened a sealed session with its secret and the token from that pairing. */
   linkProvenAt: z.number().optional(),
-  /** IDX-1347: when the sealed secret was set after pairing (enrolled over an encrypted path). */
-  linkLaterAt: z.number().optional(),
+  /** IDX-1347: the iPhone app (paired with `client: 'native'`, inside the seal, or said so in its handshake); not the web phone. */
+  native: z.boolean().optional(),
 });
 export type StoredDevice = z.infer<typeof StoredDevice>;
 
@@ -81,6 +78,11 @@ const LinkSecrets = z.object({
   roomId: z.string().regex(PHONE_RELAY.roomRe),
   pending: z.object({ psk: z.string().regex(PHONE_RELAY.pskRe), expiresAt: z.number() }).optional(),
   devices: z.record(z.string(), z.string().regex(PHONE_RELAY.pskRe)),
+  /**
+   * Secrets of phones removed on the Mac, kept a while so such a phone can still open its seal and be told, inside it, that it was
+   * removed (then it offers to pair again). They never authenticate a token.
+   */
+  removed: z.array(z.object({ psk: z.string().regex(PHONE_RELAY.pskRe), at: z.number() })).optional(),
 });
 type LinkSecrets = z.infer<typeof LinkSecrets>;
 
@@ -142,60 +144,44 @@ export class PhoneStore {
   }
 
   /** A new device and its token (returned once, never stored). Null when `PHONE_REMOTE.maxDevices` are paired. */
-  add(name: string, now: number, stepUpKey?: string | undefined, sealed = false): { device: StoredDevice; token: string } | null {
+  add(name: string, now: number, stepUpKey?: string | undefined, opts: { sealed?: boolean; native?: boolean } = {}): { device: StoredDevice; token: string } | null {
     const devices = this.devices();
     if (devices.length >= PHONE_REMOTE.maxDevices) return null;
     const token = randomBytes(PHONE_REMOTE.tokenBytes).toString('hex');
-    const device: StoredDevice = { id: randomUUID(), name, tokenHash: hash(token), pairedAt: now, ...(stepUpKey ? { stepUpKey } : {}), ...(sealed ? { tokenSealed: true } : {}) };
+    const device: StoredDevice = {
+      id: randomUUID(), name, tokenHash: hash(token), pairedAt: now, ...(stepUpKey ? { stepUpKey } : {}),
+      ...(opts.sealed ? { tokenSealed: true, native: true } : opts.native ? { native: true } : {}),
+    };
     this.write(DEVICES_KEY, [...devices, device]);
     return { device, token };
   }
 
-  /** The device this token belongs to (compared in constant time against every stored hash, the pending enrolled token included). */
+  /** The device this token belongs to (compared in constant time against every stored hash). */
   find(token: string | null | undefined): StoredDevice | null {
     return this.credential(token)?.device ?? null;
   }
 
-  /**
-   * IDX-1347: the device of a token and how it may be used. `sealedOnly` = never accepted on plain home Wi-Fi (an encrypted-only token,
-   * or the one `phone.link.enroll` just handed out); `next` = it is that pending token (the caller promotes it once it is accepted).
-   */
-  credential(token: string | null | undefined): { device: StoredDevice; sealedOnly: boolean; next: boolean } | null {
+  /** IDX-1347: the device of a token, and whether that token may only be used inside its seal, over https or the relay. */
+  credential(token: string | null | undefined): { device: StoredDevice; sealedOnly: boolean } | null {
     if (typeof token !== 'string' || !/^[0-9a-f]+$/.test(token) || token.length !== PHONE_REMOTE.tokenBytes * 2) return null;
     const probe = Buffer.from(hash(token), 'hex');
-    let found: { device: StoredDevice; sealedOnly: boolean; next: boolean } | null = null;
+    let found: StoredDevice | null = null;
     for (const d of this.devices()) {
-      const cur = timingSafeEqual(probe, Buffer.from(d.tokenHash, 'hex'));
-      const nxt = timingSafeEqual(probe, Buffer.from(d.nextTokenHash ?? d.tokenHash, 'hex')) && d.nextTokenHash !== undefined;
-      if (cur) found = { device: d, sealedOnly: d.tokenSealed === true, next: false };
-      else if (nxt) found = { device: d, sealedOnly: true, next: true };
+      if (timingSafeEqual(probe, Buffer.from(d.tokenHash, 'hex'))) found = d;
     }
-    return found;
+    return found ? { device: found, sealedOnly: found.tokenSealed === true } : null;
   }
 
-  /** IDX-1347: a new token for this phone, handed out encrypted with its sealed secret. The old one works until the phone uses this one. */
-  issueNextToken(id: string): string | null {
+  /** IDX-1347: this device is the iPhone app (it said so in its handshake). */
+  markNative(id: string): void {
     const devices = this.devices();
     const i = devices.findIndex((d) => d.id === id);
-    if (i < 0) return null;
-    const token = randomBytes(PHONE_REMOTE.tokenBytes).toString('hex');
-    devices[i] = { ...devices[i]!, nextTokenHash: hash(token) };
-    this.write(DEVICES_KEY, devices);
-    return token;
-  }
-
-  /** IDX-1347: the phone used its new token: the old one is gone, and the new one is never accepted on plain home Wi-Fi. */
-  promoteToken(id: string): void {
-    const devices = this.devices();
-    const i = devices.findIndex((d) => d.id === id);
-    const d = devices[i];
-    if (!d?.nextTokenHash) return;
-    const { nextTokenHash, ...rest } = d;
-    devices[i] = { ...rest, tokenHash: nextTokenHash, tokenSealed: true };
+    if (i < 0 || devices[i]!.native) return;
+    devices[i] = { ...devices[i]!, native: true };
     this.write(DEVICES_KEY, devices);
   }
 
-  /** IDX-1347: the phone opened a sealed session with its own secret. */
+  /** IDX-1347: the phone opened a sealed session with its secret and its pairing token. */
   markLinkProven(id: string, now: number): void {
     const devices = this.devices();
     const i = devices.findIndex((d) => d.id === id);
@@ -257,13 +243,13 @@ export class PhoneStore {
   }
 
   /** Removing a phone removes everything kept for it, its push subscription and its relay secret included. */
-  remove(id: string): boolean {
+  remove(id: string, now = Date.now()): boolean {
     const devices = this.devices();
     const next = devices.filter((d) => d.id !== id);
     if (next.length === devices.length) return false;
     this.write(DEVICES_KEY, next);
     this.dropRelay(id);
-    this.dropLink(id);
+    this.dropLink(id, now);
     return true;
   }
 
@@ -341,21 +327,6 @@ export class PhoneStore {
     return found;
   }
 
-  /**
-   * IDX-1347: a phone that paired before it had a device key registers it once (trust on first use). The same key again is a no-op; a
-   * phone that already has a different key keeps it. Returns what happened.
-   */
-  registerStepUpKey(id: string, key: string, now: number): 'added' | 'same' | 'taken' | 'gone' {
-    const devices = this.devices();
-    const i = devices.findIndex((d) => d.id === id);
-    if (i < 0) return 'gone';
-    const d = devices[i]!;
-    if (d.stepUpKey) return d.stepUpKey === key ? 'same' : 'taken';
-    devices[i] = { ...d, stepUpKey: key, stepUpKeyLaterAt: now };
-    this.write(DEVICES_KEY, devices);
-    return 'added';
-  }
-
   private linkSecrets(): LinkSecrets | null {
     return this.read(LINK_KEY, LinkSecrets.nullable(), null);
   }
@@ -369,11 +340,18 @@ export class PhoneStore {
     return roomId;
   }
 
+  /** Changes the link row, keeping whatever the change does not name. */
+  private patchLink(change: (cur: LinkSecrets) => LinkSecrets): void {
+    this.linkRoom();
+    const cur = this.linkSecrets()!;
+    const next = change(cur);
+    const { pending, removed, ...rest } = next;
+    this.write(LINK_KEY, { ...rest, ...(pending ? { pending } : {}), ...(removed && removed.length ? { removed } : {}) });
+  }
+
   /** The one-time sealed-path secret in a pairing QR. A new QR replaces it. */
   setLinkPending(psk: string, expiresAt: number): void {
-    const roomId = this.linkRoom();
-    const cur = this.linkSecrets()!;
-    this.write(LINK_KEY, { roomId, devices: cur.devices, pending: { psk, expiresAt } });
+    this.patchLink((cur) => ({ ...cur, pending: { psk, expiresAt } }));
   }
 
   /** Drops the QR secret: it was used, or it was seen in a plain request line. With `keyId`, only when it is that one. */
@@ -381,7 +359,7 @@ export class PhoneStore {
     const cur = this.linkSecrets();
     if (!cur?.pending) return;
     if (keyId && !keyMatches(cur.pending.psk, keyId)) return;
-    this.write(LINK_KEY, { roomId: cur.roomId, devices: cur.devices });
+    this.patchLink(({ pending: _drop, ...rest }) => rest);
   }
 
   /** True when this text is the current QR secret (compared in constant time). */
@@ -392,27 +370,21 @@ export class PhoneStore {
   }
 
   /**
-   * A phone's sealed-path secret (replaces any earlier one). The QR secret is dropped when it is the one this handshake used. `laterAt` =
-   * set after pairing (enrolled): recorded for Settings. Either way the phone has not proved it holds the new secret yet.
+   * A phone's sealed-path secret, set once, at QR pairing inside the seal (nothing else calls this). The QR secret is dropped when it is
+   * the one this handshake used.
    */
-  bindLink(deviceId: string, psk: string, keyId: Uint8Array | null, laterAt?: number): void {
-    const roomId = this.linkRoom();
-    const cur = this.linkSecrets()!;
-    const pending = cur.pending && keyId && keyMatches(cur.pending.psk, keyId) ? undefined : cur.pending;
-    this.write(LINK_KEY, { roomId, devices: { ...cur.devices, [deviceId]: psk }, ...(pending ? { pending } : {}) });
-    const devices = this.devices();
-    const i = devices.findIndex((d) => d.id === deviceId);
-    if (i < 0) return;
-    const { linkProvenAt: _was, ...rest } = devices[i]!;
-    devices[i] = { ...rest, ...(laterAt !== undefined ? { linkLaterAt: laterAt } : {}) };
-    this.write(DEVICES_KEY, devices);
+  bindLink(deviceId: string, psk: string, keyId: Uint8Array | null): void {
+    this.patchLink((cur) => {
+      const pending = cur.pending && keyId && keyMatches(cur.pending.psk, keyId) ? undefined : cur.pending;
+      return { ...cur, devices: { ...cur.devices, [deviceId]: psk }, ...(pending ? { pending } : { pending: undefined }) };
+    });
   }
 
   hasLink(deviceId: string): boolean {
     return Object.hasOwn(this.linkSecrets()?.devices ?? {}, deviceId);
   }
 
-  /** The device whose sealed-path secret has this key id (null for the QR secret or none). */
+  /** The paired device whose sealed-path secret has this key id (null for the QR secret, a removed phone's, or none). */
   linkDeviceForKey(keyId: Uint8Array): string | null {
     const cur = this.linkSecrets();
     if (!cur) return null;
@@ -421,19 +393,27 @@ export class PhoneStore {
     return found;
   }
 
-  dropLink(deviceId: string): void {
+  /** A removed phone's secret moves to the removed list (see `LinkSecrets.removed`); it never authenticates a token again. */
+  dropLink(deviceId: string, now = Date.now()): void {
     const cur = this.linkSecrets();
     if (!cur || !(deviceId in cur.devices)) return;
-    const devices = { ...cur.devices };
-    delete devices[deviceId];
-    this.write(LINK_KEY, { roomId: cur.roomId, devices, ...(cur.pending ? { pending: cur.pending } : {}) });
+    const psk = cur.devices[deviceId]!;
+    this.patchLink((c) => {
+      const devices = { ...c.devices };
+      delete devices[deviceId];
+      const kept = (c.removed ?? []).filter((r) => now - r.at < PHONE_LINK.removedKeepMs);
+      return { ...c, devices, removed: [...kept, { psk, at: now }].slice(-PHONE_LINK.removedKeep) };
+    });
   }
 
   wipeLink(): void {
     this.db.prepare('DELETE FROM settings WHERE key = ?').run(LINK_KEY);
   }
 
-  /** IDX-1347: the sealed-path secret for this key id (a phone's, or the QR one before it expires). The caller wipes the copy. */
+  /**
+   * IDX-1347: the sealed-path secret for this key id (a paired phone's, a recently removed phone's so it can be told, or the QR one
+   * before it expires). The caller wipes the copy.
+   */
   linkPskForKey(keyId: Uint8Array, now: number): Uint8Array | null {
     if (keyId.length !== PHONE_RELAY.keyIdBytes) return null;
     const cur = this.linkSecrets();
@@ -448,6 +428,7 @@ export class PhoneStore {
       else psk.fill(0);
     };
     for (const pskB64 of Object.values(cur.devices)) consider(pskB64, true);
+    for (const r of cur.removed ?? []) consider(r.psk, now - r.at < PHONE_LINK.removedKeepMs);
     if (cur.pending) consider(cur.pending.psk, cur.pending.expiresAt > now);
     return found;
   }
