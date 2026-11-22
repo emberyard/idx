@@ -7110,7 +7110,7 @@ export const GEMINI_CLI = {
    * the CLI's own skip-all flag (`--approval-mode yolo`, `--dangerously-skip-permissions`), so the Bypass hold list cannot apply there. The chat
    * header menu says so in one line, first; it asks nothing.
    */
-  bypassRunsAll: 'Runs everything here, including publish and delete',
+  bypassRunsAll: 'Runs everything, even publish and delete',
   /** IDX-98: the empty folder the no-turn model probe runs in (`initialize` + `session/new`, then closed), under the data root. */
   probeDirName: 'gemini-probe',
   /** ACP protocol version IDX speaks (ACP v1; gemini 0.63.0 answers 1). */
