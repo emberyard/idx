@@ -706,6 +706,11 @@ export const HOST_LOCKFILE_MODE = 0o600;
  * gets a SCOPED credential: its chat's caller token (`chat`) or the bridge-only token in the lockfile (`bridge`, for the `claude mcp add` line run
  * outside the app). A scoped caller may call ONLY `scopedMethods`, only for its own chat, and gets no events. Everything else is refused (default deny).
  */
+/**
+ * IDX-1334: a desktop-started host whose desktop is gone stops itself after `graceMs` with no app (full-token) connection, and at once when
+ * host.json names another pid. See apps/host/src/lifecycle/orphan-watch.ts for the rule and why. A headless host is never watched.
+ */
+export const HOST_ORPHAN = { graceMs: 20_000, intervalMs: 2_000 } as const;
 export const HOST_RPC_SCOPE = {
   scopedMethods: ['mcp.call', 'toolbox.bridge'] as readonly string[],
   /** The upgrade query names a scoped caller uses: `?chat=<chat id>&token=<that chat's token>`. */

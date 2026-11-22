@@ -2,7 +2,7 @@
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { REMOTE_HOST } from '@idx/protocol/config-remote-host';
 import { headlessTokenPath, hostTokenOk } from '@idx/protocol/remote-host';
-import { APPROVALS, HOST_RPC_SCOPE, COMPOSER, COVERAGE_FLUSH_MS, NEXT_STEPS, ENV_DATA_DIR, HEADLESS, hostUrl, GROK_CLI, ENV_FAKE_DRIVER, ENV_SECRETS_PROVIDER_STDIN, SECRETS, scrubClaudeSessionEnv } from '@idx/protocol/config';
+import { APPROVALS, HOST_ORPHAN, HOST_RPC_SCOPE, COMPOSER, COVERAGE_FLUSH_MS, NEXT_STEPS, ENV_DATA_DIR, HEADLESS, hostUrl, GROK_CLI, ENV_FAKE_DRIVER, ENV_SECRETS_PROVIDER_STDIN, SECRETS, scrubClaudeSessionEnv } from '@idx/protocol/config';
 import { readClaudeDefaults } from './claude/user-settings.js';
 import { ShellEnvService } from './env/shell-env.js';
 import { setLoginEnvReady } from './env/login-shell.js';
@@ -22,7 +22,8 @@ import { historyImageSaver } from './sessions/history-images.js';
 import { parseHostArgs } from './headless/options.js';
 import { checkHealth } from './headless/health.js';
 import { detachAndWait } from './headless/detach.js';
-import { HostAlreadyRunningError } from './lockfile.js';
+import { HostAlreadyRunningError, readLock } from './lockfile.js';
+import { startOrphanWatch } from './lifecycle/orphan-watch.js';
 import { headlessSecretsKey } from './secrets/headless-key.js';
 
 // IDX-774: Node writes NODE_V8_COVERAGE only on a normal exit. The live harness stops this process by signal, so flush on a timer while coverage is on.
@@ -167,5 +168,17 @@ const shutdown = (signal: string): void => {
   obs.log(`host stopping (${signal})`);
   void host.close().finally(() => process.exit(0));
 };
+// IDX-1334: a desktop-started host that lost its desktop (and every app connection) for HOST_ORPHAN.graceMs, or whose host.json another pid
+// now owns, closes cleanly and exits, so an orphan never shares idx.db with a host an older build starts.
+if (!headless) {
+  const startPpid = process.ppid;
+  startOrphanWatch({
+    ...HOST_ORPHAN, startPpid, selfPid: process.pid, now: Date.now, log: obs.log,
+    ppid: () => process.ppid,
+    fullClients: () => host.context.server.fullClientCount(),
+    lockPid: () => readLock(host.paths.lockfile)?.pid ?? null,
+    stop: (why) => shutdown(`orphan: ${why}`),
+  });
+}
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));

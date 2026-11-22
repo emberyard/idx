@@ -90,10 +90,11 @@ function sshNote(stderr: string): string {
 }
 
 function readHostJson(stdout: string, fallbackPort: number): { token: string; port: number } {
-  let value: { token?: unknown; port?: unknown };
+  let value: { token?: unknown; port?: unknown; bridgeToken?: unknown };
   try { value = JSON.parse(stdout) as { token?: unknown; port?: unknown }; }
   catch { fail(REMOTE_HOST.copy.sshFail); }
-  if (typeof value.token !== 'string' || !hostTokenOk(value.token)) fail(REMOTE_HOST.copy.badToken);
+  // IDX-1334: a current host.json's `token` is the bridge-only token (it cannot drive the host): never take it as the connection token.
+  if (typeof value.token !== 'string' || !hostTokenOk(value.token) || value.token === value.bridgeToken) fail(REMOTE_HOST.copy.badToken);
   const port = typeof value.port === 'number' && value.port > 0 ? value.port : fallbackPort;
   return { token: value.token, port };
 }

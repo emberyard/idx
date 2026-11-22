@@ -71,6 +71,8 @@ export interface RpcServer {
   invoke<M extends MethodName>(method: M, params: MethodParams<M>): Promise<MethodResult<M>>;
   broadcast<E extends EventName>(event: E, payload: EventPayload<E>): void;
   clientCount(): number;
+  /** IDX-1334: open connections that hold the FULL token (the app's windows and its own helpers, e.g. the phone gateway's relay). */
+  fullClientCount(): number;
   /** IDX-1334: every method a handler is registered for (the guard test checks each against the scoped allowlist). */
   registered(): string[];
   close(): Promise<void>;
@@ -238,6 +240,7 @@ export async function startRpcServer(opts: RpcServerOptions): Promise<RpcServer>
       for (const socket of clients) if (!scopedSockets.has(socket)) send(socket, frame);
     },
     clientCount: () => clients.size,
+    fullClientCount: () => [...clients].filter((c) => !scopedSockets.has(c)).length,
     registered: () => [...handlers.keys()],
     close: () =>
       new Promise<void>((resolve) => {

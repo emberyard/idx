@@ -46,7 +46,7 @@ describe('host end-to-end', { timeout: 30_000 }, () => {
     const lock = readLock(host.paths.lockfile);
     expect(lock).toMatchObject({ pid: process.pid, port: host.port, protocol: 1 });
     // IDX-1334: the full token is never on disk for a host the desktop starts; only the bridge-only token is.
-    expect(lock?.token).toBeUndefined();
+    expect(lock?.token).toBe(lock?.bridgeToken); // the bridge-only token, for an older build to see the host alive
     expect(readFileSync(host.paths.lockfile, 'utf8')).not.toContain(host.token);
     expect(lock?.bridgeToken).toMatch(/^[a-f0-9]{64}$/);
     expect(statSync(host.paths.lockfile).mode & 0o777).toBe(0o600);

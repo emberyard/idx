@@ -23,7 +23,9 @@ export function parseHostLock(raw: string): HostLock | null {
     return null;
   }
   if (typeof data !== 'object' || data === null) return null;
-  const { pid, port, token, version, protocol } = data as Record<string, unknown>;
+  const { pid, port, token: given, bridgeToken, version, protocol } = data as Record<string, unknown>;
+  // IDX-1334: a current host writes its bridge-only token as `token` too (so an older build sees it alive): that is not a full token.
+  const token = typeof given === 'string' && given === bridgeToken ? undefined : given;
   if (typeof pid !== 'number' || !Number.isInteger(pid) || pid <= 0) return null;
   if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > MAX_TCP_PORT) return null;
   if (token !== undefined && (typeof token !== 'string' || token === '')) return null;

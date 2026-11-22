@@ -544,7 +544,7 @@ export async function rendererFor(ports, windowId, ms = 15000) {
  * started itself is given its token on stdin (`spawnHostToken`). An older lockfile that still has a token is used as is.
  */
 export async function hostTokenOf(dir, lock, ms = 30_000) {
-  if (typeof lock?.token === 'string' && lock.token !== '') return lock.token;
+  if (typeof lock?.token === 'string' && lock.token !== '' && lock.token !== lock.bridgeToken) return lock.token; // an older host's full token
   const ports = launchedPorts.get(dir) ?? [...launchedPorts.values()].at(-1);
   if (!ports?.cdp) throw new Error('hostTokenOf: no app launched for this folder (and the lockfile has no token)');
   return until('host token from the app window', async () => {

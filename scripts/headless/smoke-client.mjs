@@ -23,7 +23,7 @@ const pass = (check, detail) => out({ check, ok: true, ...(detail === undefined 
 const lock = JSON.parse(readFileSync(join(dataDir, 'host.json'), 'utf8'));
 // IDX-1334: a headless host's own token is in ~/.config/idx-host/<data folder>.token, never in host.json (an older host kept it there).
 const tokenName = `${dataDir.replace(/\/+$/, '').replace(/[^A-Za-z0-9._-]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`)}.token`;
-let hostToken = lock.token;
+let hostToken = lock.token !== lock.bridgeToken ? lock.token : undefined;
 try { hostToken = JSON.parse(readFileSync(join(homedir(), '.config', 'idx-host', tokenName), 'utf8')).token; } catch { /* an older host: host.json */ }
 const address = lock.address ?? '127.0.0.1';
 const url = `ws://${address.includes(':') ? `[${address}]` : address}:${lock.port}/?token=${encodeURIComponent(hostToken)}`;

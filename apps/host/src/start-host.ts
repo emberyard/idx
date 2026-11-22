@@ -1334,7 +1334,10 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   try {
     await options.register?.(context);
     if (options.tokenFile) writeTokenFile(options.tokenFile, token, server.port);
-    writeLock(paths.lockfile, { pid: process.pid, port: server.port, bridgeToken, version: HOST_VERSION, protocol: PROTOCOL_VERSION, startedAt: now(), address: bind, hostId });
+    // IDX-1334: `token` carries the BRIDGE-only token, never the full one. An older build (a rollback) reads `token` as required: with it the
+    // lock parses, the live pid is seen and the older host refuses to start a second host on this database (it used to treat a token-less
+    // lock as no lock). An older desktop's ping with it is refused (scoped), so it never adopts this host either.
+    writeLock(paths.lockfile, { pid: process.pid, port: server.port, token: bridgeToken, bridgeToken, version: HOST_VERSION, protocol: PROTOCOL_VERSION, startedAt: now(), address: bind, hostId });
     // IDX-700: past chat text is indexed once, in the background, in short chunks (a no-op when it is already done or switched off).
     sessions.searchIndex().startBackfill();
     outside.start(); // IDX-716: first background pass after OUTSIDE_CHATS.background.firstMs (never at startup itself)

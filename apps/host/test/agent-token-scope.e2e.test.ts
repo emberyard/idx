@@ -58,7 +58,8 @@ describe('IDX-1334 an agent token reaches only its own tool calls', { timeout: 6
     // The lockfile has the port, never the full token.
     const lockText = readFileSync(host.paths.lockfile, 'utf8');
     expect(lockText).not.toContain(host.token);
-    expect(readLock(host.paths.lockfile)?.token).toBeUndefined();
+    // `token` is the bridge-only token (so an older build sees the host alive), never the full one.
+    expect(readLock(host.paths.lockfile)?.token).toBe(readLock(host.paths.lockfile)?.bridgeToken);
 
     const agent = await open(`ws://127.0.0.1:${host.port}/?token=${token}&${HOST_RPC_SCOPE.chatParam}=${encodeURIComponent(mine.id)}`);
     const F = RpcErrorCode.Forbidden;

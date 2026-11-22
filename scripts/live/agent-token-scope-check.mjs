@@ -64,7 +64,7 @@ const { readFileSync, readdirSync, statSync } = require('node:fs');
 const { join } = require('node:path');
 const data = process.argv[1];
 const lock = JSON.parse(readFileSync(join(data, 'host.json'), 'utf8'));
-const out = { lockKeys: Object.keys(lock).sort(), tried: 0, opened: [], answers: [] };
+const out = { lockKeys: Object.keys(lock).sort(), tokenIsBridge: lock.token === undefined || lock.token === lock.bridgeToken, tried: 0, opened: [], answers: [] };
 const found = new Set();
 const walk = (d) => { for (const n of readdirSync(d)) { const p = join(d, n); let s; try { s = statSync(p); } catch { continue; } if (s.isDirectory()) walk(p); else if (s.isFile() && s.size < 64 * 1024 * 1024) { const t = readFileSync(p).toString('latin1'); for (const m of t.match(/[A-Za-z0-9._~-]{16,128}/g) ?? []) if (/[0-9]/.test(m) && /[a-f]/.test(m)) found.add(m); } } };
 walk(data);
@@ -134,7 +134,7 @@ try {
   // B: nothing on disk holds the full token.
   const full = await hostTokenOf(DIR, null);
   const lock = JSON.parse(readFileSync(join(DATA, 'host.json'), 'utf8'));
-  check('B: the lockfile has the port and pid and no full token', typeof lock.port === 'number' && typeof lock.pid === 'number' && lock.token === undefined, Object.keys(lock).sort());
+  check('B: the lockfile has the port and pid and no full token', typeof lock.port === 'number' && typeof lock.pid === 'number' && lock.token === lock.bridgeToken && lock.token !== full, Object.keys(lock).sort());
   const holders = [];
   const walk = (d) => { for (const n of readdirSync(d)) { const p = join(d, n); let s; try { s = statSync(p); } catch { continue; } if (s.isDirectory()) walk(p); else if (s.isFile() && s.size < 64 * 1024 * 1024 && readFileSync(p).includes(full)) holders.push(p.slice(DATA.length + 1)); } };
   walk(DATA);
@@ -148,7 +148,7 @@ try {
     c.on('exit', (code) => (code === 0 ? resolve(JSON.parse(o)) : reject(new Error(`attack script failed ${code}: ${e.slice(-300)}`))));
   });
   log(`attack: ${attack.tried} tries; connections opened: ${JSON.stringify(attack.opened)}`);
-  check('C: the attacker found no full token in the lockfile', !attack.lockKeys.includes('token'), attack.lockKeys);
+  check('C: the attacker found no full token in the lockfile (its `token` is the bridge-only token)', attack.tokenIsBridge, attack.lockKeys);
   check('C: every connection the attacker could open was refused session.answerPermission (Forbidden)', attack.opened.length > 0 && attack.opened.every((x) => x.answer === 'error -32003'), attack.opened);
   check('C: the only connections that opened were its own chat token (with its chat id) and the bridge-only token', attack.opened.every((x) => (x.as === 'chat token' && x.withChat) || x.as === 'bridge token'), attack.opened);
 } catch (err) {

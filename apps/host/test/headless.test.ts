@@ -189,7 +189,7 @@ describe('IDX-701 headless host', () => {
     expect(statSync(file).mode & 0o777).toBe(0o600);
     expect(statSync(join(home, REMOTE_HOST.tokenDir)).mode & 0o777).toBe(0o700);
     expect(readFileSync(host.paths.lockfile, 'utf8')).not.toContain(host.token);
-    expect(readLock(host.paths.lockfile)?.token).toBeUndefined();
+    expect(readLock(host.paths.lockfile)?.token).toBe(readLock(host.paths.lockfile)?.bridgeToken);
     rmSync(home, { recursive: true, force: true });
   });
 
