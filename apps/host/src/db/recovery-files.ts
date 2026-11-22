@@ -70,16 +70,18 @@ export function listBackups(dataDir: string): BackupInfo[] {
 }
 
 /**
- * Keeps the newest `keep` backups, and also the newest backup of every schema version and every pre-migration
- * backup (those survive even when they fall outside `keep`). Returns the removed names.
+ * Keeps the newest `keep` backups, and also the newest backup of every schema version and the newest pre-migration
+ * backup of every schema version (those survive even when they fall outside `keep`). Returns the removed names.
  * Also drops `.broken` / `.replaced` asides whose stamp is older than `aside.maxAgeMs`.
  */
 export function pruneBackups(dataDir: string, keep: number, now = Date.now()): string[] {
   const all = listBackups(dataDir);
   const protect = new Set<string>();
   const seenSchema = new Set<number | null>();
+  const seenPreMigration = new Set<number | null>();
   for (const b of all) {
-    if (b.reason === 'pre-migration') protect.add(b.name);
+    // `all` is newest first: one copy before each upgrade is the record; a start that failed and was retried made more of the same file.
+    if (b.reason === 'pre-migration' && !seenPreMigration.has(b.schema)) { seenPreMigration.add(b.schema); protect.add(b.name); }
     if (!seenSchema.has(b.schema)) {
       seenSchema.add(b.schema);
       protect.add(b.name);
