@@ -1,7 +1,7 @@
 // Red (danger) is only for Failed and High risk rows, each with a word and a shape.
 import { ATTENTION_INBOX } from '@idx/protocol/config-attention-inbox';
 import { HOME_PAGE } from '@idx/protocol/config-home';
-import { APPROVALS, REPLY_CARD } from '#config';
+import { APPROVALS, LIMIT_REACHED, REPLY_CARD } from '#config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { Ellipsis } from 'lucide-react';
 import { memo, useEffect, useRef, useState } from 'react';
@@ -20,6 +20,8 @@ import { CliMark } from '../ui/CliMark';
 import { decisionOfTarget, useAnswered } from './answered';
 import { askText, type NeedsKind, riskTier, singleQuestion } from './inboxModel';
 import { handoffText } from './handoff';
+import { isLimitText } from '../accounts/limitText';
+import { LimitLine, LimitSwitch, useCanSwitchAgent } from './LimitNeeds';
 import { ApprovalCard } from '../approval/ApprovalCard';
 import { KEYS, useAgentName } from '../approval/parts';
 import { CardFrame } from '../approval/CardFrame';
@@ -27,7 +29,7 @@ import { CardFrame } from '../approval/CardFrame';
 const C = HOME_PAGE.copy;
 
 /** Where the row asks the person: the rail colour, the chip word and its shape, and the line under it. */
-function Chip({ word, tone, glyph }: { word: string; tone: 'calm' | 'medium' | 'high'; glyph: 'approval-safe' | 'approval' | 'approval-serious' | 'answer' | 'plan' | 'error' }) {
+function Chip({ word, tone, glyph }: { word: string; tone: 'calm' | 'medium' | 'high'; glyph: 'approval-safe' | 'approval' | 'approval-serious' | 'answer' | 'plan' | 'error' | 'limit' }) {
   return (
     <span data-testid="risk-chip" className={cn('inline-flex shrink-0 items-center gap-1.5 text-xs font-medium', tone === 'high' ? 'text-danger-text' : tone === 'medium' ? 'text-attn-text' : 'text-muted-foreground')}>
       <StatusGlyph kind={glyph} label={word} />{word}
@@ -142,6 +144,9 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
       : kind === 'form' ? (request.title ?? request.elicitation?.message ?? '') : (parseQuestions(request.input)[0]?.question ?? ''))
     : '';
   const stated = waiting.attention?.summary ?? session.lastError ?? '';
+  // ticket 1328: a chat stopped at a usage limit is not a failure: amber, "Limit reached", the reset time, and Switch agent on the card.
+  const limitStop = kind === 'error' && isLimitText(session.lastError);
+  const canSwitchAgent = useCanSwitchAgent(sessionId) && limitStop;
   const capture = (e: { target: EventTarget | null; stopPropagation(): void; preventDefault(): void }): void => {
     // The list just changed shape: a press aimed at the old row must not reach whatever moved under it.
     if (disarmed && (e.target as Element).closest?.('button')) { e.stopPropagation(); e.preventDefault(); return; }
@@ -174,7 +179,7 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
       onClickCapture={capture}
       className={cn('group/row relative flex flex-col rounded-lg transition-quick', !active && 'outline-none', active && 'row-current', arrived && 'rail-in', disarmed && '[&_button]:cursor-progress')}>
       {/* ticket 1259: the same card family as an approval: raised, the amber stripe (red for a failure), who asks and what kind in a small line, a plain title. */}
-      <CardFrame tier={kind === 'error' ? 'high' : 'medium'} variant="row" className="flex flex-col gap-1">
+      <CardFrame tier={kind === 'error' && !limitStop ? 'high' : 'medium'} variant="row" className="flex flex-col gap-1">
       {arming}
       <div className="flex min-h-6 min-w-0 items-center gap-2 type-meta text-muted-foreground">
         {kind === 'question' ? (
@@ -208,11 +213,11 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
         <>
           {kind === 'terminal' ? null : (
             <div className="flex items-center gap-2">
-              <Chip word={kind === 'error' ? C.failedChip : kind === 'plan' ? PHONE_V2.copy.risk.plan : PHONE_V2.copy.risk.question}
-                tone={kind === 'error' ? 'high' : 'medium'} glyph={kind === 'error' ? 'error' : kind === 'plan' ? 'plan' : 'answer'} />
+              <Chip word={limitStop ? LIMIT_REACHED.copy.inboxChip : kind === 'error' ? C.failedChip : kind === 'plan' ? PHONE_V2.copy.risk.plan : PHONE_V2.copy.risk.question}
+                tone={kind === 'error' && !limitStop ? 'high' : 'medium'} glyph={limitStop ? 'limit' : kind === 'error' ? 'error' : kind === 'plan' ? 'plan' : 'answer'} />
             </div>
           )}
-          {(kind === 'error' ? stated : kind === 'terminal' ? stated : first) ? <p data-testid="row-ask" className="line-clamp-2 text-sm text-foreground">{kind === 'error' || kind === 'terminal' ? stated : first}</p> : null}
+          {limitStop ? <LimitLine sessionId={sessionId} lastError={session.lastError} /> : (kind === 'error' ? stated : kind === 'terminal' ? stated : first) ? <p data-testid="row-ask" className="line-clamp-2 text-sm text-foreground">{kind === 'error' || kind === 'terminal' ? stated : first}</p> : null}
           {kind === 'terminal' && waiting.cause === 'question' ? (
             <div className="mt-1 flex items-center gap-2">
               <Input data-testid="inbox-reply" aria-label="Reply" placeholder="Reply…" value={reply} size="sm" className="min-w-0 flex-1"
@@ -234,6 +239,7 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
             </div>
           ) : null}
           <div className="flex items-center justify-end gap-2">
+            {canSwitchAgent ? <LimitSwitch sessionId={sessionId} projectId={projectId} primary={primary} /> : null}
             <Button size="sm" variant={primary && kind !== 'error' ? 'primary' : 'secondary'} data-testid="inbox-open" onClick={open}>
               {kind === 'plan' ? C.openPlan : kind === 'questions' || kind === 'form' ? C.answer : C.openChat}
             </Button>

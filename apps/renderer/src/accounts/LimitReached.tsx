@@ -72,33 +72,30 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
     store.setState((s) => { const { [sessionId]: _gone, ...resumeAt } = s.resumeAt; return { resumeAt }; });
     void client.call('limitResume.clear', { sessionId }).catch(() => undefined);
   };
-  // R2-15 / RM-65: a plain banner. Ink title (limit, reset time), the amber glyph is the only colour; one filled-looking action (Wait and notify), the rest quiet.
+  // ticket 1328: the single place to act on a limit, two rows at most. Row 1: who hit the limit and when it resets, with the one filled action
+  // (Switch agent; Switch account when no other agent can take the chat). Row 2: the quiet ways to wait. The amber glyph is the only colour.
+  const primary = canHandOff ? (
+    <Tooltip label={L.continueTip}><Button size="sm" variant="primary" data-testid="limit-handoff" onClick={() => openFork(sessionId)}><ArrowRightLeft />{L.continueElsewhere}</Button></Tooltip>
+  ) : canSwitch ? <ContinueWithAccount sessionId={sessionId} label={C.switchAccount} signInOnly variant="primary" /> : null;
   return (
     <div data-testid="limit-banner" data-limit="rejected" data-level="important" className={cn('mx-auto w-full px-gutter pb-2', width)}>
-      <Notice variant="action" onDismiss={() => setDismissed(key)} dismissLabel={C.dismiss}>
-        <span className="flex min-w-0 flex-col gap-2">
-          <span data-testid="limit-title" className="font-medium text-foreground-strong">{LIMIT_CONTINUE_COPY.cardTitle(cli, accountName, resets ?? undefined)}</span>
-          {card && session.kind !== 'claude' ? <span data-testid="limit-next" className="type-meta">{L.next(cli, resets)}</span> : <span data-testid="limit-next" className="sr-only">{C.next(resets)}</span>}
-          {/* ticket 897: first choice, carry on now on another account or agent (the chat and its work stay here); the one primary action is the first of them. */}
-          {canSwitch || canHandOff ? (
-            <span data-testid="limit-continue-now" className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span className="type-meta">{L.continueNowLead}</span>
-              <ContinueWithAccount sessionId={sessionId} label={C.switchAccount} signInOnly variant="primary" />
-              {canHandOff ? (
-                <Tooltip label={L.continueTip}><Button size="sm" variant={canSwitch ? 'secondary' : 'primary'} data-testid="limit-handoff" onClick={() => openFork(sessionId)}><ArrowRightLeft />{L.continueElsewhere}</Button></Tooltip>
-              ) : null}
-            </span>
-          ) : null}
-          {/* The fallback: wait for the reset. The host continues the chat by itself once it resets (or the person ticks it). */}
-          <span data-testid="limit-fallback" className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            {canSwitch || canHandOff ? <span className="type-meta">{L.fallbackLead}</span> : null}
+      <Notice variant="action" onDismiss={() => setDismissed(key)} dismissLabel={C.dismiss} {...(primary ? { className: '[&>svg]:mt-1.5' } : {})}>
+        <span className="flex min-w-0 flex-col gap-1">
+          <span data-testid="limit-row-main" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            <span data-testid="limit-title" className="min-w-0 flex-1 basis-48 font-medium text-foreground-strong">{LIMIT_CONTINUE_COPY.cardTitle(cli, accountName, resets ?? undefined)}</span>
+            {primary ? <span data-testid="limit-continue-now" className="flex shrink-0 items-center gap-2">{primary}</span> : null}
+          </span>
+          {/* What happens next, for a screen reader (the title and the tick's own words say it on screen). */}
+          <span data-testid="limit-next" className="sr-only">{card && session.kind !== 'claude' ? L.next(cli, resets) : C.next(resets)}</span>
+          {/* Row 2, all quiet: wait for the reset (the host continues the chat once, or only reminds), another sign-in, the agent's usage page. */}
+          <span data-testid="limit-fallback" className="-ml-2 flex flex-wrap items-center gap-x-1 gap-y-1 text-muted-foreground">
             {armed ? (
-              <span data-testid="limit-resume-armed" className="flex items-center gap-1" title={L.waitingHint}>
+              <span data-testid="limit-resume-armed" className="ml-2 flex items-center gap-1" title={L.waitingHint}>
                 {L.waiting(cli, whenText(armed.at, now))}
                 <Button size="sm" variant="quiet" data-testid="limit-resume-undo" onClick={undoResume}>{L.resumeCancel}</Button>
               </span>
             ) : (
-              <label className="-ml-1 flex items-center gap-1" title={reach.resetsAt === undefined ? L.resumeNoTime : L.resumeClosed}>
+              <label className="ml-0.5 mr-2 flex items-center gap-1" title={reach.resetsAt === undefined ? L.resumeNoTime : L.resumeClosed}>
                 <Check data-testid="limit-resume-tick" aria-label={L.resumeTick} checked={false} disabled={reach.resetsAt === undefined} onChange={armResume} />
                 {L.resumeTick}
               </label>
@@ -106,18 +103,19 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
             {/* The reminder is for a chat that will not continue by itself; a scheduled continue already acts at the reset. */}
             {reach.resetsAt !== undefined && !armed ? (
               waiting ? (
-                <span data-testid="limit-waiting" className="flex items-center gap-1 text-muted-foreground" title={C.waitingNote}>
+                <span data-testid="limit-waiting" className="ml-2 flex items-center gap-1" title={C.waitingNote}>
                   <BellRing aria-hidden className="size-icon-sm" />{C.waiting(whenText(reach.resetsAt, now))}
                   <Button size="sm" variant="quiet" onClick={cancel}>{C.cancelWait}</Button>
                 </span>
               ) : (
-                <Tooltip label={C.waitingNote}><Button size="sm" variant={canSwitch || canHandOff ? 'quiet' : 'secondary'} data-testid="limit-wait" onClick={wait}>{C.wait}</Button></Tooltip>
+                <Tooltip label={C.waitingNote}><Button size="sm" variant="quiet" data-testid="limit-wait" onClick={wait}>{C.wait}</Button></Tooltip>
               )
             ) : null}
+            {canHandOff && canSwitch ? <ContinueWithAccount sessionId={sessionId} label={C.switchAccount} signInOnly variant="ghost" /> : null}
             {caps.usageStyle === 'plan-windows' ? (
               <Button size="sm" variant="quiet" data-testid="limit-usage" onClick={() => openLink(LIMIT_REACHED.usageUrl)}><ExternalLink />{C.openUsage}</Button>
             ) : null}
-            {stoppedReason ? <span data-testid="limit-resume-stopped" className="type-meta">{L.stoppedLine(stoppedReason)}</span> : null}
+            {stoppedReason ? <span data-testid="limit-resume-stopped" className="ml-2 type-meta">{L.stoppedLine(stoppedReason)}</span> : null}
             <span data-testid="limit-resume-closed" className="sr-only">{L.resumeClosed}</span>
           </span>
         </span>

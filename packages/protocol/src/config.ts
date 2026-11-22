@@ -9276,7 +9276,8 @@ export function echoesStopError(reply: string, raw: string): boolean {
 /** IDX-1158: the chat header's status pill: one word per state of the chat, in the status hues (tokens). Idle chats show none. */
 export const CHAT_PILL = {
   states: ['working', 'needs_you', 'limit', 'error', 'done'] as const,
-  label: { working: 'Working', needs_you: 'Needs you', limit: 'Limit', error: 'Failed', done: 'Done' } as Readonly<Record<'working' | 'needs_you' | 'limit' | 'error' | 'done', string>>,
+  // IDX-1328: a chat stopped at a usage limit says so in words; it is not a failure.
+  label: { working: 'Working', needs_you: 'Needs you', limit: 'Limit reached', error: 'Failed', done: 'Done' } as Readonly<Record<'working' | 'needs_you' | 'limit' | 'error' | 'done', string>>,
   /** The header is too narrow below this width (px): the pill drops, the title keeps its room. */
   hideBelow: 360,
 } as const;
@@ -10290,15 +10291,21 @@ export const LIMIT_REACHED = {
     next: (resets: string | null) => (resets ? `This chat waits until ${resets}.` : 'This chat waits until the limit resets.'),
     /** Placeholder of the message box while the limit is reached. Send sets the reminder; it does not send the draft. */
     hint: (when: string | null) => (when ? `Waits until ${when}` : 'Waits until the limit resets'),
-    switchAccount: 'Switch account for this chat',
-    wait: 'Wait and notify',
+    switchAccount: 'Switch account',
+    /** IDX-1328: a reminder only (a local notification at the reset; nothing is sent to the agent). */
+    wait: 'Notify me',
     waiting: (when: string) => `We will notify you at ${when}`,
     waitingNote: `Works while ${PRODUCT_NAME} is open.`,
     cancelWait: 'Cancel reminder',
-    openUsage: 'Open usage settings',
+    openUsage: 'Usage settings',
     dotTip: (window: string, resets: string | null) => `${window} limit reached${resets ? ` · resets ${resets}` : ''}`,
     /** IDX-926: names the limit (the reset time, Switch account and Wait live in the banner above the message box while it is on). */
     stopped: (window: string) => `Stopped at the ${window.toLowerCase()} limit`,
+    /** IDX-1328: the one line a limit leaves in the chat: what stopped it and, when known, the reset time. */
+    stoppedLine: (window: string, resets: string | null) => `Stopped at the ${window.toLowerCase()} limit${resets ? ` · resets ${resets}` : ''}`,
+    /** IDX-1328: the inbox card of a chat stopped at a limit. */
+    inboxChip: 'Limit reached',
+    inboxLine: (resets: string | null) => (resets ? `Resets ${resets}` : 'The agent did not say when it resets.'),
     stoppedDetail: 'Your work stopped when the limit was reached. Nothing was lost.',
     resume: 'Resume',
     resumeAfter: (when: string) => `You can resume after ${when}`,
@@ -10351,15 +10358,12 @@ export const LIMIT_CARD = {
     next: (cli: string, resets: string | null) => (resets ? `${cli} waits until ${resets}.` : `${cli} waits until the limit resets. ${cli} did not say when.`),
     continueElsewhere: 'Switch agent',
     continueTip: 'Pick another agent or account. This chat goes on there; the conversation so far travels with your next message.',
-    resumeTick: 'Continue this chat when the limit resets',
+    resumeTick: 'Continue when it resets',
     resumeClosed: `If ${PRODUCT_NAME} is closed at the reset, the chat continues when it opens again, up to ${LIMIT_RESUME_OVERDUE_HOURS} hours later.`,
     resumeNoTime: 'This agent did not say when the limit resets, so this chat cannot continue on its own.',
     /** IDX-897: the chat waits for the reset (thread banner, sidebar row hover, phone list). */
     waiting: (cli: string, when: string) => `Waiting for ${cli} limit · resumes ${when}`,
     waitingHint: 'Sends Continue once at the reset, in the same mode. Nothing else changes.',
-    /** IDX-897: the first choice on a limit is to carry on now elsewhere; waiting for the reset is the fallback. */
-    continueNowLead: 'Continue now on another account or agent. This chat and its work stay here.',
-    fallbackLead: 'Or wait:',
     resumeCancel: 'Cancel',
     stopped: {
       approval: 'an approval is waiting for you',

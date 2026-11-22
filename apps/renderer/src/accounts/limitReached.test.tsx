@@ -76,7 +76,7 @@ describe('ticket 314: the strip above the composer', () => {
     expect(screen.queryByTestId('limit-banner')).toBeNull(); // nothing reached
     setUsage(weekly(at));
     const banner = screen.getByTestId('limit-banner');
-    expect(screen.getByTestId('limit-title')).toHaveTextContent(`Claude Personal hit its limit, resets at ${whenText(at)}.`);
+    expect(screen.getByTestId('limit-title')).toHaveTextContent(`Claude Personal hit its limit · resets ${whenText(at)}`);
     // R2-15 / RM-65: a plain banner (no tinted fill, no left bar); the title is the limit and its reset time, never red.
     expect(screen.getByTestId('limit-next')).toHaveTextContent(C.next(whenText(at)));
     expect(banner.innerHTML).not.toMatch(/border-l-2|bg-attn-surface|border-attn-border/);
@@ -134,8 +134,8 @@ describe('ticket 314: work that stopped on a limit is reported once, with a manu
     const soon = Date.now() + HOUR;
     const part = { type: 'notice', kind: 'limit', title: 'Usage limit reached · weekly limit', limitStatus: 'rejected', tone: 'error', resetsAt: soon } as never;
     renderWithIdx(<NoticeRow id="l1" part={part} sessionId="s1" />, { state: base([personal], [rejected('Usage limit reached · weekly limit', soon)]) });
-    expect(screen.getByText('Stopped at the weekly limit')).toBeInTheDocument();
-    expect(screen.queryByText(/resets/)).toBeNull();
+    // IDX-1328: the one line the limit leaves in the chat says the reset time too.
+    expect(screen.getByText(`Stopped at the weekly limit · resets ${whenText(soon)}`)).toBeInTheDocument();
     expect(screen.queryByTestId('limit-resume-after')).toBeNull();
     expect(screen.queryByRole('button', { name: C.resume })).toBeNull();
   });

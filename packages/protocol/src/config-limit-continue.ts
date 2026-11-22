@@ -52,7 +52,8 @@ export type LimitStep =
 
 export const LIMIT_CONTINUE_COPY = {
   cardTitle: (agent: string, account: string, when?: string): string =>
-    when ? `${agent} ${account} hit its limit, resets at ${when}.` : `${agent} ${account} hit its limit. It did not say when it resets.`,
+    // IDX-1328: one short line: who, and when it resets (left out when the agent did not say).
+    when ? `${agent} ${account} hit its limit · resets ${when}` : `${agent} ${account} hit its limit`,
   waiting: (when: string): string => `Waiting until ${when}.`,
   continued: (account: string): string => `Continued on ${account}.`,
   handed: (agent: string): string => `Handed to ${agent}.`,

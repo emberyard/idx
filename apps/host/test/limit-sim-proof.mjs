@@ -163,7 +163,7 @@ function titlesOf(page) {
 
 function cardSentence(label, resetsAt) {
   const when = resetsAt === undefined ? undefined : new Date(resetsAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  return when ? `Claude ${label} hit its limit, resets at ${when}.` : `Claude ${label} hit its limit. It did not say when it resets.`;
+  return when ? `Claude ${label} hit its limit · resets ${when}` : `Claude ${label} hit its limit`;
 }
 
 async function until(fn, ms, label) {

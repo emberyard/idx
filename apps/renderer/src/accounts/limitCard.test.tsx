@@ -35,7 +35,7 @@ afterEach(() => act(() => useLabsStore.setState({ snapshot: null, load: 'loading
 describe('limit card for a non-Claude CLI (IDX-728)', () => {
   it('a quota note shows the card with the CLI named, the reset unknown said plainly, and no Wait (nothing to wait for)', () => {
     renderWithIdx(<LimitReached sessionId="s1" />, { state: state('gemini') });
-    expect(screen.getByTestId('limit-title')).toHaveTextContent('Gemini Gem hit its limit. It did not say when it resets.');
+    expect(screen.getByTestId('limit-title')).toHaveTextContent('Gemini Gem hit its limit');
     expect(screen.getByTestId('limit-next')).toHaveTextContent(L.next('Gemini', null));
     expect(screen.getByTestId('limit-next')).not.toHaveTextContent('Claude');
     expect(screen.queryByTestId('limit-wait')).toBeNull();
@@ -79,11 +79,11 @@ describe('limit card for a non-Claude CLI (IDX-728)', () => {
     expect(screen.getByTestId('limit-resume-armed')).toHaveTextContent(/^Waiting for Gemini limit · resumes .+Cancel$/);
     expect(screen.queryByTestId('limit-resume-tick')).toBeNull();
     expect(screen.getByTestId('limit-handoff')).toBeInTheDocument();
-    // The first choice is to continue now elsewhere; waiting is the fallback below it.
+    // IDX-1328: row 1 holds the title and the one filled action (continue now elsewhere); waiting is the quiet row below it. No lead sentences.
     const now = screen.getByTestId('limit-continue-now');
-    expect(now).toHaveTextContent(L.continueNowLead);
+    expect(screen.getByTestId('limit-row-main')).toContainElement(now);
     expect(now.compareDocumentPosition(screen.getByTestId('limit-fallback')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByTestId('limit-fallback')).toHaveTextContent(L.fallbackLead);
+    expect(screen.getByTestId('limit-banner')).not.toHaveTextContent(/Or wait|Continue now on another/);
     expect(screen.getByTestId('limit-handoff').className).toMatch(/bg-primary/);
     await user.click(screen.getByTestId('limit-resume-undo'));
     expect(client.calls.filter((c) => c.method === 'limitResume.clear').map((c) => c.params)).toEqual([{ sessionId: 's1' }]);
