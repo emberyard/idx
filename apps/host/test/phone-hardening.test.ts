@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { PHONE_REMOTE, isTailscaleIPv4 } from '@idx/protocol/config';
+import { PHONE_UPDATES } from '@idx/protocol/config-phone-updates';
 import { openDatabase } from '../src/db/database.js';
 import { credentialFresh, startGateway } from '../src/phone/gateway.js';
 import { PairingCodes } from '../src/phone/pairing.js';
@@ -134,6 +135,39 @@ describe('IDX-1335 finding 2: plain home Wi-Fi is gone', () => {
       expect(store.devices()).toHaveLength(1);
       expect(pairing.consume(code, 'here')).toBe('ok');
       expect(await opened(new WebSocket(`ws://${lan}:${port}/ws`, { headers: { ...bearer, host: `${lan}:${port}` } }))).toBe(403);
+    } finally {
+      await gw.close();
+      db.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('IDX-1335 finding 2: the Nightly iPhone update routes on home Wi-Fi', () => {
+  const lan = lanAddress();
+  it.skipIf(!lan)('only the signed update routes answer there, behind their own update key; everything else is refused', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'idx-phone-lan-nightly-'));
+    const db = openDatabase(join(dir, 'idx.db'));
+    const store = new PhoneStore(db);
+    const now = 1_000_000;
+    const port = await freePort('0.0.0.0');
+    const gw = await startGateway('0.0.0.0', port, {
+      store, pairing: new PairingCodes(() => now), staticDir: null, now: () => now, log: () => undefined, onChange: () => undefined,
+      upstreamUrl: () => 'ws://127.0.0.1:1', guard: async (_m, p) => ({ ok: true, params: p }), allowedHosts: (p) => new Set([`127.0.0.1:${p}`, `${lan}:${p}`]),
+      nightly: { dir, privateKey: () => null, findByKey: (k) => store.findByHash(k), log: () => undefined },
+    });
+    try {
+      const added = store.add('Phone', now)!;
+      const key = { [PHONE_UPDATES.keyHeader]: store.devices()[0]!.tokenHash };
+      // The update route is reached (its own key check answers), and without the key it is refused.
+      expect(await http(lan!, port, 'GET', PHONE_UPDATES.manifestPath)).toBe(401);
+      expect(await http(lan!, port, 'GET', PHONE_UPDATES.manifestPath, key)).not.toBe(403);
+      // The update key is never a sign-in: with it (or the real token) nothing else answers over plain Wi-Fi.
+      for (const h of [key, { authorization: `Bearer ${added.token}` }]) {
+        expect(await http(lan!, port, 'GET', '/', h)).toBe(403);
+        expect(await http(lan!, port, 'GET', '/pair', h)).toBe(403);
+        expect(await opened(new WebSocket(`ws://${lan}:${port}/ws`, { headers: { ...h, host: `${lan}:${port}` } }))).toBe(403);
+      }
     } finally {
       await gw.close();
       db.close();

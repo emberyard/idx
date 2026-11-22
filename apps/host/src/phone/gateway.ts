@@ -389,7 +389,10 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     if (misdirected(req)) return send(res, PHONE_REMOTE.misdirected, '');
     const pathname = new URL(req.url ?? '/', 'http://phone').pathname;
     // IDX-1335 (finding 2): nothing a phone signs in with or works with is served over plain home Wi-Fi: no pairing, no cookie, no bearer,
-    // no app. Only the Nightly iPhone app's signed update routes answer there (their manifests carry the Mac's signature).
+    // no app. Only the Nightly iPhone app's signed update routes answer there (their manifests carry the Mac's signature). What they expose
+    // to someone on the same Wi-Fi: the update key (the stored hash of the phone's token, accepted on these routes only, never as a sign-in),
+    // and with it the Nightly app's own JavaScript bundle (app code, no chats or account data). A changed bundle fails the app's signature
+    // check. Only a Nightly host whose old home Wi-Fi switch is still on listens there at all.
     if (viaOf(req, awayHost()) === 'lan' && !(deps.nightly && pathname.startsWith(PHONE_UPDATES.routePrefix))) return send(res, S.forbidden, '');
     if (req.method === 'POST' && pathname === '/api/pair') {
       void handlePair(req, res).catch((err: unknown) => { deps.log('phone pairing failed', err); if (!res.headersSent) send(res, S.error, ''); });
