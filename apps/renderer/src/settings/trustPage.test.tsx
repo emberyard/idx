@@ -48,7 +48,7 @@ describe('IDX-1165 Trust: layout only', () => {
     expect(within(row('rememberModeChoice')).getByRole('tab', { name: 'Last used' })).toHaveAttribute('aria-selected', 'true');
     for (const el of document.querySelectorAll('[data-held-category]')) expect(el.getAttribute('data-held-choice')).toBe('notify');
     expect(within(row('approvalTimeoutSec')).getByRole('button', { name: /Allow safe requests after: Never/ })).toBeInTheDocument();
-    expect(within(row('approvalAwayMinutes')).getByRole('button', { name: /Answer questions and plans for me: Wait/ })).toBeInTheDocument();
+    expect(within(row('approvalAwayMinutes')).getByRole('button', { name: /Answer questions for me: Wait/ })).toBeInTheDocument();
     expect(within(row('approvalCautionWhenAway')).getByRole('switch')).not.toBeChecked();
     expect(document.querySelector('[data-changed-dot]')).toBeNull();
   });
@@ -66,19 +66,19 @@ describe('IDX-1165 Trust: layout only', () => {
     const { user, sets } = mount({ approvalTimeoutSec: 60 });
     await settle();
     expect(within(row('approvalTimeoutSec')).getByRole('button', { name: /Allow safe requests after: Within 60 s/ })).toBeInTheDocument();
-    expect(within(row('approvalAwayMinutes')).getByRole('button', { name: /Answer questions and plans for me: Wait/ })).toBeInTheDocument();
+    expect(within(row('approvalAwayMinutes')).getByRole('button', { name: /Answer questions for me: Wait/ })).toBeInTheDocument();
     await user.click(within(row('approvalTimeoutSec')).getByRole('button', { name: /Allow safe requests after:/ }));
     await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Never' }));
     await waitFor(() => expect(sets.at(-1)).toEqual({ approvalTimeoutSec: 0 }));
   });
 
-  it('Answer questions and plans for me: After 5 min writes only the minute wait; Wait writes 0 and never touches the seconds timer', async () => {
+  it('Answer questions for me: After 5 min writes only the minute wait; Wait writes 0 and never touches the seconds timer', async () => {
     const { user, sets } = mount();
     await settle();
-    await user.click(within(row('approvalAwayMinutes')).getByRole('button', { name: /Answer questions and plans for me:/ }));
+    await user.click(within(row('approvalAwayMinutes')).getByRole('button', { name: /Answer questions for me:/ }));
     await user.click(await screen.findByRole('menuitemcheckbox', { name: 'After 5 min' }));
     await waitFor(() => expect(sets.at(-1)).toEqual({ approvalAwayMinutes: 5 }));
-    await user.click(within(row('approvalAwayMinutes')).getByRole('button', { name: /Answer questions and plans for me:/ }));
+    await user.click(within(row('approvalAwayMinutes')).getByRole('button', { name: /Answer questions for me:/ }));
     await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Wait' }));
     await waitFor(() => expect(sets.at(-1)).toEqual({ approvalAwayMinutes: AWAY_ANSWER.offMinutes }));
     expect(sets.every((p) => !('approvalTimeoutSec' in p))).toBe(true);

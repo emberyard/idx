@@ -74,7 +74,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   phoneAccessDefault: set('phone', 'New chats', 'Phone access for new chats', 'Off by default. Turn it on for one chat from its header.'),
   chatIdleStopMinutes: set('general', 'This Mac', 'Stop idle chats after', 'Frees memory. Automatic follows how much is free.'),
   approvalTimeoutSec: set('permissions', 'When I’m away', 'Allow safe requests after', 'Never by default. Serious requests always wait for you.'),
-  approvalAwayMinutes: set('permissions', 'When I’m away', 'Answer questions and plans for me', 'Wait by default, or answer a question or plan after 1, 5 or 15 min.'),
+  approvalAwayMinutes: set('permissions', 'When I’m away', 'Answer questions for me', 'Wait, or answer a simple question after 1, 5 or 15 min. Plans always wait.'),
   approvalCautionWhenAway: set('permissions', 'When I’m away', 'Allow cautious requests when I’m away', 'Only while no IDX window is in front.'),
   autonomousStart: state(NEW_CHATS_START),
   autonomousOffer: state('Set once by the "Start new chats in Autonomous?" card; never edited directly.'),

@@ -6,7 +6,7 @@ import { bypassVerdict, type BypassNotice, type BypassVerdict } from '@idx/proto
 import { BYPASS_HELD, heldKeyLabel } from '@idx/protocol/config-bypass';
 import { REVIEW } from '@idx/protocol/config-review';
 import { APPROVAL_CARD } from '@idx/protocol/config-approval-card';
-import { AWAY_ANSWER, awayAnswers, awayPlanMode, classifyWaiting, isAway, type AwayKind, type AwayPresence } from '@idx/protocol/config-away';
+import { AWAY_ANSWER, awayAnswers, classifyWaiting, isAway, type AwayKind, type AwayPresence } from '@idx/protocol/config-away';
 import type { HostSettings, PermissionRisk } from '@idx/protocol/schemas';
 import { SHIP_HOLD_RULE, shipHoldReason } from '../git/ship-hold.js';
 
@@ -89,25 +89,28 @@ export class ApprovalService {
   watchAway(sessionId: string, permission: { id: string; tool: string; input: unknown; isQuestion?: boolean | undefined; elicitation?: unknown }): AwayKind {
     const info = this.d.session(sessionId);
     const kind = classifyWaiting({ ...permission, tool: APPROVALS.toolAlias[permission.tool] ?? permission.tool });
-    if (!info || (kind !== 'choice' && kind !== 'plan') || !(this.d.awayAllowed?.(info.projectId) ?? false)) return kind;
+    // Security review 22 Nov, finding 24: a plan is never approved for the person (approving moves the chat to Accept edits). Only a
+    // simple question with options is answered, and with its first option, never the one the agent labelled Recommended.
+    if (!info || kind !== 'choice' || !(this.d.awayAllowed?.(info.projectId) ?? false)) return kind;
     const minutes = this.d.settings.get().approvalAwayMinutes ?? AWAY_ANSWER.defaultMinutes;
     if (minutes <= AWAY_ANSWER.offMinutes) return kind;
     this.#awayTimer(sessionId, permission, kind, minutes * AWAY_ANSWER.minuteMs);
     return kind;
   }
 
-  #awayTimer(sessionId: string, permission: { id: string; tool: string; input: unknown }, kind: 'choice' | 'plan', ms: number): void {
+  #awayTimer(sessionId: string, permission: { id: string; tool: string; input: unknown }, kind: 'choice', ms: number): void {
     const old = this.#awayTimers.get(permission.id);
     if (old !== undefined) this.#t.clear(old);
     this.#awayTimers.set(permission.id, this.#t.set(() => this.#awayDue(sessionId, permission, kind), ms));
   }
 
-  #awayDue(sessionId: string, permission: { id: string; tool: string; input: unknown }, kind: 'choice' | 'plan'): void {
+  #awayDue(sessionId: string, permission: { id: string; tool: string; input: unknown }, kind: 'choice'): void {
     this.#awayTimers.delete(permission.id);
     const info = this.d.session(sessionId);
     if (!info || !(this.d.awayAllowed?.(info.projectId) ?? false)) return; // switched off (or the chat is gone) while it waited
     if (!this.away()) { this.#awayTimer(sessionId, permission, kind, AWAY_ANSWER.recheckMs); return; }
-    const pick = kind === 'plan' ? (() => { const m = awayPlanMode(info.mode); return { extra: { mode: m.mode }, what: m.what }; })() : (() => { const a = awayAnswers(permission.input); return a ? { extra: { answers: a.answers }, what: a.what } : null; })();
+    const a = awayAnswers(permission.input);
+    const pick = a ? { extra: { answers: a.answers }, what: a.what } : null;
     if (!pick || !this.d.answerAway) return;
     const prior = this.#entries.get(permission.id);
     this.d.answerAway(sessionId, permission.id, pick.extra).then(() => {

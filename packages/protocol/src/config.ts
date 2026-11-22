@@ -189,7 +189,7 @@ export const BYPASS_HELD = {
     undoLabel: 'To undo',
     /** Email. */
     emailLabel: 'Email me what Run without asking ran',
-    emailHelp: 'Risky actions that cannot be taken back, are public or cost money: an email right away. The rest: one Activity email at most every 10 minutes. Each shows the whole command, why, what it touched and how to undo it. Uses your Resend key (RESEND_API_KEY in IDX’s environment, or a key file). Empty = no email.',
+    emailHelp: 'Risky actions that cannot be taken back, are public or cost money: an email right away. The rest: one Activity email at most every 10 minutes. Each shows the command, why, what it touched and how to undo it, with anything that looks like a password or key hidden. The command text leaves your Mac: it is sent through Resend to this mailbox. Uses your Resend key (RESEND_API_KEY in IDX’s environment, or a key file). Empty = no email.',
     emailPlaceholder: 'you@example.com',
     emailKeyFileLabel: 'Resend key file',
     emailKeyFileHelp: 'Optional: a file with a line RESEND_API_KEY=… (read when an email goes out, never shown or stored by IDX).',
@@ -751,6 +751,16 @@ export const FAKE_DRIVER_HOLD_PROMPT = '!hold';
  * (`SECRETS.insecureKeyFile`), i.e. NOT protected by the OS keychain. The app never sets it.
  */
 export const ENV_INSECURE_SECRETS = 'IDX_INSECURE_SECRETS';
+/**
+ * Security review 22 Nov, finding 20: set to `1` by desktop main when it spawns the host from a packaged Stable or Nightly
+ * build. Such a host ignores IDX_INSECURE_SECRETS, so a launch environment can never move the data key out of the Keychain
+ * into a plain file. The unpackaged dev app and the `package:dir` IDX Dev build (live checks, tests) keep the test key.
+ */
+export const ENV_SHIPPED_BUILD = 'IDX_SHIPPED_BUILD';
+/** Finding 20: the test key is honoured only when asked for AND the host is not a shipped build. */
+export function insecureSecretsAllowed(env: Record<string, string | undefined>): boolean {
+  return env[ENV_INSECURE_SECRETS] === '1' && env[ENV_SHIPPED_BUILD] !== '1';
+}
 /**
  * IDX-34: `1` tells the host that desktop main writes the provider token (a random one-time secret per spawn) as the
  * first line of its stdin. `secrets.provide` / `secrets.reset` must carry that token, so a window (which also holds the
@@ -6785,6 +6795,14 @@ export const USAGE_READERS = {
     expired: 'Kimi sign-in has expired. Run kimi once in a terminal, then check again.',
     unauthorized: 'Kimi refused the saved API key.',
     otherProvider: 'Kimi uses a provider whose usage IDX cannot read.',
+    /**
+     * Security review 22 Nov, finding 22: the saved Kimi token or key is sent only to Moonshot's own API hosts, over https on the
+     * default port. Checked live 22 Nov 2026: kimi.com/code/docs (KIMI_CODE_BASE_URL default https://api.kimi.com/coding/v1;
+     * KIMI_BASE_URL default https://api.moonshot.ai/v1) and platform.kimi.ai/docs/api/balance (api.moonshot.cn for China accounts).
+     */
+    hosts: { managed: ['api.kimi.com'], apiKey: ['api.moonshot.ai', 'api.moonshot.cn'] },
+    /** A base_url outside those hosts: refused before any token leaves the Mac. */
+    untrustedHost: (host: string) => `Kimi's config points usage at ${host}, which is not a Kimi server, so IDX did not send your Kimi sign-in there.`,
     failed: 'Kimi usage could not be checked.',
     badShape: 'Kimi usage was not the expected shape.',
     http: (status: number) => `Kimi usage failed (HTTP ${status}).`,

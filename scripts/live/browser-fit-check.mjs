@@ -10,7 +10,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, livePorts, log, openAllProjects, openProject, rendererFor, results, sleep, stallWatch, step, until } from './lib.mjs';
+import { hostRpc, launch, livePorts, log, openAllProjects, openProject, rendererFor, results, see, hold, sleep, stallWatch, step, until } from './lib.mjs';
 
 const OUT = process.argv[2] ?? join(tmpdir(), 'idx-browserfit-shots');
 mkdirSync(OUT, { recursive: true });
@@ -92,10 +92,11 @@ try {
   const same = (m) => !!m && !!m.view && ['x', 'y', 'width', 'height'].every((k) => Math.abs(m.box[k] - m.view[k]) <= 1);
   /** Polls while the layout settles, then holds: the page must END equal to the box, without any nudge from here. */
   const fits = async (name, file) => {
-    await sleep(1500);
-    let m = await measure();
-    for (let i = 0; i < 10 && !same(m); i++) { await sleep(200); m = await measure(); }
-    check(`${name}: the page fills the pane`, same(m), m);
+    const settled = await see(`${name}: layout settles`, async () => { const v = await measure(); return same(v) ? v : false; }, 5000, 200);
+    // Then it must stay there: a box that matched for one frame and moved again is a miss.
+    const stayed = settled.ok && await hold(`${name}: page stays on the pane`, async () => same(await measure()), 600, 150);
+    const m = await measure();
+    check(`${name}: the page fills the pane`, stayed && same(m), m);
     const p = await inner();
     // The app window may be zoomed (Display size); the page is not, so its size is the pane's size times that zoom.
     const z = await M.eval('window.devicePixelRatio') / (p?.dpr ?? 1);
@@ -160,14 +161,16 @@ try {
 
   step('window resize');
   await size(1440, 900);
-  await sleep(1500);
-  const alive = await M.eval(`({ test: !!window.__idxTest, rows: document.getElementById('root')?.childElementCount ?? 0 })`).catch((e) => String(e));
-  check('4 the window made much smaller in one step (the zoom follows a moment later) does not blank the app', alive?.test === true && alive.rows > 0, alive);
+  const aliveNow = () => M.eval(`({ test: !!window.__idxTest, rows: document.getElementById('root')?.childElementCount ?? 0 })`).catch((e) => String(e));
+  // The zoom follows the resize a moment later: the app must stay drawn through it, not only at one instant.
+  const stayedDrawn = await hold('app stays drawn after the resize', async () => { const a = await aliveNow(); return a?.test === true && a.rows > 0; }, 1500);
+  const alive = await aliveNow();
+  check('4 the window made much smaller in one step (the zoom follows a moment later) does not blank the app', stayedDrawn && alive?.test === true && alive.rows > 0, alive);
   await fits('4 window at 1440', '4-window-1440.png');
   // Too narrow for the chat, Details and a pane side by side: the panel is put away, and its page goes with it (nothing left drawn over the chat).
   await size(1300, 900);
-  await sleep(1500);
-  const away = await M.eval(`({ test: !!window.__idxTest, host: !!document.querySelector('[data-testid=native-view-host]'), chat: !!document.querySelector('main') && !document.querySelector('main').hidden })`).catch((e) => String(e));
+  const awayNow = () => M.eval(`({ test: !!window.__idxTest, host: !!document.querySelector('[data-testid=native-view-host]'), chat: !!document.querySelector('main') && !document.querySelector('main').hidden })`).catch((e) => String(e));
+  const away = (await see('panel put away at 1300', async () => { const a = await awayNow(); return a?.test === true && a.host === false && a.chat === true ? a : false; }, 5000)).value || await awayNow();
   const tabNow = (await tabs()).find((t) => t.active);
   const left = tabNow ? await M.eval(`window.idx.browser.snapshot(${JSON.stringify(tabNow.id)}).catch(() => null)`).catch(() => 'gone') : null;
   check('4a at 1300 the panel is put away, the chat shows, and no page is left drawn over it', away.test === true && away.host === false && away.chat === true && left === null, { ...away, pageStillPlaced: left !== null });
@@ -188,7 +191,8 @@ try {
 
   step('restart');
   // The owner's "first load": the app comes back with the pane already open and its page restored. Nothing here nudges it.
-  await sleep(1500); // let the open panes and tabs be saved
+  // Give the open panes and tabs time to be saved, while checking the pane stays open (no bare fixed wait).
+  await hold('pane stays open while it is saved', () => M.eval(`!!document.querySelector('[data-testid=native-view-host]')`), 1500);
   await run.close();
   run = undefined;
   await until('debug port free', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, WAIT);
