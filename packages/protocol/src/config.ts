@@ -10382,12 +10382,14 @@ export const LIMIT_CARD = {
     next: (cli: string, resets: string | null) => (resets ? `${cli} waits until ${resets}.` : `${cli} waits until the limit resets. ${cli} did not say when.`),
     continueElsewhere: 'Switch agent',
     continueTip: 'Pick another agent or account. This chat goes on there; the conversation so far travels with your next message.',
+    /** IDX-1340: the account Switch agent opens on, when another account of the same agent has room. */
+    suggestFirst: (row: string) => `Opens on ${row}.`,
     /** IDX-1328: one choice for the reset on the banner's quiet row; nothing is picked until the person picks. */
     whenLabel: 'When it resets:',
     whenContinue: 'Continue by itself',
     whenTell: 'Just tell me',
     resumeClosed: `If ${PRODUCT_NAME} is closed at the reset, the chat continues when it opens again, up to ${LIMIT_RESUME_OVERDUE_HOURS} hours later.`,
-    resumeNoTime: 'This agent did not say when the limit resets, so this chat cannot continue on its own.',
+    resumeNoTime: 'Reset time not reported, so this chat cannot continue on its own.',
     /** IDX-897: the chat waits for the reset (thread banner, sidebar row hover, phone list). */
     waiting: (cli: string, when: string) => `Waiting for ${cli} limit · resumes ${when}`,
     waitingHint: 'Sends Continue once at the reset, in the same mode. Nothing else changes.',
@@ -14422,7 +14424,14 @@ export const MODEL_SWITCHER = {
   copy: {
     label: 'Choose agent and model',
     /** v5: the short limit at the right of an agent's row, and the row that opens the whole list of that agent. */
-    short: { left: (pct: number): string => `${pct}% left`, pay: 'pay per use', limited: 'limit hit' },
+    short: { left: (pct: number): string => `${pct}% left`, pay: 'pay per use', limited: 'Limit reached' },
+    /** IDX-1340: the account this chat runs on, at the right of its rail row. */
+    inUse: 'In use',
+    /** IDX-1340: after the model on the chip when the agent has several accounts ("Opus · Work"). */
+    chipAccount: (account: string): string => `\u00b7 ${account}`,
+    /** IDX-1340: the first rail row when the chat's account hit its limit and another account of the same agent has room. */
+    suggested: (agent: string, account: string, left: string) => `${agent} · ${account}${left ? ` · ${left}` : ''}`,
+    suggestedTip: (account: string) => `Moves this chat to ${account}. The chat, its history and its work stay.`,
     allModels: (agent: string): string => `All ${agent} models`,
     fewerModels: 'Fewer models',
     effortDefaultNow: 'Agent default',
@@ -14458,8 +14467,9 @@ export const MODEL_SWITCHER = {
      */
     limit: {
       left: (pct: number, span: string, when: string | null) => `${pct}% of ${span} left${when ? ` \u00B7 resets ${when}` : ''}`,
-      limited: (when: string) => `Limit hit \u00B7 resets ${when}`,
-      limitedNoTime: 'Limit hit',
+      /** IDX-1340: the window by name ("Weekly limit reached"), and the reset or that none was reported. */
+      limited: (when: string | null, window?: string) => `${window ? `${window} limit reached` : 'Limit reached'} \u00B7 ${when ? `resets ${when}` : 'reset time not reported'}`,
+      limitedNoTime: 'Limit reached \u00B7 reset time not reported',
       payPerUse: 'Pay per use',
       spans: { weekly: 'week', session: '5 hours', monthly: 'month' } as Readonly<Record<string, string>>,
     },

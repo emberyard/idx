@@ -28,7 +28,7 @@ const geminiModels = [m('gemini-2.5-pro', { displayName: 'Gemini 2.5 Pro' }), m(
 
 describe('limit state per account', () => {
   it('at the limit with its reset; near it; room in the tightest window with its reset; pay per use; nothing when nothing is known', () => {
-    expect(limitState(claude, usage([{ id: 'five_hour', percent: 100, status: 'rejected', resetsAt: NOW + 90 * 60_000 } as never]), NOW, when)).toEqual({ tone: 'limited', text: MODEL_SWITCHER.copy.limit.limited('T+90m'), percentUsed: 100 });
+    expect(limitState(claude, usage([{ id: 'five_hour', percent: 100, status: 'rejected', resetsAt: NOW + 90 * 60_000 } as never]), NOW, when)).toEqual({ tone: 'limited', text: MODEL_SWITCHER.copy.limit.limited('T+90m', '5-hour'), percentUsed: 100 });
     expect(limitState(claude, usage([{ id: 'seven_day', percent: 91, resetsAt: NOW + 86_400_000 } as never]), NOW, when)).toMatchObject({ tone: 'near', text: MODEL_SWITCHER.copy.limit.left(9, 'week', 'T+1440m') });
     // The tightest window is the one shown (the 5-hour window here), never a cut-off list of windows.
     expect(limitState(claude, usage([{ id: 'seven_day', percent: 21, resetsAt: NOW + 86_400_000 } as never, { id: 'five_hour', percent: 40, resetsAt: NOW + 60 * 60_000 } as never]), NOW, when)).toMatchObject({ tone: 'ok', text: MODEL_SWITCHER.copy.limit.left(60, '5 hours', 'T+60m') });
@@ -305,11 +305,11 @@ describe('v5: the model chip always has a name', () => {
 });
 
 describe('v5: the limit at the right of an agent row, and the few models a panel opens on', () => {
-  it('short limits: "22% left" is amber under 30% left, "pay per use", "limit hit"; no reading says nothing', () => {
+  it('short limits: "22% left" is amber under 30% left, "pay per use", "Limit reached"; no reading says nothing', () => {
     expect(limitShort({ tone: 'near', text: '', percentUsed: 78 })).toEqual({ text: '22% left', hot: true });
     expect(limitShort({ tone: 'ok', text: '', percentUsed: 1 })).toEqual({ text: '99% left', hot: false });
     expect(limitShort({ tone: 'pay', text: 'Pay per use' })).toEqual({ text: 'pay per use', hot: false });
-    expect(limitShort({ tone: 'limited', text: 'Limit hit', percentUsed: 100 })).toEqual({ text: 'limit hit', hot: true });
+    expect(limitShort({ tone: 'limited', text: 'Limit reached', percentUsed: 100 })).toEqual({ text: 'Limit reached', hot: true });
     expect(limitShort({ tone: 'none', text: '' })).toEqual({ text: '', hot: false });
   });
   it('a long list opens on the newest of each family (the model in use always among them)', () => {

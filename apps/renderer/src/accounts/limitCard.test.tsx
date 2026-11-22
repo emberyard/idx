@@ -122,8 +122,14 @@ describe('limit card for a non-Claude CLI (IDX-728)', () => {
     expect(screen.queryByRole('menuitem', { name: /Personal/ })).toBeNull();
   });
 
-  it('no hand-off button when no other CLI has an account', () => {
+  it('no other CLI, but another sign-in of the same CLI: Switch agent opens on that account (ticket 1340)', () => {
     renderWithIdx(<LimitReached sessionId="s1" />, { state: state('gemini', [gem, gem2]) });
+    expect(screen.getByTestId('limit-banner')).toBeInTheDocument();
+    expect(screen.getByTestId('limit-handoff').getAttribute('data-suggest')).toBe('gem2');
+  });
+
+  it('no hand-off button when no other CLI and no other sign-in has an account', () => {
+    renderWithIdx(<LimitReached sessionId="s1" />, { state: state('gemini', [gem]) });
     expect(screen.getByTestId('limit-banner')).toBeInTheDocument();
     expect(screen.queryByTestId('limit-handoff')).toBeNull();
   });
