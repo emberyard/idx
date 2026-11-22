@@ -49,6 +49,15 @@ export function ChatColumns() {
   const shown = multi ? cols.slots.map((_, i) => i) : [cols.focus];
   // The window's own panel steps aside while the panes live in the groups.
   useEffect(() => { usePaneStore.getState().setGroupsOn(multi); return () => usePaneStore.getState().setGroupsOn(false); }, [multi]);
+  // ticket 1349: several chat groups turn the sheet into desk (styles.css `[data-sheet][data-chat-groups]`). That look used to be a :has() on the
+  // sheet; the sheet holds the composer, so every key typed restyled the whole work area (14 000 elements, about 30 ms a key, measured).
+  // The row marks its sheet before paint instead, the same frames as before.
+  useLayoutEffect(() => {
+    const sheet = multi ? box.current?.closest<HTMLElement>('[data-sheet]') : null;
+    if (!sheet) return undefined;
+    sheet.setAttribute('data-chat-groups', '');
+    return () => sheet.removeAttribute('data-chat-groups');
+  }, [multi]);
 
   const keys = cols.slots.map((chat) => groupKey(chat, projectId));
   const byChat = usePaneStore((s) => s.byChat);
@@ -76,7 +85,7 @@ export function ChatColumns() {
   }, [actions, row]);
 
   return (
-    <ColumnsDropZone enabled={fit > 1} boxRef={box} overflow={row?.overflow ?? false}>
+    <ColumnsDropZone enabled={fit > 1} boxRef={box} overflow={row?.overflow ?? false} multi={multi}>
       {shown.map((slot, k) => {
         const g = row?.groups[slot];
         return (
@@ -147,7 +156,7 @@ function ChatGroup({ slot, chat, count, focused, width, chatWidth, panesWidth, p
 }
 
 /** A sidebar chat dragged over the chat area offers "Open beside" on the right edge; dropping opens it there. */
-function ColumnsDropZone({ enabled, boxRef, overflow, children }: { enabled: boolean; boxRef: React.RefObject<HTMLDivElement | null>; overflow: boolean; children: ReactNode }) {
+function ColumnsDropZone({ enabled, boxRef, overflow, multi, children }: { enabled: boolean; boxRef: React.RefObject<HTMLDivElement | null>; overflow: boolean; multi: boolean; children: ReactNode }) {
   const actions = useActions();
   const over = useRef(0);
   const hint = useRef<HTMLDivElement>(null);
@@ -174,7 +183,7 @@ function ColumnsDropZone({ enabled, boxRef, overflow, children }: { enabled: boo
     <div className="relative flex min-h-0 min-w-0 flex-1">
       {overflow && edges.left ? <RowEdge side="left" onStep={() => step(-1)} /> : null}
       {overflow && edges.right ? <RowEdge side="right" onStep={() => step(1)} /> : null}
-      <div ref={boxRef} data-chat-columns data-overflow={overflow || undefined} onScroll={overflow ? readEdges : undefined}
+      <div ref={boxRef} data-chat-columns data-chat-groups={multi || undefined} data-overflow={overflow || undefined} onScroll={overflow ? readEdges : undefined}
         className={cn('relative flex min-h-0 min-w-0 flex-1', overflow ? 'scroll-smooth snap-x snap-proximity overflow-x-auto overflow-y-hidden' : 'overflow-hidden')}
         onDragEnter={(e) => { if (enabled && isChat(e)) { over.current += 1; show(true); } }}
         onDragLeave={(e) => { if (enabled && isChat(e)) { over.current = Math.max(0, over.current - 1); if (over.current === 0) show(false); } }}

@@ -51,14 +51,28 @@ export function cutLine(text: string, max: number): string {
 
 const textOf = (m: Message): string => m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join(' ');
 
-/** What the person asked, oldest first: replies, empty messages and code-only messages left out. Unloaded chats fall back to the first prompt the host keeps. */
-export function asksOf(session: Pick<Session, 'preview' | 'titleFull'>, messages: readonly Message[] | undefined): string[] {
+/**
+ * ticket 1349: the asks of one message list, kept per list. A chat row's about line reads them in a store selector, which runs on every store
+ * update (about 60 a second for each chat streaming): a loaded 400-turn chat re-cleaned 3 000 messages each time. A chat's list is replaced,
+ * never changed in place, so a list seen before has the same asks.
+ */
+const asksByList = new WeakMap<readonly Message[], readonly string[]>();
+function asksIn(messages: readonly Message[]): readonly string[] {
+  const hit = asksByList.get(messages);
+  if (hit) return hit;
   const out: string[] = [];
-  for (const m of messages ?? []) {
+  for (const m of messages) {
     if (m.role !== 'user' || m.queued) continue;
     const t = cleanAsk(skipLead(textOf(m)));
     if (t && !isAck(t)) out.push(t);
   }
+  asksByList.set(messages, out);
+  return out;
+}
+
+/** What the person asked, oldest first: replies, empty messages and code-only messages left out. Unloaded chats fall back to the first prompt the host keeps. */
+export function asksOf(session: Pick<Session, 'preview' | 'titleFull'>, messages: readonly Message[] | undefined): string[] {
+  const out = messages ? [...asksIn(messages)] : [];
   if (out.length === 0) {
     const t = cleanAsk(skipLead(session.preview ?? session.titleFull ?? ''));
     if (t && !isAck(t)) out.push(t);

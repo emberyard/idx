@@ -58,23 +58,27 @@ export class GitService {
     let repo: Repo;
     try { repo = await this.repoOf(s.cwd); } catch { return none; }
     const r = this.d.runner;
-    const branch = await this.core.branch(repo.folder);
-    const defaultBranch = await this.core.defaultBranch(repo.folder);
-    const up = await r.git(repo.folder, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']);
-    const upstream = up.code === 0 && up.stdout.trim() !== '' ? up.stdout.trim() : null;
     const count = async (args: string[]): Promise<number> => {
       const o = await r.git(repo.folder, ['log', '--format=%H', ...args], { maxBytes: SHIP_HOST.limits.countBytes });
       return o.code === 0 ? o.stdout.split('\n').filter((l) => l !== '').length : 0;
     };
-    const ahead = repo.head === null ? 0 : upstream !== null ? await count(['@{u}..HEAD']) : await count(['HEAD', '--not', '--remotes']);
-    const behind = repo.head === null || upstream === null ? 0 : await count(['HEAD..@{u}']);
-    const dirty = (await this.core.status(repo)).length;
-    let lastCommit: GitStatus['lastCommit'] = null;
-    if (repo.head !== null) {
-      const l = await r.git(repo.folder, ['log', '-1', '--format=%H%x00%s']);
-      const [sha, subject] = l.stdout.replace(/\n$/, '').split('\0');
-      if (l.code === 0 && sha) lastCommit = { sha, subject: subject ?? '', pushed: await this.core.pushed(repo.folder, sha) };
-    }
+    // IDX-1349: read-only git reads that do not depend on each other run at once (one after another: about 80 ms, the Changes pane's header waits on it).
+    const [branch, defaultBranch, up, entries, l] = await Promise.all([
+      this.core.branch(repo.folder),
+      this.core.defaultBranch(repo.folder),
+      r.git(repo.folder, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']),
+      this.core.status(repo),
+      repo.head === null ? null : r.git(repo.folder, ['log', '-1', '--format=%H%x00%s']),
+    ]);
+    const upstream = up.code === 0 && up.stdout.trim() !== '' ? up.stdout.trim() : null;
+    const [sha, subject] = l ? l.stdout.replace(/\n$/, '').split('\0') : [];
+    const [ahead, behind, pushed] = await Promise.all([
+      repo.head === null ? 0 : upstream !== null ? count(['@{u}..HEAD']) : count(['HEAD', '--not', '--remotes']),
+      repo.head === null || upstream === null ? 0 : count(['HEAD..@{u}']),
+      l && l.code === 0 && sha ? this.core.pushed(repo.folder, sha) : false,
+    ]);
+    const dirty = entries.length;
+    const lastCommit: GitStatus['lastCommit'] = l && l.code === 0 && sha ? { sha, subject: subject ?? '', pushed } : null;
     const name = branch ?? 'HEAD';
     const copy = this.d.host.isCopy?.(sessionId) ?? name.startsWith(REVIEW.chatCopyBranchPrefix);
     return { repo: true, branch: name, copy, protected: branch !== null && isProtectedBranch(branch, defaultBranch), defaultBranch, upstream, ahead, behind, dirty, lastCommit };

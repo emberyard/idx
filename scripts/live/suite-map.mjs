@@ -91,6 +91,8 @@ export const ROWS = [
     globs: ['scripts/live/hover-reach-check.mjs'] },
   { id: 'clip', suites: ['clip'], note: 'IDX-1345 no text or control clipped, cut off, squeezed or pushed out of its box (long names, four widths, panel open and closed)',
     globs: ['scripts/live/clip-check.mjs'] },
+  { id: 'speed', suites: ['speed'], note: 'IDX-1349 speed sweep on a heavy profile: click to paint, typing, streaming and scroll frames, cold start, memory, with budgets',
+    globs: ['scripts/live/speed-sweep-check.mjs', 'scripts/live/speed-sweep-seed.mjs', 'scripts/live/speed-sweep-page.mjs'] },
   { id: 'states', suites: ['states'], note: 'IDX-1350 empty, loading and error states: no raw error text, no wordless pane or bare spinner, no error without a next step, no filler line, no alarm colour on "nothing yet", one empty-state voice, no jump when a list loads',
     globs: ['scripts/live/state-check.mjs'] },
   { id: 'agent-token-scope', suites: ['token-scope'], note: 'IDX-1334 agents hold only a scoped chat token; the full host token never on disk',

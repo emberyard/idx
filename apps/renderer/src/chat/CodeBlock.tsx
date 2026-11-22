@@ -1,4 +1,4 @@
-import { ANSWER_MARKUP, CODE_FOLD } from '#config';
+import { ANSWER_MARKUP, CODE_FOLD, PERF } from '#config';
 import { Check, Copy, WrapText } from 'lucide-react';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
@@ -55,6 +55,19 @@ function diffTransformers(code: string) {
   }];
 }
 
+/**
+ * ticket 1349: the highlighted HTML of blocks already painted, newest last. A chat opened again (or a block remounted by a fold or a list
+ * window) shows its colours in the first frame instead of highlighting again: on a 400-turn chat that was 80 ms of every switch.
+ * The HTML depends only on the language and the text (the theme is CSS variables), so a hit is exactly what highlighting would give.
+ */
+const painted = new Map<string, string>();
+const paintedKey = (lang: string | undefined, text: string): string => `${lang ?? ''}\u0000${text}`;
+function remember(key: string, html: string): void {
+  painted.delete(key);
+  painted.set(key, html);
+  while (painted.size > PERF.codePaintCache) painted.delete(painted.keys().next().value!);
+}
+
 export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetNonce, foldLong = false, runnable = false, wrap: wrapProp }: { code: string; lang?: string | undefined; lineNumbers?: boolean; /** ticket 1247 r2: a file preview owns the wrap switch (a visible button in its own toolbar); the block then has no hover Wrap and fades its right edge while lines run past it. */ wrap?: boolean | undefined; /** ticket 317: 1-based line to scroll to and mark. */ targetLine?: number | undefined; targetNonce?: number | undefined; /** ticket 253: a block in an answer folds to a preview when long (a file preview never does). */ foldLong?: boolean; /** ticket 541: a block in an answer may get Run / Paste (shell blocks only; a file preview never does). */ runnable?: boolean }) {
   const foldMin = useContext(CodeFoldMinContext);
   const foldable = foldLong && codeFolds(code, foldMin, lang);
@@ -62,22 +75,24 @@ export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetN
   const folded = foldable && !fold.open;
   const shown = folded ? codePreview(code) : code;
   const total = codeLineCount(code);
+  const key = paintedKey(lang, shown);
   const [highlighted, setHighlighted] = useState<{ of: string; html: string } | null>(null);
-  const html = highlighted?.of === shown ? highlighted.html : null;
+  const html = highlighted?.of === shown ? highlighted.html : painted.get(key) ?? null;
   const run = useRunShell(code, lang, runnable);
   const [copied, setCopied] = useState(false);
   /** ticket 801: one line stays one line. Wrap lines in the header turns wrapping on. */
   const [ownWrap, setWrap] = useState(false);
   const wrap = wrapProp ?? ownWrap;
   useEffect(() => {
+    if (painted.has(key)) return undefined; // painted before: `html` already reads it
     let live = true;
     const langId = lang ?? 'text';
     loadHighlighter().then((highlight) => highlight(shown, langId, DIFF_LANGS.has(langId) ? diffTransformers(shown) : undefined)).then(
-      (h) => live && setHighlighted({ of: shown, html: DIFF_LANGS.has(lang ?? '') ? withDiffGutter(h) : h }),
+      (h) => { const out = DIFF_LANGS.has(lang ?? '') ? withDiffGutter(h) : h; remember(key, out); if (live) setHighlighted({ of: shown, html: out }); },
       () => live && setHighlighted(null),
     );
     return () => { live = false; };
-  }, [shown, lang]);
+  }, [key, shown, lang]);
   const body = useRef<HTMLDivElement>(null);
   // ticket 634: paths and URLs in a block of an answer are links (a file preview's own code never is).
   const codeLinks = useCodeLinks(body, html, foldLong);
