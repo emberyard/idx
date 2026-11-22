@@ -5,6 +5,8 @@ import type { OrchBoard, OrchRow } from '../host/rpc';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
+import { AGENT_RUNS } from '#config';
+import { AgentsPane, listedCount } from '../agentruns/AgentsPane';
 import { LeadChoice, WorkerRows } from './LeadStrip';
 
 const NOW = Date.now();
@@ -83,5 +85,21 @@ describe('agents view workers', () => {
     const client = createFakeHost({ 'orchestration.board': () => board({ rows: [row(1, { doing: 'Editing b.ts' })] }) });
     renderWithIdx(<WorkerRows sessionId={U(0)} />, { client, state: state as never });
     expect(await screen.findByTestId('lead-workers')).toHaveTextContent('Editing b.ts');
+  });
+
+  it('IDX-1329: the Agents header counts the rows listed, and no empty line sits above a list of workers', async () => {
+    expect(listedCount(2, 4)).toBe(6);
+    const client = createFakeHost({ 'orchestration.board': () => board({ rows: [row(1, { sessionId: U(1) }), row(2, { state: 'done', sessionId: U(2) }), row(3, { state: 'failed', sessionId: U(3) }), row(4, { state: 'queued' })] }) });
+    renderWithIdx(<AgentsPane projectId="p1" />, { client, state: { ...state, activeSessionByProject: { p1: U(0) } } as never });
+    await waitFor(() => expect(screen.getAllByTestId('worker-row')).toHaveLength(4));
+    expect(document.querySelector('[data-agents-tab="all"]')).toHaveAttribute('data-agents-count', '4');
+    expect(document.querySelector('[data-agents-tab="all"]')).toHaveTextContent(AGENT_RUNS.pane.all(4));
+    expect(screen.queryByText(AGENT_RUNS.pane.emptyTitle)).toBeNull();
+  });
+  it('IDX-1329: with no agents and no workers the Agents pane says so once', async () => {
+    const client = createFakeHost({ 'orchestration.board': () => board() });
+    renderWithIdx(<AgentsPane projectId="p1" />, { client, state: { ...state, activeSessionByProject: { p1: U(0) } } as never });
+    expect(await screen.findByText(AGENT_RUNS.pane.emptyTitle)).toBeInTheDocument();
+    expect(document.querySelector('[data-agents-tab="all"]')).toHaveAttribute('data-agents-count', '0');
   });
 });

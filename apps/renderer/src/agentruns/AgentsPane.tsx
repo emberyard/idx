@@ -23,6 +23,8 @@ import { RunView } from './RunView';
 import { type AgentRun, filterRuns, RUN_FILTERS, type RunFilter } from './runs';
 import { useChatRuns } from './useRuns';
 import { LeadChoice, WorkerRows } from '../orchestration/LeadStrip';
+import { listedCount, useWorkerCount } from './listed';
+export { listedCount };
 
 type Sub = 'run' | 'loaded' | 'memory' | 'timeline';
 
@@ -73,6 +75,9 @@ export function AgentsPane({ projectId }: { projectId: string }) {
   const [sub, setSub] = useState<{ key: string; kind: Sub }>({ key: '', kind: 'run' });
   const [menu, setMenu] = useState(false);
   const menuAnchor = useRef<HTMLSpanElement>(null);
+  // ticket 1329: the header counts every row the list shows: the reply's own agents and this chat's workers.
+  const workerCount = useWorkerCount(chat);
+  const listed = listedCount(counts.total, workerCount);
   const tabs = view.tabs.filter((id) => runs.some((r) => r.id === id));
   const front = view.active !== 'all' && tabs.includes(view.active) ? view.active : 'all';
   const frontRun = front === 'all' ? undefined : runs.find((r) => r.id === front);
@@ -92,7 +97,7 @@ export function AgentsPane({ projectId }: { projectId: string }) {
     <div data-testid="agents-pane" data-front={front} className="flex min-h-0 flex-1 flex-col">
       <GroupTabs>
         <Tabs label={AGENT_RUNS.name} variant="underline" value={front === 'all' ? 'all' : ''} onValueChange={() => mem.activate(chat, 'all')}
-          items={[{ value: 'all', label: AGENT_RUNS.pane.all(counts.total), attrs: { 'data-agents-tab': 'all' } }]} />
+          items={[{ value: 'all', label: AGENT_RUNS.pane.all(listed), attrs: { 'data-agents-tab': 'all', 'data-agents-count': String(listed) } }]} />
         {tabs.length > 0 ? (
           <Tabs label={AGENT_RUNS.name} variant="underline" value={front === 'all' ? '' : front} onValueChange={(id) => mem.activate(chat, id)}
             onClose={(id) => mem.close(chat, id)} closeLabel={(t) => AGENT_RUNS.pane.closeRun(t.label)} className="min-w-0"
@@ -117,8 +122,8 @@ export function AgentsPane({ projectId }: { projectId: string }) {
           <ProjectRootContext.Provider value={project?.path ?? ''}>
             <ChatLinksProvider projectId={projectId} root={project?.path ?? ''}>
               <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-                {front === 'all' || runs.length === 0 ? <WorkerRows sessionId={chat} /> : null}
-                {runs.length === 0 ? <EmptyState variant="page" icon={Bot} title={AGENT_RUNS.pane.emptyTitle} description={AGENT_RUNS.pane.emptyBody} />
+                {front === 'all' || runs.length === 0 ? <WorkerRows sessionId={chat} fill={runs.length === 0} /> : null}
+                {runs.length === 0 ? (workerCount > 0 ? null : <EmptyState variant="page" icon={Bot} title={AGENT_RUNS.pane.emptyTitle} description={AGENT_RUNS.pane.emptyBody} />)
                   : front === 'all' ? <AllList runs={runs} counts={filterCounts} filter={view.filter} sessionId={chat} />
                   : !frontRun ? <EmptyState variant="page" icon={Bot} title={AGENT_RUNS.pane.gone} />
                   : subKind === 'loaded' ? <SubBody back={() => pick('run')}><CliLoadedView sessionId={chat} /></SubBody>

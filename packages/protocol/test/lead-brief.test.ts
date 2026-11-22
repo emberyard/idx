@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LEAD, isWorkerStartTool, leadPath, workersCap } from '../src/config-lead.js';
-import { leadBrief } from '../src/lead-brief.js';
+import { leadBrief, withoutBrief } from '../src/lead-brief.js';
 
 describe('lead briefing', () => {
   it('keeps the goal, the later decisions, the files, the instructions and the memory pointer', () => {
@@ -62,5 +62,23 @@ describe('who can lead', () => {
     expect(workersCap(0)).toBe(LEAD.capMin);
     expect(workersCap(99)).toBe(LEAD.capMax);
     expect(workersCap(3)).toBe(3);
+  });
+});
+
+describe('IDX-1329 a worker answer as the person reads it', () => {
+  const brief = leadBrief({ messages: [{ role: 'user', text: 'Plan the offline sync' }], instructions: 'Working rules: think in parallel.', memory: ['Use pnpm'], memoryCount: 1 });
+  it('takes out a quoted briefing and the Task label, and keeps the answer around it', () => {
+    expect(withoutBrief(`${brief}\n\nTask:\nWrite the tests`)).toBe('Write the tests');
+    expect(withoutBrief(`Here is what I was asked.\n\n${brief}\n\nTask:\nWrite the tests\n\nAdded 12 tests.`)).toBe('Here is what I was asked.\n\nWrite the tests\n\nAdded 12 tests.');
+    const shown = withoutBrief(`echo: ${brief}\n\nTask:\nWrite the tests`);
+    for (const word of ['Goal:', 'Instructions:', 'Working rules', 'Project memory', LEAD.memoryPointer, 'Task:']) expect(shown).not.toContain(word);
+  });
+  it('takes out a briefing that was cut before its last line', () => {
+    expect(withoutBrief(`Done.\n\n${brief.slice(0, brief.indexOf('Project memory'))}…`)).toBe('Done.');
+  });
+  it('leaves an answer with no briefing as it is', () => {
+    expect(withoutBrief('Added 12 tests.\n\n2 files changed')).toBe('Added 12 tests.\n\n2 files changed');
+    expect(withoutBrief('Goal: ship it by Friday.')).toBe('Goal: ship it by Friday.');
+    expect(withoutBrief('')).toBe('');
   });
 });

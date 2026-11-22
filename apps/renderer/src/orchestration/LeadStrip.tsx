@@ -118,12 +118,12 @@ function WorkerList({ w }: { w: ReturnType<typeof useWorkers> }) {
 }
 
 /** The workers of one chat, in the Agents list. Nothing when there are none. Hidden on a worker chat. */
-export function WorkerRows({ sessionId }: { sessionId: string }) {
+export function WorkerRows({ sessionId, fill = false }: { sessionId: string; /** Nothing else is listed under it: take the room instead of a short box. */ fill?: boolean }) {
   const w = useWorkers(sessionId);
   const rows = w.board?.rows ?? [];
   if (!w.on || w.board?.child || (!w.board && !w.error) || (rows.length === 0 && !w.error)) return null;
   return (
-    <div data-testid="lead-workers" className="max-h-40 shrink-0 overflow-y-auto border-b border-border">
+    <div data-testid="lead-workers" className={fill ? 'min-h-0 flex-1 overflow-y-auto' : 'max-h-40 shrink-0 overflow-y-auto border-b border-border'}>
       <WorkerList w={w} />
     </div>
   );

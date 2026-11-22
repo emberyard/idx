@@ -20,6 +20,8 @@ import { StartedElsewhereRow } from './StartedElsewhereRow';
 import { ROW_NESTED } from './geometry';
 import { SessionRow } from './SessionRow';
 import { notPinned } from './waitingOnce';
+import { nestedUnder, useNestRev, workersUnder } from './nest';
+import { triesFor } from '../compare/tryHide';
 import { useSettledIds } from './settled';
 import { useSectionIndex } from './sections';
 import { rollupFor, useAttentionByProject } from '../store/attention';
@@ -54,7 +56,11 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
   const sectioned = useSectionIndex(); // ticket 1264: a chat in a section the person made is listed there
   const settled = useSettledIds(); // ticket 1264: finished, quiet chats are in the Settled group
   const hideRev = useTryHideRev();
-  const chats = useMemo(() => projectChats({ sessions, pendingArchive: pending }, projectId).filter((x) => notPinned(x) && !settled.has(x.id) && !sectioned.has(x.id)), [sessions, pending, projectId, settled, sectioned, hideRev]);
+  const nestRev = useNestRev();
+  // ticket 1329: a worker is listed under its lead's row, not as a chat of its own.
+  const chats = useMemo(() => { const st = { sessions, pendingArchive: pending }; return projectChats(st, projectId).filter((x) => notPinned(x) && !sectioned.has(x.id) && nestedUnder(x, st, sectioned) === null && !settled.has(x.id)); }, [sessions, pending, projectId, settled, sectioned, hideRev, nestRev]);
+  // A window of one project has no project line, so its rows start at the edge. Once a row has rows under it the list takes the tree step, so the fold button has its gap.
+  const tree = header || triesFor(projectId).length > 0 || chats.some((x) => workersUnder(x.id, { sessions, pendingArchive: pending }, sectioned).length > 0);
   const list = useProjectChatList(projectId, chats, activeSession, now);
   const { sections } = list;
   const byId = useMemo(() => new Map(chats.map((x) => [x.id, x])), [chats]);
@@ -64,7 +70,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
   useRowFlip(listRef, [...pinnedIds, ...order].join('\n'));
   const row = (group: RowReorder) => (id: string) => {
     const x = byId.get(id);
-    return x ? <SessionRow key={x.id} session={x} now={now} nested={header} active={activeSession === x.id} reorder={group} onSelect={() => { if (activeSession !== x.id) hintSwitch('chat'); void actions.openChat(projectId, x.id); }} /> : null;
+    return x ? <SessionRow key={x.id} session={x} now={now} nested={tree} active={activeSession === x.id} reorder={group} onSelect={() => { if (activeSession !== x.id) hintSwitch('chat'); void actions.openChat(projectId, x.id); }} /> : null;
   };
   if (!project) return null;
   const noun = placeNoun(project);
@@ -104,17 +110,17 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
         </>
       ) : null}
       {header && !fold.open ? null : <div ref={listRef} className={header ? PROJECT_CHATS_NESTED : PROJECT_CHATS}>
-        <TryRows projectId={projectId} nested={header} />
+        <TryRows projectId={projectId} nested={tree} />
         {pinnedIds.map(row(pinnedGroup))}
         {chats.length === 0 ? null : order.map(row(recentGroup))}
-        <ChatListTail projectId={projectId} listed={pinnedIds.length + order.length} total={chats.length} moreCount={sections.more.length} older={sections.parked} snoozed={sections.snoozed} extra={list.extra} setExtra={list.setExtra} olderOpen={list.olderOpen} setOlderOpen={list.setOlderOpen} cap={list.cap} nested={header}
-          renderRow={(x) => <SessionRow key={x.id} session={x} now={now} nested={header} active={activeSession === x.id} onSelect={() => { if (activeSession !== x.id) hintSwitch('chat'); void actions.openChat(projectId, x.id); }} />} />
+        <ChatListTail projectId={projectId} listed={pinnedIds.length + order.length} total={chats.length} moreCount={sections.more.length} older={sections.parked} snoozed={sections.snoozed} extra={list.extra} setExtra={list.setExtra} olderOpen={list.olderOpen} setOlderOpen={list.setOlderOpen} cap={list.cap} nested={tree}
+          renderRow={(x) => <SessionRow key={x.id} session={x} now={now} nested={tree} active={activeSession === x.id} onSelect={() => { if (activeSession !== x.id) hintSwitch('chat'); void actions.openChat(projectId, x.id); }} />} />
         {/* ticket 716: chats for this folder started outside the app (Labs: Chats started elsewhere). */}
-        <StartedElsewhereRow projectId={projectId} nested={header} />
+        <StartedElsewhereRow projectId={projectId} nested={tree} />
         {/* ticket 790: the text row only when the project has no chats. With chats, the header + is the same action. */}
         {chats.length === 0 && activeSession === null && triesFor(projectId).length === 0 ? (
           <Row variant="list" size="sm" title={SIDEBAR_NAV.copy.noChatsNewChat} leading={<Plus aria-hidden />}
-            onClick={() => void actions.newChatInProject(projectId)} controlProps={{ ...(header ? { className: ROW_NESTED } : {}), 'data-new-chat-in': projectId, 'aria-label': SIDEBAR_NAV.copy.newChatNamed(name), 'aria-description': newChatTitle }} />
+            onClick={() => void actions.newChatInProject(projectId)} controlProps={{ ...(tree ? { className: ROW_NESTED } : {}), 'data-new-chat-in': projectId, 'aria-label': SIDEBAR_NAV.copy.newChatNamed(name), 'aria-description': newChatTitle }} />
         ) : null}
       </div>}
     </section>

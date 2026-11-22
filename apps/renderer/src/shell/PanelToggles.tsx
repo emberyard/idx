@@ -1,4 +1,5 @@
 import { AGENT_RUNS, keysFor, PANEL_MENU, TOP_BAR } from '#config';
+import { useListedCount } from '../agentruns/listed';
 import { Bot, FileDiff, FolderTree, Globe, ListChecks, type LucideIcon, SquareTerminal } from 'lucide-react';
 import { useMemo } from 'react';
 import { useIdx } from '../store/context';
@@ -16,13 +17,15 @@ const ICON: Record<ToggleTab, LucideIcon> = { info: ListChecks, diff: FileDiff, 
 const KEY = { info: 'panel.info', diff: 'panel.diff', files: 'panel.files', browser: 'panel.browser', terminal: 'panel.terminal' } as const satisfies Record<ToggleTab, string>;
 
 /**
- * The Agents button: there only while the chat has sub-agent runs, with how many. It opens the Agents group on its list, or puts the group away when it is open.
+ * The Agents button: there only while the chat has sub-agent runs or workers, with how many. It opens the Agents group on its list, or puts the group away when it is open.
  */
 function AgentsToggle({ passive, open }: { passive: boolean; open: boolean }) {
   const panes = usePaneCommands();
   const chat = useChatSessionId();
   const timeline = useChatTimeline(chat);
-  const n = useMemo(() => agentItemsOf(timeline).length, [timeline]);
+  // ticket 1329: the same count as the pane's header: the reply's agents and this chat's workers.
+  const runs = useMemo(() => agentItemsOf(timeline).length, [timeline]);
+  const n = useListedCount(chat, runs);
   if (n === 0 || !chat) return null;
   const on = open && hasPane(panes.layout, 'agents');
   const name = PANEL_MENU.tabLabel.agents;
