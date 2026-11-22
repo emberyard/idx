@@ -923,7 +923,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
         )}
       >
         {dragging ? (
-          <div aria-hidden className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-xl bg-background/80 text-sm font-medium text-foreground">
+          <div aria-hidden className="pointer-events-none absolute inset-0 layer-float flex items-center justify-center rounded-xl bg-background/80 text-sm font-medium text-foreground">
             {COMPOSER.dropToAttach}
           </div>
         ) : null}

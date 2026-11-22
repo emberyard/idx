@@ -514,9 +514,9 @@ describe('shortcut hints', () => {
     // The drawn hints stay in the order of the two answer buttons; the key for Always allow is in its hover text, not drawn.
     expect(tid('approval-always').querySelector('kbd')).toBeNull();
     expect(tid('approval-deny').querySelector('kbd')).toHaveTextContent('3');
-    const secondary = tid('approval-secondary').className;
-    expect(secondary).toMatch(/opacity-0/);
-    expect(secondary).toMatch(/group-hover\/perm:opacity-100/);
+    // ticket 1339: the kit hover reveal (shown on hover or focus in the card), never hand-written classes.
+    expect(tid('approval-secondary')).toHaveAttribute('data-reveal');
+    expect(tid('approval-secondary').closest('[data-reveal-group]')).not.toBeNull();
     expect(tid('approval-secondary').contains(tid('approval-always'))).toBe(true);
   });
 });

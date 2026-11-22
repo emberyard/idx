@@ -34,7 +34,7 @@ export function GroupHead({ label, count, open, onToggle, icon, rollup, actions,
   label: string; count?: number | undefined; open: boolean; onToggle(): void; icon?: ReactNode; rollup?: ReactNode; actions?: ReactNode; testId?: string; quiet?: boolean;
 }) {
   return (
-    <div className="group/head relative flex h-control-sm items-center gap-1" data-group-head={testId}>
+    <div data-reveal-group="" className="group/head relative flex h-control-sm items-center gap-1" data-group-head={testId}>
       <Tooltip label={ALL_CHATS.copy.foldHint} className="flex min-w-0 flex-1">
         <Button variant="quiet" size="sm" aria-expanded={open} onClick={onToggle} data-testid={testId ? `${testId}-fold` : undefined}
           className="min-w-0 flex-1 justify-start gap-1.5 text-sidebar-header-foreground hover:text-sidebar-foreground">
@@ -42,10 +42,10 @@ export function GroupHead({ label, count, open, onToggle, icon, rollup, actions,
           <span className={cn('min-w-0 truncate', quiet ? 'type-meta' : 'sidebar-head')}>{label}</span>
           {count !== undefined && quiet ? <span className="tabular-nums" data-group-count={count}>{'\u00b7'} {count}</span> : null}
           {open ? null : rollup}
-          {!quiet ? <span aria-hidden className="ml-auto opacity-0 transition-quick group-hover/head:opacity-100 group-focus-within/head:opacity-100"><FoldChevron open={open} size="sm" className="text-sidebar-header-foreground" /></span> : null}
+          {!quiet ? <span data-reveal="" aria-hidden className="ml-auto transition-quick"><FoldChevron open={open} size="sm" className="text-sidebar-header-foreground" /></span> : null}
         </Button>
       </Tooltip>
-      {actions ? <span className="flex shrink-0 items-center gap-0.5 pr-1 opacity-0 transition-quick group-hover/head:opacity-100 group-focus-within/head:opacity-100">{actions}</span> : null}
+      {actions ? <span data-reveal="" className="flex shrink-0 items-center gap-0.5 pr-1 transition-quick">{actions}</span> : null}
     </div>
   );
 }

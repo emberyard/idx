@@ -84,16 +84,16 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
   }
   return (
     <li data-menu-open={menuOpen || undefined} data-quick-chat={row.project.id} className={cn('group relative flex items-start rounded-md', DROP_LINE)} {...target}>
-      <Row variant="list" size="md" selected={active} className="w-full" trailingOnHover={false}
+      <Row variant="list" size="md" selected={active} className="w-full" rootProps={{ 'data-menu-open': menuOpen || undefined } as never}
         onClick={() => { if (!active) hintSwitch('chat'); onOpen(); }}
         title={title} titleFull={row.session?.titleFull}
         {...(row.session ? { leading: <RowAgentMark session={row.session} /> } : {})}
         // Design v5: the one state mark at the right at rest; the age takes its place on hover (the hover actions overlay it).
         meta={
-          <span data-row-trail className="flex items-center justify-end gap-1.5 transition-quick group-data-[menu-open]:opacity-0 group-focus-within:opacity-0">
-            {secondary ? <span data-chat-secondary className="hidden min-w-0 max-w-32 truncate group-hover:inline">{secondary}</span> : null}
-            {rowMark ? <span data-row-mark className="inline-flex pl-2 group-hover:hidden"><RowMark kind={rowMark} label={g.label} {...(limitTip ? { title: `${STATUS_HINTS[g.kind]} \u00b7 ${limitTip}` } : {})} /></span> : null}
-            <span className="hidden group-hover:inline"><Age at={row.activity ?? row.lastAt} now={now} /></span>
+          <span data-row-trail className="flex items-center justify-end gap-1.5">
+            {secondary ? <span data-chat-secondary data-reveal-in className="min-w-0 max-w-32 truncate">{secondary}</span> : null}
+            {rowMark ? <span data-row-mark data-reveal-out className="inline-flex pl-2"><RowMark kind={rowMark} label={g.label} {...(limitTip ? { title: `${STATUS_HINTS[g.kind]} \u00b7 ${limitTip}` } : {})} /></span> : null}
+            <span data-reveal-in><Age at={row.activity ?? row.lastAt} now={now} /></span>
           </span>
         }
         controlProps={{

@@ -88,9 +88,11 @@ describe('transcript rhythm (IDX-27)', () => {
     ];
     renderWithIdx(<Transcript sessionId="s1" />, chat(msgs));
     const [older, latest] = screen.getAllByRole('group', { name: 'Answer actions' });
-    expect(older).toHaveClass('opacity-0');
+    expect(older).toHaveAttribute('data-reveal'); // ticket 1339: the kit reveal, inside the answer's reveal group
+    expect(older).not.toHaveAttribute('data-shown');
+    expect(older!.closest('[data-reveal-group]')).toHaveAttribute('data-answer');
     expect(older).not.toHaveClass('absolute');
-    expect(latest).not.toHaveClass('opacity-0');
+    expect(latest).toHaveAttribute('data-shown');
     for (const b of within(latest!).getAllByRole('button')) expect(b).toHaveClass('size-control-sm');
     expect(log()).toHaveClass('gap-transcript');
   });
@@ -116,8 +118,9 @@ describe('transcript rhythm (IDX-27)', () => {
     expect(block).toHaveAttribute('data-block');
     expect(block.className).not.toMatch(/\bmy-\d/);
     const header = block.querySelector('[data-code-header]') as HTMLElement;
-    expect(header).toHaveClass('bg-well-raised', 'absolute');
-    expect(header.className).not.toMatch(/\bborder-b\b/);
+    // ticket 1339: an in-flow strip (never laid over the code's first line), language left, actions right.
+    expect(header).not.toHaveClass('absolute');
+    expect(header).toHaveClass('h-control-sm', 'border-b');
     expect(header).toHaveTextContent('ts');
     expect(within(header).getByRole('button', { name: 'Copy code' })).toHaveClass('text-well-muted');
   });

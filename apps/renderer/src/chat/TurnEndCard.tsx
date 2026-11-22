@@ -16,7 +16,7 @@ import { markUndone, openSheet, useHasShipBar } from '../ship/shipStore';
 import { UndoTurn } from '../ship/UndoTurn';
 import { useActions, useClient, useIdx } from '../store/context';
 import { useLab } from '../store/labs';
-import { Button, Card, FOLD_HEADER, FoldChevron, toast, Tooltip, Truncate, useFold } from '../ui';
+import { Button, Card, FOLD_HEADER, FoldChevron, toast, Tooltip, Truncate, useFold, Reveal } from '../ui';
 import { fileParts, isInsideProject, projectRelative } from './paths';
 import type { ChangedFile } from './timeline';
 
@@ -52,7 +52,7 @@ function ChangedRow({ file: f, rel, sessionId, messageId, diffAvailable, reverte
     </>
   );
   return (
-    <li ref={menu.ref} data-changed-file={rel} data-reverted={reverted || undefined} className="group/row relative flex items-center" onContextMenu={menu.onContextMenu}>
+    <li data-reveal-group="" ref={menu.ref} data-changed-file={rel} data-reverted={reverted || undefined} className="group/row relative flex items-center" onContextMenu={menu.onContextMenu}>
       <div className="min-w-0 flex-1">
         {diffAvailable ? (
           <Button variant="quiet" size="sm" aria-label={`${C.openDiff}: ${rel}`} onClick={() => actions.openDiff({ sessionId, messageId, path: rel })}
@@ -61,7 +61,7 @@ function ChangedRow({ file: f, rel, sessionId, messageId, diffAvailable, reverte
           </Button>
         ) : <div className={`${row} px-2`}>{body}</div>}
       </div>
-      <OpenChip item={{ kind: 'file', id: f.path }} label={FILE_OPEN.copy.chipTitle(rel)} className="absolute top-1/2 right-1 w-control-xs -translate-y-1/2 bg-card px-0 opacity-0 transition-quick group-hover/row:opacity-100 focus-visible:opacity-100"><PanelRight aria-hidden /></OpenChip>
+      <Reveal className="absolute top-1/2 right-1 -translate-y-1/2"><OpenChip item={{ kind: 'file', id: f.path }} label={FILE_OPEN.copy.chipTitle(rel)} className="w-control-xs bg-card px-0"><PanelRight aria-hidden /></OpenChip></Reveal>
       {menu.menu}
     </li>
   );

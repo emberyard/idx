@@ -7,7 +7,7 @@ import { cn } from '../lib/cn';
 import { useEditor } from '../lib/editor';
 import { lineDiff, trimContext, type DiffLine } from '../panel/diff';
 import { UnifiedLines } from '../panel/DiffLines';
-import { Button, FOLD_HEADER, FoldChevron, IconButton, Tooltip, Truncate, TruncatePath, useFold } from '../ui';
+import { Button, FOLD_HEADER, FoldChevron, IconButton, Reveal, Tooltip, Truncate, TruncatePath, useFold } from '../ui';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { Disclosure } from './Disclosure';
 import { Linkified } from '../links/Linkified';
@@ -224,7 +224,7 @@ function StepFact({ call }: { call: ToolCall }) {
     if (!lines) return null;
     const { add, del } = diffCounts(lines);
     return (
-      <span data-counts title={CHANGED_FILES.thisEdit} className="hidden shrink-0 text-xs tabular-nums group-hover/step:inline group-focus-within/step:inline">
+      <span data-counts data-reveal-in="" title={CHANGED_FILES.thisEdit} className="shrink-0 text-xs tabular-nums">
         <span className="text-success-foreground">+{add}</span>{del > 0 ? <span className="ml-1 text-diff-del">−{del}</span> : null}
       </span>
     );
@@ -249,12 +249,12 @@ export function CommandSection({ command }: { command: string }) {
   const [copied, setCopied] = useState(false);
   const copy = () => { void navigator.clipboard.writeText(command).then(() => setCopied(true), () => setCopied(false)); };
   return (
-    <div data-command-section className="group/cmd min-w-0">
+    <div data-reveal-group="" data-command-section className="group/cmd min-w-0">
       <div className="flex items-center gap-1">
         <Button variant="quiet" size="sm" aria-expanded={open} onClick={() => setOpen(!open)} className={cn('justify-start font-normal text-muted-foreground min-w-0', STEP_GRID.button)}>
           <FoldChevron open={open} className={STEP_GRID.chevron} /><span>{QUIET_WORK.commandLabel}</span>
         </Button>
-        <Button size="sm" variant="quiet" aria-label={QUIET_WORK.copyCommand} onClick={copy} onBlur={() => setCopied(false)} className="opacity-0 transition-quick group-hover/cmd:opacity-100 group-focus-within/cmd:opacity-100">
+        <Button data-reveal="" size="sm" variant="quiet" aria-label={QUIET_WORK.copyCommand} onClick={copy} onBlur={() => setCopied(false)} className="transition-quick">
           {copied ? <Check /> : <Copy />}{copied ? QUIET_WORK.copiedCommand : null}
         </Button>
       </div>
@@ -482,19 +482,19 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
       <StepFact call={call} />
       {failed && bashExit(call.output, call.isError) === null ? <span data-failed className="shrink-0 text-xs text-error-foreground">failed</span> : null}
       {blocked ? <span data-blocked className="shrink-0 text-xs text-muted-foreground">{HOOK_BLOCK.copy.blocked.toLowerCase()}</span> : null}
-      <FoldChevron open={open} className={cn(STEP_GRID.icon, 'text-muted-foreground invisible group-hover/step:visible group-focus-within/step:visible', open && 'visible')} />
+      <Reveal shown={open} className={STEP_GRID.icon}><FoldChevron open={open} className="text-muted-foreground" /></Reveal>
       {elapsed !== null && elapsed >= RENDERER.toolElapsedHideBelowMs ? <span data-elapsed className="ml-auto shrink-0 pl-2 text-xs tabular-nums text-subtle-foreground">{formatElapsed(elapsed)}</span> : null}
     </>
   );
   const headButton = <button {...fold.buttonProps} className={cn(FOLD_HEADER, 'min-h-control-sm min-w-0 flex-1 rounded-md', STEP_GRID.row)}>{head}</button>;
   return (
-    <div data-tool-step={call.name} data-status={unrun ? 'retried' : blocked ? 'blocked' : status} className="group/step min-w-0">
+    <div data-reveal-group="" data-tool-step={call.name} data-status={unrun ? 'retried' : blocked ? 'blocked' : status} className="group/step min-w-0">
       <div className="relative flex min-w-0 items-center rounded-md hover:bg-hover">
         {bash?.described ? <Tooltip label={bash.title} className="flex min-w-0 flex-1">{headButton}</Tooltip> : headButton}
         {/* ticket 1177 T4: the row's actions show on hover or focus only (opacity, so nothing reflows). */}
         {filePath || detailsItem ? (
           // Over the row's right end (where its time sits) so every step's time stays in one column; shown on hover or focus.
-          <span data-step-actions className="absolute inset-y-0 right-0 flex items-center gap-1 rounded-md bg-hover pl-1 pr-1 opacity-0 pointer-events-none transition-quick group-focus-within/step:pointer-events-auto group-focus-within/step:opacity-100 group-hover/step:pointer-events-auto group-hover/step:opacity-100">
+          <span data-reveal="" data-step-actions className="absolute inset-y-0 right-0 flex items-center gap-1 rounded-md bg-hover pl-1 pr-1 transition-quick">
             {filePath ? <OpenFile path={filePath} /> : null}
             {detailsItem ? <OpenChip item={detailsItem} /> : null}
           </span>

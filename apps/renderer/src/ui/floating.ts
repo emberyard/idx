@@ -1,5 +1,5 @@
 import { layout } from '@idx/tokens';
-import { type RefObject, useLayoutEffect, useState } from 'react';
+import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
 
 export interface Rect { left: number; top: number; width: number; height: number }
 export type FloatSide = 'top' | 'bottom';
@@ -85,16 +85,38 @@ export function avoidBox(anchor: Element, a: Rect): Rect {
   return { left: a.left, width: a.width, top: b.top, height: b.height };
 }
 
+/**
+ * ticket 1339: true when the anchor is gone or can no longer be seen: removed from the page, or scrolled out of the window or out of any
+ * ancestor that clips it (a scrolling list, an `overflow: hidden` pane). A floating layer whose trigger is lost closes (`onLost`).
+ */
+export function anchorLost(el: HTMLElement | null | undefined, viewport: Viewport = { width: window.innerWidth, height: window.innerHeight }): boolean {
+  if (!el || !el.isConnected) return true;
+  const r = el.getBoundingClientRect();
+  // Not measurable (display: none for a moment, or a test DOM with no layout): not lost.
+  if (r.width === 0 && r.height === 0) return false;
+  const off = (b: { left: number; top: number; right: number; bottom: number }) => r.bottom <= b.top || r.top >= b.bottom || r.right <= b.left || r.left >= b.right;
+  if (off({ left: 0, top: 0, right: viewport.width, bottom: viewport.height })) return true;
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    const s = getComputedStyle(p);
+    if (s.overflowX === 'visible' && s.overflowY === 'visible') continue;
+    if (off(p.getBoundingClientRect())) return true;
+  }
+  return false;
+}
+
 export function useFloating(
   anchor: RefObject<HTMLElement | null>,
   floating: RefObject<HTMLElement | null>,
   open: boolean,
-  opts: FloatOpts,
+  opts: FloatOpts & { /** ticket 1339: called when the anchor is removed or scrolls out of sight; the layer closes. */ onLost?: () => void },
 ): Placement | null {
   const [pos, setPos] = useState<Placement | null>(null);
+  const lost = useRef(opts.onLost);
+  lost.current = opts.onLost;
   useLayoutEffect(() => {
     if (!open) return;
     const update = () => {
+      if (lost.current && anchorLost(anchor.current)) { lost.current(); return; }
       const a0 = anchor.current?.getBoundingClientRect();
       const a = a0 && anchor.current && opts.avoid ? avoidBox(anchor.current, a0) : a0;
       const el = floating.current;

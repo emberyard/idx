@@ -72,7 +72,9 @@ function Daily({ bars }: { bars: DayBar[] }) {
           const tip = b.turns === 0 ? C.noReplies : byTurns ? b.parts.map((p) => `${cliLabel(p.cli)} ${C.reply(p.turns)}`).join(', ') : b.cost === null ? C.dayNone : b.parts.filter((p) => p.cost !== null).map((p) => `${cliLabel(p.cli)} ${formatUsd(p.cost!)} · ${C.reply(p.turns)}`).join(', ');
           const summary = C.dayTip(label(b.day), tip);
           return (
-            <li key={b.day} tabIndex={0} aria-label={summary} data-day={b.day} data-cost={b.cost ?? ''} className="group/day relative flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1 rounded-sm focus-ring">
+            <li key={b.day} tabIndex={0} aria-label={summary} data-day={b.day} data-cost={b.cost ?? ''} className="relative flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1 rounded-sm focus-ring">
+              {/* ticket 1339: the day's tip is the kit Tooltip (portalled, kept in the window, never clipped by the chart). */}
+              <Tooltip label={summary} className="flex min-h-0 w-full flex-1 flex-col items-center justify-end gap-1">
               <div className="flex w-full flex-1 flex-col-reverse justify-start overflow-hidden rounded-t-sm" style={{ maxWidth: `${P.dailyBarMaxRem}rem` }}>
                 {byTurns ? clis.map((c) => {
                   const part = b.parts.find((p) => p.cli === c);
@@ -84,9 +86,9 @@ function Daily({ bars }: { bars: DayBar[] }) {
                     return part?.cost ? <div key={c} className={cn('w-full', tone(c))} style={{ height: `${(part.cost / max) * 100}%`, marginTop: 1 }} /> : null;
                   })}
               </div>
+              </Tooltip>
               <span data-axis-day className="h-4 w-full text-center type-caption text-muted-foreground tabular-nums">{axis[bi]!.day}</span>
               {axis[bi]!.month ? <span data-axis-month className={cn('absolute -bottom-4 whitespace-nowrap type-caption text-muted-foreground', bi > bars.length - 3 ? 'right-0' : 'left-0')}>{axis[bi]!.month}</span> : null}
-              <span role="tooltip" className={cn('pointer-events-none absolute bottom-full z-10 hidden w-max max-w-64 rounded-md border border-border bg-popover px-2 py-1 type-meta text-foreground shadow-menu group-hover/day:block group-focus-visible/day:block', bi > bars.length / 2 ? 'right-0' : 'left-0')}>{summary}</span>
             </li>
           );
         })}

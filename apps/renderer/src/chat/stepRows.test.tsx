@@ -108,8 +108,7 @@ describe('step rows', () => {
     );
     expect(container.querySelector('[data-counts]')).toHaveTextContent('+1−1');
     // One number per file is visible (the card's turn total); this edit's own count shows on hover or focus.
-    expect(container.querySelector('[data-counts]')?.className).toContain('hidden');
-    expect(container.querySelector('[data-counts]')?.className).toContain('group-hover/step:inline');
+    expect(container.querySelector('[data-counts]')).toHaveAttribute('data-reveal-in'); // ticket 1339: hidden at rest, joins the row on hover or focus
     expect(screen.getByText('Edited')).toBeInTheDocument();
     expect(container.textContent).not.toContain('in this step');
   });

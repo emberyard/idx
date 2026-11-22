@@ -90,7 +90,7 @@ export function ResizeHandle({ orientation, label, value, min, max, defaultValue
       onDoubleClick={() => (onReset ? onReset() : onChange(clampTo(defaultValue, min, max)))}
       onKeyDown={onKeyDown}
       className={cn(
-        'group/resize z-20 flex shrink-0 touch-none select-none items-center justify-center outline-none',
+        'group/resize layer-float flex shrink-0 touch-none select-none items-center justify-center outline-none',
         vertical ? cn('w-resize-handle cursor-col-resize', stretch && 'h-full') : cn('h-resize-handle cursor-row-resize', stretch && 'w-full'),
         className,
       )}

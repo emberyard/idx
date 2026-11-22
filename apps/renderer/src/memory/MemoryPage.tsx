@@ -39,7 +39,7 @@ export function MemoryPage() {
   return (
     <div data-testid="memory-page" className="flex h-full min-h-0 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="sticky top-0 z-10 border-b border-border bg-background py-2">
+        <div className="sticky top-0 layer-sticky border-b border-border bg-background py-2">
           <div data-page-column style={{ maxWidth: max }} className="mx-auto flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 px-page-gutter">
             <h1 className="page-title">{APP_MEMORY.copy.pageTitle}</h1>
             <Segmented label={APP_MEMORY.copy.pageTitle} size="sm" value={scope === 'project' ? 'project' : 'you'} onValueChange={(v) => actions.openMemory(v)} options={[

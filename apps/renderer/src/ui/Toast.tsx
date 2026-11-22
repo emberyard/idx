@@ -190,10 +190,10 @@ export function ToastViewport() {
     <>
       {/* Clear of the window edge and of the header row below the top bar. */}
       <div ref={topRef} aria-live={topItems.some((t) => t.tone === 'error') ? 'assertive' : 'polite'} data-toast-region="top" data-above-composer={defaultAbove ? '' : undefined} style={topStyle}
-        className="pointer-events-none fixed right-3 top-[calc(var(--idx-size-topbar)+var(--idx-size-row-slim))] z-50 mt-3 flex w-toast flex-col gap-2 overflow-hidden">
+        className="pointer-events-none fixed right-3 top-[calc(var(--idx-size-topbar)+var(--idx-size-row-slim))] layer-toast mt-3 flex w-toast flex-col gap-2 overflow-hidden">
         {view([...topItems].reverse())}
       </div>
-      <div aria-live="polite" data-toast-region="bottom" className="pointer-events-none fixed bottom-3 right-3 z-50 flex w-toast flex-col gap-2"
+      <div aria-live="polite" data-toast-region="bottom" className="pointer-events-none fixed bottom-3 right-3 layer-toast flex w-toast flex-col gap-2"
         // ticket 617: above the composer even while a native browser page is open (the composer sits left of it), so a tip never covers it.
         // ticket 631: and never under the native page itself (it draws over any HTML): `right` is clamped to the page's left edge.
         style={aboveComposer ? { bottom: `calc(${aboveComposer.bottom}px + var(--spacing) * 2)`, right: tipRight(aboveComposer.right, nativeLeft), maxWidth: aboveComposer.width > 0 ? aboveComposer.width : undefined } : style}>

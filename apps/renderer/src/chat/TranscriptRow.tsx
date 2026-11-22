@@ -174,7 +174,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
     <span data-queued-state className="min-w-0 truncate px-1 tabular-nums" {...(queuedTitle ? { 'aria-description': queuedTitle } : {})}>{queuedLabel}</span>
   );
   return (
-    <div data-queued data-queued-id={item.id} data-queued-session={sessionId} data-queue-pos={at >= 0 ? at : undefined} data-drop={drop ?? undefined} className={cn('group/q relative flex flex-col items-end gap-1', DROP_LINE, enter && 'animate-message-in')}
+    <div data-reveal-group="" data-queued data-queued-id={item.id} data-queued-session={sessionId} data-queue-pos={at >= 0 ? at : undefined} data-drop={drop ?? undefined} className={cn('group/q relative flex flex-col items-end gap-1', DROP_LINE, enter && 'animate-message-in')}
       {...(reorder ? {
         onDragOver: (e: React.DragEvent) => { if (!e.dataTransfer.types.includes(QUEUE_MIME)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setDrop(side(e)); },
         onDragLeave: () => setDrop(null),
@@ -197,7 +197,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
       <div className="flex flex-wrap items-center justify-end gap-1 text-xs text-muted-foreground">
         <CorrectionChip sessionId={sessionId} messageId={item.id} text={item.text} queued seen={false} />
         {reorder ? (
-          <span data-queue-reorder className="flex items-center opacity-0 transition-quick group-focus-within/q:opacity-100 group-hover/q:opacity-100">
+          <span data-reveal="" data-queue-reorder className="flex items-center transition-quick">
             <Tooltip label={SENDING.queue.handle}>
               <button type="button" data-queue-handle draggable aria-label={SENDING.queue.handleLabel(at + 1, total)} disabled={busy}
                 onKeyDown={onHandleKey}
@@ -221,7 +221,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
             className={cn(!nowDue && 'invisible')} disabled={busy || !nowDue} aria-description={SENDING.queuedNow.title} onClick={sendNow}>{SENDING.queuedNow.label}</Button></Tooltip>
         ) : null}
         {words.withdrawable || item.heldBy === 'host' ? (
-          <span className="inline-flex items-center gap-1 opacity-0 transition-quick group-focus-within/q:opacity-100 group-hover/q:opacity-100">
+          <span data-reveal="" className="inline-flex items-center gap-1 transition-quick">
             <Button size="sm" variant="quiet" disabled={busy} onClick={() => withdraw(true)}>{SENDING.withdraw.edit}</Button>
             <Button size="sm" variant="quiet" disabled={busy} onClick={() => withdraw(false)}>{SENDING.withdraw.cancel}</Button>
           </span>
@@ -327,7 +327,7 @@ function PromptMenu({ sessionId, promptId, text, editable, onEdit }: { sessionId
     <DropdownMenu label="Message actions" entries={entries}
       trigger={(p) => (
         <IconButton {...p} label="Message actions" size="sm" variant="quiet" data-testid="prompt-menu"
-          className="absolute right-full top-1/2 mr-1 -translate-y-1/2 opacity-0 transition-quick group-hover/user:opacity-100 focus-visible:opacity-100">
+          data-reveal="" className="absolute right-full top-1/2 mr-1 -translate-y-1/2 transition-quick">
           <Ellipsis aria-hidden className="size-icon-sm" />
         </IconButton>
       )} />
@@ -366,7 +366,7 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
   const carried = splitCarried(item.text);
   const shownText = carried ? carried.request : item.text;
   const row = (
-    <div data-user-row data-prompt-id={item.id} className={cn(PROMPT_ROW_CLASS, enter && 'animate-message-in')}>
+    <div data-reveal-group="" data-user-row data-prompt-id={item.id} className={cn(PROMPT_ROW_CLASS, enter && 'animate-message-in')}>
       <div className={PROMPT_COLUMN_CLASS}>
         {item.agentNote ? <AgentNoteLine note={item.agentNote} /> : null}
         <div data-bubble data-testid="user-message" className={PROMPT_BUBBLE_CLASS}>
@@ -450,7 +450,7 @@ function TextRow({ item, sessionId, latest, ended = false }: { item: TextItem; s
   return item.answer ? (
     // Polish A: keyed apart from the streaming row, so a finished reply is a new element, not the streamed one
     // reshaped in place (which the browser counted as a layout shift of the whole reply).
-    <div key="answer" data-answer className="group/answer relative min-w-0 max-w-full">
+    <div data-reveal-group="" key="answer" data-answer className="group/answer relative min-w-0 max-w-full">
       {/* ticket 940: the answer shows in full (Settings ▸ Show long answers in full); only a very large one folds (display only; Copy answer keeps all of it). */}
       <ReplyBody id={`${item.id}:rest`} text={text} />
       {item.sent ? <SentCalls calls={item.sent} /> : null}
