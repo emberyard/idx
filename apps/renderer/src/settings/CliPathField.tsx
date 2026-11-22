@@ -96,7 +96,7 @@ export function useCliPath<C extends CheckLike>(spec: CliSpec<C>): CliPathHandle
 
 /** The words under a path field: what will run, or why it cannot. */
 export function pathStatus<C extends CheckLike>(h: CliPathHandle<C>): string {
-  return h.checking ? 'Checking…' : h.check ? h.spec.statusLine(h.check) : h.checkError ?? '';
+  return h.checking ? 'Checking…' : h.check ? h.spec.statusLine(h.check) : h.checkError ? CLI_PATH.checkFailed : '';
 }
 
 /** One "Details" disclosure holding developer text. */

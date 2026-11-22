@@ -365,7 +365,8 @@ export function chipNameOf(a: { current: string | null | undefined; menu: ModelM
 export function limitShort(l: LimitState): { text: string; hot: boolean } {
   if (l.tone === 'pay') return { text: C.short.pay, hot: false };
   if (l.tone === 'limited') return { text: C.short.limited, hot: true };
-  if (l.percentUsed === undefined) return { text: l.unread ? C.short.unread : '', hot: false };
+  // ticket 1350: no reading, no words. "usage not reported" under every account said nothing (the row keeps its 40 px either way).
+  if (l.percentUsed === undefined) return { text: '', hot: false };
   const left = Math.max(0, Math.round(100 - l.percentUsed));
   return { text: C.short.left(left), hot: left < MODEL_SWITCHER.amberUnderLeft };
 }

@@ -230,7 +230,7 @@ function ViewRoot() {
   const retry = useHydration();
   const boot = useIdx((s) => s.boot);
   const down = useHostDown(boot.status);
-  if (down.show) return <HostDown detail={boot.status === 'error' ? boot.error : null} trying={down.trying} onRetry={retry} />;
+  if (down.show) return <HostDown detail={boot.status === 'error' ? (boot.detail ?? boot.error) : null} trying={down.trying} onRetry={retry} />;
   if (boot.status !== 'ready') return <div role="status" aria-label={`Starting ${productName()}`} className="app-drag h-full bg-background" />;
   return <ViewWindow />;
 }
@@ -295,7 +295,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <BootSkeleton label={remoteHost ? REMOTE_HOST.copy.catchingUp : `Starting ${productName()}`} />
     );
   }
-  if (down.show) return <HostDown detail={boot.status === 'error' ? boot.error : null} trying={down.trying} onRetry={retry} />;
+  if (down.show) return <HostDown detail={boot.status === 'error' ? (boot.detail ?? boot.error) : null} trying={down.trying} onRetry={retry} />;
   return (
     <>
       <BootVeil />

@@ -177,6 +177,6 @@ describe('ticket 304 Save as file…', () => {
     expect(toasts()).toHaveLength(0)
     vi.mocked(pm().saveTextFile).mockResolvedValueOnce({ ok: false, message: 'EACCES' })
     expect(await saveTerminalOutput(source('x'), 't1')).toBe(false)
-    expect(toasts()[0]).toMatchObject({ title: "Couldn't save the terminal output", description: 'EACCES', tone: 'error' })
+    expect(toasts()[0]).toMatchObject({ title: "Couldn't save the terminal output", description: 'That file or folder is not allowed for this app.', tone: 'error' }) // ticket 1350: plain words, never the code
   })
 })

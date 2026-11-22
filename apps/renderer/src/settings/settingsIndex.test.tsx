@@ -111,7 +111,7 @@ describe('ticket 935: the search box in Settings', () => {
   it('says so when nothing matches', async () => {
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
     await user.type(screen.getByRole('combobox', { name: 'Search settings' }), 'qqqq');
-    expect(screen.getByTestId('settings-search-empty')).toHaveTextContent('No setting matches “qqqq”.');
+    expect(screen.getByTestId('settings-search-empty')).toHaveTextContent('No setting matches “qqqq”');
   });
   it('shows the colour scheme in use', async () => {
     useTheme.getState().setPreference('dark');

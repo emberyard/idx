@@ -16,8 +16,7 @@ import { useTryHideRev } from '../compare/tryHide';
 import { type BrowserSort, chatsByProject, isSandbox, projectInfos, projectLabel, sidebarChats } from '../store/selectors';
 import type { AgentChoice } from '#config';
 import { agentOfSession, CliMark } from '../ui/CliMark';
-import { EmptyShowcase } from '../shell/EmptyShowcase';
-import { Badge, Button, Card, IconButton, SearchField, Segmented, Skeleton, SkeletonList, StatusGlyph, TextLink, Tooltip, Truncate, TruncatePath, type VirtualListHandle, VirtualList } from '../ui';
+import { Badge, Button, Card, EmptyState, IconButton, SearchField, Segmented, Skeleton, SkeletonList, StatusGlyph, TextLink, Tooltip, Truncate, TruncatePath, type VirtualListHandle, VirtualList } from '../ui';
 import { aboutLine, hoverText, metaLine, sinceLine, unsavedWhy } from './cards';
 import { type ProjectRow, projectRows, sortProjectRows, workingByProject } from './table';
 
@@ -240,7 +239,7 @@ export function ProjectsTable({ onAllChats, onAdd, selectedId, onSelect }: { onA
         infos.length === 0 ? (
           // First launch: one centred block with the two ways to start (the polish pass's empty state).
           // ticket 1259 (large display): what a project gives you, the two ways to start, and beside them a small projects table in use (invented rows).
-          <EmptyShowcase icon={FolderPlus} title={PROJECTS_PAGE.emptyTitle} meaning={PROJECTS_PAGE.emptyHint}
+          <EmptyState variant="page" icon={FolderPlus} title={PROJECTS_PAGE.emptyTitle} description={PROJECTS_PAGE.emptyHint}
             benefits={PROJECTS_PAGE.emptyBenefits.map((b, i) => ({ icon: [MessagesSquare, GitBranch, FlaskConical][i] ?? FolderPlus, text: b }))}
             action={<div className="flex items-center gap-2" data-testid="projects-empty-actions">
               <Button onClick={onAdd}><FolderPlus aria-hidden />{ACTION_COPY.addFolder}</Button>

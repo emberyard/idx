@@ -5,7 +5,7 @@ import { Markdown } from '../chat/Markdown';
 import type { OutputFile, OutputPreview } from '../host/rpc';
 import { useActions, useClient, useIdx } from '../store/context';
 import { projectLabel } from '../store/selectors';
-import { Button, Card, EmptyState, Row, Tabs, toast } from '../ui';
+import { Button, Card, EmptyState, Row, SkeletonList, Tabs, toast } from '../ui';
 
 type GroupBy = 'chat' | 'type';
 
@@ -63,9 +63,10 @@ export function OutputsPage() {
         <h1 className="page-title text-foreground">{OUTPUTS.copy.title}</h1>
         <p className="pb-1 type-meta text-muted-foreground">{place}</p>
       </header>
-      <Tabs variant="segmented" idBase="outputs-group" label={OUTPUTS.copy.title} value={by} onValueChange={setBy}
-        items={[{ value: 'chat', label: OUTPUTS.copy.byChat, testId: 'outputs-by-chat' }, { value: 'type', label: OUTPUTS.copy.byType, testId: 'outputs-by-type' }]} />
-      {load.status === 'loading' ? <p role="status" className="type-meta text-muted-foreground">{OUTPUTS.copy.loading}</p> : null}
+      {/* ticket 1350: the grouping only shows when there is something to group; a list that loads is a skeleton shaped like it. */}
+      {load.status === 'ready' && load.files.length > 0 ? <Tabs variant="segmented" idBase="outputs-group" label={OUTPUTS.copy.title} value={by} onValueChange={setBy}
+        items={[{ value: 'chat', label: OUTPUTS.copy.byChat, testId: 'outputs-by-chat' }, { value: 'type', label: OUTPUTS.copy.byType, testId: 'outputs-by-type' }]} /> : null}
+      {load.status === 'loading' ? <SkeletonList rows={6} rowClassName="h-10" label={OUTPUTS.copy.loading} /> : null}
       {load.status === 'failed' ? (
         <EmptyState variant="page" icon={FileText} title={OUTPUTS.copy.failed}
           action={<Button size="sm" variant="secondary" onClick={() => setAttempt((n) => n + 1)}>{OUTPUTS.copy.tryAgain}</Button>} />
