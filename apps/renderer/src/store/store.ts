@@ -20,11 +20,11 @@ export interface CarriedChat { text: string; chars: number; turns: number; omitt
 export interface History { hasMore: boolean; loadingOlder: boolean }
 export const NO_HISTORY: History = Object.freeze({ hasMore: false, loadingOlder: false });
 
-export interface Load { status: 'idle' | 'loading' | 'ready' | 'error'; error: string | null }
+export interface Load { status: 'idle' | 'loading' | 'ready' | 'error'; error: string | null; /** ticket 1350: the raw message, only for a Details toggle (never in a sentence). */ detail?: string }
 export const IDLE: Load = { status: 'idle', error: null };
 export const LOADING: Load = { status: 'loading', error: null };
 export const READY: Load = { status: 'ready', error: null };
-export const failed = (e: unknown): Load => ({ status: 'error', error: errorMessage(e) });
+export const failed = (e: unknown): Load => ({ status: 'error', error: errorMessage(e), detail: e instanceof Error ? e.message : String(e) });
 
 /** ticket 112: 'chats' = the in-window All chats page of a project (or of quick chats); non-modal, ⌘W / Esc go back. */
 /** ticket 456: 'projects' is the Projects page (the launch page); 'chat' with no project is the New chat page. */

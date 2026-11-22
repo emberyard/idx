@@ -38,7 +38,7 @@ it('records boot failure', async () => {
   const host = createFakeHost({ 'project.list': () => { throw new Error('host down'); } });
   const store = createIdxStore('w1');
   await hydrate(host, store);
-  expect(store.getState().boot).toEqual({ status: 'error', error: 'host down' });
+  expect(store.getState().boot).toEqual({ status: 'error', error: 'host down', detail: 'host down' });
 });
 
 it('loads history with pending permissions and restores the window layout', async () => {

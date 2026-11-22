@@ -68,9 +68,9 @@ export const HOME_PAGE = {
     countsRest: (working: number, done: number) => ` · ${working} working · ${done} done today`,
     columns: { needs: 'Needs you', working: 'Working', done: 'Done today', failed: 'Failed' },
     empty: {
-      needs: 'All clear.',
-      working: 'No chat is working.',
-      done: 'Nothing finished today.',
+      needs: 'All clear',
+      working: 'No chat is working',
+      done: 'Nothing finished today',
     },
     /** ticket 1179: "nothing needs you" is a calm page, not a bare line. What it means, then ONE next step. */
     calm: {

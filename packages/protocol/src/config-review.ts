@@ -298,6 +298,8 @@ export const REVIEW = {
     maxMarksPerChat: 5000,
     /** Output cap of a one-line `git show` (the commit time). */
     gitOneLineMaxBytes: 1024,
+    /** IDX-1349: git reads of "since last commit" run this many at a time (one at a time took 210 ms for 6 files: 22 git processes in a row). */
+    readConcurrency: 8,
     msPerSecond: 1000,
     /** Directory levels walked up to find the real folder of a path. */
     maxAncestorWalk: 4096,

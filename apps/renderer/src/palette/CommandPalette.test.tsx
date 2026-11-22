@@ -43,7 +43,7 @@ it('shows an empty state', async () => {
   const { user } = renderWithIdx(<CommandPalette />, { state });
   await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'qqqqqq');
   // ticket 935: it says what was searched and where; Enter on nothing flashes that note instead of doing nothing.
-  expect(screen.getByTestId('palette-empty')).toHaveTextContent('Nothing matches \u201cqqqqqq\u201d.');
+  expect(screen.getByTestId('palette-empty')).toHaveTextContent("Nothing matches \u201cqqqqqq\u201d");
   expect(screen.getByTestId('palette-empty')).toHaveTextContent('Searched projects, chats, commands, settings and messages.');
   await user.keyboard('{Enter}');
   expect(screen.getByTestId('palette-empty')).toHaveAttribute('data-nudge', 'true');

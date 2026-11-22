@@ -1,11 +1,12 @@
 import { type DependencyList, useCallback, useEffect, useState } from 'react';
+import { plainError } from './plainError';
 
 /**
  * A user-facing message. ticket 58: Electron prefixes every failed IPC call with "Error invoking remote method
  * 'idx:…': Error: " — a dev-looking string that must never reach the UI; only the cause is shown.
+ * ticket 1350: and only when the cause is a plain sentence. A stack, an error code, JSON or a path inside the app gives the plain next step instead.
  */
-export const errorMessage = (e: unknown): string =>
-  (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']*': (?:[A-Za-z]*Error: )?/, '');
+export const errorMessage = (e: unknown): string => plainError(e);
 export interface AsyncState<T> {
   status: 'loading' | 'ready' | 'error';
   data: T | null;

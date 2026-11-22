@@ -28,6 +28,16 @@ const C = { ...LIMIT_REACHED.copy, fallbackAccount: LIMIT_REACHED.fallbackAccoun
  * Claude's usage page. It clears itself when the window resets. Never switches or rotates accounts by itself.
  */
 export function LimitReached({ sessionId }: { sessionId: string }) {
+  // ticket 1349: the card reads every chat's messages (which account has room). Read only while a limit is reached: subscribed always, this
+  // rendered on every streamed frame of every chat (60 a second per streaming chat, measured) to return nothing.
+  const { reach } = useChatLimit(sessionId);
+  const known = useIdx((s) => s.sessions[sessionId] !== undefined);
+  // Dismissed stays here, so it holds while the card comes and goes as before.
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  return reach && known ? <LimitReachedCard sessionId={sessionId} dismissed={dismissed} setDismissed={setDismissed} /> : null;
+}
+
+function LimitReachedCard({ sessionId, dismissed, setDismissed }: { sessionId: string; dismissed: string | null; setDismissed: (key: string | null) => void }) {
   const { reach, account, now } = useChatLimit(sessionId);
   const session = useIdx((s) => s.sessions[sessionId]);
   const { caps } = useAccountCapabilities(account?.id);
@@ -40,7 +50,6 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
   const sessionsAll = useIdx((s) => s.sessions);
   const messagesAll = useIdx((s) => s.messages);
   const width = useReadingWidth();
-  const [dismissed, setDismissed] = useState<string | null>(null);
   const rkey = reminderKey(session?.profileId ?? sessionId);
   const reminded = useLimitReminders((s) => s.at[rkey]);
   const marks = useLimitReminders.getState();

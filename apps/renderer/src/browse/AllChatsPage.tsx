@@ -1,5 +1,5 @@
 import { type AgentChoice, ALL_CHATS, CHAT_SECTIONS, LIBRARY, LISTS, NEEDS_YOU, OUTPUTS, type AllChatsFilter, type AllChatsSort, type LibraryDatePreset, CLI_MARK, keysFor, libraryDateSince, RENDERER, SEARCH } from '#config';
-import { ChevronDown, FolderInput, Archive, ArchiveRestore, ArrowUpRight, MessagesSquare, Pin, PinOff, SearchX, X } from 'lucide-react';
+import { ChevronDown, FolderInput, Archive, ArchiveRestore, ArrowUpRight, CircleAlert, MessagesSquare, Pin, PinOff, SearchX, X } from 'lucide-react';
 import { type KeyboardEvent, type MouseEvent, memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { Message, Session, SessionSearchHit } from '../host/rpc';
 import { openPastChat } from '../recall/pastChat';
@@ -16,7 +16,7 @@ import { archiveMany } from '../store/putAway';
 import { useWaitingChats } from '../store/useWaiting';
 import { useSettledIds } from '../sidebar/settled';
 import { sectionMenuEntry } from '../sidebar/sections';
-import { Button, Card, Check, Dialog, DropdownMenu, DialogFooter, EmptyState, IconButton, Row, SearchField, Tabs, Tooltip, Truncate, VirtualList, type VirtualListHandle, toast } from '../ui';
+import { Button, Card, Check, Dialog, DropdownMenu, DialogFooter, EmptyState, IconButton, Row, SearchField, SkeletonList, Tabs, Tooltip, Truncate, VirtualList, type VirtualListHandle, toast } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { ChatRowMenu } from './RowMenus';
 import { isTryLane, useTryHideRev } from '../compare/tryHide';
@@ -27,13 +27,13 @@ import {
 const C = ALL_CHATS.copy;
 
 /** The last messages of one chat, read for the preview pane only (never written into the store: opening the chat loads it properly). */
-function usePreviewMessages(sessionId: string | null): { state: 'idle' | 'loading' | 'ready' | 'failed'; messages: Message[] } {
+function usePreviewMessages(sessionId: string | null, attempt = 0): { state: 'idle' | 'loading' | 'ready' | 'failed'; messages: Message[] } {
   const client = useClient();
   const [got, setGot] = useState<{ id: string | null; state: 'idle' | 'loading' | 'ready' | 'failed'; messages: Message[] }>({ id: null, state: 'idle', messages: [] });
   useEffect(() => {
     if (!sessionId) { setGot({ id: null, state: 'idle', messages: [] }); return; }
     let live = true;
-    setGot((g) => (g.id === sessionId ? g : { id: sessionId, state: 'loading', messages: [] }));
+    setGot((g) => (g.id === sessionId && g.state !== 'failed' ? g : { id: sessionId, state: 'loading', messages: [] }));
     // The arrow keys can run through many rows: ask only for the one that stays highlighted.
     const t = setTimeout(() => {
       client.call('session.messages', { sessionId, limit: ALL_CHATS.previewMessages })
@@ -41,7 +41,7 @@ function usePreviewMessages(sessionId: string | null): { state: 'idle' | 'loadin
         .catch(() => { if (live) setGot({ id: sessionId, state: 'failed', messages: [] }); });
     }, ALL_CHATS.previewDelayMs);
     return () => { live = false; clearTimeout(t); };
-  }, [client, sessionId]);
+  }, [client, sessionId, attempt]);
   return got.id === sessionId ? got : { state: sessionId ? 'loading' : 'idle', messages: [] };
 }
 
@@ -193,7 +193,8 @@ const ChatRow = memo(function ChatRow({ asks, c, idx, domId, now, active, picked
 function PreviewPane({ c, asks, now, onOpen }: { c: AllChatItem | null; asks: string | undefined; now: number; onOpen(mode: 'default' | 'newWindow'): void }) {
   const actions = useActions();
   const ops = useArchiveOps();
-  const { state, messages } = usePreviewMessages(c && !c.archived ? c.id : null);
+  const [attempt, setAttempt] = useState(0);
+  const { state, messages } = usePreviewMessages(c && !c.archived ? c.id : null, attempt);
   if (!c) return <Card variant="raised" padded={false} aria-label={C.previewTitle} data-all-chats-preview="none" className="flex min-h-0 flex-1 flex-col items-center justify-center border-transparent p-6 text-center type-meta text-muted-foreground">{C.previewNone}</Card>;
   const shown = messages.filter((m) => (m.role === 'user' || m.role === 'assistant') && textOf(m)).slice(-4);
   const date = (ts: number) => plainWhen(ts, now);
@@ -221,9 +222,9 @@ function PreviewPane({ c, asks, now, onOpen }: { c: AllChatItem | null; asks: st
       </div>
       <div className="scroll-overlay flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5" aria-live="polite">
         {c.archived ? <p className="type-meta text-muted-foreground">{c.session.preview || C.previewEmpty}</p>
-          : state === 'loading' || state === 'idle' ? <p className="type-meta text-muted-foreground">{C.previewLoading}</p>
-            : state === 'failed' ? <p className="type-meta text-muted-foreground">{C.previewFailed}</p>
-              : shown.length === 0 ? <p className="type-meta text-muted-foreground">{C.previewEmpty}</p>
+          : state === 'loading' || state === 'idle' ? <SkeletonList rows={3} rowClassName="h-12" label={C.previewLoading} />
+            : state === 'failed' ? <EmptyState compact icon={CircleAlert} title={C.previewFailed} action={<Button size="xs" variant="secondary" onClick={() => setAttempt((n) => n + 1)}>{C.tryAgain}</Button>} />
+              : shown.length === 0 ? <EmptyState compact icon={MessagesSquare} title={C.previewEmptyTitle} />
                 : shown.map((m) => (
                   <div key={m.id} data-preview-message={m.role} className={cn('flex flex-col gap-1', m.role === 'user' && 'items-end')}>
                     <span className="type-caption text-muted-foreground">{m.role === 'user' ? C.you : c.agent ? CLI_MARK.products[c.agent] : C.agent}</span>
@@ -416,10 +417,11 @@ function AllChatsBody({ startProject, back }: { startProject: string | null; bac
         </span>
       </div>
       {accountId || hasFiles || filter === 'needsYou' ? <p className="type-caption text-muted-foreground">{LIBRARY.copy.filtersPast}</p> : null}
-      {query.trim().length >= SEARCH.minQueryChars ? (
+      {/* ticket 1350: lines inside messages show only when there are some; "No matches" here repeated the list's own empty state below. */}
+      {query.trim().length >= SEARCH.minQueryChars && lines.length > 0 ? (
         <Card padded={false} data-testid="all-chats-matches" className="max-h-40 shrink-0 overflow-y-auto">
           <p className="px-3 pt-2 type-caption text-muted-foreground">{LIBRARY.copy.matches}</p>
-          {lines.length === 0 ? <p className="px-3 pb-2 type-meta text-muted-foreground">{LIBRARY.copy.noMatches}</p> : (
+          {(
             <ul>
               {lines.map((h) => (
                 <li key={`${h.source ?? 'chat'}:${h.messageId}`}>
@@ -461,6 +463,7 @@ function AllChatsBody({ startProject, back }: { startProject: string | null; bac
             filter === 'archived' && archived === null ? <p role="status" className="p-6 type-meta text-muted-foreground">{C.loadingArchived}</p> : (
               <EmptyState variant="page" icon={query.trim() ? SearchX : MessagesSquare}
                 title={query.trim() ? C.noMatch(query.trim()) : anyNarrowing ? C.emptyFilter(filterWord) : C.empty}
+                description={query.trim() || anyNarrowing ? null : C.emptyHint}
                 {...(anyNarrowing ? { action: <Button size="sm" variant="secondary" onClick={clearAll}>{C.clearFilters}</Button> } : {})} />
             )
           ) : (

@@ -1,7 +1,7 @@
-import { ACCOUNTS, USAGE_ABSENT, USAGE_ACTIVITY, USAGE_PAGE } from '#config';
+import { ACCOUNTS, USAGE_ACTIVITY, USAGE_PAGE } from '#config';
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
 import { creditOutlook } from '@idx/protocol/observability';
-import { ChevronRight, CircleAlert, Ellipsis, Info, RefreshCw, TriangleAlert } from 'lucide-react';
+import { ChevronRight, CircleAlert, Ellipsis, Gauge, Info, RefreshCw, TriangleAlert } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { startAccountMetaFeed, useAccountMeta } from '../accounts/meta';
 import type { UsageDailyRow } from '@idx/protocol/observability';
@@ -11,7 +11,7 @@ import { useAsync } from '../lib/useAsync';
 import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx } from '../store/context';
 import { usePrefs } from '../theme/prefs';
-import { Button, DropdownMenu, IconButton, Input, Skeleton, TextLink, type MenuEntry } from '../ui';
+import { Button, DropdownMenu, EmptyState, IconButton, Input, Skeleton, TextLink, type MenuEntry } from '../ui';
 import { BrandIcon } from '../ui/BrandIcon';
 import { checkedHuman, minutesAgo, newestCheck, tightestWindow } from '../usage/barModel';
 import { stripAccounts, type StripAccount, type StripWindow } from '../usage/stripModel';
@@ -206,6 +206,9 @@ function Card({ c, now, onRecheck, busy, daily }: { c: LimitCard; now: number; o
  * ticket 1165 (wave 4): the Limits region. Cards come from `stripAccounts()` (the footer meter's own model), so the two can never disagree. It reads the
  * account store, not a host call: the cards are drawn before any Activity query returns. Reached first, then the highest percent, then metered accounts.
  */
+/** "A, B and C". */
+const listNames = (names: readonly string[]): string => (names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
+
 export function LimitsRegion({ nonce }: { nonce: number }) {
   const client = useClient();
   const profiles = useIdx((s) => s.profiles);
@@ -224,23 +227,29 @@ export function LimitsRegion({ nonce }: { nonce: number }) {
   const canCheck = accounts.some((a) => a.planWindows);
   const allFailed = cards.length > 0 && cards.every((c) => c.kind === 'failed');
   return (
-    <Region id="activity-limits" card={cards.length === 0} title={L.title} note={allFailed ? L.couldnt : cards.length > 0 || checked !== undefined ? checkedHuman(checked, now) : undefined}
+    <Region id="activity-limits" card={cards.length === 0} title={L.title} note={allFailed ? undefined : cards.length > 0 || checked !== undefined ? checkedHuman(checked, now) : undefined}
       actions={!allFailed && canCheck ? <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => void run()}><RefreshCw aria-hidden className="size-icon-sm" />{busy === 'all' ? L.rechecking : L.recheckAll}</Button> : undefined}>
       {!loaded && cards.length === 0 ? (
         <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${P.limitCardMinRem}rem), 1fr))` }} aria-busy>
           {Array.from({ length: P.limitsSkeletonCards }, (_, i) => <Skeleton key={i} className="h-36 rounded-lg" />)}
         </div>
       ) : cards.length === 0 ? (
-        <p className="type-ui text-muted-foreground" data-testid="activity-limits-none">{L.none}</p>
+        <EmptyState compact testId="activity-limits-none" icon={Gauge} title={L.none} />
+      ) : allFailed ? (
+        // ticket 1350: every account failed the same way: one line and one Try again, not "Couldn't check · Try again" under each card.
+        <EmptyState compact testId="activity-limits-failed" icon={Gauge} title={L.couldntAll}
+          description={new Set(cards.map((c) => c.failure)).size === 1 ? cards[0]!.failure : undefined}
+          action={<Button size="sm" variant="secondary" disabled={busy !== null} onClick={() => void run()}>{L.tryAgain}</Button>} />
       ) : (
         <div className="grid gap-x-8 gap-y-2" style={{ gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${P.limitCardMinRem}rem), 1fr))` }} data-testid="activity-limit-grid">
           {cards.map((c) => <Card key={c.account.id} c={c} now={now} busy={busy === c.account.id || busy === 'all'} onRecheck={() => void run(c.account.id)} daily={daily.data ?? []} />)}
         </div>
       )}
       {noPlan.length > 0 ? (
-        <ul className="flex flex-col gap-1 type-meta text-muted-foreground" data-testid="activity-no-plan">
-          {noPlan.map((a) => <li key={a.id}>{a.label} · {USAGE_ABSENT.notReported}</li>)}
-        </ul>
+        // ticket 1350: one sentence naming them, not "· No plan limit from this agent" repeated under each name.
+        <p className="type-meta text-muted-foreground" data-testid="activity-no-plan">
+          {noPlan.length === 1 ? L.noLimitOne(noPlan[0]!.label) : L.noLimitClis(listNames(noPlan.map((a) => a.label)))}
+        </p>
       ) : null}
     </Region>
   );

@@ -7,7 +7,7 @@ import { cn } from '../lib/cn';
 import { useAsync } from '../lib/useAsync';
 import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx } from '../store/context';
-import { Button, toast, Tooltip } from '../ui';
+import { Button, SkeletonList, toast, Tooltip } from '../ui';
 import { BrandIcon } from '../ui/BrandIcon';
 import { leftText } from './limitsModel';
 import { Card, Region } from './parts';
@@ -84,12 +84,11 @@ export function ScheduledRegion({ nonce }: { nonce: number }) {
       () => toast({ title: 'Could not ask the agent to cancel', tone: 'error' }),
     );
   };
-  if (data.status !== 'loading' && !failed && items.length === 0) return null;
+  // ticket 1350: nothing waiting is no region at all (a failed read falls back to the chats' own transcripts, so it is never shown as an error or as an empty box).
+  if (data.status !== 'loading' && items.length === 0) return null;
   return (
     <Region id="activity-scheduled" title={<>{C.title} <span className="ml-1.5 type-meta font-normal text-muted-foreground tabular-nums">{C.count(items.length)}</span></>}>
-      {data.status === 'loading' && !data.data ? <p className="type-ui text-muted-foreground" aria-busy>{USAGE_ACTIVITY.copy.loading}</p> : items.length === 0 ? (
-        <p className="type-ui text-muted-foreground" data-testid="activity-scheduled-none">{C.none}</p>
-      ) : (
+      {data.status === 'loading' && !data.data && items.length === 0 ? <SkeletonList rows={2} rowClassName="h-10" label={USAGE_ACTIVITY.copy.loading} /> : (
         <Card>
           <ul>
             {items.map((i) => <Row key={`${i.sessionId}:${i.job.key}`} item={i} session={sessions[i.sessionId]} project={projects[i.projectId]} now={now} onCancel={cancel} />)}
