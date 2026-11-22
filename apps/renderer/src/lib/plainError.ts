@@ -10,7 +10,7 @@ export const PLAIN_ERROR_FALLBACK = 'Try again. If it keeps failing, Settings â€
 export const RAW_ERROR_PATTERNS: readonly RegExp[] = [
   /\b(?:Type|Reference|Syntax|Range)?Error: /,
   /\bat (?:file:|node:|async |Object\.|\/|[\w$.]+ \()/, // a stack line
-  /\bE(?:NOENT|ACCES|PERM|CONNREFUSED|CONNRESET|ADDRINUSE|TIMEDOUT|NOTFOUND|PIPE|EXIST|ISDIR|NOTDIR)\b/,
+  /\bE(?:NOENT|ACCES|PERM|CONNREFUSED|CONNRESET|ADDRINUSE|TIMEDOUT|NOTFOUND|PIPE|EXIST|ISDIR|NOTDIR|NOSPC)\b/,
   /(?:^|\s)-32\d{3}\b/, // a JSON-RPC code
   /SQLITE_[A-Z]+/,
   /\[object \w+\]/,
@@ -25,6 +25,22 @@ export const RAW_ERROR_PATTERNS: readonly RegExp[] = [
 
 export const looksRaw = (text: string): boolean => RAW_ERROR_PATTERNS.some((re) => re.test(text));
 
+/** A system error code a person can act on, in plain words (the code itself is never shown). */
+export const ERROR_CODE_WORDS: Readonly<Record<string, string>> = {
+  EACCES: 'No permission for that file or folder.',
+  EPERM: 'No permission for that file or folder.',
+  ENOENT: 'That file or folder is not there.',
+  ENOSPC: 'The disk is full.',
+  EEXIST: 'Something with that name is already there.',
+  EISDIR: 'That is a folder, not a file.',
+  ENOTDIR: 'Part of that path is not a folder.',
+  ECONNREFUSED: 'The connection was refused.',
+  ECONNRESET: 'The connection was cut.',
+  ENOTFOUND: 'No network, or the address was not found.',
+  ETIMEDOUT: 'It took too long to answer.',
+};
+const codeWords = (t: string): string | null => { const m = t.match(/\b(E[A-Z]{4,12})\b/); return m ? ERROR_CODE_WORDS[m[1]!] ?? null : null; };
+
 /**
  * The message of `e` a person can read, or `fallback` when there is none. Drops Electron's IPC wrapper (ticket 58), every leading
  * "SomethingError: " and every line after the first (a stack).
@@ -34,7 +50,8 @@ export function plainError(e: unknown, fallback: string = PLAIN_ERROR_FALLBACK):
   t = t.replace(/^Error invoking remote method '[^']*': /, '');
   t = (t.split('\n')[0] ?? '').trim();
   for (let i = 0; i < 3; i += 1) t = t.replace(/^(?:[A-Z][A-Za-z]*)?Error: /, '').trim();
-  if (!t || looksRaw(t)) return fallback;
+  if (!t) return fallback;
+  if (looksRaw(t)) return codeWords(t) ?? fallback;
   return t;
 }
 
@@ -51,4 +68,4 @@ export function plainStop(text: string | null | undefined): string {
 }
 
 /** ticket 1350: a line from the host or a CLI shown as is, unless it reads raw: then the plain next step. Empty stays empty. */
-export const plainText = (t: string | null | undefined, fallback: string = PLAIN_ERROR_FALLBACK): string => (!t ? '' : looksRaw(t) ? fallback : t);
+export const plainText = (t: string | null | undefined, fallback: string = PLAIN_ERROR_FALLBACK): string => (!t ? '' : looksRaw(t) ? codeWords(t) ?? fallback : t);

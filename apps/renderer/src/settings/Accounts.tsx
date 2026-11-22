@@ -580,8 +580,8 @@ const accountText = (a: Profile): string => `${a.label} ${a.kind}`;
 function problemReason(status: AccountStatus): string {
   const detail = status.detail ?? '';
   const label = stateLabel(status);
-  if (detail.toLowerCase().startsWith(label.toLowerCase())) return plainText(detail.slice(label.length).replace(/^[\s:·—-]+/, ''));
-  return plainText(detail);
+  if (detail.toLowerCase().startsWith(label.toLowerCase())) return plainText(detail.slice(label.length).replace(/^[\s:·—-]+/, ''), '');
+  return plainText(detail, ''); // ticket 1350: raw detail says nothing more than the label beside it; Retry and Diagnose are the next steps
 }
 
 /** The usual new account for each CLI's card foot: the wizard opens on it. */

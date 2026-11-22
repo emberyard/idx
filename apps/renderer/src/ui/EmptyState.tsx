@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cn } from '../lib/cn';
-import { looksRaw, PLAIN_ERROR_FALLBACK } from '../lib/plainError';
+import { plainText } from '../lib/plainError';
 
 export interface EmptyStateProps {
   icon: LucideIcon;
@@ -32,7 +32,7 @@ export const EMPTY_STATE_VARIANTS = ['page', 'compact'] as const;
 export function EmptyState({ icon: Icon, title, description: given, action, tone = 'neutral', compact = false, variant = 'inline', size = 'normal', centered = false, benefits, testId }: EmptyStateProps) {
   const error = tone === 'error';
   // ticket 1350: an error's words come from the caller's own title; raw text from a failure (a stack, a code, JSON) becomes the plain next step.
-  const description = error && given && looksRaw(given) ? PLAIN_ERROR_FALLBACK : given;
+  const description = error && given ? plainText(given) : given;
   const large = size === 'large';
   if (variant === 'page' && benefits) {
     return (

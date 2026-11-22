@@ -9,14 +9,15 @@ describe('plainError (ticket 1350): no raw error text on screen', () => {
   it('gives the plain next step for codes, stacks, JSON, internal names and paths inside the app', () => {
     for (const raw of [
       'SQLITE_BUSY: database is locked',
-      'getaddrinfo ENOTFOUND api.anthropic.com',
-      'connect ECONNREFUSED 127.0.0.1:4100',
       '{"code":-32603,"message":"x"}',
       'session.list failed',
       'Cannot read properties of undefined (reading \'model\')',
       'failed at /Applications/IDX.app/Contents/Resources/app.asar/out/host/index.js:4:1',
     ]) expect(plainError(new Error(raw))).toBe(PLAIN_ERROR_FALLBACK);
     expect(plainError(undefined)).toBe(PLAIN_ERROR_FALLBACK);
+    // a code a person can act on becomes its plain words, never the code
+    expect(plainError(new Error('getaddrinfo ENOTFOUND api.anthropic.com'))).toBe('No network, or the address was not found.');
+    expect(plainError(new Error('EACCES'))).toBe('No permission for that file or folder.');
   });
   it('plainText keeps empty as empty; plainStop turns a CLI dump into the start-failure words', () => {
     expect(plainText('')).toBe('');

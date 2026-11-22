@@ -297,7 +297,7 @@ export function ScheduledPage() {
       </header>
       {problem ? <Notice variant="error" title={C.loadFailed} action={<Button size="sm" variant="secondary" onClick={() => void reload()}>{C.tryAgain}</Button>}>{problem}</Notice> : null}
       {/* ticket 1350: nothing yet is one kit empty state across the card (not a line in each pane), with the one action that fills it. */}
-      {snap && snap.items.length === 0 && !showEditor ? (
+      {!snap && problem ? null : snap && snap.items.length === 0 && !showEditor ? (
         <Card variant="plain" padded={false} className="flex min-h-0 flex-1 overflow-hidden">
           <EmptyState variant="page" icon={CalendarClock} title={C.empty} description={C.emptyHint} action={<Button size="sm" onClick={startNew}>{C.new}</Button>} />
         </Card>
