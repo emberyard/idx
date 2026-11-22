@@ -70,7 +70,7 @@ export function useLinkMenuEntries(url: string, openInPanel: OpenInPanel, extra:
  * is on the link. Copy lives in the right-click menu; the full address or path is the link's tip, under the link (the kit's: a native
  * title on a control is not allowed here).
  */
-export function LinkOutsideButton({ label, outside, onOpen }: { /** What the press does and to what: "Open outside: /Users/sam/a.html". */ label: string; /** The press leaves the app (the arrow-out icon); else it opens here. */ outside: boolean; onOpen: () => void }) {
+export function LinkOutsideButton({ label, outside, onOpen }: { /** What the press does and to what: "Open outside: ~/notes/a.html". */ label: string; /** The press leaves the app (the arrow-out icon); else it opens here. */ outside: boolean; onOpen: () => void }) {
   const Icon = outside ? ExternalLink : PanelRight;
   return (
     <span data-link-out className="relative inline-block h-0 w-0 align-baseline">
