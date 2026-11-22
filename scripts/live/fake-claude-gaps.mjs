@@ -130,7 +130,10 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     const fix = (o) => { for (const k of Object.keys(o)) { if (k === 'resetsAt' && Math.abs(o[k]) < 1e8) o[k] = now + o[k]; else if (o[k] && typeof o[k] === 'object') fix(o[k]); } };
     fix(info);
     send({ type: 'rate_limit_event', rate_limit_info: info, uuid: randomUUID(), session_id: sessionId });
-    if (info.status === 'rejected') limitReply = "You've hit your limit · resets 3pm";
+    // IDX-1348: only a rejection that stops the turn gets the CLI's limit sentence. When extra usage covers it the CLI keeps answering
+    // (since IDX-1286 #1262 the host reads that sentence as a limit by itself, so saying it here would fake a real stop).
+    const covered = info.isUsingOverage === true || info.overageInUse === true || info.overageStatus === 'allowed' || info.overageStatus === 'allowed_warning';
+    if (info.status === 'rejected' && !covered) limitReply = "You've hit your limit · resets 3pm";
   }
   if (prompt.startsWith('!usage:reached')) limitReply = "You've hit your limit · resets 3pm";
   // IDX-626: `!cache:5m` / `!cache:1h` / `!cache:nosplit` end the turn with cache tokens in the result usage; the first two carry the CLI's
