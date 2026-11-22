@@ -392,6 +392,23 @@ export const OPEN_PATH_SAFETY = {
 } as const;
 
 /**
+ * IDX-1336: a packaged app loads its own UI from `idx-app://app/index.html` (the built renderer in Resources/renderer), not file://,
+ * so Electron's GrantFileProtocolExtraPrivileges fuse can be off. Standard + secure: one origin, relative module scripts, fetch and
+ * workers work as on https. Served on the app windows' session only, GET/HEAD, files under the renderer folder only.
+ */
+export const APP_SCHEME = {
+  scheme: 'idx-app',
+  host: 'app',
+  entry: 'index.html',
+  /** An empty page with no script: the one-time copy of the window's localStorage from the old file:// origin runs on it. */
+  migratePage: 'origin-migrate.html',
+  /** Written in the data folder once the copy is done (or there was nothing to copy). */
+  migratedMarker: 'renderer-origin-migrated',
+  /** The old page's origin as Chromium keys its storage. */
+  legacyOrigin: 'file://',
+} as const;
+
+/**
  * IDX-1333 (security review 22 Nov, finding 3): a local HTML page from chat loads in the Browser panel through this scheme, not file://,
  * so it can read only files under its own folder (a file:// page could fetch any file on the Mac and post it to the web).
  * `idx-page://<token>/<path under the folder>`: one random token per folder, so pages in different folders are different origins.

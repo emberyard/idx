@@ -693,12 +693,18 @@ export async function openProject(c, id) {
  */
 export async function revealChatRow(c, id) {
   const present = () => c.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`);
-  if (!(await present())) {
-    await c.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
+  // Each "Show more" press lists one more page, so keep pressing until the row is there (a folded project is opened first).
+  for (let i = 0; i < 4 && !(await present()); i++) {
+    await c.eval(`[...document.querySelectorAll('[data-project-open][aria-expanded=false]')].forEach((b) => b.click())`);
     await c.eval(`[...document.querySelectorAll('[data-show-all-chats]')].forEach((b) => b.click())`);
+    await until('chat row', present, 1200).catch(() => undefined);
   }
-  await until('chat row', present, 10000);
-  await c.eval(`document.querySelector('[data-chat-row="${id}"] button').click()`);
+  // A project lists its newest chatListPerProject chats and the rest sit behind "All chats". A chat that is not in the sidebar list is opened the way the
+  // list row does it (the store's openChat), so a long run of earlier chats cannot hide the one a section just created.
+  if (await present()) { await c.eval(`document.querySelector('[data-chat-row="${id}"] button').click()`); return; }
+  const opened = await c.eval(`(() => { const t = window.__idxTest; const s = t?.getState().sessions?.[${JSON.stringify(id)}]; if (!s) return false; void t.actions.openChat(s.projectId, ${JSON.stringify(id)}); return true; })()`);
+  if (!opened) throw new Error(`chat ${id} is not in the store`);
+  await until('chat open', () => c.eval(`window.__idxTest.getState().view === 'chat' && !!document.querySelector('form[aria-label=Composer]')`), 5000).catch(() => undefined);
 }
 
 /**

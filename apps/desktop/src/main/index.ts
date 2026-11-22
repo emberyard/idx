@@ -51,7 +51,7 @@ if (process.env.NODE_V8_COVERAGE) {
   const timer = setInterval(flush, COVERAGE_FLUSH_MS);
   timer.unref();
 }
-import { nightlySharesStableData, readBundleId, resolveDataDir, resolveHostCommand, resolveRendererEntry } from './paths';
+import { nightlySharesStableData, readBundleId, resolveDataDir, resolveHostCommand, resolveRendererEntry, shippedHostEnv } from './paths';
 import { installFileProtocol, realRoots, registerFileSchemePrivileged } from './files/electron';
 import { pathInfo } from './shell/path-info';
 import { readMarkdown } from './shell/read-markdown';
@@ -78,6 +78,7 @@ import { listBackups, readMarker, readVersionSchemas, restoreBackup } from '@idx
 import { readSkippedVersion, writeSkippedVersion } from './updater/prefs';
 import { DragCoordinator } from './windows/drag';
 import { createElectronWindowFactory } from './windows/electron-window';
+import { installAppProtocol, migrateRendererStorage } from './app-scheme/electron';
 import { createFolderOpener } from './windows/open-folders';
 import { WindowPersister } from './windows/persister';
 import { readWindowHint, writeWindowHint } from './windows/window-hint';
@@ -226,6 +227,11 @@ async function main(): Promise<void> {
   const providerTokenFile = join(userData, SECRETS.providerTokenFile);
   const hostSpawner = createHostSpawner(join(userData, 'logs', 'host.log'), C.HOST_OUTPUT_TAIL_LINES);
   const renderer = resolveRendererEntry({ isPackaged: app.isPackaged, env: process.env, resourcesPath: process.resourcesPath, devDefaultUrl: C.RENDERER_DEV_URL_DEFAULT });
+  if (renderer.kind === 'scheme') {
+    // IDX-1336: the packaged UI comes from idx-app://, not file://; settings kept under the old origin are copied over once, first.
+    installAppProtocol(session.defaultSession, renderer.root);
+    await migrateRendererStorage({ dataDir: userData, log: createLogger('app-scheme') });
+  }
 
   const host = new HostConnection(protocolClientFactory, C.HOST_RECONNECT_DELAY_MS);
   const supervisor = new HostSupervisor(
@@ -235,7 +241,7 @@ async function main(): Promise<void> {
         // IDX-34: a fresh one-time provider token per spawned host, on its stdin (never env: `ps eww` shows env).
         // IDX-1113 phone half: only a Nightly host serves /nightly/phone/* (the phone bundle built from the same dev sha) and defaults its phone port to 47625.
         const nightlyPhone = FLAVOR === 'nightly' ? { IDX_NIGHTLY_PHONE_DIR: join(homedir(), NIGHTLY_CHANNEL.dir) } : {};
-        return { ...cmd, env: { ...cmd.env, ...nightlyPhone, [ENV_SECRETS_PROVIDER_STDIN]: '1' }, stdin: `${issueProviderToken(providerTokenFile)}\n` };
+        return { ...cmd, env: { ...cmd.env, ...nightlyPhone, ...shippedHostEnv({ isPackaged: app.isPackaged, flavor: FLAVOR }), [ENV_SECRETS_PROVIDER_STDIN]: '1' }, stdin: `${issueProviderToken(providerTokenFile)}\n` };
       },
       spawn: (cmd) => hostSpawner.spawn(cmd),
       readLock: () => readHostLock(lockPath),
