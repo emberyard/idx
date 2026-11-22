@@ -1054,7 +1054,7 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
  * v5: ONE work area. The chat, Details and the panes are a single sheet: the radius sits on its four OUTER corners, one rim, and between the regions
  * there are only straight hairlines (no gaps, no inner rounded corners). The sheet is the wrapper `[data-work-area]`.
  */
-/* Several chat groups: the shell column is desk, each column a sheet. IDX-1349: `data-chat-groups` is set by ChatColumns, never a :has() here
+/* Several chat groups: the shell column is desk, each column a sheet. ticket 1349: `data-chat-groups` is set by ChatColumns, never a :has() here
    (the sheet holds the composer: a :has() on it restyled the whole work area on every key). */
 [data-desk] [data-sheet][data-chat-groups] { background: transparent; box-shadow: none; border-radius: 0; margin: 0; overflow: visible; }
 [data-desk] [data-sheet][data-chat-groups] header[role="banner"] { background: transparent; }

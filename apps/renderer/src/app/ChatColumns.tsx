@@ -49,7 +49,7 @@ export function ChatColumns() {
   const shown = multi ? cols.slots.map((_, i) => i) : [cols.focus];
   // The window's own panel steps aside while the panes live in the groups.
   useEffect(() => { usePaneStore.getState().setGroupsOn(multi); return () => usePaneStore.getState().setGroupsOn(false); }, [multi]);
-  // IDX-1349: several chat groups turn the sheet into desk (styles.css `[data-sheet][data-chat-groups]`). That look used to be a :has() on the
+  // ticket 1349: several chat groups turn the sheet into desk (styles.css `[data-sheet][data-chat-groups]`). That look used to be a :has() on the
   // sheet; the sheet holds the composer, so every key typed restyled the whole work area (14 000 elements, about 30 ms a key, measured).
   // The row marks its sheet before paint instead, the same frames as before.
   useLayoutEffect(() => {

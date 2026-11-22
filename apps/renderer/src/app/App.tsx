@@ -258,7 +258,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   useEffect(() => {
     if (boot.status !== 'ready') return;
     const ric = window.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 0));
-    // IDX-1349: then, one idle turn at a time, the Settings and All chats chunks: their first open took ~330 ms (measured; every later open
+    // ticket 1349: then, one idle turn at a time, the Settings and All chats chunks: their first open took ~330 ms (measured; every later open
     // ~25 ms). A preloaded page then opens without suspending (lazySurfaces `preloadable`).
     // Tests skip the two pages (the real modules are heavy and no test opens them through this path).
     const pages = (): void => { if (import.meta.env.MODE === 'test') return; void settingsChunk.preload().then(() => ric(() => { void allChatsChunk.preload(); })); };

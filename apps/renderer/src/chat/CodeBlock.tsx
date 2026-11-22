@@ -56,7 +56,7 @@ function diffTransformers(code: string) {
 }
 
 /**
- * IDX-1349: the highlighted HTML of blocks already painted, newest last. A chat opened again (or a block remounted by a fold or a list
+ * ticket 1349: the highlighted HTML of blocks already painted, newest last. A chat opened again (or a block remounted by a fold or a list
  * window) shows its colours in the first frame instead of highlighting again: on a 400-turn chat that was 80 ms of every switch.
  * The HTML depends only on the language and the text (the theme is CSS variables), so a hit is exactly what highlighting would give.
  */

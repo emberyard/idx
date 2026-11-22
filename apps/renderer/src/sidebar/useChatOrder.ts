@@ -21,7 +21,7 @@ export function useChatOrder(projectId: string, sections: ChatSections, sort: Ch
   // ticket 563: Recent ignores the hand-set order (the chat last sent to or answered in leads); Manual applies it. Switching shows at once.
   const set = useIdx((s) => s.nav.order.chats[projectId]);
   // Chats that already exist when the list first renders (including ones folded into Put away) are not "just started".
-  // IDX-1349: read once, not subscribed. A selector joining every chat id ran in each open project's row on every store update (a streaming
+  // ticket 1349: read once, not subscribed. A selector joining every chat id ran in each open project's row on every store update (a streaming
   // chat updates it about 60 times a second). The row still renders when the chats arrive: it reads `s.sessions` below.
   const store = useIdxStore();
   const known = useRef<Set<string> | null>(null);

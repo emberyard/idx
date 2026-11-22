@@ -41,7 +41,7 @@ export const LazyDiffView = lazy(() => import('../panel/DiffView').then((m) => (
 export const LazyTerminalPanel = lazy(() => import('../panel/TerminalPanel').then((m) => ({ default: m.TerminalPanel })));
 export const LazyTerminalDrawer = lazy(() => import('../panel/TerminalDrawer').then((m) => ({ default: m.TerminalDrawer })));
 /**
- * IDX-1349: a lazy page whose chunk can be fetched ahead. React shows a page that suspended no sooner than 300 ms later (its fallback
+ * ticket 1349: a lazy page whose chunk can be fetched ahead. React shows a page that suspended no sooner than 300 ms later (its fallback
  * throttle), even when the chunk is already loaded: Settings and All chats took ~330 ms to open the first time and ~25 ms after (measured).
  * Once the module is here, the page's loader answers at once (a thenable that calls back synchronously), so React never suspends on it.
  */

@@ -28,7 +28,7 @@ const C = { ...LIMIT_REACHED.copy, fallbackAccount: LIMIT_REACHED.fallbackAccoun
  * Claude's usage page. It clears itself when the window resets. Never switches or rotates accounts by itself.
  */
 export function LimitReached({ sessionId }: { sessionId: string }) {
-  // IDX-1349: the card reads every chat's messages (which account has room). Read only while a limit is reached: subscribed always, this
+  // ticket 1349: the card reads every chat's messages (which account has room). Read only while a limit is reached: subscribed always, this
   // rendered on every streamed frame of every chat (60 a second per streaming chat, measured) to return nothing.
   const { reach } = useChatLimit(sessionId);
   const known = useIdx((s) => s.sessions[sessionId] !== undefined);

@@ -93,7 +93,7 @@ type ProjectRowProps = { project: Project; now: number; reorder?: RowReorder };
 const sameReorder = (a: RowReorder | undefined, b: RowReorder | undefined): boolean =>
   a === b || (a !== undefined && b !== undefined && a.list === b.list && a.visible.length === b.visible.length && a.visible.every((id, i) => id === b.visible[i]));
 /**
- * IDX-1349: the list builds a new `reorder` object every render; by value it is the same. Without this every open project re-rendered with
+ * ticket 1349: the list builds a new `reorder` object every render; by value it is the same. Without this every open project re-rendered with
  * all its rows several times on each chat switch (240 project rows and ~6 000 components for one click, measured). What the row reads from the
  * store still re-renders it as before.
  */

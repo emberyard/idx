@@ -52,7 +52,7 @@ export function cutLine(text: string, max: number): string {
 const textOf = (m: Message): string => m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join(' ');
 
 /**
- * IDX-1349: the asks of one message list, kept per list. A chat row's about line reads them in a store selector, which runs on every store
+ * ticket 1349: the asks of one message list, kept per list. A chat row's about line reads them in a store selector, which runs on every store
  * update (about 60 a second for each chat streaming): a loaded 400-turn chat re-cleaned 3 000 messages each time. A chat's list is replaced,
  * never changed in place, so a list seen before has the same asks.
  */
