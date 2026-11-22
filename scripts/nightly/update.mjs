@@ -21,6 +21,7 @@ import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSyn
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { realDeps, verifyDevRange } from './verify-dev.mjs';
 
 const HOME = homedir();
 const REPO = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
@@ -291,6 +292,10 @@ async function main() {
       const last = Math.max(Date.parse(m?.builtAt ?? 0) || 0, Date.parse(m?.staged?.builtAt ?? 0) || 0);
       if (Date.now() - last < MIN_GAP_MS) { say(`last Nightly built ${Math.round((Date.now() - last) / 60_000)} min ago; next after 30 min`); return; }
     }
+    // IDX-1342 (finding 9): only a dev tip GitHub merged and signed for a trusted account is built and signed here.
+    const v = verifyDevRange({ base: m?.sha ?? null, head: target, ...realDeps(REPO) });
+    if (!v.ok) { logLine('refused', { sha: target.slice(0, 9), why: v.why.replace(/\s+/g, ' ') }); return; }
+    if (v.unavailable) logLine('verify-skipped', { sha: target.slice(0, 9), why: v.why.replace(/\s+/g, ' ') });
   }
   let info;
   if (m?.staged?.sha === (args.has('--here') ? git('rev-parse', 'HEAD') : target) && existsSync(STAGED) && !args.has('--force')) {
