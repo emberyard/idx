@@ -16,8 +16,8 @@ describe('plainError (ticket 1350): no raw error text on screen', () => {
     ]) expect(plainError(new Error(raw))).toBe(PLAIN_ERROR_FALLBACK);
     expect(plainError(undefined)).toBe(PLAIN_ERROR_FALLBACK);
     // a code a person can act on becomes its plain words, never the code
-    expect(plainError(new Error('getaddrinfo ENOTFOUND api.anthropic.com'))).toBe('No network, or the address was not found.');
-    expect(plainError(new Error('EACCES'))).toBe('No permission for that file or folder.');
+    expect(plainError(new Error('getaddrinfo ENOTFOUND api.anthropic.com'))).toBe('The network is off, or the address was not found.');
+    expect(plainError(new Error('EACCES'))).toBe('That file or folder is not allowed for this app.');
   });
   it('plainText keeps empty as empty; plainStop turns a CLI dump into the start-failure words', () => {
     expect(plainText('')).toBe('');

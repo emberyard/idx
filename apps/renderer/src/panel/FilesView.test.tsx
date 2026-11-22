@@ -59,7 +59,7 @@ describe('FilesView', () => {
     const { user } = renderWithIdx(<FilesView projectId="p1" />, { client, state });
     expect(screen.getByRole('status', { name: 'Loading files' })).toBeInTheDocument();
     // ticket 1350: the code becomes plain words; the code itself never reaches the screen
-    expect(await screen.findByRole('alert')).toHaveTextContent('No permission for that file or folder.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('That file or folder is not allowed for this app.');
     expect(screen.getByRole('alert')).not.toHaveTextContent('EACCES');
     fail = false;
     await user.click(screen.getByRole('button', { name: 'Try again' }));

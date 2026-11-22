@@ -27,8 +27,8 @@ export const looksRaw = (text: string): boolean => RAW_ERROR_PATTERNS.some((re) 
 
 /** A system error code a person can act on, in plain words (the code itself is never shown). */
 export const ERROR_CODE_WORDS: Readonly<Record<string, string>> = {
-  EACCES: 'No permission for that file or folder.',
-  EPERM: 'No permission for that file or folder.',
+  EACCES: 'That file or folder is not allowed for this app.',
+  EPERM: 'That file or folder is not allowed for this app.',
   ENOENT: 'That file or folder is not there.',
   ENOSPC: 'The disk is full.',
   EEXIST: 'Something with that name is already there.',
@@ -36,7 +36,7 @@ export const ERROR_CODE_WORDS: Readonly<Record<string, string>> = {
   ENOTDIR: 'Part of that path is not a folder.',
   ECONNREFUSED: 'The connection was refused.',
   ECONNRESET: 'The connection was cut.',
-  ENOTFOUND: 'No network, or the address was not found.',
+  ENOTFOUND: 'The network is off, or the address was not found.',
   ETIMEDOUT: 'It took too long to answer.',
 };
 const codeWords = (t: string): string | null => { const m = t.match(/\b(E[A-Z]{4,12})\b/); return m ? ERROR_CODE_WORDS[m[1]!] ?? null : null; };
