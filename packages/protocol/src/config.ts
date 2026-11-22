@@ -15337,7 +15337,7 @@ export const LABS = {
       id: 'chats.auto-park', name: 'Auto-archive old chats',
       what: 'Moves a chat to Archive on its own after 7 idle days, or once the chat merged its own pull request. Never a chat that works, waits on you, is flagged, pinned or snoozed. Restore it from Archive.',
       writes: 'Archives the chat in IDX (the same as Archive in its menu). Nothing is stopped or deleted.',
-      since: '0.1.57', ships: 'on', limited: { kind: 'projects' },
+      since: '0.1.57', ships: 'off', limited: { kind: 'projects' },
     },
 {
       // IDX-1167: the Codex adapter has never run against a real Codex, so the whole agent ships Off (CODEX_CLI.labId).
