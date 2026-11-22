@@ -104,7 +104,7 @@ function tailscaleLine(s: PhoneRemoteStatus): string {
 }
 
 /**
- * ticket 624 Settings ▸ Phone: the switch (off by default), "Also allow home Wi-Fi", the Tailscale steps (read-only facts and the
+ * ticket 624 Settings ▸ Phone: the switch (off by default), "Also allow home Wi-Fi", "Run without asking from the phone" (ticket 1335, on by default), the Tailscale steps (read-only facts and the
  * one command to run), and the paired phones with Remove (takes effect at once). Pair a phone (QR + code) is offered only
  * while none are paired; Remove the last one and it comes back.
  */
@@ -135,7 +135,7 @@ export function PhoneSettings() {
   }, [pairing]);
   useEffect(() => { if (pairing && now > pairing.expiresAt) setPairing(null); }, [pairing, now]);
 
-  const configure = async (patch: { enabled?: boolean; lan?: boolean }) => {
+  const configure = async (patch: { enabled?: boolean; lan?: boolean; bypassFromPhone?: boolean }) => {
     setBusy(true);
     try {
       setStatus(await client.call('phone.configure', patch));
@@ -236,6 +236,10 @@ export function PhoneSettings() {
             </SettingRow>
             <SettingRow label={C.lan} help={C.lanHelp}>
               <Switch aria-label={C.lan} checked={s.lan} disabled={busy} onChange={(e) => void configure({ lan: e.target.checked })} />
+            </SettingRow>
+            {/* ticket 1335 (finding 5): on by default (absent = on); off means only this Mac can turn on Run without asking. */}
+            <SettingRow label={C.bypassFromPhone} help={C.bypassFromPhoneHelp}>
+              <Switch aria-label={C.bypassFromPhone} data-testid="phone-bypass-from-phone" checked={s.bypassFromPhone !== false} disabled={busy} onChange={(e) => void configure({ bypassFromPhone: e.target.checked })} />
             </SettingRow>
             <SettingRow label={C.awayTitle} help={C.awayHelp}>
               <div className="flex min-w-0 items-center gap-2">

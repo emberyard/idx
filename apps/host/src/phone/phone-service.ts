@@ -19,6 +19,7 @@ import { type GuardAccount, type GuardContext, guardCall } from './guard.js';
 import { PairingCodes } from './pairing.js';
 import { PhonePush, type PhonePushDeps, alertState } from './phone-push.js';
 import { PhoneStore } from './phone-store.js';
+import { PhoneStepUp, type IssuedStepUp, type StepUpAction } from './step-up.js';
 import { probeTailscale } from './tailscale.js';
 import { cleanAddress, wayOf } from '@idx/protocol/phone-ways';
 import { existsSync, readFileSync } from 'node:fs';
@@ -143,6 +144,8 @@ export class PhoneService {
   /** IDX-624 S2: alerts to paired phones (`observe` gets every host broadcast). */
   readonly push: PhonePush;
   private readonly pairing: PairingCodes;
+  /** IDX-1335 (finding 5): step-up challenges for Run without asking from a phone. */
+  private readonly stepUp: PhoneStepUp;
   private gateway: Gateway | null = null;
   private bridge: RelayBridge | null = null;
   private error: string | undefined;
@@ -156,6 +159,7 @@ export class PhoneService {
     this.nightlyDir = deps.nightlyDir !== undefined ? deps.nightlyDir : process.env[PHONE_UPDATES.env] || null;
     this.store = new PhoneStore(deps.db, this.nightlyDir ? PHONE_UPDATES.nightlyPort : PHONE_REMOTE.defaultPort);
     this.pairing = new PairingCodes(deps.now);
+    this.stepUp = new PhoneStepUp({ macId: () => this.store.stepUpMacId(), now: deps.now });
     this.push = new PhonePush({ ...deps.push, store: this.store, now: deps.now, log: deps.log });
   }
 
@@ -195,7 +199,7 @@ export class PhoneService {
           pairing: this.pairing,
           staticDir: this.deps.staticDir,
           upstreamUrl: this.deps.upstreamUrl,
-          guard: (method, params, caller) => guardCall(method, params, { folders: async () => this.folders().map((f) => f.path), account: this.deps.account, bypass: this.deps.bypass, attachments: this.deps.attachments, caller }),
+          guard: (method, params, caller) => guardCall(method, params, { folders: async () => this.folders().map((f) => f.path), account: this.deps.account, bypass: this.deps.bypass, attachments: this.deps.attachments, caller, stepUp: this.stepUpGate() }),
           onStop: (sessionId) => this.push.noteOwnStop(sessionId),
           allowedHosts: (port) => this.allowedHosts(port),
           macLogin: () => this.tailscaleCache?.value.selfLogin,
@@ -206,6 +210,7 @@ export class PhoneService {
           onSessionCall: this.deps.onSessionCall,
           ...(this.deps.desktopEnabled ? { desktopEnabled: this.deps.desktopEnabled } : {}),
           ...(this.nightlyDir ? { nightly: this.nightlyUpdates(this.nightlyDir) } : {}),
+          stepUpMacId: () => this.store.stepUpMacId(),
           now: this.deps.now,
           log: this.deps.log,
           onChange: () => this.changed(),
@@ -283,6 +288,28 @@ export class PhoneService {
     return (this.deps.lanAddresses ?? lanAddresses)();
   }
 
+  /** IDX-1335 (finding 5): what the guard needs for Run without asking from a phone. */
+  private stepUpGate(): NonNullable<GuardContext['stepUp']> {
+    const keyOf = (id: string): string | undefined => this.store.devices().find((d) => d.id === id)?.stepUpKey;
+    return {
+      // absent = on: every profile keeps what phones could do before this switch existed.
+      allowed: () => this.store.config().bypassFromPhone !== false,
+      hasKey: (id) => keyOf(id) !== undefined,
+      verify: (id, target, proof) => this.stepUp.verify(id, keyOf(id), target, proof),
+    };
+  }
+
+  /** IDX-1335: a step-up challenge for one phone, one action and one target. Refused while the Mac's switch is off or the phone has no key. */
+  startStepUp(deviceId: string, action: StepUpAction, target: string): IssuedStepUp {
+    if (this.store.config().bypassFromPhone === false) throw new RpcError(RpcErrorCode.Forbidden, PHONE_REMOTE.copy.bypassOnMac);
+    const device = this.store.devices().find((d) => d.id === deviceId);
+    if (!device) throw new RpcError(RpcErrorCode.NotFound, PHONE_REMOTE.copy.bypassNoKey);
+    if (!device.stepUpKey) throw new RpcError(RpcErrorCode.Conflict, PHONE_REMOTE.copy.bypassNoKey);
+    const issued = this.stepUp.issue(deviceId, { action, target });
+    if (!issued) throw new RpcError(RpcErrorCode.InvalidParams, PHONE_REMOTE.copy.bypassStepUpFailed);
+    return issued;
+  }
+
   async status(fresh = false): Promise<PhoneRemoteStatus> {
     await this.applying;
     const cfg = this.store.config();
@@ -298,6 +325,7 @@ export class PhoneService {
       ...(cfg.relay ? { relayAddress: cfg.relay } : {}),
       ...(cfg.enabled ? { relayState: !cfg.relay ? 'off' as const : !this.gateway ? 'unreachable' as const : (this.bridge?.state ?? 'connecting') } : {}),
       lanUrls: listening === 'lan' ? this.lan().map((ip) => `http://${ip}:${port}`) : [],
+      bypassFromPhone: cfg.bypassFromPhone !== false,
       tailscale: await this.tailscale(port, fresh),
       ...(this.gateway && this.pairing.locked() ? { pairingLocked: true } : {}),
       devices: this.store.devices().map((d) => ({
@@ -307,13 +335,14 @@ export class PhoneService {
         connected: this.gateway?.connections(d.id) ?? 0,
         alerts: alertState(d.alerts),
         ...(d.app?.version ? { appVersion: d.app.version } : {}),
+        ...(d.stepUpKey ? { stepUp: true } : {}),
         // IDX-746: only when the phone has told us something, and only when it is not fine.
         ...(d.app && phoneAppStatus({ appVersion: d.app.version, protocol: d.app.protocol }) !== 'ok' ? { compat: phoneAppStatus({ appVersion: d.app.version, protocol: d.app.protocol }) as 'phone-old' | 'mac-old' } : {}),
       })),
     };
   }
 
-  async configure(patch: { enabled?: boolean | undefined; lan?: boolean | undefined; port?: number | undefined; away?: string | null | undefined; relay?: string | null | undefined }): Promise<PhoneRemoteStatus> {
+  async configure(patch: { enabled?: boolean | undefined; lan?: boolean | undefined; port?: number | undefined; away?: string | null | undefined; relay?: string | null | undefined; bypassFromPhone?: boolean | undefined }): Promise<PhoneRemoteStatus> {
     const before = this.store.config();
     let away: string | null | undefined;
     if (patch.away !== undefined) {

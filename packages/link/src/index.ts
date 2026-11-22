@@ -1,6 +1,6 @@
-export { LinkError } from './errors.ts';
-export { equalBytes } from './bytes.ts';
-export { macId } from './id.ts';
+export { LinkError } from './errors.js';
+export { equalBytes } from './bytes.js';
+export { macId } from './id.js';
 export {
   derivePsk,
   generateEd25519,
@@ -14,15 +14,15 @@ export {
   x25519Public,
   type KeyPair,
   type RandomBytes,
-} from './keys.ts';
-export { LINK_PROLOGUE, startHandshake, type Handshake, type HandshakeOptions, type PatternName } from './noise.ts';
+} from './keys.js';
+export { LINK_PROLOGUE, startHandshake, type Handshake, type HandshakeOptions, type PatternName } from './noise.js';
 export {
   MAX_TRANSPORT_PLAINTEXT,
   REKEY_EVERY_MESSAGES,
   REKEY_EVERY_MS,
   type Transport,
-} from './transport.ts';
-export { fingerprintWords } from './words.ts';
+} from './transport.js';
+export { fingerprintWords } from './words.js';
 export {
   assertQrFresh,
   createPairingQr,
@@ -34,7 +34,7 @@ export {
   QR_TTL_SEC,
   type PairingOffer,
   type PairingQr,
-} from './qr.ts';
+} from './qr.js';
 export {
   actionDigest,
   createNonceLedger,
@@ -48,4 +48,4 @@ export {
   type NonceLedger,
   type StepUpChallenge,
   type StepUpDecision,
-} from './challenge.ts';
+} from './challenge.js';

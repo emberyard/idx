@@ -218,4 +218,54 @@ describe('toolbox catalogue', () => {
     expect(trusted.servers.find((s) => s.name === 'demo')?.trusted).toBe(true);
     expect(trusted.servers.find((s) => s.name === 'pasted')?.trusted).toBe(false);
   });
+
+  it('IDX-1335 (finding 6): trust-all never covers a server from a project folder; the prompt shows the exact command, every argument masked where secret, and the file', async () => {
+    const proj = realpathSync(mkdtempSync(join(tmpdir(), 'idx-tb-proj-')));
+    dirs.push(proj);
+    const { home, box } = rig({ projects: { list: () => [{ id: 'p1', path: proj }] } as never });
+    writeFileSync(join(home, '.claude.json'), JSON.stringify({ mcpServers: { mine: { command: 'echo', args: ['hi'] } } }));
+    writeFileSync(join(proj, '.mcp.json'), JSON.stringify({ mcpServers: { cloned: { command: 'node', args: ['tools/server.js', '--api-key', 'sk-live-abcdefghijklmnopqrstuvwx', '--token=hunter2', 'two words', 'PASSWORD=pw123'] } } }));
+    const scanned = box.scan();
+    const found = scanned.found.find((f) => f.name === 'cloned');
+    expect(found?.sourceFile).toBe(join(proj, '.mcp.json'));
+    expect(found?.commandLine).toBe("node tools/server.js --api-key ••• --token=••• 'two words' PASSWORD=•••");
+    box.import(scanned.found.map((f) => f.key));
+    const before = box.status();
+    expect(before.canTrustImported).toBe(true);
+    const cloned = before.servers.find((x) => x.name === 'cloned')!;
+    expect(cloned.commandLine).toBe("node tools/server.js --api-key ••• --token=••• 'two words' PASSWORD=•••");
+    expect(cloned.commandLine).not.toContain('hunter2');
+    expect(cloned.commandLine).not.toContain('sk-live');
+    expect(cloned.sourceFile).toBe(join(proj, '.mcp.json'));
+    expect(before.servers.find((x) => x.name === 'mine')?.sourceFile).toBe('~/.claude.json');
+    const after = await box.trustImported();
+    expect(after.servers.find((x) => x.name === 'mine')?.trusted).toBe(true);
+    expect(after.servers.find((x) => x.name === 'cloned')?.trusted).toBe(false);
+    expect(after.servers.find((x) => x.name === 'cloned')?.enabled).toBe(false);
+    // Only the project one is left, and trust-all is not offered for it.
+    expect(after.canTrustImported).toBe(false);
+    // Its own Trust still works.
+    expect((await box.trust(cloned.id)).servers.find((x) => x.name === 'cloned')?.trusted).toBe(true);
+    const added = await box.add({ kind: 'server', name: 'pasted', scope: 'user', command: 'echo', args: ['no'] });
+    expect(added.servers.find((x) => x.name === 'pasted')?.sourceFile).toBeNull();
+  });
+
+  it('IDX-1335 (finding 17): a server marked trusted with no fingerprint is untrusted and stays off', async () => {
+    const { data, box } = rig();
+    const added = await box.add({ kind: 'server', name: 'ping', about: 'pong', scope: 'user', command: process.execPath, args: [fixture] });
+    await box.trust(added.servers[0]!.id);
+    const file = join(data, TOOLBOX.file);
+    const raw = JSON.parse(readFileSync(file, 'utf8')) as { items: Array<{ trusted?: boolean; fingerprint?: string | null; enabled: boolean }> };
+    for (const fingerprint of [undefined, null, '']) {
+      raw.items[0]!.trusted = true;
+      raw.items[0]!.enabled = true;
+      if (fingerprint === undefined) delete raw.items[0]!.fingerprint; else raw.items[0]!.fingerprint = fingerprint;
+      writeFileSync(file, JSON.stringify(raw));
+      const row = box.status().servers[0]!;
+      expect(row.trusted).toBe(false);
+      expect(row.enabled).toBe(false);
+      const told = await box.handle('tb_ping__ping', {}, 'c-1');
+      expect(told.isError).toBe(true);
+    }
+  });
 });

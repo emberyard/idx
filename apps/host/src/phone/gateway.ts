@@ -19,6 +19,7 @@ import { HOST_VERSION } from '../version.js';
 import { handleNightlyUpdate, type NightlyUpdateDeps } from './nightly-updates.js';
 import { phoneNeedsWireShape, shapeWireForPhone } from './old-phone-wire.js';
 import { linkFromNodeSocket, type PhoneLink } from './phone-link.js';
+import { validStepUpKey } from './step-up.js';
 
 export type Via = 'tailscale' | 'lan' | 'away' | 'relay';
 
@@ -63,6 +64,8 @@ export interface GatewayDeps {
   desktopEnabled?: (() => boolean) | undefined;
   /** IDX-1113: the Nightly host only: serve the IDX Nightly iPhone app's updates to paired phones. Absent = no such routes. */
   nightly?: NightlyUpdateDeps | undefined;
+  /** IDX-1335: this Mac's id in step-up challenges, sent to a native phone that registered a step-up key when it paired. */
+  stepUpMacId?: (() => string) | undefined;
 }
 
 export interface Gateway {
@@ -199,6 +202,14 @@ export function cookieFresh(device: { lastSeenAt?: number | undefined; pairedAt:
   return now - (device.lastSeenAt ?? device.pairedAt) <= PHONE_REMOTE.cookieIdleMs;
 }
 
+/**
+ * IDX-1335: a phone's token, bearer or cookie, works until 90 days pass without use (`cookieIdleMs`). There is no lifetime cap. Removing the
+ * phone in Settings ends it at once (the device row is gone).
+ */
+export function credentialFresh(device: { lastSeenAt?: number | undefined; pairedAt: number }, now: number): boolean {
+  return cookieFresh(device, now);
+}
+
 export function readCookie(req: IncomingMessage, name: string): string | null {
   for (const part of (header(req, 'cookie') ?? '').split(';')) {
     const i = part.indexOf('=');
@@ -269,7 +280,10 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
   /** The paired device of a request: the web app's cookie, or the native app's bearer token (same store, same hash). */
   const deviceOf = (req: IncomingMessage): StoredDevice | null => {
     const bearer = readBearer(req);
-    if (bearer) return deps.store.find(bearer);
+    if (bearer) {
+      const found = deps.store.find(bearer);
+      return found && credentialFresh(found, deps.now()) ? found : null;
+    }
     const device = deps.store.find(readCookie(req, PHONE_REMOTE.cookieName));
     if (!device || !cookieFresh(device, deps.now())) return null;
     return device;
@@ -317,13 +331,15 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     const appVersion = isVersionString(body.appVersion) ? body.appVersion : null;
     const code = typeof body.code === 'string' ? body.code : '';
     const name = (typeof body.name === 'string' ? body.name.trim() : '').slice(0, PHONE_REMOTE.pairing.deviceNameMaxChars) || PHONE_REMOTE.pairPage.defaultName;
+    // IDX-1335: a step-up key comes only with a native pairing, is checked here, and is kept for this phone for good. A bad one is not stored.
+    const stepUpKey = native && validStepUpKey(body.stepUpKey) ? body.stepUpKey : undefined;
     const result = deps.pairing.consume(code, clientAddress(req));
     if (result !== 'ok') {
       deps.log(`phone pairing refused (${result})`);
       if (result === 'limited' || deps.pairing.locked()) deps.onChange(); // Settings says: make a new code
       return send(res, result === 'limited' ? S.tooMany : result === 'expired' ? S.gone : S.forbidden, JSON.stringify({ error: result }), 'application/json');
     }
-    const added = deps.store.add(name, deps.now());
+    const added = deps.store.add(name, deps.now(), stepUpKey);
     if (!added) return send(res, S.conflict, JSON.stringify({ error: 'full' }), 'application/json');
     touch(added.device, viaOf(req, awayHost()), true);
     const reported = protocolOf(body.protocol);
@@ -331,7 +347,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     if (native) {
       deps.log(`phone paired (${added.device.id}, native app${appVersion ? ` ${appVersion}` : ''})`);
       deps.onChange();
-      return send(res, S.ok, JSON.stringify({ ok: true, token: added.token, deviceId: added.device.id, ...(deps.addresses ? { addresses: deps.addresses() } : {}), ...capabilities() }), 'application/json');
+      return send(res, S.ok, JSON.stringify({ ok: true, token: added.token, deviceId: added.device.id, ...(deps.addresses ? { addresses: deps.addresses() } : {}), ...(stepUpKey && deps.stepUpMacId ? { stepUp: { macId: deps.stepUpMacId() } } : {}), ...capabilities() }), 'application/json');
     }
     const secure = isHttps(req) ? '; Secure' : '';
     res.setHeader('Set-Cookie', `${PHONE_REMOTE.cookieName}=${added.token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${PHONE_REMOTE.cookieMaxAgeSec}${secure}`);

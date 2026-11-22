@@ -37,6 +37,8 @@ export interface ToolboxItem {
   resume?: Record<string, boolean> | null;
   /** A command that prints one named secret. It is not a tool server process. */
   secretStore?: boolean;
+  /** IDX-1335 (finding 6): the file this server was read from (an agent's own config or a project's `.mcp.json`). Null for one added by hand. */
+  sourceFile?: string | null;
 }
 
 export interface ToolboxActivity {
@@ -76,6 +78,8 @@ export interface ToolboxIncoming {
   cloud?: boolean;
   cloudNote?: string | null;
   type?: string;
+  /** IDX-1335: the file the row was read from. */
+  sourceFile?: string;
 }
 
 export interface ExposedTool {
@@ -167,6 +171,7 @@ export function mergeIncoming(
         transport: inc.url && !inc.command ? 'remote' : inc.command ? 'stdio' : null,
         command: inc.command ?? null, args: inc.args ?? [], env: secrets.env, url: inc.url ?? null, body: inc.body ?? null,
         text: inc.text ?? null, notPortable: inc.notPortable ?? [], keysNote: secrets.note, health: server ? { state: 'off', tools: 0, error: null, at: null } : healthFor(inc), toolsCache: [],
+        ...(server ? { sourceFile: inc.sourceFile ?? null } : {}),
       });
       continue;
     }
@@ -179,6 +184,7 @@ export function mergeIncoming(
         env: Object.keys(cur.env).length > 0 ? cur.env : secrets.env, keysNote: cur.keysNote ?? secrets.note,
         body: cur.body ?? inc.body ?? null, text: cur.text ?? inc.text ?? null,
         notPortable: cur.notPortable.length > 0 ? cur.notPortable : (inc.notPortable ?? []),
+        sourceFile: cur.sourceFile ?? inc.sourceFile ?? null,
       };
       continue;
     }
@@ -237,6 +243,33 @@ export function maskSecrets(text: string): string {
     out = out.replace(new RegExp(pattern.re, 'g'), '…');
   }
   return out;
+}
+
+/** IDX-1335: a flag or variable name that carries a secret value (`--api-key`, `TOKEN=`, `--password`). */
+const SECRET_NAME = /(?:^|[-_.])(?:api[-_]?key|key|token|secret|password|passwd|pass|pwd|auth|bearer|credential|credentials|private[-_]?key)s?$/i;
+
+/** One argument as the trust prompt shows it: secret-looking values masked, quoted when the shell would split it. */
+function shownArg(arg: string, afterSecretFlag: boolean): string {
+  let text = afterSecretFlag && arg !== '' && !arg.startsWith('-') ? '•••' : maskSecrets(arg);
+  const eq = /^(-{0,2}[A-Za-z_][\w.-]*)=(.+)$/.exec(text);
+  if (eq && SECRET_NAME.test(eq[1]!.replace(/^-+/, ''))) text = `${eq[1]}=•••`;
+  return /^[\w@%+=:,./~•…-]+$/.test(text) ? text : `'${text.replaceAll("'", "'\\''")}'`;
+}
+
+/**
+ * IDX-1335 (security review finding 6): the exact command line a tool server would run, every argument in order, for the trust prompt.
+ * A value that looks like a key, token or password is masked (by its own shape, or because the flag before it names a secret); nothing
+ * else is shortened. Keys kept in the app's secret store are environment variables and never appear here.
+ */
+export function shownCommandLine(command: string | null, args: readonly string[]): string | null {
+  if (!command) return null;
+  const out = [shownArg(command, false)];
+  for (let i = 0; i < args.length; i++) {
+    const prev = i > 0 ? args[i - 1]! : '';
+    const secretFlag = /^-{1,2}[A-Za-z][\w.-]*$/.test(prev) && SECRET_NAME.test(prev.replace(/^-+/, ''));
+    out.push(shownArg(args[i]!, secretFlag));
+  }
+  return out.join(' ');
 }
 
 /** Split a store command. `{name}` is replaced. No shell. */

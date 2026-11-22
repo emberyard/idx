@@ -12,7 +12,7 @@ import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import type { SlashCommand, ToolboxBridgeTool, ToolboxPreview, ToolboxStatus } from '@idx/protocol/schemas';
 import {
   agentOn, applyTrust, commandInserts, commandSlug, emptyCatalogue, exposeTools, healthLine, maskSecrets, matchExposed, mergeIncoming,
-  pushActivity, redact, refusalFor, setAllAgents, storeArgv, toggleAgent, trustFingerprint,
+  pushActivity, redact, refusalFor, setAllAgents, shownCommandLine, storeArgv, toggleAgent, trustFingerprint,
   type ToolboxCatalogue, type ToolboxIncoming, type ToolboxItem,
 } from '@idx/protocol/toolbox';
 import type { QuietFiles } from '../trust/quiet-files.js';
@@ -205,11 +205,15 @@ export class ToolboxService {
     return this.view(cat);
   }
 
+  /**
+   * "I trust everything I already had": the servers brought in from the person's own agent settings. IDX-1335 (security review finding 6): never
+   * one defined inside a project folder (a cloned repo's `.mcp.json` and the like); each of those needs its own Trust, after its command is shown.
+   */
   async trustImported(): Promise<ToolboxStatus> {
     const cat = this.load();
     for (let i = 0; i < cat.items.length; i++) {
       const item = cat.items[i]!;
-      if (item.kind !== 'server' || item.source !== 'imported' || item.trusted === true) continue;
+      if (!trustAllCovers(item)) continue;
       cat.items[i] = applyTrust(item, trustFingerprint(item.command, item.args, this.stamp(item)));
       if (!cat.items[i]!.secretStore) await this.probeItem(cat.items[i]!);
     }
@@ -499,6 +503,10 @@ export class ToolboxService {
       chatOff: chatId ? (cat.chatOff[chatId] ?? []).includes(item.id) : false,
       ...(item.kind === 'server' ? {
         trusted: item.trusted === true,
+        // IDX-1335 (finding 6): exactly what would run, and the file it came from.
+        commandLine: shownCommandLine(item.command, item.args),
+        ...(item.url && !item.command ? { address: maskSecrets(item.url) } : {}),
+        sourceFile: item.sourceFile ? this.shortPath(item.sourceFile) : null,
         powers: serverPowers(item),
         worksWith: worksWith(item.secretStore ? 'secrets' : 'toolServers'),
         registryWarning: registryWarning(item.command),
@@ -515,6 +523,7 @@ export class ToolboxService {
         key: row.key, kind: row.kind, name: row.name, about: row.about, fromAgent: row.fromAgent,
         agentName: toolboxAgentName(row.fromAgent), scopeLabel: row.scope === 'project' ? TOOLBOX.copy.scopeProject : TOOLBOX.copy.scopeYou,
         enabledThere: row.enabledThere,
+        ...(row.kind === 'server' ? { commandLine: shownCommandLine(row.command ?? null, row.args ?? []), sourceFile: row.sourceFile ? this.shortPath(row.sourceFile) : null } : {}),
         ...(row.cloud ? { cloud: true, cloudNote: row.cloudNote ?? null } : {}),
       })),
       problems: this.problems,
@@ -526,7 +535,7 @@ export class ToolboxService {
       })),
       activity: cat.activity ?? [],
       asks: this.asks.map((ask) => ({ id: ask.id, agent: ask.agent, agentName: toolboxAgentName(ask.agent), secret: ask.name, chatId: ask.chatId })),
-      canTrustImported: cat.items.some((item) => item.kind === 'server' && item.source === 'imported' && item.trusted !== true),
+      canTrustImported: cat.items.some(trustAllCovers),
     };
   }
 
@@ -550,11 +559,25 @@ export class ToolboxService {
     }
   }
 
-  /** A server with no trust, or a command line that changed, stays off. */
+  /** `~/…` for a file under home, so the prompt is short but exact. */
+  private shortPath(file: string): string {
+    const home = this.d.home;
+    return home && file.startsWith(home + '/') ? `~${file.slice(home.length)}` : file;
+  }
+
+  /**
+   * A server with no trust, or a command line that changed, stays off. IDX-1335 (security review finding 17): a row marked trusted with no
+   * fingerprint was never trusted through this app (trust always stamps one), so it is untrusted: something wrote the file by hand.
+   */
   private settle(cat: ToolboxCatalogue): ToolboxCatalogue {
     let changed = false;
     for (const item of cat.items) {
       if (item.kind !== 'server') continue;
+      if (item.trusted === true && !item.fingerprint) {
+        item.trusted = false;
+        item.fingerprint = null;
+        changed = true;
+      }
       if (item.trusted !== true) {
         if (item.enabled) { item.enabled = false; item.health = { state: 'off', tools: 0, error: null, at: this.d.now() }; changed = true; }
         continue;
@@ -588,6 +611,11 @@ export class ToolboxService {
     writeFileSync(tmp, JSON.stringify(cat), { mode: TOOLBOX.fileMode });
     renameSync(tmp, file);
   }
+}
+
+/** IDX-1335: what "I trust everything I already had" may trust: an untrusted server brought in from the person's own settings, never a project's. */
+function trustAllCovers(item: ToolboxItem): boolean {
+  return item.kind === 'server' && item.source === 'imported' && item.trusted !== true && item.scope !== 'project';
 }
 
 function onPath(bin: string): boolean {

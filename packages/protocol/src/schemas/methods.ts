@@ -694,7 +694,7 @@ export const methods = {
   'session.phoneState': { params: ById, result: PhoneState },
   /** IDX-624: the phone remote (Settings ▸ Phone). Desktop windows only: none of these is on PHONE_REMOTE.methods except `phone.folders`. */
   'phone.status': { params: Empty, result: PhoneRemoteStatus },
-  'phone.configure': { params: z.object({ enabled: z.boolean().optional(), lan: z.boolean().optional(), port: z.number().int().min(1024).max(65535).optional(), away: z.string().max(300).nullable().optional(), relay: z.string().max(300).nullable().optional() }), result: PhoneRemoteStatus },
+  'phone.configure': { params: z.object({ enabled: z.boolean().optional(), lan: z.boolean().optional(), port: z.number().int().min(1024).max(65535).optional(), away: z.string().max(300).nullable().optional(), relay: z.string().max(300).nullable().optional(), bypassFromPhone: z.boolean().optional() }), result: PhoneRemoteStatus },
   /** A fresh one-time code (any earlier unused one stops working). `via` picks the address in the QR. */
   'phone.startPairing': { params: z.object({ via: z.enum(['tailscale', 'lan', 'away', 'relay']) }), result: PhonePairing },
   'phone.revoke': { params: z.object({ deviceId: Id }), result: PhoneRemoteStatus },
@@ -708,6 +708,15 @@ export const methods = {
    */
   /** IDX-747 P6: the phone's Usage glance (read-only; `enabled: false` while Labs ▸ Phone usage is Off). */
   'phone.usage': { params: Empty, result: PhoneUsage },
+  /**
+   * IDX-1335 (finding 5): a step-up challenge for Run without asking from this phone, bound to the action and its target (chat, project,
+   * permission, or `new` for a quick chat). `message` (base64) is what the phone's registered key signs after Face ID; the signature comes
+   * back as `stepUp: { id, signature }` on that one call. Refused while the Mac's switch is off.
+   */
+  'phone.stepUp.start': {
+    params: z.object({ deviceId: Id, action: z.enum(['setMode', 'create', 'quickStart', 'answer']), target: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/) }),
+    result: z.object({ id: z.string(), message: z.string(), actionText: z.string(), expiresAtSec: z.number().int(), macId: z.string() }),
+  },
   'phone.alerts.get': { params: z.object({ deviceId: Id }), result: PhoneAlerts },
   'phone.alerts.set': {
     params: z.object({ deviceId: Id, enabled: z.boolean().optional(), kinds: PhoneAlertKinds.partial().optional(), reset: z.literal(true).optional() }),

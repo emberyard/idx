@@ -134,10 +134,35 @@ function Look({ status, busy, onScan, onBring, onTrustImported }: {
       {status.found.map((row) => (
         <div key={row.key} className="flex items-start gap-2">
           {row.cloud ? null : <Check aria-label={`Bring in ${row.name}`} checked={ticks[row.key] !== false} onChange={(e) => setTicks({ ...ticks, [row.key]: e.target.checked })} />}
-          <p className="min-w-0 text-sm text-foreground">{row.name} <span className="text-muted-foreground">{row.agentName} · {row.scopeLabel} · {KIND_LABEL[row.kind] ?? row.kind}</span></p>
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <p className="min-w-0 text-sm text-foreground">{row.name} <span className="text-muted-foreground">{row.agentName} · {row.scopeLabel} · {KIND_LABEL[row.kind] ?? row.kind}</span></p>
+            {row.commandLine ? <code data-toolbox-found-command className="min-w-0 type-code break-all text-muted-foreground">{row.commandLine}</code> : null}
+            {row.sourceFile ? <p className="type-meta break-all text-muted-foreground">{TOOLBOX_COMPAT.copy.fromFile(row.sourceFile)}</p> : null}
+          </div>
         </div>
       ))}
       {status.found.filter((row) => row.cloud && row.cloudNote).map((row) => <p key={`${row.key}-cloud`} className="text-sm text-attn-text">{row.cloudNote}</p>)}
+    </div>
+  );
+}
+
+/**
+ * ticket 1335 (security review finding 6): what a tool server runs, every argument (secret-looking values masked by the host), and the file it
+ * was found in. Shown in the row's detail; before Trust it is the first thing in the box, so the person sees the real command line.
+ */
+function ServerOrigin({ item, needsTrust }: { item: ToolboxItemView; needsTrust: boolean }) {
+  const line = item.commandLine ?? item.address ?? null;
+  const project = item.scopeLabel === TOOLBOX.copy.scopeProject;
+  return (
+    <div data-toolbox-origin className="my-1 flex min-w-0 flex-col gap-1">
+      {line ? (
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="type-meta text-muted-foreground">{item.commandLine ? TOOLBOX_COMPAT.copy.runs : TOOLBOX_COMPAT.copy.runsRemote}</span>
+          <code data-toolbox-command className="block min-w-0 rounded-md bg-muted px-2 py-1 type-code break-all whitespace-pre-wrap text-foreground">{line}</code>
+        </div>
+      ) : null}
+      <p data-toolbox-source className="type-meta break-all text-muted-foreground">{item.sourceFile ? TOOLBOX_COMPAT.copy.fromFile(item.sourceFile) : TOOLBOX_COMPAT.copy.addedByHand}</p>
+      {needsTrust && project ? <p className="text-sm text-attn-text">{TOOLBOX_COMPAT.copy.projectOwnTrust}</p> : null}
     </div>
   );
 }
@@ -184,6 +209,7 @@ function Item({ item, sessionId, onSet, onRemove, onCheck, onTrust }: {
         <div data-toolbox-detail className="flex min-w-0 flex-col gap-0.5">
           <p className="type-meta text-muted-foreground">{item.sourceLabel} · {item.scopeLabel}{item.allAgents ? ` · ${TOOLBOX.copy.allLater}` : ''}</p>
           {needsTrust && item.confirm ? <p className="text-sm text-muted-foreground">{item.confirm}</p> : null}
+          {item.kind === 'server' ? <ServerOrigin item={item} needsTrust={needsTrust} /> : null}
           {item.powers && item.powers.length > 0 ? <p className="type-meta text-muted-foreground">{item.powers.join(' · ')}</p> : null}
           {item.worksWith ? <p className="type-meta text-muted-foreground">{item.worksWith}</p> : null}
           {item.registryWarning ? <p className="text-sm text-attn-text">{item.registryWarning}</p> : null}

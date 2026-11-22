@@ -1445,16 +1445,22 @@ export const PHONE_REMOTE = {
   /** 400 days (the longest a browser keeps a cookie); revoking in Settings ends it at once. */
   cookieMaxAgeSec: 400 * 24 * 60 * 60,
   /**
-   * IDX-1185: the web cookie is idle for 30 days. The browser may still send it; the gateway refuses it and changes nothing.
-   * The native bearer token is not covered here (no expiry until the Face ID lane).
+   * IDX-1185 / IDX-1335: a phone's token, the web cookie or the native bearer (gateway and relay), is refused after 90 days without use. There
+   * is no lifetime cap. The browser may still send an idle cookie; the gateway refuses it and changes nothing. Removing a phone in Settings
+   * ends it at once.
    */
-  cookieIdleMs: 30 * 24 * 60 * 60 * 1000,
+  cookieIdleMs: 90 * 24 * 60 * 60 * 1000,
   /**
-   * IDX-1113: a phone may start a chat in Bypass or move one into it, but only with `confirmBypass: true`, which the phone sends after the person
-   * confirmed on the device (Face ID, passcode or typing RUN). The Mac cannot verify that confirmation happened: it is the word of a paired,
-   * signed-in phone, the same trust as Allow from the phone. `'mac-only'` is the stricter setting: a phone cannot turn Bypass on at all.
+   * IDX-1113: a phone may start a chat in Bypass or move one into it with `confirmBypass: true`, which the phone sends after the person
+   * confirmed on the device (Face ID, passcode or typing RUN). `'mac-only'` is the stricter setting: a phone cannot turn Bypass on at all.
+   * IDX-1335 (security review finding 5): Settings ▸ Phone on the Mac has the switch "Run without asking from the phone" (stored as
+   * `phone:config.bypassFromPhone`, absent = on). A phone that registered a step-up key when it paired must also send a fresh step-up proof:
+   * a single-use challenge the Mac issued for that phone, that action and that target, signed by that key within 60 s (`@idx/link`
+   * `issueStepUp` / `verifyStepUp`). A phone without a key keeps the `confirmBypass: true` rule, so no released phone loses Bypass.
    */
   bypassFromPhone: 'face-id' as 'mac-only' | 'face-id',
+  /** IDX-1335: the phone's step-up key: a P-256 public key (SEC1, 33 or 65 bytes), base64, sent once in the native pairing body. */
+  stepUp: { keyPattern: /^[A-Za-z0-9+/]{43,90}={0,2}$/, maxOpen: 64 },
   pairing: {
     /** One-time code: shown as a QR (in the URL fragment, never sent in a request line) and as text to type. */
     codeLength: 8,
@@ -1630,9 +1636,11 @@ export const PHONE_REMOTE = {
     // IDX-1113: pictures from a phone. `phone.attachment.put` stores one picture the Mac checks and renames (device scoped); `session.image` reads a
     // chat's picture back as a small preview by message and position, never by path. `session.send` then takes `input.attachments` (ids).
     'phone.attachment.put', 'session.image',
+    // IDX-1335: a step-up challenge for Run without asking (device scoped; refused unless the Mac's switch is on).
+    'phone.stepUp.start',
   ] as const,
   /** Methods about the calling phone itself: the gateway overwrites `deviceId` with the paired device's own id (a phone never names another). */
-  deviceScoped: ['phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test', 'phone.alerts.fcm.get', 'phone.alerts.fcm.subscribe', 'phone.alerts.fcm.unsubscribe', 'phone.attachment.put'] as const,
+  deviceScoped: ['phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test', 'phone.alerts.fcm.get', 'phone.alerts.fcm.subscribe', 'phone.alerts.fcm.unsubscribe', 'phone.attachment.put', 'phone.stepUp.start'] as const,
   /** Host events a phone receives. */
   events: ['session.event', 'attention.changed', 'project.changed', 'project.removed', 'snooze.changed', 'limitResume.changed', 'pr'] as const,
   /** Chat kinds a phone may start (Antigravity is terminal-only; plain shells are not chats). */
@@ -1796,6 +1804,12 @@ export const PHONE_REMOTE = {
     enableHelp: 'Off by default. While it is off, nothing listens for a phone.',
     lan: 'Also allow home Wi-Fi',
     lanHelp: 'For trying it at home before Tailscale is set up. Anyone on your Wi-Fi can reach the pairing page (they still need a code), and the connection is not encrypted. Turn it off when Tailscale works.',
+    /** IDX-1335 (finding 5): the Mac switch for Run without asking from a phone. On by default. */
+    bypassFromPhone: 'Run without asking from the phone',
+    bypassFromPhoneHelp: 'On: a paired phone can turn it on after you confirm on the phone. Off: only this Mac can.',
+    /** IDX-1335: only a step-up caller sees this (a phone without a key confirms on the phone and needs no challenge). */
+    bypassNoKey: 'This phone did not register a confirmation key when it paired, so it needs no challenge.',
+    bypassStepUpFailed: 'The confirmation on the phone did not check out. Try again.',
     listeningLoopback: (port: number): string => `Listening on this Mac only (127.0.0.1:${port}).`,
     listeningLan: (port: number): string => `Listening on every network (port ${port}).`,
     notListening: 'Not listening.',
@@ -7091,6 +7105,12 @@ export const GEMINI_CLI = {
     // so publishing, spending and deletes outside the project still reach the person. yolo would skip IDX entirely.
     bypass: { modeId: 'default' },
   } as Readonly<Record<PermissionModeId, { readonly modeId: string; readonly detail?: string }>>,
+  /**
+   * IDX-1335 (security review finding 7): in the Gemini and Antigravity terminal views and Antigravity's chat view, Run without asking passes
+   * the CLI's own skip-all flag (`--approval-mode yolo`, `--dangerously-skip-permissions`), so the Bypass hold list cannot apply there. The chat
+   * header menu says so in one line, first; it asks nothing.
+   */
+  bypassRunsAll: 'Runs everything, even publish and delete',
   /** IDX-98: the empty folder the no-turn model probe runs in (`initialize` + `session/new`, then closed), under the data root. */
   probeDirName: 'gemini-probe',
   /** ACP protocol version IDX speaks (ACP v1; gemini 0.63.0 answers 1). */

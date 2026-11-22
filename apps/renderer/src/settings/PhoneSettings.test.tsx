@@ -69,6 +69,24 @@ describe('Settings > Phone (ticket 624)', () => {
     expect(client.calls.filter((c) => c.method === 'phone.configure').at(-1)?.params).toEqual({ lan: true });
   });
 
+  it('IDX-1335: Run without asking from the phone is on by default (absent = on) and can be turned off and on again', async () => {
+    let status = on();
+    const client = createFakeHost({
+      'phone.status': () => status,
+      'phone.configure': (p) => { status = { ...status, ...(p as object) } as PhoneRemoteStatus; return status; },
+    });
+    const { user } = renderWithIdx(ui, { ...phone, client });
+    const sw = await screen.findByRole('switch', { name: C.bypassFromPhone });
+    expect(sw).toBeChecked();
+    expect(screen.getByText(C.bypassFromPhoneHelp)).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: C.lan })).toBeInTheDocument();
+    await user.click(sw);
+    expect(client.calls.filter((c) => c.method === 'phone.configure').at(-1)?.params).toEqual({ bypassFromPhone: false });
+    expect(await screen.findByRole('switch', { name: C.bypassFromPhone })).not.toBeChecked();
+    await user.click(screen.getByRole('switch', { name: C.bypassFromPhone }));
+    expect(client.calls.filter((c) => c.method === 'phone.configure').at(-1)?.params).toEqual({ bypassFromPhone: true });
+  });
+
   it('shows the Tailscale steps and the exact serve command while Tailscale is not set up', async () => {
     const client = createFakeHost({ 'phone.status': () => on() });
     const { user } = renderWithIdx(ui, { ...phone, client });

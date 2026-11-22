@@ -186,6 +186,12 @@ export const TOOLBOX_COMPAT = {
     bringIn: 'Bring in what you already have',
     trust: 'Trust this',
     trustAll: 'I trust everything I already had',
+    /** IDX-1335 (finding 6): the trust prompt says exactly what runs and where it was found. Servers from a project folder are never in trust-all. */
+    runs: 'Runs',
+    runsRemote: 'Connects to',
+    fromFile: (file: string): string => `Found in ${file}`,
+    addedByHand: 'Added by you in IDX',
+    projectOwnTrust: 'This one comes from a project folder, so it needs its own Trust.',
     confirmFirst: 'Confirm this tool server once before an agent can use it.',
     cloudClaude: 'This lives in the Claude account, so it cannot be copied. Connect it in Claude. No local program is named for it.',
     cloudCursor: 'This connector keeps its keys on the Cursor account, so it cannot be copied.',

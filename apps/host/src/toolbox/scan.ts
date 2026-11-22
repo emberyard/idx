@@ -98,7 +98,7 @@ function mcpJson(file: string, from: string, scope: 'user' | 'project', projectI
   if (text === null) return;
   let json: unknown;
   try { json = looseJson(text); } catch { problems.push(TOOLBOX.copy.foundProblem(file)); return; }
-  for (const server of parseMcpDocument(json)) push(serverRow(server, from, scope, projectId));
+  for (const server of parseMcpDocument(json)) push(serverRow(server, from, scope, projectId, file));
 }
 
 function openCode(file: string, projectId: string, problems: string[], push: Push): void {
@@ -106,16 +106,17 @@ function openCode(file: string, projectId: string, problems: string[], push: Pus
   if (text === null) return;
   let json: unknown;
   try { json = looseJson(text); } catch { problems.push(TOOLBOX.copy.foundProblem(file)); return; }
-  for (const server of parseOpenCodeDocument(json)) push(serverRow(server, 'opencode', 'project', projectId));
+  for (const server of parseOpenCodeDocument(json)) push(serverRow(server, 'opencode', 'project', projectId, file));
 }
 
-function serverRow(server: { name: string; command?: string | undefined; args: string[]; env: Record<string, string>; url?: string | undefined; enabled: boolean; type?: string | undefined }, from: string, scope: 'user' | 'project', projectId: string | null): Omit<ToolboxIncoming, 'key'> {
+function serverRow(server: { name: string; command?: string | undefined; args: string[]; env: Record<string, string>; url?: string | undefined; enabled: boolean; type?: string | undefined }, from: string, scope: 'user' | 'project', projectId: string | null, sourceFile: string): Omit<ToolboxIncoming, 'key'> {
   const cloud = cloudAccount({ name: server.name, command: server.command, url: server.url, type: server.type });
   return {
     kind: 'server', name: server.name, about: cloud.cloud ? (cloud.note ?? 'Account connector') : server.url && !server.command ? 'Remote tool server' : 'Tool server',
     fromAgent: from, scope, projectId, enabledThere: server.enabled,
     ...(server.command ? { command: server.command } : {}), args: server.args, env: server.env, ...(server.url ? { url: server.url } : {}),
     ...(cloud.cloud ? { cloud: true, cloudNote: cloud.note } : {}),
+    sourceFile,
   };
 }
 
@@ -146,7 +147,7 @@ function codexToml(file: string, from: string, scope: 'user' | 'project', projec
   const text = readText(file, problems);
   if (text === null) return;
   const parsed = parseCodexConfig(text);
-  for (const server of parsed.servers) push(serverRow(server, from, scope, projectId));
+  for (const server of parsed.servers) push(serverRow(server, from, scope, projectId, file));
   for (const skill of parsed.skillPaths) {
     const path = skill.path.startsWith('~/') ? join(home, skill.path.slice(2)) : skill.path;
     const direct = readText(join(path, 'SKILL.md'), problems);
@@ -162,7 +163,7 @@ function codexToml(file: string, from: string, scope: 'user' | 'project', projec
 function grokToml(file: string, scope: 'user' | 'project', projectId: string | null, problems: string[], push: Push): void {
   const text = readText(file, problems);
   if (text === null) return;
-  for (const server of parseCodexConfig(text).servers) push(serverRow(server, 'grok', scope, projectId));
+  for (const server of parseCodexConfig(text).servers) push(serverRow(server, 'grok', scope, projectId, file));
 }
 
 function hooksFile(file: string, from: string, name: string, scope: 'user' | 'project', projectId: string | null, problems: string[], push: Push): void {

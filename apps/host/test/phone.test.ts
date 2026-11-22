@@ -1,3 +1,4 @@
+import { createSign, generateKeyPairSync } from 'node:crypto';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import type { IncomingMessage } from 'node:http';
@@ -155,6 +156,51 @@ describe('phone guard', () => {
       expect(await guardCall('session.create', { projectId: 'p', kind: 'claude', permissionMode: 'bypass', confirmBypass: true }, noFolders)).toEqual(mac);
       expect(await guardCall('session.quickStart', { permissionMode: 'bypass', confirmBypass: true }, noFolders)).toEqual(mac);
     } finally { (PHONE_REMOTE as { bypassFromPhone: string }).bypassFromPhone = was; }
+  });
+
+  it('IDX-1335: the Mac switch (on by default) decides; a phone without a key keeps confirmBypass; a phone with a key needs a verified step-up', async () => {
+    const confirmed = new Set<string>();
+    const facts = { trustByProject: {} as Record<string, string>, bypassConfirmed: {} as Record<string, boolean>, alwaysBypass: false, defaultMode: null as string | null };
+    let allowed = true;
+    let hasKey = false;
+    const verified: Array<{ action: string; target: string }> = [];
+    const ctx = {
+      folders: async () => [] as string[],
+      caller: { deviceId: 'phone-1', origin: undefined },
+      bypass: { facts: () => ({ ...facts, bypassConfirmed: Object.fromEntries([...confirmed].map((id) => [id, true])) }), confirm: (id: string) => { confirmed.add(id); }, projectOf: (sid: string) => (sid === 's1' ? 'p' : null) },
+      stepUp: {
+        allowed: () => allowed,
+        hasKey: () => hasKey,
+        verify: (_d: string, t: { action: string; target: string }, proof: unknown) => { verified.push(t); return (proof as { signature?: string }).signature === 'good'; },
+      },
+    };
+    const flagged: Array<[string, Record<string, unknown>]> = [
+      ['session.create', { projectId: 'p', kind: 'claude', permissionMode: 'bypass', confirmBypass: true }],
+      ['session.setMode', { id: 's1', mode: 'bypass', confirmBypass: true }],
+      ['session.answerPermission', { id: 's1', permissionId: 'x', decision: 'allow', mode: 'bypass', confirmBypass: true }],
+      ['session.quickStart', { permissionMode: 'bypass', confirmBypass: true }],
+    ];
+    // Switch on (the default), no key: the old rule. confirmBypass: true is accepted, exactly as on every released phone.
+    for (const [m, p] of flagged) expect(await guardCall(m, p, ctx)).toMatchObject({ ok: true });
+    expect(confirmed.has('p')).toBe(true);
+    expect(verified).toHaveLength(0);
+    // Switch off at the Mac: refused, nothing verified.
+    allowed = false;
+    for (const [m, p] of flagged) expect(await guardCall(m, p, ctx)).toEqual({ ok: false, message: GUARD_COPY.bypassOnMac });
+    allowed = true;
+    // A key: the bare flag proves nothing; a bad proof is refused; a good one is bound to the action and its target and stripped.
+    hasKey = true;
+    for (const [m, p] of flagged) expect(await guardCall(m, p, ctx)).toEqual({ ok: false, message: GUARD_COPY.bypassConfirm });
+    expect(await guardCall('session.setMode', { id: 's1', mode: 'bypass', stepUp: { id: 'c', signature: 'bad' } }, ctx)).toEqual({ ok: false, message: GUARD_COPY.bypassStepUpFailed });
+    verified.length = 0;
+    const good = { id: 'c', signature: 'good' };
+    expect(await guardCall('session.create', { projectId: 'p', kind: 'claude', permissionMode: 'bypass', stepUp: good, phoneName: 'Hacker' }, ctx))
+      .toEqual({ ok: true, params: { projectId: 'p', kind: 'claude', permissionMode: 'bypass' } });
+    expect(await guardCall('session.setMode', { id: 's1', mode: 'bypass', stepUp: good }, ctx)).toEqual({ ok: true, params: { id: 's1', mode: 'bypass' } });
+    expect(await guardCall('session.answerPermission', { id: 's1', permissionId: 'x', decision: 'allow', mode: 'bypass', stepUp: good }, ctx))
+      .toEqual({ ok: true, params: { id: 's1', permissionId: 'x', decision: 'allow', mode: 'bypass' } });
+    expect(await guardCall('session.quickStart', { permissionMode: 'bypass', stepUp: good }, ctx)).toEqual({ ok: true, params: { kind: 'claude', permissionMode: 'bypass' } });
+    expect(verified).toEqual([{ action: 'create', target: 'p' }, { action: 'setMode', target: 's1' }, { action: 'answer', target: 'x' }, { action: 'quickStart', target: 'new' }]);
   });
 
   it('review 6: a new chat runs only on an account of the same CLI, never Antigravity or a billed one', async () => {
@@ -676,6 +722,13 @@ describe('phone gateway end to end', () => {
     expect(quick.session.permissionMode).toBe('bypass');
     expect((await notices(quick.session.id)).filter((t) => t === 'Run without asking turned on from Test phone')).toHaveLength(1);
     expect((await c.call('safety.get', {})).bypassConfirmed[project.id]).toBe(true);
+    // IDX-1335: the Mac's switch is on by default; turned off, the same call is refused; back on, it works again.
+    expect((await desk!.call('phone.status', {})).bypassFromPhone).toBe(true);
+    expect((await desk!.call('phone.configure', { bypassFromPhone: false })).bypassFromPhone).toBe(false);
+    await expect(c.call('session.setMode', { id: calm.id, mode: 'bypass', confirmBypass: true } as never)).rejects.toThrow(GUARD_COPY.bypassOnMac);
+    expect((await desk!.call('phone.configure', { bypassFromPhone: true })).bypassFromPhone).toBe(true);
+    expect((await c.call('session.setMode', { id: calm.id, mode: 'bypass', confirmBypass: true } as never)).permissionMode).toBe('bypass');
+    expect((await c.call('session.setMode', { id: calm.id, mode: 'ask' })).permissionMode).toBe('ask');
     await expect(c.call('safety.set', { alwaysBypass: true })).rejects.toMatchObject({ code: RpcErrorCode.Forbidden });
     const events: string[] = [];
     c.on('session.event', (e) => events.push(e.event.type));
@@ -866,6 +919,39 @@ describe('phone gateway end to end', () => {
     expect(r.status).toBe(403);
     expect(r.body).not.toMatch(/[0-9a-f]{64}/);
     expect((await desk!.call('phone.status', {})).devices).toHaveLength(0);
+  });
+
+  it('IDX-1335: a native phone that registered a step-up key turns on Run without asking only with a fresh signed challenge for that chat, once', async () => {
+    const port = await enable();
+    const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+    const stepUpKey = Buffer.from(publicKey.export({ format: 'der', type: 'spki' }).subarray(-65)).toString('base64');
+    const sign = (b64: string): string => createSign('SHA256').update(Buffer.from(b64, 'base64')).sign(privateKey).toString('base64');
+    const code = (await desk!.call('phone.startPairing', { via: 'tailscale' })).code;
+    const r = await http(port, 'POST', '/api/pair', { 'content-type': 'application/json' }, JSON.stringify({ code, name: 'Native phone', client: PHONE_REMOTE.native.pairClient, stepUpKey }));
+    const body = JSON.parse(r.body) as { token: string; stepUp?: { macId: string } };
+    expect(body.stepUp?.macId).toMatch(/^[a-z2-7]{32}$/);
+    expect((await desk!.call('phone.status', {})).devices[0]?.stepUp).toBe(true);
+    const c = createRpcClient(nativeSocket(port, body.token));
+    await c.ready;
+    const project = await c.call('project.createSandbox', {});
+    const chat = await c.call('session.create', { projectId: project.id, kind: 'claude' });
+    const other = await c.call('session.create', { projectId: project.id, kind: 'claude' });
+    const start = (target: string) => c.call('phone.stepUp.start', { action: 'setMode', target } as never) as Promise<{ id: string; message: string }>;
+    // The switch is on by default. The bare flag proves nothing for a phone with a key.
+    await expect(c.call('session.setMode', { id: chat.id, mode: 'bypass', confirmBypass: true } as never)).rejects.toThrow(GUARD_COPY.bypassConfirm);
+    // A challenge for one chat does not move another.
+    const forChat = await start(chat.id);
+    await expect(c.call('session.setMode', { id: other.id, mode: 'bypass', stepUp: { id: forChat.id, signature: sign(forChat.message) } } as never)).rejects.toThrow(GUARD_COPY.bypassStepUpFailed);
+    // One attempt per challenge: the right chat with the spent challenge fails too.
+    await expect(c.call('session.setMode', { id: chat.id, mode: 'bypass', stepUp: { id: forChat.id, signature: sign(forChat.message) } } as never)).rejects.toThrow(GUARD_COPY.bypassStepUpFailed);
+    const fresh = await start(chat.id);
+    const proof = { id: fresh.id, signature: sign(fresh.message) };
+    expect((await c.call('session.setMode', { id: chat.id, mode: 'bypass', stepUp: proof } as never)).permissionMode).toBe('bypass');
+    expect((await c.call('session.setMode', { id: chat.id, mode: 'ask' })).permissionMode).toBe('ask');
+    // Replay of the proof that worked.
+    await expect(c.call('session.setMode', { id: chat.id, mode: 'bypass', stepUp: proof } as never)).rejects.toThrow(GUARD_COPY.bypassStepUpFailed);
+    await desk!.call('phone.configure', { bypassFromPhone: false });
+    await expect(start(chat.id)).rejects.toThrow(PHONE_REMOTE.copy.bypassOnMac);
   });
 
   it('IDX-674: a bearer socket works through the same allow-list; a wrong token is 401; Remove closes it', async () => {

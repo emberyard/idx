@@ -89,6 +89,10 @@ describe('planLaunch', () => {
     ] as const)('antigravity %s', async (mode, flags) => {
       expect((await handoff(mode, `agy:${G}`, 'gemini')).launchLine).toBe(`exec command 'agy' '--conversation' '${G}'${flags}`)
     })
+    it('IDX-1335: Run without asking passes the skip-all flag to Gemini and Antigravity in a terminal (they run everything)', async () => {
+      expect((await handoff('bypass', `gemini:${G}`, 'gemini')).launchLine).toContain("'--approval-mode' 'yolo'")
+      expect((await handoff('bypass', `agy:${G}`, 'gemini')).launchLine).toContain("'--dangerously-skip-permissions'")
+    })
   })
   describe('IDX-468: grok and cursor chats resume in their own CLI', () => {
     const ID = '01a16831-a12e-75d2-b470-ee475a2804a6'

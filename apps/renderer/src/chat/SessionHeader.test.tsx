@@ -1,4 +1,4 @@
-import { ATTENTION_STATE, CHAT_ACTIONS, CHAT_TERMINAL, HEADER_TITLE } from '#config';
+import { AGY_CHAT, ATTENTION_STATE, CHAT_ACTIONS, CHAT_TERMINAL, GEMINI_CLI, HEADER_TITLE } from '#config';
 import { contrast, effect, lookPalette, paint } from '@idx/tokens';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -149,6 +149,23 @@ describe('ticket 817: a long title never pushes the header onto two lines', () =
 });
 
 describe('SessionHeader', () => {
+  it('IDX-1335 (finding 7): an Antigravity chat in Run without asking says in one line, first in the menu, that it runs everything; Ask mode and a Claude chat in Bypass do not', async () => {
+    const agy = makeProfile({ id: 'antigravity', label: 'Antigravity', provider: 'gemini', kind: 'antigravity-default' });
+    const chat = (over: Record<string, unknown>) => makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', profileId: 'antigravity', title: 'Agy', providerSessionId: 'agy:abc', ...over });
+    const first = async (sess: ReturnType<typeof makeSession>, profiles: ReturnType<typeof makeProfile>[]) => {
+      const r = renderWithIdx(<SessionHeader />, { state: { ...state, profiles, sessions: { s1: sess } } });
+      const menu = await openMenu(r.user);
+      const labels = within(menu).getAllByRole('menuitem').map((m) => m.textContent ?? '');
+      r.unmount();
+      return labels;
+    };
+    expect((await first(chat({ permissionMode: 'bypass' }), [agy]))[0]).toContain(GEMINI_CLI.bypassRunsAll);
+    expect((await first(chat({ permissionMode: 'ask' }), [agy])).some((l) => l.includes(GEMINI_CLI.bypassRunsAll))).toBe(false);
+    const chatView = makeProfile({ id: 'antigravity', label: 'Pro', provider: 'gemini', kind: 'antigravity-google', env: { [AGY_CHAT.personalChatEnv]: AGY_CHAT.personalChatValue } });
+    expect((await first(chat({ permissionMode: 'bypass' }), [chatView]))[0]).toContain(GEMINI_CLI.bypassRunsAll);
+    expect((await first(makeSession({ id: 's1', projectId: 'p1', permissionMode: 'bypass', providerSessionId: 'prov-1' }), [])).some((l) => l.includes(GEMINI_CLI.bypassRunsAll))).toBe(false);
+  });
+
   it('Gemini parity: a Gemini session offers Show terminal + `gemini --resume <uuid>`, and Fork opens a new Gemini chat from a summary (the app fork); no "≈ $" when the CLI gave no cost', async () => {
     const g = makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', title: 'Gem', providerSessionId: 'gemini:abc-123' });
     const usage = { type: 'usage' as const, inputTokens: 7000, outputTokens: 300, durationMs: 43000, costUsd: 0, totalCostUsd: 0, totalTokens: 7300 };
