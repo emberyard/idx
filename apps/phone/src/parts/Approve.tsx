@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
-import { allowPath, allowingRow, answerFailure, friendlyRpc, APPROVAL_TEST_IDS, createPendingAllows, denyNoteMessage, riskOf, type AllowSend, type ArmedAllow, type Risk } from '@idx/phone-core';
+import { allowStep, alwaysAllowOffered, allowingRow, answerFailure, friendlyRpc, APPROVAL_TEST_IDS, createPendingAllows, denyNoteMessage, riskOf, type AllowSend, type ArmedAllow, type Risk } from '@idx/phone-core';
 import { combineApproval, judgeContextFromWire, type JudgeContext } from '@idx/protocol/approvals';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import { PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
@@ -232,31 +232,6 @@ export function CommandWell({ text, fold = true, testId = 'command' }: { text: s
   );
 }
 
-/**
- * Press and hold to allow a serious request (the iPhone app's control): a fill runs across the red button for `PHONE_WEB.holdMs`;
- * letting go early sends nothing. Works with a finger, a mouse, and Space or Enter held down on a keyboard.
- */
-export function HoldButton({ label, onDone, disabled, testId }: { label: string; onDone: () => void; disabled?: boolean; testId: string }) {
-  const [holding, setHolding] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const stop = () => { if (timer.current) clearTimeout(timer.current); timer.current = null; setHolding(false); };
-  const start = () => {
-    if (disabled || timer.current) return;
-    setHolding(true);
-    timer.current = setTimeout(() => { timer.current = null; setHolding(false); onDone(); }, PHONE_WEB.holdMs);
-  };
-  useEffect(() => stop, []);
-  return (
-    <Button size="big" hold holding={holding} data-testid={testId} disabled={disabled} aria-describedby={`${testId}-hint`}
-      style={{ ['--hold-ms' as string]: `${PHONE_WEB.holdMs}ms` }}
-      onPointerDown={(e) => { e.preventDefault(); start(); }} onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop} onContextMenu={(e) => e.preventDefault()}
-      onKeyDown={(e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); start(); } }}
-      onKeyUp={(e) => { if (e.key === ' ' || e.key === 'Enter') stop(); }}>
-      <span className="hold-fill" aria-hidden />
-      <span className="hold-label">{holding ? W.holding : label}</span>
-    </Button>
-  );
-}
 
 /** Remove a request's card from the chat and from the Inbox. */
 export function dropPermissionCard(sessionId: string, requestId: string): void {
@@ -283,9 +258,10 @@ export function AnsweredNotice({ sessionId, requestId }: { sessionId: string; re
 }
 
 /**
- * The answer buttons of a tool request, shared by the chat card and the Inbox card, by the iPhone app's rule (`allowPath`), in fixed slots (IDX-1163): Later, then Deny, then Allow or Review rightmost:
- * low risk sends after a 5 s Undo; medium opens a sheet with the whole command; high shows a red Review instead of Allow, which opens
- * "Read this before you allow it" with a press-and-hold Allow (in the Inbox, Review opens the chat). Deny is always one tap.
+ * The answer buttons of a tool request, shared by the chat card and the Inbox card, by the shared rule (`allowStep`), in fixed slots (IDX-1163): Later, then Deny, then Allow or Review rightmost:
+ * low risk sends after a 5 s Undo; medium sends at once when the chat card shows the whole command, else opens a sheet with it; high shows
+ * Review instead of Allow, which opens "Read this before you allow it" with a one-tap Allow (in the Inbox, Review opens the chat).
+ * Deny and Always allow are one tap (IDX-1343, the Mac's rule).
  */
 export function ToolActions({ p, sessionId, variant, onLater, onReview, ctx = null }: { p: Permission; sessionId: string; variant: 'chat' | 'inbox'; onLater?: () => void; onReview?: () => void; ctx?: JudgeContext | null }) {
   void onLater;
@@ -325,14 +301,16 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview, ctx = nu
       setBusy(false);
     }
   };
+  // IDX-1343: the whole command is on the chat card when its well does not fold it. The Inbox card cuts a command to one line, so there it never counts as whole.
+  const whole = variant === 'chat' && command.length <= FOLD_CHARS;
+  const step = allowStep(risk, whole);
   const request = (decision: PermissionDecision) => {
     setError(null);
-    if (high) { if (variant === 'inbox') onReview?.(); else setSheet({ kind: 'high', decision: 'allow' }); return; }
-    // Medium stays two presses (MEDIUM_APPROVAL.oneTap is false). Low arms the shared store.
-    if (risk === 'low' && decision === 'allow') {
-      pressPendingAllow(p.id, sessionId, title);
-      return;
-    }
+    // Always allow is one tap, as on the Mac (never offered for High).
+    if (decision === 'always') { if (alwaysAllowOffered(p, risk)) { pendingAllows.undo(p.id); bumpAllows(); void answer('always'); } return; }
+    if (step === 'review') { if (variant === 'inbox') onReview?.(); else setSheet({ kind: 'high', decision: 'allow' }); return; }
+    if (step === 'undo') { pressPendingAllow(p.id, sessionId, title); return; }
+    if (step === 'send') { void answer('allow'); return; }
     setSheet({ kind: 'medium', decision });
   };
   const send = (d: PermissionDecision) => { setSheet(null); void answer(d); };
@@ -367,7 +345,7 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview, ctx = nu
           {high
             ? <Button variant="primary" data-testid={APPROVAL_TEST_IDS.review} disabled={busy || (!online && variant === 'chat')} onClick={() => request('allow')}>{PHONE_WORDS.buttons.review}</Button>
             : <Button variant="primary" data-testid={APPROVAL_TEST_IDS.allow} disabled={busy || !online} onClick={() => request('allow')}>{PHONE_WORDS.buttons.allow}</Button>}
-          {variant === 'chat' && p.allowAlways && !high ? <Button variant="quiet" wide data-testid="always" disabled={busy || !online} onClick={() => request('always')}>{W.alwaysChat}</Button> : null}
+          {variant === 'chat' && alwaysAllowOffered(p, risk) ? <Button variant="quiet" wide data-testid={APPROVAL_TEST_IDS.always} disabled={busy || !online} onClick={() => request('always')}>{W.alwaysChat}</Button> : null}
         </div>
       )}
       {note !== null ? (
@@ -389,10 +367,9 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview, ctx = nu
                 <SheetSub>{title}</SheetSub>
                 <p className="risk-block">{p.held ? BYPASS_HELD.copy.heldLine(p.held.reason) : p.risk?.reason ?? W.highLine}</p>
                 <CommandWell text={command} fold={false} testId="allow-confirm-command" />
-                <Notice center id="allow-confirm-send-hint">{W.holdHint}</Notice>
                 <SheetActions layout="stack">
                   <Button size="big" data-testid="sheet-deny" onClick={() => send('deny')}>{PHONE_WORDS.buttons.deny}</Button>
-                  <HoldButton label={PHONE_WORDS.buttons.hold} testId="allow-confirm-send" disabled={busy || !online} onDone={() => send('allow')} />
+                  <Button size="big" variant="primary" data-testid="allow-confirm-send" disabled={busy || !online} onClick={() => send('allow')}>{PHONE_WORDS.buttons.allow}</Button>
                   <Button size="big" variant="quiet" data-testid="allow-confirm-later" onClick={() => setSheet(null)}>{APPROVAL_FLOW.copy.decideLater}</Button>
                 </SheetActions>
               </>

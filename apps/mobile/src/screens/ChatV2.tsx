@@ -20,7 +20,7 @@ import { ToolCard } from '../chat/ToolCard';
 import { VoiceMic, VoiceNotice, VoiceRow } from '../chat/VoiceNote';
 import { loadSpeech, sendStraightAway, useMacVoice, useVoiceNote } from '../chat/voice';
 import { joinVoiceText } from '@idx/protocol/config-voice';
-import { voiceStatusWords, type SessionImageParams } from '@idx/phone-core';
+import { bypassFlag, voiceStatusWords, type SessionImageParams } from '@idx/phone-core';
 import { loadChat, loadSafety } from '../net';
 import { sendHaptic } from '../haptic';
 import { back, go, upsertSession, useApp } from '../store';
@@ -267,7 +267,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const setMode = async (mode: PermissionModeId, confirmBypass: boolean) => {
     setSheetError(null);
     try {
-      upsertSession(await conn.call('session.setMode', { id, mode, ...(confirmBypass ? { confirmBypass: true } : {}) }));
+      upsertSession(await conn.call('session.setMode', { id, mode, ...(confirmBypass ? bypassFlag(mode) : {}) }));
       void loadSafety(conn);
     } catch (e) {
       // IDX-1185: the host's refusal (for example "Change to Bypass on the Mac") is the message. A failure with no words stays generic.

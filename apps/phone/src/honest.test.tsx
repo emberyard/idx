@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import userEvent from '@testing-library/user-event';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,7 +12,7 @@ import type { Message, Permission, Project, Session } from '@idx/protocol/schema
 import { App, ConnContext } from './app';
 import type { Connection } from './connection';
 import { PermissionCard } from './parts/PermissionCard';
-import { HoldButton, resetPendingAllows } from './parts/Approve';
+import { resetPendingAllows } from './parts/Approve';
 import { NeedsCard } from './parts/NeedsCard';
 import { RichText } from './parts/rich';
 import { ScreenBoundary } from './parts/ScreenBoundary';
@@ -113,7 +114,7 @@ describe('approval card: the whole command, the risk in words, a slower Allow as
   beforeEach(() => reset({ conn: 'online' }));
   const perm = (over: Partial<Permission>): Permission => ({ id: 'r1', sessionId: 's1', tool: 'Bash', ts: 1, input: { command: 'git reset --hard origin/main && rm -rf ./build ./dist' }, allowAlways: true, ...over } as Permission);
 
-  it('high risk: red "High risk", the reason, no Allow or Always allow on the card; Review opens a sheet whose Allow must be held', async () => {
+  it('high risk: red "High risk", the reason, no Allow or Always allow on the card; Review opens a sheet whose Allow is one tap (IDX-1343)', async () => {
     const c = conn();
     withConn(<PermissionCard sessionId="s1" p={perm({ risk: { level: 'serious', reason: 'Deletes ./build' } } as Partial<Permission>)} />, c);
     expect(screen.getByTestId('permission').getAttribute('data-risk')).toBe('high');
@@ -122,13 +123,14 @@ describe('approval card: the whole command, the risk in words, a slower Allow as
     expect(screen.queryByTestId('always')).toBeNull();
     expect(screen.queryByTestId('allow')).toBeNull();
     await userEvent.click(screen.getByTestId('review'));
-    expect(screen.getByTestId('allow-confirm-send').textContent).toBe(W.approval.hold);
-    // A tap is not a hold: nothing is sent.
-    await userEvent.click(screen.getByTestId('allow-confirm-send'));
-    expect(c.call).not.toHaveBeenCalled();
+    expect(screen.getByTestId('allow-confirm-send').textContent).toBe(PHONE_WORDS.buttons.allow);
+    // Closing the sheet sends nothing; the Allow inside it sends at once.
     await userEvent.click(document.querySelector('[data-kit="sheet-backdrop"]')!);
     expect(screen.queryByTestId('allow-confirm')).toBeNull();
     expect(c.call).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByTestId('review'));
+    await userEvent.click(screen.getByTestId('allow-confirm-send'));
+    expect(c.call).toHaveBeenCalledWith('session.answerPermission', expect.objectContaining({ decision: 'allow' }));
   });
 
   it('a Bypass-held request is treated as high risk', () => {
@@ -212,20 +214,6 @@ describe('Inbox cards answer where you are (the iPhone app\'s card)', () => {
     expect(screen.queryByTestId('later')).toBeNull();
   });
 
-  it('Hold to allow sends only after the hold time; letting go early sends nothing', () => {
-    vi.useFakeTimers();
-    const done = vi.fn();
-    render(<HoldButton label="Hold" testId="h" onDone={done} />);
-    const b = screen.getByTestId('h');
-    fireEvent.pointerDown(b);
-    act(() => { vi.advanceTimersByTime(PHONE_WEB.holdMs - 200); });
-    fireEvent.pointerUp(b);
-    act(() => { vi.advanceTimersByTime(PHONE_WEB.holdMs); });
-    expect(done).not.toHaveBeenCalled();
-    fireEvent.pointerDown(b);
-    act(() => { vi.advanceTimersByTime(PHONE_WEB.holdMs + 10); });
-    expect(done).toHaveBeenCalledTimes(1);
-  });
 });
 
 describe('one odd answer breaks one screen, with a way out', () => {

@@ -1,4 +1,3 @@
-import { deviceAuth } from '../src/chat/deviceAuth';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { Alert, FlatList, Share, StyleSheet } from 'react-native';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
@@ -199,20 +198,20 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(toEnd).not.toHaveBeenCalledWith({ animated: false });
   });
 
-  it('medium: Allow opens a sheet with the whole command; only that button sends', async () => {
-    setup([perm('p1', 'caution')], on);
+  it('medium, command cut off on the card: Allow opens a sheet with the whole command; only that button sends (IDX-1343)', async () => {
+    const cut = Array.from({ length: 12 }, (_, i) => `pnpm --filter pkg-${i} run build`).join('\n');
+    setup([perm('p1', 'caution', { input: { command: cut } })], on);
     const { conn, calls } = fakeConn();
     await view(conn);
     expect(screen.getByTestId('risk-pill')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('allow'));
-    expect(screen.getByTestId('allow-confirm-command-text')).toHaveTextContent('pnpm -r test');
+    expect(screen.getByTestId('allow-confirm-command-text')).toHaveTextContent(/pkg-11/);
     expect(calls.filter(([k]) => k === 'session.answerPermission')).toHaveLength(0);
     await act(async () => { await fireEvent.press(screen.getByTestId('allow-confirm-send')); });
     expect(calls.filter(([k]) => k === 'session.answerPermission')).toEqual([['session.answerPermission', { id: 's', permissionId: 'p1', decision: 'allow' }]]);
   });
 
-  it('serious: the card says Review (not Allow); the sheet needs a full hold, and letting go early sends nothing', async () => {
-    jest.useFakeTimers();
+  it('serious: the card says Review (not Allow); one tap on Allow in the sheet sends it (IDX-1343: no hold)', async () => {
     setup([perm('p1', 'serious')], on);
     const { conn, calls } = fakeConn();
     await view(conn);
@@ -220,10 +219,8 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(screen.getByTestId('allow')).toHaveTextContent(PHONE_NATIVE.needs.review);
     await fireEvent.press(screen.getByTestId('allow'));
     expect(screen.getByTestId('allow-serious-command-text')).toHaveTextContent('pnpm -r test');
-    const hold = screen.getByTestId('allow-confirm-send');
-    await act(async () => { fireEvent(hold, 'pressIn'); jest.advanceTimersByTime(MOTION.hold / 2); fireEvent(hold, 'pressOut'); jest.advanceTimersByTime(MOTION.hold); });
     expect(calls.filter(([k]) => k === 'session.answerPermission')).toHaveLength(0);
-    await act(async () => { fireEvent(hold, 'pressIn'); jest.advanceTimersByTime(MOTION.hold + 50); });
+    await act(async () => { await fireEvent.press(screen.getByTestId('allow-confirm-send')); });
     expect(calls.filter(([k]) => k === 'session.answerPermission')).toEqual([['session.answerPermission', { id: 's', permissionId: 'p1', decision: 'allow' }]]);
   });
 
@@ -295,9 +292,7 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     await fireEvent.press(screen.getByTestId('mode-bypass'));
     expect(screen.getByTestId('bypass-confirm')).toBeTruthy();
     expect(calls.filter(([k]) => k === 'session.setMode')).toHaveLength(1);
-    // The confirmation on the phone (Face ID or the passcode) comes first; the call carries the proof only after it passed.
-    deviceAuth.current = { level: async () => 'device', confirm: async () => true };
-    await act(async () => { await Promise.resolve(); });
+    // IDX-1343: one tap on the plain confirm (no Face ID); the call carries the flag the Mac checks.
     await act(async () => { await fireEvent.press(screen.getByTestId('bypass-ok')); });
     expect(calls.filter(([k]) => k === 'session.setMode').at(-1)).toEqual(['session.setMode', { id: 's', mode: 'bypass', confirmBypass: true }]);
   });

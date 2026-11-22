@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-import { Alert, Animated, Easing, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import {
-  allowPath,
+  allowStep,
+  alwaysAllowOffered,
   answerQuestion,
   APPROVAL_TEST_IDS,
   approvalButtons,
@@ -23,11 +24,11 @@ import { PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/co
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { Permission, PermissionDecision } from '@idx/protocol/schemas';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
-import { allowSentHaptic, denyHaptic, holdCancelHaptic, holdStartHaptic } from '../haptic';
+import { allowSentHaptic, denyHaptic } from '../haptic';
 import { bindAllowSender, pendingAllows, PendingAllowToast } from '../safeAllow';
 import { copyText } from '../screens/ChatParts';
 import { useApp } from '../store';
-import { BIG, CHROME_SCALE, HAIRLINE, HIT, MOTION, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme, type Palette } from '../theme';
+import { BIG, CHROME_SCALE, HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme, type Palette } from '../theme';
 import { s } from '../ui';
 import { AGENT_CHOICE_LABEL } from '@idx/protocol/config';
 import { Button, CodeWell, Icon, Input, Press, StripeCard, T, TextButton, Textarea, type IconName } from '../kit';
@@ -40,6 +41,8 @@ const P = PHONE_NATIVE.approval;
 export const COMMAND_FOLD_LINES = 6;
 /** About this many characters fit one line of the code well on the smallest iPhone. */
 const LINE_CHARS = 38;
+/** The card title shows at most this many lines. */
+const TITLE_LINES = 3;
 
 /** How many lines a command takes on a small iPhone, wrapped. */
 export function commandLines(text: string): number {
@@ -135,66 +138,14 @@ export function CommandWell({ text, full, testID = 'command' }: { text: string; 
 }
 
 /**
- * Press and hold to allow a high-risk request. The button is the ink primary; the red stays in the risk chip.
- * Letting go early sends nothing. VoiceOver cannot skip the hold: activate opens a confirm alert and does not send.
- * `progress` (0–1) paints a still frame for pictures and does not send.
- */
-export function HoldButton({ label, onDone, disabled, testID, progress }: { label: string; onDone: () => void; disabled?: boolean; testID: string; progress?: number }) {
-  const { c } = useTheme();
-  const fill = useRef(new Animated.Value(progress ?? 0)).current;
-  const [holding, setHolding] = useState(false);
-  const run = useRef<Animated.CompositeAnimation | null>(null);
-  const finished = useRef(false);
-  useEffect(() => () => { run.current?.stop(); }, []);
-  const confirm = () => {
-    if (disabled) return;
-    Alert.alert(label, P.holdHint, [
-      { text: C.confirmCancel, style: 'cancel' },
-      { text: PHONE_WORDS.buttons.allow, style: 'destructive', onPress: onDone },
-    ]);
-  };
-  const start = () => {
-    if (disabled || progress !== undefined) return;
-    finished.current = false;
-    setHolding(true);
-    holdStartHaptic();
-    fill.setValue(0);
-    run.current = Animated.timing(fill, { toValue: 1, duration: MOTION.hold, easing: Easing.linear, useNativeDriver: false });
-    run.current.start(({ finished: done }) => {
-      setHolding(false);
-      if (done && !finished.current) { finished.current = true; onDone(); }
-    });
-  };
-  const cancel = () => {
-    if (progress !== undefined) return;
-    const early = !finished.current;
-    run.current?.stop();
-    setHolding(false);
-    if (early) holdCancelHaptic();
-    Animated.timing(fill, { toValue: 0, duration: MOTION.fast, useNativeDriver: false }).start();
-  };
-  const width = progress !== undefined ? `${Math.round(Math.min(1, Math.max(0, progress)) * 100)}%` : fill.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] });
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={P.holdHint} accessibilityState={{ disabled: !!disabled }} disabled={disabled}
-      accessibilityActions={[{ name: 'activate', label: 'Allow high-risk command' }]}
-      onAccessibilityAction={(e) => { if (e.nativeEvent.actionName === 'activate') confirm(); }}
-      onAccessibilityTap={confirm}
-      onPressIn={start} onPressOut={cancel} testID={testID}
-      style={[st.hold, { backgroundColor: c.accent, opacity: disabled ? 0.38 : 1 }]}>
-      <Animated.View style={[st.holdFill, { backgroundColor: c.scrim, width }]} />
-      <T style={[TYPE.headline, { color: c['on-accent'], textAlign: 'center', flexShrink: 1 }]}>{holding ? P.holding : label}</T>
-    </Pressable>
-  );
-}
-
-/**
  * One request waiting on you, pinned above the message box. The whole command, wrapped; the Mac's reason; then the answer.
- * Low risk: Allow waits on an Undo line. Medium: a confirm sheet repeats the whole command, then Allow sends. Serious (and
- * held, and unrated-but-dangerous): "Review" opens a tall sheet with the reason in red and a press-and-hold Allow, so the
- * serious Allow never looks or works like the everyday one. Questions and plans answer as before; a form is answered on the Mac.
- * With the Mac unreachable every answer is off and says why. There is no "always allow" here. Nothing answers by itself.
+ * IDX-1343 (the phone asks no more than the Mac): Low risk: Allow waits on an Undo line. Medium: one tap when the card shows the
+ * whole command; a confirm sheet with the whole command only when the card cuts it off. Serious (and held, and unrated-but-dangerous):
+ * "Review" opens a tall sheet with the reason in red and one tap on Allow there. Always allow is a visible one-tap button under the
+ * answers when the Mac offers it (never for serious). Questions and plans answer as before; a form is answered on the Mac.
+ * With the Mac unreachable every answer is off and says why. Nothing answers by itself.
  */
-export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheetProp, cap, holdPreview: holdPreviewProp }: { p: Permission; sessionId: string; conn: Connection; more?: number; sheet?: boolean; /** Starts with a sheet open (the layout inventory). */ openSheet?: 'medium' | 'serious'; /** Pinned: the most the request part may take before it scrolls; the answers stay below it. */ cap?: number; /** Still hold frame for pictures. Sends nothing. */ holdPreview?: number }) {
+export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheetProp, cap, holdPreview: holdPreviewProp, onSheetClose }: { p: Permission; sessionId: string; conn: Connection; more?: number; sheet?: boolean; /** Starts with a sheet open (the layout inventory). */ openSheet?: 'medium' | 'serious'; /** Pinned: the most the request part may take before it scrolls; the answers stay below it. */ cap?: number; /** Pictures: opens the Review sheet. Sends nothing. */ holdPreview?: number; /** IDX-1343: sheet only (the Inbox's Review): the card is not drawn, and this is called when the sheet closes. */ onSheetClose?: () => void }) {
   const { c } = useTheme();
   const online = useApp((x) => x.conn === 'online');
   const agent = useApp((x) => x.sessions[sessionId]?.kind);
@@ -205,6 +156,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<'medium' | 'serious' | null>(openSheet ?? null);
+  useEffect(() => { if (confirm === null) onSheetClose?.(); }, [confirm]); // eslint-disable-line react-hooks/exhaustive-deps
   const [noteOpen, setNoteOpen] = useState(false);
   const [note, setNote] = useState('');
   const [picked, setPicked] = useState<Record<string, string[]>>({});
@@ -242,7 +194,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
   const head = <RiskLabel kind={kind} facts={sheet ? undefined : cli} />;
   const heading = (
     <>
-      <T style={[TYPE.cardTitle, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={3}>{title}</T>
+      <T style={[TYPE.cardTitle, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={TITLE_LINES}>{title}</T>
       {qs.length === 1 ? <T style={[TYPE.reading, { color: c.foreground }]} testID="question-text">{qs[0]!.question}</T> : null}
     </>
   );
@@ -324,19 +276,17 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
     const command = detail ?? title;
     const sendAllow = () => { allowSentHaptic(); setConfirm(null); void answer('allow'); };
     const reason = p.risk?.reason;
+    // The whole command is on the card when the well does not fold it (or there is no command beyond the title, which shows in full).
+    const whole = detail ? commandLines(detail) <= COMMAND_FOLD_LINES : commandLines(title) <= TITLE_LINES;
+    const step = allowStep(serious ? 'high' : risk, whole);
     const press = () => {
-      if (serious) { setConfirm('serious'); return; }
-      // The tier can only be higher than the Mac's own level, so a request it raised gets the confirm sheet, never the one-press Undo.
-      if (risk === 'low' && allowPath(p) === 'undo') pendingAllows.pressAllow(p.id, sessionId);
-      else setConfirm('medium');
+      if (step === 'review') { setConfirm('serious'); return; }
+      if (step === 'undo') { pendingAllows.pressAllow(p.id, sessionId); return; }
+      if (step === 'send') { sendAllow(); return; }
+      setConfirm('medium');
     };
-    const always = () => {
-      if (!p.allowAlways || serious) return;
-      Alert.alert(A.always, undefined, [
-        { text: C.confirmCancel, style: 'cancel' },
-        { text: A.always, onPress: () => { allowSentHaptic(); void answer('always'); } },
-      ]);
-    };
+    const offerAlways = alwaysAllowOffered(p, serious ? 'high' : risk);
+    const always = () => { if (!offerAlways) return; allowSentHaptic(); pendingAllows.undo(p.id); void answer('always'); };
     const [left, right] = approvalButtons(serious ? 'high' : risk);
     body = (
       <>
@@ -370,7 +320,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
           footer={
             <>
               <Button size="big" variant="secondary" label={PHONE_WORDS.buttons.deny} disabled={off} onPress={() => { denyHaptic(); setConfirm(null); void answer('deny'); }} testID="allow-serious-deny" />
-              <HoldButton label={PHONE_WORDS.buttons.hold} disabled={off} onDone={sendAllow} testID={APPROVAL_TEST_IDS.hold} {...(holdPreview !== undefined ? { progress: holdPreview } : {})} />
+              <Button size="big" variant="primary" label={PHONE_WORDS.buttons.allow} disabled={off} onPress={sendAllow} testID={APPROVAL_TEST_IDS.hold} />
               <Button size="big" variant="quiet" label={APPROVAL_FLOW.copy.decideLater} onPress={() => setConfirm(null)} testID="allow-serious-later" />
             </>
           }>
@@ -392,13 +342,14 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
     );
     const allowButton = serious
       ? <Button variant={right.emphasis === 'primary' ? 'primary' : 'secondary'} label={PHONE_WORDS.buttons.review} disabled={off} onPress={press} testID={APPROVAL_TEST_IDS.allow} style={st.answer} accessibilityLabel={`${PHONE_WORDS.buttons.review}: ${title}`} />
-      : <Button variant={right.emphasis === 'primary' ? 'primary' : 'secondary'} label={PHONE_WORDS.buttons.allow} disabled={off} onPress={press} {...(p.allowAlways ? { onLongPress: always } : {})} testID={APPROVAL_TEST_IDS.allow} style={st.answer} />;
+      : <Button variant={right.emphasis === 'primary' ? 'primary' : 'secondary'} label={PHONE_WORDS.buttons.allow} disabled={off} onPress={press} testID={APPROVAL_TEST_IDS.allow} style={st.answer} />;
     footer = (
       <>
         <View style={st.actions}>
           {left.action === 'deny' ? denyButton : allowButton}
           {right.action === 'deny' ? denyButton : allowButton}
         </View>
+        {offerAlways ? <Button variant="quiet" label={A.always} disabled={off} onPress={always} testID={APPROVAL_TEST_IDS.always} /> : null}
         <PendingAllowToast />
       </>
     );
@@ -406,7 +357,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
   const top = <>{head}{heading}{body}</>;
   const sheetUp = confirm !== null || holdPreview !== undefined;
   return (
-    <View style={shot ? st.shotOnly : null}>
+    <View style={shot || onSheetClose ? st.shotOnly : null}>
       <StripeCard stripe={sheet ? undefined : stripe} flat={!!sheet} testID="permission">
         {cap ? <ScrollView style={{ maxHeight: cap, flexGrow: 0 }} contentContainerStyle={st.scrollInner} nestedScrollEnabled testID="permission-scroll">{top}</ScrollView> : top}
         {sheetUp ? null : footer}
@@ -446,7 +397,5 @@ const st = StyleSheet.create({
   radio: { width: SPACE.lg + SPACE.xs + SPACE.xs / 2, height: SPACE.lg + SPACE.xs + SPACE.xs / 2, borderRadius: RADIUS.pill, borderWidth: HAIRLINE * 1.5, alignItems: 'center', justifyContent: 'center' },
   radioDot: { width: SPACE.sm + SPACE.xs / 2, height: SPACE.sm + SPACE.xs / 2, borderRadius: RADIUS.pill },
   box: { width: SPACE.lg + SPACE.xs + SPACE.xs / 2, height: SPACE.lg + SPACE.xs + SPACE.xs / 2, borderRadius: SPACE.xs + SPACE.xs / 2, borderWidth: HAIRLINE * 1.5 },
-  hold: { minHeight: BIG, borderRadius: RADIUS.button, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  holdFill: { position: 'absolute', left: 0, top: 0, bottom: 0 },
   field: { minHeight: BIG, borderWidth: HAIRLINE, borderRadius: RADIUS.control, paddingHorizontal: SPACE.md },
 });

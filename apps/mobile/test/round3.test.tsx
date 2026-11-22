@@ -50,13 +50,15 @@ describe('request card, same rating and words as the desktop', () => {
     expect(kindInk(dark, 'high').stripe).toBe(dark.danger);
   });
 
-  it('the card shows the risk in words, the plain title, and the command; a raised tier never gets the one-press Undo', async () => {
+  it('the card shows the risk in words, the plain title, and the command; a raised tier is answered as medium (one tap with the whole command shown, never the Undo)', async () => {
     useApp.setState({ conn: 'online' });
+    (conn.call as jest.Mock).mockClear();
     await render(wrap(<Approval p={bash('frobnicate --x', 'safe')} sessionId="s" conn={conn} />));
     expect(screen.getByTestId('risk-pill')).toHaveProp('accessibilityLabel', APPROVAL_FLOW.copy.risk.medium);
     expect(screen.getByText(APPROVAL_CARD.copy.titles.command)).toBeTruthy();
-    await fireEvent.press(screen.getByTestId('allow'));
-    expect(screen.getByTestId('allow-confirm')).toBeTruthy();
+    await act(async () => { await fireEvent.press(screen.getByTestId('allow')); });
+    expect(screen.queryByTestId('allow-undo')).toBeNull();
+    expect(conn.call).toHaveBeenCalledWith('session.answerPermission', expect.objectContaining({ decision: 'allow' }));
   });
 
   it('a plan card is amber with the shared title', async () => {

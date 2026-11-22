@@ -19,6 +19,8 @@ const call = vi.fn(async (..._a: unknown[]) => ({}));
 const conn = { call, retryNow: vi.fn() } as unknown as Connection;
 const perm = (level: 'safe' | 'caution' | 'serious', extra: Record<string, unknown> = {}): Permission =>
   ({ id: 'r1', sessionId: 's1', tool: 'Bash', ts: 1, input: { command: 'git status' }, risk: { level, reason: 'because' }, allowAlways: true, ...extra } as unknown as Permission);
+/** IDX-1343: a command the card folds (past 240 characters): only then does medium still open the sheet. */
+const CUT = { input: { command: `git status && ${'pnpm --filter ./packages/* run build && '.repeat(8)}true` } };
 const show = (p: Permission) => render(<ConnContext.Provider value={conn}><PermissionCard sessionId="s1" p={p} /></ConnContext.Provider>);
 const answers = () => call.mock.calls.filter((c) => c[0] === 'session.answerPermission').map((c) => (c[1] as { decision: string }).decision);
 
@@ -45,8 +47,8 @@ describe('approval lock (phone web)', () => {
     expect(answers()).toEqual(['allow']);
   });
 
-  it('medium risk: Allow opens the confirm sheet with the whole command; it sends only on the sheet\'s Allow', async () => {
-    show(perm('caution'));
+  it('medium risk, command cut off on the card: Allow opens the confirm sheet with the whole command; it sends only on the sheet\'s Allow (IDX-1343)', async () => {
+    show(perm('caution', CUT));
     fireEvent.click(screen.getByTestId('allow'));
     expect(screen.getByTestId('allow-confirm')).toBeTruthy();
     expect(screen.getByTestId('allow-confirm-command').textContent).toContain('git status');
@@ -56,7 +58,7 @@ describe('approval lock (phone web)', () => {
   });
 
   it('medium risk: the sheet title takes focus; Deny tells the agent no; the backdrop closes without answering', () => {
-    show(perm('caution'));
+    show(perm('caution', CUT));
     fireEvent.click(screen.getByTestId('allow'));
     expect(document.activeElement).toBe(document.getElementById('allow-r1'));
     expect(screen.queryByText('Not now')).toBeNull();
@@ -70,7 +72,7 @@ describe('approval lock (phone web)', () => {
 
   it('both sheets: Deny first, the decision second, a quiet Decide later and the Escape key close it and send nothing', async () => {
     for (const level of ['caution', 'serious'] as const) {
-      show(perm(level));
+      show(perm(level, level === 'caution' ? CUT : {}));
       fireEvent.click(screen.getByTestId(level === 'serious' ? 'review' : 'allow'));
       const sheet = screen.getByTestId('allow-confirm');
       const deny = within(sheet).getByTestId(level === 'serious' ? 'sheet-deny' : 'allow-confirm-deny');
@@ -87,19 +89,13 @@ describe('approval lock (phone web)', () => {
     }
   });
 
-  it('high risk: Review (never Allow) opens the red sheet; the Allow there is a press-and-hold of PHONE_WEB.holdMs; letting go early sends nothing', async () => {
+  it('high risk: Review (never Allow) opens the red sheet; the Allow there is one tap (IDX-1343: no hold)', async () => {
     show(perm('serious'));
     expect(screen.queryByTestId('allow')).toBeNull();
     expect(screen.queryByTestId('always')).toBeNull();
     fireEvent.click(screen.getByTestId('review'));
-    const hold = screen.getByTestId('allow-confirm-send');
-    fireEvent.pointerDown(hold);
-    await act(async () => { vi.advanceTimersByTime(PHONE_WEB.holdMs - 1); });
-    fireEvent.pointerUp(hold);
-    await act(async () => { vi.advanceTimersByTime(PHONE_WEB.holdMs * 2); });
     expect(answers()).toEqual([]);
-    fireEvent.pointerDown(hold);
-    await act(async () => { vi.advanceTimersByTime(PHONE_WEB.holdMs); });
+    await act(async () => { fireEvent.click(screen.getByTestId('allow-confirm-send')); });
     expect(answers()).toEqual(['allow']);
   });
 
@@ -120,11 +116,11 @@ describe('approval lock (phone web)', () => {
     }
   });
 
-  it('Always allow is offered for low and medium risk only, and is a confirmed answer (the sheet), never one tap', () => {
+  it('Always allow is offered for low and medium risk only, and is one tap like the Mac (IDX-1343)', async () => {
     show(perm('caution'));
-    fireEvent.click(screen.getByTestId('always'));
-    expect(screen.getByTestId('allow-confirm')).toBeTruthy();
-    expect(answers()).toEqual([]);
+    await act(async () => { fireEvent.click(screen.getByTestId('always')); });
+    expect(screen.queryByTestId('allow-confirm')).toBeNull();
+    expect(answers()).toEqual(['always']);
   });
 
   it('buttons are disabled while the Mac is not reachable, and nothing answers by itself', async () => {

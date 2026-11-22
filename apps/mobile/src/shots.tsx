@@ -26,7 +26,6 @@ import { putPr, usePrs } from './ship';
 import { setChat, useApp, type AppState } from './store';
 import { DrawerHost } from './Drawer';
 import { pickers } from './chat/attach';
-import { deviceAuth } from './chat/deviceAuth';
 import { SHOT_PICTURE, SHOT_PICTURE_URI } from './shotsPicture';
 import { useTheme } from './theme';
 import { perfCount } from './perfCount';
@@ -279,8 +278,6 @@ const DIFF = [
 let pendingFor: Record<string, Permission[]> = {};
 let attachSeq = 0;
 // The fixture build attaches a bundled picture instead of opening the system picker.
-// The fixture build confirms Run without asking without a face.
-deviceAuth.current = { level: async () => 'device', confirm: async () => true };
 pickers.current = { library: async () => [{ uri: SHOT_PICTURE_URI, width: SHOT_PICTURE.width, height: SHOT_PICTURE.height }], camera: async () => ({ uri: SHOT_PICTURE_URI, width: SHOT_PICTURE.width, height: SHOT_PICTURE.height }) };
 let waitingSeed: Record<string, Permission> = {};
 const conn = {

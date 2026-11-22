@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
-import { phoneShip, usageResetIn, usageResetLine, usageView } from '@idx/phone-core';
-import { AGENT_CHOICE_LABEL, bypassConfirmedFor, DANGER_DIALOGS, PERMISSION_MODES, PHONE_CHAT_V2, PHONE_REMOTE, type PermissionModeId } from '@idx/protocol/config';
+import { bypassAskNeeded, phoneShip, rememberBypass, usageResetIn, usageResetLine, usageView } from '@idx/phone-core';
+import { AGENT_CHOICE_LABEL, DANGER_DIALOGS, PERMISSION_MODES, PHONE_CHAT_V2, PHONE_REMOTE, type PermissionModeId } from '@idx/protocol/config';
 import type { Session } from '@idx/protocol/schemas';
 import type { BypassFacts } from '@idx/protocol/config';
 import { useApp } from '../store';
@@ -51,9 +51,9 @@ export function SettingsSheet({ visible, onClose, session, safety, onMode, onMod
   // Not memoised: the Mac's rule for Run without asking is read every time the list is drawn.
   const choices = modeChoices(session?.kind, safety.bypassHeld);
   const choose = (mode: PermissionModeId) => {
-    // Run without asking is confirmed on this phone every time (the Mac asks for the proof with each change).
-    if (mode === 'bypass') { setConfirming(true); return; }
-    onMode(mode, false);
+    // IDX-1343: Run without asking asks once per project, as on the Mac (none where the Mac or this phone already confirmed it). Every Bypass call carries the flag.
+    if (mode === 'bypass' && bypassAskNeeded(safety, session?.projectId)) { setConfirming(true); return; }
+    onMode(mode, mode === 'bypass');
   };
   const close = () => { setConfirming(false); onClose(); };
   const title = confirming ? DANGER_DIALOGS.bypass.title(DANGER_DIALOGS.bypass.scope.thisProject) : page === 'model' ? C.model : page === 'mode' ? C.modeHeading : C.chatDetails;
@@ -70,7 +70,7 @@ export function SettingsSheet({ visible, onClose, session, safety, onMode, onMod
         <View style={st.side} />
       </View>
       {confirming ? (
-        <BypassConfirmBody onCancel={() => setConfirming(false)} onConfirmed={() => { setConfirming(false); onMode('bypass', true); }} />
+        <BypassConfirmBody onCancel={() => setConfirming(false)} onConfirmed={() => { setConfirming(false); rememberBypass(session?.projectId); onMode('bypass', true); }} />
       ) : page === 'model' ? (
         <Picker footer={error}>
           <Grouped testID="sheet-model">

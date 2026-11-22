@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, bypassConfirmedFor, permissionModeDescription, permissionModeInfo, phoneStartMode, type PhoneKind, type PhoneMode } from '@idx/protocol/config';
+import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, permissionModeDescription, permissionModeInfo, phoneStartMode, type PhoneKind, type PhoneMode } from '@idx/protocol/config';
+import { bypassAskNeeded, bypassFlag, rememberBypass } from '@idx/phone-core';
 import { modelQueryRank } from '@idx/protocol/model-search';
 import { BrandIcon } from '../parts/ui';
 import { go, hrefOf, loadSafety, useConn } from '../app';
@@ -61,7 +62,7 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
   useEffect(() => { if (!touched.current && pid) setMode(phoneStartMode(safety, pid, PHONE_REMOTE.modes) as PhoneMode); }, [safety, pid]);
   useEffect(() => { if (account) void loadModels(conn, account.id); setModel(''); }, [conn, account?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const needsConfirm = (m: PhoneMode) => m === 'bypass' && !bypassConfirmedFor(safety, pid) && !confirmed[pid];
+  const needsConfirm = (m: PhoneMode) => m === 'bypass' && bypassAskNeeded(safety, pid) && !confirmed[pid];
   const pick = (m: PhoneMode) => {
     touched.current = true;
     if (needsConfirm(m)) { setConfirming(true); return; }
@@ -71,7 +72,7 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
   const changeProject = (id: string) => {
     setProjectId(id);
     if (!id && mode === 'bypass') { touched.current = true; setMode(PHONE_REMOTE.defaultMode); return; }
-    if (mode === 'bypass' && !bypassConfirmedFor(safety, id) && !confirmed[id]) { touched.current = false; setMode(phoneStartMode(safety, id, PHONE_REMOTE.modes) as PhoneMode); }
+    if (mode === 'bypass' && bypassAskNeeded(safety, id) && !confirmed[id]) { touched.current = false; setMode(phoneStartMode(safety, id, PHONE_REMOTE.modes) as PhoneMode); }
   };
   const modes = PHONE_REMOTE.modes.filter((m) => pid || m !== 'bypass');
   const ready = !busy && !!agent && text.trim() !== '' && (pid ? !needsConfirm(mode) : allowNone && mode !== 'bypass');
@@ -83,7 +84,7 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
     try {
       const session = pid ? await conn.call('session.create', {
         projectId: pid, kind: agent, permissionMode: mode,
-        ...(mode === 'bypass' && confirmed[pid] ? { confirmBypass: true } : {}),
+        ...bypassFlag(mode),
         ...(account ? { profileId: account.id } : {}),
         ...(model ? { model } : {}),
       }) : (await conn.call('session.quickStart', {
@@ -166,7 +167,7 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
       <div className="dock">
         <Button variant="primary" size="big" wide data-testid="start-chat" disabled={!ready} onClick={() => void start()}>{busy ? N.starting : N.start}</Button>
       </div>
-      {confirming ? <BypassSheet onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); setConfirmed((c) => ({ ...c, [pid]: true })); setMode('bypass'); }} /> : null}
+      {confirming ? <BypassSheet onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); rememberBypass(pid); setConfirmed((c) => ({ ...c, [pid]: true })); setMode('bypass'); }} /> : null}
     </main>
   );
 }

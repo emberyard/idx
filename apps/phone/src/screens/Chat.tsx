@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AGENT_CHOICE_LABEL, GLOSSARY, LIVE_STATUS, PHONE_REMOTE, STOP_ERROR, UNITS, bypassConfirmedFor, permissionModeDescription, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
+import { AGENT_CHOICE_LABEL, GLOSSARY, LIVE_STATUS, PHONE_REMOTE, STOP_ERROR, UNITS, permissionModeDescription, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { repairReplays } from '@idx/protocol/replay-repair';
 import type { Message } from '@idx/protocol/schemas';
-import { isReachabilityError, phoneShip, queueSend, stepTitleNow, voiceStatusWords } from '@idx/phone-core';
+import { bypassAskNeeded, bypassFlag, isReachabilityError, phoneShip, rememberBypass, queueSend, stepTitleNow, voiceStatusWords } from '@idx/phone-core';
 import { VOICE_NOTES, joinVoiceText } from '@idx/protocol/config-voice';
 import { featureSince } from '@idx/protocol/config-compat';
 import { VoiceLane, VoiceMic, canRecord, readSendStraightAway, useVoiceNote } from '../parts/VoiceNote';
@@ -147,11 +147,12 @@ export function ChatScreen({ id }: { id: string }) {
   useEffect(() => { setNoticeOff(bypassNoticeDismissed(projectId)); }, [projectId]);
 
   // IDX-679: switch this chat's mode (the same call the desktop makes). Bypass first asks, once per project, as on the desktop.
-  const setMode = async (mode: string, confirmBypass = false) => {
+  // IDX-1343: every Bypass call carries `confirmBypass` (the Mac checks it on each call), also in a project the Mac already confirmed.
+  const setMode = async (mode: string) => {
     setPicking(false);
     setError(null);
     try {
-      const next = await conn.call('session.setMode', { id, mode: mode as PermissionModeId, ...(confirmBypass ? { confirmBypass: true } : {}) });
+      const next = await conn.call('session.setMode', { id, mode: mode as PermissionModeId, ...bypassFlag(mode) });
       upsertSession(next);
       void loadSafety(conn);
     } catch (e) {
@@ -159,7 +160,7 @@ export function ChatScreen({ id }: { id: string }) {
     }
   };
   const chooseMode = (mode: string) => {
-    if (mode === 'bypass' && session && !bypassConfirmedFor(safety, session.projectId)) { setPicking(false); setConfirming(true); return; }
+    if (mode === 'bypass' && session && bypassAskNeeded(safety, session.projectId)) { setPicking(false); setConfirming(true); return; }
     void setMode(mode);
   };
   const chooseModel = async (model: string) => {
@@ -432,7 +433,7 @@ export function ChatScreen({ id }: { id: string }) {
           ))}
         </Sheet>
       ) : null}
-      {confirming ? <BypassSheet onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); void setMode('bypass', true); }} /> : null}
+      {confirming ? <BypassSheet onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); rememberBypass(session?.projectId); void setMode('bypass'); }} /> : null}
       <div className="chat-body">
       <div className="thread" ref={list} data-testid="thread"
         onScroll={(e) => { const el = e.currentTarget; el.toggleAttribute('data-scrolled', el.scrollTop > 0); const near = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX; stick.current = near; setAtEnd((prev) => (prev === near ? prev : near)); }}>
