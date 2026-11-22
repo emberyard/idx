@@ -21,7 +21,7 @@ const R = PHONE_RELAY.copy;
 const AL = PHONE_REMOTE.push.copy;
 const L = PHONE_LINK.copy;
 
-/** IDX-1347: the plain home Wi-Fi line shows only in home Wi-Fi mode when every paired phone is sealed, or while plain is off. */
+/** Ticket 1347: the plain home Wi-Fi line shows only in home Wi-Fi mode when every paired phone is sealed, or while plain is off. */
 export function showPlainHome(s: Pick<PhoneRemoteStatus, 'lan' | 'plainHome' | 'devices'>): boolean {
   if (!s.lan) return false;
   if (s.plainHome === false) return true;
@@ -247,7 +247,7 @@ export function PhoneSettings() {
             <SettingRow label={C.lan} help={C.lanHelp}>
               <Switch aria-label={C.lan} checked={s.lan} disabled={busy} onChange={(e) => void configure({ lan: e.target.checked })} />
             </SettingRow>
-            {/* IDX-1347: one line, only when every paired phone talks sealed on home Wi-Fi (or plain is already off, so it can be turned back on). */}
+            {/* Ticket 1347: one line, only when every paired phone talks sealed on home Wi-Fi (or plain is already off, so it can be turned back on). */}
             {showPlainHome(s) ? (
               <SettingRow label={L.plainOff} help={s.plainHome === false ? L.plainOffOnHelp : L.plainOffHelp}>
                 <Switch aria-label={L.plainOff} data-testid="phone-plain-home" checked={s.plainHome !== false} disabled={busy} onChange={(e) => void configure({ plainHome: e.target.checked })} />
