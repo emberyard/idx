@@ -785,16 +785,20 @@ describe('IDX-603: a press that wobbles on a browser tab still selects it', () =
 });
 
 describe('IDX-631: browser tabs and Recent', () => {
-  it('only the tab in front shows its ×; the others keep the room but it is not there to be hit', () => {
+  // ticket 1338: the × sits in the tab in front; another tab shows it only while hovered or focused, laid over the tab's end (its room goes to the name).
+  it('only the tab in front shows its ×; another tab shows it on hover, over its end', () => {
     renderWithIdx(<BrowserView projectId="p1" />);
     act(() => push(state([tab({ id: 't1', title: 'One', active: true }), tab({ id: 't2', title: 'Two', active: false })])));
-    const close = (id: string) => document.querySelector<HTMLElement>(`[data-tab-close="${id}"]`)!;
-    expect(close('t1').className).not.toContain('invisible');
-    expect(close('t2').className).toContain('invisible');
-    expect(close('t2').className).toContain('group-hover:visible');
-    // Each tab keeps a readable least width (token), and the strip leaves a gap between a tab's × and the next tab.
-    // Ticket 1338: the shared pane tab row uses the kit's tab gap, and a tab is no wider than its own content (capped by a token).
+    const close = (id: string) => document.querySelector<HTMLElement>(`[data-tab-close="${id}"]`);
+    expect(close('t1')).not.toBeNull();
+    expect(close('t2')).toBeNull();
     const chip = document.querySelector<HTMLElement>('[data-browser-tab="t2"]')!;
+    fireEvent.pointerEnter(chip);
+    expect(close('t2')).not.toBeNull();
+    expect(close('t2')!.closest('[class*="absolute"]')).not.toBeNull();
+    fireEvent.pointerLeave(chip);
+    expect(close('t2')).toBeNull();
+    // Each tab keeps a readable least width and a most width (tokens); the row uses the kit's tab gap.
     expect(chip.className).toContain('min-w-browser-tab-min');
     expect(chip.className).toContain('max-w-browser-tab-max');
     expect(chip.parentElement!.className).toContain('gap-1');

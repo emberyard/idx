@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
+import { fitMiddle, fontOf, measureText, useFontsVersion } from './tabFit';
 
 /** Cut `name` to `max` characters in the middle, keeping its start and its extension ("4722216…fb.png"). `max` counts the "…". */
 export function cutMiddle(name: string, max: number, tailChars = 2): string {
@@ -13,37 +14,45 @@ export function cutMiddle(name: string, max: number, tailChars = 2): string {
 }
 
 /**
- * ticket 1338: one line of text that, when its box is narrower than the text, is cut in the MIDDLE to fit (start and extension both show).
- * An invisible full copy keeps the box as wide as the whole text would be, so a flex row can still shrink it evenly; the visible copy is cut to the
- * width that is left, measured, and again whenever that width changes. The accessible name is the whole text.
+ * ticket 1338: one line of text cut in the MIDDLE to the width its box has (start, "…", end, whole extension), measured in its own font, so it
+ * fills the box and no letter is ever half hidden. `reserve` px at the right end are left free (a close button that overlays them).
+ * The accessible name is the whole text.
  */
-export function MiddleText({ text, className }: { text: string; className?: string }) {
-  const shown = useRef<HTMLSpanElement>(null);
+export function MiddleText({ text, reserve = 0, className }: { text: string; reserve?: number; className?: string }) {
+  const box = useRef<HTMLSpanElement>(null);
+  const shownRef = useRef<HTMLSpanElement>(null);
+  const [shown, setShown] = useState(text);
+  const fonts = useFontsVersion();
+  const avail = useRef(0);
   useLayoutEffect(() => {
-    const el = shown.current;
+    const el = box.current;
     if (!el) return undefined;
-    const fits = () => el.scrollWidth <= el.clientWidth + 0.5;
     const fit = () => {
-      el.textContent = text;
-      if (el.clientWidth === 0 || fits()) return;
-      let lo = 3; let hi = text.length - 1; let best = cutMiddle(text, lo);
-      while (lo <= hi) {
-        const mid = (lo + hi) >> 1;
-        el.textContent = cutMiddle(text, mid);
-        if (fits()) { best = el.textContent; lo = mid + 1; } else hi = mid - 1;
-      }
-      el.textContent = best;
+      if (el.clientWidth <= 0) { setShown(text); return; }
+      avail.current = el.clientWidth - reserve;
+      const font = fontOf(el);
+      setShown(fitMiddle(text, avail.current, (s) => measureText(s, font)));
     };
     fit();
-    const box = el.parentElement;
-    const ro = typeof ResizeObserver === 'undefined' || !box ? null : new ResizeObserver(fit);
-    if (box) ro?.observe(box);
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
+    ro?.observe(el);
     return () => ro?.disconnect();
-  }, [text]);
+  }, [text, reserve, fonts]);
+  // Rule: no letter is ever half hidden. If the drawn text still runs past the room (a font the canvas measured differently), cut again by the excess.
+  useLayoutEffect(() => {
+    const el = box.current; const t = shownRef.current;
+    if (!el || !t || el.clientWidth <= 0) return;
+    const excess = t.offsetWidth - (el.clientWidth - reserve);
+    if (excess > 0.5 && shown.length > 3) {
+      const font = fontOf(el);
+      avail.current -= Math.ceil(excess);
+      const next = fitMiddle(text, avail.current, (s) => measureText(s, font));
+      if (next !== shown) setShown(next);
+    }
+  }, [shown, text, reserve]);
   return (
-    <span className={cn('relative block min-w-0 overflow-hidden whitespace-nowrap', className)}>
-      <span aria-hidden className="invisible">{text}</span>
-      <span ref={shown} aria-hidden data-middle-text className="absolute inset-0 overflow-hidden whitespace-nowrap">{text}</span>
+    <span ref={box} className={cn('block min-w-0 overflow-hidden whitespace-nowrap', className)}>
+      <span ref={shownRef} aria-hidden data-middle-text className="inline-block">{shown}</span>
       <span className="sr-only">{text}</span>
     </span>
   );

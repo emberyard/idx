@@ -1,6 +1,5 @@
 import { APP_MEMORY, BROWSER_LOAD, CHAT_MEMORY, CLI_FEATURES, CLI_LOADED, CONTEXT_CHANGES, CONTEXT_INTEL, DETAILS, HEALTH, keysFor, LIST_CAPS, PANEL_EMPTY, shortcutInfo } from '#config';
 import { Bot, BookOpen, Copy, Ellipsis, FileCode, FileImage, FileJson, FileSpreadsheet, FileText, FileType, History, Layers, type LucideIcon, PanelRight, Radio, Square } from 'lucide-react';
-import { size } from '@idx/tokens';
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { ChatLinksProvider } from '../chat/ChatLinks';
 import { DetailLevelContext, useChatDetailLevel } from '../chat/detailLevel';
@@ -18,9 +17,10 @@ import { useLab } from '../store/labs';
 import type { ContextChangesView } from '../host/rpc';
 import { useChatSessionId } from '../store/chatScope';
 import { Button, EmptyState, IconButton, StatusGlyph, Tooltip } from '../ui';
-import { splitTabs, tabsThatFit, useStripRoom } from '../ui/TabOverflow';
+import { splitTabs, tabsToShow, useStripRoom } from '../ui/TabOverflow';
 import { GroupTabs } from '../panel/GroupSlot';
 import { PaneTab, PaneTabList } from '../ui/PaneTab';
+import { TAB, useTabFont, useTabWidths } from '../ui/tabFit';
 import { type PickerCopy, type PickerTab, TabPicker } from '../ui/TabPicker';
 import { registerPanelCloser } from '../store/closeFocused';
 import { fileKindOf } from './fileKinds';
@@ -55,7 +55,6 @@ const K = {
 const hit = (e: KeyboardEvent, keys: readonly string[]) => keys.some((k) => matchShortcut(e, k));
 const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
 
-const TAB_MIN_PX = Number.parseFloat(size['browser-tab-min']);
 const PICKER_COPY: PickerCopy = { allTabs: DETAILS.copy.allTabs, allTabsLabel: DETAILS.copy.allTabsLabel, search: BROWSER_LOAD.tabs.search, noMatch: BROWSER_LOAD.tabs.noMatch, closeOthers: BROWSER_LOAD.tabs.closeOthers, closeAll: BROWSER_LOAD.tabs.closeAll, closeTab: (label) => `${DETAILS.copy.closeItem}: ${label}` };
 
 /** ticket 1338: a file tab's icon says its kind: a picture, code, a table, data, a PDF, or a document. */
@@ -105,21 +104,26 @@ function OpenedTabs({ chat, items, root, tail }: { chat: string; items: ReturnTy
   const [allOpen, setAllOpen] = useState(false);
   const tabs = details.tabs.map((ref, i) => ({ id: itemKey(ref), i, ref, ...tabInfo(items, ref, root, details.pictures) }));
   const activeKey = details.active ? itemKey(details.active) : null;
-  const fit = splitTabs(tabs, activeKey, strip.room > 0 ? tabsThatFit(tabs.length, strip.room, TAB_MIN_PX, strip.gap, LIST_CAPS.tabStrip) : LIST_CAPS.tabStrip);
+  // The room is re-read after the "All tabs N" chip shows, so it is counted once (see tabsToShow).
+  const chipShown = useRef(false);
+  const fit = splitTabs(tabs, activeKey, tabsToShow(tabs.length, strip.room, TAB.min, TAB.gap, LIST_CAPS.tabStrip, chipShown.current));
+  chipShown.current = fit.overflow.length > 0;
   const select = (ref: ItemRef) => detailsMemory.activate(chat, ref);
+  // ticket 1338: each shown tab gets its width: its whole name when there is room (up to the max); the front tab keeps its width longest.
+  const font = useTabFont(stripEl, fit.visible.length);
+  const widths = useTabWidths(fit.visible.map((t) => t.label), fit.visible.findIndex((t) => t.id === activeKey), strip.room, font);
   return (
     <GroupTabs>
       <div ref={setStripEl} data-testid="opened-tabrow" className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
         <PaneTabList label={DETAILS.copy.tabs} onActivate={(id) => { const t = tabs.find((x) => x.id === id); if (t) select(t.ref); }}>
-          {fit.visible.map((t) => (
+          {fit.visible.map((t, i) => (
             <PaneTab key={t.id} data-details-tab={t.id}
               // A middle click closes the tab, as in the Browser pane.
               onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); closeItem(t.ref); } }}
               domId={`opened-tab-${t.i}`} tabId={t.id} selected={t.id === activeKey} icon={<t.Icon aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />}
               label={t.label} {...(t.ref.kind === 'file' ? { cut: 'middle' as const } : {})} tip={t.tip} onSelect={() => select(t.ref)}
               closeLabel={`${DETAILS.copy.closeItem}: ${t.label}`} closeKeys={keysFor('close.focused')} onClose={() => closeItem(t.ref)}
-              // In the group header every tab shows its ×, as the Browser pane's do there (no hidden × leaving a blank gap).
-              closeAlways
+              width={widths?.[i]}
               // A keyboard open moves focus to the tab in front.
               {...(t.id === activeKey ? { tabAttrs: { 'data-details-header': true } } : {})} />
           ))}
