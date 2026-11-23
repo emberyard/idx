@@ -36,8 +36,12 @@ export function useNearby(finder: MacFinder | null, waited0 = false): Nearby {
  * The Mac found on this Wi-Fi is the screen: one card per Mac with its name and Connect (the one primary action). Before one is found,
  * a quiet "looking" line (with one line of help after a few seconds); with Local Network off, the way to turn it on.
  */
-export function FindSection({ nearby, connecting, error, onConnect }: {
+export function FindSection({ nearby, connecting, error, onConnect, onScan, qrOnly }: {
   nearby: Nearby; connecting: string | null; error: string | null; onConnect: (mac: FoundMac) => void;
+  /** Opens the QR scanner (a Mac that pairs new phones by QR, the default). */
+  onScan?: () => void;
+  /** Macs that answered "pair by QR" to a Connect (their advert may be older). */
+  qrOnly?: ReadonlySet<string>;
 }) {
   const { c } = useTheme();
   return (
@@ -63,7 +67,13 @@ export function FindSection({ nearby, connecting, error, onConnect }: {
                     <T style={[TYPE.secondary, { color: c['ink-2'] }]}>{C.sectionTitle}</T>
                   </View>
                 </View>
-                {connecting === m.key ? (
+                {/* Default: a new phone pairs by QR. The found Mac stays the screen; its one button opens the scanner. */}
+                {m.pair !== true || qrOnly?.has(m.key) ? (
+                  <View style={st.gap}>
+                    <T style={[TYPE.secondary, { color: c['ink-2'] }]} testID={`find-qr-line-${m.id}`}>{C.qrLine}</T>
+                    <Button size="big" label={C.scanQr} variant="primary" onPress={() => onScan?.()} disabled={connecting !== null} testID={`find-scan-${m.id}`} accessibilityLabel={`${C.scanQr} (${m.name})`} />
+                  </View>
+                ) : connecting === m.key ? (
                   <View style={st.resolving}><Loader testID="find-resolving" /></View>
                 ) : (
                   <Button size="big" label={C.connect} variant="primary" onPress={() => onConnect(m)} disabled={connecting !== null} testID={`find-connect-${m.id}`} accessibilityLabel={`${C.connect} ${m.name}`} />

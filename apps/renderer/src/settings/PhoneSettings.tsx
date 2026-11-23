@@ -149,7 +149,7 @@ export function PhoneSettings() {
   }, [pairing]);
   useEffect(() => { if (pairing && now > pairing.expiresAt) setPairing(null); }, [pairing, now]);
 
-  const configure = async (patch: { enabled?: boolean; bypassFromPhone?: boolean; unencryptedHome?: boolean; find?: boolean }) => {
+  const configure = async (patch: { enabled?: boolean; bypassFromPhone?: boolean; unencryptedHome?: boolean; find?: boolean; findPair?: boolean }) => {
     setBusy(true);
     try {
       setStatus(await client.call('phone.configure', patch));
@@ -244,9 +244,9 @@ export function PhoneSettings() {
 
   const unencrypted = unencryptedHomeOn(s);
   const stops = plainOffStops(s);
-  // ticket 1356: the first QR stays at the top while no phone is paired (or one must pair again); after that, another phone finds the Mac
-  // on the Wi-Fi from its own Connect, so the QR ways move into Advanced.
-  const pairAtTop = s.devices.length === 0 || s.devices.some((d) => d.pairAgain === true);
+  // ticket 1356: a new phone pairs by QR (the default), so the QR stays at the top. Only where the owner let a new phone pair by finding
+  // (and a phone is already paired, none needing to pair again) does it move into Advanced: another phone uses its own Connect.
+  const pairAtTop = s.findPair !== true || s.devices.length === 0 || s.devices.some((d) => d.pairAgain === true);
   const awayPairRow = offerPair && s.awayAddress && !canPair ? (
     <SettingRow label={pairLabel} help={C.pairScan}
       below={pairVia === 'away' && pairing ? (
@@ -284,7 +284,7 @@ export function PhoneSettings() {
     </SettingRow>
   ) : null;
   const tailscaleRows = s.tailscale.serving ? 1 : 2;
-  const advancedCount = 1 + 2 + 1 + (awayPairRow && !pairAtTop ? 1 : 0) + (pairRow && !pairAtTop ? 1 : 0) + tailscaleRows;
+  const advancedCount = 1 + (s.findPair !== undefined ? 1 : 0) + 2 + 1 + (awayPairRow && !pairAtTop ? 1 : 0) + (pairRow && !pairAtTop ? 1 : 0) + tailscaleRows;
 
   return (
     <div className="flex flex-col gap-8" data-testid="phone-settings">
@@ -386,6 +386,12 @@ export function PhoneSettings() {
               below={stops.length > 0 ? <p className="type-meta text-muted-foreground" data-testid="phone-plain-stops">{L.plainOffStops(stops.join(', '))}</p> : undefined}>
               <Switch aria-label={PHONE_FIND.copy.unencrypted} data-testid="phone-unencrypted-home" checked={unencrypted} disabled={busy} onChange={(e) => void configure({ unencryptedHome: e.target.checked })} />
             </SettingRow>
+            {/* ticket 1356: a NEW phone pairs by QR unless the owner turns this on (round-5 review R5-2); paired phones find the Mac anyway. */}
+            {s.findPair === undefined ? null : (
+              <SettingRow label={PHONE_FIND.copy.pairSwitch} help={PHONE_FIND.copy.pairSwitchHelp}>
+                <Switch aria-label={PHONE_FIND.copy.pairSwitch} data-testid="phone-find-pair-switch" checked={s.findPair} disabled={busy} onChange={(e) => void configure({ findPair: e.target.checked })} />
+              </SettingRow>
+            )}
           </Section>
           <Section name="Away from home" title={PHONE_FIND.copy.awayTitle}>
             <SettingRow label={C.awayTitle} help={C.awayHelp}>

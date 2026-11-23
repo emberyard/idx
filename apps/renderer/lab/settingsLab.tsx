@@ -373,6 +373,7 @@ function build(page: SettingsLabPage, mode: SettingsLabMode, find?: SettingsLabF
       devices: [{ id: 'd1', name: long ? LONG_NAME : 'iPhone', pairedAt: now - CAPTURE_FIXTURE.dayMs, lastSeenAt: now - CAPTURE_FIXTURE.minuteMs, lastVia: 'lan' as const, connected: 1, sealed: true, stepUp: true }],
       findName: 'Ada’s Mac Studio',
       findOn: true,
+      findPair: false,
       ...(find === 'request' && asking ? { findRequest: { id: 'lab-find', name: 'Ana’s iPhone', choices: ['482913', '507264', '139856'], expiresAt: now + CAPTURE_FIXTURE.hourMs } } : {}),
       ...(find === 'ignored' ? {
         findIgnored: [

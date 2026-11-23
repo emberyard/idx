@@ -240,7 +240,7 @@ export interface RpcMap {
   'session.phoneState': { params: { sessionId: string }; result: PhoneState };
   /** ticket 624: the phone remote (Settings ▸ Phone). */
   'phone.status': { params: Empty; result: PhoneRemoteStatus };
-  'phone.configure': { params: { enabled?: boolean; lan?: boolean; port?: number; away?: string | null; relay?: string | null; bypassFromPhone?: boolean; plainHome?: boolean; unencryptedHome?: boolean; find?: boolean | null }; result: PhoneRemoteStatus };
+  'phone.configure': { params: { enabled?: boolean; lan?: boolean; port?: number; away?: string | null; relay?: string | null; bypassFromPhone?: boolean; plainHome?: boolean; unencryptedHome?: boolean; find?: boolean | null; findPair?: boolean }; result: PhoneRemoteStatus };
   'phone.startPairing': { params: { via: 'tailscale' | 'lan' | 'away' | 'relay' }; result: PhonePairing };
   'phone.revoke': { params: { deviceId: string }; result: PhoneRemoteStatus };
   'phone.unpairAll': { params: Empty; result: PhoneRemoteStatus };

@@ -38,6 +38,9 @@ const Config = z.object({ enabled: z.boolean(), lan: z.boolean(), port: z.number
   find: z.boolean().nullable().optional(),
   /** IDX-1356 R4-6: a phone was paired by finding on this Mac (then finding stays on unless switched off). */
   findPaired: z.boolean().optional(),
+  /** "Let a new phone pair by finding this Mac" (Settings ▸ Phone ▸ Advanced). Absent = off: a new phone pairs by QR; finding then only
+   * lets paired phones find their Mac again. */
+  findPair: z.boolean().optional(),
 });
 export type PhoneConfig = z.infer<typeof Config>;
 /**

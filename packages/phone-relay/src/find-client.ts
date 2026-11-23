@@ -17,7 +17,7 @@ import type { DeviceSecurity } from './link-client.js';
  * was with this Mac (`replaceProven`); without it the app keeps the old entry.
  */
 
-export type FindError = 'macClosed' | 'denied' | 'ignored' | 'busy' | 'limited' | 'expired' | 'failed' | 'full' | 'cancelled' | 'later';
+export type FindError = 'macClosed' | 'denied' | 'ignored' | 'busy' | 'limited' | 'expired' | 'failed' | 'full' | 'cancelled' | 'later' | 'qr';
 
 export type FindPairResult =
   | { ok: true; token: string; deviceId: string; addresses: string[]; psk: string; room: string; findId?: string; stepUpMacId?: string; features?: string[]; replaceProven: boolean }

@@ -26,7 +26,8 @@ export const PHONE_FIND = {
   /** The sealed listener's preferred port is the phone port plus this (47626 stable, 47627 Nightly); a busy port falls back to any free one. */
   sealedPortOffset: 2,
   /** TXT keys: protocol version of this pairing, the Mac's public id. */
-  txt: { version: 'v', id: 'id' },
+  /** `pair`: '1' while this Mac lets a NEW phone pair by finding (absent = pair by QR). Unauthenticated: it only picks the phone's screen. */
+  txt: { version: 'v', id: 'id', pair: 'pair' },
   txtVersion: '2',
   /** The public id in the advert: hex chars of SHA-256("idx-find-id" + link id). Lets a paired phone pick out its own Mac. */
   idChars: 16,
@@ -122,6 +123,13 @@ export const PHONE_FIND = {
     notifyTitle: 'A phone wants to connect to IDX',
     notifyBody: 'Click to choose the number your phone shows.',
     /** Mac: Settings ▸ Phone, top: lets phones on this Wi-Fi find the Mac (R4-6). */
+    /** Mac, Settings ▸ Phone ▸ Advanced: a NEW phone may pair by finding (default off; QR is the first pairing). */
+    pairSwitch: 'Let a new phone pair by finding this Mac',
+    pairSwitchHelp: 'Off: a new phone pairs by scanning the QR code. On: a phone on the same Wi-Fi can ask to connect and you click its number here.',
+    /** Phone: a found Mac that pairs by QR. */
+    qrLine: 'On that Mac: Settings › Phone › Show QR code',
+    scanQr: 'Scan the QR code',
+    qr: 'This Mac pairs by QR code. On that Mac: Settings › Phone › Show QR code.',
     findSwitch: 'Let phones on this Wi-Fi find this Mac',
     findSwitchHelp: 'Your iPhone shows this Mac on the same Wi-Fi and pairs without a QR code. You pick the number it shows here.',
     /** Mac: Settings ▸ Phone ▸ Advanced section titles. */
@@ -171,15 +179,15 @@ export function formatFindCode(code: string): string {
 }
 
 /** A TXT record as key=value strings, and back. Only the keys this pairing knows are read. */
-export function findTxt(id: string): string[] {
-  return [`${PHONE_FIND.txt.version}=${PHONE_FIND.txtVersion}`, `${PHONE_FIND.txt.id}=${id}`];
+export function findTxt(id: string, pairOn = false): string[] {
+  return [`${PHONE_FIND.txt.version}=${PHONE_FIND.txtVersion}`, `${PHONE_FIND.txt.id}=${id}`, ...(pairOn ? [`${PHONE_FIND.txt.pair}=1`] : [])];
 }
 
 /** What a found advert says (its instance name and TXT), or null when it is not one this app can pair with. The port comes from resolving it. */
-export function readFindAdvert(ad: { name?: unknown; txt?: unknown }): { name: string; id: string } | null {
+export function readFindAdvert(ad: { name?: unknown; txt?: unknown }): { name: string; id: string; pair: boolean } | null {
   const txt = (ad.txt ?? {}) as Record<string, unknown>;
   const name = typeof ad.name === 'string' ? ad.name.trim().slice(0, 80) : '';
   const id = typeof txt[PHONE_FIND.txt.id] === 'string' ? (txt[PHONE_FIND.txt.id] as string) : '';
   if (!name || txt[PHONE_FIND.txt.version] !== PHONE_FIND.txtVersion || !new RegExp(`^[0-9a-f]{${PHONE_FIND.idChars}}$`).test(id)) return null;
-  return { name, id };
+  return { name, id, pair: txt[PHONE_FIND.txt.pair] === '1' };
 }

@@ -28,6 +28,8 @@ export interface FindLegDeps {
   onChange: () => void;
   /** R4-6: a phone was paired by finding (keeps the find listener on for this Mac from now on). */
   onFindPaired?: () => void;
+  /** "Let a new phone pair by finding this Mac". Off (absent = off): every pairing request is answered "pair by QR", nothing charged. */
+  pairAllowed?: () => boolean;
 }
 
 const sameB64 = (a: string, b: Uint8Array): boolean => {
@@ -187,6 +189,8 @@ export function startFindLeg(ws: WebSocket, deps: FindLegDeps): void {
     // parsed as a well-formed commitment (junk ends here free); a well-formed exchange dropped after KEYS stays a spent try.
     if (!charged) {
       charged = true;
+      // Default: a new phone pairs by QR. Nothing is charged, nothing is shown, nothing notifies; the phone is told to scan the QR.
+      if (deps.pairAllowed?.() !== true) { sendRaw(findRefusalFrame('qr')); return end(); }
       const c = deps.requests.charge(deps.clientAddress);
       if (!c.ok) { deps.log(`phone find refused before the exchange (${c.error})`); sendRaw(findRefusalFrame(c.error)); return end(); }
       release = c.release;

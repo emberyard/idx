@@ -12,7 +12,8 @@ import { PHONE_FIND, findServiceType, findTxt, formatFindCode, readFindAdvert } 
 import { createRpcClient, type RpcClient } from '@idx/protocol/rpc';
 import { b64urlEncode, findHelloMessage, findIdent, pskFromB64, sealPhoneSocket, startFindHost, startFindPhone, type FindSession, type RawSocket } from '@idx/phone-relay';
 import { findPair, findSocketOf } from '@idx/phone-relay/find';
-import type { DeviceSecurity } from '@idx/phone-relay/link';
+import { linkInfoOf, pairSealed, type DeviceSecurity } from '@idx/phone-relay/link';
+import { linkSecretOf } from '@idx/protocol/config-phone-link';
 import { startHost, type RunningHost } from '../src/index.js';
 import { FakeDriver } from '../src/testing.js';
 import { systemAdvertiser, type Advert } from '../src/phone/advertise.js';
@@ -110,7 +111,7 @@ describe('IDX-1356 phone finds the Mac on the same Wi-Fi', { timeout: 60_000 }, 
   });
 
   /** `budget: 'real'` = the shipped exchange budget (R4-1); otherwise a roomy one, for tests that are not about the budget. */
-  async function boot(opts: { lan?: boolean; requestMs?: number; open?: boolean; budget?: 'real'; find?: boolean } = {}) {
+  async function boot(opts: { lan?: boolean; requestMs?: number; open?: boolean; budget?: 'real'; find?: boolean; findPair?: boolean } = {}) {
     dataDir = realpathSync(mkdtempSync(join(tmpdir(), 'idx-phone-find-')));
     const phoneDir = join(dataDir, 'phone-dist');
     mkdirSync(join(phoneDir, 'assets'), { recursive: true });
@@ -131,7 +132,8 @@ describe('IDX-1356 phone finds the Mac on the same Wi-Fi', { timeout: 60_000 }, 
     if (opts.open !== false) await desk.call('time.presence', { idleMs: 0, locked: false, asleep: false, appFocused: false });
     const port = await freePort();
     // R4-6: home Wi-Fi off, so finding is on only with the owner's switch (tests turn it on unless they test that rule).
-    await desk.call('phone.configure', { enabled: true, lan: opts.lan ?? false, port, ...(opts.find === false ? {} : { find: true }) });
+    // "Let a new phone pair by finding this Mac" is off by default; these tests pair by finding, so they turn it on unless told not to.
+    await desk.call('phone.configure', { enabled: true, lan: opts.lan ?? false, port, findPair: opts.findPair ?? true, ...(opts.find === false ? {} : { find: true }) });
     const ad = await until('advert', async () => ads.at(-1));
     const project = await desk.call('project.createSandbox', { name: 'Find proof' });
     const chat = await desk.call('session.create', { projectId: project.id, kind: 'claude', title: 'found chat' });
@@ -157,7 +159,7 @@ describe('IDX-1356 phone finds the Mac on the same Wi-Fi', { timeout: 60_000 }, 
     expect(ad.port).not.toBe(port);
     const found = readFindAdvert({ name: ad.name, txt: Object.fromEntries(ad.txt.map((t) => t.split('=') as [string, string])) });
     expect(found).not.toBeNull();
-    expect(ad.txt).toEqual(findTxt(found!.id));
+    expect(ad.txt).toEqual(findTxt(found!.id, true)); // this test turned "Let a new phone pair by finding" on
     expect((await desk.call('phone.status', {})).findName).toBe('Studio Mac');
     // Plain home Wi-Fi is off: the main port answers only on loopback, the sealed listener on the Wi-Fi address.
     expect((await desk.call('phone.status', {})).listening).toBe('loopback');
@@ -427,6 +429,33 @@ describe('IDX-1356 phone finds the Mac on the same Wi-Fi', { timeout: 60_000 }, 
     const hello = await phone.call('host.hello', { client: 'native', appVersion: '0.1.93', protocol: PHONE_COMPAT.protocol, features: [] }) as { addresses?: string[] };
     expect(hello.addresses?.[0]).toBe(`http://${ADDR}:${moved.port}`);
     expect((await desk.call('phone.status', {})).devices).toHaveLength(1);
+  });
+
+  it('QR first (the default): a QR sealed pairing keeps the Mac id from inside the seal; the Mac moves to another port and the phone reconnects with that pairing by itself', async () => {
+    const { desk, ad } = await boot({ lan: true, findPair: false });
+    expect((await desk.call('phone.status', {})).findPair).toBe(false);
+    const st = await desk.call('phone.status', {});
+    const main = `http://${ADDR}:${st.port}`;
+    const info = await (await fetch(`${main}/api/info`)).json() as Record<string, unknown>;
+    const room = linkInfoOf(info)!;
+    const pairing = await desk.call('phone.startPairing', { via: 'lan' });
+    const r = await pairSealed({ origin: main, room: room.room, secret: linkSecretOf(pairing.scan!)!, code: pairing.code, name: 'QR phone', appVersion: '0.1.93', sec: security() });
+    if (!r.ok) throw new Error(`not paired: ${r.error}`);
+    // The id the phone keeps is the one the Mac said inside the seal, the same one its advert carries: re-find is on, no extra step.
+    const advertId = readFindAdvert({ name: ad.name, txt: Object.fromEntries(ad.txt.map((t) => t.split('=') as [string, string])) })?.id;
+    expect(r.findId).toBe(advertId);
+    const firstPort = ad.port;
+    await desk.call('phone.configure', { port: await freePort() });
+    const moved = await until('new advert', async () => { const a = ads.at(-1); return a && a.port !== firstPort ? a : null; });
+    expect(readFindAdvert({ name: moved.name, txt: Object.fromEntries(moved.txt.map((t) => t.split('=') as [string, string])) })?.id).toBe(r.findId);
+    // What the app's re-find does with the found address: open its stored seal there (no pairing, no code, no prompt).
+    const phone = createRpcClient(sealPhoneSocket(captured(new WebSocket(findSocketOf(`http://${ADDR}:${moved.port}`)!.replace(PHONE_FIND.path, '/v1/link')), []), {
+      psk: pskFromB64(r.psk)!, roomId: room.room, token: r.token, timeoutMs: 8000,
+    }));
+    clients.push(phone);
+    const hello = await phone.call('host.hello', { client: 'native', appVersion: '0.1.93', protocol: PHONE_COMPAT.protocol, features: [] }) as { addresses?: string[] };
+    expect(hello.addresses?.[0]).toBe(`http://${ADDR}:${moved.port}`);
+    expect((await desk.call('phone.status', {})).findRequest).toBeUndefined();
   });
 
   it('(g) Nightly and stable: different service types, and an exchange bound to the other channel never reaches a prompt', async () => {

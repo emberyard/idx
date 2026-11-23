@@ -198,7 +198,7 @@ export class PhoneService {
     const port = this.gateway?.sealedPort ?? null;
     const name = (this.deps.macName ?? macDisplayName)();
     if (!this.deps.advertiser || port === null || !name) return;
-    this.deps.advertiser.start({ name, type: this.findType(), port, txt: findTxt(this.store.findId()) });
+    this.deps.advertiser.start({ name, type: this.findType(), port, txt: findTxt(this.store.findId(), this.store.config().findPair === true) });
     this.advertName = name;
   }
 
@@ -285,6 +285,7 @@ export class PhoneService {
             scope: this.findType(),
             requests: this.find,
             onFindPaired: () => { if (!this.store.config().findPaired) this.store.setConfig({ findPaired: true }); },
+            pairAllowed: () => this.store.config().findPair === true,
             sealingReady: async () => this.store.linkSealingReady() || await (this.deps.linkSealer?.wait(PHONE_LINK.sealerWaitMs) ?? Promise.resolve(false)),
             addresses: (p: number) => this.lan().map((ip) => `http://${ip}:${p}`),
           } } : {}),
@@ -407,6 +408,7 @@ export class PhoneService {
       plainHome: cfg.plainHome !== false,
       unencryptedHome: cfg.lan && cfg.plainHome !== false,
       findOn: findOnFor(cfg),
+      findPair: cfg.findPair === true,
       tailscale: await this.tailscale(port, fresh),
       ...(this.gateway && this.pairing.locked() ? { pairingLocked: true } : {}),
       ...(this.find.status() ? { findRequest: this.find.status()! } : {}),
@@ -469,6 +471,8 @@ export class PhoneService {
     const restart = before.enabled !== next.enabled || before.lan !== next.lan || before.port !== next.port || findOnFor(before) !== findOnFor(next);
     if (restart) await this.apply();
     else if (relayChanged) this.syncRelay();
+    // The advert says whether a new phone may pair by finding (the phone picks Connect or Scan the QR code from it).
+    if (!restart && (before.findPair === true) !== (next.findPair === true) && this.advertName) { this.deps.advertiser?.stop(); this.advertName = null; this.startAdvert(); }
     // IDX-1347: plain home Wi-Fi turned off: unsealed home Wi-Fi sockets that are open now end at once.
     if (before.plainHome !== false && next.plainHome === false) this.gateway?.dropPlainHome();
     const s = await this.status(true);

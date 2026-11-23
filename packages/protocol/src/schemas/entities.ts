@@ -611,6 +611,8 @@ export const PhoneRemoteStatus = z.object({
   unencryptedHome: z.boolean().optional(),
   /** IDX-1356 R4-6: the find listener and advert are on (phones on this Wi-Fi can find this Mac). */
   findOn: z.boolean().optional(),
+  /** A NEW phone may pair by finding this Mac ("Let a new phone pair by finding this Mac"; default off: pair by QR). */
+  findPair: z.boolean().optional(),
   /**
    * IDX-1356: a phone on the same Wi-Fi asks to pair (found by Bonjour, one tap on the phone). At most one at a time. The Mac shows three
    * 6-digit numbers in random order (the exchange's code and two decoys; which one is real is never sent here); the phone shows its code;

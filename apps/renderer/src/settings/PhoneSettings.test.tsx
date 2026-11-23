@@ -98,7 +98,7 @@ describe('Settings > Phone (ticket 624)', () => {
 
   it('ticket 1356: the page order for someone who just wants it to work, and ONE Advanced fold holding the rest', async () => {
     const dev = { id: 'd1', name: 'Ana', pairedAt: 1, connected: 0, sealed: true };
-    const client = createFakeHost({ 'phone.status': () => on({ lan: true, listening: 'lan', lanUrls: ['http://192.168.1.5:47624'], devices: [dev], findIgnored: [{ id: 'x', name: 'Pixel', at: 1 }] }) });
+    const client = createFakeHost({ 'phone.status': () => on({ lan: true, listening: 'lan', lanUrls: ['http://192.168.1.5:47624'], devices: [dev], findIgnored: [{ id: 'x', name: 'Pixel', at: 1 }], findPair: true }) });
     const { user } = renderWithIdx(ui, { ...phone, client });
     await screen.findByTestId('phone-turn-off');
     const order = [...document.querySelectorAll('[data-settings-section], [data-advanced-toggle]')].map((el) => el.getAttribute('data-settings-section') ?? 'Advanced');
@@ -109,7 +109,7 @@ describe('Settings > Phone (ticket 624)', () => {
     expect(at('Turned away')).toBe(3);
     expect(order.at(-1)).toBe('Advanced');
     expect(order.filter((n) => n === 'Advanced')).toHaveLength(1);
-    // With a phone paired, the QR ways are in Advanced: the top has no pair button.
+    // With a phone paired and new phones allowed to pair by finding, the QR ways are in Advanced: the top has no pair button.
     expect(screen.queryByTestId('phone-pair-lan')).toBeNull();
     expect(screen.queryByTestId('phone-relay-input')).toBeNull();
     expect(screen.queryByTestId('phone-away-input')).toBeNull();
@@ -121,6 +121,24 @@ describe('Settings > Phone (ticket 624)', () => {
     }
     expect(screen.getByText(C.pairAnother)).toBeInTheDocument();
     expect(toggle.textContent).toBe(`Advanced · ${document.querySelectorAll('[data-advanced-rows] [data-settings-group] > *').length} settings`);
+  });
+
+  it('ticket 1356 default: a new phone pairs by QR, so the QR stays at the top with a phone paired; Advanced has "Let a new phone pair by finding this Mac" (off), which writes findPair', async () => {
+    const dev = { id: 'd1', name: 'Ana', pairedAt: 1, connected: 0, sealed: true };
+    let findPair = false;
+    const st = () => on({ lan: true, listening: 'lan', lanUrls: ['http://192.168.1.5:47624'], devices: [dev], findOn: true, findPair });
+    const client = createFakeHost({ 'phone.status': st, 'phone.configure': (p: { findPair?: boolean }) => { if (p.findPair !== undefined) findPair = p.findPair; return st(); } });
+    const { user } = renderWithIdx(ui, { ...phone, client });
+    await screen.findByTestId('phone-turn-off');
+    expect(screen.getByTestId('phone-pair-lan')).toBeInTheDocument();
+    await user.click(document.querySelector('[data-advanced-toggle]') as HTMLElement);
+    const sw = screen.getByTestId('phone-find-pair-switch') as HTMLInputElement;
+    expect(sw.checked).toBe(false);
+    expect(screen.getByText(PHONE_FIND.copy.pairSwitch)).toBeInTheDocument();
+    expect(screen.getByText(PHONE_FIND.copy.pairSwitchHelp)).toBeInTheDocument();
+    expect(PHONE_FIND.copy.pairSwitchHelp).toBe('Off: a new phone pairs by scanning the QR code. On: a phone on the same Wi-Fi can ask to connect and you click its number here.');
+    await user.click(sw);
+    expect(client.calls.filter((c) => c.method === 'phone.configure').map((c) => c.params)).toContainEqual({ findPair: true });
   });
 
   it('ticket 1356 R4-6: "Let phones on this Wi-Fi find this Mac" sits under Phone access and writes find; Tailscale is named once', async () => {

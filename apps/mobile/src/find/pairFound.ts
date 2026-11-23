@@ -11,7 +11,7 @@ const C = PHONE_FIND.copy;
 
 /** The words for each answer that ends a find request ("cancelled" shows nothing: the person tapped Cancel). */
 export const FIND_ERROR_COPY: Record<Exclude<FindError, 'cancelled'>, string> = {
-  macClosed: C.macClosed, denied: C.denied2, ignored: C.ignored, busy: C.busy, limited: C.limited, expired: C.expired, failed: C.failed, full: C.full, later: C.later,
+  macClosed: C.macClosed, denied: C.denied2, ignored: C.ignored, busy: C.busy, limited: C.limited, expired: C.expired, failed: C.failed, full: C.full, later: C.later, qr: C.qr,
 };
 
 /**

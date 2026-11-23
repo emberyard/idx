@@ -90,6 +90,7 @@ export interface GatewayDeps {
     sealingReady: () => Promise<boolean>;
     /** R4-6: a phone was paired by finding. */
     onFindPaired?: () => void;
+    pairAllowed?: () => boolean;
     /** This Mac's home addresses on the sealed listener's port (`http://<ip>:<port>`), first in a sealed phone's list. */
     addresses: (port: number) => string[];
   } | undefined;
@@ -546,6 +547,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
         addresses: () => sealedFirst(deps.addresses?.() ?? []), stepUpMacId: () => deps.stepUpMacId?.() ?? '', validKey: validStepUpKey,
         sealingReady: sealed.sealingReady, log: (m) => deps.log(m), onChange: deps.onChange,
         ...(sealed.onFindPaired ? { onFindPaired: sealed.onFindPaired } : {}),
+        ...(sealed.pairAllowed ? { pairAllowed: sealed.pairAllowed } : {}),
       });
     });
   };

@@ -10,7 +10,8 @@ import { isNightly } from '../nightly/updates';
  */
 
 /** A Mac's advert: its Bonjour instance name (the key), the name shown, and its public id (picks out a paired Mac later). */
-export interface FoundMac { key: string; name: string; id: string }
+/** `pair`: the advert says this Mac lets a NEW phone pair by finding (unauthenticated: it only picks Connect or Scan the QR code). */
+export interface FoundMac { key: string; name: string; id: string; pair?: boolean }
 export type FinderState = 'ready' | 'denied' | 'failed';
 export interface FinderEvents {
   found: (mac: FoundMac) => void;
@@ -64,7 +65,7 @@ export function finderOf(native: FindNative, type: string): MacFinder {
           if (key && seen.delete(key)) for (const c of [...callers]) c.lost(key);
           return;
         }
-        const mac = { key, name: ad.name, id: ad.id };
+        const mac: FoundMac = { key, name: ad.name, id: ad.id, ...(ad.pair ? { pair: true } : {}) };
         seen.set(key, mac);
         for (const c of [...callers]) c.found(mac);
       }),

@@ -54,6 +54,7 @@ export function PairScreen() {
   const [others, setOthers] = useState(false);
   const showQr = !finder || others;
   const [finding, setFinding] = useState<{ mac: FoundMac; code: string | null } | null>(null);
+  const [qrOnly, setQrOnly] = useState<ReadonlySet<string>>(() => new Set());
   const [findError, setFindError] = useState<string | null>(null);
   const findCancel = useRef<{ current: boolean; close?: () => void }>({ current: false });
   useEffect(() => () => { findCancel.current.current = true; findCancel.current.close?.(); }, []);
@@ -81,6 +82,8 @@ export function PairScreen() {
     if (cancel.current) return;
     if (!r.ok) {
       setFinding(null);
+      // This Mac pairs new phones by QR: its card turns into "Scan the QR code" (no error line).
+      if (r.error === 'qr') { setQrOnly((xs) => new Set(xs).add(mac.key)); return; }
       if (r.error !== 'cancelled') setFindError(FIND_ERROR_COPY[r.error]);
       // R4-1: the Mac's find budget is used up: the QR way is shown at once.
       if (r.error === 'limited') setOthers(true);
@@ -173,7 +176,7 @@ export function PairScreen() {
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView style={s.fill} contentContainerStyle={st.page} keyboardShouldPersistTaps="handled">
           <T style={[TYPE.largeTitle, { color: c['foreground-strong'] }]} accessibilityRole="header" maxFontSizeMultiplier={MAX_SCALE}>{N.pairTitle}</T>
-          {finder && !quiet ? <FindSection nearby={nearby} connecting={finding ? finding.mac.key : null} error={findError} onConnect={(m) => void connectFound(m)} /> : null}
+          {finder && !quiet ? <FindSection nearby={nearby} connecting={finding ? finding.mac.key : null} error={findError} onConnect={(m) => void connectFound(m)} onScan={() => void startScan()} qrOnly={qrOnly} /> : null}
           {/* Shown while typing too, so the form can be closed again (back to the found Mac). */}
           {finder && !scanning && !denied ? <OtherWays open={others} onPress={() => { setOthers((v) => !v); setTyping(false); }} /> : null}
           {quiet || !showQr ? null : (

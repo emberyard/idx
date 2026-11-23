@@ -98,7 +98,7 @@ describe('IDX-1356 round 4 attacks, refused', { timeout: 120_000 }, () => {
     if (dataDir) rmSync(dataDir, { recursive: true, force: true });
   });
 
-  async function boot(opts: { lan?: boolean; find?: boolean; roomy?: boolean; requestMs?: number; presence?: boolean } = {}) {
+  async function boot(opts: { lan?: boolean; find?: boolean; roomy?: boolean; requestMs?: number; presence?: boolean; findPair?: boolean } = {}) {
     dataDir = realpathSync(mkdtempSync(join(tmpdir(), 'idx-r4-')));
     const phoneDir = join(dataDir, 'phone-dist');
     mkdirSync(join(phoneDir, 'assets'), { recursive: true });
@@ -120,7 +120,7 @@ describe('IDX-1356 round 4 attacks, refused', { timeout: 120_000 }, () => {
     await desk.ready;
     if (opts.presence !== false) await desk.call('time.presence', { idleMs: 0, locked: false, asleep: false, appFocused: false });
     const port = await freePort();
-    await desk.call('phone.configure', { enabled: true, lan: opts.lan ?? false, port, ...(opts.find === undefined ? {} : { find: opts.find }) });
+    await desk.call('phone.configure', { enabled: true, lan: opts.lan ?? false, port, findPair: opts.findPair ?? true, ...(opts.find === undefined ? {} : { find: opts.find }) });
     return { desk, port };
   }
   const advert = () => until('advert', async () => ads.at(-1));
@@ -468,7 +468,34 @@ describe('IDX-1356 round 4 attacks, refused', { timeout: 120_000 }, () => {
     await p;
   });
 
-  it('R5-2 (owner decision pending, recorded so a change flips it on purpose): a stranger\'s signed hello with the default name raises a prompt and holds the one slot', async () => {
+  it('R5-2 default (a new phone pairs by QR): a stranger on the Wi-Fi raises no prompt, holds no slot and spends no budget; he and the owner\'s phone are told "pair by QR"', async () => {
+    const { desk } = await boot({ lan: true, findPair: false });
+    const ad = await advert();
+    expect(ad.txt.some((t) => t.startsWith(`${PHONE_FIND.txt.pair}=`))).toBe(false);
+    const url = `ws://127.0.0.1:${ad.port}${PHONE_FIND.path}`;
+    const k = security();
+    for (let i = 0; i < PHONE_FIND.exchanges.per10Min + 2; i += 1) {
+      const a = await attackerExchange(url, () => true, { name: 'iPhone', key: k.pub }, signed('iPhone', k));
+      expect(a.refused).toBe('qr');
+      expect(a.code).toBeUndefined(); // no Mac-side number ever exists
+    }
+    expect((await desk.call('phone.status', {})).findRequest).toBeUndefined();
+    expect((await desk.call('phone.status', {})).findPair).toBe(false);
+    const r = await findPair({ origin: `http://${ADDR}:${ad.port}`, scope: TYPE, name: 'iPhone', appVersion: '0.1.93', sec: security(), onCode: () => undefined });
+    expect(r).toEqual({ ok: false, error: 'qr' });
+    // Switched on: the advert says so, and nothing was spent while it was off (the budget is whole).
+    await desk.call('phone.configure', { findPair: true });
+    const on = await until('advert with pair', async () => ads.find((a) => a.txt.includes(`${PHONE_FIND.txt.pair}=1`)));
+    const got: (string | null | undefined)[] = [];
+    for (let i = 0; i < PHONE_FIND.exchanges.perMinute; i += 1) {
+      const x = await attackerExchange(`ws://127.0.0.1:${on.port}${PHONE_FIND.path}`, () => false, { name: 'iPhone', key: k.pub });
+      got.push(x.code ? 'number' : x.refused);
+      await new Promise((y) => setTimeout(y, 30));
+    }
+    expect(got).toEqual(Array(PHONE_FIND.exchanges.perMinute).fill('number'));
+  });
+
+  it('R5-2 switched on ("Let a new phone pair by finding this Mac"): today\'s behaviour, a stranger\'s signed hello raises a prompt and holds the one slot', async () => {
     const { desk } = await boot({ lan: true, requestMs: 4000 });
     const ad = await advert();
     const url = `ws://127.0.0.1:${ad.port}${PHONE_FIND.path}`;

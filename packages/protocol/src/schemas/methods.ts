@@ -699,7 +699,7 @@ export const methods = {
   'session.phoneState': { params: ById, result: PhoneState },
   /** IDX-624: the phone remote (Settings ▸ Phone). Desktop windows only: none of these is on PHONE_REMOTE.methods except `phone.folders`. */
   'phone.status': { params: Empty, result: PhoneRemoteStatus },
-  'phone.configure': { params: z.object({ enabled: z.boolean().optional(), lan: z.boolean().optional(), port: z.number().int().min(1024).max(65535).optional(), away: z.string().max(300).nullable().optional(), relay: z.string().max(300).nullable().optional(), bypassFromPhone: z.boolean().optional(), plainHome: z.boolean().optional(), unencryptedHome: z.boolean().optional(), find: z.boolean().nullable().optional() }), result: PhoneRemoteStatus },
+  'phone.configure': { params: z.object({ enabled: z.boolean().optional(), lan: z.boolean().optional(), port: z.number().int().min(1024).max(65535).optional(), away: z.string().max(300).nullable().optional(), relay: z.string().max(300).nullable().optional(), bypassFromPhone: z.boolean().optional(), plainHome: z.boolean().optional(), unencryptedHome: z.boolean().optional(), find: z.boolean().nullable().optional(), findPair: z.boolean().optional() }), result: PhoneRemoteStatus },
   /** A fresh one-time code (any earlier unused one stops working). `via` picks the address in the QR. */
   'phone.startPairing': { params: z.object({ via: z.enum(['tailscale', 'lan', 'away', 'relay']) }), result: PhonePairing },
   'phone.revoke': { params: z.object({ deviceId: Id }), result: PhoneRemoteStatus },
