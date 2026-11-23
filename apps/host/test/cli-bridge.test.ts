@@ -448,6 +448,17 @@ describe('IDX-932 CLI control surface (host side)', () => {
       expect(r.bridge.state().changes.filter((c) => c.tool === 'idx_chat_create')).toHaveLength(1);
     });
 
+    it('IDX-1366 review P-9: one chat reusing another chat\'s idempotency key gets its own run, not the other chat\'s answer', async () => {
+      on(r, 'chats');
+      const a = await ok(r.bridge.call('idx_chat_create', { projectId: P1, cli: 'claude', idempotencyKey: 'shared-k' }, 's1'));
+      const b = await ok(r.bridge.call('idx_chat_create', { projectId: P1, cli: 'claude', idempotencyKey: 'shared-k' }, 's2'));
+      expect((b as { replayed?: boolean }).replayed).toBeUndefined();
+      expect((b as { chatId: string }).chatId).not.toBe((a as { chatId: string }).chatId);
+      expect(r.app.calls.filter((c) => c.method === 'session.create')).toHaveLength(2);
+      const again = await ok(r.bridge.call('idx_chat_create', { projectId: P1, cli: 'claude', idempotencyKey: 'shared-k' }, 's1'));
+      expect(again).toMatchObject({ chatId: (a as { chatId: string }).chatId, replayed: true });
+    });
+
     it('a refusal is not remembered under its key: a retry after fixing the switch really runs', async () => {
       r.settings.set({ mcpWriteSettings: false });
       const first = await r.bridge.call('idx_settings_set', { key: 'composerVim', value: true, idempotencyKey: 'k-2' });

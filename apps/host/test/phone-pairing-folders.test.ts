@@ -40,7 +40,23 @@ describe('IDX-1366 phone folder list', () => {
     mkdirSync(join(home, 'Library'));
     symlinkSync('/', join(code, 'root-link'));
     symlinkSync(home, join(code, 'home-link'));
-    const names = listPhoneFolders([join(code, 'app')], home).map((f) => f.name).sort();
-    expect(names).toEqual(['alias', 'other', 'real-v2']);
+    const vol = tmp('phone-vol');
+    mkdirSync(join(vol, 'extproj'));
+    symlinkSync(join(vol, 'extproj'), join(code, 'ext')); // a project on an external drive: offered (review P-5)
+    mkdirSync(join(home, '.ssh'));
+    symlinkSync(join(home, '.ssh'), join(code, 'ssh-link'));
+    symlinkSync(code, join(code, 'self-link'));
+    // The temp folder lives under /private, a system root; the test passes the system roots without it.
+    const names = listPhoneFolders([join(code, 'app')], home, []).map((f) => f.name).sort();
+    expect(names).toEqual(['alias', 'ext', 'other', 'real-v2']);
+    expect(listPhoneFolders([join(code, 'app')], home).map((f) => f.name)).not.toContain('ext'); // real roots: a /private target is refused
+  });
+  it('a parent that is itself a link still lists its folders', () => {
+    const home = tmp('phone-home2');
+    const vol = tmp('phone-vol2');
+    mkdirSync(join(vol, 'w1'));
+    mkdirSync(join(vol, 'w2'));
+    symlinkSync(vol, join(home, 'work'));
+    expect(listPhoneFolders([join(home, 'work', 'w1')], home, []).map((f) => f.name)).toEqual(['w2']);
   });
 });

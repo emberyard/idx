@@ -1,3 +1,4 @@
+import { GEMINI_CLI } from '@idx/protocol/config'
 import { EventEmitter } from 'node:events'
 import type {
   CommandInfo, DriverEvents, EffortId, IdxPermissionMode, ModelOption, PermissionAnswer, ResumeOptions, SendInput, SessionDriver,
@@ -104,7 +105,14 @@ export class GeminiSession implements SessionDriver {
 
   /** One launch at a time: the second runs after the first settles, and finds the live process (the driver's own "already running" path). */
   #oneAtATime(work: () => Promise<void>): Promise<void> {
-    const run = this.#launching.then(work, work)
+    // Review P-8: the wait is capped, so a start that hangs before its own timeout (a stuck `choose()`) cannot block every later one.
+    // Twice the start timeout: at exactly one timeout the next start raced the first one's own timeout, joined the dying process
+    // and reported success with no process left (measured in gemini-session-lock.test.ts).
+    const limit = 2 * (this.#d.acp.handshakeTimeoutMs ?? GEMINI_CLI.handshakeTimeoutMs)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const capped = Promise.race([this.#launching, new Promise<void>((r) => { timer = setTimeout(r, limit); timer.unref?.() })])
+      .finally(() => { if (timer) clearTimeout(timer) })
+    const run = capped.then(work, work)
     this.#launching = run.catch(() => undefined)
     return run
   }

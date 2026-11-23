@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { agentPathInside, isSafeId, isSafeSegment, joinInside } from '../src/safe-path.js';
+import { agentPathInside, isSafeId, isSafeSegment, joinInside, safeLinkTarget } from '../src/safe-path.js';
 
 const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
@@ -36,5 +36,24 @@ describe('IDX-1366 shared path guard', () => {
     expect(joinInside('/r', '..', 'x')).toBeNull();
     expect(joinInside('/r', '/etc')).toBeNull();
     expect(joinInside('/r', '')).toBeNull();
+  });
+});
+
+describe('IDX-1366 review P-4/P-5 safeLinkTarget', () => {
+  const home = '/Users/me';
+  const code = '/Users/me/code';
+  it('offers links to other code: an external drive, another code folder, a synced drive', () => {
+    for (const ok of ['/Volumes/Ext/extproj', '/Volumes/Ext', '/Users/me/work/other', '/Users/me/code-archive/p', '/Users/me/Library/CloudStorage/Dropbox/docs',
+      '/Users/me/Library/Mobile Documents/com~apple~CloudDocs/notes', '/Users/me/code/sibling', '/srv/repos/x', '/Users/other/shared']) {
+      expect(safeLinkTarget(ok, [code], home), ok).toBe(true);
+    }
+  });
+  it('refuses /, home, anything at or above the guarded folder, system roots, /Volumes, hidden and app-data home folders', () => {
+    for (const bad of ['/', '/Users', home, code, '/System/Library', '/Library/Keychains', '/private/etc', '/etc', '/usr/local/bin', '/bin', '/sbin', '/var/db',
+      '/dev', '/cores', '/opt/homebrew', '/Applications/IDX.app', '/Volumes', '/Users/me/.ssh', '/Users/me/.gemini/tmp', '/Users/me/.claude',
+      '/Users/me/Library', '/Users/me/Library/Application Support/IDX', '/Users/me/Library/Mobile Documents/com~apple~mail', '/Users/me/Library/CloudStorage',
+      '/Users/me/Documents/x', '/Users/me/Desktop', '/Users/me/Downloads/a', 'relative/x', '']) {
+      expect(safeLinkTarget(bad, [code], home), bad).toBe(false);
+    }
   });
 });

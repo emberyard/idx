@@ -5,6 +5,6 @@
     "A wrong phone pairing code with an accented letter or emoji now counts as a wrong try."
   ],
   "behind": [
-    "Chat ids and folder names read from agent CLIs are checked before they become file paths. Project search no longer follows links out of the project, and a call still running is never forgotten by the repeat guard."
+    "Chat ids and folder names read from agent CLIs are checked before they become file paths. Project search and the phone's folder list still follow links to other code such as an external or synced drive, never to home, hidden, app-data or system folders, and a call still running is never forgotten by the repeat guard."
   ]
 }

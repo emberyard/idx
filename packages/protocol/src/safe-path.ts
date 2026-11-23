@@ -1,5 +1,5 @@
 import { lstatSync, realpathSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
 import { REVIEW } from './config-review.js';
 
 /**
@@ -53,6 +53,10 @@ export function linkBelow(real: string, rest: string): string | null {
  */
 export function agentPathInside(roots: readonly string[], abs: string): string | null {
   if (typeof abs !== 'string' || abs === '' || abs.includes('\0') || !isAbsolute(abs)) return null;
+  // IDX-1366 review P-1: `root/link/../x` normalises by name to `root/x`, but the OS follows `link` first. Only already-normal
+  // paths are judged (no `.`, `..` or `//`); Gemini always sends normal ones. A missing tail is then judged by the real path
+  // of its deepest existing folder, and no part of the tail may be a link.
+  if (normalize(abs) !== abs) return null;
   // A root is resolved like the target: through its deepest existing folder, so `/tmp/x` (missing) and `/private/tmp/x/f` agree.
   const realRoot = (r: string): string => {
     try { return realpathSync(resolve(r)); } catch { const { real, rest } = realAncestor(resolve(r)); return join(real, rest); }
@@ -63,7 +67,7 @@ export function agentPathInside(roots: readonly string[], abs: string): string |
   try {
     target = realpathSync(abs);
   } catch {
-    const { real, rest } = realAncestor(resolve(abs));
+    const { real, rest } = realAncestor(abs);
     if (linkBelow(real, rest) !== null) return null;
     target = join(real, rest);
   }
@@ -83,4 +87,40 @@ export function joinInside(root: string, ...parts: string[]): string | null {
   const base = resolve(root);
   const full = resolve(base, ...parts);
   return within(base, full) ? full : null;
+}
+
+/** Folders a link may never lead to: system areas (and everything in them). `/Volumes` itself too, but not a drive under it. */
+export const LINK_SYSTEM_ROOTS: readonly string[] = ['/System', '/Library', '/private', '/etc', '/usr', '/bin', '/sbin', '/var', '/dev', '/cores', '/opt', '/Applications'];
+/** Top-level home folders that hold app data or personal files rather than code (the phone list never offers them either). */
+export const HOME_APP_DATA: ReadonlySet<string> = new Set(['Applications', 'Desktop', 'Documents', 'Downloads', 'Library', 'Movies', 'Music', 'Pictures', 'Public']);
+/** Synced drives that live under `~/Library` but hold the person's own files (Dropbox, Google Drive, OneDrive, iCloud Drive). */
+const HOME_SYNCED: readonly (readonly string[])[] = [['Library', 'CloudStorage'], ['Library', 'Mobile Documents', 'com~apple~CloudDocs']];
+
+/**
+ * IDX-1366 review P-4/P-5: may IDX follow a link whose real target is `target` while browsing `guarded` (the folders being listed or
+ * searched)? A security fix keeps every ability, so links to other code (an external drive, a synced drive) are followed; links to
+ * `/`, the home folder, anything at or above `guarded`, system folders, `/Volumes` itself, hidden home folders (`~/.ssh`, `~/.gemini`)
+ * and app-data home folders (`~/Library`, `~/Documents` ...) are not. Pure: `target`, `guarded` and `home` are already real paths.
+ */
+export function safeLinkTarget(target: string, guarded: readonly string[], home: string, systemRoots: readonly string[] = LINK_SYSTEM_ROOTS): boolean {
+  if (typeof target !== 'string' || !isAbsolute(target) || target.includes('\0')) return false;
+  const t = resolve(target);
+  if (t === sep) return false;
+  for (const g of [...guarded, home]) {
+    const gg = resolve(g);
+    if (t === gg || within(t, gg)) return false;
+  }
+  for (const s of systemRoots) if (t === s || within(s, t)) return false;
+  if (t === '/Volumes') return false;
+  const h = resolve(home);
+  if (within(h, t)) {
+    const segs = relative(h, t).split(sep);
+    const first = segs[0] ?? '';
+    if (first.startsWith('.')) return false;
+    if (HOME_APP_DATA.has(first)) {
+      const synced = HOME_SYNCED.some((pre) => segs.length > pre.length && pre.every((x, i) => segs[i] === x));
+      if (!synced) return false;
+    }
+  }
+  return true;
 }

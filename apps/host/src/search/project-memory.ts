@@ -1,9 +1,10 @@
 import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { extname, join, relative } from 'node:path';
 import ignore from 'ignore';
 import { smartDisplayTitle } from '@idx/protocol/config';
 import { PROJECT_MEMORY as M } from '@idx/protocol/config-control';
-import { within } from '@idx/protocol/safe-path';
+import { LINK_SYSTEM_ROOTS, realFolder, safeLinkTarget, within } from '@idx/protocol/safe-path';
 import type { Db } from '../db/database.js';
 import { ControlError } from '../cli-bridge/guard.js';
 import type { ChatSearchIndex } from './chat-search-index.js';
@@ -33,6 +34,10 @@ export class ProjectMemory {
     db: Db;
     search: ChatSearchIndex;
     embeddingsOn: () => boolean;
+    /** IDX-1366: the home folder for the link rule (default: the user's). */
+    home?: string | undefined;
+    /** IDX-1366: system folders a link may never lead to (tests pass their own: the temp folder is under /private). */
+    linkSystemRoots?: readonly string[] | undefined;
   }) {}
 
   enabled(settings: { projectMemory?: boolean | undefined }): boolean {
@@ -152,6 +157,7 @@ export class ProjectMemory {
     const hits: Array<{ score: number; path: string; snippet: string }> = [];
     const stack = [root];
     const seenReal = new Set<string>([rootReal]);
+    const homeReal = realFolder(this.d.home ?? homedir());
     let seen = 0;
     let dirs = 0;
     while (stack.length > 0 && hits.length < limit && seen < M.fileMaxCount && dirs < M.dirMaxCount) {
@@ -166,7 +172,10 @@ export class ProjectMemory {
         if (!rel || ig.ignores(rel) || ig.ignores(`${rel}/`)) continue;
         let real: string;
         try { real = realpathSync(abs); } catch { continue; }
-        if (!within(rootReal, real) || seenReal.has(real)) continue; // out of the project, or already read through another name (loops end)
+        if (seenReal.has(real)) continue; // already read through another name: loops end
+        // Review P-4: a link out of the project is followed to other code (an external drive, a synced drive), never to home, a hidden
+        // or app-data home folder, a system folder, or the project's own parents.
+        if (!within(rootReal, real) && !safeLinkTarget(real, [rootReal], homeReal, this.d.linkSystemRoots ?? LINK_SYSTEM_ROOTS)) continue;
         seenReal.add(real);
         let st: ReturnType<typeof statSync>;
         try { st = statSync(real); } catch { continue; }
