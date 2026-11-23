@@ -65,7 +65,7 @@ export function PhonePairSheet({ open, onOpenChange }: { open: boolean; onOpenCh
     void client.call('phone.status', {}).then((st) => { if (live) setS(st); }, (e: unknown) => { if (live) setProblem(errorMessage(e)); });
     const off = client.on('phone.changed', (next) => {
       setS((prev) => {
-        // A phone just paired and connected: its code is used up (the Mac dropped it). IDX-1365: a pairing still waiting for the phone's
+        // A phone just paired and connected: its code is used up (the Mac dropped it). ticket 1365: a pairing still waiting for the phone's
         // first sealed session keeps the sheet as it is (if the phone never finishes, the Mac undoes it).
         if (prev && next.devices.filter((d) => d.seenThisRun).length > prev.devices.filter((d) => d.seenThisRun).length) { setPairing(null); setAnother(false); minted.current = false; }
         return next;
@@ -87,7 +87,7 @@ export function PhonePairSheet({ open, onOpenChange }: { open: boolean; onOpenCh
     return () => { document.removeEventListener('visibilitychange', onVis); window.removeEventListener('pagehide', cancel); };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- cancel reads refs only
   }, [open, client]);
-  // The QR whenever it is wanted and the Mac can show one: no paired phone has connected since this Mac app started (IDX-1365: an old
+  // The QR whenever it is wanted and the Mac can show one: no paired phone has connected since this Mac app started (ticket 1365: an old
   // pairing is not the phone in your hand), or "Pair another". Review D-11: a listener that is still starting comes in through
   // phone.changed and the QR follows then.
   const connected = s?.devices.some((d) => d.seenThisRun === true) ?? false;

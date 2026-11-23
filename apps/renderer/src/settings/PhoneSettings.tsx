@@ -139,7 +139,7 @@ export function PhoneSettings() {
 
   useEffect(() => client.on('phone.changed', (next) => {
     setStatus((prev) => {
-      // A phone just paired and connected: the code is used up, so the QR goes away (IDX-1365: not while it still waits for the phone).
+      // A phone just paired and connected: the code is used up, so the QR goes away (ticket 1365: not while it still waits for the phone).
       if (prev && next.devices.filter((d) => d.seenThisRun).length > prev.devices.filter((d) => d.seenThisRun).length) { setPairing(null); setPairVia(null); }
       return next;
     });
@@ -217,7 +217,7 @@ export function PhoneSettings() {
   // the window comes back, review D-4).
   useEffect(() => {
     if (!s || autoShown || document.visibilityState === 'hidden') return;
-    // IDX-1365: old pairings are not the phone in your hand: the QR shows until a paired phone has connected since this Mac app started.
+    // ticket 1365: old pairings are not the phone in your hand: the QR shows until a paired phone has connected since this Mac app started.
     if (pairing || !s.enabled || s.devices.some((d) => d.seenThisRun === true)) { setAutoShown(true); return; }
     // A listener still starting (or no address yet) waits for phone.changed; the QR follows when it can be shown.
     const ts = s.tailscale.running && s.tailscale.serving === true && Boolean(s.tailscale.dnsName);
