@@ -132,7 +132,7 @@ export const REMINDERS = { maxPending: 20, maxAheadMs: 8 * 24 * 3_600_000, title
 /** HTTP statuses the `idx-file://` protocol answers with. */
 /** ticket 1247 r2: the first-page picture of a PDF on its no-preview card (Quick Look in the main process): which files, and how big (px). */
 export const FILE_THUMBNAIL = { extensions: ['.pdf'] as readonly string[], sizePx: 640 } as const;
-export const HTTP_STATUS = { ok: 200, partialContent: 206, forbidden: 403, notFound: 404, methodNotAllowed: 405, rangeNotSatisfiable: 416 } as const;
+export const HTTP_STATUS = { ok: 200, partialContent: 206, temporaryRedirect: 307, forbidden: 403, notFound: 404, methodNotAllowed: 405, rangeNotSatisfiable: 416 } as const;
 /** IDX-65: a new tab opens on the start page (no page loaded); this is only what a blocked or empty address loads. */
 export const BROWSER_HOME_URL = 'about:blank';
 /** Browser tabs, URLs, device mode and zoom per project, under the data dir (restored after relaunch). */
@@ -410,7 +410,7 @@ export const APP_SCHEME = {
 
 /**
  * IDX-1333 (security review 22 Nov, finding 3): a local HTML page from chat loads in the Browser panel through this scheme, not file://,
- * so it can read only files under its own folder (a file:// page could fetch any file on the Mac and post it to the web).
+ * `idx-page://<token>/<absolute path>` (IDX-1357: the path mirrors file://): one random token per folder, so pages in different folders are different origins.
  * `idx-page://<token>/<path under the folder>`: one random token per folder, so pages in different folders are different origins.
  */
 export const LOCAL_PAGE = {
@@ -431,6 +431,23 @@ export const LOCAL_PAGE = {
   fallbackContentType: 'application/octet-stream',
   /** IDX-1342: bytes read from the start of a file to spot a private key under any name (PEM and OpenSSH keys start with their header). */
   sniffBytes: 512,
+  /**
+   * IDX-1357: the host that names a local file by its absolute path before its folder has a token. A served page's `file:///x` addresses are
+   * rewritten to `idx-page://file/x` (Chromium refuses file:// from any other origin), and a request there is redirected to the file's own
+   * folder origin, or refused. Nothing is ever served from this host.
+   */
+  routerHost: 'file',
+  /** IDX-1357: served text that gets its file:// addresses rewritten (larger files go out unchanged). */
+  rewriteTypes: ['text/html', 'application/xhtml+xml', 'image/svg+xml', 'text/css', 'text/javascript', 'application/json'],
+  rewriteMaxBytes: 32 * 1024 * 1024,
+  /**
+   * IDX-1357: what a local page may embed from ANOTHER folder (redirected to that folder's own origin), by request kind. Only kinds a page
+   * cannot read back: a frame is another origin, an image or video taints, a cross-origin stylesheet's rules throw. Scripts (they would run
+   * as the page, so a .js anywhere could be read through its globals), fonts (need a CORS grant), fetch/XHR and everything else stay refused.
+   */
+  crossFolder: {
+    mainFrame: 'page', subFrame: 'page', image: 'image', media: 'media', stylesheet: 'css',
+  } as Readonly<Record<string, 'page' | 'image' | 'media' | 'css'>>,
   /** Script stays on (reports need it); the page can still load web css, fonts and images, but cannot fetch, post or open sockets to another origin. */
   csp: "connect-src 'self'; form-action 'self'; base-uri 'self'; object-src 'none'",
 } as const;
