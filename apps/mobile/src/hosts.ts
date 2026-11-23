@@ -1,6 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 import { PHONE_REMOTE } from '@idx/protocol/config';
-import { cleanAddress, orderedOrigins } from '@idx/protocol/phone-ways';
+import { cleanAddress, orderedOrigins, wayOf } from '@idx/protocol/phone-ways';
 import { deviceSecurity } from './secure/device';
 
 /** A Mac this phone is paired with. The token is the device token the Mac made at pairing (it keeps only its SHA-256). */
@@ -22,6 +22,8 @@ export interface PairedHost {
   link?: { psk: string; room: string };
   /** IDX-1347: this phone registered its device key with the Mac (`macId` = the Mac's id inside step-up challenges). */
   stepUp?: { macId: string };
+  /** IDX-1356: paired by finding the Mac on this Wi-Fi. `id` = the Mac's public id in its Bonjour advert, so the phone can find it again. */
+  find?: { id: string };
 }
 
 /**
@@ -56,8 +58,13 @@ const valid = (h: unknown): h is PairedHost => {
     && (x.addresses === undefined || (Array.isArray(x.addresses) && x.addresses.every((a) => typeof a === 'string')))
     && (x.addressesAt === undefined || typeof x.addressesAt === 'number')
     && (x.link === undefined || linkOk(x.link))
-    && (x.stepUp === undefined || (typeof x.stepUp === 'object' && x.stepUp !== null && typeof (x.stepUp as { macId?: unknown }).macId === 'string'));
+    && (x.stepUp === undefined || (typeof x.stepUp === 'object' && x.stepUp !== null && typeof (x.stepUp as { macId?: unknown }).macId === 'string'))
+    && (x.find === undefined || findOk(x.find));
 };
+
+/** IDX-1356: the Mac's public id from its advert (16 hex characters). */
+export const FIND_ID_RE = /^[0-9a-f]{16}$/;
+const findOk = (v: unknown): boolean => typeof v === 'object' && v !== null && typeof (v as { id?: unknown }).id === 'string' && FIND_ID_RE.test((v as { id: string }).id);
 
 const linkOk = (v: unknown): boolean => {
   const l = v as { psk?: unknown; room?: unknown } | null;
@@ -125,6 +132,32 @@ export async function updateAddresses(origin: string, told: readonly unknown[], 
   if (same) return null;
   const next: PairedHost = { ...h, addresses, addressesAt: now };
   if (addresses.length === 0) delete next.addresses;
+  await save(hosts.map((x, i) => (i === at ? next : x)));
+  return next;
+}
+
+/**
+ * IDX-1356: this phone found its own Mac again on this Wi-Fi, at `found` (`http://<ip>:<port>`, e.g. after the Mac's IP or port
+ * changed). Returns the host with that address first and every other address kept, or null when nothing changes (not a find pairing,
+ * not a home address, or already first). Pure: the token, the seal and the pairing are untouched.
+ */
+export function refound(h: PairedHost, found: string, now = Date.now()): PairedHost | null {
+  if (!h.find) return null;
+  const origin = cleanAddress(found);
+  if (!origin || !origin.startsWith('http://') || wayOf(origin) !== 'home') return null;
+  if (originsOf(h)[0] === origin) return null;
+  // The list is read the way `originsOf` reads it, so nothing that was tried before is lost (the pairing address stays as the last resort).
+  const before = h.addressesAt === undefined ? [h.origin, ...(h.addresses ?? [])] : (h.addresses ?? []);
+  return { ...h, addresses: keptAddresses(origin, [origin, ...before], true), addressesAt: h.addressesAt ?? now };
+}
+
+/** IDX-1356: `refound`, kept in the Keychain. Returns the updated host, or null when nothing changed or the host is gone. */
+export async function refoundHost(origin: string, found: string, now = Date.now()): Promise<PairedHost | null> {
+  const hosts = await loadHosts();
+  const at = hosts.findIndex((x) => x.origin === origin);
+  if (at < 0) return null;
+  const next = refound(hosts[at]!, found, now);
+  if (!next) return null;
   await save(hosts.map((x, i) => (i === at ? next : x)));
   return next;
 }

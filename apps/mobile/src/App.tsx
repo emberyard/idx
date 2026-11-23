@@ -18,6 +18,7 @@ import { featureSince } from '@idx/protocol/config-compat';
 import { putPr } from './ship';
 import { applyLink, clearAutoSkip, openSingleWait, updateKind } from './links';
 import { useNightlyUpdates } from './nightly/updates';
+import { useRefind } from './find/refind';
 
 /**
  * IDX-674 P1: the native iPhone app. Not paired: the pairing screen. Paired: one socket to the Mac (bearer token from the
@@ -44,6 +45,8 @@ function Paired({ host }: { host: PairedHost }) {
   useSavedLists(host.origin);
   useOpenWaiting();
   useNightlyUpdates(host);
+  // IDX-1356: a Mac paired by finding it on this Wi-Fi is found again while the app is in front (a changed IP or port heals itself).
+  useRefind(conn, host);
   const compat = useApp((x) => x.compat);
   // A Mac that is too old can still be read. The phone app being too old stays a wall.
   const [readOnly, setReadOnly] = useState(false);

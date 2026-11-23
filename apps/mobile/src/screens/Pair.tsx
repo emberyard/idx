@@ -1,5 +1,5 @@
 import { PHONE_LINK } from '@idx/protocol/config-phone-link';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { KeyboardAvoidingView, Linking, Platform, ScrollView, StyleSheet, type TextInput, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { WAY_COPY, normalizeTypedCode, pairTargetFromTyped, parsePairingUrl, type PairError, type PairTarget } from '@idx/phone-core';
@@ -14,6 +14,12 @@ import { HAIRLINE, HIT, MAX_SCALE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } fro
 import { Screen, s } from '../ui';
 import { Button, Grouped, Input, Loader, Press, StripeCard, T } from '../kit';
 import { openInSafari } from './UpdateNeeded';
+import { PHONE_FIND } from '@idx/protocol/config-phone-find';
+import { deviceSecurity } from '../secure/device';
+import { macFinder, type FoundMac } from '../find/finder';
+import { FindCode, FindSection, useNearby } from '../find/FindSection';
+import { FIND_ERROR_COPY, pairFound } from '../find/pairFound';
+import { useShotFind } from '../shotFixture';
 
 const N = PHONE_REMOTE.native.copy;
 const NS = PHONE_NATIVE.settings;
@@ -41,6 +47,49 @@ export function PairScreen() {
   const codeField = useRef<ComponentRef<typeof TextInput>>(null);
   const addressField = useRef<ComponentRef<typeof TextInput>>(null);
   useEffect(() => { if (typing) addressField.current?.focus(); }, [typing]);
+  // IDX-1356: a binary with the find module and the device key looks for the Mac on this Wi-Fi while this screen is shown.
+  const finder = useMemo(() => (deviceSecurity() ? macFinder() : null), []);
+  const nearby = useNearby(finder);
+  const [finding, setFinding] = useState<{ mac: FoundMac; code: string | null } | null>(null);
+  const [findError, setFindError] = useState<string | null>(null);
+  const findCancel = useRef<{ current: boolean; close?: () => void }>({ current: false });
+  useEffect(() => () => { findCancel.current.current = true; findCancel.current.close?.(); }, []);
+  const shotFinding = useShotFind((x) => x.finding);
+  const shownCode = finding?.code ? { mac: finding.mac.name, code: finding.code } : shotFinding;
+
+  const connectFound = async (mac: FoundMac) => {
+    if (!finder || finding || busy) return;
+    const cancel: { current: boolean; close?: () => void } = { current: false };
+    findCancel.current = cancel;
+    setFindError(null);
+    setError(null);
+    setFinding({ mac, code: null });
+    const origin = await finder.originOf(mac.key);
+    if (cancel.current) return;
+    if (!origin) { setFinding(null); setFindError(FIND_ERROR_COPY.failed); return; }
+    const r = await pairFound(mac, origin, finder.type, { cancel, onCode: (code) => { if (!cancel.current) setFinding({ mac, code }); } });
+    if (cancel.current) return;
+    if (!r.ok) {
+      setFinding(null);
+      if (r.error !== 'cancelled') setFindError(FIND_ERROR_COPY[r.error]);
+      return;
+    }
+    let hosts: PairedHost[];
+    try {
+      hosts = await addHost(r.host, r.replaced);
+    } catch (e) {
+      setFinding(null);
+      setError(problem('keychain', `${N.keychainFailed} (${e instanceof Error ? e.message : String(e)})`));
+      return;
+    }
+    useApp.setState({ hosts, conn: 'connecting' });
+  };
+  const cancelFound = () => {
+    const cancel = findCancel.current;
+    cancel.current = true;
+    cancel.close?.();
+    setFinding(null);
+  };
 
   const run = async (t: PairTarget) => {
     setBusy(true);
@@ -101,11 +150,25 @@ export function PairScreen() {
     </View>
   );
   const quiet = typing || scanning || denied;
+  if (shownCode) {
+    return (
+      <Screen testID="screen-pair">
+        <ScrollView style={s.fill} contentContainerStyle={st.page}>
+          <FindCode mac={shownCode.mac} code={shownCode.code} />
+        </ScrollView>
+        <View style={[st.actions, { borderTopColor: c.separator, backgroundColor: c.background }]} testID="pair-actions">
+          <Button size="big" label={PHONE_FIND.copy.cancel} onPress={cancelFound} testID="find-cancel" />
+        </View>
+      </Screen>
+    );
+  }
+  const found = nearby.macs.length > 0;
   return (
     <Screen testID="screen-pair">
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView style={s.fill} contentContainerStyle={st.page} keyboardShouldPersistTaps="handled">
           <T style={[TYPE.largeTitle, { color: c['foreground-strong'] }]} accessibilityRole="header" maxFontSizeMultiplier={MAX_SCALE}>{N.pairTitle}</T>
+          {finder && !quiet ? <FindSection nearby={nearby} connecting={finding ? finding.mac.key : null} error={findError} onConnect={(m) => void connectFound(m)} /> : null}
           {quiet ? null : (
             <View style={st.steps} testID="pair-steps">
               {N.pairSteps.map((step, n) => (
@@ -203,7 +266,8 @@ export function PairScreen() {
               </>
             ) : (
               <>
-                <Button size="big" variant="primary" label={N.scan} onPress={() => void startScan()} disabled={busy} testID="pair-scan" />
+                {/* IDX-1356: a Mac found on this Wi-Fi has the one primary button (Connect); the QR code is the second way. */}
+                <Button size="big" variant={found ? 'secondary' : 'primary'} label={N.scan} onPress={() => void startScan()} disabled={busy || finding !== null} testID="pair-scan" />
                 <Button size="big" variant="quiet" label={N.typeInstead} onPress={() => setTyping(true)} testID="pair-type" />
               </>
             )}

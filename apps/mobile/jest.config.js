@@ -8,6 +8,8 @@ module.exports = {
     '^@idx/tokens$': '<rootDir>/../../packages/tokens/src/index.ts',
     // IDX-1347: the sealed home Wi-Fi path and the step-up (TypeScript sources, as for the other workspace packages).
     '^@idx/phone-relay/link$': '<rootDir>/../../packages/phone-relay/src/link-client.ts',
+    // IDX-1356: the find pairing (one tap on the phone, one click on the Mac).
+    '^@idx/phone-relay/find$': '<rootDir>/../../packages/phone-relay/src/find-client.ts',
     '^@idx/phone-relay/client$': '<rootDir>/../../packages/phone-relay/src/client.ts',
     '^@idx/link$': '<rootDir>/../../packages/link/src/index.ts',
     '^(\\.{1,2}/.*)\\.js$': '$1',

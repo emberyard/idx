@@ -47,6 +47,8 @@
  "usage",
  "settings",
  "pair",
+ "pair-find",
+ "pair-find-code",
  "gallery",
  "update",
  "chat-voice-recording",
