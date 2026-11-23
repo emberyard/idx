@@ -8,6 +8,7 @@ import { back, go, useApp } from '../store';
 import { HAIRLINE, SPACE, TYPE, useTheme } from '../theme';
 import { ConnectionLine, Screen } from '../ui';
 import { Button, EmptyState, Grouped, NavBar, Row, Section, Skeleton, T, TextButton } from '../kit';
+import { useProbe } from '../probe';
 
 const A = PHONE_REMOTE.app;
 const R = PHONE_REMOTE.v2.result;
@@ -18,6 +19,7 @@ const R = PHONE_REMOTE.v2.result;
  * app has no file diff yet.
  */
 export function ResultDetailScreen({ conn, id }: { conn: Connection; id: string }) {
+  const viewport = useProbe('viewport', 'result-list', 'result');
   const { c } = useTheme();
   const session = useApp((x) => x.sessions[id]);
   const [result, setResult] = useState<ChatResult | null | undefined>(undefined);
@@ -66,7 +68,7 @@ export function ResultDetailScreen({ conn, id }: { conn: Connection; id: string 
     <Screen testID="screen-result">
       <NavBar title={A.result} subtitle={title} onBack={back} backLabel={A.back} />
       <ConnectionLine />
-      <ScrollView testID="result-detail" contentContainerStyle={st.page}>
+      <ScrollView ref={viewport} testID="result-detail" contentContainerStyle={st.page}>
         {d && d.happened.length > 0 ? <Section first title={R.happened}>{lines(d.happened, 'result-happened')}</Section> : (
           <T style={[TYPE.reading, st.pad, { color: c.foreground }]} testID="result-summary">{result.spokenSummary ?? PHONE_WEB.copy.noMessage}</T>
         )}

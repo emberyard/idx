@@ -7,6 +7,7 @@ import { back, useApp } from '../store';
 import { SPACE, TYPE, useTheme } from '../theme';
 import { ConnectionLine, Screen, ago } from '../ui';
 import { EmptyState, Meter, NavBar, Row, Section, T } from '../kit';
+import { useProbe } from '../probe';
 
 const C = PHONE_USAGE.copy;
 const lowerFirst = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1);
@@ -16,6 +17,7 @@ const lowerFirst = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1)
  * A window with no figure says "Unknown" and draws an empty track (never 0%). The only warning word is inside the value, from 80%.
  */
 export function UsageScreen({ conn }: { conn?: Connection }) {
+  const viewport = useProbe('viewport', 'usage-list', 'usage');
   const { c } = useTheme();
   const usage = useApp((x) => x.usage);
   const accounts = useMemo(() => usageView(usage), [usage]);
@@ -33,7 +35,7 @@ export function UsageScreen({ conn }: { conn?: Connection }) {
     <Screen testID="screen-usage">
       <NavBar title={C.title} onBack={back} backLabel={PHONE_REMOTE.app.back} />
       <ConnectionLine />
-      <ScrollView style={{ flex: 1 }} testID="usage-list" contentContainerStyle={st.list}
+      <ScrollView ref={viewport} style={{ flex: 1 }} testID="usage-list" contentContainerStyle={st.list}
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['ink-2']} /> : undefined}>
         {usage?.enabled === false ? <EmptyState title={C.off} testID="usage-off" />
           : accounts.length === 0 ? <EmptyState title={C.empty} testID="usage-empty" />

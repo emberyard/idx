@@ -3,6 +3,7 @@ import { StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-na
 import { SymbolView } from 'expo-symbols';
 import { CODE_SCALE, MAX_SCALE, SPACE, TYPE } from '../theme';
 import { cutText, reportCut, reportsCutText } from '../truncation';
+import { pathLike } from '../layoutRules';
 import { CHEVRON_SYMBOL, SF_SYMBOL, type IconName } from './symbols';
 
 export type { IconName };
@@ -14,24 +15,35 @@ export type { IconName };
 /** Text with Dynamic Type capped at `MAX_SCALE`; code (the monospaced face) at `CODE_SCALE`. A caller's own cap wins. */
 export function T({ style, children, cutOk, ...rest }: ComponentProps<typeof Text> & { style?: StyleProp<TextStyle>; /** A cut that is designed (a list card's command that offers Review, a long title cut in the middle): the picture guard skips it. */ cutOk?: boolean }) {
   const mono = StyleSheet.flatten(style)?.fontFamily === TYPE.code.fontFamily;
-  if (reportsCutText() && typeof children === 'string' && !cutOk) return <MeasuredText style={style} mono={mono} {...rest}>{children}</MeasuredText>;
+  if (reportsCutText() && typeof children === 'string') return <MeasuredText style={style} mono={mono} designed={!!cutOk} {...rest}>{children}</MeasuredText>;
   return <Text maxFontSizeMultiplier={mono ? CODE_SCALE : MAX_SCALE} style={style} {...rest}>{children}</Text>;
 }
 
-/** The shots build only: the Text measures its own lines against its box and reports any it cut, so a picture with a cut label fails. */
-function MeasuredText({ style, mono, children, onTextLayout, onLayout, ...rest }: ComponentProps<typeof Text> & { children: string; mono: boolean }) {
+/**
+ * The shots build only: the Text measures its own lines against its box and reports any it cut, so a picture with a cut label fails.
+ * IDX-1354: a designed cut (`cutOk`) is still checked for the two cuts no design wants: a path, file or branch cut at its end (it must be cut in the
+ * middle) and a label squeezed under 64 pt.
+ */
+const SQUEEZED_PT = 64;
+function MeasuredText({ style, mono, designed, children, onTextLayout, onLayout, ...rest }: ComponentProps<typeof Text> & { children: string; mono: boolean; designed: boolean }) {
   const lines = useRef<{ text: string; height: number }[]>([]);
-  const box = useRef<number | undefined>(undefined);
+  const box = useRef<{ h: number; w: number } | undefined>(undefined);
   // The last layout decides: a Text cut on a first pass (before its row knew its width) and whole after it is not a cut.
-  const was = useRef(false);
+  const was = useRef(new Set<string>());
   const check = () => {
-    const cut = cutText({ source: children, numberOfLines: rest.numberOfLines, lines: lines.current, boxHeight: box.current });
-    if (cut !== was.current) { was.current = cut; reportCut(children, cut); }
+    const cut = cutText({ source: children, numberOfLines: rest.numberOfLines, lines: lines.current, boxHeight: box.current?.h });
+    const now = new Set<string>();
+    if (cut && !designed) now.add(children);
+    if (cut && pathLike(children) && rest.ellipsizeMode !== 'middle') now.add(`path cut at its end: ${children}`);
+    if (cut && box.current && box.current.w < SQUEEZED_PT) now.add(`squeezed to ${Math.round(box.current.w)} pt: ${children}`);
+    for (const k of now) if (!was.current.has(k)) reportCut(k, true);
+    for (const k of was.current) if (!now.has(k)) reportCut(k, false);
+    was.current = now;
   };
   return (
     <Text maxFontSizeMultiplier={mono ? CODE_SCALE : MAX_SCALE} style={style} {...rest}
       onTextLayout={(e) => { lines.current = e.nativeEvent.lines.map((l) => ({ text: l.text, height: l.height })); onTextLayout?.(e); check(); }}
-      onLayout={(e) => { box.current = e.nativeEvent.layout.height; onLayout?.(e); check(); }}>{children}</Text>
+      onLayout={(e) => { box.current = { h: e.nativeEvent.layout.height, w: e.nativeEvent.layout.width }; onLayout?.(e); check(); }}>{children}</Text>
   );
 }
 

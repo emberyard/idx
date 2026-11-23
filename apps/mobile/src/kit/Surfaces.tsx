@@ -111,9 +111,21 @@ export function Loader({ size = 'small', testID }: { size?: 'small' | 'large' | 
 }
 
 export const EMPTY_VARIANTS = ['page', 'compact'] as const;
+/**
+ * IDX-1354: one voice for every empty state (as on the Mac): the title is one short line with no full stop; a second sentence in the title moves to
+ * the hint line under it. Callers pass their copy as it is; the words do not change, only where they sit.
+ */
+export function emptyWords(title: string, hint?: string): { title: string; hint?: string } {
+  const t = title.trim();
+  const cut = /^(.+?[.!?])\s+(\S.*)$/s.exec(t);
+  const head = (cut ? cut[1]! : t).replace(/\.$/, '');
+  const rest = [cut?.[2], hint].filter((x): x is string => !!x && x.trim() !== '').join(' ');
+  return rest ? { title: head, hint: rest } : { title: head };
+}
 /** A calm centred state: an icon, a title, one line, and at most one action. `compact` sits inside a card. */
-export function EmptyState({ title, hint, busy, testID, actionLabel, onAction, icon = 'inbox', variant = 'page' }: { title: string; hint?: string; busy?: boolean; testID?: string; actionLabel?: string; onAction?: () => void; icon?: IconName; variant?: (typeof EMPTY_VARIANTS)[number] }) {
+export function EmptyState({ title: rawTitle, hint: rawHint, busy, testID, actionLabel, onAction, icon = 'inbox', variant = 'page' }: { title: string; hint?: string; busy?: boolean; testID?: string; actionLabel?: string; onAction?: () => void; icon?: IconName; variant?: (typeof EMPTY_VARIANTS)[number] }) {
   const { c } = useTheme();
+  const { title, hint } = emptyWords(rawTitle, rawHint);
   return (
     <View style={[st.empty, variant === 'compact' ? st.emptyCompact : null]} testID={testID}>
       <View style={st.emptyIcon} accessibilityElementsHidden>

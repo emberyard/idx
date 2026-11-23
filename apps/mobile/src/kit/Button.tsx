@@ -3,6 +3,8 @@ import { Animated, Pressable, StyleSheet, View, type StyleProp, type TextStyle, 
 import { BIG, HIT, RADIUS, SPACE, TYPE, useTheme, type Palette } from '../theme';
 import { Icon, T, type IconName } from './base';
 import { usePressFx } from './Motion';
+import { useProbe } from '../probe';
+import { DANGER_WORDS } from './Press';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -39,8 +41,9 @@ export function Button({ label, onPress, onLongPress, variant = 'secondary', siz
   const bare = variant === 'ghost' || variant === 'quiet';
   // Press: scale .98 and a dip in opacity over 120 ms on the native driver (the dip only with Reduce Motion).
   const fx = usePressFx();
+  const probe = useProbe('target', testID, label, { danger: variant === 'danger' || DANGER_WORDS.test(label) });
   return (
-    <AnimatedPressable onPressIn={fx.onPressIn} onPressOut={fx.onPressOut} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} {...(accessibilityHint ? { accessibilityHint } : {})} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress} onLongPress={onLongPress} testID={testID}
+    <AnimatedPressable ref={probe} onPressIn={fx.onPressIn} onPressOut={fx.onPressOut} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} {...(accessibilityHint ? { accessibilityHint } : {})} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress} onLongPress={onLongPress} testID={testID}
       style={[st.btn, big ? st.big : null, bare ? st.bare : null, { backgroundColor: bg }, disabled ? { opacity: variant === 'primary' ? 1 : 0.38 } : fx.style, style]}>
       {icon}
       <T style={[TYPE.button, st.label, { color: fg }, labelStyle]}>{label}</T>
@@ -57,8 +60,9 @@ export function IconButton({ name, label, onPress, testID, variant = 'subtle', d
   const { c } = useTheme();
   const bg = variant === 'subtle' ? c.fill : variant === 'danger' ? c['danger-solid'] : 'transparent';
   const fg = variant === 'danger' ? c['on-danger'] : variant === 'quiet' ? c['ink-2'] : c['foreground-strong'];
+  const probe = useProbe('target', testID, label, { slop: SPACE.xs, danger: variant === 'danger' || DANGER_WORDS.test(label) });
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress} testID={testID} hitSlop={SPACE.xs}
+    <Pressable ref={probe} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress} testID={testID} hitSlop={SPACE.xs}
       style={({ pressed }) => [st.icon, { backgroundColor: bg, opacity: disabled ? 0.38 : pressed ? 0.6 : 1 }]}>
       <Icon name={name} color={fg} size={SPACE.lg + SPACE.xs} />
     </Pressable>
@@ -68,8 +72,9 @@ export function IconButton({ name, label, onPress, testID, variant = 'subtle', d
 /** A labelled Stop: a filled square and the word, on the ink button, at least 44 pt. The square is 16 pt so it reads as Stop. */
 export function StopButton({ label, onPress }: { label: string; onPress: () => void }) {
   const { c } = useTheme();
+  const probe = useProbe('target', 'stop', label, { slop: SPACE.xs + SPACE.xs / 2, danger: true });
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} testID="stop" hitSlop={SPACE.xs + SPACE.xs / 2}
+    <Pressable ref={probe} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} testID="stop" hitSlop={SPACE.xs + SPACE.xs / 2}
       style={({ pressed }) => [st.stop, { backgroundColor: c['foreground-strong'], opacity: pressed ? 0.7 : 1 }]}>
       <View accessibilityElementsHidden style={[st.square, { backgroundColor: c.background }]} />
     </Pressable>

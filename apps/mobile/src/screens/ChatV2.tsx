@@ -5,7 +5,7 @@ import { PERF_ON, perfCount } from '../perfCount';
 import { Animated, FlatList, KeyboardAvoidingView, Platform, RefreshControl, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { File, Paths } from 'expo-file-system';
-import { commentRef, foldLabel, isReachabilityError, repairReplays, modelLabel, phoneCard, stepTitle, sticksToEnd, stepTitleNow, threadItems, toolCardsOf, pxFromEnd, type Connection, type RowPiece, type ThreadItem, type ToolCardData } from '@idx/phone-core';
+import { commentRef, foldLabel, isReachabilityError, rpcReason, repairReplays, modelLabel, phoneCard, stepTitle, sticksToEnd, stepTitleNow, threadItems, toolCardsOf, pxFromEnd, type Connection, type RowPiece, type ThreadItem, type ToolCardData } from '@idx/phone-core';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_CHAT_V2, PHONE_REMOTE, PERMISSION_MODES, UNITS, type PermissionModeId } from '@idx/protocol/config';
@@ -252,10 +252,10 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
     if (await submit(t, ids)) { setText(''); attach.clear(); }
   };
   const pickLibrary = async () => {
-    try { const got = await pickers.current.library(ATTACH.max - attach.items.length); if (got.length > 0) void attach.add(got); } catch (e) { attach.setNotice(e instanceof Error ? e.message : String(e)); }
+    try { const got = await pickers.current.library(ATTACH.max - attach.items.length); if (got.length > 0) void attach.add(got); } catch (e) { attach.setNotice(rpcReason(e instanceof Error ? e.message : String(e)).text); }
   };
   const pickCamera = async () => {
-    try { const got = await pickers.current.camera(); if (got) void attach.add([got]); } catch (e) { attach.setNotice(e instanceof Error ? e.message : String(e)); }
+    try { const got = await pickers.current.camera(); if (got) void attach.add([got]); } catch (e) { attach.setNotice(rpcReason(e instanceof Error ? e.message : String(e)).text); }
   };
   useEffect(() => {
     if (!online || queued.length === 0 || flushing.current) return;
@@ -366,7 +366,9 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
             scrollEventThrottle={32}
             // IDX-1343: the keyboard (or a taller message box) shrinks the thread's view; a thread that was at its end stays at its end, so the
             // decision card is not left under the message box (measured 297 pt under it on the simulator before this).
-            onLayout={(e) => { const h = e.nativeEvent.layout.height; const changed = box.current.viewH !== h; box.current.viewH = h; if (changed && stick.current) followIfStuck(); }}
+            // IDX-1354: with a decision waiting and the thread untouched, a new view height (the keyboard on a small phone) places the card again by the same
+            // rule (all of it, or its top), instead of leaving its answers under the message box wherever the first placement put them.
+            onLayout={(e) => { const h = e.nativeEvent.layout.height; const changed = box.current.viewH !== h; box.current.viewH = h; if (!changed) return; if (firstIdRef.current && !dragged.current) showDecision(); else if (stick.current) followIfStuck(); }}
             onContentSizeChange={(_w, h) => { box.current.contentH = h; followIfStuck(); }} />
           <JumpButton visible={showJump} label={C.jumpLatest} bottom={SPACE.md} onPress={() => { stick.current = true; setShowJump(false); toEnd(true); }} />
         </View>

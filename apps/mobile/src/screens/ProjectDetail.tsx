@@ -11,6 +11,7 @@ import { ConnectionLine, Screen, ago, statusWord } from '../ui';
 import { EmptyState, Icon, InfoRow, NavBar, Row, Section, T } from '../kit';
 import { SPACE, TYPE, useTheme } from '../theme';
 import { statusLine } from './Projects';
+import { useProbe } from '../probe';
 
 const P = PHONE_V2.copy.projects;
 const A = PHONE_REMOTE.app;
@@ -22,6 +23,7 @@ const CHATS_MAX = 20;
  * (the Mac's project card: branch, changed files, unpushed commits) and its recent results.
  */
 export function ProjectDetail({ id, conn }: { id: string; conn?: Connection | undefined }) {
+  const viewport = useProbe('viewport', 'project-list', 'project');
   const { c } = useTheme();
   const projects = useApp((x) => x.projects);
   const sessions = useApp((x) => x.sessions);
@@ -61,7 +63,7 @@ export function ProjectDetail({ id, conn }: { id: string; conn?: Connection | un
     <Screen testID="screen-project" edges={['top', 'left', 'right']}>
       <NavBar title={project.name} subtitle={row ? statusLine(row, null) : undefined} onBack={back} backLabel={A.back} />
       <ConnectionLine />
-      <ScrollView testID="project-detail" contentContainerStyle={{ paddingBottom: SPACE.xxl }}
+      <ScrollView ref={viewport} testID="project-detail" contentContainerStyle={{ paddingBottom: SPACE.xxl }}
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['ink-2']} /> : undefined}>
         <Section first grouped>
           <Row variant="nav" first title={SIDEBAR_NAV.copy.newChatNamed(project.name)} onPress={() => go({ name: 'new-chat', projectId: id })} testID="project-new-chat"

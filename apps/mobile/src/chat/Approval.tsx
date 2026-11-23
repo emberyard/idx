@@ -34,6 +34,7 @@ import { s } from '../ui';
 import { AGENT_CHOICE_LABEL } from '@idx/protocol/config';
 import { Button, CodeWell, Icon, Input, Press, StripeCard, T, TextButton, Textarea, type IconName } from '../kit';
 import { Sheet } from './Sheet';
+import { RpcNote } from './RpcNote';
 
 const A = PHONE_REMOTE.app;
 const C = PHONE_CHAT_V2.copy;
@@ -208,7 +209,8 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
       {qs.length === 1 ? <T style={[TYPE.reading, { color: c.foreground }]} testID="question-text">{qs[0]!.question}</T> : null}
     </>
   );
-  const err = error ? <T style={[TYPE.footnote, { color: c['danger-text'] }]} accessibilityRole="alert">{error}</T> : null;
+  // IDX-1354: the Mac's refusal in plain words (a sentence it sends stays as it is); raw codes and stacks only behind Details.
+  const err = error ? <RpcNote raw={error} testID="approval-error" /> : null;
   const offline = online ? null : <T style={[TYPE.meta, { color: c['ink-2'] }]} testID="approval-offline">{P.offline}</T>;
   const moreLine = more ? <T style={[TYPE.meta, { color: c['ink-3'] }]} testID="approval-more">{C.more(more)}</T> : null;
   const denyWithNote = (message: string) => { denyHaptic(); setNoteOpen(false); setNote(''); void answer('deny', { message }); };

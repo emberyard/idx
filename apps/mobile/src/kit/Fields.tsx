@@ -74,7 +74,7 @@ export function SearchField({ value, onChange, placeholder, testID, onCancel }: 
           onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} testID={testID} />
         {value.length > 0 ? (
           <Pressable accessibilityRole="button" accessibilityLabel={PHONE_V2.copy.search.cancel} onPress={() => onChange('')} testID={`${testID}-clear`} hitSlop={SPACE.md}
-            style={[st.clear, { backgroundColor: c['subtle-foreground'] }]}>
+            style={({ pressed }) => [st.clear, { backgroundColor: c['subtle-foreground'] }, pressed ? { opacity: 0.6 } : null]}>
             <Icon name="close" color={c.background} size={SPACE.md} />
           </Pressable>
         ) : null}
@@ -111,7 +111,7 @@ export function Segmented<V extends string>({ value, options, onChange, testID }
         const on = o.id === value;
         return (
           <Pressable key={o.id} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={o.label} onPress={() => onChange(o.id)} testID={`${testID}-${o.id}`}
-            style={[st.segmentPart, on ? { backgroundColor: c.card, borderColor: c.accent, borderWidth: HAIRLINE } : null]}>
+            style={({ pressed }) => [st.segmentPart, on ? { backgroundColor: c.card, borderColor: c.accent, borderWidth: HAIRLINE } : null, pressed ? { opacity: 0.6 } : null]}>
             <T style={[TYPE.subhead, MEDIUM, { color: on ? c['foreground-strong'] : c['muted-foreground'] }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{o.label}</T>
           </Pressable>
         );
