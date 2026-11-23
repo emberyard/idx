@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
-import { PHONE_FIND, formatFindCode } from '@idx/protocol/config-phone-find';
+import { PHONE_FIND, findPairingOn, formatFindCode } from '@idx/protocol/config-phone-find';
 import { HAIRLINE, HIT, MAX_SCALE, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Button, Card, Chevron, Icon, Loader, Press, StripeCard, T } from '../kit';
 import type { FinderState, FoundMac, MacFinder } from './finder';
@@ -27,7 +27,10 @@ export function useNearby(finder: MacFinder | null, waited0 = false): Nearby {
     return () => { clearTimeout(t); stop(); };
   }, [finder]);
   if (state === 'denied') return { macs: [], state: 'denied' };
-  if (macs.length) return { macs, state: 'found' };
+  // R6-1: one card per Mac id. Two adverts with the same id (one may be a fake with a look-alike name) are one card, and that card can
+  // only open the QR scanner (or, for a Mac this phone is paired with, reconnect through its own sealed link).
+  const one = macs.filter((m, i) => macs.findIndex((x) => x.id === m.id) === i);
+  if (one.length) return { macs: one, state: 'found' };
   if (state === 'failed') return { macs, state: 'failed' };
   return { macs, state: waited ? 'none' : 'searching' };
 }
@@ -36,12 +39,14 @@ export function useNearby(finder: MacFinder | null, waited0 = false): Nearby {
  * The Mac found on this Wi-Fi is the screen: one card per Mac with its name and Connect (the one primary action). Before one is found,
  * a quiet "looking" line (with one line of help after a few seconds); with Local Network off, the way to turn it on.
  */
-export function FindSection({ nearby, connecting, error, onConnect, onScan, qrOnly }: {
+export function FindSection({ nearby, connecting, error, onConnect, onScan, qrOnly, paired }: {
   nearby: Nearby; connecting: string | null; error: string | null; onConnect: (mac: FoundMac) => void;
   /** Opens the QR scanner (a Mac that pairs new phones by QR, the default). */
   onScan?: () => void;
   /** Macs that answered "pair by QR" to a Connect (their advert may be older). */
   qrOnly?: ReadonlySet<string>;
+  /** Find ids of Macs this phone holds a sealed pairing with: nothing to do, it reconnects by itself. */
+  paired?: ReadonlySet<string>;
 }) {
   const { c } = useTheme();
   return (
@@ -67,8 +72,10 @@ export function FindSection({ nearby, connecting, error, onConnect, onScan, qrOn
                     <T style={[TYPE.secondary, { color: c['ink-2'] }]}>{C.sectionTitle}</T>
                   </View>
                 </View>
-                {/* Default: a new phone pairs by QR. The found Mac stays the screen; its one button opens the scanner. */}
-                {m.pair !== true || qrOnly?.has(m.key) ? (
+                {/* A new phone pairs by QR (R6-1: the advert's pair key is ignored unless find pairing ships). A paired Mac reconnects. */}
+                {paired?.has(m.id) ? (
+                  <T style={[TYPE.secondary, { color: c['ink-2'] }]} testID={`find-paired-${m.id}`}>{C.pairedLine}</T>
+                ) : !findPairingOn() || m.pair !== true || qrOnly?.has(m.key) ? (
                   <View style={st.gap}>
                     <T style={[TYPE.secondary, { color: c['ink-2'] }]} testID={`find-qr-line-${m.id}`}>{C.qrLine}</T>
                     <Button size="big" label={C.scanQr} variant="primary" onPress={() => onScan?.()} disabled={connecting !== null} testID={`find-scan-${m.id}`} accessibilityLabel={`${C.scanQr} (${m.name})`} />

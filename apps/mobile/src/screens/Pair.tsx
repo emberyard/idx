@@ -14,11 +14,11 @@ import { HAIRLINE, HIT, MAX_SCALE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } fro
 import { Screen, s } from '../ui';
 import { Button, Grouped, Input, Loader, Press, StripeCard, T } from '../kit';
 import { openInSafari } from './UpdateNeeded';
-import { PHONE_FIND } from '@idx/protocol/config-phone-find';
+import { PHONE_FIND, findPairingOn } from '@idx/protocol/config-phone-find';
 import { deviceSecurity } from '../secure/device';
 import { macFinder, type FoundMac } from '../find/finder';
 import { FindCode, FindSection, OtherWays, useNearby } from '../find/FindSection';
-import { FIND_ERROR_COPY, pairFound } from '../find/pairFound';
+import { FIND_ERROR_COPY, pairFound, reuseFound } from '../find/pairFound';
 import { useShotFind } from '../shotFixture';
 
 const N = PHONE_REMOTE.native.copy;
@@ -58,11 +58,31 @@ export function PairScreen() {
   const [findError, setFindError] = useState<string | null>(null);
   const findCancel = useRef<{ current: boolean; close?: () => void }>({ current: false });
   useEffect(() => () => { findCancel.current.current = true; findCancel.current.close?.(); }, []);
+  // Macs this phone already holds a sealed pairing with: their card has nothing to do; the stored link is tried at the found address.
+  const [paired, setPaired] = useState<ReadonlySet<string>>(() => new Set());
+  useEffect(() => {
+    let live = true;
+    void loadHosts().then((hs) => { if (live) setPaired(new Set(hs.filter((h) => h.link && h.find).map((h) => h.find!.id))); }).catch(() => undefined);
+    return () => { live = false; };
+  }, []);
+  const reused = useRef(new Set<string>());
+  useEffect(() => {
+    if (!finder) return;
+    for (const m of nearby.macs) {
+      if (!paired.has(m.id) || reused.current.has(m.key)) continue;
+      reused.current.add(m.key);
+      void finder.originOf(m.key).then(async (origin) => {
+        const r = origin ? await reuseFound(m, origin).catch(() => null) : null;
+        if (r) useApp.setState({ hosts: r.hosts, conn: 'connecting' });
+      });
+    }
+  }, [finder, nearby.macs, paired]);
   const shotFinding = useShotFind((x) => x.finding);
   const shownCode = finding?.code ? { mac: finding.mac.name, code: finding.code } : shotFinding;
 
   const connectFound = async (mac: FoundMac) => {
-    if (!finder || finding || busy) return;
+    // R6-1: no path into the find exchange unless find pairing ships.
+    if (!findPairingOn() || !finder || finding || busy) return;
     const cancel: { current: boolean; close?: () => void } = { current: false };
     findCancel.current = cancel;
     setFindError(null);
@@ -176,7 +196,7 @@ export function PairScreen() {
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView style={s.fill} contentContainerStyle={st.page} keyboardShouldPersistTaps="handled">
           <T style={[TYPE.largeTitle, { color: c['foreground-strong'] }]} accessibilityRole="header" maxFontSizeMultiplier={MAX_SCALE}>{N.pairTitle}</T>
-          {finder && !quiet ? <FindSection nearby={nearby} connecting={finding ? finding.mac.key : null} error={findError} onConnect={(m) => void connectFound(m)} onScan={() => void startScan()} qrOnly={qrOnly} /> : null}
+          {finder && !quiet ? <FindSection nearby={nearby} connecting={finding ? finding.mac.key : null} error={findError} onConnect={(m) => void connectFound(m)} onScan={() => void startScan()} qrOnly={qrOnly} paired={paired} /> : null}
           {/* Shown while typing too, so the form can be closed again (back to the found Mac). */}
           {finder && !scanning && !denied ? <OtherWays open={others} onPress={() => { setOthers((v) => !v); setTyping(false); }} /> : null}
           {quiet || !showQr ? null : (

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, jest } from '@jest/globals';
 
 const mockStore = new Map<string, string>();
 const mockWrites: string[] = [];
@@ -19,6 +19,7 @@ jest.mock('../src/find/probe', () => ({ linkOpensAt: (h: { deviceId: string }, o
 
 // eslint-disable-next-line import/first -- after the mocks
 import { findServiceType, PHONE_FIND } from '@idx/protocol/config-phone-find';
+import { findPairingOverride } from '@idx/protocol/config-phone-find';
 import { addHost, loadHosts, originsOf, type PairedHost } from '../src/hosts';
 import { deviceSecurityOverride, type DeviceSecurity } from '../src/secure/device';
 import type { FinderEvents, FoundMac, MacFinder } from '../src/find/finder';
@@ -36,6 +37,9 @@ const REAL: PairedHost = { origin: 'http://192.168.1.5:47626', deviceId: 'real-d
 const FAKE_MAC: FoundMac = { key: 'Studio Mac (2)', name: 'Studio Mac', id: ID };
 const EVIL = 'http://192.168.1.66:47626';
 
+// These tests drive the find pairing itself, which is built but does not ship (FIND_PAIRING_SHIPPED): turned on here only.
+beforeAll(() => { findPairingOverride.current = true; });
+afterAll(() => { findPairingOverride.current = undefined; });
 beforeEach(() => { mockStore.clear(); mockWrites.length = 0; mockFindPair.mockReset(); mockProbe.mockReset(); mockProbe.mockImplementation(async () => false); mockFailWrites.n = 0; resetRefindProbes(); deviceSecurityOverride.current = sec; });
 afterEach(() => { deviceSecurityOverride.current = undefined; });
 

@@ -1,5 +1,5 @@
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
-import { PHONE_FIND } from '@idx/protocol/config-phone-find';
+import { PHONE_FIND, findPairingOn } from '@idx/protocol/config-phone-find';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 import { asBytes, b64urlEncode, pskFromB64, text, utf8, wipe } from './bytes.js';
 import type { RawSocket } from './client.js';
@@ -51,6 +51,8 @@ export async function findPair(opts: {
   cancel?: { current: boolean; close?: () => void };
   Ws?: RawCtor;
 }): Promise<FindPairResult> {
+  // Round 6: pairing a new phone by finding does not ship. Nothing is opened, nothing is sent: pair by QR.
+  if (!findPairingOn()) return { ok: false, error: 'qr' };
   const url = findSocketOf(opts.origin);
   if (!url) return { ok: false, error: 'failed' };
   let stepUpKey: string;

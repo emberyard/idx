@@ -3,11 +3,11 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { createServer } from 'node:net';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { WebSocket, WebSocketServer } from 'ws';
 import { PHONE_REMOTE, isTailscaleIPv4 } from '@idx/protocol/config';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
-import { PHONE_FIND } from '@idx/protocol/config-phone-find';
+import { PHONE_FIND, findPairingOverride } from '@idx/protocol/config-phone-find';
 import { createRpcClient, type RpcClient } from '@idx/protocol/rpc';
 import { b64urlEncode, findHelloMessage, findIdent, readFindRefusal, startFindHost, startFindPhone } from '@idx/phone-relay';
 import { findPair } from '@idx/phone-relay/find';
@@ -85,6 +85,10 @@ function attackerExchange(url: string, keep: (code: string) => boolean, who: { n
 const signed = (name: string, key: DeviceSecurity & { pub: string }) => async (s: NonNullable<Exchange['session']>) =>
   ({ t: 'hello', name, stepUpKey: key.pub, sig: b64urlEncode(await key.sign(findHelloMessage(s.transcriptHash()!))) });
 
+// These tests drive the find pairing itself, which is built but does not ship (FIND_PAIRING_SHIPPED): turned on here only.
+beforeAll(() => { findPairingOverride.current = true; });
+afterAll(() => { findPairingOverride.current = undefined; });
+
 describe('IDX-1356 round 4 attacks, refused', { timeout: 120_000 }, () => {
   let dataDir: string;
   let host: RunningHost | null = null;
@@ -119,8 +123,15 @@ describe('IDX-1356 round 4 attacks, refused', { timeout: 120_000 }, () => {
     clients.push(desk);
     await desk.ready;
     if (opts.presence !== false) await desk.call('time.presence', { idleMs: 0, locked: false, asleep: false, appFocused: false });
-    const port = await freePort();
-    await desk.call('phone.configure', { enabled: true, lan: opts.lan ?? false, port, findPair: opts.findPair ?? true, ...(opts.find === undefined ? {} : { find: opts.find }) });
+    // R6-3: a port picked by freePort() can be taken by another test file before the host binds it (parallel runs). The host then
+    // reports EADDRINUSE and never advertises, so the boot checks what configure says and picks another port instead of waiting.
+    let port = 0;
+    for (let attempt = 0; ; attempt += 1) {
+      port = await freePort();
+      const st = await desk.call('phone.configure', { enabled: true, lan: opts.lan ?? false, port, findPair: opts.findPair ?? true, ...(opts.find === undefined ? {} : { find: opts.find }) });
+      if (!st.error && st.listening !== 'off') break;
+      if (attempt >= 4) throw new Error(`phone access could not listen: ${st.error ?? st.listening}`);
+    }
     return { desk, port };
   }
   const advert = () => until('advert', async () => ads.at(-1));
@@ -618,4 +629,18 @@ describe('IDX-1356 round 4 attacks, refused', { timeout: 120_000 }, () => {
     expect(show(family)).toBe(family);
     expect(show('Café')).toBe('Café');
   });
+
+  it('R6-3 cause: a phone port taken by someone else is reported by configure (no advert is ever made), so a boot must pick another port, not wait', async () => {
+    const { desk } = await boot({ lan: true });
+    const taken = createServer();
+    await new Promise<void>((ok) => taken.listen(0, '0.0.0.0', () => ok()));
+    const busy = (taken.address() as { port: number }).port;
+    const before = ads.length;
+    const st = await desk.call('phone.configure', { port: busy });
+    expect(st.error).toBe(PHONE_REMOTE.copy.portBusy(busy));
+    await new Promise((x) => setTimeout(x, 300));
+    expect(ads.length).toBe(before);
+    await new Promise<void>((ok) => taken.close(() => ok()));
+  });
 });
+

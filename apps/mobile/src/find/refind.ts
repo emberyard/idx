@@ -14,11 +14,14 @@ import { linkOpensAt } from './probe';
  * a refusal (no "pair again" from a fake advert). Away from home nothing is found, so nothing changes.
  */
 /**
- * R5-5: probe budget per pairing (by device id), shared by every browse of that pairing: one probe at a time, at most
- * `PHONE_FIND.refind.per10Min` in 10 minutes, and after a failed one a pause that doubles up to `backoffMaxMs`. The newest found address
- * waits for its turn (older ones are dropped). A spoofed advert with many names or one that flaps costs at most that many handshakes.
+ * R5-5 / R6-2: probing found addresses, per pairing (by device id), shared by every browse of it. One probe at a time; at most
+ * `PHONE_FIND.refind.per10Min` in 10 minutes. Found addresses wait in a small queue (`queue` distinct entries, oldest first), so a newer
+ * advert never pushes an older one out; a failed address stays queued and is tried again after its own pause (doubling from `backoffMs`
+ * to `backoffMaxMs`). When the queue is full a new address replaces the entry that has failed most, never one not yet tried. A spoofed
+ * advert therefore costs at most the capped probes and cannot keep the real Mac's new address from being tried.
  */
-type ProbeState = { busy: boolean; at: number[]; failures: number; nextAt: number; pending: { origin: string; run: () => void } | null; kick: (() => void) | null };
+type Entry = { origin: string; fails: number; notBefore: number };
+type ProbeState = { busy: boolean; at: number[]; queue: Entry[]; kick: (() => void) | null };
 const probes = new Map<string, ProbeState>();
 /** Tests only. */
 export function resetRefindProbes(): void { probes.clear(); }
@@ -28,45 +31,51 @@ export function startRefind(finder: MacFinder, host: PairedHost, conn: Pick<Conn
   if (!id || !host.link) return () => undefined;
   const R = PHONE_FIND.refind;
   let st = probes.get(host.deviceId);
-  if (!st) { st = { busy: false, at: [], failures: 0, nextAt: 0, pending: null, kick: null }; probes.set(host.deviceId, st); }
+  if (!st) { st = { busy: false, at: [], queue: [], kick: null }; probes.set(host.deviceId, st); }
   const state = st;
   const tried = new Set<string>();
   let live = true;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const pump = (): void => {
-    if (!live || state.busy || !state.pending) return;
+    if (!live || state.busy || state.queue.length === 0) return;
     const t = now();
     state.at = state.at.filter((x) => t - x < R.windowMs);
-    const wait = Math.max(state.nextAt - t, state.at.length >= R.per10Min ? state.at[0]! + R.windowMs - t : 0);
-    if (wait > 0) {
-      if (!timer) timer = setTimeout(() => { timer = null; pump(); }, wait);
+    const capWait = state.at.length >= R.per10Min ? state.at[0]! + R.windowMs - t : 0;
+    const ready = state.queue.find((e) => e.notBefore <= t);
+    const wait = Math.max(capWait, ready ? 0 : Math.min(...state.queue.map((e) => e.notBefore)) - t);
+    if (wait > 0 || !ready) {
+      if (!timer) timer = setTimeout(() => { timer = null; pump(); }, Math.max(wait, 1));
       return;
     }
-    const job = state.pending;
-    state.pending = null;
     state.busy = true;
     state.at.push(t);
-    job.run();
+    void probe(host, ready.origin).catch(() => false).then(async (ok) => {
+      if (ok) {
+        state.queue = [];
+        if (live) {
+          const updated = await heal(host.origin, ready.origin).catch(() => null);
+          if (live && updated) conn.setUrls(originsOf(updated).map(socketUrlOf));
+        }
+      } else {
+        ready.fails += 1;
+        ready.notBefore = now() + Math.min(R.backoffMs * 2 ** (ready.fails - 1), R.backoffMaxMs);
+        // Back of the line: every other waiting address goes before it is tried again.
+        state.queue = [...state.queue.filter((e) => e !== ready), ready];
+      }
+      state.busy = false;
+      state.kick?.();
+    });
   };
   const check = (origin: string): void => {
     state.kick = pump;
-    state.pending = {
-      origin,
-      run: () => {
-        void probe(host, origin).catch(() => false).then(async (ok) => {
-          if (ok) { state.failures = 0; state.nextAt = 0; } else {
-            state.failures += 1;
-            state.nextAt = now() + Math.min(R.backoffMs * 2 ** (state.failures - 1), R.backoffMaxMs);
-          }
-          if (ok && live) {
-            const updated = await heal(host.origin, origin).catch(() => null);
-            if (live && updated) conn.setUrls(originsOf(updated).map(socketUrlOf));
-          }
-          state.busy = false;
-          state.kick?.();
-        });
-      },
-    };
+    if (!state.queue.some((e) => e.origin === origin)) {
+      if (state.queue.length >= R.queue) {
+        const worst = state.queue.reduce((a, b) => (b.fails > a.fails ? b : a));
+        if (worst.fails === 0) return; // all waiting addresses are untried: the newest waits for a later advert
+        state.queue = state.queue.filter((e) => e !== worst);
+      }
+      state.queue.push({ origin, fails: 0, notBefore: 0 });
+    }
     pump();
   };
   const stop = finder.browse({
@@ -84,7 +93,7 @@ export function startRefind(finder: MacFinder, host: PairedHost, conn: Pick<Conn
   return () => {
     live = false;
     if (timer) clearTimeout(timer);
-    if (state.kick === pump) { state.kick = null; state.pending = null; }
+    if (state.kick === pump) state.kick = null;
     stop();
   };
 }

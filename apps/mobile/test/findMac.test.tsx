@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, jest } from '@jest/globals';
 
 const mockStore = new Map<string, string>();
 jest.mock('expo-secure-store', () => ({
@@ -27,6 +27,7 @@ import { Linking } from 'react-native';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PHONE_FIND, findServiceType } from '@idx/protocol/config-phone-find';
+import { findPairingOverride } from '@idx/protocol/config-phone-find';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { socketUrlOf } from '@idx/phone-core';
 import { APP_VERSION } from '../src/appInfo';
@@ -41,7 +42,7 @@ import { useApp } from '../src/store';
 import { deviceSecurityOverride, type DeviceSecurity } from '../src/secure/device';
 import { findChannel, finderOf, finderOverride, macFinder, originOfResolved, type FinderEvents, type FoundMac, type MacFinder } from '../src/find/finder';
 import { NONE_FOUND_MS } from '../src/find/FindSection';
-import { FIND_ERROR_COPY } from '../src/find/pairFound';
+import { FIND_ERROR_COPY, pairFound } from '../src/find/pairFound';
 import { resetRefindProbes, startRefind } from '../src/find/refind';
 
 /**
@@ -69,6 +70,9 @@ function fakeFinder(origin: string | null = ORIGIN): MacFinder & { on: FinderEve
 }
 const okResult = { ok: true, token: 'c'.repeat(64), deviceId: 'dev-1', addresses: ['http://studio.local:47624', 'https://studio.tail1.ts.net'], psk: PSK, room: ROOM, findId: MAC.id, stepUpMacId: 'mac-1', replaceProven: false };
 
+// These tests drive the find pairing itself, which is built but does not ship (FIND_PAIRING_SHIPPED): turned on here only.
+beforeAll(() => { findPairingOverride.current = true; });
+afterAll(() => { findPairingOverride.current = undefined; });
 beforeEach(() => {
   mockStore.clear();
   mockFindPair.mockReset();
@@ -252,7 +256,7 @@ describe('Connect', () => {
     let seen: Record<string, unknown> = {};
     mockProbe.mockImplementation(async (h) => h.deviceId === 'dev-1'); // the old link does not open here; the new one does
     mockFindPair.mockImplementation(async (opts) => { seen = opts; return { ...okResult, replaceProven: true }; });
-    await tapConnect(f);
+    await act(async () => { await pairFound(MAC, ORIGIN, findServiceType('stable'), { onCode: () => undefined, cancel: { current: false } }); });
     expect(seen.replaces).toEqual({ deviceId: 'old-dev', psk: PSK });
     expect(JSON.stringify(seen.replaces)).not.toContain('d'.repeat(64));
     expect((await loadHosts()).map((x) => x.deviceId)).toEqual(['dev-1']);
@@ -265,7 +269,7 @@ describe('Connect', () => {
     finderOverride.current = f;
     mockProbe.mockImplementation(async (h) => h.deviceId === 'dev-1');
     mockFindPair.mockImplementation(async () => ({ ...okResult, replaceProven: false }));
-    await tapConnect(f);
+    await act(async () => { await pairFound(MAC, ORIGIN, findServiceType('stable'), { onCode: () => undefined, cancel: { current: false } }); });
     expect((await loadHosts()).map((x) => x.deviceId).sort()).toEqual(['dev-1', 'old-dev']);
   });
 
@@ -275,7 +279,13 @@ describe('Connect', () => {
     const f = fakeFinder();
     finderOverride.current = f;
     mockProbe.mockImplementation(async (h, origin) => h.deviceId === 'old-dev' && origin === ORIGIN);
-    await tapConnect(f);
+    // R6-1: the card has nothing to do: the stored link is tried at the found address by itself.
+    await render(wrap(<PairScreen />));
+    await act(async () => { await new Promise<void>((x) => { setTimeout(x, 10); }); });
+    await act(async () => { f.on!.found(MAC); });
+    await act(async () => { await new Promise<void>((x) => { setTimeout(x, 20); }); });
+    expect(screen.getByTestId(`find-paired-${MAC.id}`)).toHaveTextContent(C.pairedLine);
+    expect(screen.queryByTestId(`find-connect-${MAC.id}`)).toBeNull();
     expect(mockFindPair).not.toHaveBeenCalled();
     const hosts = await loadHosts();
     expect(hosts.map((x) => x.deviceId)).toEqual(['old-dev']);
@@ -531,9 +541,7 @@ describe('one entry per Mac (QR and find pair the same Mac identity)', () => {
     let seen: Record<string, unknown> = {};
     mockProbe.mockImplementation(async (h) => h.deviceId === 'dev-1');
     mockFindPair.mockImplementation(async (opts) => { seen = opts; return { ...okResult, replaceProven: true }; });
-    await render(wrap(<PairScreen />));
-    await act(async () => { f.on!.found(MAC); });
-    await act(async () => { fireEvent.press(screen.getByTestId(`find-connect-${MAC.id}`)); });
+    await act(async () => { await pairFound(MAC, ORIGIN, findServiceType('stable'), { onCode: () => undefined, cancel: { current: false } }); });
     expect(seen.replaces).toEqual({ deviceId: 'qr-dev', psk: PSK });
     expect((await loadHosts()).map((x) => x.deviceId)).toEqual(['dev-1']);
   });

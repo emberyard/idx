@@ -2,7 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { WebSocket } from 'ws';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { isVersionString, type ProtocolRange } from '@idx/protocol/config-compat';
-import { PHONE_FIND } from '@idx/protocol/config-phone-find';
+import { PHONE_FIND, findPairingOn } from '@idx/protocol/config-phone-find';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 import { b64urlEncode, findIdent, findProof, findRefusalFrame, startFindHost, verifyFindHello, type FindSession } from '@idx/phone-relay';
 import type { FindRequests } from './find-requests.js';
@@ -44,6 +44,18 @@ const sameB64 = (a: string, b: Uint8Array): boolean => {
  * its half of the exchange and `asked`; a refusal says only why it ended. Anything unexpected closes the socket.
  */
 export function startFindLeg(ws: WebSocket, deps: FindLegDeps): void {
+  // Round 6 (R6-4): find pairing not shipped, or the owner's switch off: the first message gets "pair by QR" and the socket closes.
+  // No key pair is made, nothing is parsed, charged, shown or stored.
+  if (!findPairingOn() || deps.pairAllowed?.() !== true) {
+    let done = false;
+    const close = (): void => { if (done) return; done = true; try { ws.close(); } catch { /* closed */ } };
+    const timer = setTimeout(close, PHONE_FIND.handshakeMs);
+    timer.unref?.();
+    ws.once('message', () => { clearTimeout(timer); if (ws.readyState === 1) ws.send(findRefusalFrame('qr')); close(); });
+    ws.on('close', () => clearTimeout(timer));
+    ws.on('error', () => clearTimeout(timer));
+    return;
+  }
   const session: FindSession = startFindHost({ scope: deps.scope });
   let phase: 'exchange' | 'hello' | 'asked' | 'allowed' | 'rotate' | 'ended' = 'exchange';
   let promptId: string | null = null;
@@ -189,8 +201,6 @@ export function startFindLeg(ws: WebSocket, deps: FindLegDeps): void {
     // parsed as a well-formed commitment (junk ends here free); a well-formed exchange dropped after KEYS stays a spent try.
     if (!charged) {
       charged = true;
-      // Default: a new phone pairs by QR. Nothing is charged, nothing is shown, nothing notifies; the phone is told to scan the QR.
-      if (deps.pairAllowed?.() !== true) { sendRaw(findRefusalFrame('qr')); return end(); }
       const c = deps.requests.charge(deps.clientAddress);
       if (!c.ok) { deps.log(`phone find refused before the exchange (${c.error})`); sendRaw(findRefusalFrame(c.error)); return end(); }
       release = c.release;

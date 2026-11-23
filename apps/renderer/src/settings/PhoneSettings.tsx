@@ -4,7 +4,7 @@ import { PHONE_REMOTE, UNITS } from '#config';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { PHONE_LINK } from '@idx/protocol/config-phone-link';
-import { PHONE_FIND, plainPhoneName } from '@idx/protocol/config-phone-find';
+import { PHONE_FIND, findPairingOn, plainPhoneName } from '@idx/protocol/config-phone-find';
 import type { PhoneAlertKind, PhoneAlerts, PhoneDevice, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import { preload } from '../host/preload';
 import { formatAge } from '../lib/format';
@@ -246,7 +246,7 @@ export function PhoneSettings() {
   const stops = plainOffStops(s);
   // ticket 1356: a new phone pairs by QR (the default), so the QR stays at the top. Only where the owner let a new phone pair by finding
   // (and a phone is already paired, none needing to pair again) does it move into Advanced: another phone uses its own Connect.
-  const pairAtTop = s.findPair !== true || s.devices.length === 0 || s.devices.some((d) => d.pairAgain === true);
+  const pairAtTop = !(findPairingOn() && s.findPair === true) || s.devices.length === 0 || s.devices.some((d) => d.pairAgain === true);
   const awayPairRow = offerPair && s.awayAddress && !canPair ? (
     <SettingRow label={pairLabel} help={C.pairScan}
       below={pairVia === 'away' && pairing ? (
@@ -284,7 +284,7 @@ export function PhoneSettings() {
     </SettingRow>
   ) : null;
   const tailscaleRows = s.tailscale.serving ? 1 : 2;
-  const advancedCount = 1 + (s.findPair !== undefined ? 1 : 0) + 2 + 1 + (awayPairRow && !pairAtTop ? 1 : 0) + (pairRow && !pairAtTop ? 1 : 0) + tailscaleRows;
+  const advancedCount = 1 + (findPairingOn() && s.findPair !== undefined ? 1 : 0) + 2 + 1 + (awayPairRow && !pairAtTop ? 1 : 0) + (pairRow && !pairAtTop ? 1 : 0) + tailscaleRows;
 
   return (
     <div className="flex flex-col gap-8" data-testid="phone-settings">
@@ -357,7 +357,7 @@ export function PhoneSettings() {
       ) : null}
 
       {/* ticket 1356: phones turned away three times from the Wi-Fi prompt; Clear lets one ask again. */}
-      {s.findIgnored && s.findIgnored.length > 0 ? (
+      {findPairingOn() && s.findIgnored && s.findIgnored.length > 0 ? (
         <Section name="Turned away" title={PHONE_FIND.copy.ignoredTitle} more={PHONE_FIND.copy.ignoredHelp}>
           {s.findIgnored.map((p) => (
             <SettingRow key={p.id} label={plainPhoneName(p.name)} help={`${new Date(p.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}.`}
@@ -387,7 +387,7 @@ export function PhoneSettings() {
               <Switch aria-label={PHONE_FIND.copy.unencrypted} data-testid="phone-unencrypted-home" checked={unencrypted} disabled={busy} onChange={(e) => void configure({ unencryptedHome: e.target.checked })} />
             </SettingRow>
             {/* ticket 1356: a NEW phone pairs by QR unless the owner turns this on (round-5 review R5-2); paired phones find the Mac anyway. */}
-            {s.findPair === undefined ? null : (
+            {!findPairingOn() || s.findPair === undefined ? null : (
               <SettingRow label={PHONE_FIND.copy.pairSwitch} help={PHONE_FIND.copy.pairSwitchHelp}>
                 <Switch aria-label={PHONE_FIND.copy.pairSwitch} data-testid="phone-find-pair-switch" checked={s.findPair} disabled={busy} onChange={(e) => void configure({ findPair: e.target.checked })} />
               </SettingRow>

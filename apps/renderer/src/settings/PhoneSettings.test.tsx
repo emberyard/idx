@@ -1,5 +1,5 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 import { PHONE_REMOTE } from '#config';
@@ -11,7 +11,8 @@ import { SettingsNav } from './SettingsNav';
 import { SettingsView } from './SettingsView';
 import { unencryptedHomeOn } from './PhoneSettings';
 import { PHONE_LINK } from '@idx/protocol/config-phone-link';
-import { PHONE_FIND } from '@idx/protocol/config-phone-find';
+import { PHONE_FIND, findPairingOverride } from '@idx/protocol/config-phone-find';
+import { settingEntries } from './settingsIndex';
 
 const C = PHONE_REMOTE.copy;
 const UN = PHONE_FIND.copy.unencrypted;
@@ -29,6 +30,8 @@ const revokeVia = async (user: ReturnType<typeof renderWithIdx>['user'], name: s
   await user.click(await screen.findByRole('button', { name: `${name}: more` }));
   await user.click(await screen.findByRole('menuitem', { name: C.revoke }));
 };
+
+afterEach(() => { findPairingOverride.current = undefined; });
 
 describe('Settings > Phone (ticket 624)', () => {
   it('is listed in Settings and off by default', async () => {
@@ -97,6 +100,7 @@ describe('Settings > Phone (ticket 624)', () => {
   });
 
   it('ticket 1356: the page order for someone who just wants it to work, and ONE Advanced fold holding the rest', async () => {
+    findPairingOverride.current = true; // the layout if pairing new phones by finding ever ships
     const dev = { id: 'd1', name: 'Ana', pairedAt: 1, connected: 0, sealed: true };
     const client = createFakeHost({ 'phone.status': () => on({ lan: true, listening: 'lan', lanUrls: ['http://192.168.1.5:47624'], devices: [dev], findIgnored: [{ id: 'x', name: 'Pixel', at: 1 }], findPair: true }) });
     const { user } = renderWithIdx(ui, { ...phone, client });
@@ -124,6 +128,7 @@ describe('Settings > Phone (ticket 624)', () => {
   });
 
   it('ticket 1356 default: a new phone pairs by QR, so the QR stays at the top with a phone paired; Advanced has "Let a new phone pair by finding this Mac" (off), which writes findPair', async () => {
+    findPairingOverride.current = true; // the layout if pairing new phones by finding ever ships
     const dev = { id: 'd1', name: 'Ana', pairedAt: 1, connected: 0, sealed: true };
     let findPair = false;
     const st = () => on({ lan: true, listening: 'lan', lanUrls: ['http://192.168.1.5:47624'], devices: [dev], findOn: true, findPair });
@@ -456,6 +461,7 @@ describe('Settings > Phone (ticket 624)', () => {
   });
 
   it('IDX-1356: Turned away lists each ignored phone with a date, and Clear asks the host to forget it', async () => {
+    findPairingOverride.current = true; // the layout if pairing new phones by finding ever ships
     const F = PHONE_FIND.copy;
     const at = Date.UTC(2026, 10, 22, 18, 30);
     let status = on({ lan: true, listening: 'lan', findIgnored: [{ id: 'x1', name: 'Unknown iPhone', at }, { id: 'x2', name: 'Pixel 9', at: at + 60_000 }] });
@@ -476,6 +482,7 @@ describe('Settings > Phone (ticket 624)', () => {
   });
 
   it('R5-8: stored phone names are shown plain in Paired phones and Turned away (no direction or zero-width characters, no quote marks)', async () => {
+    findPairingOverride.current = true; // the layout if pairing new phones by finding ever ships
     const F = PHONE_FIND.copy;
     const client = createFakeHost({ 'phone.status': () => on({ lan: true, listening: 'lan', devices: [{ id: 'd1', name: 'Ana\u202E enohp', pairedAt: Date.now(), connected: 0 }], findIgnored: [{ id: 'x1', name: 'Pix\u200Bel\u201D Click \u201C', at: 1 }] }) });
     renderWithIdx(ui, { ...phone, client });
@@ -483,6 +490,21 @@ describe('Settings > Phone (ticket 624)', () => {
     expect(within(section).getByText('Pixel Click')).toBeInTheDocument();
     expect(screen.getByText('Ana enohp')).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/[\u202E\u200B\u201C\u201D]/);
+  });
+
+  it('round 6 (shipped build): no "Let a new phone pair by finding" row, no Turned away list, the QR at the top with a phone paired, and neither in Settings search', async () => {
+    const dev = { id: 'd1', name: 'Ana', pairedAt: 1, connected: 0, sealed: true };
+    const client = createFakeHost({ 'phone.status': () => on({ lan: true, listening: 'lan', lanUrls: ['http://192.168.1.5:47624'], devices: [dev], findOn: true, findPair: true, findIgnored: [{ id: 'x', name: 'Pixel', at: 1 }] }) });
+    renderWithIdx(ui, { ...phone, client });
+    await screen.findByTestId('phone-turn-off');
+    expect(screen.getByTestId('phone-pair-lan')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: PHONE_FIND.copy.ignoredTitle })).toBeNull();
+    await act(async () => { (document.querySelector('[data-advanced-toggle]') as HTMLElement).click(); });
+    expect(screen.queryByTestId('phone-find-pair-switch')).toBeNull();
+    expect(screen.queryByText(PHONE_FIND.copy.pairSwitch)).toBeNull();
+    const ids = settingEntries().map((e) => e.id);
+    expect(ids).not.toContain('section:phone-turned-away');
+    expect(settingEntries().some((e) => e.title === PHONE_FIND.copy.pairSwitch)).toBe(false);
   });
 
   it('IDX-1356: no Turned away section while no phone is ignored', async () => {

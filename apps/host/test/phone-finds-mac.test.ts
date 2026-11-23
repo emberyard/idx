@@ -4,11 +4,12 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { createServer } from 'node:net';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { WebSocket, WebSocketServer } from 'ws';
 import { PHONE_REMOTE, isTailscaleIPv4 } from '@idx/protocol/config';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { PHONE_FIND, findServiceType, findTxt, formatFindCode, readFindAdvert } from '@idx/protocol/config-phone-find';
+import { findPairingOverride } from '@idx/protocol/config-phone-find';
 import { createRpcClient, type RpcClient } from '@idx/protocol/rpc';
 import { b64urlEncode, findHelloMessage, findIdent, pskFromB64, sealPhoneSocket, startFindHost, startFindPhone, type FindSession, type RawSocket } from '@idx/phone-relay';
 import { findPair, findSocketOf } from '@idx/phone-relay/find';
@@ -94,6 +95,10 @@ async function until<T>(label: string, pred: () => Promise<T | null | undefined 
 
 const TYPE = '_idx-test._tcp';
 
+// These tests drive the find pairing itself, which is built but does not ship (FIND_PAIRING_SHIPPED): turned on here only.
+beforeAll(() => { findPairingOverride.current = true; });
+afterAll(() => { findPairingOverride.current = undefined; });
+
 describe('IDX-1356 phone finds the Mac on the same Wi-Fi', { timeout: 60_000 }, () => {
   let dataDir: string;
   let host: RunningHost | null = null;
@@ -130,10 +135,17 @@ describe('IDX-1356 phone finds the Mac on the same Wi-Fi', { timeout: 60_000 }, 
     await desk.ready;
     // The Mac app is open: desktop main reports presence (every 15 s in the app).
     if (opts.open !== false) await desk.call('time.presence', { idleMs: 0, locked: false, asleep: false, appFocused: false });
-    const port = await freePort();
+    // R6-3: a port picked by freePort() can be taken by another test file before the host binds it (parallel runs). The host then
+    // reports EADDRINUSE and never advertises, so the boot checks what configure says and picks another port instead of waiting.
+    let port = 0;
     // R4-6: home Wi-Fi off, so finding is on only with the owner's switch (tests turn it on unless they test that rule).
     // "Let a new phone pair by finding this Mac" is off by default; these tests pair by finding, so they turn it on unless told not to.
-    await desk.call('phone.configure', { enabled: true, lan: opts.lan ?? false, port, findPair: opts.findPair ?? true, ...(opts.find === false ? {} : { find: true }) });
+    for (let attempt = 0; ; attempt += 1) {
+      port = await freePort();
+      const st = await desk.call('phone.configure', { enabled: true, lan: opts.lan ?? false, port, findPair: opts.findPair ?? true, ...(opts.find === false ? {} : { find: true }) });
+      if (!st.error && st.listening !== 'off') break;
+      if (attempt >= 4) throw new Error(`phone access could not listen: ${st.error ?? st.listening}`);
+    }
     const ad = await until('advert', async () => ads.at(-1));
     const project = await desk.call('project.createSandbox', { name: 'Find proof' });
     const chat = await desk.call('session.create', { projectId: project.id, kind: 'claude', title: 'found chat' });

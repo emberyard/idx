@@ -16,6 +16,20 @@
  *
  * Browser-safe: no node built-ins, no cipher code. Everything is additive: a Mac or a phone without it pairs by QR as before.
  */
+/**
+ * IDX-1356 round 6 (lead's decision): pairing a NEW phone by finding is built but does NOT ship. What ships: QR for the first pairing,
+ * and a sealed pairing finding its Mac again by itself. With this false, no screen, advert or answer can start a find exchange on the
+ * phone, and the Mac answers every find pairing request "pair by QR" before any key work. Tests of the find pairing itself set
+ * `findPairingOverride.current = true`; nothing else may.
+ */
+export const FIND_PAIRING_SHIPPED = false as boolean;
+/** Tests only (see `FIND_PAIRING_SHIPPED`). */
+export const findPairingOverride: { current: boolean | undefined } = { current: undefined };
+/** Whether pairing a new phone by finding is reachable in this build. */
+export function findPairingOn(): boolean {
+  return findPairingOverride.current ?? FIND_PAIRING_SHIPPED;
+}
+
 export const PHONE_FIND = {
   /** The one WebSocket path of the find pairing. Binary messages, see `@idx/phone-relay` `find-session`. */
   path: '/v1/find',
@@ -74,7 +88,7 @@ export const PHONE_FIND = {
    * R5-5: re-finding a paired Mac (iPhone app): one sealed probe at a time per pairing, at most `per10Min` in 10 minutes, and after a
    * failed one a pause that doubles from `backoffMs` up to `backoffMaxMs`.
    */
-  refind: { per10Min: 4, windowMs: 10 * 60_000, backoffMs: 30_000, backoffMaxMs: 5 * 60_000 },
+  refind: { per10Min: 4, windowMs: 10 * 60_000, backoffMs: 30_000, backoffMaxMs: 5 * 60_000, queue: 4 },
   /** After this many "Not this phone" answers, that phone is ignored until the owner clears it in Settings ▸ Phone. */
   refusalsBeforeIgnore: 3,
   /** At most this many ignored phones are remembered (oldest dropped). */
@@ -128,10 +142,12 @@ export const PHONE_FIND = {
     pairSwitchHelp: 'Off: a new phone pairs by scanning the QR code. On: a phone on the same Wi-Fi can ask to connect and you click its number here.',
     /** Phone: a found Mac that pairs by QR. */
     qrLine: 'On that Mac: Settings › Phone › Show QR code',
+    /** Phone: a found Mac this iPhone is already paired with (it connects by itself). */
+    pairedLine: 'Paired with this iPhone. Connecting…',
     scanQr: 'Scan the QR code',
     qr: 'This Mac pairs by QR code. On that Mac: Settings › Phone › Show QR code.',
     findSwitch: 'Let phones on this Wi-Fi find this Mac',
-    findSwitchHelp: 'Your iPhone shows this Mac on the same Wi-Fi and pairs without a QR code. You pick the number it shows here.',
+    findSwitchHelp: 'A paired iPhone finds this Mac again on the same Wi-Fi by itself, even when its address changes. New phones pair by QR code.',
     /** Mac: Settings ▸ Phone ▸ Advanced section titles. */
     homeTitle: 'Home Wi-Fi',
     awayTitle: 'Away from home',

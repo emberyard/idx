@@ -24,7 +24,7 @@ import { PHONE_LINK, linkPairingUrl } from '@idx/protocol/config-phone-link';
 import { probeTailscale } from './tailscale.js';
 import { FindRequests } from './find-requests.js';
 import { macDisplayName, type Advertiser } from './advertise.js';
-import { PHONE_FIND, findServiceType, findTxt } from '@idx/protocol/config-phone-find';
+import { PHONE_FIND, findPairingOn, findServiceType, findTxt } from '@idx/protocol/config-phone-find';
 import { cleanAddress, wayOf } from '@idx/protocol/phone-ways';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -198,7 +198,7 @@ export class PhoneService {
     const port = this.gateway?.sealedPort ?? null;
     const name = (this.deps.macName ?? macDisplayName)();
     if (!this.deps.advertiser || port === null || !name) return;
-    this.deps.advertiser.start({ name, type: this.findType(), port, txt: findTxt(this.store.findId(), this.store.config().findPair === true) });
+    this.deps.advertiser.start({ name, type: this.findType(), port, txt: findTxt(this.store.findId(), findPairingOn() && this.store.config().findPair === true) });
     this.advertName = name;
   }
 
@@ -285,7 +285,7 @@ export class PhoneService {
             scope: this.findType(),
             requests: this.find,
             onFindPaired: () => { if (!this.store.config().findPaired) this.store.setConfig({ findPaired: true }); },
-            pairAllowed: () => this.store.config().findPair === true,
+            pairAllowed: () => findPairingOn() && this.store.config().findPair === true,
             sealingReady: async () => this.store.linkSealingReady() || await (this.deps.linkSealer?.wait(PHONE_LINK.sealerWaitMs) ?? Promise.resolve(false)),
             addresses: (p: number) => this.lan().map((ip) => `http://${ip}:${p}`),
           } } : {}),

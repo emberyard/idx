@@ -1,5 +1,5 @@
 import { findPair, type FindError } from '@idx/phone-relay/find';
-import { PHONE_FIND } from '@idx/protocol/config-phone-find';
+import { PHONE_FIND, findPairingOn } from '@idx/protocol/config-phone-find';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { APP_VERSION } from '../appInfo';
 import { addHost, dropPairing, FIND_ID_RE, keptAddresses, loadHosts, refoundHost, type PairedHost } from '../hosts';
@@ -19,6 +19,17 @@ export const FIND_ERROR_COPY: Record<Exclude<FindError, 'cancelled'>, string> = 
  * so it is the real Mac and nothing was paired. `replaced`: the earlier pairing this one replaced (proven, and dropped).
  */
 export type PairFoundResult = { ok: true; host: PairedHost; hosts: PairedHost[]; replaced?: string; reused?: true } | { ok: false; error: FindError };
+
+/**
+ * A Mac this phone holds a SEALED pairing with, found at `origin`: its stored link is tried there and, if it opens (only the real Mac
+ * can open it), that address goes first and the pairing is used. Nothing is paired and nothing new is sent; null when it does not open.
+ */
+export async function reuseFound(mac: Pick<FoundMac, 'id'>, origin: string, probe: typeof linkOpensAt = linkOpensAt): Promise<(PairFoundResult & { ok: true }) | null> {
+  const before = (await loadHosts().catch(() => [] as PairedHost[])).find((h) => h.find?.id === mac.id && h.link !== undefined);
+  if (!before || !(await probe(before, origin).catch(() => false))) return null;
+  const updated = await refoundHost(before.origin, origin).catch(() => null);
+  return { ok: true, host: updated ?? before, hosts: await loadHosts(), reused: true };
+}
 
 /**
  * IDX-1356: pairs with a Mac found on this Wi-Fi (`origin` = its sealed listener as resolved). The phone shows the code (`onCode`), the
@@ -41,12 +52,14 @@ export async function pairFound(mac: FoundMac, origin: string, scope: string, op
   if (!sec) return { ok: false, error: 'failed' };
   const probe = opts.probe ?? linkOpensAt;
   const before = (await loadHosts().catch(() => [] as PairedHost[])).find((h) => h.find?.id === mac.id && h.link !== undefined);
-  if (before && await probe(before, origin)) {
+  const again = before ? await reuseFound(mac, origin, probe) : null;
+  if (again) {
     if (opts.cancel.current) return { ok: false, error: 'cancelled' };
-    const updated = await refoundHost(before.origin, origin).catch(() => null);
-    return { ok: true, host: updated ?? before, hosts: await loadHosts(), reused: true };
+    return again;
   }
   if (opts.cancel.current) return { ok: false, error: 'cancelled' };
+  // R6-1: pairing a new phone by finding does not ship: past the stored link there is nothing to do but scan the QR.
+  if (!findPairingOn()) return { ok: false, error: 'qr' };
   const r = await (opts.pair ?? findPair)({
     origin, scope, name: PHONE_REMOTE.pairPage.defaultName, appVersion: APP_VERSION, sec, onCode: opts.onCode, cancel: opts.cancel,
     replaces: before?.link ? { deviceId: before.deviceId, psk: before.link.psk } : undefined,
