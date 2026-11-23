@@ -7,6 +7,7 @@ import type { AccountUsage, Attention, HostClient, Message, Permission, Profile,
 import type { IdxState, IdxStore } from '../src/store/store';
 import { createIdxStore } from '../src/store/store';
 import { createFakeHost } from '../src/test/fakeHost';
+import { DEFAULT_NAV } from '../src/store/nav';
 import { makeMessage, makePermission, makeProfile, makeProject, makeSession, textPart } from '../src/test/fixtures';
 
 /**
@@ -452,6 +453,13 @@ function worldFor(scene: PageScene): World {
       session('s4', 'p4', 'Translate the setup guide', { kind: 'gemini', lastEventAt: now - 2 * HOUR }),
       session('s5', 'p5', 'Monthly invoice report', { lastEventAt: now - DAY }),
       session('s6', 'p1', 'Screenshots of the settings pages', { lastEventAt: now - 70 * m }),
+      session('s7', 'p1', 'Push the resize branch', { status: 'needs_you', lastEventAt: now - 4 * m }),
+      session('s8', 'p2', 'Homepage hero with the new type scale', { status: 'working', kind: 'gemini', lastEventAt: now - 3 * m }),
+      session('s9', 'p2', 'Cookie banner wording', { status: 'done', lastEventAt: now - 50 * m }),
+      session('s10', 'p3', 'Retry webhooks with backoff', { status: 'error', kind: 'cursor', lastEventAt: now - 12 * m }),
+      session('s11', 'p3', 'Renew the staging certificate', { status: 'done', kind: 'codex', lastEventAt: now - 80 * m }),
+      session('s12', 'p4', 'Fix broken links in the guide', { status: 'working', kind: 'codex', lastEventAt: now - 6 * m }),
+      session('s13', 'p5', 'Refunds for partial captures', { kind: 'kimi', lastEventAt: now - 2 * DAY }),
     ];
     return listed([repo, site, api, docs, billing], sessions, {
       messages: { s1: answer('s1') }, openIds: ['p1', 'p2', 'p3'], activeProjectId: 'p1', activeSession: { p1: 's1' },
@@ -597,6 +605,11 @@ export function placeFor(scene: PageScene): Partial<IdxState> {
 export function buildPage(scene: PageScene): { host: HostClient; store: IdxStore } {
   prepLabStorage(scene);
   const world = worldFor(scene);
+  // IDX-1368: demo showcase pictures (capture sets localStorage idx.labDemo=1): every project of the world sits in the sidebar.
+  let demo = false;
+  try { demo = localStorage.getItem('idx.labDemo') === '1'; } catch { /* default story */ }
+  if (demo && world.projects.length > world.openIds.length) world.openIds = world.projects.map((p) => p.id);
+  const demoNav = demo ? { nav: { ...DEFAULT_NAV, expanded: world.openIds.slice(0, 3), otherOpen: true } } : {};
   const host = createFakeHost(handlers(scene, world));
   const place = placeFor(scene);
   const store = createIdxStore('w1', {
@@ -613,6 +626,7 @@ export function buildPage(scene: PageScene): { host: HostClient; store: IdxStore
     ...(world.resumeAt ? { resumeAt: limitWaits(world.resumeAt) } : {}),
     projectCards: Object.fromEntries(world.cards.map((c) => [c.projectId, c])),
     sidebarOpen: true,
+    ...demoNav,
     view: place.view ?? 'chat',
     projectsTab: place.projectsTab ?? 'projects',
     paletteOpen: place.paletteOpen ?? false,
