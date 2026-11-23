@@ -471,7 +471,7 @@ async function landCheck(name, act, { from = 'composer' } = {}) {
     const a = await until(`${name}: focus lands`, async () => { const x = await fx('__fx.active()'); return x.composer ? x : null; }, 2500, 100).catch(async () => fx('__fx.active()'));
     LANDS.push({ size: SIZE, name, active: a });
     await focusShot(`land-${name}`);
-    if (!a.composer) { add('land', name, `focus is on ${a.body ? 'the page body' : `${a.tag} "${a.name}" (${a.where})`}, not the message box`, { body: !!a.body }); await shotOnce('land', name); }
+    if (!a.composer) add('land', name, `focus is on ${a.body ? 'the page body' : `${a.tag} "${a.name}" (${a.where})`}, not the message box`, { body: !!a.body });
   } catch (e) { add('harness', name, String(e).slice(0, 200)); }
 }
 const LANDS = [];
