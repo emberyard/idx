@@ -216,7 +216,8 @@ export async function pair(t: PairTarget, name: string): Promise<{ ok: true; hos
     const r = await pairSealed({ origin: t.origin, room: linkInfo.room, secret: t.link, code: t.code, name, appVersion: APP_VERSION, sec, replaces: before ? { deviceId: before.deviceId, token: before.token } : undefined });
     if (!r.ok) return { ok: false, error: (['wrong', 'expired', 'limited', 'full'] as const).find((e) => e === r.error) ?? ('sealRefused' in r && r.sealRefused ? 'sealUsed' : 'failed') };
     const addresses = keptAddresses(t.origin, r.addresses);
-    const id = r.findId && FIND_ID_RE.test(r.findId) ? r.findId : findId;
+    // R4-8: kept only as the Mac said it inside the seal (an /api/info answer on the Wi-Fi is unauthenticated).
+    const id = r.findId && FIND_ID_RE.test(r.findId) ? r.findId : null;
     return { ok: true, host: {
       origin: t.origin, deviceId: r.deviceId, token: r.token, label: new URL(t.origin).host, pairedAt: Date.now(),
       ...(addresses.length ? { addresses } : {}), link: { psk: r.psk, room: linkInfo.room }, ...(r.stepUpMacId ? { stepUp: { macId: r.stepUpMacId } } : {}),
@@ -250,7 +251,7 @@ export async function pair(t: PairTarget, name: string): Promise<{ ok: true; hos
   const told = typeof body === 'object' && body !== null && Array.isArray((body as { addresses?: unknown }).addresses) ? (body as { addresses: unknown[] }).addresses : [];
   const addresses = keptAddresses(t.origin, told);
   const macId = stepUpKey && typeof body === 'object' && body !== null ? (body as { stepUp?: { macId?: unknown } }).stepUp?.macId : undefined;
-  return { ok: true, host: { origin: t.origin, deviceId: out.deviceId, token: out.token, label: new URL(t.origin).host, pairedAt: Date.now(), ...(addresses.length ? { addresses } : {}), ...(typeof macId === 'string' ? { stepUp: { macId } } : {}), ...(findId ? { find: { id: findId } } : {}) } };
+  return { ok: true, host: { origin: t.origin, deviceId: out.deviceId, token: out.token, label: new URL(t.origin).host, pairedAt: Date.now(), ...(addresses.length ? { addresses } : {}), ...(typeof macId === 'string' ? { stepUp: { macId } } : {}) } };
 }
 
 /**

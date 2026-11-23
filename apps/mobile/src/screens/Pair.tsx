@@ -7,7 +7,7 @@ import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_COMPAT, featureSince } from '@idx/protocol/config-compat';
-import { addHost, type PairedHost } from '../hosts';
+import { addHost, loadHosts, type PairedHost } from '../hosts';
 import { pair } from '../net';
 import { useApp } from '../store';
 import { HAIRLINE, HIT, MAX_SCALE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
@@ -75,11 +75,14 @@ export function PairScreen() {
     if (!r.ok) {
       setFinding(null);
       if (r.error !== 'cancelled') setFindError(FIND_ERROR_COPY[r.error]);
+      // R4-1: the Mac's find budget is used up: the QR way is shown at once.
+      if (r.error === 'limited') setOthers(true);
       return;
     }
     let hosts: PairedHost[];
     try {
-      hosts = await addHost(r.host, r.replaced);
+      // R4-2: the stored pairing opened at the found address: nothing new to keep.
+      hosts = r.reused ? await loadHosts() : await addHost(r.host, r.replaced);
     } catch (e) {
       setFinding(null);
       setError(problem('keychain', `${N.keychainFailed} (${e instanceof Error ? e.message : String(e)})`));

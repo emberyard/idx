@@ -105,8 +105,12 @@ export async function loadHosts(): Promise<PairedHost[]> {
     .slice(0, PHONE_REMOTE.native.maxHosts);
 }
 
-/** IDX-1356: two pairings with the same Mac identity (its public find id), whatever way or address each was made on. */
-const sameMac = (a: PairedHost, b: PairedHost): boolean => a.find !== undefined && b.find !== undefined && a.find.id === b.find.id;
+/**
+ * IDX-1356: the same pairing held twice (two lists written by different builds): same Mac id AND same device. R4-2: a public find id
+ * alone never merges two pairings (anyone can copy it into an advert); one pairing replaces another only through a proven replace
+ * (`addHost(h, replaced)`).
+ */
+const sameMac = (a: PairedHost, b: PairedHost): boolean => a.find !== undefined && b.find !== undefined && a.find.id === b.find.id && a.deviceId === b.deviceId;
 
 async function save(hosts: readonly PairedHost[]): Promise<void> {
   // Without the native parts this build cannot read the sealed list, so it leaves it as it is.
@@ -156,7 +160,8 @@ export async function updateAddresses(origin: string, told: readonly unknown[], 
  * not a home address, or already first). Pure: the token, the seal and the pairing are untouched.
  */
 export function refound(h: PairedHost, found: string, now = Date.now()): PairedHost | null {
-  if (!h.find) return null;
+  // R4-8: only a sealed pairing is ever pointed at a found address (and only after its link opened there: see find/refind.ts).
+  if (!h.find || !h.link) return null;
   const origin = cleanAddress(found);
   if (!origin || !origin.startsWith('http://') || wayOf(origin) !== 'home') return null;
   if (originsOf(h)[0] === origin) return null;

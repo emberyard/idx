@@ -10,6 +10,9 @@ jest.mock('expo-secure-store', () => ({
 // The find pairing itself (key exchange, code) is tested against the real Mac code in packages/phone-relay; here it is a fake.
 const mockFindPair = jest.fn<(opts: Record<string, unknown>) => Promise<unknown>>();
 jest.mock('@idx/phone-relay/find', () => ({ findPair: (opts: Record<string, unknown>) => mockFindPair(opts) }));
+/** R4-2/R4-8: does a pairing's sealed link open at a found address (only the real Mac can open it). Default: no. */
+const mockProbe = jest.fn<(h: { deviceId: string }, origin: string) => Promise<boolean>>(async () => false);
+jest.mock('../src/find/probe', () => ({ linkOpensAt: (h: { deviceId: string }, origin: string) => mockProbe(h, origin) }));
 jest.mock('expo-camera', () => {
   const React = jest.requireActual<typeof import('react')>('react');
   const { View } = jest.requireActual<typeof import('react-native')>('react-native');
@@ -64,11 +67,13 @@ function fakeFinder(origin: string | null = ORIGIN): MacFinder & { on: FinderEve
   };
   return f;
 }
-const okResult = { ok: true, token: 'c'.repeat(64), deviceId: 'dev-1', addresses: ['http://studio.local:47624', 'https://studio.tail1.ts.net'], psk: PSK, room: ROOM, findId: MAC.id, stepUpMacId: 'mac-1' };
+const okResult = { ok: true, token: 'c'.repeat(64), deviceId: 'dev-1', addresses: ['http://studio.local:47624', 'https://studio.tail1.ts.net'], psk: PSK, room: ROOM, findId: MAC.id, stepUpMacId: 'mac-1', replaceProven: false };
 
 beforeEach(() => {
   mockStore.clear();
   mockFindPair.mockReset();
+  mockProbe.mockReset();
+  mockProbe.mockImplementation(async () => false);
   useApp.setState({ hosts: [], conn: 'connecting' });
 });
 afterEach(() => {
@@ -236,20 +241,59 @@ describe('Connect', () => {
     expect((await loadHosts())[0]).toMatchObject({ origin: ORIGIN, find: { id: MAC.id } });
   });
 
-  it('pairing the same Mac again names the earlier find pairing, which is then replaced', async () => {
+  const OLD: PairedHost = { origin: 'http://192.168.1.9:47626', deviceId: 'old-dev', token: 'd'.repeat(64), label: 'Studio Mac', pairedAt: 1, link: { psk: PSK, room: ROOM }, find: { id: MAC.id } };
+
+  it('R4-2: pairing the same Mac again sends no token (old device id + its sealed secret for a proof); replaced only when the Mac proved it and the new link opened', async () => {
     deviceSecurityOverride.current = sec;
-    const old: PairedHost = { origin: 'http://192.168.1.9:47626', deviceId: 'old-dev', token: 'd'.repeat(64), label: 'Studio Mac', pairedAt: 1, link: { psk: PSK, room: ROOM }, find: { id: MAC.id } };
-    await addHost(old);
+    await addHost(OLD);
     const f = fakeFinder();
     finderOverride.current = f;
     let seen: Record<string, unknown> = {};
-    mockFindPair.mockImplementation(async (opts) => { seen = opts; return okResult; });
+    mockProbe.mockImplementation(async (h) => h.deviceId === 'dev-1'); // the old link does not open here; the new one does
+    mockFindPair.mockImplementation(async (opts) => { seen = opts; return { ...okResult, replaceProven: true }; });
     await tapConnect(f);
-    expect(seen.replaces).toEqual({ deviceId: 'old-dev', token: 'd'.repeat(64) });
+    expect(seen.replaces).toEqual({ deviceId: 'old-dev', psk: PSK });
+    expect(JSON.stringify(seen.replaces)).not.toContain('d'.repeat(64));
     expect((await loadHosts()).map((x) => x.deviceId)).toEqual(['dev-1']);
   });
 
-  const errors = ['macClosed', 'denied', 'ignored', 'busy', 'limited', 'expired', 'failed', 'full'] as const;
+  it('R4-2: a Mac that did not prove it held the old pairing (a fake with a copied advert) never removes the real entry', async () => {
+    deviceSecurityOverride.current = sec;
+    await addHost(OLD);
+    const f = fakeFinder();
+    finderOverride.current = f;
+    mockProbe.mockImplementation(async (h) => h.deviceId === 'dev-1');
+    mockFindPair.mockImplementation(async () => ({ ...okResult, replaceProven: false }));
+    await tapConnect(f);
+    expect((await loadHosts()).map((x) => x.deviceId).sort()).toEqual(['dev-1', 'old-dev']);
+  });
+
+  it('R4-2: a Mac this phone already holds a sealed pairing for: the stored link is tried at the found address first, and if it opens nothing is paired', async () => {
+    deviceSecurityOverride.current = sec;
+    await addHost(OLD);
+    const f = fakeFinder();
+    finderOverride.current = f;
+    mockProbe.mockImplementation(async (h, origin) => h.deviceId === 'old-dev' && origin === ORIGIN);
+    await tapConnect(f);
+    expect(mockFindPair).not.toHaveBeenCalled();
+    const hosts = await loadHosts();
+    expect(hosts.map((x) => x.deviceId)).toEqual(['old-dev']);
+    expect(originsOf(hosts[0]!)[0]).toBe(ORIGIN);
+    expect(useApp.getState().conn).toBe('connecting');
+  });
+
+  it('R4-1: "Too many tries" shows the QR way at once', async () => {
+    const f = fakeFinder();
+    finderOverride.current = f;
+    deviceSecurityOverride.current = sec;
+    mockFindPair.mockResolvedValue({ ok: false, error: 'limited' });
+    await tapConnect(f);
+    expect(screen.getByTestId('find-error')).toHaveTextContent(C.limited);
+    expect(C.limited).toBe('Too many tries. Use the QR code, or wait a few minutes.');
+    expect(screen.getByTestId('pair-scan')).toBeTruthy();
+  });
+
+  const errors = ['macClosed', 'denied', 'ignored', 'busy', 'limited', 'expired', 'failed', 'full', 'later'] as const;
   for (const e of errors) {
     it(`the answer "${e}" shows its words, and the row is back`, async () => {
       const f = fakeFinder();
@@ -264,7 +308,7 @@ describe('Connect', () => {
   }
 
   it('each answer maps to the agreed copy ("denied" is the Mac saying no)', () => {
-    expect(FIND_ERROR_COPY).toEqual({ macClosed: C.macClosed, denied: C.denied2, ignored: C.ignored, busy: C.busy, limited: C.limited, expired: C.expired, failed: C.failed, full: C.full });
+    expect(FIND_ERROR_COPY).toEqual({ macClosed: C.macClosed, denied: C.denied2, ignored: C.ignored, busy: C.busy, limited: C.limited, expired: C.expired, failed: C.failed, full: C.full, later: C.later });
   });
 
   it('a Mac that cannot be resolved (gone, or IPv6 only) says "could not connect" without sending anything', async () => {
@@ -296,9 +340,9 @@ describe('the native wrapper', () => {
     const a: FoundMac[] = [];
     const stopA = f.browse({ found: (m) => a.push(m), lost: () => undefined });
     expect(n.started).toEqual(['_idx-phone._tcp']);
-    n.emit('onFound', { name: 'Studio Mac', txt: { v: '1', id: MAC.id } });
-    n.emit('onFound', { name: 'Old Mac', txt: { v: '0', id: MAC.id } });
-    n.emit('onFound', { name: 'Odd', txt: { v: '1', id: 'nothex' } });
+    n.emit('onFound', { name: 'Studio Mac', txt: { v: PHONE_FIND.txtVersion, id: MAC.id } });
+    n.emit('onFound', { name: 'Old Mac', txt: { v: '1', id: MAC.id } });
+    n.emit('onFound', { name: 'Odd', txt: { v: PHONE_FIND.txtVersion, id: 'nothex' } });
     expect(a).toEqual([MAC]);
     const b: FoundMac[] = [];
     const stopB = f.browse({ found: (m) => b.push(m), lost: () => undefined });
@@ -373,6 +417,9 @@ describe('finding a paired Mac again', () => {
     expect(refound(host, ORIGIN)).toBeNull();
     const { find: _f, ...qr } = host;
     expect(refound(qr, 'http://192.168.1.77:47626')).toBeNull();
+    // R4-8: a plain pairing (no sealed secret) is never pointed at a found address, even with a find id.
+    const { link: _l, ...plain } = host;
+    expect(refound(plain, 'http://192.168.1.77:47626')).toBeNull();
     expect(refound(host, 'http://203.0.113.9:47626')).toBeNull();
     expect(refound(host, 'not an address')).toBeNull();
   });
@@ -381,15 +428,33 @@ describe('finding a paired Mac again', () => {
     const f = fakeFinder('http://192.168.1.77:47626');
     const setUrls = jest.fn();
     const heal = jest.fn(async (origin: string, found: string) => refound({ ...host, origin }, found));
-    const stop = startRefind(f, host, { setUrls }, heal);
+    const probe = jest.fn(async (_h: PairedHost, _o: string) => true);
+    const stop = startRefind(f, host, { setUrls }, heal, probe);
     await act(async () => { f.on!.found({ key: 'Other Mac', name: 'Other Mac', id: '0000000000000000' }); });
     expect(f.originOf).not.toHaveBeenCalled();
     await act(async () => { f.on!.found(MAC); });
+    expect(probe).toHaveBeenCalledWith(host, 'http://192.168.1.77:47626');
     expect(heal).toHaveBeenCalledWith(ORIGIN, 'http://192.168.1.77:47626');
     expect(setUrls).toHaveBeenCalledTimes(1);
     expect((setUrls.mock.calls[0]![0] as string[])[0]).toBe(socketUrlOf('http://192.168.1.77:47626'));
     stop();
     expect(f.stops).toBe(1);
+  });
+
+  it('R4-8: a found address where the sealed link does NOT open (a fake advert) is never used, kept or counted; known addresses are untouched', async () => {
+    const f = fakeFinder('http://192.168.1.66:47626');
+    const setUrls = jest.fn();
+    const heal = jest.fn(async () => null);
+    const stop = startRefind(f, host, { setUrls }, heal, jest.fn(async () => false));
+    await act(async () => { f.on!.found(MAC); });
+    expect(heal).not.toHaveBeenCalled();
+    expect(setUrls).not.toHaveBeenCalled();
+    stop();
+    // A plain pairing is never re-found at all.
+    const { link: _l, ...plain } = host;
+    const g = fakeFinder('http://192.168.1.66:47626');
+    startRefind(g, plain, { setUrls }, heal, jest.fn(async () => true))();
+    expect(g.on).toBeNull();
   });
 
   it('kept in the Keychain', async () => {
@@ -426,10 +491,10 @@ describe('one entry per Mac (QR and find pair the same Mac identity)', () => {
   const sealedOk = { ok: true as const, token: 'f'.repeat(64), deviceId: 'qr-dev', addresses: [], psk: PSK };
   const findHost: PairedHost = { origin: ORIGIN, deviceId: 'find-dev', token: 'd'.repeat(64), label: 'Studio Mac', pairedAt: 1, link: { psk: PSK, room: ROOM }, find: { id: MAC.id } };
 
-  it('QR then find: the QR pairing keeps the Mac id from /api/info; finding the Mac later names it and replaces it', async () => {
+  it('QR then find: the QR pairing keeps the Mac id the Mac gave inside the seal; finding the Mac later proves the old pairing and replaces it', async () => {
     deviceSecurityOverride.current = sec;
     macAnswers();
-    jest.spyOn(linkClient, 'pairSealed').mockResolvedValue(sealedOk);
+    jest.spyOn(linkClient, 'pairSealed').mockResolvedValue({ ...sealedOk, findId: MAC.id });
     const r = await pair(qr(), 'iPhone');
     expect(r).toMatchObject({ ok: true, host: { origin: QR_HOME, deviceId: 'qr-dev', find: { id: MAC.id } } });
     if (!r.ok) throw new Error('not paired');
@@ -437,12 +502,21 @@ describe('one entry per Mac (QR and find pair the same Mac identity)', () => {
     const f = fakeFinder();
     finderOverride.current = f;
     let seen: Record<string, unknown> = {};
-    mockFindPair.mockImplementation(async (opts) => { seen = opts; return okResult; });
+    mockProbe.mockImplementation(async (h) => h.deviceId === 'dev-1');
+    mockFindPair.mockImplementation(async (opts) => { seen = opts; return { ...okResult, replaceProven: true }; });
     await render(wrap(<PairScreen />));
     await act(async () => { f.on!.found(MAC); });
     await act(async () => { fireEvent.press(screen.getByTestId(`find-connect-${MAC.id}`)); });
-    expect(seen.replaces).toEqual({ deviceId: 'qr-dev', token: 'f'.repeat(64) });
+    expect(seen.replaces).toEqual({ deviceId: 'qr-dev', psk: PSK });
     expect((await loadHosts()).map((x) => x.deviceId)).toEqual(['dev-1']);
+  });
+
+  it('R4-8: an /api/info answer on the Wi-Fi (unauthenticated) never gives a pairing a find id: only the Mac inside the seal does', async () => {
+    deviceSecurityOverride.current = sec;
+    macAnswers();
+    jest.spyOn(linkClient, 'pairSealed').mockResolvedValue(sealedOk);
+    const r = await pair(qr(), 'iPhone');
+    expect(r.ok && r.host.find).toBeUndefined();
   });
 
   it('find then QR on another address: the QR pairing names the find pairing (same Mac id) inside the seal and replaces it', async () => {
@@ -469,38 +543,32 @@ describe('one entry per Mac (QR and find pair the same Mac identity)', () => {
     expect(r.ok && r.host.find).toBeUndefined();
   });
 
-  it('plain QR (a build without the native parts): the host keeps the Mac id, and the find pairing with it goes from both Keychain lists', async () => {
+  it('R4-8: a plain QR pairing (a build without the native parts) keeps no find id, so it is never re-found or merged', async () => {
     deviceSecurityOverride.current = sec;
     await addHost(findHost);
     deviceSecurityOverride.current = null;
     macAnswers();
     const r = await pair(qr(), 'iPhone');
-    expect(r).toMatchObject({ ok: true, host: { origin: QR_HOME, deviceId: 'qr-plain', find: { id: MAC.id } } });
+    expect(r).toMatchObject({ ok: true, host: { origin: QR_HOME, deviceId: 'qr-plain' } });
+    expect(r.ok && r.host.find).toBeUndefined();
     expect(r.ok && r.host.link).toBeFalsy();
-    if (!r.ok) throw new Error('not paired');
-    expect((await addHost(r.host)).map((x) => x.deviceId)).toEqual(['qr-plain']);
-    expect(mockStore.get(PHONE_REMOTE.native.secureKeys.hostsSealed)).toBeUndefined();
-    // The same phone with the native parts later: still one entry.
+  });
+
+  it('R4-2: a public find id alone never merges two pairings (anyone can copy it); another Mac stays', async () => {
     deviceSecurityOverride.current = sec;
-    expect((await loadHosts()).map((x) => x.deviceId)).toEqual(['qr-plain']);
-  });
-
-  it('two plain QR pairings with one Mac on two addresses are one entry; another Mac stays', async () => {
-    deviceSecurityOverride.current = null;
-    const other: PairedHost = { origin: 'http://192.168.1.30:47624', deviceId: 'other', token: 'a'.repeat(64), label: 'Other', pairedAt: 1, find: { id: '0000000000000000' } };
+    const other: PairedHost = { ...findHost, origin: 'http://192.168.1.30:47626', deviceId: 'other', find: { id: '0000000000000000' } };
     await addHost(other);
-    await addHost({ origin: 'http://192.168.1.21:47624', deviceId: 'p1', token: 'a'.repeat(64), label: 'Studio', pairedAt: 2, find: { id: MAC.id } });
-    const next = await addHost({ origin: QR_HOME, deviceId: 'p2', token: 'a'.repeat(64), label: 'Studio', pairedAt: 3, find: { id: MAC.id } });
-    expect(next.map((x) => x.deviceId)).toEqual(['p2', 'other']);
+    await addHost({ ...findHost, origin: 'http://192.168.1.21:47626', deviceId: 'p1', pairedAt: 2 });
+    const next = await addHost({ ...findHost, origin: 'http://192.168.1.66:47626', deviceId: 'fake', pairedAt: 3 });
+    expect(next.map((x) => x.deviceId)).toEqual(['fake', 'p1', 'other']);
   });
 
-  it('lists written by different builds that both hold one Mac read as one entry, the latest pairing', async () => {
+  it('lists written by different builds that both hold the SAME pairing read as one entry; different pairings with one id stay two', async () => {
     deviceSecurityOverride.current = sec;
     mockStore.set(PHONE_REMOTE.native.secureKeys.hostsSealed, JSON.stringify([{ ...findHost, pairedAt: 1 }]));
+    mockStore.set(PHONE_REMOTE.native.secureKeys.hosts, JSON.stringify([{ origin: QR_HOME, deviceId: 'find-dev', token: 'a'.repeat(64), label: 'Studio', pairedAt: 9, find: { id: MAC.id } }]));
+    expect((await loadHosts()).map((x) => x.deviceId)).toEqual(['find-dev']);
     mockStore.set(PHONE_REMOTE.native.secureKeys.hosts, JSON.stringify([{ origin: QR_HOME, deviceId: 'newer', token: 'a'.repeat(64), label: 'Studio', pairedAt: 9, find: { id: MAC.id } }]));
-    expect((await loadHosts()).map((x) => x.deviceId)).toEqual(['newer']);
-    // A pairing without an id is never merged with another.
-    mockStore.set(PHONE_REMOTE.native.secureKeys.hosts, JSON.stringify([{ origin: QR_HOME, deviceId: 'noid', token: 'a'.repeat(64), label: 'Studio', pairedAt: 9 }]));
-    expect((await loadHosts()).map((x) => x.deviceId)).toEqual(['find-dev', 'noid']);
+    expect((await loadHosts()).map((x) => x.deviceId).sort()).toEqual(['find-dev', 'newer']);
   });
 });
