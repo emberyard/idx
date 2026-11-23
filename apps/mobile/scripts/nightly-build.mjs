@@ -18,6 +18,7 @@
 // gitignored; a later stable shots build regenerates it again. Prints the .app paths and the runtime version as JSON last.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -145,6 +146,10 @@ function checkDistributionProject() {
   for (const k of ['NSMicrophoneUsageDescription', 'NSPhotoLibraryUsageDescription', 'NSSpeechRecognitionUsageDescription', 'NSCameraUsageDescription', 'NSLocalNetworkUsageDescription']) {
     if (read(plist, k).status !== 0) fail(`Info.plist lacks ${k}: fix app.json (ios.infoPlist or the plugin options)`);
   }
+  // Sealed home Wi-Fi (IDX-1356): the Mac is found by Bonjour, so iOS needs this channel's service type listed (and the
+  // local-network purpose string checked above), or the browser finds nothing.
+  const bonjour = read(plist, 'NSBonjourServices').stdout;
+  if (!bonjour.includes(createRequire(import.meta.url)('../app.config.js').NIGHTLY.bonjourType)) fail('Info.plist NSBonjourServices lacks the Nightly service type (app.config.js NIGHTLY.bonjourType)');
   // Export compliance answered in the binary, as the stable app does, so TestFlight does not ask for each build.
   if (read(plist, 'ITSAppUsesNonExemptEncryption').stdout.trim() !== 'false') fail('Info.plist: ITSAppUsesNonExemptEncryption must be false (app.json ios.infoPlist)');
   // The update address is plain HTTP to <mac>.local: App Transport Security needs the local-networking allowance.
