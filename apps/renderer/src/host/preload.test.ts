@@ -47,6 +47,9 @@ it('maps project moves, browser calls and update status onto the bridge', async 
   p.update.onStatus(seen);
   upd({ phase: 'ready', version: '2.0.0' });
   expect(seen).toHaveBeenCalledWith({ state: 'ready', version: '2.0.0' });
+  // IDX-1363: a Nightly Restart that did not install carries its reason to the pill.
+  upd({ phase: 'ready', version: 'Nightly abc', applyError: 'Nightly did not close.', failedAt: 5 });
+  expect(seen).toHaveBeenLastCalledWith({ state: 'ready', version: 'Nightly abc', applyError: 'Nightly did not close.', failedAt: 5 });
   // IDX-41: "nothing newer" reaches the UI as "You're up to date.", and the current status can be read on demand.
   upd({ phase: 'current' });
   expect(seen).toHaveBeenLastCalledWith({ state: 'none' });

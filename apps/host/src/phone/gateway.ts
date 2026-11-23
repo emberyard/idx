@@ -2,6 +2,7 @@ import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
+import { networkInterfaces } from 'node:os';
 import type { Duplex } from 'node:stream';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { WebSocket, WebSocketServer } from 'ws';
@@ -30,6 +31,8 @@ import { PHONE_FIND } from '@idx/protocol/config-phone-find';
 export type Via = 'tailscale' | 'lan' | 'away' | 'relay';
 
 export interface GatewayDeps {
+  /** IDX-1364 D-5: tests only: which local addresses are this Mac's own Tailscale ones (default: read the interfaces). */
+  ownTailscale?: (local: string) => boolean;
   store: PhoneStore;
   pairing: PairingCodes;
   /** The built phone app (index.html + assets); null or missing = a "not part of this build" page after pairing. */
@@ -133,11 +136,31 @@ export function clientAddress(req: IncomingMessage): string {
   return req.socket.remoteAddress || 'unknown';
 }
 
-/** Through Tailscale Serve (a loopback proxy) or a Tailscale address, else straight over the local network. */
-export function viaOf(req: IncomingMessage, awayHost?: string): Via {
+/** IDX-1364 D-5: a tunnel interface Tailscale uses (utunN on macOS, tailscale0 on Linux). */
+const TAILSCALE_IFACE = /^(utun\d+|tailscale\d*)$/;
+
+/**
+ * IDX-1364 D-5: `local` is one of this Mac's own Tailscale addresses: a 100.64/10 address on a Tailscale tunnel interface. A Wi-Fi
+ * that hands out 100.64/10 itself (carrier-grade NAT) does not count: its interface is not a tunnel.
+ */
+export function ownTailscaleAddress(local: string): boolean {
+  const a = local.replace(/^::ffff:/i, '');
+  if (!isTailscaleIPv4(a)) return false;
+  for (const [name, list] of Object.entries(networkInterfaces())) {
+    if (TAILSCALE_IFACE.test(name) && (list ?? []).some((i) => i.address === a)) return true;
+  }
+  return false;
+}
+
+/**
+ * Through Tailscale Serve (a loopback proxy) or Tailscale itself, else straight over the local network. IDX-1364 D-5: "Tailscale" is
+ * decided by where the connection ARRIVED (this Mac's own Tailscale address), never by the caller's address alone: anyone on a Wi-Fi
+ * can send from a forged 100.x source to the Mac's Wi-Fi address.
+ */
+export function viaOf(req: IncomingMessage, awayHost?: string, ownTailscale: (local: string) => boolean = ownTailscaleAddress): Via {
   if (isAwayRequest(req, awayHost)) return 'away';
   if (isLoopback(req)) return 'tailscale';
-  return isTailscaleIPv4(req.socket.remoteAddress ?? '') ? 'tailscale' : 'lan';
+  return isTailscaleIPv4(req.socket.remoteAddress ?? '') && ownTailscale(req.socket.localAddress ?? '') ? 'tailscale' : 'lan';
 }
 
 /**
@@ -332,9 +355,10 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
 
   /** Funnel and a Serve login that is not this Mac's are refused before any pairing code is used or any device is written. */
   const awayHost = (): string | undefined => deps.awayHost?.();
+  const ownTs = deps.ownTailscale ?? ownTailscaleAddress;
   const blocked = (req: IncomingMessage): boolean => isFunnelRequest(req) || (!isAwayRequest(req, awayHost()) && !serveLoginOk(req, deps.macLogin?.()));
   /** IDX-1347: a request straight over the home network (not loopback, not Tailscale) while the person turned plain home Wi-Fi off. */
-  const plainRefused = (req: IncomingMessage): boolean => deps.plainHome?.() === false && viaOf(req, awayHost()) === 'lan';
+  const plainRefused = (req: IncomingMessage): boolean => deps.plainHome?.() === false && viaOf(req, awayHost(), ownTs) === 'lan';
   const linkConnects = new Map<string, number[]>();
   /** IDX-1347: sealed-path sockets that have not finished their handshake (ended on close; at most a few per address at once). */
   const linkPending = new Map<WebSocket, string>();
@@ -401,7 +425,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     }
     const added = deps.store.add(name, deps.now(), stepUpKey, { native });
     if (!added) return send(res, S.conflict, JSON.stringify({ error: 'full' }), 'application/json');
-    touch(added.device, viaOf(req, awayHost()), true);
+    touch(added.device, viaOf(req, awayHost(), ownTs), true);
     const reported = protocolOf(body.protocol);
     if (appVersion || reported) deps.store.setApp(added.device.id, { version: appVersion ?? undefined, protocol: reported ?? undefined });
     if (native) {
@@ -507,7 +531,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     if (header(req, 'origin') !== undefined || readBearer(req) !== null || url.search !== '') return reject(socket, '403 Forbidden');
     const addr = clientAddress(req);
     if (linkLimited(addr) || pendingFrom(addr) >= PHONE_LINK.pendingPerAddress) return reject(socket, '429 Too Many Requests');
-    const via = viaOf(req, awayHost());
+    const via = viaOf(req, awayHost(), ownTs);
     wss.handleUpgrade(req, socket, head, (ws) => {
       linkPending.set(ws, addr);
       ws.once('close', () => linkPending.delete(ws));
@@ -543,7 +567,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
       findPending.set(ws, addr);
       ws.once('close', () => findPending.delete(ws));
       startFindLeg(ws, {
-        store: deps.store, requests: sealed.requests, now: deps.now, clientAddress: addr, via: viaOf(req, awayHost()), scope: sealed.scope, capabilities,
+        store: deps.store, requests: sealed.requests, now: deps.now, clientAddress: addr, via: viaOf(req, awayHost(), ownTs), scope: sealed.scope, capabilities,
         addresses: () => sealedFirst(deps.addresses?.() ?? []), stepUpMacId: () => deps.stepUpMacId?.() ?? '', validKey: validStepUpKey,
         sealingReady: sealed.sealingReady, log: (m) => deps.log(m), onChange: deps.onChange,
         ...(sealed.onFindPaired ? { onFindPaired: sealed.onFindPaired } : {}),
@@ -572,7 +596,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
       const device = who;
       if (!device) return reject(socket, '401 Unauthorized');
       if ((sockets.get(device.id)?.size ?? 0) >= PHONE_REMOTE.limits.connectionsPerDevice) return reject(socket, '429 Too Many Requests');
-      const via = viaOf(req, awayHost());
+      const via = viaOf(req, awayHost(), ownTs);
       const origin = header(req, 'origin');
       wss.handleUpgrade(req, socket, head, (ws) => {
         // Removed while the upgrade was in flight: the socket never starts.

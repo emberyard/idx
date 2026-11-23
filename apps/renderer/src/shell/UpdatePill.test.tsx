@@ -97,4 +97,15 @@ describe('UpdatePill (IDX-48)', () => {
     expect(screen.getByRole('button', { name: UPDATE_PILL.restart })).toBeTruthy();
     expect(screen.getByRole('button', { name: UPDATE_PILL.dismiss })).toBeTruthy();
   });
+
+  it('IDX-1363: a Restart that did not install says why in plain words and offers Try again', async () => {
+    const why = 'Nightly did not close within 30 s, so nothing was changed. A chat may be running, or Nightly asked a question.';
+    const { p } = withStatus({ state: 'ready', version: 'Nightly 89fc76c48', applyError: why, failedAt: 1 });
+    render(<UpdatePill />);
+    const pill = await screen.findByRole('status', { name: `${UPDATE_PILL.notApplied('Nightly 89fc76c48')}. ${why}` });
+    expect(pill.getAttribute('data-state')).toBe('not-applied');
+    expect(screen.getByTestId('update-pill-reason').textContent).toBe(why);
+    await userEvent.click(screen.getByRole('button', { name: UPDATE_PILL.tryAgain }));
+    expect(p.update.install).toHaveBeenCalledTimes(1);
+  });
 });

@@ -18,7 +18,9 @@ const meta = { title: 'Screens/Update centre' } satisfies Meta;
 export default meta;
 type Story = StoryObj;
 
-type Scene = 'button' | 'popover' | 'dialog' | 'updating' | 'waiting' | 'failed' | 'agents-only';
+type Scene = 'button' | 'popover' | 'dialog' | 'updating' | 'waiting' | 'failed' | 'agents-only' | 'not-applied' | 'not-applied-pill';
+/** IDX-1363: Nightly's Restart did not install; the app reopened and says why. */
+const NOT_APPLIED = 'Nightly did not close within 30 s, so nothing was changed. A chat may be running, or Nightly asked a question.';
 
 const NOTES = [
   'New chats start the way you left them.',
@@ -43,8 +45,10 @@ function build(scene: Scene): { host: HostClient; store: IdxStore } {
   const now = Date.now();
   const ago = (min: number) => now - min * CAPTURE_FIXTURE.minuteMs;
   const app = scene !== 'agents-only';
-  setLabBridge('.update.getStatus', () => Promise.resolve(app ? { state: 'ready', version: '0.9.2', notes: NOTES } : { state: 'none', version: '0.9.1', checkedAt: now }));
-  setLabBridge('.update.onStatus', (cb: unknown) => { (cb as (s: unknown) => void)(app ? { state: 'ready', version: '0.9.2', notes: NOTES } : { state: 'none', version: '0.9.1', checkedAt: now }); return () => {}; });
+  const notApplied = scene === 'not-applied' || scene === 'not-applied-pill';
+  const readyStatus = notApplied ? { state: 'ready', version: 'Nightly 89fc76c48', applyError: NOT_APPLIED, failedAt: now } : { state: 'ready', version: '0.9.2', notes: NOTES };
+  setLabBridge('.update.getStatus', () => Promise.resolve(app ? readyStatus : { state: 'none', version: '0.9.1', checkedAt: now }));
+  setLabBridge('.update.onStatus', (cb: unknown) => { (cb as (s: unknown) => void)(app ? readyStatus : { state: 'none', version: '0.9.1', checkedAt: now }); return () => {}; });
   const projects = Object.fromEntries(['idx', 'billing-service', 'ios-app'].map((name, i) => [`p${i}`, makeProject({ id: `p${i}`, name, kind: 'repo', path: `/private/tmp/idx-lab/${name}`, createdAt: ago(40000), lastOpenedAt: ago(i * 90) })]));
   const personal = makeProfile({ id: 'personal', label: 'Personal', provider: 'claude', kind: 'claude-subscription' });
   const titles = ['Sidebar overhaul: rows, marks and the usage footer', 'Refund flow for partial captures', 'Dynamic Type at the largest size', 'Typecheck failed after the schema change', 'Release notes for 0.9.2', 'Which port should the preview server use?'];
@@ -55,19 +59,19 @@ function build(scene: Scene): { host: HostClient; store: IdxStore } {
   ];
   const ids = Object.keys(projects);
   const nav = { ...DEFAULT_NAV, expanded: ['p0'], otherOpen: true };
-  const rows = scene === 'agents-only' ? ONLY : AUTO;
+  const rows = scene === 'agents-only' ? ONLY : notApplied ? [] : AUTO;
   const host = createFakeHost({
     'project.list': () => Object.values(projects),
     'profile.list': () => [personal],
     'account.models': () => ({ models: [{ value: 'claude-opus', displayName: 'Claude Opus', isDefault: true }], source: 'cli' as const }),
-    'window.list': () => [{ id: 'w1', kind: 'project', bounds: { x: 0, y: 0, width: CAPTURE_FIXTURE.width, height: CAPTURE_FIXTURE.height }, projectIds: ids, activeProjectId: 'p0', layout: { sidebarOpen: true, activeSessionByProject: { p0: 's0' }, rightPanel: 'closed', windowRole: 'detached', nav } } as never],
+    'window.list': () => [{ id: 'w1', kind: 'project', bounds: { x: 0, y: 0, width: CAPTURE_FIXTURE.width, height: CAPTURE_FIXTURE.height }, projectIds: ids, activeProjectId: 'p0', layout: { sidebarOpen: scene !== 'not-applied-pill', activeSessionByProject: { p0: 's0' }, rightPanel: 'closed', windowRole: 'detached', nav } } as never],
     'session.list': () => sessions,
     'session.messages': (p: { sessionId: string }) => ({ messages: messages(p.sessionId), pendingPermissions: [] }),
     'agentUpdates.get': () => ({ rows, running: false, done: 0, total: 0, current: null, checkedAt: now }),
   } as never);
   const store = createIdxStore('w1', {
     connection: 'open', projects, profiles: [personal], windowProjectIds: ids, activeProjectId: 'p0', sessions: Object.fromEntries(sessions.map((x) => [x.id, x])),
-    activeSessionByProject: { p0: 's0' }, nav, sidebarOpen: true, view: 'chat', messages: { s0: messages('s0') }, messagesLoad: { s0: { status: 'ready', error: null } }, draft: { model: 'claude-opus', mode: 'ask', profileId: 'personal' },
+    activeSessionByProject: { p0: 's0' }, nav, sidebarOpen: scene !== 'not-applied-pill', view: 'chat', messages: { s0: messages('s0') }, messagesLoad: { s0: { status: 'ready', error: null } }, draft: { model: 'claude-opus', mode: 'ask', profileId: 'personal' },
   });
   return { host, store };
 }
@@ -85,6 +89,8 @@ function Scene({ scene }: { scene: Scene }): ReactNode {
         const agents = { rows: scene === 'agents-only' ? ONLY : AUTO, running: false, done: 0, total: 0, current: null, checkedAt: Date.now() };
         if (scene === 'popover') setCentre({ agents, agentsLoaded: true, popover: true });
         else if (scene === 'agents-only') setCentre({ agents, agentsLoaded: true, popover: true });
+        else if (scene === 'not-applied') setCentre({ agents: { ...agents, rows: [] }, agentsLoaded: true, popover: true });
+        else if (scene === 'not-applied-pill') setCentre({ agents: { ...agents, rows: [] }, agentsLoaded: true });
         else if (scene === 'dialog') setCentre({ agents, agentsLoaded: true, dialog: true });
         else if (scene === 'updating') setCentre({ phase: 'agents', popover: true, ids: ['gemini', 'claude'], withApp: true, agentsLoaded: true, agents: { ...agents, rows: [{ ...AUTO[0]!, status: 'updating' as const }, { ...AUTO[1]!, status: 'failed' as const, error: 'it took too long and was stopped' }], running: true, done: 1, total: 2, current: 'Gemini' } });
         else if (scene === 'waiting') setCentre({ phase: 'app-wait', withApp: true, agentsLoaded: true, agents: { ...agents, rows: [] } });
@@ -113,3 +119,5 @@ export const UpdatingAgents: Story = scene('updating');
 export const RestartWhenIdle: Story = scene('waiting');
 export const AgentFailed: Story = scene('failed');
 export const AgentsOnly: Story = scene('agents-only');
+export const NightlyRestartNotInstalled: Story = scene('not-applied');
+export const NightlyRestartNotInstalledPill: Story = scene('not-applied-pill');

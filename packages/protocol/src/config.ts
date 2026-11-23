@@ -415,6 +415,8 @@ export const NIGHTLY_CHANNEL = {
   manifestFile: 'manifest.json',
   activityFile: 'activity.json',
   logFile: 'nightly.log',
+  /** IDX-1363: the update script's last apply outcome ({ sha, at, ok, why }); a refusal shows its reason on the update pill. */
+  applyResultFile: 'apply-result.json',
   stagedDir: 'staged',
   previousDir: 'previous',
   /** Inside Contents/Resources of a Nightly build. */
@@ -461,7 +463,9 @@ export const NIGHTLY_CHANNEL = {
 /** `signing`: 'adhoc' or 'developer-id:<team>'. macOS keeps permission grants per signing identity, so the drift memory follows it. */
 export interface NightlyBuildInfo { sha: string; short: string; builtAt: string; protocolVersion: number; prs: Array<{ number: number; title: string }>; repo: string; previous: { sha: string; builtAt: string } | null; signing?: string }
 export interface NightlySeedRecord { at: number; source: 'backup' | 'live'; name: string; files: string[] }
-export interface NightlyInfo { build: NightlyBuildInfo | null; staged: { sha: string; builtAt: string } | null; previous: { sha: string; builtAt: string } | null; seed: NightlySeedRecord | null }
+/** IDX-1363: the last apply of the staged build failed or was refused (`why` is plain words from the update script). */
+export interface NightlyApplyFailure { sha: string; at: number; why: string }
+export interface NightlyInfo { build: NightlyBuildInfo | null; staged: { sha: string; builtAt: string } | null; previous: { sha: string; builtAt: string } | null; seed: NightlySeedRecord | null; applyFailed?: NightlyApplyFailure | null }
 export type NightlyAction = 'update' | 'apply' | 'rollback' | 'reseed';
 
 export const DEV_MARKER = {
@@ -3764,6 +3768,9 @@ export const UPDATE_PILL = {
   restart: 'Restart',
   restarting: 'Restarting…',
   dismiss: 'Not now',
+  /** IDX-1363: Restart was clicked but the update did not install; the app reopened (or never closed) and says why. */
+  notApplied: (version: string) => `Update ${version} did not install`,
+  tryAgain: 'Try again',
 } as const;
 
 /**
@@ -3881,6 +3888,8 @@ export const UPDATE_CENTRE = {
     failed: 'Failed',
     waiting: 'Waiting',
     retry: 'Retry',
+    /** IDX-1363: the app's own restart did not install (Nightly); its row says why and offers this. */
+    tryAgain: 'Try again',
     updated: 'Updated',
   },
   dialog: {
