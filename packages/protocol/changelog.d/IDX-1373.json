@@ -1,0 +1,8 @@
+{
+  "headline": "See which iPhone is which",
+  "new": [
+    "Paired phones are listed by what they are: the kind of phone, the app (Nightly or regular) and its build, plus the model and the phone's own name when the app can tell. A pairing from before shows as \"iPhone (older pairing)\" until its app next connects.",
+    "The iPhone's pairing screen says which Mac it is already paired with, or that it is not paired yet.",
+    "When pairing fails, the iPhone shows a small Details line naming the step that failed (for example \"open link · http 403\"), so one screenshot tells what went wrong."
+  ]
+}

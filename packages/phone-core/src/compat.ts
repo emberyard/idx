@@ -14,7 +14,7 @@ export type NegotiationSource = 'hello' | 'version' | 'unknown';
 /** `ok`, `mac-too-old` (the Mac's protocol is below ours), or `app-too-old` (this app is below the Mac's minimum, or the Mac moved past our protocol). */
 export type Verdict = 'ok' | 'mac-too-old' | 'app-too-old';
 
-export interface AppIdentity { client: 'native' | 'web'; appVersion: string; build?: string | undefined }
+export interface AppIdentity { client: 'native' | 'web'; appVersion: string; build?: string | undefined; /** IDX-1373: what the phone is, shown on the Mac. */ device?: Record<string, unknown> | undefined }
 
 export interface Negotiated {
   source: NegotiationSource;
@@ -52,7 +52,7 @@ const orNull = (v: unknown): string | null => (isVersionString(v) ? v : null);
  */
 export async function negotiate(call: CallFn, app: AppIdentity): Promise<Negotiated> {
   try {
-    const r = (await call('host.hello', { client: app.client, appVersion: app.appVersion, ...(app.build ? { build: app.build } : {}), protocol: { ...PHONE_COMPAT.protocol }, features: OUR_FEATURES })) as Record<string, unknown> | null;
+    const r = (await call('host.hello', { client: app.client, appVersion: app.appVersion, ...(app.build ? { build: app.build } : {}), ...(app.device ? { device: app.device } : {}), protocol: { ...PHONE_COMPAT.protocol }, features: OUR_FEATURES })) as Record<string, unknown> | null;
     const protocol = asRange(r?.protocol);
     if (r && protocol && typeof r.hostVersion === 'string') {
       const phoneMin = orNull(r.phoneMin);

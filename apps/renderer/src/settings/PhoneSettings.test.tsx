@@ -319,7 +319,7 @@ describe('Settings > Phone (ticket 624)', () => {
     expect(await screen.findByTestId('phone-pair-code')).toHaveTextContent('ABCD 2345');
     act(() => { client.emit('phone.changed', { ...lanOn, devices: [{ id: 'd1', name: 'iPhone', pairedAt: Date.now(), connected: 1, seenThisRun: true }] }); });
     await waitFor(() => expect(screen.queryByTestId('phone-pairing')).toBeNull());
-    expect(screen.getByText('iPhone')).toBeInTheDocument();
+    expect(screen.getByText('iPhone (older pairing)')).toBeInTheDocument();
     // IDX-1344: the code is used up, but another phone can still be paired (ticket 1356: from Advanced).
     expect(screen.queryByText(C.pairTitle)).toBeNull();
     await openAdvanced(user);

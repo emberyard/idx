@@ -127,7 +127,7 @@ describe('a binary without the native parts (every released app) behaves as on d
     const r = await pair(t, 'iPhone');
     expect(r).toMatchObject({ ok: true, host: { token: TOKEN } });
     expect(r.ok && r.host.link).toBeFalsy();
-    expect(JSON.parse(seen[1]!.body!)).toEqual({ code: 'ABCD2345', name: 'iPhone', client: PHONE_REMOTE.native.pairClient, appVersion: APP_VERSION, protocol: PHONE_COMPAT.protocol, features: PHONE_COMPAT.features.map((f) => f.id) });
+    expect(JSON.parse(seen[1]!.body!)).toEqual({ code: 'ABCD2345', name: 'iPhone', client: PHONE_REMOTE.native.pairClient, appVersion: APP_VERSION, protocol: PHONE_COMPAT.protocol, features: PHONE_COMPAT.features.map((f) => f.id), device: expect.any(Object) });
     expect(opened).toEqual([]);
   });
 });
@@ -200,7 +200,7 @@ describe('a binary with the native parts', () => {
     }) as typeof fetch;
     const t = parsePairingUrl(`${home}/pair?${PHONE_LINK.qrParam}=${'B'.repeat(43)}#ABCD2345`)!;
     const r = await pair(t, 'iPhone'); // the fake socket never answers: the seal times out, and nothing falls back to plain
-    expect(r).toEqual({ ok: false, error: 'failed' });
+    expect(r).toMatchObject({ ok: false, error: 'failed' });
     expect(urls).toEqual([`${home}/api/info`]);
     expect(opened.map((o) => o.url)).toEqual([`ws://192.168.1.4:47624${PHONE_LINK.path}`]);
   }, 20_000);
@@ -327,7 +327,7 @@ describe('IDX-1347 review: pairing cannot be downgraded (was evidence/advDowngra
     const t = parsePairingUrl(`${home}/pair?${PHONE_LINK.qrParam}=${'B'.repeat(43)}#ABCD2345`)!;
     expect(t.link).toBeTruthy();
     const r = await pair(t, 'iPhone');
-    expect(r).toEqual({ ok: false, error: 'noSeal' });
+    expect(r).toMatchObject({ ok: false, error: 'noSeal' });
     expect(calls.map((c) => c.url)).toEqual([`${home}/api/info`]);
     expect(calls.some((c) => c.body?.includes('ABCD2345'))).toBe(false);
     expect(opened.length).toBe(0);
@@ -343,7 +343,7 @@ describe('IDX-1347 review: pairing cannot be downgraded (was evidence/advDowngra
     }) as typeof fetch;
     (globalThis as { WebSocket: unknown }).WebSocket = RefusingWs;
     const r = await pair(parsePairingUrl(`${home}/pair?${PHONE_LINK.qrParam}=${'B'.repeat(43)}#ABCD2345`)!, 'iPhone');
-    expect(r).toEqual({ ok: false, error: 'sealUsed' });
+    expect(r).toMatchObject({ ok: false, error: 'sealUsed' });
     expect(calls).toEqual([`${home}/api/info`]);
   });
 });

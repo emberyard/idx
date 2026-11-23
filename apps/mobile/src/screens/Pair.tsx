@@ -5,7 +5,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { WAY_COPY, normalizeTypedCode, pairTargetFromTyped, parsePairingUrl, type PairError, type PairTarget } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
-import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
+import { PHONE_DEVICE, PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_COMPAT, featureSince } from '@idx/protocol/config-compat';
 import { addHost, loadHosts, type PairedHost } from '../hosts';
 import { pair, type PairFailure } from '../net';
@@ -25,8 +25,8 @@ const N = PHONE_REMOTE.native.copy;
 const NS = PHONE_NATIVE.settings;
 const P = PHONE_REMOTE.pairPage;
 const ERRORS: Record<PairFailure, string> = { qrClosed: N.pairReached.qrClosed, refused: N.pairReached.refused, tooOld: N.pairReached.tooOld, noSeal: PHONE_LINK.copy.noSeal, sealUsed: PHONE_LINK.copy.sealUsed, plain: WAY_COPY.plain, wrong: P.wrong, expired: P.expired, limited: P.limited, full: P.full, failed: P.failed, outdated: PHONE_COMPAT.copy.macPairing.body(featureSince('pair.native')), appOutdated: PHONE_COMPAT.copy.appOld.body(null) };
-type Problem = { title: string; text: string; /** IDX-746: the Mac or the app needs an update: offers Try again and Use in Safari. */ update?: PairTarget };
-const problem = (k: keyof typeof N.pairErrorTitle, text: string, update?: PairTarget): Problem => ({ title: N.pairErrorTitle[k], text, ...(update ? { update } : {}) });
+type Problem = { title: string; text: string; /** IDX-746: the Mac or the app needs an update: offers Try again and Use in Safari. */ update?: PairTarget; /** IDX-1373: which step failed and how (one small line). */ detail?: string };
+const problem = (k: keyof typeof N.pairErrorTitle, text: string, update?: PairTarget, detail?: string): Problem => ({ title: N.pairErrorTitle[k], text, ...(update ? { update } : {}), ...(detail ? { detail } : {}) });
 
 /**
  * Pairing: scan the QR from Settings ▸ Phone on the Mac (or type the address and code). The token goes to the Keychain.
@@ -60,9 +60,11 @@ export function PairScreen() {
   useEffect(() => () => { findCancel.current.current = true; findCancel.current.close?.(); }, []);
   // Macs this phone already holds a sealed pairing with: their card has nothing to do; the stored link is tried at the found address.
   const [paired, setPaired] = useState<ReadonlySet<string>>(() => new Set());
+  // IDX-1373: which Mac(s) this iPhone is paired with, said under the title, so an old pairing is not mistaken for a new one.
+  const [pairedWith, setPairedWith] = useState<readonly string[] | null>(null);
   useEffect(() => {
     let live = true;
-    void loadHosts().then((hs) => { if (live) setPaired(new Set(hs.filter((h) => h.link && h.find).map((h) => h.find!.id))); }).catch(() => undefined);
+    void loadHosts().then((hs) => { if (live) { setPaired(new Set(hs.filter((h) => h.link && h.find).map((h) => h.find!.id))); setPairedWith(hs.map((h) => h.label)); } }).catch(() => undefined);
     return () => { live = false; };
   }, []);
   const reused = useRef(new Set<string>());
@@ -125,7 +127,7 @@ export function PairScreen() {
     const r = await pair(t, P.defaultName);
     if (!r.ok) {
       const text = t.relay && r.error === 'failed' ? PHONE_RELAY.copy.phoneUnavailable : ERRORS[r.error];
-      setError(problem(r.error, text, r.error === 'outdated' || r.error === 'appOutdated' ? t : undefined));
+      setError(problem(r.error, text, r.error === 'outdated' || r.error === 'appOutdated' ? t : undefined, r.detail));
       setBusy(false);
       handled.current = false;
       return;
@@ -196,6 +198,7 @@ export function PairScreen() {
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView style={s.fill} contentContainerStyle={st.page} keyboardShouldPersistTaps="handled">
           <T style={[TYPE.largeTitle, { color: c['foreground-strong'] }]} accessibilityRole="header" maxFontSizeMultiplier={MAX_SCALE}>{N.pairTitle}</T>
+          {pairedWith ? <T style={[TYPE.secondary, { color: c['ink-2'] }]} testID="pair-paired-with">{pairedWith.length ? PHONE_DEVICE.copy.pairedWith(pairedWith.join(', ')) : PHONE_DEVICE.copy.notPaired}</T> : null}
           {finder && !quiet ? <FindSection nearby={nearby} connecting={finding ? finding.mac.key : null} error={findError} onConnect={(m) => void connectFound(m)} onScan={() => void startScan()} qrOnly={qrOnly} paired={paired} /> : null}
           {/* Shown while typing too, so the form can be closed again (back to the found Mac). */}
           {finder && !scanning && !denied ? <OtherWays open={others} onPress={() => { setOthers((v) => !v); setTyping(false); }} /> : null}
@@ -271,6 +274,7 @@ export function PairScreen() {
               <View accessibilityRole="alert" style={st.gap}>
                 <T style={[TYPE.cardTitle, { color: c['foreground-strong'] }]}>{error.title}</T>
                 <T style={[TYPE.secondary, { color: c['ink-2'] }]}>{error.text}</T>
+                {error.detail ? <T style={[TYPE.meta, { color: c['ink-3'] }]} selectable testID="pair-error-detail">{`${N.pairErrorDetails}: ${error.detail}`}</T> : null}
                 {error.update ? (
                   <View style={st.updateActions}>
                     <Button variant="ghost" label={PHONE_COMPAT.copy.tryAgain} onPress={() => void run(error.update!)} disabled={busy} testID="pair-retry" />

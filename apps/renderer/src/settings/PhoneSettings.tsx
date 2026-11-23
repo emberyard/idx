@@ -5,6 +5,7 @@ import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { PHONE_LINK, linkSecretOf } from '@idx/protocol/config-phone-link';
 import { PHONE_FIND, findPairingOn, plainPhoneName } from '@idx/protocol/config-phone-find';
+import { pairedPhoneName } from '@idx/protocol/config-phone-native';
 import type { PhoneAlertKind, PhoneAlerts, PhoneDevice, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import { preload } from '../host/preload';
 import { formatAge } from '../lib/format';
@@ -377,7 +378,7 @@ export function PhoneSettings() {
         {s.pairRefusal ? <SettingRow label={PHONE_ENTRY.refused(s.pairRefusal.reason, s.pairRefusal.count)} data-testid="phone-refused" /> : null}
         {s.devices.length === 0 ? <SettingRow label={C.noDevices} /> : s.devices.map((d) => (
           <div key={d.id} data-device-row={d.id} className="border-b border-border/70 last:border-b-0">
-            <SettingRow label={plainPhoneName(d.name)}
+            <SettingRow label={pairedPhoneName(plainPhoneName(d.name), d.device)}
               legacyHelp={`${C.pairedAt} ${formatAge(Date.now() - d.pairedAt)} · ${C.lastSeen} ${d.lastSeenAt ? formatAge(Date.now() - d.lastSeenAt) : C.never}${d.lastVia ? ` · ${viaWord(d.lastVia)}` : ''}`}
               below={(
                 <>

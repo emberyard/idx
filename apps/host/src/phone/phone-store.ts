@@ -1,3 +1,4 @@
+import type { PhoneDeviceInfo } from '@idx/protocol/config-phone-native';
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { PHONE_REMOTE } from '@idx/protocol/config';
@@ -84,7 +85,14 @@ const StoredDevice = z.object({
   lastVia: z.enum(['tailscale', 'lan', 'away', 'relay']).optional(),
   alerts: StoredAlerts.optional(),
   /** IDX-746: what the phone last told us about itself (handshake or pairing); versions only. */
-  app: z.object({ version: z.string().optional(), protocol: z.object({ current: z.number().int(), min: z.number().int() }).optional() }).optional(),
+  app: z.object({
+    version: z.string().optional(), protocol: z.object({ current: z.number().int(), min: z.number().int() }).optional(),
+    /** IDX-1373: what the phone said it is (cleaned by `cleanDeviceInfo`); the latest report wins. */
+    device: z.object({
+      kind: z.string().optional(), model: z.string().optional(), name: z.string().optional(), os: z.string().optional(),
+      channel: z.enum(['nightly', 'stable']).optional(), build: z.string().optional(), js: z.string().optional(),
+    }).optional(),
+  }).optional(),
   /** IDX-1335: the phone's step-up public key (P-256, base64), given once in its pairing request; never changed after. Absent = it cannot confirm Bypass. */
   stepUpKey: z.string().regex(PHONE_REMOTE.stepUp.keyPattern).optional(),
   /**
@@ -335,12 +343,13 @@ export class PhoneStore {
   }
 
   /** IDX-746: remember the phone's app version and protocol (already validated by the caller). */
-  setApp(id: string, app: { version?: string | undefined; protocol?: { current: number; min: number } | undefined }): void {
+  setApp(id: string, app: { version?: string | undefined; protocol?: { current: number; min: number } | undefined; device?: PhoneDeviceInfo | null | undefined }): void {
     const devices = this.devices();
     const i = devices.findIndex((d) => d.id === id);
     if (i < 0) return;
     const prev = devices[i]!.app ?? {};
-    devices[i] = { ...devices[i]!, app: { ...(app.version ?? prev.version ? { version: app.version ?? prev.version } : {}), ...(app.protocol ?? prev.protocol ? { protocol: app.protocol ?? prev.protocol } : {}) } };
+    const device = app.device ?? prev.device;
+    devices[i] = { ...devices[i]!, app: { ...(app.version ?? prev.version ? { version: app.version ?? prev.version } : {}), ...(app.protocol ?? prev.protocol ? { protocol: app.protocol ?? prev.protocol } : {}), ...(device ? { device } : {}) } };
     this.write(DEVICES_KEY, devices);
   }
 

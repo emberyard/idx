@@ -5,6 +5,7 @@ import { deviceSecurity } from './secure/device';
 import { linkInfoOf, pairSealed, sealedSocket, signStepUp, stepUpTargetOf } from '@idx/phone-relay/link';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { APP_IDENTITY, APP_VERSION } from './appInfo';
+import { deviceInfo } from './deviceInfo';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 import type { WebSocketLike } from '@idx/protocol/rpc';
@@ -183,18 +184,55 @@ export const CONNECTION_OPTIONS = {
 /** IDX-1347 / IDX-1364: pairs inside the seal with the QR's one-time secret, on the QR's home address. */
 /** Why pairing did not happen. IDX-1365: `qrClosed`, `refused` and `tooOld` mean the Mac was reached and said no (`failed` = not reached). */
 export type PairFailure = PairError | 'plain' | 'noSeal' | 'sealUsed' | 'qrClosed' | 'refused' | 'tooOld';
+/** IDX-1373: a failed pairing, with one short line saying which step failed and how (no code, secret or token). */
+export type PairFailed = { ok: false; error: PairFailure; detail?: string };
 
-async function pairInSeal(t: PairTarget, name: string, sec: NonNullable<ReturnType<typeof deviceSecurity>>, linkInfo: { room: string }): Promise<{ ok: true; host: PairedHost; replaced?: string } | { ok: false; error: PairFailure }> {
-  if (!t.link) return { ok: false, error: 'failed' };
+/**
+ * IDX-1373: the "Details" line on the pairing error card, so one screenshot names the cause: the step, what happened, the address
+ * (host and port only) and whether this binary has the device key. Example: "step: open link · http 403 · 192.168.1.5:47625 · key on".
+ */
+export function pairDetail(step: string, what: string, origin: string | null, key: boolean): string {
+  let where = '';
+  try { if (origin) where = new URL(origin).host; } catch { where = ''; }
+  return ['step: ' + step, what, where, key ? 'key on' : 'key off'].filter((x) => x !== '').join(' · ');
+}
+
+/** IDX-1373: what a socket's error event says, cut to a status code when it names one (React Native: "...bad response code ... 403"). */
+export function socketWhy(event: unknown): string {
+  const m = typeof event === 'object' && event !== null && typeof (event as { message?: unknown }).message === 'string' ? (event as { message: string }).message : '';
+  const code = /\b([1-5]\d\d)\b/.exec(m)?.[1];
+  if (code) return `http ${code}`;
+  return m ? m.replace(/[^\w .:-]/g, '').slice(0, 48) : 'closed';
+}
+
+type RawWs = new (url: string) => { readyState: number; send(d: Uint8Array): void; close(): void; addEventListener(t: 'open' | 'close' | 'error' | 'message', l: (e: unknown) => void): void; binaryType?: string };
+/** IDX-1373: the platform WebSocket, watched: did it open, and what did its first error say. */
+function watchedWs(seen: { opened: boolean; why: string | null }): RawWs {
+  const Base = globalThis.WebSocket as unknown as RawWs;
+  return function W(url: string) {
+    const ws = new Base(url);
+    ws.addEventListener('open', () => { seen.opened = true; });
+    ws.addEventListener('error', (e) => { if (seen.why === null) seen.why = socketWhy(e); });
+    return ws;
+  } as unknown as RawWs;
+}
+
+async function pairInSeal(t: PairTarget, name: string, sec: NonNullable<ReturnType<typeof deviceSecurity>>, linkInfo: { room: string }): Promise<{ ok: true; host: PairedHost; replaced?: string } | PairFailed> {
+  if (!t.link) return { ok: false, error: 'failed', detail: pairDetail('read QR', 'no secret', t.origin, true) };
   // Pairing again: the earlier pairing with this Mac is named (inside the seal) so the Mac ends it, old token and key included.
   // R5-9: chosen only by the exact stored origin, never by an unauthenticated /api/info id or a kept address (either can be rewritten
   // on the way and would name, and send the token of, a pairing with another Mac).
   const known = await loadHosts().catch(() => [] as PairedHost[]);
   const before = known.find((h) => h.origin === t.origin);
-  const r = await pairSealed({ origin: t.origin, room: linkInfo.room, secret: t.link, code: t.code, name, appVersion: APP_VERSION, sec, replaces: before ? { deviceId: before.deviceId, token: before.token } : undefined });
+  const seen = { opened: false, why: null as string | null };
+  const r = await pairSealed({ origin: t.origin, room: linkInfo.room, secret: t.link, code: t.code, name, appVersion: APP_VERSION, sec, Ws: watchedWs(seen), device: { ...deviceInfo() }, replaces: before ? { deviceId: before.deviceId, token: before.token } : undefined });
   // IDX-1365: the Mac answered inside the seal and refused without a reason the phone knows: it no longer holds this QR (closed on the
   // Mac, a newer one shown, or ten minutes passed). Never "check that your Mac is on": it was reached.
-  if (!r.ok) return { ok: false, error: (['wrong', 'expired', 'limited', 'full'] as const).find((e) => e === r.error) ?? ('sealRefused' in r && r.sealRefused ? 'sealUsed' : 'macRefused' in r && r.macRefused ? 'qrClosed' : 'failed') };
+  if (!r.ok) {
+    const detail = !seen.opened ? pairDetail('open link', seen.why ?? 'no answer', t.origin, true)
+      : pairDetail('sealed pairing', `${r.error}${'sealRefused' in r && r.sealRefused ? ' refused' : ''}${'macRefused' in r && r.macRefused ? ' closed' : ''}`, t.origin, true);
+    return { ok: false, error: (['wrong', 'expired', 'limited', 'full'] as const).find((e) => e === r.error) ?? ('sealRefused' in r && r.sealRefused ? 'sealUsed' : 'macRefused' in r && r.macRefused ? 'qrClosed' : 'failed'), detail };
+  }
   const addresses = keptAddresses(t.origin, r.addresses);
   // R4-8: kept only as the Mac said it inside the seal (an /api/info answer on the Wi-Fi is unauthenticated).
   const id = r.findId && FIND_ID_RE.test(r.findId) ? r.findId : null;
@@ -206,9 +244,9 @@ async function pairInSeal(t: PairTarget, name: string, sec: NonNullable<ReturnTy
 }
 
 /** Pairs with the code from the QR (or typed). The reply's body carries the token; nothing is stored until it is in the Keychain. */
-export async function pair(t: PairTarget, name: string): Promise<{ ok: true; host: PairedHost; replaced?: string } | { ok: false; error: PairFailure }> {
+export async function pair(t: PairTarget, name: string): Promise<{ ok: true; host: PairedHost; replaced?: string } | PairFailed> {
   // A relay QR needs a secure random source this app does not have. Nothing is sent.
-  if (t.relay) return { ok: false, error: 'failed' };
+  if (t.relay) return { ok: false, error: 'failed', detail: pairDetail('relay', 'not in this app', null, deviceSecurity() !== null) };
   // IDX-1113: plain http is for the home network and Tailscale only. Nothing is sent (no code, no probe) to any other http address.
   if (addressProblem(t.origin) === 'plain') return { ok: false, error: 'plain' };
   const sec = deviceSecurity();
@@ -224,7 +262,7 @@ export async function pair(t: PairTarget, name: string): Promise<{ ok: true; hos
     try { infoBody = await r.clone().json(); } catch { infoBody = null; }
     return r;
   });
-  if (probe.kind === 'unreachable') return { ok: false, error: 'failed' };
+  if (probe.kind === 'unreachable') return { ok: false, error: 'failed', detail: pairDetail('ask Mac', 'no answer', t.origin, sec !== null) };
   if (probe.kind === 'info') {
     if (!probe.compatible) return { ok: false, error: probe.protocol.current < PHONE_COMPAT.protocol.min ? 'outdated' : 'appOutdated' };
     if (!probe.nativePairing) return { ok: false, error: 'outdated' };
@@ -234,7 +272,7 @@ export async function pair(t: PairTarget, name: string): Promise<{ ok: true; hos
   if (sec && t.link && t.origin.startsWith('http://')) {
     // The QR itself proves this Mac has the seal, so an answer on the Wi-Fi that leaves it out (rewritten, or a different machine at that
     // address) never makes the phone send the code in the clear: nothing is sent.
-    if (!linkInfo || wayOf(t.origin) !== 'home') return { ok: false, error: 'noSeal' };
+    if (!linkInfo || wayOf(t.origin) !== 'home') return { ok: false, error: 'noSeal', detail: pairDetail('ask Mac', linkInfo ? 'not home Wi-Fi' : 'no sealed path', t.origin, true) };
     return pairInSeal(t, name, sec, linkInfo);
   }
   // IDX-1347: a device key goes only with a pairing that is encrypted end to end (https here; the seal above). Over plain http the
@@ -250,10 +288,10 @@ export async function pair(t: PairTarget, name: string): Promise<{ ok: true; hos
       signal: abort.signal,
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code: t.code, name, client: PHONE_REMOTE.native.pairClient, appVersion: APP_VERSION, protocol: PHONE_COMPAT.protocol, features: PHONE_COMPAT.features.map((f) => f.id), ...(stepUpKey ? { stepUpKey } : {}) }),
+      body: JSON.stringify({ code: t.code, name, client: PHONE_REMOTE.native.pairClient, appVersion: APP_VERSION, protocol: PHONE_COMPAT.protocol, features: PHONE_COMPAT.features.map((f) => f.id), device: deviceInfo(), ...(stepUpKey ? { stepUpKey } : {}) }),
     });
   } catch {
-    return { ok: false, error: 'failed' };
+    return { ok: false, error: 'failed', detail: pairDetail('send code', 'no answer', t.origin, sec !== null) };
   } finally {
     clearTimeout(timer);
   }
@@ -262,9 +300,9 @@ export async function pair(t: PairTarget, name: string): Promise<{ ok: true; hos
   // IDX-1365: the Mac answered its probe as a Mac that pairs this app, then refused the code in the clear (403: unencrypted home Wi-Fi is
   // off; 404: the QR named its encrypted listener). It was reached: with no sealed path in this binary it is too old for that Mac.
   if (!out.ok && probe.kind === 'info' && (res.status === PHONE_REMOTE.http.forbidden || res.status === PHONE_REMOTE.http.notFound) && (out.error === 'outdated' || out.error === 'failed')) {
-    return { ok: false, error: sec ? 'refused' : 'tooOld' };
+    return { ok: false, error: sec ? 'refused' : 'tooOld', detail: pairDetail('send code', `http ${res.status}`, t.origin, sec !== null) };
   }
-  if (!out.ok) return out;
+  if (!out.ok) return { ...out, detail: pairDetail('send code', `http ${res.status}`, t.origin, sec !== null) };
   // The Mac also tells a native phone its other addresses (home Wi-Fi, away). Only well-formed, allowed ones are kept.
   const told = typeof body === 'object' && body !== null && Array.isArray((body as { addresses?: unknown }).addresses) ? (body as { addresses: unknown[] }).addresses : [];
   const addresses = keptAddresses(t.origin, told);

@@ -40,6 +40,8 @@ export async function findPair(opts: {
   scope: string;
   name: string;
   appVersion: string;
+  /** IDX-1373: what this phone is (model, iOS, channel, build), shown on the Mac. Inside the seal only. */
+  device?: Record<string, unknown> | undefined;
   sec: DeviceSecurity;
   /** Called once the code is known: the phone shows it. */
   onCode: (code: string) => void;
@@ -132,7 +134,7 @@ export async function findPair(opts: {
     // Before the pick the Mac learns only what it shows plus the device key, which signs this one exchange (R4-3).
     let sig: Uint8Array;
     try { sig = await opts.sec.sign(findHelloMessage(th)); } catch { return { ok: false, error: 'failed' }; }
-    sendJson({ t: 'hello', name: opts.name, stepUpKey, sig: b64urlEncode(sig), appVersion: opts.appVersion, protocol: PHONE_COMPAT.protocol });
+    sendJson({ t: 'hello', name: opts.name, stepUpKey, sig: b64urlEncode(sig), appVersion: opts.appVersion, protocol: PHONE_COMPAT.protocol, ...(opts.device ? { device: opts.device } : {}) });
     const asked = await readJson(PHONE_FIND.handshakeMs);
     if (!asked || asked.t !== 'asked') return { ok: false, error: errorOf(asked) };
     opts.onAsked?.();
