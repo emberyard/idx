@@ -14,6 +14,7 @@ import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { InboxV2 } from '../src/screens/InboxV2';
+import { afterOpen, SEEN_ON_OPEN } from '../src/attention';
 import { applyLink } from '../src/links';
 import { PhoneNav, navigationRef } from '../src/nav';
 import { back, NO_FILTER, swap, useApp } from '../src/store';
@@ -135,6 +136,53 @@ describe('Inbox as the app root', () => {
     expect(screen.getByTestId('chat-run')).toBeTruthy();
     expect(screen.queryByTestId('needs-new')).toBeNull();
     expect(screen.queryByTestId('chat-fin')).toBeNull();
+  });
+});
+
+describe('a failed run', () => {
+  const failed = () => {
+    const f = full();
+    return { sessions: { ...f.sessions, bad: session('bad', { status: 'error', title: 'Fix the flaky sitemap test', lastEventAt: now - 30_000 }) } };
+  };
+
+  it('not opened yet: it waits in Needs you, its failure in one line, and a tap opens the chat', async () => {
+    useApp.setState({ ...failed(), attention: [...full().attention, { ...attn('bad', 'error', now - 30_000), summary: 'Tests failed: 2 of 118' } as Attention] });
+    await render(wrap(<InboxV2 />));
+    const row = screen.getByTestId('needs-bad');
+    expect(row).toHaveTextContent('Tests failed: 2 of 118', { exact: false });
+    expect(screen.queryByTestId('chat-bad')).toBeNull();
+    // A failure has nothing to allow: no Deny or Allow on its row.
+    expect(screen.queryByTestId('row-allow-bad')).toBeNull();
+    await act(async () => { fireEvent.press(row); });
+    expect(useApp.getState().route).toEqual({ name: 'chat', id: 'bad' });
+  });
+
+  it('once its chat was opened (the item cleared): back in Recent with the Failed mark, not in Needs you', async () => {
+    const withItem = [...full().attention, attn('bad', 'error', now - 30_000)];
+    useApp.setState({ ...failed(), attention: afterOpen(withItem, 'bad') });
+    await render(wrap(<InboxV2 />));
+    expect(screen.queryByTestId('needs-bad')).toBeNull();
+    expect(screen.getByTestId('chat-bad')).toHaveTextContent(PHONE_WORDS.state.failed, { exact: false });
+  });
+
+  it('opening a chat clears its New reply and its failure, and nothing else', () => {
+    const list = [attn('bad', 'error', 1), attn('fin', 'done', 2), attn('new', 'permission', 3), attn('fin2', 'done', 4)];
+    expect(afterOpen(list, 'bad').map((a) => a.sessionId)).toEqual(['fin', 'new', 'fin2']);
+    expect(afterOpen(list, 'new').map((a) => a.sessionId)).toEqual(['bad', 'fin', 'new', 'fin2']);
+    expect([...SEEN_ON_OPEN].sort()).toEqual(['done', 'error']);
+  });
+});
+
+describe('the New chat band', () => {
+  it('the list ends above the band and its fade, so the last row scrolls fully clear of it', async () => {
+    await render(wrap(<InboxV2 />));
+    await act(async () => { fireEvent(screen.getByTestId('inbox-dock'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 96 } } }); });
+    const list = screen.getByTestId('inbox-list');
+    const pad = ([] as Array<Record<string, number>>).concat(list.props.contentContainerStyle).reduce((n, x) => (x && typeof x.paddingBottom === 'number' ? x.paddingBottom : n), 0);
+    const fade = screen.getByTestId('inbox-dock-fade', { includeHiddenElements: true });
+    const fadeH = ([] as Array<Record<string, number>>).concat(fade.props.style).reduce((n, x) => (x && typeof x.height === 'number' ? x.height : n), 0);
+    expect(fadeH).toBeGreaterThan(0);
+    expect(pad).toBeGreaterThanOrEqual(96 + fadeH);
   });
 });
 

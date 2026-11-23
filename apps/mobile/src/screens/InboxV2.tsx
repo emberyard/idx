@@ -34,6 +34,9 @@ import { ProbeLayer, layerIn, useProbe } from '../probe';
 const BAR_H = HIT + SPACE.sm;
 /** The most projects the New chat bar's hold menu offers (most recently opened first). */
 const NEW_IN_MAX = 6;
+/** The fade above the New chat band: its height and the opacity of each step, top to bottom. */
+const FADE_H = SPACE.xl;
+const FADE_STEPS = [0.15, 0.35, 0.55, 0.75, 0.9] as const;
 const A = PHONE_REMOTE.app;
 const N = PHONE_REMOTE.native.copy;
 const V = PHONE_V2.copy;
@@ -459,7 +462,11 @@ export function InboxV2({ conn }: { conn?: Connection }) {
   }
 
   const showBar = !firstRun && state !== 'unpaired';
-  const barSpace = showBar ? BAR_H + SPACE.md : 0;
+  // The band's real height (bar, its padding, the home indicator), measured; before the first layout, the same sum worked out.
+  const [dockH, setDockH] = useState<number | null>(null);
+  const bandH = showBar ? dockH ?? SPACE.sm + BAR_H + Math.max(bottomInset, SPACE.md) : 0;
+  // The list ends a full fade plus a gap above the band, so its last row always scrolls fully clear of it.
+  const listEnd = showBar ? bandH + FADE_H + SPACE.lg : SPACE.lg + bottomInset;
   return (
     <Screen testID="screen-inbox" edges={['top', 'left', 'right']}>
       {/* Ticket 1375: the page title, then search, Usage and Settings as round glass buttons (44 pt). */}
@@ -477,19 +484,24 @@ export function InboxV2({ conn }: { conn?: Connection }) {
           <InboxFilterButton />
         </View>
       ) : null}
-      <ScrollView ref={(el) => { listRef.current = el; viewport?.(el); }} style={s.grow} contentContainerStyle={[st.list, firstRun ? st.listCentre : null, { paddingBottom: SPACE.lg + barSpace + (showBar ? Math.max(bottomInset, SPACE.md) : bottomInset) }]} testID="inbox-list" keyboardShouldPersistTaps="handled"
+      <ScrollView ref={(el) => { listRef.current = el; viewport?.(el); }} style={s.grow} contentContainerStyle={[st.list, firstRun ? st.listCentre : null, { paddingBottom: listEnd }]} testID="inbox-list" keyboardShouldPersistTaps="handled"
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['ink-2']} /> : undefined}>
         {online || state === 'connecting' ? null : <MacCard onRetry={() => void refresh()} onPairAgain={pairAgain} onOpen={() => go({ name: 'settings' })} />}
         {body}
       </ScrollView>
       {/* The toasts float over the list, just above the New chat bar, so a row never jumps while one is up. */}
-      <View style={[st.toasts, { bottom: barSpace + Math.max(bottomInset, SPACE.md) + SPACE.sm }]} pointerEvents="box-none">
+      <View style={[st.toasts, { bottom: (showBar ? bandH : bottomInset) + SPACE.sm }]} pointerEvents="box-none">
         <PendingAllowToast />
         <UndoToast note={armed.note} onUndo={armed.cancel} testID="inbox-undo" />
       </View>
       {showBar ? (
         // The foot of the page, in the thumb zone: one capsule that looks like a message box and opens New chat with the keyboard up.
-        <View ref={dock} style={[st.dock, { paddingBottom: Math.max(bottomInset, SPACE.md), backgroundColor: c.background, borderTopColor: c.hairline }]} pointerEvents="box-none" testID="inbox-dock">
+        <View ref={dock} onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); setDockH((cur) => (cur === h ? cur : h)); }}
+          style={[st.dock, { paddingBottom: Math.max(bottomInset, SPACE.md), backgroundColor: c.background }]} pointerEvents="box-none" testID="inbox-dock">
+          {/* A soft fade above the band (the page colour, steps of rising opacity; no gradient module): a row passing under it fades out instead of being sliced. */}
+          <View style={st.fade} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="inbox-dock-fade">
+            {FADE_STEPS.map((o) => <View key={o} style={[st.fadeStep, { backgroundColor: c.background, opacity: o }]} />)}
+          </View>
           <ProbeLayer.Provider value={dockLayer}>
             <Press onPress={newChat} onLongPress={newInItems.length > 0 ? () => setNewIn(true) : undefined} delayLongPress={350} testID="new-chat" label={I.compose} hint={newInItems.length > 0 ? I.newChatHint : undefined} hitSlop={0}
               style={[st.bar, { backgroundColor: c.card, borderColor: c.separator }]}>
@@ -558,7 +570,9 @@ const st = StyleSheet.create({
   macLine: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, alignSelf: 'flex-start', maxWidth: '100%', minHeight: HIT - SPACE.md, paddingHorizontal: SPACE.lg, marginBottom: SPACE.xs },
   macDot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs },
   /** The New chat bar's band at the foot, in the page colour with a hairline above: the list ends above it (its bottom padding), so no row hides under it. */
-  dock: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: SPACE.lg, paddingTop: SPACE.sm, borderTopWidth: HAIRLINE },
+  dock: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: SPACE.lg, paddingTop: SPACE.sm },
+  fade: { position: 'absolute', left: 0, right: 0, top: -FADE_H, height: FADE_H },
+  fadeStep: { flex: 1 },
   bar: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: BAR_H, borderRadius: BAR_H / 2, borderWidth: HAIRLINE, paddingHorizontal: SPACE.lg },
   barText: { flex: 1 },
   /** The first-run welcome sits in the middle of the page. */

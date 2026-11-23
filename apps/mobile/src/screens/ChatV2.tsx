@@ -24,6 +24,7 @@ import { joinVoiceText } from '@idx/protocol/config-voice';
 import { bypassFlag, voiceStatusWords, type SessionImageParams } from '@idx/phone-core';
 import { loadChat, loadSafety } from '../net';
 import { sendHaptic } from '../haptic';
+import { afterOpen, SEEN_ON_OPEN } from '../attention';
 import { back, go, upsertSession, useApp } from '../store';
 import { HIT, MOTION, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
 import { ConnectionLine, Screen, s, statusWord, useKeyboardUp } from '../ui';
@@ -83,7 +84,8 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const chat = useApp((x) => x.chats[id]);
   const safety = useApp((x) => x.safety);
   const online = useApp((x) => x.conn === 'online');
-  const unread = useApp((x) => x.attention.some((a) => a.sessionId === id && a.kind === 'done'));
+  // A New reply mark or a failed run's item: opening the chat clears it (ticket 1375: a failed run then sits in Recent, marked Failed).
+  const unread = useApp((x) => x.attention.some((a) => a.sessionId === id && SEEN_ON_OPEN.has(a.kind)));
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [sheetError, setSheetError] = useState<string | null>(null);
@@ -140,7 +142,10 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
     if (!online) return;
     void loadChat(conn, id).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   }, [conn, id, online]);
-  useEffect(() => { if (online && unread) void conn.call('attention.dismiss', { sessionId: id }).catch(() => undefined); }, [conn, id, online, unread]);
+  useEffect(() => {
+    if (!online || !unread) return;
+    void conn.call('attention.dismiss', { sessionId: id }).then(() => useApp.setState((s) => ({ attention: afterOpen(s.attention, id) })), () => undefined);
+  }, [conn, id, online, unread]);
   useEffect(() => {
     const profileId = session?.profileId;
     if (!online || !profileId) return;

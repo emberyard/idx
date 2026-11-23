@@ -129,6 +129,8 @@ const base = (): Data => {
       { sessionId: 'n1', projectId: 'p', kind: 'permission', since: now - 2 * min, summary: 'Run the tests' },
       { sessionId: 'n2', projectId: 'p2', kind: 'permission', since: now - 4 * min, summary: 'Run the resize script on every image' },
       { sessionId: 'd1', projectId: 'p', kind: 'done', since: now - 9 * min, summary: 'Fixed the crop.' },
+      // Ticket 1375: a failed run not opened yet waits in Needs you (`quiet` drops it: that is the same run after it was opened, in Recent, marked Failed).
+      { sessionId: 'd3', projectId: 'p2', kind: 'error', since: now - 2 * hour, summary: 'Tests failed: 2 of 118' },
     ] as Attention[],
     waiting: { n1: P_LOW, n2: P_MED, n3: P_SER },
   };
