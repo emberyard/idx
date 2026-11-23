@@ -113,6 +113,11 @@ export interface PhoneServiceDeps {
    * `nightlyDir` is set, the regular app for a shipped build (`ENV_SHIPPED_BUILD`), otherwise dev.
    */
   channel?: PhoneChannel | undefined;
+  /**
+   * IDX-1362: phone access for a Mac whose owner never switched it: on (the encrypted listener and the advert; never the plain path).
+   * Default true. Test hosts and live scripts pass false (start-host: VITEST or `ENV_PHONE_DEFAULT_OFF`), so they never listen unasked.
+   */
+  defaultOn?: boolean | undefined;
   /** IDX-1347: seals phones' sealed-path secrets with the Mac's secrets key. Absent = no sealed pairing (home Wi-Fi QRs are plain). */
   linkSealer?: (LinkSealer & { wait: (ms: number) => Promise<boolean> }) | undefined;
   /** IDX-1113: the folder with the Nightly signing key (tests). Default ~/`PHONE_UPDATES.keysDir`. */
@@ -227,7 +232,7 @@ export class PhoneService {
   constructor(private readonly deps: PhoneServiceDeps) {
     this.nightlyDir = deps.nightlyDir !== undefined ? deps.nightlyDir : process.env[PHONE_UPDATES.env] || null;
     this.channel = deps.channel ?? (this.nightlyDir ? 'nightly' : process.env[ENV_SHIPPED_BUILD] === '1' ? 'stable' : 'dev');
-    this.store = new PhoneStore(deps.db, PHONE_REMOTE.channelPorts[this.channel], deps.linkSealer ?? null);
+    this.store = new PhoneStore(deps.db, PHONE_REMOTE.channelPorts[this.channel], deps.linkSealer ?? null, deps.defaultOn ?? true);
     this.pairing = new PairingCodes(deps.now);
     this.stepUp = new PhoneStepUp({ macId: () => this.store.stepUpMacId(), now: deps.now });
     this.push = new PhonePush({ ...deps.push, store: this.store, now: deps.now, log: deps.log });
@@ -308,6 +313,7 @@ export class PhoneService {
       this.error = undefined;
       // IDX-1364 D-6: a saved port that is another channel's default (the 23 Nov Nightly saved 47624) moves to this channel's own
       // default, once and for good. A custom port that is no channel's default is kept.
+      if (this.store.damaged()) this.deps.log('phone remote: the phone settings could not be read; phone access stays off until it is switched on');
       if (otherChannelPort(this.store.config().port, this.channel)) this.store.setConfig({ port: PHONE_REMOTE.channelPorts[this.channel] });
       const cfg = this.store.config();
       if (!cfg.enabled) return;
@@ -371,7 +377,7 @@ export class PhoneService {
       plainHome: () => { const c = this.store.config(); return c.lan && c.plainHome !== false; },
       // IDX-1356: the sealed listener and advert, on every network, only where the owner already let phones on his Wi-Fi in, paired one
       // by finding, or turned "Let phones on this Wi-Fi find this Mac" on (R4-6); only with the Mac's secrets key.
-      ...(this.deps.linkSealer && findOnFor(cfg) ? { sealed: {
+      ...(this.deps.linkSealer && findOnFor(cfg, this.store.enabledChosen()) ? { sealed: {
         host: PHONE_REMOTE.lanHost,
         port: port + PHONE_FIND.sealedPortOffset,
         scope: this.findType(),
@@ -490,7 +496,7 @@ export class PhoneService {
       bypassFromPhone: cfg.bypassFromPhone !== false,
       plainHome: cfg.plainHome !== false,
       unencryptedHome: cfg.lan && cfg.plainHome !== false,
-      findOn: findOnFor(cfg),
+      findOn: findOnFor(cfg, this.store.enabledChosen()),
       findPair: cfg.findPair === true,
       tailscale: await this.tailscale(port, fresh),
       ...(this.gateway && this.pairing.locked() ? { pairingLocked: true } : {}),
@@ -525,6 +531,12 @@ export class PhoneService {
     if (unencryptedHome === true) patch = { ...rest, lan: true, plainHome: true };
     else if (unencryptedHome === false) patch = { ...rest, plainHome: false };
     else patch = rest;
+    // Review E-1: "Turn on" (sheet, Settings) sends find:true with enabled:true. It never overrides the owner's own finding choice: where
+    // phone access was already switched by him, his stored find (an explicit off, or the Tailscale-only rule, D-2) is kept. On a Mac that
+    // never chose, the first switch either way writes the finding he had (on by default), so turning it off and on again keeps finding.
+    const chosen = this.store.enabledChosen();
+    if (patch.enabled === true && patch.find === true && chosen) patch = { ...patch, find: undefined };
+    else if (patch.enabled !== undefined && !chosen && patch.find === undefined && (before.find ?? null) === null) patch = { ...patch, find: true };
     let away: string | null | undefined;
     if (patch.away !== undefined) {
       if (patch.away === null || patch.away.trim() === '') away = null;
@@ -544,6 +556,7 @@ export class PhoneService {
         relay = cleaned;
       }
     }
+    const chosenBefore = this.store.enabledChosen();
     const next = this.store.setConfig({ ...patch, away, relay });
     const relayChanged = (before.relay ?? null) !== (next.relay ?? null);
     if (relayChanged) {
@@ -551,7 +564,7 @@ export class PhoneService {
       else this.store.rotateRelayRoom();
     }
     if (!next.enabled) this.pairing.cancel();
-    const restart = before.enabled !== next.enabled || before.lan !== next.lan || before.port !== next.port || findOnFor(before) !== findOnFor(next);
+    const restart = before.enabled !== next.enabled || before.lan !== next.lan || before.port !== next.port || findOnFor(before, chosenBefore) !== findOnFor(next, this.store.enabledChosen());
     if (restart) await this.apply();
     else if (relayChanged) this.syncRelay();
     // The advert says whether a new phone may pair by finding (the phone picks Connect or Scan the QR code from it).
@@ -563,13 +576,44 @@ export class PhoneService {
     return s;
   }
 
-  async startPairing(via: 'tailscale' | 'lan' | 'away' | 'relay'): Promise<PhonePairing> {
-    if (via === 'relay') return this.startRelayPairing();
+  /** Review D-4: the code on screen went away: the code and its one-time QR secret stop working at once. */
+  cancelPairing(owner?: number): void {
+    // Review E-2: a code still being made for this window is not issued once it has cancelled.
+    this.cancels.set(owner, (this.cancels.get(owner) ?? 0) + 1);
+    // One small number per window that ever cancelled or closed; the oldest are forgotten past a bound (their calls ended long ago).
+    while (this.cancels.size > 512) this.cancels.delete(this.cancels.keys().next().value);
+    // Review E-9: a window cancels only the code it asked for; another window's code on screen stays.
+    if (owner !== undefined && this.codeOwner !== undefined && this.codeOwner !== owner) return;
+    this.dropCode();
+  }
+
+  /** The current code and its QR secrets (sealed link and relay, review E-8) stop working. */
+  private dropCode(): void {
+    this.pairing.cancel();
+    this.store.clearLinkPending();
+    this.store.clearRelayPending();
+    this.codeOwner = undefined;
+  }
+
+  /** Review E-2/E-9: cancels per window (connection id; undefined = the host itself), and which window the current code is for. */
+  private readonly cancels = new Map<number | undefined, number>();
+  private codeOwner: number | undefined;
+
+  /** Review E-2: throws when `owner` cancelled after `epoch` was read (the code would reach a view that is gone). */
+  private stillWanted(owner: number | undefined, epoch: number): void {
+    if ((this.cancels.get(owner) ?? 0) !== epoch) throw new RpcError(RpcErrorCode.Conflict, PHONE_REMOTE.copy.pairCancelled);
+  }
+
+  async startPairing(via: 'tailscale' | 'lan' | 'away' | 'relay', owner?: number): Promise<PhonePairing> {
+    const epoch = this.cancels.get(owner) ?? 0;
+    if (via === 'relay') return this.startRelayPairing(owner, epoch);
     const s = await this.status(true);
+    this.stillWanted(owner, epoch);
     if (s.listening === 'off') throw new RpcError(RpcErrorCode.Conflict, s.error ?? PHONE_REMOTE.copy.notListening);
     const base = pairingBase(s, via, this.deps.loopbackPairing === true, s.awayAddress);
     if (!base) throw new RpcError(RpcErrorCode.Conflict, PHONE_REMOTE.copy.pairNeedsAddress);
     const { code, expiresAt } = this.pairing.issue();
+    this.codeOwner = owner;
     this.changed(); // a new code clears a pairing lockout: Settings drops the warning
     const url = `${base}/pair`;
     // IDX-1347: a home Wi-Fi QR also carries a one-time secret for the sealed path (in the query, which no released phone app sends).
@@ -581,6 +625,11 @@ export class PhoneService {
     // IDX-1364: the encrypted listener answers nothing in the clear, so a QR for it is only ever a sealed one.
     const sealedOnly = via === 'lan' && s.lanUrls.length === 0;
     if (sealedOnly && !sealing) { this.pairing.cancel(); throw new RpcError(RpcErrorCode.Conflict, PHONE_REMOTE.copy.pairNeedsKey); }
+    // Review E-2: the key wait above can outlast a cancel: then this code is dropped (if it is still the current one) and nothing is shown.
+    if ((this.cancels.get(owner) ?? 0) !== epoch) {
+      if (this.codeOwner === owner) this.dropCode();
+      this.stillWanted(owner, epoch);
+    }
     if (sealing) {
       const raw = randomBytes(PHONE_RELAY.pskBytes);
       secret = b64urlEncode(raw);
@@ -596,13 +645,15 @@ export class PhoneService {
    * A relay QR. The fragment holds the pairing secret: this object is the desktop's to show, and it is not logged.
    * The short code still has to be used once inside the seal. A new code replaces the previous secret.
    */
-  private async startRelayPairing(): Promise<PhonePairing> {
+  private async startRelayPairing(owner: number | undefined, epoch: number): Promise<PhonePairing> {
     const s = await this.status(false);
+    this.stillWanted(owner, epoch);
     if (s.listening === 'off') throw new RpcError(RpcErrorCode.Conflict, s.error ?? PHONE_REMOTE.copy.notListening);
     const base = s.relayAddress ? cleanRelayBase(s.relayAddress) : null;
     if (!base) throw new RpcError(RpcErrorCode.Conflict, PHONE_RELAY.copy.needsAddress);
     const roomId = this.store.ensureRelayRoom();
     const { code, expiresAt } = this.pairing.issue();
+    this.codeOwner = owner;
     const secret = randomBytes(PHONE_RELAY.pskBytes);
     const psk = b64urlEncode(secret);
     secret.fill(0);

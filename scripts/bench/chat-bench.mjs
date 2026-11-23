@@ -56,7 +56,7 @@ async function startHost(env) {
   mkdirSync(join(dir, 'data'));
   // IDX-1334: the host's full token is handed over on stdin (it is never in host.json).
   const token = randomBytes(32).toString('hex');
-  const host = spawn(process.execPath, [join(ROOT, 'apps/host/dist/main.js')], { env: { PATH: process.env.PATH, USER: process.env.USER ?? 'idx', IDX_DATA_DIR: join(dir, 'data'), IDX_INSECURE_SECRETS: '1', IDX_BUILD_FLAVOR: 'dev', IDX_HOST_TOKEN_STDIN: '1', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
+  const host = spawn(process.execPath, [join(ROOT, 'apps/host/dist/main.js')], { env: { PATH: process.env.PATH, USER: process.env.USER ?? 'idx', IDX_DATA_DIR: join(dir, 'data'), IDX_PHONE_DEFAULT_OFF: '1', IDX_INSECURE_SECRETS: '1', IDX_BUILD_FLAVOR: 'dev', IDX_HOST_TOKEN_STDIN: '1', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
   host.stdin.end(`${token}\n`);
   let out = '';
   host.stdout.on('data', (d) => { out += d; }); host.stderr.on('data', (d) => { out += d; });

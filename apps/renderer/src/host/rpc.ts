@@ -244,6 +244,7 @@ export interface RpcMap {
   'phone.startPairing': { params: { via: 'tailscale' | 'lan' | 'away' | 'relay' }; result: PhonePairing };
   'phone.revoke': { params: { deviceId: string }; result: PhoneRemoteStatus };
   'phone.unpairAll': { params: Empty; result: PhoneRemoteStatus };
+  'phone.cancelPairing': { params: Empty; result: { ok: true } };
   'phone.find.answer': { params: { id: string; pick: string | null }; result: PhoneRemoteStatus };
   'phone.find.clear': { params: { id: string }; result: PhoneRemoteStatus };
   'phone.find.later': { params: { id: string }; result: PhoneRemoteStatus };

@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
-import { PHONE_REMOTE } from '#config';
+import { PHONE_ENTRY, PHONE_REMOTE } from '#config';
 import type { PhoneRemoteStatus } from '@idx/protocol/schemas';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
@@ -55,7 +55,7 @@ describe('Settings > Phone (ticket 624)', () => {
     });
     const { user } = renderWithIdx(ui, { ...phone, client });
     await user.click(await screen.findByTestId('phone-pair-off'));
-    expect(client.calls.find((c) => c.method === 'phone.configure')?.params).toEqual({ enabled: true });
+    expect(client.calls.find((c) => c.method === 'phone.configure')?.params).toEqual({ enabled: true, find: true });
     expect(await screen.findByTestId('phone-turn-off')).toBeInTheDocument();
     expect(screen.queryByTestId('phone-pair-off')).toBeNull();
     expect(screen.getByTestId('phone-turn-off')).toBeInTheDocument();
@@ -69,7 +69,7 @@ describe('Settings > Phone (ticket 624)', () => {
     });
     const { user } = renderWithIdx(ui, { ...phone, client });
     await user.click(await screen.findByTestId('phone-pair-off'));
-    expect(client.calls.find((c) => c.method === 'phone.configure')?.params).toEqual({ enabled: true });
+    expect(client.calls.find((c) => c.method === 'phone.configure')?.params).toEqual({ enabled: true, find: true });
     expect(screen.getByText(new RegExp(C.listeningLoopback(PHONE_REMOTE.defaultPort).replace(/[.()]/g, '\\$&')))).toBeInTheDocument();
     // Folded away until Advanced is opened; the old two switches are gone.
     expect(screen.queryByRole('switch', { name: UN })).toBeNull();
@@ -146,18 +146,48 @@ describe('Settings > Phone (ticket 624)', () => {
     expect(client.calls.filter((c) => c.method === 'phone.configure').map((c) => c.params)).toContainEqual({ findPair: true });
   });
 
-  it('ticket 1356 R4-6: "Let phones on this Wi-Fi find this Mac" sits under Phone access and writes find; Tailscale is named once', async () => {
-    const client = createFakeHost({ 'phone.status': () => on({ lan: false, listening: 'loopback', findOn: false }), 'phone.configure': (p: { find?: boolean | null }) => on({ lan: false, listening: 'loopback', findOn: p.find === true }) });
+  it('ticket 1362: "Let phones on this Wi-Fi find this Mac" is the one off-switch, in Advanced ▸ Home Wi-Fi, and writes find; Tailscale is named once', async () => {
+    const client = createFakeHost({ 'phone.status': () => on({ lan: false, listening: 'loopback', findOn: true }), 'phone.configure': (p: { find?: boolean | null }) => on({ lan: false, listening: 'loopback', findOn: p.find !== false }) });
     const { user } = renderWithIdx(ui, { ...phone, client });
-    const sw = await screen.findByTestId('phone-find-switch');
-    expect(sw.closest('[data-settings-section]')?.getAttribute('data-settings-section')).toBe('Phone access');
-    expect(sw).not.toBeChecked();
-    await user.click(sw);
-    expect(client.calls.filter((c) => c.method === 'phone.configure').map((c) => c.params)).toEqual([{ find: true }]);
+    await screen.findByTestId('phone-turn-off');
+    expect(screen.queryByTestId('phone-find-switch')).toBeNull();
     await user.click(document.querySelector('[data-advanced-toggle]') as HTMLElement);
+    const sw = await screen.findByTestId('phone-find-switch');
+    expect(sw.closest('[data-settings-section]')?.getAttribute('data-settings-section')).toBe(PHONE_FIND.copy.homeTitle);
+    expect(sw).toBeChecked();
+    await user.click(sw);
+    expect(client.calls.filter((c) => c.method === 'phone.configure').map((c) => c.params)).toEqual([{ find: false }]);
     expect(screen.getAllByText(C.tailscaleTitle)).toHaveLength(1);
-    expect(screen.getByText(PHONE_FIND.copy.homeTitle)).toBeInTheDocument();
     expect(screen.getByText(PHONE_FIND.copy.awayTitle)).toBeInTheDocument();
+  });
+
+  it('ticket 1362: the top row is a status ("Phone access is on · encrypted", Turn off), and the QR shows near the top at once while no phone is paired', async () => {
+    const st = on({ sealedPort: 47626, sealedUrls: ['http://192.168.1.5:47626'], findOn: true, unencryptedHome: false });
+    const client = createFakeHost({
+      'phone.status': () => st,
+      'phone.startPairing': () => ({ code: 'ABCD2345', url: 'http://192.168.1.5:47626/pair', scan: `http://192.168.1.5:47626/pair?s=${'B'.repeat(43)}&r=${'ab'.repeat(16)}#ABCD2345`, expiresAt: Date.now() + 600_000, qr: [[true, false], [false, true]] }),
+    });
+    const { user } = renderWithIdx(ui, { ...phone, client });
+    expect(await screen.findByText(C.onEncrypted)).toBeInTheDocument();
+    expect(screen.getByTestId('phone-turn-off')).toHaveTextContent(/^Turn off$/);
+    const qr = await screen.findByTestId('phone-qr');
+    expect(qr.closest('[data-settings-section]')?.getAttribute('data-settings-section')).toBe('Phone access');
+    expect(client.calls.filter((c) => c.method === 'phone.startPairing')).toHaveLength(1);
+    // Encrypted QR: no "not encrypted" warning and no address to open; the line says where to scan.
+    expect(screen.queryByTestId('phone-pair-plain')).toBeNull();
+    expect(screen.getByText(PHONE_ENTRY.scan)).toBeInTheDocument();
+    // No typed code for an encrypted QR; Hide takes the QR away and brings Show QR code back.
+    expect(screen.queryByTestId('phone-pair-code')).toBeNull();
+    expect(screen.queryByTestId('phone-cant-scan')).toBeNull();
+    await user.click(screen.getByTestId('phone-pair-hide'));
+    expect(screen.queryByTestId('phone-qr')).toBeNull();
+    expect(screen.getByTestId('phone-pair-lan')).toHaveTextContent(C.pairViaLan);
+  });
+
+  it('ticket 1362: with unencrypted home Wi-Fi allowed, the top row says so', async () => {
+    const client = createFakeHost({ 'phone.status': () => on({ lan: true, listening: 'lan', lanUrls: ['http://192.168.1.5:47624'], plainHome: true, unencryptedHome: true, devices: [{ id: 'd1', name: 'iPhone', pairedAt: 1, connected: 0 }] }) });
+    renderWithIdx(ui, { ...phone, client });
+    expect(await screen.findByText(C.onPlain)).toBeInTheDocument();
   });
 
   it('ticket 1356: while no phone is paired, the first QR button is at the top, not in Advanced', async () => {
@@ -243,17 +273,21 @@ describe('Settings > Phone (ticket 624)', () => {
     expect(screen.getByText(C.pairNeedsAddress)).toBeInTheDocument();
   });
 
-  it('pairs through home Wi-Fi: QR and code, and they go away once the phone has paired', async () => {
+  it('pairs through home Wi-Fi: the QR shows when the page opens (no phone yet), the typed code only behind Can\'t scan?, and they go away once the phone has paired', async () => {
     const lanOn = on({ lan: true, listening: 'lan', lanUrls: ['http://192.168.1.5:47624'] });
     const client = createFakeHost({
       'phone.status': () => lanOn,
       'phone.startPairing': () => ({ code: 'ABCD2345', url: 'http://192.168.1.5:47624/pair', expiresAt: Date.now() + 600_000, qr: [[true, false], [false, true]] }),
     });
     const { user } = renderWithIdx(ui, { ...phone, client });
-    await user.click(await screen.findByTestId('phone-pair-lan'));
+    expect(await screen.findByTestId('phone-qr')).toBeInTheDocument();
     expect(client.calls.find((c) => c.method === 'phone.startPairing')?.params).toEqual({ via: 'lan' });
+    // ticket 1362: while the QR is shown the button hides it; no typed code until asked.
+    expect(screen.getByTestId('phone-pair-hide')).toHaveTextContent(C.pairHide);
+    expect(screen.queryByTestId('phone-pair-lan')).toBeNull();
+    expect(screen.queryByTestId('phone-pair-code')).toBeNull();
+    await user.click(screen.getByTestId('phone-cant-scan'));
     expect(await screen.findByTestId('phone-pair-code')).toHaveTextContent('ABCD 2345');
-    expect(screen.getByTestId('phone-qr')).toBeInTheDocument();
     act(() => { client.emit('phone.changed', { ...lanOn, devices: [{ id: 'd1', name: 'iPhone', pairedAt: Date.now(), connected: 1 }] }); });
     await waitFor(() => expect(screen.queryByTestId('phone-pairing')).toBeNull());
     expect(screen.getByText('iPhone')).toBeInTheDocument();
@@ -279,6 +313,7 @@ describe('Settings > Phone (ticket 624)', () => {
     expect(screen.getByText(C.pairAnother)).toBeInTheDocument();
     await user.click(screen.getByTestId('phone-pair-lan'));
     expect(client.calls.find((c) => c.method === 'phone.startPairing')?.params).toEqual({ via: 'lan' });
+    await user.click(await screen.findByTestId('phone-cant-scan'));
     expect(await screen.findByTestId('phone-pair-code')).toHaveTextContent('WXYZ 6789');
     expect(screen.getByTestId('phone-qr')).toBeInTheDocument();
     // The second phone pairs: its code is used up and the QR goes, the row stays for a third.
@@ -294,7 +329,7 @@ describe('Settings > Phone (ticket 624)', () => {
   });
 
   it('says when pairing is locked by wrong codes, until a new code is shown', async () => {
-    const locked = on({ lan: true, listening: 'lan', lanUrls: ['http://192.168.1.5:47624'], pairingLocked: true });
+    const locked = on({ lan: true, listening: 'lan', lanUrls: ['http://192.168.1.5:47624'], pairingLocked: true, devices: [{ id: 'd1', name: 'iPhone', pairedAt: 1, connected: 0 }] });
     const client = createFakeHost({
       'phone.status': () => locked,
       'phone.startPairing': () => ({ code: 'ABCD2345', url: 'http://192.168.1.5:47624/pair', expiresAt: Date.now() + 600_000, qr: [[true]] }),
@@ -390,7 +425,7 @@ describe('Settings > Phone (ticket 624)', () => {
     const { user } = renderWithIdx(ui, { ...phone, client });
     await screen.findByTestId('phone-pair-off');
     expect(document.querySelectorAll('[data-setting-key="phoneAccessDefault"]')).toHaveLength(1);
-    const trigger = await screen.findByRole('button', { name: 'Phone access for new chats: Off' });
+    const trigger = await screen.findByRole('button', { name: 'Claude Remote Control for new chats: Off' });
     await waitFor(() => expect(trigger).toBeEnabled());
     await user.click(trigger);
     expect((await screen.findAllByRole('menuitemcheckbox')).map((e) => e.textContent)).toEqual([expect.stringMatching(/^Follow Claude Code/), 'On', 'Off']);
@@ -525,17 +560,17 @@ describe('ticket 1364: phone access that listens, and hints that name what is on
       'phone.status': () => owners(),
       'phone.startPairing': () => ({ code: 'ABCD2345', url: 'http://192.168.1.5:47642/pair', expiresAt: Date.now() + 600_000, qr: [[true, false], [false, true]] }),
     });
-    const { user } = renderWithIdx(ui, { ...phone, client });
-    const btn = await screen.findByTestId('phone-pair-lan');
-    expect(btn).toBeEnabled();
-    expect(btn).toHaveTextContent(/^Show QR code$/);
+    renderWithIdx(ui, { ...phone, client });
+    // ticket 1362: no phone yet, so the QR shows when the page opens; the button then hides it.
+    expect(await screen.findByTestId('phone-qr')).toBeInTheDocument();
+    expect(screen.getByTestId('phone-pair-hide')).toBeEnabled();
     const top = screen.getByTestId('phone-settings').textContent ?? '';
     expect(top).toContain(C.listeningWifi(47642));
     expect(top).toContain(C.portMoved(47624, 47640));
     expect(top).not.toContain('in use by another app.');
-    await user.click(btn);
     expect(client.calls.find((c) => c.method === 'phone.startPairing')?.params).toEqual({ via: 'lan' });
-    expect(await screen.findByTestId('phone-qr')).toBeInTheDocument();
+    // An encrypted-listener QR has no typed code at all (its secret is only in the QR).
+    expect(screen.queryByTestId('phone-cant-scan')).toBeNull();
   });
 
   it('no free port at all: the line says so and what to do, and the QR button explains with that same line', async () => {
@@ -565,15 +600,69 @@ describe('ticket 1364: phone access that listens, and hints that name what is on
     const check = () => {
       const text = screen.getByTestId('phone-settings').textContent ?? '';
       expect(text).not.toMatch(/\b(above|below)\b/i);
-      for (const m of text.matchAll(/“([^”]+)”/g)) {
+      for (const m of text.matchAll(/“([^”]+)”( under Advanced)?/g)) {
         const name = m[1]!;
         const named = screen.queryAllByRole('switch', { name }).length + screen.queryAllByRole('button', { name }).length + screen.queryAllByText(name, { exact: true }).length;
-        expect(named, `“${name}” is named but not on screen`).toBeGreaterThan(0);
+        // A control named "under Advanced" is in the fold: the fold must be on screen (its contents are checked once it is opened).
+        if (m[2] && document.querySelector('[data-advanced-toggle]')?.getAttribute('aria-expanded') !== 'true') expect(document.querySelector('[data-advanced-toggle]')).not.toBeNull();
+        else expect(named, `“${name}” is named but not on screen`).toBeGreaterThan(0);
+        // Review D-12: "under Advanced" is true only when the named control really sits in the Advanced fold (opened, it is there).
+        if (m[2] && document.querySelector('[data-advanced-toggle]')?.getAttribute('aria-expanded') === 'true') {
+          const fold = document.querySelector('[data-advanced-rows]') as HTMLElement;
+          const inFold = within(fold).queryAllByRole('switch', { name }).length + within(fold).queryAllByRole('button', { name }).length + within(fold).queryAllByText(name, { exact: true }).length;
+          expect(inFold, `“${name}” is said to be under Advanced but is not in the fold`).toBeGreaterThan(0);
+        }
       }
       if (/under Advanced/.test(text)) expect(document.querySelector('[data-advanced-toggle]'), 'Advanced is named but not on screen').not.toBeNull();
+      // Any other place word names a reachable place: "Settings ▸ Phone" is this page itself; "in Phone settings" belongs to the sheet only.
+      expect(text).not.toMatch(/in Phone settings/);
       if (/\(Copy command\)/.test(text)) expect(screen.getByRole('button', { name: C.copyCommand })).toBeInTheDocument();
     };
     check();
     if (toggle) { await user.click(toggle); check(); }
+  });
+});
+
+describe('review D-4: a code shown on Settings › Phone lives only while it is on screen', () => {
+  const on2 = () => on({ listening: 'loopback', sealedPort: 47626, sealedUrls: ['http://192.168.1.5:47626'], findOn: true });
+  const pairingCode = () => ({ code: 'ABCD2345', url: 'http://192.168.1.5:47626/pair', scan: `http://192.168.1.5:47626/pair?s=${'B'.repeat(43)}&r=${'ab'.repeat(16)}#ABCD2345`, expiresAt: Date.now() + 600_000, qr: [[true]] });
+  const count = (client: ReturnType<typeof createFakeHost>, m: string) => client.calls.filter((c) => c.method === m).length;
+  const setVisible = (v: boolean) => {
+    Object.defineProperty(document, 'visibilityState', { value: v ? 'visible' : 'hidden', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+
+  it('Hide cancels it on the Mac; leaving the page cancels it', async () => {
+    const client = createFakeHost({ 'phone.status': () => on2(), 'phone.startPairing': () => pairingCode() });
+    const { user, unmount } = renderWithIdx(ui, { ...phone, client });
+    await screen.findByTestId('phone-qr');
+    await user.click(screen.getByTestId('phone-pair-hide'));
+    await waitFor(() => expect(count(client, 'phone.cancelPairing')).toBe(1));
+    await user.click(screen.getByTestId('phone-pair-lan'));
+    await screen.findByTestId('phone-qr');
+    unmount();
+    expect(count(client, 'phone.cancelPairing')).toBe(2);
+  });
+
+  it('the window hidden cancels it; back on screen a new one is made', async () => {
+    const client = createFakeHost({ 'phone.status': () => on2(), 'phone.startPairing': () => pairingCode() });
+    renderWithIdx(ui, { ...phone, client });
+    await screen.findByTestId('phone-qr');
+    act(() => setVisible(false));
+    await waitFor(() => expect(screen.queryByTestId('phone-qr')).toBeNull());
+    expect(count(client, 'phone.cancelPairing')).toBe(1);
+    act(() => setVisible(true));
+    expect(await screen.findByTestId('phone-qr')).toBeInTheDocument();
+    expect(count(client, 'phone.startPairing')).toBe(2);
+  });
+
+  it('review D-11: a listener still starting waits; the QR follows once the Mac listens', async () => {
+    const starting = on({ listening: 'off' });
+    const client = createFakeHost({ 'phone.status': () => starting, 'phone.startPairing': () => pairingCode() });
+    renderWithIdx(ui, { ...phone, client });
+    await screen.findByTestId('phone-turn-off');
+    expect(count(client, 'phone.startPairing')).toBe(0);
+    act(() => { client.emit('phone.changed', on2()); });
+    expect(await screen.findByTestId('phone-qr')).toBeInTheDocument();
   });
 });

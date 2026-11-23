@@ -92,6 +92,12 @@ export const PhoneFindIgnored: Story = { render: () => <LabSettings page="phone"
 /** ticket 1356: Settings ▸ Phone as it first opens, with the Advanced fold closed. */
 /** ticket 1364: the owner's Nightly beside the regular app: listening on this Wi-Fi on another port, Show QR code enabled. */
 export const PhonePortMoved: Story = { render: () => <LabSettings page="phone" mode="filled" find="portMoved" folded /> };
+/** ticket 1362: a Mac nobody configured: phone access on, encrypted, the QR near the top. */
+export const PhoneOnByDefault: Story = { render: () => <LabSettings page="phone" mode="filled" find="defaultOn" folded /> };
+/** ticket 1362: "Use IDX from your iPhone" in the sidebar footer (focused so its name shows). */
+export const PhoneEntry: Story = { render: () => <LabSettings page="phone" mode="filled" find="entry" folded /> };
+/** ticket 1362: the pairing sheet it opens. */
+export const PhonePairSheet: Story = { render: () => <LabSettings page="phone" mode="filled" find="sheet" folded /> };
 export const PhoneFolded: Story = { render: () => <LabSettings page="phone" mode="filled" find="ignored" folded /> };
 
 export const RulesEmpty: Story = shot('rules', 'empty');

@@ -102,7 +102,7 @@ describe('IDX-1356 round 4 attacks, refused', { timeout: 120_000 }, () => {
     if (dataDir) rmSync(dataDir, { recursive: true, force: true });
   });
 
-  async function boot(opts: { lan?: boolean; find?: boolean; roomy?: boolean; requestMs?: number; presence?: boolean; findPair?: boolean } = {}) {
+  async function boot(opts: { lan?: boolean; find?: boolean; roomy?: boolean; requestMs?: number; presence?: boolean; findPair?: boolean; defaultOn?: boolean; legacyRow?: boolean } = {}) {
     dataDir = realpathSync(mkdtempSync(join(tmpdir(), 'idx-r4-')));
     const phoneDir = join(dataDir, 'phone-dist');
     mkdirSync(join(phoneDir, 'assets'), { recursive: true });
@@ -113,6 +113,8 @@ describe('IDX-1356 round 4 attacks, refused', { timeout: 120_000 }, () => {
       phoneLan: { addresses: () => [ADDR], localHostName: () => null },
       drivers: { claude: (id) => new FakeDriver(id, { autoReply: true }) },
       insecureSecrets: true,
+      // IDX-1362: a Mac that never switched phone access (on by default); otherwise the boot switches it on as the owner.
+      ...(opts.defaultOn ? { phoneDefaultOn: true } : {}),
       phoneFind: {
         advertiser: { start: (ad) => { ads.push(ad); }, stop: () => undefined }, macName: () => 'Studio Mac', type: TYPE,
         ...(opts.roomy ? { exchanges: { perMinute: 1000, per10Min: 1000, perAddress: 1000 } } : {}),
@@ -128,7 +130,8 @@ describe('IDX-1356 round 4 attacks, refused', { timeout: 120_000 }, () => {
     let port = 0;
     for (let attempt = 0; ; attempt += 1) {
       port = await freePort();
-      const st = await desk.call('phone.configure', { enabled: true, lan: opts.lan ?? false, port, findPair: opts.findPair ?? true, ...(opts.find === undefined ? {} : { find: opts.find }) });
+      // legacyRow: a row the owner's switch wrote before IDX-1362 (enabled stored, no `find`): find:null keeps `find` unwritten.
+      const st = await desk.call('phone.configure', { ...(opts.defaultOn ? {} : { enabled: true }), ...(opts.legacyRow ? { find: null } : {}), lan: opts.lan ?? false, port, findPair: opts.findPair ?? true, ...(opts.find === undefined ? {} : { find: opts.find }) });
       if (!st.error && st.listening !== 'off') break;
       if (attempt >= 4) throw new Error(`phone access could not listen: ${st.error ?? st.listening}`);
     }
@@ -325,46 +328,43 @@ describe('IDX-1356 round 4 attacks, refused', { timeout: 120_000 }, () => {
       .toEqual({ ws: 404, desk: 404, findOrigin: 403, linkOrigin: 403, findBearer: 403 });
   });
 
-  it('R4-6 what each existing configuration gets: a Mac that never allowed home Wi-Fi gets no listener and no advert until the owner switches finding on', async () => {
+  it('IDX-1362 (was R4-6): finding follows phone access whatever home Wi-Fi is; the one switch turns it off and on', async () => {
     const sealedUp = async (port: number) => new Promise<number>((ok) => {
       const w = new WebSocket(`ws://${ADDR}:${port}${PHONE_FIND.path}`);
       w.on('open', () => { ok(101); w.terminate(); });
       w.on('unexpected-response', (_q, res) => ok(res.statusCode ?? 0));
       w.on('error', () => ok(0));
     });
-    // Home Wi-Fi never on (lan: false), switch untouched: nothing new listens, nothing is advertised.
-    const { desk, port } = await boot({ lan: false });
+    // Home Wi-Fi never on (lan: false), phone access never switched (on by default): the encrypted listener and the advert run.
+    const { desk } = await boot({ lan: false, defaultOn: true });
     let st = await desk.call('phone.status', {});
-    expect(st.findOn).toBe(false);
-    expect(ads).toHaveLength(0);
-    expect(await sealedUp(port + PHONE_FIND.sealedPortOffset)).toBe(0);
-    // The owner turns on "Let phones on this Wi-Fi find this Mac": listener and advert.
-    st = await desk.call('phone.configure', { find: true });
     expect(st.findOn).toBe(true);
     const ad = await advert();
     expect(await sealedUp(ad.port)).toBe(101);
-    // ...and off again.
+    // The off-switch: nothing listens on the network.
     st = await desk.call('phone.configure', { find: false });
     expect(st.findOn).toBe(false);
     expect(await sealedUp(ad.port)).toBe(0);
-    // Back to "decided by what the Mac had" (null): off again for this Mac.
+    // Back to the default (null): on.
     st = await desk.call('phone.configure', { find: null });
-    expect(st.findOn).toBe(false);
-    // Home Wi-Fi already allowed (the owner's case), switch never touched: on with no step.
+    expect(st.findOn).toBe(true);
+    // Home Wi-Fi already allowed, switch never touched: on.
     expect(await boot2(true)).toBe(true);
+    // Review D-2: an owner who switched phone access on himself with home Wi-Fi off (Tailscale only) keeps the old rule: no finding.
+    expect(await boot2(false, false, true)).toBe(false);
     // Phone access off: nothing, whatever else is set.
     st = await clients[0]!.call('phone.configure', { enabled: false });
     expect(st.findOn).toBe(false);
   });
 
   /** A fresh host with only `lan` set (the switch never touched): is finding on? */
-  async function boot2(lan: boolean): Promise<boolean> {
+  async function boot2(lan: boolean, defaultOn = true, legacyRow = false): Promise<boolean> {
     for (const c of clients.splice(0)) c.close();
     await host?.close();
     host = null;
     if (dataDir) rmSync(dataDir, { recursive: true, force: true });
     ads.length = 0;
-    const { desk } = await boot({ lan });
+    const { desk } = await boot({ lan, defaultOn, legacyRow });
     const st = await desk.call('phone.status', {});
     return st.findOn === true && ads.length > 0;
   }
@@ -378,7 +378,7 @@ describe('IDX-1356 round 4 attacks, refused', { timeout: 120_000 }, () => {
     await until('code', async () => code);
     await desk.call('phone.find.answer', { id: req.id, pick: code });
     expect((await p).ok).toBe(true);
-    // The switch goes back to "decided by what the Mac had": found-paired keeps it on.
+    // The switch back to its default: on (finding follows phone access).
     const st = await desk.call('phone.configure', { find: null });
     expect(st.findOn).toBe(true);
   });

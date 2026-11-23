@@ -44,14 +44,23 @@ const Config = z.object({ enabled: z.boolean(), lan: z.boolean(), port: z.number
 });
 export type PhoneConfig = z.infer<typeof Config>;
 /**
- * R4-6: whether the find listener and advert run. Only with phone access on, and only where the owner already let phones on his
- * Wi-Fi in (home Wi-Fi allowed), already paired a phone by finding, or turned the switch on. The switch, once touched, decides.
+ * IDX-1362: what is stored. `enabled` is written only when the owner switches phone access on or off, so a Mac that never chose gets
+ * the current default (on, in its safe form) and an explicit "off" stays off. Rows written before this always carry `enabled`: only
+ * the owner's own switch (or "Pair a phone") wrote them, so they are kept as the owner's choice.
  */
-export function findOnFor(c: PhoneConfig): boolean {
+const StoredConfig = Config.extend({ enabled: z.boolean().optional() });
+type StoredConfig = z.infer<typeof StoredConfig>;
+/**
+ * IDX-1362: whether the encrypted listener and the advert run. On a Mac that never chose (phone access on by default) they follow phone
+ * access; the one off-switch is "Let phones on this Wi-Fi find this Mac" (Settings ▸ Phone ▸ Advanced). Review D-2: where the owner
+ * switched phone access himself (`chosen`), the rule he chose under is kept: finding only where home Wi-Fi is allowed or a phone was
+ * found before (R4-6), so an owner who chose Tailscale only is not put on every network. An explicit stored `find` wins in both.
+ */
+export function findOnFor(c: PhoneConfig, chosen = false): boolean {
   if (!c.enabled) return false;
-  return c.find ?? (c.lan || c.findPaired === true);
+  return c.find ?? (chosen ? c.lan || c.findPaired === true : true);
 }
-const DEFAULT_CONFIG: PhoneConfig = { enabled: false, lan: false, port: PHONE_REMOTE.defaultPort };
+const DEFAULT_CONFIG: StoredConfig = { lan: false, port: PHONE_REMOTE.defaultPort };
 
 const Kinds = z.object({ approval: z.boolean(), finished: z.boolean(), failed: z.boolean(), stopped: z.boolean(), supervisor: z.boolean(), limit: z.boolean() }).partial();
 /** IDX-624 S2: a phone's alerts. Absent values are the defaults (`PHONE_REMOTE.push.defaults`); Reset removes them. */
@@ -151,7 +160,9 @@ export class PhoneStore {
    * IDX-1113: the Nightly host passes its own default port, so it can listen beside the stable app. A saved port wins.
    * IDX-1347: `sealer` seals phones' sealed-path secrets with the Mac's secrets key; without it none are kept (no sealed pairing).
    */
-  constructor(private readonly db: Db, private readonly defaultPort: number = PHONE_REMOTE.defaultPort, private readonly sealer: LinkSealer | null = null) {}
+  constructor(private readonly db: Db, private readonly defaultPort: number = PHONE_REMOTE.defaultPort, private readonly sealer: LinkSealer | null = null,
+    /** IDX-1362: phone access for a Mac that never switched it (the product passes true; unit tests that build a bare store keep false). */
+    private readonly defaultOn = false) {}
 
   private read<T>(key: string, schema: z.ZodType<T>, fallback: T): T {
     const row = this.db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined;
@@ -168,14 +179,45 @@ export class PhoneStore {
     this.db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, JSON.stringify(value));
   }
 
+  /** Review D-3: the stored row exists but cannot be read (cut off, out of range, wrong type). */
+  private damagedRow = false;
+
+  /**
+   * Review D-3: a row that exists but does not read counts as phone access OFF (fail closed), with that off written into the row by the
+   * next save: an unreadable "off" is never turned on, not by the default and not by an unrelated save. Only a Mac with no row at all
+   * gets the default.
+   */
+  private stored(): StoredConfig {
+    const fallback: StoredConfig = { ...DEFAULT_CONFIG, port: this.defaultPort };
+    const row = this.db.prepare('SELECT value FROM settings WHERE key = ?').get(CONFIG_KEY) as { value: string } | undefined;
+    if (!row) return fallback;
+    let parsed: ReturnType<typeof StoredConfig.safeParse> | null = null;
+    try { parsed = StoredConfig.safeParse(JSON.parse(row.value)); } catch { parsed = null; }
+    if (parsed?.success) { this.damagedRow = false; return parsed.data; }
+    this.damagedRow = true;
+    return { ...fallback, enabled: false };
+  }
+
+  /** Review D-3: the phone settings row could not be read (phone access is off until switched on). */
+  damaged(): boolean {
+    this.stored();
+    return this.damagedRow;
+  }
+
   config(): PhoneConfig {
-    return this.read(CONFIG_KEY, Config, { ...DEFAULT_CONFIG, port: this.defaultPort });
+    const raw = this.stored();
+    return { ...raw, enabled: raw.enabled ?? this.defaultOn };
+  }
+
+  /** IDX-1362: whether the owner ever switched phone access (false = it follows the default). */
+  enabledChosen(): boolean {
+    return this.stored().enabled !== undefined;
   }
 
   setConfig(patch: { [K in keyof PhoneConfig]?: PhoneConfig[K] | undefined }): PhoneConfig {
-    const next = Config.parse({ ...this.config(), ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) });
-    this.write(CONFIG_KEY, next);
-    return next;
+    const raw = StoredConfig.parse({ ...this.stored(), ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) });
+    this.write(CONFIG_KEY, raw);
+    return { ...raw, enabled: raw.enabled ?? this.defaultOn };
   }
 
   /**
@@ -361,6 +403,13 @@ export class PhoneStore {
   setRelayPending(psk: string, expiresAt: number): void {
     const cur = this.relaySecrets() ?? { roomId: this.ensureRelayRoom(), devices: {} };
     this.write(RELAY_KEY, { roomId: cur.roomId, devices: cur.devices, pending: { psk, expiresAt } });
+  }
+
+  /** Review E-8: the relay QR's secret, dropped when its code is cancelled (the QR left the screen). */
+  clearRelayPending(): void {
+    const cur = this.relaySecrets();
+    if (!cur?.pending) return;
+    this.write(RELAY_KEY, { roomId: cur.roomId, devices: cur.devices });
   }
 
   /** Drops the QR secret only when it is the one this handshake used. A newer QR is left alone. */

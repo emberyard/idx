@@ -705,6 +705,8 @@ export const methods = {
   'phone.revoke': { params: z.object({ deviceId: Id }), result: PhoneRemoteStatus },
   /** Removes every phone and changes the relay room, so each phone has to pair again. */
   'phone.unpairAll': { params: Empty, result: PhoneRemoteStatus },
+  /** Review D-4: the code on screen is no longer shown (sheet or page closed, window gone): the Mac drops it and its QR secret at once. */
+  'phone.cancelPairing': { params: Empty, result: z.object({ ok: z.literal(true) }) },
   /**
    * IDX-1356: the owner's click on the find prompt: the number he picked (`pick`), or null for "None of these". Only the exchange's own
    * code pairs; a decoy or null ends the request and counts as a refusal (three ignore that phone). Desktop windows only.

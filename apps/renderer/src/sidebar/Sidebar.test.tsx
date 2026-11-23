@@ -245,7 +245,7 @@ describe('ticket 925: a first run sidebar holds only what can be used', () => {
     expect(document.querySelector('[data-open-projects-empty]')).not.toBeNull();
   });
 
-  it('design v5: the top nav is exactly New chat and Search, keys at the right; the footer is memory, settings and usage (the bell is in the top band)', () => {
+  it('design v5: the top nav is exactly New chat and Search, keys at the right; the footer is memory, settings, usage, scheduled and (ticket 1362) Use IDX from your iPhone (the bell is in the top band)', () => {
     renderWithIdx(<Sidebar />, { state: { ...base, activeProjectId: 'p1', windowProjectIds: ['p1'] } });
     const rows = [...document.querySelectorAll('[data-sidebar-edge] > div > [data-kit="row"], [data-sidebar-edge] > div [data-kit="row"][data-variant="nav"]')].map((r) => r.querySelector('[data-row-title]')?.textContent);
     expect(rows).toEqual(['New chat', 'Search']);
@@ -255,7 +255,7 @@ describe('ticket 925: a first run sidebar holds only what can be used', () => {
     expect(screen.queryByRole('button', { name: /^Activity/ })).toBeNull();
     const footer = screen.getByTestId('sidebar-footer');
     expect(footer).toHaveClass('h-11');
-    expect([...footer.querySelectorAll('button')].map((b) => b.getAttribute('data-testid'))).toEqual(['memory-button', 'settings-button', 'activity-button', 'scheduled-button']);
+    expect([...footer.querySelectorAll('button')].map((b) => b.getAttribute('data-testid'))).toEqual(['memory-button', 'settings-button', 'activity-button', 'scheduled-button', 'phone-entry-button']);
     expect(document.querySelector('[data-testid="attention-bell"]')).toBeNull();
   });
 });

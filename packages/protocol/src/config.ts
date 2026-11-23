@@ -738,6 +738,8 @@ export const ENV_PHONE_DIR = 'IDX_PHONE_DIR';
  * so a hidden live run can pair a headless browser without Tailscale and without listening on the network. The app never sets it.
  */
 export const ENV_PHONE_LOOPBACK_PAIRING = 'IDX_PHONE_LOOPBACK_PAIRING';
+/** IDX-1362: '1' = phone access stays off until switched on (live scripts and benches; the product default is on, encrypted only). */
+export const ENV_PHONE_DEFAULT_OFF = 'IDX_PHONE_DEFAULT_OFF';
 /**
  * IDX-624 S2, tests only: one extra push-service origin (`http://127.0.0.1:<port>`) a phone subscription may point at, so a hidden
  * live run delivers alerts to a local fake push service instead of Apple's or Google's. The app never sets it.
@@ -1490,7 +1492,16 @@ export const PHONE_REMOTE = {
     deviceNameMaxChars: 60,
   },
   /** Per device: a token bucket of RPC calls, connections at once, and the largest frame accepted. */
-  limits: { callsPerSecond: 20, burst: 60, connectionsPerDevice: 4, maxFrameBytes: 1_000_000, lastSeenWriteMs: 60_000, preAuthTimeoutMs: 10_000, heartbeatMs: 30_000 },
+  limits: {
+    callsPerSecond: 20, burst: 60, connectionsPerDevice: 4, maxFrameBytes: 1_000_000, lastSeenWriteMs: 60_000, preAuthTimeoutMs: 10_000, heartbeatMs: 30_000,
+    /**
+     * Review D-10 / E-3: sockets on each phone listener that are not (yet) a paired phone's connection, all callers together (at the total
+     * the OLDEST is closed for the newcomer, so a neighbour cannot lock a phone out) and from one address (loopback is every Serve phone, so
+     * it is not counted per address). A socket idle this long before it becomes a phone's own connection is closed (a WebSocket that
+     * opened clears it), so idle sockets never pile up waiting for the 10 s check.
+     */
+    maxSockets: 256, socketsPerAddress: 16, idleUnauthMs: 5_000,
+  },
   /**
    * IDX-1113: pictures sent from a phone. The Mac checks everything here itself (a phone's own checks are a courtesy). A picture is cut into
    * pieces of at most `chunkBytes` so every frame stays under `limits.maxFrameBytes`; the reply to the last piece carries the picture's id.
@@ -1821,7 +1832,16 @@ export const PHONE_REMOTE = {
     enable: 'Phone access',
     /** IDX-1259 (pages): the first row of the Phone access group while it is on (the listening line is its help). */
     onLabel: 'Listening for your phone',
-    enableHelp: 'Off by default. While it is off, nothing listens for a phone.',
+    /** IDX-1362: the first row while phone access is on: a status, not a setup step. */
+    onEncrypted: 'Phone access is on · encrypted',
+    onPlain: 'Phone access is on · unencrypted home Wi-Fi allowed',
+    turnOff: 'Turn off',
+    enableHelp: 'On by default, encrypted. While it is off, nothing listens for a phone.',
+    /** IDX-1362 (Settings ▸ Data and privacy, and the pairing sheet): the honest line about being visible on the local network. */
+    visibleTitle: 'Seen on the local network',
+    visibleShort: 'Nearby devices see this Mac’s name and an id. Only its QR code pairs.',
+    /** Review D-9 / D-8: what is really visible. The id is the same on every network (a per-network id is not built yet). */
+    visibleOnNetwork: 'While phone access is on, devices on the same network can see this Mac’s name, that IDX is listening and its version, and an id that is the same on every network (so this Mac can be recognised from one network to the next). Only a phone with this Mac’s QR code can pair. Turn it off in Settings ▸ Phone.',
     lan: 'Also allow home Wi-Fi',
     lanHelp: 'For trying it at home before Tailscale is set up. Anyone on your Wi-Fi can reach the pairing page (they still need a code), and the connection is not encrypted. Turn it off when Tailscale works.',
     /** IDX-1335 (finding 5): the Mac switch for Run without asking from a phone. On by default. */
@@ -1877,11 +1897,17 @@ export const PHONE_REMOTE = {
     /** IDX-1364: never names a control by position or one that is not on screen (renderer test "hints name a rendered control"). */
     pairNeedsAddress: 'This Mac has no address your phone can open yet. Connect this Mac to Wi-Fi, or set up Tailscale under Advanced.',
     /** IDX-1364: the encrypted listener is off because finding is off; the switch is the first row under Phone access. */
-    pairNeedsFind: 'Turn on “Let phones on this Wi-Fi find this Mac” so your phone can reach this Mac on this Wi-Fi, or set up Tailscale under Advanced.',
+    pairNeedsFind: 'Finding is off, so a phone on this Wi-Fi cannot reach this Mac. Turn on “Let phones on this Wi-Fi find this Mac” under Advanced, or set up Tailscale there.',
     pairScan: 'Scan with the iPhone camera, or open the address and type the code.',
     /** IDX-674: the two pair buttons say what they show and which way the phone reaches this Mac. */
     pairViaTailscale: 'Show QR code (Tailscale)',
     pairViaLan: 'Show QR code',
+    /** Review E-2: the window that asked for a code closed it before it was made. */
+    pairCancelled: 'The pairing code was closed before it was ready.',
+    /** IDX-1362: the QR is on screen: the button hides it. */
+    pairHide: 'Hide',
+    /** IDX-1362: the typed code and address (web phone, typed pairing), folded away. */
+    cantScan: 'Can’t scan?',
     pairExpires: (min: number): string => `The code works once and expires in ${min} min.`,
     pairPlainHttp: 'This address is not encrypted. Anyone on this Wi-Fi who has the code can open it. Prefer Tailscale once it is serving.',
     pairLocked: 'Too many wrong codes were tried. Show a new code to pair (a new code starts fresh).',
@@ -14810,6 +14836,29 @@ export const STATUS_STRIP = {
 } as const;
 
 /** IDX-1259 (owner, 08:02): the sidebar footer is one quiet icon row. */
+/** IDX-1362: the one way in from the main app: "Use IDX from your iPhone" (sidebar footer) and its pairing sheet. */
+export const PHONE_ENTRY = {
+  label: 'Use IDX from your iPhone',
+  scan: 'Open IDX on your iPhone and scan this.',
+  /** Shown only while no phone is paired; names the iPhone app of this Mac's channel (the Nightly Mac pairs with IDX Nightly). */
+  getApp: (nightly: boolean): string => `No app yet? ${nightly ? 'IDX Nightly' : 'IDX Remote'} is on TestFlight.`,
+  /** Review D-11: phone access is on and its listener is still starting (or the code is being made): never a wrong state meanwhile. */
+  starting: 'Starting…',
+  /** Review D-12: the sheet's own words for these, naming the one control it has ("Phone settings"), never one it does not show. */
+  needsFind: 'Finding on this Wi-Fi is off, so a phone here cannot reach this Mac. Turn it on in Phone settings.',
+  needsAddress: 'This Mac has no address your phone can open yet. Connect it to Wi-Fi, or set up Tailscale in Phone settings.',
+  listening: 'Listening on this Wi-Fi',
+  paired: (names: string): string => `Paired: ${names}`,
+  pairAnother: 'Pair another',
+  off: 'Phone access is off on this Mac.',
+  turnOn: 'Turn on',
+  settings: 'Phone settings',
+  working: 'Making a code…',
+  /** The one quiet status line under the QR. */
+  status: (state: string, minutes: number | null): string => (minutes === null ? state : `${state} · code expires in ${minutes} min`),
+  done: 'Done',
+} as const;
+
 export const SIDEBAR_FOOTER = {
   settings: 'Settings', insights: 'Usage and activity',
   /** The settings tooltip names the build: "Settings · Nightly · 11:52". */

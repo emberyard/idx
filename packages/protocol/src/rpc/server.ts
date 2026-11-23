@@ -60,6 +60,8 @@ export interface RpcServerOptions {
   /** IDX-1334: a scoped caller was refused a method (e.g. an older desktop pinging with the old-shape token). */
   onScopedRefused?: ((client: RpcClientInfo, method: string) => void) | undefined;
   onError?: (err: unknown) => void;
+  /** IDX-1362 review D-4: a client's connection closed (a window went away). */
+  onClientClose?: ((client: RpcClientInfo) => void) | undefined;
   /** IDX-1342: wrong-token backoff (default `REMOTE_HOST.authBackoff`). */
   authBackoff?: { freeFailures: number; windowMs: number; delayMs: number; maxHeld: number } | undefined;
   /** GET /health. The body is sent as JSON and must not include the token (it is stripped if present). */
@@ -206,7 +208,7 @@ export async function startRpcServer(opts: RpcServerOptions): Promise<RpcServer>
     const client: RpcClientInfo = { clientId: nextClientId++, role: who.role, ...(who.chatId ? { chatId: who.chatId } : {}) };
     if (who.role !== 'full') scopedSockets.add(socket);
     clients.add(socket);
-    socket.on('close', () => clients.delete(socket));
+    socket.on('close', () => { clients.delete(socket); try { opts.onClientClose?.(client); } catch { /* a hook never breaks the server */ } });
     socket.on('error', (err) => opts.onError?.(err));
     socket.on('message', (data, isBinary) => {
       if (isBinary) return;

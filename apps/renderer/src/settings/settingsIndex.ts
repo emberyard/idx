@@ -158,7 +158,9 @@ function placeEntries(): SettingEntry[] {
     { id: 'section:dictation', page: 'general', title: DICTATION.copy.settings.title, section: DICTATION.copy.settings.name, words: DICTATION.copy.searchWords, sometimes: true },
     { id: 'section:voice-notes', page: 'phone', title: VOICE_NOTES.copy.settings.title, section: 'Voice notes', words: DICTATION.copy.searchWords, sometimes: true },
     // ticket 1356: Settings ▸ Phone rows (no home keys; found by their section). Shown only while phone access is on; the last three in Advanced.
-    { id: 'section:phone-find', page: 'phone', title: PHONE_FIND.copy.findSwitch, section: 'Phone access', words: 'find bonjour wi-fi wifi discover nearby same network reconnect address changed', sometimes: true },
+    // ticket 1362: finding follows phone access; its off-switch is in Advanced ▸ Home Wi-Fi.
+    { id: 'section:phone-find', page: 'phone', title: PHONE_FIND.copy.findSwitch, section: PHONE_FIND.copy.homeTitle, fold: true, words: 'find bonjour wi-fi wifi discover nearby same network reconnect address changed visible local network', sometimes: true },
+    { id: 'section:phone-access', page: 'phone', title: PHONE_REMOTE.copy.onEncrypted, section: 'Phone access', words: 'phone iphone pair qr code turn off encrypted listening port use idx from your iphone', sometimes: true },
     { id: 'section:phone-bypass', page: 'phone', title: PHONE_REMOTE.copy.bypassFromPhone, section: 'Run without asking', words: 'bypass phone permission approve', sometimes: true },
     // Round 6: pairing by finding does not ship, so nothing can turn a phone away: no Turned away list to find.
     ...(findPairingOn() ? [{ id: 'section:phone-turned-away', page: 'phone' as const, title: PHONE_FIND.copy.ignoredTitle, section: 'Turned away', words: 'ignored refused blocked phones find wi-fi', sometimes: true as const }] : []),

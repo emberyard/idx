@@ -97,7 +97,13 @@ export function FindSection({ nearby, connecting, error, onConnect, onScan, qrOn
             <Loader size="tiny" />
             <T style={[TYPE.body, st.grow, { color: c['foreground-strong'] }]} testID="find-searching">{C.searching}</T>
           </View>
-          {nearby.state === 'none' ? <T style={[TYPE.secondary, { color: c['ink-2'] }]} testID="find-help">{C.searchingHelp}</T> : null}
+          {/* IDX-1362: nothing found for a few seconds: the real causes, most likely first. */}
+          {nearby.state === 'none' ? (
+            <View testID="find-help" style={st.gap}>
+              <T style={[TYPE.secondary, { color: c['ink-2'] }]}>{C.searchingCausesTitle}</T>
+              {C.searchingCauses.map((line, i) => <T key={line} style={[TYPE.secondary, { color: c['ink-2'] }]} testID={`find-help-${i + 1}`}>{`${i + 1}. ${line}`}</T>)}
+            </View>
+          ) : null}
         </View>
       )}
       {error ? (

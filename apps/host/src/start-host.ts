@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { cpus, homedir, hostname, loadavg } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import {
-  CONNECTIONS, DATA_PERMISSIONS, DEFAULT_PROFILE_ID, EAGER_RESUME_COUNT, ENV_INSECURE_SECRETS, insecureSecretsAllowed, DEFAULT_SESSION_TITLE, ENV_PHONE_DIR, ENV_PHONE_LOOPBACK_PAIRING, ENV_PHONE_PUSH_TEST_ORIGIN, HOST_BIND_ADDRESS, PHONE_REMOTE, PHONE_USAGE, HOST_PORT, HOST_TOKEN_BYTES, PROTOCOL_VERSION, USAGE_READERS,
+  CONNECTIONS, DATA_PERMISSIONS, DEFAULT_PROFILE_ID, EAGER_RESUME_COUNT, ENV_INSECURE_SECRETS, insecureSecretsAllowed, DEFAULT_SESSION_TITLE, ENV_PHONE_DIR, ENV_PHONE_LOOPBACK_PAIRING, ENV_PHONE_DEFAULT_OFF, ENV_PHONE_PUSH_TEST_ORIGIN, HOST_BIND_ADDRESS, PHONE_REMOTE, PHONE_USAGE, HOST_PORT, HOST_TOKEN_BYTES, PROTOCOL_VERSION, USAGE_READERS,
   idxPaths, idxPathsFromRoot, hostUrl, type IdxPaths,
 } from '@idx/protocol/config';
 import type { DriverRegistry, ModelOption } from '@idx/protocol/driver';
@@ -16,7 +16,7 @@ import { systemAdvertiser } from './phone/advertise.js';
 import { PHONE_LINK } from '@idx/protocol/config-phone-link';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { ProjectMemory } from './search/project-memory.js';
-import { startRpcServer, type RpcServer } from '@idx/protocol/rpc/server';
+import { startRpcServer, type RpcClientInfo, type RpcServer } from '@idx/protocol/rpc/server';
 import { AttentionService } from './attention/attention-service.js';
 import { ClaudeCliService, fileRemembered, realRun } from './claude/cli-service.js';
 import type { HostDeps, Log } from './context.js';
@@ -295,6 +295,8 @@ export interface StartHostOptions {
   phoneAdvertise?: boolean | undefined;
   /** IDX-1364 (tests): this host's channel for its default phone port, and a Nightly channel folder (serves the Nightly phone updates). */
   phoneChannel?: { channel: 'stable' | 'nightly' | 'dev'; nightlyDir?: string | undefined } | undefined;
+  /** IDX-1362: phone access for a Mac that never switched it. Default on, except under vitest or with `ENV_PHONE_DEFAULT_OFF=1`. */
+  phoneDefaultOn?: boolean | undefined;
   /** IDX-1356 (tests): a stand-in advertiser, the Mac's name, the service type and a shorter request life for the find pairing. */
   phoneFind?: { advertiser?: import('./phone/advertise.js').Advertiser; macName?: () => string | null; type?: string; requestMs?: number; exchanges?: Partial<Record<keyof typeof PHONE_FIND.exchanges, number>> } | undefined;
   /** IDX-916 tests: a fake email sender (no real email ever leaves a test). Default: Resend over HTTPS. */
@@ -392,6 +394,16 @@ function macDisplayName(): string {
   return hostname().split('.')[0] || hostname();
 }
 
+/**
+ * IDX-1362: phone access on by default only for the Mac app: a Mac with its desktop open. Review D-1: a headless host (a remote Linux box,
+ * a cloud VM, `idx-host --headless`) or any other platform keeps it off, so nothing listens on a public interface and nothing is
+ * advertised until someone turns it on. Test runs and the live scripts opt out (VITEST, IDX_PHONE_DEFAULT_OFF=1).
+ */
+export function phoneOnByDefault(o: { headless: boolean; platform: NodeJS.Platform; env: NodeJS.ProcessEnv }): boolean {
+  if (o.headless || o.platform !== 'darwin') return false;
+  return !(o.env.VITEST || o.env[ENV_PHONE_DEFAULT_OFF] === '1');
+}
+
 export async function startHost(options: StartHostOptions = {}): Promise<RunningHost> {
   const paths = options.dataDir ? idxPathsFromRoot(options.dataDir) : idxPaths(homedir());
   const now = options.now ?? Date.now;
@@ -444,6 +456,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     throw problemFromOpenError(paths.root, err, { appSchema: migrations.length, now: now(), appVersion: HOST_VERSION }) ?? err;
   }
   const backups = new BackupService({ db, dataDir: paths.root, now, log, ...(options.backupTiming ?? {}) });
+  /** Review D-4: set once the phone service exists (the window that asked for a pairing code closed). */
+  let onRpcClientClose: (client: RpcClientInfo) => void = () => undefined;
   try {
     server = await startRpcServer({
       host: bind, port: options.port ?? HOST_PORT, token,
@@ -452,6 +466,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         if (client.role === 'bridge' && method === 'host.ping' && !oldDesktopKnocked) { oldDesktopKnocked = true; log('an older desktop pinged with the old-shape token'); }
       },
       health: () => ({ ok: true, hostId: reportedHostId, version: HOST_VERSION }),
+      onClientClose: (client) => onRpcClientClose(client),
       onError: (err) => {
         log('rpc handler failed', err);
         // IDX-67: an unexpected handler failure (not a typed RpcError the UI already explains) is an error record.
@@ -1127,6 +1142,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     // IDX-1356: the Bonjour advert (the system's responder) and "is the Mac app open" for the find prompt. Test runs never advertise.
     advertiser: options.phoneFind?.advertiser ?? (process.env.VITEST || options.phoneAdvertise === false ? null : systemAdvertiser((m) => log(m), { stateFile: join(paths.root, 'phone-advert.pid') })),
     macOpen: () => macPresence.appRunning(PHONE_FIND.macOpenMs),
+    defaultOn: options.phoneDefaultOn ?? phoneOnByDefault({ headless: options.headless === true, platform: process.platform, env: process.env }),
     ...(options.phoneChannel ? { channel: options.phoneChannel.channel, ...(options.phoneChannel.nightlyDir ? { nightlyDir: options.phoneChannel.nightlyDir } : {}) } : {}),
     ...(options.phoneFind?.macName ? { macName: options.phoneFind.macName } : {}),
     ...(options.phoneFind?.type ? { findType: options.phoneFind.type } : {}),
@@ -1223,7 +1239,12 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     });
   });
   server.handle('phone.configure', (p) => phone.configure(p));
-  server.handle('phone.startPairing', (p) => phone.startPairing(p.via));
+  // Review D-4: the code lives only while the window that asked for it is there: its connection closing drops it (the window closed or
+  // the app quit without the page saying so). The page and the sheet also cancel it themselves when it leaves the screen.
+  // Review E-2/E-9: each code belongs to the window (connection) that asked for it; a cancel or a closing window ends only its own.
+  server.handle('phone.startPairing', (p, client) => phone.startPairing(p.via, client.clientId));
+  server.handle('phone.cancelPairing', (_p, client) => { phone.cancelPairing(client.clientId); return { ok: true as const }; });
+  onRpcClientClose = (client) => phone.cancelPairing(client.clientId);
   server.handle('phone.revoke', (p) => phone.revoke(p.deviceId));
   server.handle('phone.unpairAll', () => phone.unpairAll());
   server.handle('phone.find.answer', (p) => phone.answerFind(p.id, p.pick));

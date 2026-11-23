@@ -1,9 +1,9 @@
 import { CircleAlert, Copy, Ellipsis, Smartphone, TriangleAlert } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
-import { PHONE_REMOTE, UNITS } from '#config';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { PHONE_ENTRY, PHONE_REMOTE, UNITS } from '#config';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
-import { PHONE_LINK } from '@idx/protocol/config-phone-link';
+import { PHONE_LINK, linkSecretOf } from '@idx/protocol/config-phone-link';
 import { PHONE_FIND, findPairingOn, plainPhoneName } from '@idx/protocol/config-phone-find';
 import type { PhoneAlertKind, PhoneAlerts, PhoneDevice, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import { preload } from '../host/preload';
@@ -128,10 +128,13 @@ export function PhoneSettings() {
   const [status, setStatus] = useState<PhoneRemoteStatus | null>(null);
   const [pairing, setPairing] = useState<PhonePairing | null>(null);
   const [pairVia, setPairVia] = useState<'tailscale' | 'lan' | 'away' | 'relay' | null>(null);
+  /** ticket 1362: the typed code and address, behind "Can't scan?". */
+  const [typed, setTyped] = useState(false);
   const [busy, setBusy] = useState(false);
   const [unpairAll, setUnpairAll] = useState(false);
   const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [autoShown, setAutoShown] = useState(false);
   const s = status ?? loaded.data;
 
   useEffect(() => client.on('phone.changed', (next) => {
@@ -142,6 +145,25 @@ export function PhoneSettings() {
     });
   }), [client]);
   useEffect(() => { if (loaded.data) setStatus(loaded.data); }, [loaded.data]);
+  // Review D-4: a code shown here lives only while it is on screen. Hidden (Hide, a phone paired, expired, phone access off), the page
+  // closed, or the window gone: the Mac drops it at once, so a photo of a closed screen pairs nothing. A new one is made on return.
+  const held = useRef(false);
+  useEffect(() => {
+    if (pairing) { held.current = true; return; }
+    if (!held.current) return;
+    held.current = false;
+    void client.call('phone.cancelPairing', {}).catch(() => undefined);
+  }, [pairing, client]);
+  useEffect(() => {
+    const drop = () => { if (held.current) { held.current = false; void client.call('phone.cancelPairing', {}).catch(() => undefined); } };
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') { setPairing(null); setPairVia(null); drop(); }
+      else setAutoShown(false);
+    };
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('pagehide', drop);
+    return () => { document.removeEventListener('visibilitychange', onVis); window.removeEventListener('pagehide', drop); drop(); };
+  }, [client]);
   useEffect(() => {
     if (!pairing) return undefined;
     const t = setInterval(() => setNow(Date.now()), UNITS.secondMs);
@@ -191,6 +213,18 @@ export function PhoneSettings() {
       setNow(Date.now());
     } catch (e) { toast({ title: via === 'relay' ? R.title : C.pairTitle, description: errorMessage(e), tone: 'warning' }); }
   };
+  // ticket 1362: with phone access on and no phone paired yet, the QR shows at once (near the top), when the page opens (and again when
+  // the window comes back, review D-4).
+  useEffect(() => {
+    if (!s || autoShown || document.visibilityState === 'hidden') return;
+    if (pairing || !s.enabled || s.devices.length > 0) { setAutoShown(true); return; }
+    // A listener still starting (or no address yet) waits for phone.changed; the QR follows when it can be shown.
+    const ts = s.tailscale.running && s.tailscale.serving === true && Boolean(s.tailscale.dnsName);
+    if (s.listening === 'off' || (!ts && s.lanUrls.length === 0 && (s.sealedUrls ?? []).length === 0)) return;
+    setAutoShown(true);
+    void pair(ts ? 'tailscale' : 'lan');
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per visit, when the status first allows it
+  }, [s, autoShown, pairing]);
   const confirmUnpair = async () => {
     try {
       setStatus(await client.call('phone.unpairAll', {}));
@@ -232,11 +266,14 @@ export function PhoneSettings() {
   const canPair = s.listening !== 'off' && (tailscaleReady || homeUrls.length > 0);
   // ticket 1364: why there is no QR yet, naming only controls on screen in this state (never "above", never a folded-away switch).
   const noPairHelp = s.error ?? (s.findOn === false ? C.pairNeedsFind : C.pairNeedsAddress);
+  // ticket 1362: a QR on the encrypted listener works only in the iPhone app (no address to open, no plain page), so it says so.
+  const sealedOnlyQr = !tailscaleReady && s.lanUrls.length === 0 && (s.sealedUrls ?? []).length > 0;
   const minutesLeft = pairing ? Math.max(0, Math.ceil((pairing.expiresAt - now) / UNITS.minuteMs)) : 0;
   const pairOff = async () => {
     setBusy(true);
     try {
-      const next = await client.call('phone.configure', { enabled: true });
+      // Turned on here, in the form this page shows: encrypted, on this Wi-Fi (finding included; Advanced has its off-switch).
+      const next = await client.call('phone.configure', { enabled: true, find: true });
       setStatus(next);
       const via = next.tailscale.running && next.tailscale.dnsName ? 'tailscale' : next.lanUrls.length > 0 || (next.sealedUrls ?? []).length > 0 ? 'lan' : null;
       if (via && next.listening !== 'off') {
@@ -270,7 +307,7 @@ export function PhoneSettings() {
     </SettingRow>
   ) : null;
   const pairRow = offerPair ? (
-    <SettingRow label={pairLabel} help={canPair ? C.pairScan : noPairHelp}
+    <SettingRow label={pairLabel} help={canPair ? (sealedOnlyQr ? PHONE_ENTRY.scan : C.pairScan) : noPairHelp}
       below={(s.pairingLocked && !pairing) || ((pairVia === 'lan' || pairVia === 'tailscale') && pairing) ? (
         <>
           {s.pairingLocked && !pairing ? <p role="alert" data-testid="phone-pair-locked" className="type-meta text-danger-text"><CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{C.pairLocked}</p> : null}
@@ -278,20 +315,31 @@ export function PhoneSettings() {
             <div className="flex flex-wrap items-center gap-4" data-testid="phone-pairing">
               <PairingQr matrix={pairing.qr} label={C.pairTitle} />
               <div className="flex min-w-0 flex-col gap-2">
-                <PairCode code={pairing.code} />
-                {pairing.url.startsWith('http://') ? <p className="text-xs text-muted-foreground" data-testid="phone-pair-plain"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{C.pairPlainHttp}</p> : null}
-                {pairing.url.startsWith(PHONE_RELAY.scheme) ? null : <p className="text-2xs break-all text-muted-foreground" title={pairing.url}>{pairing.url.replace(/^https?:\/\//, '')}</p>}
+                {/* ticket 1362: no typed code up front. A QR on the encrypted listener cannot be typed at all (its secret is only in the QR), so
+                    it has no code to show; a plain or Tailscale QR keeps the code and the address for the web phone behind "Can't scan?". */}
+                {sealedOnlyQr ? null : (
+                  <>
+                    <Button size="xs" variant="quiet" aria-expanded={typed} data-testid="phone-cant-scan" onClick={() => setTyped(!typed)}>{C.cantScan}</Button>
+                    {typed ? <PairCode code={pairing.code} /> : null}
+                  </>
+                )}
+                {/* ticket 1362: a QR with the sealed secret pairs encrypted, so only a plain one gets the warning; an encrypted-listener QR has no address to open. */}
+                {pairing.url.startsWith('http://') && !(pairing.scan && linkSecretOf(pairing.scan)) ? <p className="text-xs text-muted-foreground" data-testid="phone-pair-plain"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{C.pairPlainHttp}</p> : null}
+                {pairing.url.startsWith(PHONE_RELAY.scheme) || sealedOnlyQr || !typed ? null : <p className="text-2xs break-all text-muted-foreground" title={pairing.url}>{pairing.url.replace(/^https?:\/\//, '')}</p>}
                 <p className="text-xs text-muted-foreground">{C.pairExpires(minutesLeft)}</p>
               </div>
             </div>
           ) : null}
         </>
       ) : undefined}>
-      <Button size="sm" variant="primary" disabled={!canPair} data-testid={tailscaleReady ? 'phone-pair-tailscale' : 'phone-pair-lan'} onClick={() => void pair(tailscaleReady ? 'tailscale' : 'lan')}>{tailscaleReady ? C.pairViaTailscale : C.pairViaLan}</Button>
+      {/* ticket 1362: while the QR is on screen the button hides it (it never offers to show what is already shown). */}
+      {(pairVia === 'lan' || pairVia === 'tailscale') && pairing
+        ? <Button size="sm" variant="secondary" data-testid="phone-pair-hide" onClick={() => { setPairing(null); setPairVia(null); setTyped(false); }}>{C.pairHide}</Button>
+        : <Button size="sm" variant="primary" disabled={!canPair} data-testid={tailscaleReady ? 'phone-pair-tailscale' : 'phone-pair-lan'} onClick={() => void pair(tailscaleReady ? 'tailscale' : 'lan')}>{tailscaleReady ? C.pairViaTailscale : C.pairViaLan}</Button>}
     </SettingRow>
   ) : null;
   const tailscaleRows = s.tailscale.serving ? 1 : 2;
-  const advancedCount = 1 + (findPairingOn() && s.findPair !== undefined ? 1 : 0) + 2 + 1 + (awayPairRow && !pairAtTop ? 1 : 0) + (pairRow && !pairAtTop ? 1 : 0) + tailscaleRows;
+  const advancedCount = 1 + (s.findOn === undefined ? 0 : 1) + (findPairingOn() && s.findPair !== undefined ? 1 : 0) + 2 + 1 + (awayPairRow && !pairAtTop ? 1 : 0) + (pairRow && !pairAtTop ? 1 : 0) + tailscaleRows;
 
   return (
     <div className="flex flex-col gap-8" data-testid="phone-settings">
@@ -303,16 +351,10 @@ export function PhoneSettings() {
         ) : (
           <>
             {/* ticket 1259 (pages): the group is "Phone access"; its first row says what is happening, not the group's name again. */}
-            <SettingRow label={C.onLabel} help={listeningLine}>
-              <Button size="sm" variant="secondary" data-testid="phone-turn-off" disabled={busy} onClick={() => void configure({ enabled: false })}>Turn off phone access</Button>
+            {/* ticket 1362: a status, not a setup step: on, and how (encrypted unless the owner allowed the plain path). */}
+            <SettingRow label={unencrypted ? C.onPlain : C.onEncrypted} help={listeningLine}>
+              <Button size="sm" variant="secondary" data-testid="phone-turn-off" disabled={busy} onClick={() => void configure({ enabled: false })}>{C.turnOff}</Button>
             </SettingRow>
-            {/* ticket 1356 R4-6: finding is on with no step where home Wi-Fi was already allowed or a phone was found before; elsewhere
-                the owner turns it on here. A host without the field shows no switch. */}
-            {s.findOn === undefined ? null : (
-              <SettingRow label={PHONE_FIND.copy.findSwitch} help={PHONE_FIND.copy.findSwitchHelp}>
-                <Switch aria-label={PHONE_FIND.copy.findSwitch} data-testid="phone-find-switch" checked={s.findOn} disabled={busy} onChange={(e) => void configure({ find: e.target.checked })} />
-              </SettingRow>
-            )}
             {pairAtTop ? <>{awayPairRow}{pairRow}</> : null}
           </>
         )}
@@ -389,6 +431,12 @@ export function PhoneSettings() {
           {/* ticket 1356: ONE switch for the plain path (was "Also allow home Wi-Fi" and "Plain home Wi-Fi"). Sealed home Wi-Fi and finding the
               Mac follow phone access and need no switch. */}
           <Section name="Home Wi-Fi" title={PHONE_FIND.copy.homeTitle}>
+            {/* ticket 1362: finding follows phone access; this is its one off-switch (on by default). A host without the field shows none. */}
+            {s.findOn === undefined ? null : (
+              <SettingRow label={PHONE_FIND.copy.findSwitch} help={PHONE_FIND.copy.findSwitchHelp}>
+                <Switch aria-label={PHONE_FIND.copy.findSwitch} data-testid="phone-find-switch" checked={s.findOn} disabled={busy} onChange={(e) => void configure({ find: e.target.checked })} />
+              </SettingRow>
+            )}
             <SettingRow label={PHONE_FIND.copy.unencrypted} help={PHONE_FIND.copy.unencryptedHelp}
               below={stops.length > 0 ? <p className="type-meta text-muted-foreground" data-testid="phone-plain-stops">{L.plainOffStops(stops.join(', '))}</p> : undefined}>
               <Switch aria-label={PHONE_FIND.copy.unencrypted} data-testid="phone-unencrypted-home" checked={unencrypted} disabled={busy} onChange={(e) => void configure({ unencryptedHome: e.target.checked })} />
