@@ -19,6 +19,7 @@ import { loadMessages, loadSessions } from '../store/hydrate';
 import { myViews, viewWindowTitle } from '../store/selectors';
 import { PendingAllowWatch } from '../approval/PendingAllowWatch';
 import { Button, EmptyState, StatusGlyph, Tooltip, ToastViewport } from '../ui';
+import { PhoneFindPrompt } from '../shell/PhoneFindPrompt';
 import { glyphFor } from '../sidebar/status';
 
 
@@ -136,6 +137,7 @@ export function ViewWindow() {
       </main>
       <CommandPalette />
       <PendingAllowWatch />
+      <PhoneFindPrompt />
       <ToastViewport />
     </div>
   );

@@ -20,6 +20,7 @@ import { IPC } from '../shared/ipc';
 import { DockMenuController, type DockAction, type DockRow } from './attention/dock-menu';
 import { bounceDock, setDockBadge, setDockMenu, showNotification } from './attention/electron';
 import { createReminders } from './attention/reminders';
+import { PhoneFindNotice } from './attention/phone-find-notice';
 import { menuChats, needsCount } from './attention/menu-bar';
 import { AttentionNotifier } from './attention/notifier';
 import { startMenuBar } from './attention/tray';
@@ -734,6 +735,22 @@ async function main(): Promise<void> {
 
   // IDX-932: a CLI's idx_chat_open follows the same open rule as a notification click.
   host.onOpenChat(({ projectId, sessionId }) => { if (sessionId) focusSession(projectId, sessionId); else openProjectFromDock(projectId, false); });
+
+  // ticket 1356: a phone on this Wi-Fi waits for the owner's click while no window is in front: one silent notification per request;
+  // clicking it brings a window forward (every window shows the prompt). Withdrawn once the request is answered or gone.
+  const phoneFind = new PhoneFindNotice({
+    focused: () => BrowserWindow.getFocusedWindow() !== null,
+    notify: (copy, onClick) => showNotification(copy, onClick, [], { silent: true }),
+    bringForward: () => {
+      const all = windows.describe();
+      const id = windows.defaultOpener() ?? all.find((w) => w.role !== 'view')?.id ?? all[0]?.id;
+      app.focus({ steal: true });
+      if (id) windows.focus(id);
+    },
+  });
+  host.onPhoneFind((r) => phoneFind.update(r));
+  host.onConnected(() => { void host.phoneFindNow().then((r) => phoneFind.update(r), () => { /* the next phone.changed carries it */ }); });
+  app.on('browser-window-blur', () => { setTimeout(() => phoneFind.blurred(), 250); }); // moving between two of its windows is not leaving the app
 
   host.onBrowserDrive((req) => {
     void (async () => {

@@ -9,7 +9,7 @@ import { originOfSocketUrl, type Connection } from '@idx/phone-core';
 import { loadHosts, type PairedHost } from './hosts';
 import { wayOf } from '@idx/protocol/phone-ways';
 import { restoreLists, saveLists } from './cache';
-import { connect, learnAddresses, loadHome, loadLabs } from './net';
+import { connect, learnAddresses, loadHome, loadLabs, type PhoneConnection } from './net';
 import { onProject, onProjectRemoved, onSessionEvent, useApp } from './store';
 import { useTheme } from './theme';
 import { PairScreen } from './screens/Pair';
@@ -18,6 +18,7 @@ import { featureSince } from '@idx/protocol/config-compat';
 import { putPr } from './ship';
 import { applyLink, clearAutoSkip, openSingleWait, updateKind } from './links';
 import { useNightlyUpdates } from './nightly/updates';
+import { useRefind } from './find/refind';
 
 /**
  * IDX-674 P1: the native iPhone app. Not paired: the pairing screen. Paired: one socket to the Mac (bearer token from the
@@ -44,6 +45,8 @@ function Paired({ host }: { host: PairedHost }) {
   useSavedLists(host.origin);
   useOpenWaiting();
   useNightlyUpdates(host);
+  // IDX-1356: a Mac paired by finding it on this Wi-Fi is found again while the app is in front (a changed IP or port heals itself).
+  useRefind(conn, host);
   const compat = useApp((x) => x.compat);
   // A Mac that is too old can still be read. The phone app being too old stays a wall.
   const [readOnly, setReadOnly] = useState(false);
@@ -95,7 +98,7 @@ function useSavedLists(origin: string): void {
 /** Waits for the Labs read after the lists, so the saved copy knows which screens to show. */
 const SAVE_DELAY_MS = 1500;
 
-function useLive(conn: Connection, host: PairedHost): void {
+function useLive(conn: PhoneConnection, host: PairedHost): void {
   useEffect(() => {
     const setWay = (): void => useApp.setState({ way: wayOf(originOfSocketUrl(conn.activeUrl)) });
     setWay();

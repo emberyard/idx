@@ -20,6 +20,12 @@ import { handleNightlyUpdate, type NightlyUpdateDeps } from './nightly-updates.j
 import { phoneNeedsWireShape, shapeWireForPhone } from './old-phone-wire.js';
 import { linkFromNodeSocket, type PhoneLink } from './phone-link.js';
 import { validStepUpKey } from './step-up.js';
+import { PHONE_LINK } from '@idx/protocol/config-phone-link';
+import { PHONE_UPDATES } from '@idx/protocol/config-phone-updates';
+import { startLinkLeg } from './link-leg.js';
+import { startFindLeg } from './find-leg.js';
+import type { FindRequests } from './find-requests.js';
+import { PHONE_FIND } from '@idx/protocol/config-phone-find';
 
 export type Via = 'tailscale' | 'lan' | 'away' | 'relay';
 
@@ -66,15 +72,41 @@ export interface GatewayDeps {
   nightly?: NightlyUpdateDeps | undefined;
   /** IDX-1335: this Mac's id in step-up challenges, sent to a native phone that registered a step-up key when it paired. */
   stepUpMacId?: (() => string) | undefined;
+  /**
+   * IDX-1347: false = unsealed home Wi-Fi connections are refused (only the sealed path, the probe and the Nightly update routes answer a
+   * home Wi-Fi address). Absent or true = plain home Wi-Fi works as before.
+   */
+  plainHome?: (() => boolean) | undefined;
+  /**
+   * IDX-1356: the sealed listener (every network, while phone access is on). It answers only `/v1/link` (#1305's seal) and `/v1/find`
+   * (the find pairing): never plain HTTP, never `/ws`. A busy preferred port falls back to any free one (the advert names the real one).
+   */
+  sealed?: {
+    host: string;
+    port: number;
+    /** The Bonjour service type (bound into the find exchange). */
+    scope: string;
+    requests: FindRequests;
+    sealingReady: () => Promise<boolean>;
+    /** R4-6: a phone was paired by finding. */
+    onFindPaired?: () => void;
+    pairAllowed?: () => boolean;
+    /** This Mac's home addresses on the sealed listener's port (`http://<ip>:<port>`), first in a sealed phone's list. */
+    addresses: (port: number) => string[];
+  } | undefined;
 }
 
 export interface Gateway {
   readonly port: number;
+  /** IDX-1356: the sealed listener's port, or null when there is none (or it could not listen). */
+  readonly sealedPort: number | null;
   connections(deviceId: string): number;
   /** Ends every socket of this device at once (revoked). */
   disconnect(deviceId: string): void;
   /** A phone that already proved itself on the relay. False when it is gone or already has too many sockets. */
   adopt(link: PhoneLink, device: StoredDevice, via: Via): boolean;
+  /** IDX-1347: ends every unsealed home Wi-Fi socket now (plain home Wi-Fi was turned off). */
+  dropPlainHome(): void;
   close(): Promise<void>;
 }
 
@@ -263,10 +295,17 @@ async function readBody(req: IncomingMessage, max: number): Promise<string | nul
  */
 export async function startGateway(host: string, port: number, deps: GatewayDeps): Promise<Gateway> {
   const sockets = new Map<string, Set<PhoneLink>>();
+  /** IDX-1347: the unsealed home Wi-Fi sockets, so turning plain home Wi-Fi off can end them. */
+  const plainHomeLinks = new Set<PhoneLink>();
   const wss = new WebSocketServer({ noServer: true, maxPayload: PHONE_REMOTE.limits.maxFrameBytes });
   const staticRoot = deps.staticDir ? resolve(deps.staticDir) : null;
   const lastTouch = new Map<string, number>();
   let boundPort = port;
+  /** IDX-1356: the sealed listener's bound port (null = none). */
+  let sealedPort: number | null = null;
+  /** A sealed phone's address list: the sealed listener's home addresses first, then the rest. */
+  const sealedFirst = (list: readonly string[]): string[] =>
+    [...new Set([...(sealedPort !== null && deps.sealed ? deps.sealed.addresses(sealedPort) : []), ...list])].slice(0, PHONE_REMOTE.native.maxAddresses + 2);
   const allowed = (): ReadonlySet<string> => deps.allowedHosts(boundPort);
   /** 421 for any request whose Host (or X-Forwarded-Host) is not this Mac's own name (DNS rebinding). */
   const misdirected = (req: IncomingMessage): boolean => {
@@ -277,20 +316,41 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
   /** The device is still paired (it may have been removed while its socket was opening). */
   const stillPaired = (id: string): boolean => deps.store.devices().some((d) => d.id === id);
 
-  /** The paired device of a request: the web app's cookie, or the native app's bearer token (same store, same hash). */
-  const deviceOf = (req: IncomingMessage): StoredDevice | null => {
+  /**
+   * The paired device of a request: the web app's cookie, or the native app's bearer token (same store, same hash). IDX-1347: a token
+   * from a sealed pairing is accepted only over https (Tailscale Serve, shown by its headers, or the away address); on any plain
+   * connection, a bare loopback one included, it is refused ('sealedOnly'). Its own seal and the relay are separate paths.
+   */
+  const deviceOf = (req: IncomingMessage): StoredDevice | 'sealedOnly' | null => {
     const bearer = readBearer(req);
-    if (bearer) {
-      const found = deps.store.find(bearer);
-      return found && credentialFresh(found, deps.now()) ? found : null;
-    }
-    const device = deps.store.find(readCookie(req, PHONE_REMOTE.cookieName));
-    if (!device || !cookieFresh(device, deps.now())) return null;
-    return device;
+    const cred = deps.store.credential(bearer ?? readCookie(req, PHONE_REMOTE.cookieName));
+    if (!cred) return null;
+    if (!(bearer ? credentialFresh(cred.device, deps.now()) : cookieFresh(cred.device, deps.now()))) return null;
+    if (cred.sealedOnly && !(isAwayRequest(req, awayHost()) || serveShaped(req))) return 'sealedOnly';
+    return cred.device;
   };
+
   /** Funnel and a Serve login that is not this Mac's are refused before any pairing code is used or any device is written. */
   const awayHost = (): string | undefined => deps.awayHost?.();
   const blocked = (req: IncomingMessage): boolean => isFunnelRequest(req) || (!isAwayRequest(req, awayHost()) && !serveLoginOk(req, deps.macLogin?.()));
+  /** IDX-1347: a request straight over the home network (not loopback, not Tailscale) while the person turned plain home Wi-Fi off. */
+  const plainRefused = (req: IncomingMessage): boolean => deps.plainHome?.() === false && viaOf(req, awayHost()) === 'lan';
+  const linkConnects = new Map<string, number[]>();
+  /** IDX-1347: sealed-path sockets that have not finished their handshake (ended on close; at most a few per address at once). */
+  const linkPending = new Map<WebSocket, string>();
+  const pendingFrom = (addr: string): number => { let n = 0; for (const a of linkPending.values()) if (a === addr) n += 1; return n; };
+  /** Pre-handshake limit on the sealed path, per socket address. */
+  const limiter = (store: Map<string, number[]>, max: number) => (addr: string): boolean => {
+    const t = deps.now();
+    const recent = (store.get(addr) ?? []).filter((x) => t - x < PHONE_LINK.connectWindowMs);
+    recent.push(t);
+    store.set(addr, recent);
+    if (store.size > 1000) for (const [k, v] of store) if (v.every((x) => t - x >= PHONE_LINK.connectWindowMs)) store.delete(k);
+    return recent.length > max;
+  };
+  const linkLimited = limiter(linkConnects, PHONE_LINK.connectsPerMinute);
+  /** R5-7: `/v1/find` has its own per-address counter, so find upgrades never make that address's sealed link answer 429. */
+  const findLimited = limiter(new Map<string, number[]>(), PHONE_FIND.upgradesPerMinute);
   const touch = (device: StoredDevice, via: Via, force = false): void => {
     const t = deps.now();
     if (!force && t - (lastTouch.get(device.id) ?? 0) < PHONE_REMOTE.limits.lastSeenWriteMs) return;
@@ -339,7 +399,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
       if (result === 'limited' || deps.pairing.locked()) deps.onChange(); // Settings says: make a new code
       return send(res, result === 'limited' ? S.tooMany : result === 'expired' ? S.gone : S.forbidden, JSON.stringify({ error: result }), 'application/json');
     }
-    const added = deps.store.add(name, deps.now(), stepUpKey);
+    const added = deps.store.add(name, deps.now(), stepUpKey, { native });
     if (!added) return send(res, S.conflict, JSON.stringify({ error: 'full' }), 'application/json');
     touch(added.device, viaOf(req, awayHost()), true);
     const reported = protocolOf(body.protocol);
@@ -388,6 +448,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     if (misdirected(req)) return send(res, PHONE_REMOTE.misdirected, '');
     const pathname = new URL(req.url ?? '/', 'http://phone').pathname;
     if (req.method === 'POST' && pathname === '/api/pair') {
+      if (plainRefused(req)) return send(res, S.forbidden, JSON.stringify({ error: 'failed' }), 'application/json');
       void handlePair(req, res).catch((err: unknown) => { deps.log('phone pairing failed', err); if (!res.headersSent) send(res, S.error, ''); });
       return;
     }
@@ -395,13 +456,22 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     // IDX-746: the probe works without a paired device (the Host check above still applies): the phone asks before it sends a code.
     if (pathname === PHONE_COMPAT.infoPath) {
       securityHeaders(res, "default-src 'none'; frame-ancestors 'none'");
-      return send(res, S.ok, JSON.stringify({ app: 'idx', ...capabilities(), pairing: { native: true }, phone: { min: PHONE_COMPAT.phoneMin } }), 'application/json');
+      return send(res, S.ok, JSON.stringify({ app: 'idx', ...capabilities(), pairing: { native: true }, phone: { min: PHONE_COMPAT.phoneMin }, link: { path: PHONE_LINK.path, room: deps.store.linkRoom() }, find: { id: deps.store.findId() } }), 'application/json');
     }
+    // IDX-1347: the pairing QR's sealed-path secret rides in the query, which a browser sends in the clear: once seen here it is dropped.
+    if (pathname === '/pair') {
+      const s = new URL(req.url ?? '/', 'http://phone').searchParams.get(PHONE_LINK.qrParam);
+      if (s && deps.store.isLinkPending(s)) deps.store.clearLinkPending();
+    }
+    // IDX-1113: Nightly phone updates (checked below) keep working with plain home Wi-Fi off: they carry no chat access.
+    if (plainRefused(req) && !(deps.nightly && pathname.startsWith(PHONE_UPDATES.routePrefix))) return send(res, S.forbidden, '');
     // The Home Screen icon and manifest hold no data, and browsers fetch them without cookies (iOS when adding to the Home Screen).
     if (PUBLIC_FILES.has(pathname)) return serveStatic(req, res, pathname);
     // IDX-1113: Nightly phone updates carry their own proof (the device's update key), after the Host and Funnel checks above.
     if (deps.nightly && handleNightlyUpdate(req, res, pathname, `${isHttps(req) ? 'https' : 'http'}://${header(req, 'host') ?? ''}`, deps.nightly)) return;
-    const device = deviceOf(req);
+    const who = deviceOf(req);
+    if (who === 'sealedOnly') return send(res, S.forbidden, '');
+    const device = who;
     if (pathname === DESKTOP_BROWSER.pagePath || pathname === `${DESKTOP_BROWSER.pagePath}/`) {
       if (!deps.desktopEnabled?.()) {
         securityHeaders(res, "default-src 'none'; frame-ancestors 'none'");
@@ -430,6 +500,58 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     socket.destroy();
   };
 
+  /** IDX-1347: the sealed path (on the main listener and the sealed listener alike). */
+  const linkUpgrade = (req: IncomingMessage, socket: Duplex, head: Buffer, url: URL): void => {
+    // IDX-1347: the sealed path. Only the native app uses it: a browser page (which always sends Origin) is refused, and so is any
+    // credential outside the seal. Who the phone is gets proven inside the seal, then the gateway serves it like any other socket.
+    if (header(req, 'origin') !== undefined || readBearer(req) !== null || url.search !== '') return reject(socket, '403 Forbidden');
+    const addr = clientAddress(req);
+    if (linkLimited(addr) || pendingFrom(addr) >= PHONE_LINK.pendingPerAddress) return reject(socket, '429 Too Many Requests');
+    const via = viaOf(req, awayHost());
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      linkPending.set(ws, addr);
+      ws.once('close', () => linkPending.delete(ws));
+      startLinkLeg(ws, {
+        store: deps.store, pairing: deps.pairing, now: deps.now, clientAddress: addr, capabilities, addresses: () => sealedFirst(deps.addresses?.() ?? []),
+        stepUpMacId: () => deps.stepUpMacId?.() ?? '', validKey: validStepUpKey, fresh: (d) => credentialFresh(d, deps.now()),
+        adopt: (link, device) => {
+          linkPending.delete(ws);
+          if (!stillPaired(device.id) || (sockets.get(device.id)?.size ?? 0) >= PHONE_REMOTE.limits.connectionsPerDevice) return false;
+          onPhone(link, device, via, undefined, 'phone', true);
+          return true;
+        },
+        replaced: (id) => {
+          for (const l of sockets.get(id) ?? []) l.terminate();
+          if (deps.store.remove(id)) deps.log(`phone paired again: its earlier pairing ended (${id})`);
+        },
+        log: (m) => deps.log(m), onChange: deps.onChange,
+      });
+    });
+  };
+
+  /** IDX-1356: unfinished find sockets per address. */
+  const findPending = new Map<WebSocket, string>();
+  /** IDX-1356: the find pairing, on the sealed listener only. No credential of any kind is read here. */
+  const findUpgrade = (req: IncomingMessage, socket: Duplex, head: Buffer, url: URL): void => {
+    const sealed = deps.sealed;
+    if (!sealed || header(req, 'origin') !== undefined || readBearer(req) !== null || url.search !== '') return reject(socket, '403 Forbidden');
+    const addr = clientAddress(req);
+    let open = 0;
+    for (const a of findPending.values()) if (a === addr) open += 1;
+    if (findLimited(addr) || open >= PHONE_FIND.pendingPerAddress) return reject(socket, '429 Too Many Requests');
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      findPending.set(ws, addr);
+      ws.once('close', () => findPending.delete(ws));
+      startFindLeg(ws, {
+        store: deps.store, requests: sealed.requests, now: deps.now, clientAddress: addr, via: viaOf(req, awayHost()), scope: sealed.scope, capabilities,
+        addresses: () => sealedFirst(deps.addresses?.() ?? []), stepUpMacId: () => deps.stepUpMacId?.() ?? '', validKey: validStepUpKey,
+        sealingReady: sealed.sealingReady, log: (m) => deps.log(m), onChange: deps.onChange,
+        ...(sealed.onFindPaired ? { onFindPaired: sealed.onFindPaired } : {}),
+        ...(sealed.pairAllowed ? { pairAllowed: sealed.pairAllowed } : {}),
+      });
+    });
+  };
+
   server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     try {
       const url = new URL(req.url ?? '/', 'http://phone');
@@ -437,13 +559,17 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
       const desktopSocket = pathname === DESKTOP_BROWSER.wsPath;
       if (isFunnelRequest(req) || !serveLoginOk(req, deps.macLogin?.())) return reject(socket, '403 Forbidden');
       if (misdirected(req)) return reject(socket, '421 Misdirected Request');
+      if (pathname === PHONE_LINK.path) return linkUpgrade(req, socket, head, url);
+      if (plainRefused(req)) return reject(socket, '403 Forbidden');
       if (pathname !== '/ws' && !desktopSocket) return reject(socket, '404 Not Found');
       // Browser chat is a separate socket. It stays closed until its Labs switch is on.
       if (desktopSocket && !deps.desktopEnabled?.()) return reject(socket, '404 Not Found');
       // A token in the address is never a credential (it would land in logs). The cookie or the bearer header is the proof.
       if (url.searchParams.has('token')) return reject(socket, '401 Unauthorized');
       if (!originOk(req, allowed(), readBearer(req) !== null)) return reject(socket, '403 Forbidden');
-      const device = deviceOf(req);
+      const who = deviceOf(req);
+      if (who === 'sealedOnly') return reject(socket, '403 Forbidden');
+      const device = who;
       if (!device) return reject(socket, '401 Unauthorized');
       if ((sockets.get(device.id)?.size ?? 0) >= PHONE_REMOTE.limits.connectionsPerDevice) return reject(socket, '429 Too Many Requests');
       const via = viaOf(req, awayHost());
@@ -451,17 +577,18 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
       wss.handleUpgrade(req, socket, head, (ws) => {
         // Removed while the upgrade was in flight: the socket never starts.
         if (!stillPaired(device.id)) return void ws.close(PHONE_REMOTE.wsCloseRevoked, 'removed');
-        onPhone(linkFromNodeSocket(ws), device, via, origin, desktopSocket ? 'desktop' : 'phone');
+        onPhone(linkFromNodeSocket(ws), device, via, origin, desktopSocket ? 'desktop' : 'phone', false);
       });
     } catch {
       socket.destroy();
     }
   });
 
-  function onPhone(link: PhoneLink, device: StoredDevice, via: Via, origin: string | undefined, surface: 'phone' | 'desktop' = 'phone'): void {
+  function onPhone(link: PhoneLink, device: StoredDevice, via: Via, origin: string | undefined, surface: 'phone' | 'desktop', sealed: boolean): void {
     const set = sockets.get(device.id) ?? new Set<PhoneLink>();
     sockets.set(device.id, set);
     set.add(link);
+    if (via === 'lan' && !sealed) plainHomeLinks.add(link);
     touch(device, via, true);
     deps.onChange();
     const bucket = new TokenBucket(PHONE_REMOTE.limits.callsPerSecond, PHONE_REMOTE.limits.burst, deps.now);
@@ -511,6 +638,11 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
         // Additive: an older phone's decoder drops the unknown field. A failing address list never blocks the hello.
         let addresses: string[] | null = null;
         try { addresses = deps.addresses?.() ?? null; } catch { addresses = null; }
+        // IDX-1347: a sealed phone never gets the list over a plain home Wi-Fi socket (a sniffer would learn the away address). Such a
+        // socket cannot open for it anyway; this keeps it so. Unsealed phones get it as before (#1301).
+        if (device.tokenSealed && via === 'lan' && !sealed) addresses = null;
+        // IDX-1356: a sealed phone also gets the sealed listener's addresses, first (they answer even with home Wi-Fi's plain path off).
+        if (addresses && device.tokenSealed) addresses = sealedFirst(addresses);
         if (addresses && r !== null && typeof r === 'object' && !Array.isArray(r)) {
           const next = encodeResult(decoded.frame.id, { ...(r as object), addresses });
           const again = decodeFrame(next);
@@ -560,7 +692,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
           const pr = protocolOf(a?.protocol) ?? undefined;
           if (v || pr) deps.store.setApp(device.id, { version: v, protocol: pr });
           advertised = new Set(Array.isArray(a?.features) ? a.features.filter((x): x is string => typeof x === 'string' && x.length <= PHONE_COMPAT.versionMaxChars) : []);
-          if (surface === 'phone' && (a as { client?: unknown } | null)?.client === 'native') helloIds.add(id);
+          if (surface === 'phone' && (a as { client?: unknown } | null)?.client === 'native') { helloIds.add(id); deps.store.markNative(device.id); }
         }
         // IDX-1134: fcm answers exist only for a phone that advertised alerts-fcm on this socket.
         const feat = featureOfMethod(method);
@@ -582,6 +714,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
       clearInterval(beat);
       upstream.close();
       set.delete(link);
+      plainHomeLinks.delete(link);
       if (set.size === 0) sockets.delete(device.id);
       deps.onChange();
     });
@@ -592,8 +725,39 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     server.listen(port, host, () => { server.off('error', fail); boundPort = (server.address() as AddressInfo).port; ok(); });
   });
 
+  // IDX-1356: the sealed listener. Plain requests get an empty 404; only the two sealed WebSockets are upgraded.
+  let sealedServer: ReturnType<typeof createServer> | null = null;
+  if (deps.sealed) {
+    const sv = createServer((_req, res) => { res.statusCode = S.notFound; res.setHeader('Content-Length', '0'); res.end(); });
+    sv.headersTimeout = PHONE_REMOTE.limits.preAuthTimeoutMs;
+    sv.requestTimeout = PHONE_REMOTE.limits.preAuthTimeoutMs;
+    sv.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
+      try {
+        const url = new URL(req.url ?? '/', 'http://phone');
+        if (isFunnelRequest(req)) return reject(socket, '403 Forbidden');
+        if (url.pathname === PHONE_LINK.path) return linkUpgrade(req, socket, head, url);
+        if (url.pathname === PHONE_FIND.path) return findUpgrade(req, socket, head, url);
+        return reject(socket, '404 Not Found');
+      } catch {
+        socket.destroy();
+      }
+    });
+    const listen = (p: number): Promise<boolean> => new Promise((ok) => {
+      const fail = (): void => ok(false);
+      sv.once('error', fail);
+      sv.listen(p, deps.sealed!.host, () => { sv.off('error', fail); ok(true); });
+    });
+    if (await listen(deps.sealed.port) || await listen(0)) {
+      sealedServer = sv;
+      sealedPort = (sv.address() as AddressInfo).port;
+    } else {
+      deps.log('phone sealed listener could not listen');
+    }
+  }
+
   return {
     port: (server.address() as AddressInfo).port,
+    sealedPort,
     connections: (id) => sockets.get(id)?.size ?? 0,
     disconnect(id) {
       for (const link of sockets.get(id) ?? []) link.terminate();
@@ -601,13 +765,22 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     adopt(link, device, via) {
       if (!stillPaired(device.id)) return false;
       if ((sockets.get(device.id)?.size ?? 0) >= PHONE_REMOTE.limits.connectionsPerDevice) return false;
-      onPhone(link, device, via, undefined);
+      onPhone(link, device, via, undefined, 'phone', true);
       return true;
+    },
+    dropPlainHome() {
+      for (const link of [...plainHomeLinks]) link.terminate();
     },
     close: () => new Promise<void>((ok) => {
       for (const set of sockets.values()) for (const link of set) link.terminate();
       sockets.clear();
+      for (const ws of linkPending.keys()) ws.terminate();
+      linkPending.clear();
+      for (const ws of findPending.keys()) ws.terminate();
+      findPending.clear();
       wss.close();
+      sealedServer?.closeAllConnections();
+      sealedServer?.close();
       server.closeAllConnections();
       server.close(() => ok());
     }),

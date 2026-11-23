@@ -1,8 +1,10 @@
-import { CHAT_LIST, CHAT_WIDTH, DETAIL_LEVEL, DISPLAY, FILE_OPEN, KEEP_AWAKE, LABS, OPEN_LINKS, OPEN_MODE, SETTING_HOMES, SETTINGS_NAV, SETTINGS_SEARCH, SIDEBAR_ITEMS, SMART_TITLES, type DisplaySizeId } from '#config';
+import { CHAT_LIST, CHAT_WIDTH, DETAIL_LEVEL, DISPLAY, FILE_OPEN, KEEP_AWAKE, LABS, OPEN_LINKS, OPEN_MODE, PHONE_REMOTE, SETTING_HOMES, SETTINGS_NAV, SETTINGS_SEARCH, SIDEBAR_ITEMS, SMART_TITLES, type DisplaySizeId } from '#config';
 import { CAPABILITIES_PAGE, labAlreadyDrawn, labHeld, labHome, labStaysInLabs } from '@idx/protocol/config-default-on';
 import { CONTROL_SETTINGS } from '@idx/protocol/config-control';
 import { SETTINGS_LOOK, type LookId } from '@idx/protocol/config-settings-look';
 import { DICTATION, VOICE_NOTES } from '@idx/protocol/config-voice';
+import { PHONE_FIND, findPairingOn } from '@idx/protocol/config-phone-find';
+import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 import type { Home } from '@idx/protocol/config-settings-homes';
 import type { HostSettings } from '../host/rpc';
 import { matchScore } from '../palette/palette';
@@ -155,6 +157,14 @@ function placeEntries(): SettingEntry[] {
     // ticket 1268: the voice card (desktop dictation and phone voice notes) has no home key of its own: found by its section on both pages.
     { id: 'section:dictation', page: 'general', title: DICTATION.copy.settings.title, section: DICTATION.copy.settings.name, words: DICTATION.copy.searchWords, sometimes: true },
     { id: 'section:voice-notes', page: 'phone', title: VOICE_NOTES.copy.settings.title, section: 'Voice notes', words: DICTATION.copy.searchWords, sometimes: true },
+    // ticket 1356: Settings ▸ Phone rows (no home keys; found by their section). Shown only while phone access is on; the last three in Advanced.
+    { id: 'section:phone-find', page: 'phone', title: PHONE_FIND.copy.findSwitch, section: 'Phone access', words: 'find bonjour wi-fi wifi discover nearby same network reconnect address changed', sometimes: true },
+    { id: 'section:phone-bypass', page: 'phone', title: PHONE_REMOTE.copy.bypassFromPhone, section: 'Run without asking', words: 'bypass phone permission approve', sometimes: true },
+    // Round 6: pairing by finding does not ship, so nothing can turn a phone away: no Turned away list to find.
+    ...(findPairingOn() ? [{ id: 'section:phone-turned-away', page: 'phone' as const, title: PHONE_FIND.copy.ignoredTitle, section: 'Turned away', words: 'ignored refused blocked phones find wi-fi', sometimes: true as const }] : []),
+    { id: 'section:phone-unencrypted', page: 'phone', title: PHONE_FIND.copy.unencrypted, section: PHONE_FIND.copy.homeTitle, fold: true, words: 'plain unencrypted unsealed home wifi wi-fi lan older web phone', sometimes: true },
+    { id: 'section:phone-away', page: 'phone', title: PHONE_REMOTE.copy.awayTitle, section: PHONE_FIND.copy.awayTitle, fold: true, words: 'away address outside remote', sometimes: true },
+    { id: 'section:phone-relay', page: 'phone', title: PHONE_RELAY.copy.title, section: PHONE_FIND.copy.awayTitle, fold: true, words: 'relay server room qr', sometimes: true },
   ];
 }
 

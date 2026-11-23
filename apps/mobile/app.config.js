@@ -16,6 +16,9 @@ const NIGHTLY = {
   alg: 'rsa-v1_5-sha256',
   keyHeader: 'idx-update-key',
   keysDir: '.config/idx-nightly/phone-update',
+  // IDX-1356: the one Bonjour type the Nightly app may browse (PHONE_FIND.serviceTypes.nightly; a test keeps them equal). The stable
+  // app's type is in app.json, so neither app ever sees the other channel's Mac app.
+  bonjourType: '_idx-nightly._tcp',
 };
 
 /** The update settings for Nightly (address, certificate). Exported for the scripts and tests. */
@@ -80,7 +83,7 @@ module.exports = ({ config }) => {
     // The native fingerprint. Scripts resolve it once and pass it in, so the binary and every bundle agree exactly.
     runtimeVersion: process.env.IDX_NIGHTLY_RUNTIME || { policy: 'fingerprint' },
     updates,
-    ios: { ...config.ios, bundleIdentifier: NIGHTLY.bundleId },
+    ios: { ...config.ios, bundleIdentifier: NIGHTLY.bundleId, infoPlist: { ...config.ios?.infoPlist, NSBonjourServices: [NIGHTLY.bonjourType] } },
     android: {
       ...config.android,
       package: NIGHTLY.bundleId,

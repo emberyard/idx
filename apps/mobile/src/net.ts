@@ -1,10 +1,14 @@
-import { Connection, originOfSocketUrl, pairOutcome, probeHost, socketUrlOf, type PairError, type PairTarget } from '@idx/phone-core';
+import { Connection, originOfSocketUrl, pairOutcome, probeHost, socketUrlOf, type Negotiated, type PairError, type PairTarget } from '@idx/phone-core';
+import { PHONE_LINK } from '@idx/protocol/config-phone-link';
+import type { MethodName, MethodParams, MethodResult } from '@idx/protocol/schemas';
+import { deviceSecurity } from './secure/device';
+import { linkInfoOf, pairSealed, sealedSocket, signStepUp, stepUpTargetOf } from '@idx/phone-relay/link';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { APP_IDENTITY, APP_VERSION } from './appInfo';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 import type { WebSocketLike } from '@idx/protocol/rpc';
-import { keptAddresses, originsOf, updateAddresses, type PairedHost } from './hosts';
+import { FIND_ID_RE, keptAddresses, loadHosts, originsOf, updateAddresses, type PairedHost } from './hosts';
 import { addressProblem, wayOf, type Way } from '@idx/protocol/phone-ways';
 import { firstPending, swipeApprovable } from '@idx/phone-core';
 import type { SessionSearchHit } from '@idx/protocol/schemas';
@@ -42,31 +46,116 @@ function isRelaySocket(url: string): boolean {
   try { return PHONE_RELAY.route.test(new URL(url).pathname); } catch { return false; }
 }
 
+/**
+ * IDX-1347: what the connection knows about this Mac's sealed path and device key right now. `host` is replaced when either changes
+ * (the connection is not rebuilt); `unpaired` = the Mac said inside the seal that this phone is no longer paired.
+ */
+export interface SecureRef { host: PairedHost; unpaired: boolean }
+
+/** Step-up call for this binary's device key: needed only on a Mac that has it, for a phone that registered a key. */
+const STEPUP_FEATURE = 'bypass.stepup';
+
+/**
+ * IDX-1347: the Connection with the silent step-up. A call that moves a chat into Run without asking (sent by the screens exactly as
+ * before, after the person confirmed on the phone) gets the Mac's challenge signed by the device key, with no prompt, when this phone
+ * registered a key with this Mac. Every other call, and every call from a binary without the key, goes out untouched.
+ */
+export class PhoneConnection extends Connection {
+  secure!: SecureRef;
+  override async call<M extends MethodName>(method: M, params: MethodParams<M>, opts?: { timeoutMs?: number }): Promise<MethodResult<M>> {
+    const sec = deviceSecurity();
+    const ref = this.secure;
+    const target = stepUpTargetOf(method, params);
+    if (!target || !sec || !ref?.host.stepUp || !this.compat?.features.has(STEPUP_FEATURE)) return super.call(method, params, opts);
+    const stepUp = await signStepUp({
+      call: (m, p) => super.call(m, p as MethodParams<'phone.stepUp.start'>) as Promise<{ id: string; message: string; actionText: string; macId: string }>,
+      sec, macId: ref.host.stepUp.macId, deviceId: ref.host.deviceId, target,
+    });
+    return super.call(method, { ...(params as object), stepUp } as MethodParams<M>, opts);
+  }
+}
+
+/**
+ * IDX-1347: this phone was paired with the seal (the binary can use it), so its token goes only through the seal or an https address.
+ * It never falls back to plain: the Mac refuses that token there anyway.
+ */
+const sealedPhone = (ref: SecureRef): boolean => deviceSecurity() !== null && ref.host.link !== undefined;
+/** A plain-http address of a sealed phone: home is reached only through the seal; any other plain address (http://100.x) not at all. */
+const sealedPlain = (ref: SecureRef, origin: string): boolean => sealedPhone(ref) && origin.startsWith('http://');
+
+/**
+ * IDX-1347: how many times in a row home took this phone's hello and refused its secret (a removal the Mac no longer remembers, or the
+ * Mac lost its sealed-path settings), per pairing. Past `refusedBeforeLine`, one line says to pair again; an open seal clears it.
+ */
+const sealRefusals = new Map<string, number>();
+
 /** One socket to one paired Mac (the same Connection the web phone app uses; only how a socket opens differs). */
-export function connect(h: PairedHost): Connection {
+export function connect(h: PairedHost): PhoneConnection {
   const Ws = globalThis.WebSocket as unknown as RNWebSocket;
+  const ref: SecureRef = { host: h, unpaired: false };
+  const notKnown = (v: boolean): void => { if (v !== (useApp.getState().sealNotKnown === true)) useApp.setState({ sealNotKnown: v }); };
   // A removed phone: the Mac answers 401 to its token (any other answer, or none, means "try again").
   // IDX-1113: every address is asked in order; the first that answers decides. Unreachable ones are skipped; none answering throws (= try again).
   // IDX-1344: the list can change while the app runs (the Mac sends its current addresses): the probe reads the live one.
-  let conn: Connection | null = null;
+  let conn: PhoneConnection | null = null;
   const probe = async (): Promise<boolean> => {
+    // IDX-1347: the Mac said so inside the seal. A sealed home address is never asked with the token in the clear.
+    if (ref.unpaired) return false;
     let sawHttp = false;
+    let sealedOnly = false;
     for (const o of (conn ? conn.addresses.map(originOfSocketUrl) : originsOf(h))) {
       if (o.startsWith(PHONE_RELAY.originPrefix)) continue;
+      if (sealedPlain(ref, o)) { sealedOnly = true; continue; }
       sawHttp = true;
       try {
-        const r = await fetch(`${o}/`, { method: 'HEAD', headers: auth(h) });
+        const r = await fetch(`${o}/`, { method: 'HEAD', headers: auth(ref.host) });
+        // IDX-1347: plain home Wi-Fi is off on the Mac: still paired, but home needs a sealed pairing. One line says so.
+        const plainOff = r.status === PHONE_REMOTE.http.forbidden && wayOf(o) === 'home';
+        if (plainOff !== (useApp.getState().plainOffAtHome === true)) useApp.setState({ plainOffAtHome: plainOff });
         return r.status !== PHONE_REMOTE.http.unauthorized;
       } catch { /* this address is not reachable from here */ }
     }
-    if (!sawHttp) return false;
+    if (!sawHttp && !sealedOnly) return false;
+    if (sealedOnly) void strandedCheck(conn ? conn.addresses.map(originOfSocketUrl) : originsOf(h));
     throw new Error('unreachable');
   };
-  conn = new Connection(originsOf(h).map(socketUrlOf), probe, (url) => {
+  conn = new PhoneConnection(originsOf(h).map(socketUrlOf), probe, (url) => {
     if (isRelaySocket(url)) return closedSocket();
-    return new Ws(url, undefined, { headers: auth(h) });
+    const origin = originOfSocketUrl(url);
+    const sec = deviceSecurity();
+    if (sec && sealedPlain(ref, origin)) {
+      // IDX-1347: never the plain socket once this phone has its sealed secret (no fallback to plain): home goes through the seal,
+      // another plain address is not used at all.
+      if (wayOf(origin) !== 'home') return closedSocket();
+      const sock = sealedSocket(origin, ref.host.link!, ref.host.token, sec, () => { ref.unpaired = true; }, undefined, () => {
+        const n = (sealRefusals.get(h.deviceId) ?? 0) + 1;
+        sealRefusals.set(h.deviceId, n);
+        if (n >= PHONE_LINK.refusedBeforeLine) notKnown(true);
+      });
+      if (!sock) return closedSocket();
+      sock.addEventListener('open', () => { sealRefusals.delete(h.deviceId); notKnown(false); });
+      return sock;
+    }
+    return new Ws(url, undefined, { headers: auth(ref.host) });
   }, APP_IDENTITY, CONNECTION_OPTIONS);
+  conn.secure = ref;
   return conn;
+}
+
+/**
+ * IDX-1347: why a sealed phone cannot connect, for one line on the Mac card. Home Wi-Fi answers its public probe but does not offer
+ * the sealed path (e.g. the Mac went back a version): the phone says how to reconnect. This answer is not authenticated, so it only
+ * picks the words shown; it never makes the phone use plain home Wi-Fi.
+ */
+async function strandedCheck(origins: readonly string[]): Promise<void> {
+  const home = origins.find((o) => wayOf(o) === 'home' && o.startsWith('http://'));
+  if (!home) return;
+  try {
+    const r = await fetch(`${home}${PHONE_COMPAT.infoPath}`);
+    const body = await r.json().catch(() => null) as unknown;
+    const stranded = r.status === PHONE_REMOTE.http.ok && linkInfoOf(body) === null;
+    if (stranded !== (useApp.getState().sealedStranded === true)) useApp.setState({ sealedStranded: stranded });
+  } catch { /* home not reachable either: the Mac is away or asleep */ }
 }
 
 /**
@@ -92,19 +181,52 @@ export const CONNECTION_OPTIONS = {
 };
 
 /** Pairs with the code from the QR (or typed). The reply's body carries the token; nothing is stored until it is in the Keychain. */
-export async function pair(t: PairTarget, name: string): Promise<{ ok: true; host: PairedHost } | { ok: false; error: PairError | 'plain' }> {
+export async function pair(t: PairTarget, name: string): Promise<{ ok: true; host: PairedHost; replaced?: string } | { ok: false; error: PairError | 'plain' | 'noSeal' | 'sealUsed' }> {
   // A relay QR needs a secure random source this app does not have. Nothing is sent.
   if (t.relay) return { ok: false, error: 'failed' };
   // IDX-1113: plain http is for the home network and Tailscale only. Nothing is sent (no code, no probe) to any other http address.
   if (addressProblem(t.origin) === 'plain') return { ok: false, error: 'plain' };
   // IDX-746: ask the Mac what it is before the code is sent, so a wrong-try is never spent on a Mac that cannot pair. A Mac from before the
   // probe answers 401 (legacy): pairing goes the old way and `pairOutcome` catches a Mac that is too old.
-  const probe = await probeHost(t.origin, (url, init) => fetch(url, init));
+  let infoBody: unknown = null;
+  const probe = await probeHost(t.origin, async (url, init) => {
+    const r = await fetch(url, init);
+    // IDX-1347: the same answer, read once more for the sealed path (a Mac before it says nothing about one).
+    try { infoBody = await r.clone().json(); } catch { infoBody = null; }
+    return r;
+  });
   if (probe.kind === 'unreachable') return { ok: false, error: 'failed' };
   if (probe.kind === 'info') {
     if (!probe.compatible) return { ok: false, error: probe.protocol.current < PHONE_COMPAT.protocol.min ? 'outdated' : 'appOutdated' };
     if (!probe.nativePairing) return { ok: false, error: 'outdated' };
   }
+  const sec = deviceSecurity();
+  // IDX-1347: both sides can: pair inside the seal on home Wi-Fi. The code, the token and the key never travel in the clear.
+  const linkInfo = probe.kind === 'info' ? linkInfoOf(infoBody) : null;
+  if (sec && t.link && t.origin.startsWith('http://')) {
+    // The QR itself proves this Mac has the seal, so an answer on the Wi-Fi that leaves it out (rewritten, or a different machine at that
+    // address) never makes the phone send the code in the clear: nothing is sent.
+    if (!linkInfo || wayOf(t.origin) !== 'home') return { ok: false, error: 'noSeal' };
+    // Pairing again: the earlier pairing with this Mac is named (inside the seal) so the Mac ends it, old token and key included.
+    // R5-9: chosen only by the exact stored origin, never by an unauthenticated /api/info id or a kept address (either can be rewritten
+    // on the way and would name, and send the token of, a pairing with another Mac).
+    const known = await loadHosts().catch(() => [] as PairedHost[]);
+    const before = known.find((h) => h.origin === t.origin);
+    const r = await pairSealed({ origin: t.origin, room: linkInfo.room, secret: t.link, code: t.code, name, appVersion: APP_VERSION, sec, replaces: before ? { deviceId: before.deviceId, token: before.token } : undefined });
+    if (!r.ok) return { ok: false, error: (['wrong', 'expired', 'limited', 'full'] as const).find((e) => e === r.error) ?? ('sealRefused' in r && r.sealRefused ? 'sealUsed' : 'failed') };
+    const addresses = keptAddresses(t.origin, r.addresses);
+    // R4-8: kept only as the Mac said it inside the seal (an /api/info answer on the Wi-Fi is unauthenticated).
+    const id = r.findId && FIND_ID_RE.test(r.findId) ? r.findId : null;
+    return { ok: true, host: {
+      origin: t.origin, deviceId: r.deviceId, token: r.token, label: new URL(t.origin).host, pairedAt: Date.now(),
+      ...(addresses.length ? { addresses } : {}), link: { psk: r.psk, room: linkInfo.room }, ...(r.stepUpMacId ? { stepUp: { macId: r.stepUpMacId } } : {}),
+      ...(id ? { find: { id } } : {}),
+    }, ...(before ? { replaced: before.deviceId } : {}) };
+  }
+  // IDX-1347: a device key goes only with a pairing that is encrypted end to end (https here; the seal above). Over plain http the
+  // phone pairs as on dev, without a key.
+  let stepUpKey: string | undefined;
+  if (sec && t.origin.startsWith('https://')) { try { stepUpKey = await sec.publicKey(); } catch { stepUpKey = undefined; } }
   let res: Response;
   // A Mac that never answers ends as "could not pair" instead of a spinner (the gateway's own pre-pairing limit).
   const abort = new AbortController();
@@ -114,7 +236,7 @@ export async function pair(t: PairTarget, name: string): Promise<{ ok: true; hos
       signal: abort.signal,
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code: t.code, name, client: PHONE_REMOTE.native.pairClient, appVersion: APP_VERSION, protocol: PHONE_COMPAT.protocol, features: PHONE_COMPAT.features.map((f) => f.id) }),
+      body: JSON.stringify({ code: t.code, name, client: PHONE_REMOTE.native.pairClient, appVersion: APP_VERSION, protocol: PHONE_COMPAT.protocol, features: PHONE_COMPAT.features.map((f) => f.id), ...(stepUpKey ? { stepUpKey } : {}) }),
     });
   } catch {
     return { ok: false, error: 'failed' };
@@ -127,7 +249,8 @@ export async function pair(t: PairTarget, name: string): Promise<{ ok: true; hos
   // The Mac also tells a native phone its other addresses (home Wi-Fi, away). Only well-formed, allowed ones are kept.
   const told = typeof body === 'object' && body !== null && Array.isArray((body as { addresses?: unknown }).addresses) ? (body as { addresses: unknown[] }).addresses : [];
   const addresses = keptAddresses(t.origin, told);
-  return { ok: true, host: { origin: t.origin, deviceId: out.deviceId, token: out.token, label: new URL(t.origin).host, pairedAt: Date.now(), ...(addresses.length ? { addresses } : {}) } };
+  const macId = stepUpKey && typeof body === 'object' && body !== null ? (body as { stepUp?: { macId?: unknown } }).stepUp?.macId : undefined;
+  return { ok: true, host: { origin: t.origin, deviceId: out.deviceId, token: out.token, label: new URL(t.origin).host, pairedAt: Date.now(), ...(addresses.length ? { addresses } : {}), ...(typeof macId === 'string' ? { stepUp: { macId } } : {}) } };
 }
 
 /**

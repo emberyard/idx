@@ -1,5 +1,6 @@
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_RELAY, parseRelayPairing } from '@idx/protocol/config-phone-relay';
+import { linkSecretOf } from '@idx/protocol/config-phone-link';
 
 export interface PairTarget {
   /** The Mac's gateway origin, e.g. `https://studio.tail1234.ts.net` (the socket is `<origin>/ws`). A relay origin starts with `relay+`. */
@@ -7,6 +8,8 @@ export interface PairTarget {
   code: string;
   /** Set when the QR is a relay pairing. The secret stays in this object and is not sent in the clear. */
   relay?: { socketUrl: string; psk: string; roomId: string };
+  /** IDX-1347: the one-time secret for pairing sealed on home Wi-Fi (`?s=` in a newer Mac's QR). Never sent; absent from an older Mac's QR. */
+  link?: string;
 }
 
 const CODE = new RegExp(`^[${PHONE_REMOTE.pairing.alphabet}]{${PHONE_REMOTE.pairing.codeLength}}$`);
@@ -48,7 +51,9 @@ export function parsePairingUrl(scanned: string): PairTarget | null {
   if (path !== '/pair') return null;
   let code: string;
   try { code = normalizeTypedCode(decodeURIComponent(scanned.slice(hash + 1))); } catch { return null; }
-  return CODE.test(code) ? { origin, code } : null;
+  if (!CODE.test(code)) return null;
+  const link = linkSecretOf(scanned);
+  return link ? { origin, code, link } : { origin, code };
 }
 
 /**
