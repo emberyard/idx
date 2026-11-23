@@ -1,0 +1,3 @@
+{
+  "behind": ["Test stand-ins for the agent CLIs now end themselves when the test that started them goes away, so they no longer pile up as hundreds of idle background processes on a developer Mac."]
+}

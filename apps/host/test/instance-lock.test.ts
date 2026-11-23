@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { keepAliveCode, killTracked, track } from '../../../scripts/live/fake-lifeline.mjs';
 import { HostAlreadyRunningError, INSTANCE_LOCK_FILE, releaseLock, reserveLock } from '../src/lockfile.js';
 
 /**
@@ -14,12 +15,12 @@ import { HostAlreadyRunningError, INSTANCE_LOCK_FILE, releaseLock, reserveLock }
 const req = createRequire(import.meta.url);
 const sqlite = req.resolve('better-sqlite3');
 const dirs: string[] = [];
-afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+afterEach(() => { killTracked(); for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); }); // ticket 1377: no holder outlives its test
 
 /** A child process that takes the same OS lock, says "held", and keeps it until killed. */
 function holder(dir: string): Promise<{ kill: () => Promise<void> }> {
-  const code = `const D = require(${JSON.stringify(sqlite)}); const db = new D(${JSON.stringify(join(dir, INSTANCE_LOCK_FILE))}, { timeout: 0 }); db.pragma('locking_mode = EXCLUSIVE'); db.exec('BEGIN EXCLUSIVE'); console.log('held'); setInterval(() => {}, 1 << 30);`;
-  const child = spawn(process.execPath, ['-e', code], { stdio: ['ignore', 'pipe', 'ignore'] });
+  const code = keepAliveCode(`const D = require(${JSON.stringify(sqlite)}); const db = new D(${JSON.stringify(join(dir, INSTANCE_LOCK_FILE))}, { timeout: 0 }); db.pragma('locking_mode = EXCLUSIVE'); db.exec('BEGIN EXCLUSIVE'); console.log('held');`);
+  const child = track(spawn(process.execPath, ['-e', code], { stdio: ['ignore', 'pipe', 'ignore'] }));
   return new Promise((resolve, reject) => {
     child.stdout.on('data', (b: Buffer) => { if (b.toString().includes('held')) resolve({ kill: () => new Promise<void>((r) => { child.once('exit', () => r()); child.kill('SIGKILL'); }) }); });
     child.once('exit', (c) => reject(new Error(`holder exited ${String(c)}`)));

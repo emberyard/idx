@@ -585,6 +585,7 @@
       "why": "tests of the test and CI tooling itself",
       "tests": [
         "packages/protocol/test/guard-map.test.ts",
+        "packages/protocol/test/fake-lifeline.test.ts",
         "packages/protocol/test/vitest-include.test.ts",
         "packages/protocol/test/ci-classify.test.ts",
         "packages/protocol/test/ci-fast-lane.test.ts",

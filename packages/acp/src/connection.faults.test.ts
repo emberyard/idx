@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { keepAliveCode } from '../../../scripts/live/fake-lifeline.mjs'
 import { AcpClosedError, AcpConnection, realAcpSpawn } from './connection.js'
 
 /**
@@ -6,9 +7,18 @@ import { AcpClosedError, AcpConnection, realAcpSpawn } from './connection.js'
  * a REAL child process misbehaving on the wire. Every case must end with the pending request settled (never a hang), a plain
  * reason, and the process gone or killable.
  */
+const started: Array<{ pid?: number | undefined; kill: (s?: NodeJS.Signals) => void }> = []
+const pids: number[] = []
 function spawnNode(script: string) {
-  return realAcpSpawn(process.execPath, ['-e', script], { cwd: process.cwd(), env: { PATH: process.env.PATH ?? '' } })
+  const p = realAcpSpawn(process.execPath, ['-e', script], { cwd: process.cwd(), env: { PATH: process.env.PATH ?? '' } })
+  started.push(p)
+  return p
 }
+// ticket 1377: whatever an assertion does, no fake agent (or its grandchild) outlives its test.
+afterEach(() => {
+  for (const p of started.splice(0)) { try { p.kill('SIGKILL') } catch { /* gone */ } }
+  for (const pid of pids.splice(0)) { try { process.kill(pid, 'SIGKILL') } catch { /* gone */ } }
+})
 const noop = { request: async () => null, notification: () => undefined, exit: () => undefined }
 const alive = (pid: number) => { try { process.kill(pid, 0); return true } catch { return false } }
 
@@ -32,7 +42,7 @@ describe('AcpConnection against a misbehaving process', () => {
   })
 
   it('hangs: the request fails at its deadline as a time-out (agent alive), and kill() ends the process', async () => {
-    const c = new AcpConnection(spawnNode('setInterval(() => {}, 1000)'), noop, 'fake agent')
+    const c = new AcpConnection(spawnNode(keepAliveCode()), noop, 'fake agent')
     const err = await c.request('initialize', {}, 150).catch((e: unknown) => e) as AcpClosedError
     expect(err.timedOut).toBe(true)
     expect(err.message).toBe('fake agent did not answer initialize within 150 ms')
@@ -71,14 +81,15 @@ describe('AcpConnection against a misbehaving process', () => {
   })
 
   it('kill() reaches the whole process group, not only the child', async () => {
-    const script = `
+    // The grandchild must NOT end on its own when its parent dies (that would hide a missed group kill): cap only, killed by pid after.
+    const script = keepAliveCode(`
       const { spawn } = require('node:child_process');
-      const g = spawn(process.execPath, ['-e', 'setInterval(()=>{},1000)'], { stdio: 'ignore' });
-      process.stdout.write(JSON.stringify({jsonrpc:'2.0',method:'grandchild',params:{pid:g.pid}})+'\\n');
-      setInterval(() => {}, 1000);`
+      const g = spawn(process.execPath, ['-e', ${JSON.stringify(keepAliveCode('', { watchParent: false, maxLifeMs: 60_000 }))}], { stdio: 'ignore' });
+      process.stdout.write(JSON.stringify({jsonrpc:'2.0',method:'grandchild',params:{pid:g.pid}})+'\\n');`)
     let grand = 0
     const c = new AcpConnection(spawnNode(script), { ...noop, notification: (_m, p) => { grand = (p as { pid: number }).pid } }, 'fake agent')
     for (let i = 0; i < 200 && grand === 0; i++) await new Promise((r) => setTimeout(r, 25))
+    pids.push(grand)
     expect(grand).toBeGreaterThan(0)
     expect(alive(grand)).toBe(true)
     c.kill('SIGKILL')

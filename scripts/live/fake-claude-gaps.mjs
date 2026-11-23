@@ -4,7 +4,7 @@
 // user messages with replay, assistant reply, result) well enough for IDX's real Claude driver, never signs in, never
 // calls a model. It mimics what matters for process lifecycle:
 //  - memory: holds FAKE_CLI_MB (default 60) MB of touched memory, so RSS looks like a real CLI's share;
-//  - a grandchild: starts one child `node` (like an MCP server) that only exits when its group is killed;
+//  - a grandchild: starts one child `node` (like an MCP server) that exits when its group is killed (or by itself once this fake is gone, ticket 1377);
 //  - a transcript in $CLAUDE_CONFIG_DIR|$HOME/.claude/projects (the format the Agent SDK reads), keyed by session id.
 // Every start is appended to $FAKE_CLAUDE_LOG (args, pid, session id, resume or new). A prompt starting with `!hold` never finishes its turn (a working chat).
 import { spawn } from 'node:child_process';
@@ -13,6 +13,10 @@ import { appendFileSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+// idx-fake-lifeline v1 (ticket 1377; canonical text: scripts/live/fake-lifeline.mjs, kept identical by packages/protocol/test/fake-lifeline.test.ts).
+// This fake ends itself when its parent goes away or after IDX_FAKE_MAX_LIFE_MS (default 30 min); IDX_KEEPALIVE is the `node -e` source for a child that does the same.
+const IDX_KEEPALIVE = "/*idx-fake-keepalive*/const idxP=process.ppid;setInterval(()=>{if(process.ppid!==idxP||(process.ppid===1&&process.platform==='darwin'))process.exit(0)},2000);setTimeout(()=>process.exit(0),Number(process.env.IDX_FAKE_MAX_LIFE_MS)||1800000)";
+{ const p = process.ppid; setInterval(() => { if (process.ppid !== p || (process.ppid === 1 && process.platform === 'darwin')) process.exit(0); }, 2000).unref(); setTimeout(() => process.exit(0), Number(process.env.IDX_FAKE_MAX_LIFE_MS) || 1800000).unref(); }
 
 const argv = process.argv.slice(2);
 if (argv.includes('--version')) { process.stdout.write('2.1.295 (Claude Code)\n'); process.exit(0); }
@@ -30,7 +34,7 @@ const sessionId = resume ?? flag('--session-id') ?? randomUUID();
 const cwd = process.cwd();
 const log = (o) => { if (process.env.FAKE_CLAUDE_LOG) appendFileSync(process.env.FAKE_CLAUDE_LOG, JSON.stringify({ t: Date.now(), pid: process.pid, ...o }) + '\n'); };
 const ballast = Buffer.alloc(Number(process.env.FAKE_CLI_MB ?? 60) * 1024 * 1024, 1);
-const helper = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1 << 30)'], { stdio: 'ignore' });
+const helper = spawn(process.execPath, ['-e', IDX_KEEPALIVE], { stdio: 'ignore' });
 log({ event: 'start', sessionId, pid: process.pid, mode: resume ? 'resume' : 'new', helperPid: helper.pid, args: argv.filter((a) => !a.startsWith('--settings')) });
 
 const projDir = join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects', cwd.replace(/[^A-Za-z0-9]/g, '-'));
