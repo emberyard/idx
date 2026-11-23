@@ -123,6 +123,20 @@ describe('Settings > Phone (ticket 624)', () => {
     expect(toggle.textContent).toBe(`Advanced · ${document.querySelectorAll('[data-advanced-rows] [data-settings-group] > *').length} settings`);
   });
 
+  it('ticket 1356 R4-6: "Let phones on this Wi-Fi find this Mac" sits under Phone access and writes find; Tailscale is named once', async () => {
+    const client = createFakeHost({ 'phone.status': () => on({ lan: false, listening: 'loopback', findOn: false }), 'phone.configure': (p: { find?: boolean | null }) => on({ lan: false, listening: 'loopback', findOn: p.find === true }) });
+    const { user } = renderWithIdx(ui, { ...phone, client });
+    const sw = await screen.findByTestId('phone-find-switch');
+    expect(sw.closest('[data-settings-section]')?.getAttribute('data-settings-section')).toBe('Phone access');
+    expect(sw).not.toBeChecked();
+    await user.click(sw);
+    expect(client.calls.filter((c) => c.method === 'phone.configure').map((c) => c.params)).toEqual([{ find: true }]);
+    await user.click(document.querySelector('[data-advanced-toggle]') as HTMLElement);
+    expect(screen.getAllByText(C.tailscaleTitle)).toHaveLength(1);
+    expect(screen.getByText(PHONE_FIND.copy.homeTitle)).toBeInTheDocument();
+    expect(screen.getByText(PHONE_FIND.copy.awayTitle)).toBeInTheDocument();
+  });
+
   it('ticket 1356: while no phone is paired, the first QR button is at the top, not in Advanced', async () => {
     const client = createFakeHost({ 'phone.status': () => on({ lan: true, listening: 'lan', lanUrls: ['http://192.168.1.5:47624'] }) });
     renderWithIdx(ui, { ...phone, client });

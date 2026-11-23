@@ -10,7 +10,7 @@ import { PHONE_REMOTE, isTailscaleIPv4 } from '@idx/protocol/config';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { PHONE_FIND, findServiceType, findTxt, formatFindCode, readFindAdvert } from '@idx/protocol/config-phone-find';
 import { createRpcClient, type RpcClient } from '@idx/protocol/rpc';
-import { pskFromB64, sealPhoneSocket, startFindHost, startFindPhone, type RawSocket } from '@idx/phone-relay';
+import { b64urlEncode, findHelloMessage, findIdent, pskFromB64, sealPhoneSocket, startFindHost, startFindPhone, type FindSession, type RawSocket } from '@idx/phone-relay';
 import { findPair, findSocketOf } from '@idx/phone-relay/find';
 import type { DeviceSecurity } from '@idx/phone-relay/link';
 import { startHost, type RunningHost } from '../src/index.js';
@@ -48,6 +48,16 @@ function phoneKey() {
 function security(): DeviceSecurity & { pub: string } {
   const k = phoneKey();
   return { pub: k.pub, secureEnclave: false, random: (n) => new Uint8Array(nodeRandom(n)), publicKey: async () => k.pub, sign: async (m) => k.sign(m) };
+}
+
+/** A hand-driven phone (attacker tests): COMMIT bound to its name and key, and a hello signed by that key over the exchange. */
+function handPhone(name: string, key: DeviceSecurity & { pub: string }) {
+  const started = startFindPhone({ scope: TYPE, ident: findIdent(key.pub, name) });
+  const hello = async (session: FindSession): Promise<Uint8Array> => {
+    const sig = await key.sign(findHelloMessage(session.transcriptHash()!));
+    return session.send(new TextEncoder().encode(JSON.stringify({ t: 'hello', name, stepUpKey: key.pub, sig: b64urlEncode(sig) })));
+  };
+  return { ...started, hello };
 }
 
 function captured(ws: WebSocket, tape: Buffer[]): RawSocket {
@@ -99,7 +109,8 @@ describe('IDX-1356 phone finds the Mac on the same Wi-Fi', { timeout: 60_000 }, 
     if (dataDir) rmSync(dataDir, { recursive: true, force: true });
   });
 
-  async function boot(opts: { lan?: boolean; requestMs?: number; open?: boolean } = {}) {
+  /** `budget: 'real'` = the shipped exchange budget (R4-1); otherwise a roomy one, for tests that are not about the budget. */
+  async function boot(opts: { lan?: boolean; requestMs?: number; open?: boolean; budget?: 'real'; find?: boolean } = {}) {
     dataDir = realpathSync(mkdtempSync(join(tmpdir(), 'idx-phone-find-')));
     const phoneDir = join(dataDir, 'phone-dist');
     mkdirSync(join(phoneDir, 'assets'), { recursive: true });
@@ -110,7 +121,8 @@ describe('IDX-1356 phone finds the Mac on the same Wi-Fi', { timeout: 60_000 }, 
       phoneLan: { addresses: () => [ADDR], localHostName: () => null },
       drivers: { claude: (id) => new FakeDriver(id, { autoReply: true }) },
       insecureSecrets: true,
-      phoneFind: { advertiser: { start: (ad) => { ads.push(ad); }, stop: () => { stops += 1; } }, macName: () => 'Studio Mac', type: TYPE, ...(opts.requestMs ? { requestMs: opts.requestMs } : {}) },
+      phoneFind: { advertiser: { start: (ad) => { ads.push(ad); }, stop: () => { stops += 1; } }, macName: () => 'Studio Mac', type: TYPE, ...(opts.requestMs ? { requestMs: opts.requestMs } : {}),
+        ...(opts.budget === 'real' ? {} : { exchanges: { perMinute: 1000, per10Min: 1000, perAddress: 1000 } }) },
     });
     const desk = createRpcClient(new WebSocket(host.url));
     clients.push(desk);
@@ -118,7 +130,8 @@ describe('IDX-1356 phone finds the Mac on the same Wi-Fi', { timeout: 60_000 }, 
     // The Mac app is open: desktop main reports presence (every 15 s in the app).
     if (opts.open !== false) await desk.call('time.presence', { idleMs: 0, locked: false, asleep: false, appFocused: false });
     const port = await freePort();
-    await desk.call('phone.configure', { enabled: true, lan: opts.lan ?? false, port });
+    // R4-6: home Wi-Fi off, so finding is on only with the owner's switch (tests turn it on unless they test that rule).
+    await desk.call('phone.configure', { enabled: true, lan: opts.lan ?? false, port, ...(opts.find === false ? {} : { find: true }) });
     const ad = await until('advert', async () => ads.at(-1));
     const project = await desk.call('project.createSandbox', { name: 'Find proof' });
     const chat = await desk.call('session.create', { projectId: project.id, kind: 'claude', title: 'found chat' });
@@ -200,15 +213,15 @@ describe('IDX-1356 phone finds the Mac on the same Wi-Fi', { timeout: 60_000 }, 
     mitm.on('connection', (toPhone) => {
       const asHost = startFindHost({ scope: TYPE });
       const toMac = new WebSocket(`ws://${ADDR}:${ad.port}${PHONE_FIND.path}`);
-      const asPhone = startFindPhone({ scope: TYPE });
       const key = security();
+      const asPhone = handPhone('Ana’s iPhone', key);
       toMac.on('open', () => toMac.send(asPhone.commit));
       toMac.on('message', (d) => {
         const out = asPhone.session.receive(new Uint8Array(d as Buffer));
         for (const x of out.reply) toMac.send(x);
         if (asPhone.session.ready && !macSideCode) {
           macSideCode = asPhone.session.code()!;
-          void key.publicKey().then((pub) => toMac.send(asPhone.session.send(new TextEncoder().encode(JSON.stringify({ t: 'hello', name: 'Ana’s iPhone', stepUpKey: pub })))));
+          void asPhone.hello(asPhone.session).then((h) => toMac.send(h));
         }
         for (const m of out.messages) {
           const v = JSON.parse(new TextDecoder().decode(m)) as { t: string; token?: string };
@@ -244,7 +257,7 @@ describe('IDX-1356 phone finds the Mac on the same Wi-Fi', { timeout: 60_000 }, 
     // He cannot steer the code: a phone whose revealed nonce does not match its commitment is refused (no prompt).
     const ws = new WebSocket(`ws://${ADDR}:${ad.port}${PHONE_FIND.path}`);
     await new Promise((ok) => ws.once('open', ok));
-    const p = startFindPhone({ scope: TYPE });
+    const p = handPhone('Steer', security());
     const closed = new Promise<void>((ok) => ws.once('close', () => ok()));
     ws.once('message', () => { const bad = new Uint8Array(34); bad[0] = 1; bad[1] = 3; bad.set(nodeRandom(32), 2); ws.send(bad); });
     ws.send(p.commit);
@@ -252,7 +265,7 @@ describe('IDX-1356 phone finds the Mac on the same Wi-Fi', { timeout: 60_000 }, 
     // And over many exchanges, the code of one side is independent of the other's choices (no repeated or steered values).
     const codes = new Set<string>();
     for (let i = 0; i < 200; i += 1) {
-      const ph = startFindPhone({ scope: TYPE });
+      const ph = startFindPhone({ scope: TYPE, ident: findIdent('k', 'n') });
       const h = startFindHost({ scope: TYPE });
       const keys = h.receive(ph.commit).reply[0]!;
       const reveal = ph.session.receive(keys).reply[0]!;
@@ -277,7 +290,7 @@ describe('IDX-1356 phone finds the Mac on the same Wi-Fi', { timeout: 60_000 }, 
   });
 
   it('one switch for unencrypted home Wi-Fi: reads today\'s stored values, writes only when flipped, sealed and find need no switch', async () => {
-    const { desk, ad } = await boot({ lan: true });
+    const { desk, ad } = await boot({ lan: true, find: false });
     let st = await desk.call('phone.status', {});
     expect(st.unencryptedHome).toBe(true);
     st = await desk.call('phone.configure', { unencryptedHome: false });
@@ -285,10 +298,8 @@ describe('IDX-1356 phone finds the Mac on the same Wi-Fi', { timeout: 60_000 }, 
     expect(st).toMatchObject({ unencryptedHome: false, plainHome: false, lan: true });
     st = await desk.call('phone.configure', { unencryptedHome: true });
     expect(st).toMatchObject({ unencryptedHome: true, plainHome: true, lan: true });
-    // A Mac that never turned on home Wi-Fi: the switch reads off, and the sealed listener and the advert are there anyway.
     st = await desk.call('phone.configure', { lan: false });
     expect(st.unencryptedHome).toBe(false);
-    expect(ads.at(-1)!.port).toBeGreaterThan(0);
     expect(ad.type).toBe(TYPE);
   });
 
@@ -299,13 +310,12 @@ describe('IDX-1356 phone finds the Mac on the same Wi-Fi', { timeout: 60_000 }, 
     ws.on('message', (d) => got.push(new Uint8Array(d as Buffer)));
     const closed = new Promise<void>((ok) => ws.once('close', () => ok()));
     await new Promise((ok) => ws.once('open', ok));
-    const p = startFindPhone({ scope: TYPE });
+    const p = handPhone('Stranger', security());
     ws.send(p.commit);
     await until('keys', async () => got.length >= 1);
     const keys = got.shift()!;
     ws.send(p.session.receive(keys).reply[0]!);
-    const key = security();
-    ws.send(p.session.send(new TextEncoder().encode(JSON.stringify({ t: 'hello', name: 'Stranger', stepUpKey: key.pub }))));
+    ws.send(await p.hello(p.session));
     await until('asked', async () => got.length >= 1);
     expect((await desk.call('phone.status', {})).findRequest?.name).toBe('Stranger');
     // Jumping ahead: a pairing request before Allow closes the socket and leaves no device.
@@ -364,7 +374,7 @@ describe('IDX-1356 phone finds the Mac on the same Wi-Fi', { timeout: 60_000 }, 
 
   });
 
-  it('(d) per-address limit, busy, and no prompt when the Mac app is not open', async () => {
+  it('(d) busy (one exchange at a time) and no prompt when the Mac app is not open', async () => {
     const { desk, origin } = await boot({ open: false });
     expect(await ask(desk, origin, security())).toEqual({ ok: false, error: 'macClosed' });
     expect((await desk.call('phone.status', {})).findRequest).toBeUndefined();
@@ -374,11 +384,6 @@ describe('IDX-1356 phone finds the Mac on the same Wi-Fi', { timeout: 60_000 }, 
     expect(await ask(desk, origin, security())).toEqual({ ok: false, error: 'busy' });
     await click(desk, null);
     await first;
-    // New keys from the same address: past the per-address budget, refused before any prompt.
-    const results: string[] = [];
-    for (let i = 0; i < PHONE_FIND.limits.perAddress; i += 1) { const r = await ask(desk, origin, security(), 'none'); results.push(r.ok ? 'ok' : r.error); }
-    expect(results.at(-1)).toBe('limited');
-    expect(results.filter((x) => x === 'limited').length).toBeGreaterThan(0);
   });
 
   it('(e) a request nobody answers expires; the prompt goes away and nothing is paired', async () => {

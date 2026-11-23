@@ -294,7 +294,7 @@ export interface StartHostOptions {
   /** IDX-1356: false = never advertise the Mac with Bonjour (tests; test runs under vitest never do anyway). */
   phoneAdvertise?: boolean | undefined;
   /** IDX-1356 (tests): a stand-in advertiser, the Mac's name, the service type and a shorter request life for the find pairing. */
-  phoneFind?: { advertiser?: import('./phone/advertise.js').Advertiser; macName?: () => string | null; type?: string; requestMs?: number } | undefined;
+  phoneFind?: { advertiser?: import('./phone/advertise.js').Advertiser; macName?: () => string | null; type?: string; requestMs?: number; exchanges?: Partial<Record<keyof typeof PHONE_FIND.exchanges, number>> } | undefined;
   /** IDX-916 tests: a fake email sender (no real email ever leaves a test). Default: Resend over HTTPS. */
   bypassEmailTransport?: EmailTransport | undefined;
 }
@@ -1123,11 +1123,12 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const phonePictures = new PhoneAttachments({ storeDir: imageStore, now, log, hasSession: (id) => { try { return sessions.get(id) !== undefined; } catch { return false; } } });
   const phone = new PhoneService({
     // IDX-1356: the Bonjour advert (the system's responder) and "is the Mac app open" for the find prompt. Test runs never advertise.
-    advertiser: options.phoneFind?.advertiser ?? (process.env.VITEST || options.phoneAdvertise === false ? null : systemAdvertiser((m) => log(m))),
+    advertiser: options.phoneFind?.advertiser ?? (process.env.VITEST || options.phoneAdvertise === false ? null : systemAdvertiser((m) => log(m), { stateFile: join(paths.root, 'phone-advert.pid') })),
     macOpen: () => macPresence.appRunning(PHONE_FIND.macOpenMs),
     ...(options.phoneFind?.macName ? { macName: options.phoneFind.macName } : {}),
     ...(options.phoneFind?.type ? { findType: options.phoneFind.type } : {}),
     ...(options.phoneFind?.requestMs ? { findRequestMs: options.phoneFind.requestMs } : {}),
+    ...(options.phoneFind?.exchanges ? { findExchanges: options.phoneFind.exchanges } : {}),
     // IDX-1347: phones' sealed-path secrets are kept sealed with the same key as profile secrets (Keychain, or the headless key store).
     linkSealer: {
       seal: (plaintext, aad) => secrets.sealValue(plaintext, aad),
@@ -1224,6 +1225,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   server.handle('phone.unpairAll', () => phone.unpairAll());
   server.handle('phone.find.answer', (p) => phone.answerFind(p.id, p.pick));
   server.handle('phone.find.clear', (p) => phone.clearFind(p.id));
+  server.handle('phone.find.later', (p) => phone.laterFind(p.id));
   server.handle('phone.folders', () => phone.folders());
   // IDX-747 P6: the phone's Usage glance. Read-only, from what each CLI last reported; labels, never ids; empty and `enabled: false` while the Lab is Off.
   server.handle('phone.usage', () => {

@@ -149,7 +149,7 @@ export function PhoneSettings() {
   }, [pairing]);
   useEffect(() => { if (pairing && now > pairing.expiresAt) setPairing(null); }, [pairing, now]);
 
-  const configure = async (patch: { enabled?: boolean; bypassFromPhone?: boolean; unencryptedHome?: boolean }) => {
+  const configure = async (patch: { enabled?: boolean; bypassFromPhone?: boolean; unencryptedHome?: boolean; find?: boolean }) => {
     setBusy(true);
     try {
       setStatus(await client.call('phone.configure', patch));
@@ -299,6 +299,13 @@ export function PhoneSettings() {
             <SettingRow label={C.onLabel} help={listeningLine}>
               <Button size="sm" variant="secondary" data-testid="phone-turn-off" disabled={busy} onClick={() => void configure({ enabled: false })}>Turn off phone access</Button>
             </SettingRow>
+            {/* ticket 1356 R4-6: finding is on with no step where home Wi-Fi was already allowed or a phone was found before; elsewhere
+                the owner turns it on here. A host without the field shows no switch. */}
+            {s.findOn === undefined ? null : (
+              <SettingRow label={PHONE_FIND.copy.findSwitch} help={PHONE_FIND.copy.findSwitchHelp}>
+                <Switch aria-label={PHONE_FIND.copy.findSwitch} data-testid="phone-find-switch" checked={s.findOn} disabled={busy} onChange={(e) => void configure({ find: e.target.checked })} />
+              </SettingRow>
+            )}
             {pairAtTop ? <>{awayPairRow}{pairRow}</> : null}
           </>
         )}
@@ -374,13 +381,13 @@ export function PhoneSettings() {
         <AdvancedFold count={advancedCount}>
           {/* ticket 1356: ONE switch for the plain path (was "Also allow home Wi-Fi" and "Plain home Wi-Fi"). Sealed home Wi-Fi and finding the
               Mac follow phone access and need no switch. */}
-          <Section name="Home Wi-Fi" title="Home Wi-Fi">
+          <Section name="Home Wi-Fi" title={PHONE_FIND.copy.homeTitle}>
             <SettingRow label={PHONE_FIND.copy.unencrypted} help={PHONE_FIND.copy.unencryptedHelp}
               below={stops.length > 0 ? <p className="type-meta text-muted-foreground" data-testid="phone-plain-stops">{L.plainOffStops(stops.join(', '))}</p> : undefined}>
               <Switch aria-label={PHONE_FIND.copy.unencrypted} data-testid="phone-unencrypted-home" checked={unencrypted} disabled={busy} onChange={(e) => void configure({ unencryptedHome: e.target.checked })} />
             </SettingRow>
           </Section>
-          <Section name="Away from home" title="Away from home">
+          <Section name="Away from home" title={PHONE_FIND.copy.awayTitle}>
             <SettingRow label={C.awayTitle} help={C.awayHelp}>
               <div className="flex min-w-0 items-center gap-2">
                 <Input size="sm" data-testid="phone-away-input" aria-label={C.awayTitle} placeholder={C.awayPlaceholder} value={awayDraft ?? s.awayAddress ?? ''} disabled={busy}
@@ -415,7 +422,8 @@ export function PhoneSettings() {
             </SettingRow>
           </Section>
           {pairAtTop || !pairRow ? null : <Section name="Another phone" heading={false}>{pairRow}</Section>}
-          <Section name="Tailscale setup" title={C.tailscaleTitle}>
+          {/* One "Tailscale (recommended)": the row's label, no section heading repeating it. */}
+          <Section name="Tailscale setup" heading={false}>
             <SettingRow label={C.tailscaleTitle} legacyHelp={`${C.tailscaleWhy} ${tailscaleLine(s)}`}>
               {!s.tailscale.installed ? <Tooltip label={PHONE_REMOTE.tailscale.downloadUrl}><Button size="sm" variant="secondary" onClick={() => void preload().openExternal(PHONE_REMOTE.tailscale.downloadUrl)}>Get Tailscale</Button></Tooltip> : null}
             </SettingRow>

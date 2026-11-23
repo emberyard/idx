@@ -34,8 +34,20 @@ const Config = z.object({ enabled: z.boolean(), lan: z.boolean(), port: z.number
   bypassFromPhone: z.boolean().optional(),
   /** IDX-1347: false = unsealed home Wi-Fi connections are refused. Absent = allowed (as before). */
   plainHome: z.boolean().optional(),
+  /** IDX-1356 R4-6: "Let phones on this Wi-Fi find this Mac". Absent or null = decided by what the Mac already had (`findOnFor`). */
+  find: z.boolean().nullable().optional(),
+  /** IDX-1356 R4-6: a phone was paired by finding on this Mac (then finding stays on unless switched off). */
+  findPaired: z.boolean().optional(),
 });
 export type PhoneConfig = z.infer<typeof Config>;
+/**
+ * R4-6: whether the find listener and advert run. Only with phone access on, and only where the owner already let phones on his
+ * Wi-Fi in (home Wi-Fi allowed), already paired a phone by finding, or turned the switch on. The switch, once touched, decides.
+ */
+export function findOnFor(c: PhoneConfig): boolean {
+  if (!c.enabled) return false;
+  return c.find ?? (c.lan || c.findPaired === true);
+}
 const DEFAULT_CONFIG: PhoneConfig = { enabled: false, lan: false, port: PHONE_REMOTE.defaultPort };
 
 const Kinds = z.object({ approval: z.boolean(), finished: z.boolean(), failed: z.boolean(), stopped: z.boolean(), supervisor: z.boolean(), limit: z.boolean() }).partial();
@@ -515,6 +527,13 @@ export class PhoneStore {
     const ok = keyIdOf(raw);
     if (ok.length !== keyId.length || !timingSafeEqual(ok, keyId)) { raw.fill(0); return null; }
     return raw;
+  }
+
+  /** R4-2: a paired phone's sealed secret by its device id (null when it has none or the secrets key is locked). The caller wipes it. */
+  linkPskForDevice(deviceId: string, now: number): Uint8Array | null {
+    const kid = this.linkSecrets()?.devices[deviceId]?.kid;
+    if (!kid) return null;
+    return this.linkPskForKey(Buffer.from(kid, 'hex'), now);
   }
 
   /** IDX-1356: the Mac's public id in its Bonjour advert: a hash of its link id (which itself stays out of the advert). Not a secret. */

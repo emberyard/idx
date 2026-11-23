@@ -1,10 +1,10 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { WebSocket } from 'ws';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { isVersionString, type ProtocolRange } from '@idx/protocol/config-compat';
 import { PHONE_FIND } from '@idx/protocol/config-phone-find';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
-import { b64urlEncode, startFindHost, type FindSession } from '@idx/phone-relay';
+import { b64urlEncode, findIdent, findProof, findRefusalFrame, startFindHost, verifyFindHello, type FindSession } from '@idx/phone-relay';
 import type { FindRequests } from './find-requests.js';
 import type { PhoneStore } from './phone-store.js';
 
@@ -13,6 +13,8 @@ export interface FindLegDeps {
   requests: FindRequests;
   now: () => number;
   clientAddress: string;
+  /** R4-13: the network this socket came in on (the 0.0.0.0 listener answers on every interface). */
+  via: 'tailscale' | 'lan' | 'away' | 'relay';
   /** The Bonjour service type this Mac advertises (bound into the exchange, so a phone browsing another channel cannot pair here). */
   scope: string;
   capabilities: () => Record<string, unknown>;
@@ -24,7 +26,14 @@ export interface FindLegDeps {
   sealingReady: () => Promise<boolean>;
   log: (message: string) => void;
   onChange: () => void;
+  /** R4-6: a phone was paired by finding (keeps the find listener on for this Mac from now on). */
+  onFindPaired?: () => void;
 }
+
+const sameB64 = (a: string, b: Uint8Array): boolean => {
+  const x = Buffer.from(a, 'base64url');
+  return x.length === b.length && timingSafeEqual(x, b);
+};
 
 /**
  * IDX-1356: one phone socket on `/v1/find`. The key exchange with its code (see `@idx/phone-relay` find-session), the phone's hello
@@ -42,6 +51,8 @@ export function startFindLeg(ws: WebSocket, deps: FindLegDeps): void {
   let name: string = PHONE_REMOTE.pairPage.defaultName;
   let stepUpKey: string | null = null;
   let app: { version?: string; protocol?: ProtocolRange } = {};
+  let charged = false;
+  let release: (() => void) | null = null;
 
   const sendRaw = (b: Uint8Array): void => { if (ws.readyState === 1) ws.send(b); };
   const reply = (value: unknown): void => {
@@ -51,6 +62,8 @@ export function startFindLeg(ws: WebSocket, deps: FindLegDeps): void {
     if (phase === 'ended') return;
     phase = 'ended';
     clearTimeout(timer);
+    release?.();
+    release = null;
     if (promptId) deps.requests.gone(promptId);
     if (!committed && deviceId) { deps.store.remove(deviceId); deps.onChange(); }
     session.wipe();
@@ -62,9 +75,17 @@ export function startFindLeg(ws: WebSocket, deps: FindLegDeps): void {
   const rearm = (ms: number): void => { clearTimeout(timer); timer = setTimeout(() => end(), ms); timer.unref?.(); };
 
   const onHello = async (body: Record<string, unknown>): Promise<void> => {
-    if (!deps.validKey(body.stepUpKey)) return refuse('failed');
+    if (!deps.validKey(body.stepUpKey) || typeof body.name !== 'string' || typeof body.sig !== 'string') return refuse('failed');
+    // R4-3: the hello proves it holds the device key it names (a signature over this one exchange), and the name and key are the ones
+    // bound into the exchange's number. Nobody can spend another phone's limits or get it turned away by naming its public key.
+    const th = session.transcriptHash();
+    const ident = session.ident();
+    const want = findIdent(body.stepUpKey, body.name);
+    const bound = ident !== null && ident.length === want.length && timingSafeEqual(ident, want);
+    const sig = Buffer.from(body.sig, 'base64url');
+    if (!th || !bound || !verifyFindHello(Buffer.from(body.stepUpKey, 'base64'), new Uint8Array(sig), th)) return refuse('failed');
     stepUpKey = body.stepUpKey;
-    name = (typeof body.name === 'string' ? body.name.trim() : '').slice(0, PHONE_REMOTE.pairing.deviceNameMaxChars) || PHONE_REMOTE.pairPage.defaultName;
+    name = body.name.trim().slice(0, PHONE_REMOTE.pairing.deviceNameMaxChars) || PHONE_REMOTE.pairPage.defaultName;
     const pr = body.protocol as { current?: unknown; min?: unknown } | null;
     app = {
       ...(isVersionString(body.appVersion) ? { version: body.appVersion } : {}),
@@ -92,24 +113,35 @@ export function startFindLeg(ws: WebSocket, deps: FindLegDeps): void {
       return reply({ t: 'allowed' });
     }
     if (answer === 'deny') return refuse('denied');
+    if (answer === 'later') return refuse('later');
     if (answer === 'expired') return refuse('expired');
     end();
   };
 
   const onPair = (body: Record<string, unknown>): void => {
     if (!stepUpKey) return refuse('failed');
-    // Pairing again: the earlier pairing ends at this one's first sealed session (same rule as the QR's sealed pairing).
-    const old = body.replaces as { deviceId?: unknown; token?: unknown } | undefined;
-    const oldDevice = old && typeof old.token === 'string' ? deps.store.find(old.token) : null;
-    const replaces = oldDevice && oldDevice.id === old?.deviceId ? oldDevice.id : null;
+    // R4-2: pairing again names the earlier pairing by its device id and a proof with its sealed secret over this exchange (never a
+    // token). Proven, it ends at this one's first sealed session (the QR's rule) and the Mac proves itself back with the same secret.
+    const old = body.replaces as { deviceId?: unknown; proof?: unknown } | undefined;
+    const th = session.transcriptHash();
+    let replaces: string | null = null;
+    let replacedProof: string | null = null;
+    if (old && typeof old.deviceId === 'string' && typeof old.proof === 'string' && th) {
+      const psk = deps.store.linkPskForDevice(old.deviceId, deps.now());
+      if (psk) {
+        if (sameB64(old.proof, findProof(psk, 'replace', th))) { replaces = old.deviceId; replacedProof = b64urlEncode(findProof(psk, 'replaced', th)); }
+        psk.fill(0);
+      }
+    }
     const added = deps.store.add(name, deps.now(), stepUpKey, { sealed: true });
     if (!added) return refuse('full');
     deviceId = added.device.id;
     if (replaces) deps.store.setReplaces(deviceId, replaces);
     if (app.version || app.protocol) deps.store.setApp(deviceId, app);
-    deps.store.touch(deviceId, deps.now(), 'lan');
+    deps.store.touch(deviceId, deps.now(), deps.via);
     reply({
       t: 'paired', ok: true, token: added.token, deviceId, addresses: deps.addresses(), room: deps.store.linkRoom(), findId: deps.store.findId(),
+      ...(replacedProof ? { replacedProof } : {}),
       stepUp: { macId: deps.stepUpMacId() }, ...deps.capabilities(),
     });
     const secret = randomBytes(PHONE_RELAY.pskBytes);
@@ -124,6 +156,7 @@ export function startFindLeg(ws: WebSocket, deps: FindLegDeps): void {
     if (!deps.store.bindLink(deviceId, rotated, null)) { rotated = null; return refuse('failed'); }
     committed = true;
     rotated = null;
+    deps.onFindPaired?.();
     deps.log('phone paired (found on Wi-Fi, allowed on the Mac)');
     deps.onChange();
     reply({ t: 'ready' });
@@ -148,6 +181,13 @@ export function startFindLeg(ws: WebSocket, deps: FindLegDeps): void {
     if (!isBinary) return end();
     const bytes = Buffer.isBuffer(data) ? new Uint8Array(data) : data instanceof ArrayBuffer ? new Uint8Array(data) : null;
     if (!bytes) return end();
+    // R4-1: the Mac's half (KEYS) is what makes a number exist: charge the budget before sending it. Refused: say why, unauthenticated.
+    if (!charged) {
+      charged = true;
+      const c = deps.requests.charge(deps.clientAddress);
+      if (!c.ok) { deps.log(`phone find refused before the exchange (${c.error})`); sendRaw(findRefusalFrame(c.error)); return end(); }
+      release = c.release;
+    }
     let out: { reply: Uint8Array[]; messages: Uint8Array[] };
     try { out = session.receive(bytes); } catch { return end(); }
     for (const r of out.reply) sendRaw(r);

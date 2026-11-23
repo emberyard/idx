@@ -88,6 +88,8 @@ export interface GatewayDeps {
     scope: string;
     requests: FindRequests;
     sealingReady: () => Promise<boolean>;
+    /** R4-6: a phone was paired by finding. */
+    onFindPaired?: () => void;
     /** This Mac's home addresses on the sealed listener's port (`http://<ip>:<port>`), first in a sealed phone's list. */
     addresses: (port: number) => string[];
   } | undefined;
@@ -532,14 +534,15 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     const addr = clientAddress(req);
     let open = 0;
     for (const a of findPending.values()) if (a === addr) open += 1;
-    if (linkLimited(addr) || open >= PHONE_FIND.limits.pendingPerAddress) return reject(socket, '429 Too Many Requests');
+    if (linkLimited(addr) || open >= PHONE_FIND.pendingPerAddress) return reject(socket, '429 Too Many Requests');
     wss.handleUpgrade(req, socket, head, (ws) => {
       findPending.set(ws, addr);
       ws.once('close', () => findPending.delete(ws));
       startFindLeg(ws, {
-        store: deps.store, requests: sealed.requests, now: deps.now, clientAddress: addr, scope: sealed.scope, capabilities,
+        store: deps.store, requests: sealed.requests, now: deps.now, clientAddress: addr, via: viaOf(req, awayHost()), scope: sealed.scope, capabilities,
         addresses: () => sealedFirst(deps.addresses?.() ?? []), stepUpMacId: () => deps.stepUpMacId?.() ?? '', validKey: validStepUpKey,
         sealingReady: sealed.sealingReady, log: (m) => deps.log(m), onChange: deps.onChange,
+        ...(sealed.onFindPaired ? { onFindPaired: sealed.onFindPaired } : {}),
       });
     });
   };

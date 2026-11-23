@@ -158,11 +158,12 @@ function placeEntries(): SettingEntry[] {
     { id: 'section:dictation', page: 'general', title: DICTATION.copy.settings.title, section: DICTATION.copy.settings.name, words: DICTATION.copy.searchWords, sometimes: true },
     { id: 'section:voice-notes', page: 'phone', title: VOICE_NOTES.copy.settings.title, section: 'Voice notes', words: DICTATION.copy.searchWords, sometimes: true },
     // ticket 1356: Settings ▸ Phone rows (no home keys; found by their section). Shown only while phone access is on; the last three in Advanced.
+    { id: 'section:phone-find', page: 'phone', title: PHONE_FIND.copy.findSwitch, section: 'Phone access', words: 'find bonjour wi-fi wifi discover nearby same network pair without qr', sometimes: true },
     { id: 'section:phone-bypass', page: 'phone', title: PHONE_REMOTE.copy.bypassFromPhone, section: 'Run without asking', words: 'bypass phone permission approve', sometimes: true },
     { id: 'section:phone-turned-away', page: 'phone', title: PHONE_FIND.copy.ignoredTitle, section: 'Turned away', words: 'ignored refused blocked phones find wi-fi', sometimes: true },
-    { id: 'section:phone-unencrypted', page: 'phone', title: PHONE_FIND.copy.unencrypted, section: 'Home Wi-Fi', fold: true, words: 'plain unencrypted unsealed home wifi wi-fi lan older web phone', sometimes: true },
-    { id: 'section:phone-away', page: 'phone', title: PHONE_REMOTE.copy.awayTitle, section: 'Away from home', fold: true, words: 'away address outside remote', sometimes: true },
-    { id: 'section:phone-relay', page: 'phone', title: PHONE_RELAY.copy.title, section: 'Away from home', fold: true, words: 'relay server room qr', sometimes: true },
+    { id: 'section:phone-unencrypted', page: 'phone', title: PHONE_FIND.copy.unencrypted, section: PHONE_FIND.copy.homeTitle, fold: true, words: 'plain unencrypted unsealed home wifi wi-fi lan older web phone', sometimes: true },
+    { id: 'section:phone-away', page: 'phone', title: PHONE_REMOTE.copy.awayTitle, section: PHONE_FIND.copy.awayTitle, fold: true, words: 'away address outside remote', sometimes: true },
+    { id: 'section:phone-relay', page: 'phone', title: PHONE_RELAY.copy.title, section: PHONE_FIND.copy.awayTitle, fold: true, words: 'relay server room qr', sometimes: true },
   ];
 }
 

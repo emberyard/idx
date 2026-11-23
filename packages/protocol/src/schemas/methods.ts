@@ -699,7 +699,7 @@ export const methods = {
   'session.phoneState': { params: ById, result: PhoneState },
   /** IDX-624: the phone remote (Settings ▸ Phone). Desktop windows only: none of these is on PHONE_REMOTE.methods except `phone.folders`. */
   'phone.status': { params: Empty, result: PhoneRemoteStatus },
-  'phone.configure': { params: z.object({ enabled: z.boolean().optional(), lan: z.boolean().optional(), port: z.number().int().min(1024).max(65535).optional(), away: z.string().max(300).nullable().optional(), relay: z.string().max(300).nullable().optional(), bypassFromPhone: z.boolean().optional(), plainHome: z.boolean().optional(), unencryptedHome: z.boolean().optional() }), result: PhoneRemoteStatus },
+  'phone.configure': { params: z.object({ enabled: z.boolean().optional(), lan: z.boolean().optional(), port: z.number().int().min(1024).max(65535).optional(), away: z.string().max(300).nullable().optional(), relay: z.string().max(300).nullable().optional(), bypassFromPhone: z.boolean().optional(), plainHome: z.boolean().optional(), unencryptedHome: z.boolean().optional(), find: z.boolean().nullable().optional() }), result: PhoneRemoteStatus },
   /** A fresh one-time code (any earlier unused one stops working). `via` picks the address in the QR. */
   'phone.startPairing': { params: z.object({ via: z.enum(['tailscale', 'lan', 'away', 'relay']) }), result: PhonePairing },
   'phone.revoke': { params: z.object({ deviceId: Id }), result: PhoneRemoteStatus },
@@ -712,6 +712,8 @@ export const methods = {
   'phone.find.answer': { params: z.object({ id: z.string().min(1).max(64), pick: z.string().regex(/^\d{6}$/).nullable() }), result: PhoneRemoteStatus },
   /** IDX-1356: a phone turned away is no longer ignored (Settings ▸ Phone ▸ Turned away ▸ Clear). Desktop windows only. */
   'phone.find.clear': { params: z.object({ id: z.string().min(1).max(64) }), result: PhoneRemoteStatus },
+  /** IDX-1356 R4-10: Esc or "Not now" on the find prompt: the request ends, not counted as a refusal (desktop only). */
+  'phone.find.later': { params: z.object({ id: z.string().min(1).max(64) }), result: PhoneRemoteStatus },
   /** Folders a phone may add as a project (subfolders of the folders that hold projects; never the whole disk). */
   'phone.folders': { params: Empty, result: z.array(PhoneFolder) },
   /**

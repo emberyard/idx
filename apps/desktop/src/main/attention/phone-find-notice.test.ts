@@ -11,15 +11,17 @@ function setup(focused = false) {
   const n = new PhoneFindNotice({ focused: () => state.focused, notify, bringForward, now: () => state.t });
   return { n, notify, bringForward, closes, state };
 }
-const ask = (id = 'r1', name = "Ana's iPhone") => ({ id, name, expiresAt: 61_000 });
+const ask = (id = 'r1', name = "Ana's iPhone", expiresAt = 10_000_000) => ({ id, name, expiresAt });
 
 describe('ticket 1356: the system notification for a phone waiting on the find prompt', () => {
   it('posts one notification while no window is in front, with the copy and no numbers', () => {
     const { n, notify } = setup();
     n.update(ask());
     expect(notify).toHaveBeenCalledTimes(1);
-    expect(notify.mock.calls[0]![0]).toEqual({ title: PHONE_FIND.copy.notifyTitle("Ana's iPhone"), body: PHONE_FIND.copy.notifyBody });
+    expect(notify.mock.calls[0]![0]).toEqual({ title: PHONE_FIND.copy.notifyTitle, body: PHONE_FIND.copy.notifyBody });
     expect(JSON.stringify(notify.mock.calls[0]![0])).not.toMatch(/\d{3}/);
+    // R4-10: fixed wording: the phone's (attacker-chosen) name never reaches a system notification.
+    expect(JSON.stringify(notify.mock.calls[0]![0])).not.toContain('Ana');
   });
 
   it('never posts twice for the same request: repeated status, blur, focus and blur again', () => {
@@ -46,20 +48,22 @@ describe('ticket 1356: the system notification for a phone waiting on the find p
   });
 
   it('is withdrawn once the request is answered or gone, and a new request gets its own', () => {
-    const { n, notify, closes } = setup();
+    const { n, notify, closes, state } = setup();
     n.update(ask('r1', 'One'));
     n.update(null);
-    expect(closes).toEqual([PHONE_FIND.copy.notifyTitle('One')]);
+    expect(closes).toHaveLength(1);
+    state.t += 61_000;
     n.update(ask('r2', 'Two'));
+    state.t += 61_000;
     n.update(ask('r3', 'Three'));
-    expect(closes).toEqual([PHONE_FIND.copy.notifyTitle('One'), PHONE_FIND.copy.notifyTitle('Two')]);
+    expect(closes).toHaveLength(2);
     expect(notify).toHaveBeenCalledTimes(3);
   });
 
   it('an expired request posts nothing', () => {
     const { n, notify, state } = setup();
     state.t = 70_000;
-    n.update(ask());
+    n.update(ask('r1', 'A', 61_000));
     expect(notify).not.toHaveBeenCalled();
   });
 
@@ -67,5 +71,13 @@ describe('ticket 1356: the system notification for a phone waiting on the find p
     expect(toPhoneFindAsk({ enabled: true, findRequest: { id: 'r1', name: 'A', choices: ['111111', '222222', '333333'], expiresAt: 5 } })).toEqual({ id: 'r1', name: 'A', expiresAt: 5 });
     expect(toPhoneFindAsk({ enabled: true })).toBeNull();
     expect(toPhoneFindAsk(null)).toBeNull();
+  });
+
+  it('R4-10: at most one a minute and three in 10 minutes overall, however many requests come', () => {
+    const { n, notify, state } = setup();
+    for (let i = 0; i < 40; i += 1) { n.update(ask(`r${i}`)); state.t += 15_000; }
+    expect(notify).toHaveBeenCalledTimes(PHONE_FIND.notify.per10Min);
+    const times = notify.mock.invocationCallOrder.length;
+    expect(times).toBe(3);
   });
 });

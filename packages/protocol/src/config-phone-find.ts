@@ -4,13 +4,15 @@
  * - The Mac advertises itself with Bonjour while phone access is on: one service type per channel, so the Nightly iPhone app sees only
  *   the Nightly Mac app and the stable app only the stable one. The advert holds the Mac's name, the sealed listener's port and a public
  *   id (a hash of the Mac's link id). Nothing secret.
- * - The sealed listener (every network, on whenever phone access is on) answers only two WebSockets: `/v1/link` (#1305's seal) and
- *   `/v1/find` (this pairing). Never plain HTTP. "Also allow home Wi-Fi" still governs only the plain path.
+ * - The sealed listener (every network) answers only two WebSockets: `/v1/link` (#1305's seal) and `/v1/find` (this pairing). Never
+ *   plain HTTP. It and the advert are on only while phone access is on AND (home Wi-Fi was already allowed, OR a phone was paired by
+ *   finding before, OR the owner turned on "Let phones on this Wi-Fi find this Mac"): nobody's exposure grows silently (R4-6).
  * - Pairing without a QR: phone and Mac run an ephemeral X25519 exchange with a commitment (the phone commits to its nonce before it
- *   sees the Mac's), and both derive a 6-digit code from the whole exchange. The phone shows it; the Mac shows it in a prompt with
- *   Allow / Not this phone. Only Allow on the Mac pairs; the phone then gets its sealed secret and registers its device key inside that
- *   exchange, as QR pairing does. A man in the middle gets different codes on the two sides (he can make them match with chance one in
- *   a million per try, and tries are throttled). The person must compare the two codes: the click is the only channel he does not own.
+ *   sees the Mac's), and both derive a 6-digit number from the whole exchange. The phone shows it; the Mac shows it among two decoys.
+ *   Only picking the phone's number on the Mac pairs. A man in the middle gets different numbers on the two sides; each Mac-side number
+ *   he makes costs one try from a budget charged when the Mac sends its half (`exchanges`), so per owner attempt his chance is at most
+ *   `exchanges.perMinute` x 2 (a 90 s wait spans two minutes) in a million: 6 in a million, below 1 in 100,000, from any number of
+ *   addresses. The phone's device key signs the exchange, and its name and key are bound into the number.
  *
  * Browser-safe: no node built-ins, no cipher code. Everything is additive: a Mac or a phone without it pairs by QR as before.
  */
@@ -25,7 +27,7 @@ export const PHONE_FIND = {
   sealedPortOffset: 2,
   /** TXT keys: protocol version of this pairing, the Mac's public id. */
   txt: { version: 'v', id: 'id' },
-  txtVersion: '1',
+  txtVersion: '2',
   /** The public id in the advert: hex chars of SHA-256("idx-find-id" + link id). Lets a paired phone pick out its own Mac. */
   idChars: 16,
   /** Longest Mac name in the advert (Bonjour instance names are at most 63 bytes). */
@@ -36,18 +38,32 @@ export const PHONE_FIND = {
   handshakeMs: 10_000,
   /** After Allow, the phone has this long to take its pairing. */
   finishMs: 15_000,
-  /** Throttles, before any prompt is shown. */
-  limits: {
+  /**
+   * R4-1: the budget, charged when the Mac sends its half of the exchange (the moment a number exists), so a dropped socket is a spent
+   * try. Global across every address; one exchange in flight at a time. Never touches QR pairing.
+   */
+  exchanges: {
+    /** Across all addresses, any 60 s. */
+    perMinute: 3,
+    /** Across all addresses, any 10 minutes. */
+    per10Min: 8,
+    /** From one socket address, any 10 minutes. */
+    perAddress: 3,
     windowMs: 10 * 60_000,
-    /** Requests from one socket address in the window. */
-    perAddress: 6,
-    /** Requests from one phone (its device key) in the window. */
-    perPhone: 4,
-    /** Requests from anyone in the window. */
-    total: 20,
-    /** Unfinished find sockets at once from one address. */
-    pendingPerAddress: 2,
+    minuteMs: 60_000,
+    /** Most addresses remembered (the oldest is evicted first; never all at once). */
+    keep: 256,
   },
+  /** Unfinished find sockets at once from one address (before any budget is charged). */
+  pendingPerAddress: 2,
+  /** Throttle after the device key's proof: requests from one phone (its device key) in the window. */
+  limits: { windowMs: 10 * 60_000, perPhone: 4, keep: 256 },
+  /** R4-9: the Mac's buttons enable only after the prompt has been on screen this long. */
+  armMs: 600,
+  /** R4-10: system notifications for find requests, overall. */
+  notify: { perMinute: 1, per10Min: 3 },
+  /** R4-10: longest phone name shown on the Mac (control characters stripped). */
+  nameShownMax: 40,
   /** After this many "Not this phone" answers, that phone is ignored until the owner clears it in Settings ▸ Phone. */
   refusalsBeforeIgnore: 3,
   /** At most this many ignored phones are remembered (oldest dropped). */
@@ -79,17 +95,28 @@ export const PHONE_FIND = {
     denied2: 'Not confirmed on your Mac. Tap Connect to try again.',
     ignored: 'Your Mac turned this phone away. Clear it in Settings ▸ Phone on the Mac, then try again.',
     busy: 'Your Mac is answering another phone. Try again in a minute.',
-    limited: 'Too many tries. Wait a few minutes, or scan the QR code.',
+    limited: 'Too many tries. Use the QR code, or wait a few minutes.',
+    /** Phone: the owner chose Not now on the Mac (not a refusal). */
+    later: 'Not now on your Mac. Tap Connect to try again.',
     expired: 'Nobody answered on the Mac. Tap Connect to try again.',
     failed: 'Could not connect. Tap Connect to try again, or scan the QR code.',
     full: 'Your Mac has the most phones it can pair. Remove one in Settings ▸ Phone.',
     /** Mac: the prompt. */
-    promptTitle: (phone: string): string => `${phone} wants to connect`,
+    /** Fixed wording; the phone's name is shown only as quoted plain text under it (R4-10). */
+    promptTitle: 'A phone on this Wi-Fi wants to connect',
+    promptName: 'Phone name',
     promptBody: 'Click the number your phone shows.',
     noneOfThese: 'None of these',
-    /** Mac: the system notification while the IDX window is not in front (once per request). */
-    notifyTitle: (phone: string): string => `${phone} wants to connect`,
+    notNow: 'Not now',
+    /** Mac: the system notification while the IDX window is not in front. Never carries the phone's name. */
+    notifyTitle: 'A phone wants to connect to IDX',
     notifyBody: 'Click to choose the number your phone shows.',
+    /** Mac: Settings ▸ Phone, top: lets phones on this Wi-Fi find the Mac (R4-6). */
+    findSwitch: 'Let phones on this Wi-Fi find this Mac',
+    findSwitchHelp: 'Your iPhone shows this Mac on the same Wi-Fi and pairs without a QR code. You pick the number it shows here.',
+    /** Mac: Settings ▸ Phone ▸ Advanced section titles. */
+    homeTitle: 'Home Wi-Fi',
+    awayTitle: 'Away from home',
     /** Mac: Settings ▸ Phone. */
     ignoredTitle: 'Turned away',
     ignoredHelp: 'These phones asked to connect and were turned away three times. They are not shown again until you clear them.',

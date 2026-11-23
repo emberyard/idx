@@ -8,5 +8,5 @@ export { RoomTable } from './room.js';
 export type { JoinResult, Peer } from './room.js';
 export { RelayCryptoError, startHostSession, startPhoneSession } from './session.js';
 export type { PskLookup, RelayCryptoReason, RelaySession } from './session.js';
-export { findCodeOf, findCommit, startFindHost, startFindPhone } from './find-session.js';
-export type { FindSession } from './find-session.js';
+export { findCodeOf, findCommit, findHelloMessage, findIdent, findProof, findRefusalFrame, readFindRefusal, startFindHost, startFindPhone, verifyFindHello } from './find-session.js';
+export type { FindEarlyRefusal, FindSession } from './find-session.js';

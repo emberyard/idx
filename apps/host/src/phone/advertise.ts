@@ -1,5 +1,5 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { PHONE_FIND } from '@idx/protocol/config-phone-find';
 
 /** IDX-1356: what this Mac says on the local network while phone access is on. Nothing secret: a name, a port, a public id. */
@@ -38,33 +38,66 @@ export function cutBytes(s: string, max: number): string {
 }
 
 /**
+ * R4-11: runs the responder under a small shell watchdog in its own process group. The watchdog ends the responder as soon as the host
+ * process is gone (it polls the host's pid each second), so a crashed or SIGKILLed host never leaves its advert behind. Arguments are
+ * passed as positional parameters, never interpolated into the script.
+ */
+const WATCHDOG = 'p=$1; shift; "$@" & c=$!; trap \'kill $c 2>/dev/null; exit 0\' TERM INT HUP; '
+  + 'while kill -0 "$p" 2>/dev/null && kill -0 "$c" 2>/dev/null; do sleep 1; done; kill $c 2>/dev/null; wait $c 2>/dev/null';
+
+/** Starts `command` under the watchdog for `parentPid` (the host itself, normally), in its own process group. */
+export function spawnWatched(command: string, args: string[], parentPid = process.pid): ChildProcess {
+  const c = spawn('/bin/sh', ['-c', WATCHDOG, 'idx-advert', String(parentPid), command, ...args], { stdio: 'ignore', detached: true });
+  c.unref();
+  return c;
+}
+
+/** The processes a previous host left (pid file: "<watchdog pid> <command path>"); ended when they still run that command. */
+function reapStale(stateFile: string | undefined, log: (m: string) => void): void {
+  if (!stateFile || !existsSync(stateFile)) return;
+  try {
+    const [pidText, path] = readFileSync(stateFile, 'utf8').trim().split(' ');
+    const pid = Number(pidText);
+    if (Number.isInteger(pid) && pid > 1 && path) {
+      let cmd = '';
+      try { cmd = execFileSync('ps', ['-o', 'command=', '-p', String(pid)], { encoding: 'utf8', timeout: 2000 }); } catch { cmd = ''; }
+      if (cmd.includes(path)) { try { process.kill(-pid, 'SIGTERM'); log('phone find: ended an advert a previous run left'); } catch { /* gone */ } }
+    }
+  } catch { /* unreadable: nothing to reap */ }
+  try { rmSync(stateFile, { force: true }); } catch { /* fine */ }
+}
+
+/**
  * The system's own Bonjour responder, no new dependency: macOS `dns-sd -R` (mDNSResponder registers the service and answers for it,
  * including name conflicts and sleep), Linux `avahi-publish-service` when installed, otherwise nothing (the QR way still works). The
  * child lives as long as the advert; killing it withdraws the advert. It is restarted if it dies while wanted.
  */
-export function systemAdvertiser(log: (m: string) => void): Advertiser {
+export function systemAdvertiser(log: (m: string) => void, opts: { stateFile?: string; command?: (ad: Advert) => [string, string[]] | null } = {}): Advertiser {
   let child: ChildProcess | null = null;
   let wanted: Advert | null = null;
   let retry: ReturnType<typeof setTimeout> | null = null;
-  const command = (ad: Advert): [string, string[]] | null => {
+  reapStale(opts.stateFile, log);
+  const command = opts.command ?? ((ad: Advert): [string, string[]] | null => {
     if (process.platform === 'darwin' && existsSync('/usr/bin/dns-sd')) return ['/usr/bin/dns-sd', ['-R', ad.name, ad.type, 'local', String(ad.port), ...ad.txt]];
     for (const p of ['/usr/bin/avahi-publish-service', '/usr/bin/avahi-publish']) {
       if (existsSync(p)) return [p, p.endsWith('-service') ? [ad.name, ad.type, String(ad.port), ...ad.txt] : ['-s', ad.name, ad.type, String(ad.port), ...ad.txt]];
     }
     return null;
-  };
+  });
   const kill = (): void => {
     const c = child;
     child = null;
-    if (c && c.exitCode === null) { try { c.kill('SIGTERM'); } catch { /* gone */ } }
+    if (c && c.exitCode === null && c.pid) { try { process.kill(-c.pid, 'SIGTERM'); } catch { try { c.kill('SIGTERM'); } catch { /* gone */ } } }
+    if (opts.stateFile) { try { rmSync(opts.stateFile, { force: true }); } catch { /* fine */ } }
   };
   const run = (): void => {
     const ad = wanted;
     if (!ad) return;
     const cmd = command(ad);
     if (!cmd) { log('phone find: no Bonjour responder on this system; the phone pairs by QR'); return; }
-    const c = spawn(cmd[0], cmd[1], { stdio: 'ignore' });
+    const c = spawnWatched(cmd[0], cmd[1]);
     child = c;
+    if (opts.stateFile && c.pid) { try { writeFileSync(opts.stateFile, `${c.pid} ${cmd[0]}`, { mode: 0o600 }); } catch { /* reaping is a second net */ } }
     c.on('error', (err) => log(`phone find advert failed: ${err.message}`));
     c.on('exit', () => {
       if (child !== c || !wanted) return;
