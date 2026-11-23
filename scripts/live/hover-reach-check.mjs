@@ -17,7 +17,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from '
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, stallWatch, step, until, openAllProjects, openProject, livePorts } from './lib.mjs';
+import { ROOT, hostRpc, launch, log, quiet, rendererFor, results, sleep, stallWatch, step, until, openAllProjects, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-hover-reach-'));
 mkdirSync(OUT, { recursive: true });
@@ -346,7 +346,7 @@ async function probeInbox(tag) {
   await M.eval('__idxTest.actions.openHome()');
   const up = await until('needs cards', () => M.eval(`document.querySelectorAll('[data-row-menu]').length >= 2`), 20000).then(() => true, () => false);
   if (!up) { MISSING.push({ name: `${tag} inbox`, why: 'no cards' }); log('inbox text:', (await M.eval('document.body.innerText')).slice(0, 400)); return; }
-  await sleep(1500);
+  await quiet('inbox painted', () => M.eval(`[...document.querySelectorAll('[data-row-menu]')].map((n) => { const r = n.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })`), { quietMs: 400 });
   for (const t of [
     { name: 'inbox card: ⋯ menu', ctrl: '[data-row-menu]', reveal: '[data-reveal-group]', menu: true, shot: 'inbox-card' },
     { name: 'approval card: Always allow and Deny with a note', ctrl: '[data-testid=approval-secondary]', reveal: '[data-reveal-group]' },

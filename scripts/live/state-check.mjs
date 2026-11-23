@@ -23,7 +23,7 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hostRpc, launch, log, rendererFor, results, sleep, stallWatch, step, until, openProject, livePorts } from './lib.mjs';
+import { hostRpc, launch, log, quiet, rendererFor, results, sleep, stallWatch, step, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-states-'));
 mkdirSync(OUT, { recursive: true });
@@ -339,7 +339,8 @@ try {
     await openProject(M, proj.id);
     const openChat = async () => {
       if (chat) await M.eval(`void ${A}.openChat(${JSON.stringify(proj.id)}, ${JSON.stringify(chat.id)})`); else await M.eval(`void ${A}.openChat(${JSON.stringify(proj.id)})`);
-      await until('chat open', () => M.eval(`window.__idxTest.getState().view === 'chat'`), 8000).catch(() => null); await sleep(1500);
+      await until('chat open', () => M.eval(`window.__idxTest.getState().view === 'chat'`), 8000).catch(() => null);
+      await quiet('chat painted', () => M.eval('document.getElementsByTagName("*").length'), { quietMs: 400 }).catch(() => null);
     };
     for (const w of WIDTHS) {
       step(`one ${w}`);
