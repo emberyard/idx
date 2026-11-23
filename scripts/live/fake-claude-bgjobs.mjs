@@ -12,6 +12,10 @@ import { appendFileSync, mkdirSync, openSync, realpathSync, writeFileSync } from
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+// idx-fake-lifeline v1 (ticket 1377; canonical text: scripts/live/fake-lifeline.mjs, kept identical by packages/protocol/test/fake-lifeline.test.ts).
+// This fake ends itself when its parent goes away or after IDX_FAKE_MAX_LIFE_MS (default 30 min); IDX_KEEPALIVE is the `node -e` source for a child that does the same.
+const IDX_KEEPALIVE = "/*idx-fake-keepalive*/const idxP=process.ppid;setInterval(()=>{if(process.ppid!==idxP||(process.ppid===1&&process.platform==='darwin'))process.exit(0)},2000);setTimeout(()=>process.exit(0),Number(process.env.IDX_FAKE_MAX_LIFE_MS)||1800000)";
+{ const p = process.ppid; setInterval(() => { if (process.ppid !== p || (process.ppid === 1 && process.platform === 'darwin')) process.exit(0); }, 2000).unref(); setTimeout(() => process.exit(0), Number(process.env.IDX_FAKE_MAX_LIFE_MS) || 1800000).unref(); }
 
 const argv = process.argv.slice(2);
 if (argv.includes('--version')) { process.stdout.write('2.1.295 (Claude Code)\n'); process.exit(0); }
@@ -96,8 +100,8 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   if (/^!cpu\b/.test(prompt)) {
     const spinFile = join(cwd, 'cpu-spin.mjs');
     const sleepFile = join(cwd, 'cpu-sleep.mjs');
-    writeFileSync(spinFile, 'for (;;) {}\n');
-    writeFileSync(sleepFile, 'setInterval(() => {}, 60000);\n');
+    writeFileSync(spinFile, 'const end = Date.now() + (Number(process.env.IDX_FAKE_MAX_LIFE_MS) || 1800000); while (Date.now() < end) {} // ticket 1377: capped\n');
+    writeFileSync(sleepFile, 'setInterval(() => {}, 60000); setTimeout(() => process.exit(0), Number(process.env.IDX_FAKE_MAX_LIFE_MS) || 1800000); // ticket 1377: capped\n');
     const start = (file, logName) => {
       const fd = openSync(join(cwd, logName), 'a');
       const child = spawn(process.execPath, [file], { cwd, detached: true, stdio: ['ignore', fd, fd] });
@@ -115,7 +119,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   // IDX-735: `!devserver`: a dev server the chat started (a real node http server in the project folder, still the chat's child).
   if (/^!devserver\b/.test(prompt)) {
     const toolId = `toolu_dev${++n}${randomUUID().slice(0, 6)}`;
-    writeFileSync(join(cwd, 'devserver.mjs'), `import { createServer } from 'node:http';import { writeFileSync } from 'node:fs';const s=createServer((q,r)=>{r.setHeader('content-type','text/html');r.end('<!doctype html><title>Dev app</title><h1>dev</h1>');});s.listen(0,'127.0.0.1',()=>writeFileSync('devserver.port',String(s.address().port)));`);
+    writeFileSync(join(cwd, 'devserver.mjs'), `import { createServer } from 'node:http';import { writeFileSync } from 'node:fs';const s=createServer((q,r)=>{r.setHeader('content-type','text/html');r.end('<!doctype html><title>Dev app</title><h1>dev</h1>');});s.listen(0,'127.0.0.1',()=>writeFileSync('devserver.port',String(s.address().port)));setTimeout(()=>process.exit(0),Number(process.env.IDX_FAKE_MAX_LIFE_MS)||1800000);`);
     const child = spawn(process.execPath, [join(cwd, 'devserver.mjs')], { cwd, detached: true, stdio: 'ignore' });
     child.unref();
     log({ event: 'devserver', childPid: child.pid });

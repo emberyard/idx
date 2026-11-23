@@ -138,6 +138,14 @@
       ]
     },
     {
+      "test": "packages/protocol/test/fake-lifeline.test.ts",
+      "scans": [
+        "apps/",
+        "packages/",
+        "scripts/"
+      ]
+    },
+    {
       "test": "apps/renderer/src/ui/kitGuard.test.ts",
       "scans": [
         "scripts/lint/"

@@ -10,6 +10,7 @@ import { after, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import * as fsAll from 'node:fs';
 const require_fs = () => fsAll;
+import { keepAliveCode } from '../live/fake-lifeline.mjs';
 import { applyStaged, bundleSwap, manifestAfterCrash, repairHalfSwap, WHY } from './apply.mjs';
 import { classifyAppProcesses } from './process-match.mjs';
 
@@ -39,7 +40,7 @@ async function startMain(bundle, quitMs, { ignoreFirst = 0, exe = binOf(bundle) 
   const ready = join(ROOT, `ready-${readyN++}`);
   // ignoreFirst: the first N quit requests are declined (a question the owner answers "Cancel" to).
   const onTerm = quitMs === null ? '()=>{}' : `()=>{if(n++<${ignoreFirst})return;setTimeout(()=>process.exit(0),${quitMs})}`;
-  const code = `let n=0;process.on("SIGTERM",${onTerm});require("fs").writeFileSync(${JSON.stringify(ready)},"");setInterval(()=>{},1e9)`;
+  const code = keepAliveCode(`let n=0;process.on("SIGTERM",${onTerm});require("fs").writeFileSync(${JSON.stringify(ready)},"");`); // ticket 1377: ends with this test run
   const c = spawn(exe, ['-e', code], { stdio: 'ignore', env: ENV });
   started.push(c);
   for (let i = 0; i < 200 && !existsSync(ready); i++) await sleep(50);
@@ -48,7 +49,7 @@ async function startMain(bundle, quitMs, { ignoreFirst = 0, exe = binOf(bundle) 
 /** A host-like child run through the same binary as Node with a script (stays up after the main process quits). */
 function startHost(bundle, dir) {
   const js = join(dir, 'host-main.js');
-  writeFileSync(js, 'setInterval(()=>{},1e9)');
+  writeFileSync(js, keepAliveCode());
   const c = spawn(binOf(bundle), [js], { stdio: 'ignore', env: ENV });
   started.push(c);
   return c;
@@ -298,7 +299,7 @@ console.log(JSON.stringify({ self: process.pid, procs: classifyAppProcesses({ co
     // The owner opens Nightly again the moment it closed (between "quit seen" and the first rename).
     x.d.log = ((log) => (action, fields) => {
       log(action, fields);
-      if (action === 'apply-quit-seen') started.push(spawn(binOf(L.installed), ['-e', 'setInterval(()=>{},1e9)'], { stdio: 'ignore', env: ENV }));
+      if (action === 'apply-quit-seen') started.push(spawn(binOf(L.installed), ['-e', keepAliveCode()], { stdio: 'ignore', env: ENV }));
     })(x.d.log);
     const r = await applyStaged(x.d);
     assert.equal(r.ok, false);
