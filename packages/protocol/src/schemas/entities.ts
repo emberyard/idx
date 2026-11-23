@@ -459,8 +459,13 @@ export const Session = z.object({
    * IDX-422: the chat was working or waiting when IDX restarted (update, quit, crash, host restart): "Interrupted by restart" with
    * a Continue action. `was`: 'working' = a turn was running; 'waiting' = it waited on an approval or an answer (asked again, never
    * answered for the user). Cleared by Continue, Dismiss, or any new message in the chat.
+   * Ticket 1382: `last` = the chat's last activity before the restart (the stale window is measured from it); `held` = why it was not
+   * carried on by itself (absent while it may still be, or once Continue ran). A chat with `held` shows under Needs you on the phone.
    */
-  restartInterrupt: z.object({ at: Timestamp, was: z.enum(['working', 'waiting']) }).optional(),
+  restartInterrupt: z.object({
+    at: Timestamp, was: z.enum(['working', 'waiting']), last: Timestamp.optional(),
+    held: z.enum(['off', 'stale', 'app-loop', 'chat-loop', 'stopped', 'metered', 'antigravity', 'terminal', 'no-resume', 'failed', 'limit']).optional(),
+  }).optional(),
   /** IDX-702: facts the host read from this chat by rules (no model). Absent = not read yet or nothing found. */
   labels: ChatLabels.optional(),
   /** IDX-1132: model title, description and tags. Absent until a smart update succeeds. A user title still wins on screen. */

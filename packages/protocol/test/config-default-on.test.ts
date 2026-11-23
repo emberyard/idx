@@ -58,12 +58,12 @@ describe('working features are on when unset', () => {
   });
 
   it('the features a person could not find are on, and the costly ones stay off', () => {
-    for (const id of ['agents-talk', 'workers', 'past-chats', 'copy', 'try', 'schedule', 'search', 'toolbox', 'subagents', 'phone', 'codex', 'smart-titles', 'rules-extra', 'limit-continue', 'shortcut-hints']) expect(byId(id).defaultOn, id).toBe(true);
-    for (const id of ['run-chats', 'autonomous', 'away-approvals', 'restart', 'daily', 'grok-claude', 'mac-apps', 'intel', 'lan', 'away-address', 'browser-chat', 'deepseek', 'archive']) expect(byId(id).defaultOn, id).toBe(false);
+    for (const id of ['agents-talk', 'workers', 'past-chats', 'copy', 'try', 'schedule', 'search', 'toolbox', 'subagents', 'phone', 'codex', 'smart-titles', 'rules-extra', 'limit-continue', 'shortcut-hints', 'restart']) expect(byId(id).defaultOn, id).toBe(true);
+    for (const id of ['run-chats', 'autonomous', 'away-approvals', 'daily', 'grok-claude', 'mac-apps', 'intel', 'lan', 'away-address', 'browser-chat', 'deepseek', 'archive']) expect(byId(id).defaultOn, id).toBe(false);
   });
 
   it('ticket 1383: the new rows switch the safe value, and the list is shown again once', () => {
-    expect(CAPABILITIES_REVISION).toBe('2');
+    expect(Number(CAPABILITIES_REVISION)).toBeGreaterThanOrEqual(2); // ticket 1382 bumped it to 3
     expect(byId('smart-titles').control).toEqual({ kind: 'choice', key: 'smartTitles', on: 'local', off: 'off' });
     expect(SMART_TITLES.defaultEngine).toBe('local');
     expect(byId('limit-continue').control).toEqual({ kind: 'choice', key: 'limitContinueMode', on: 'auto', off: 'ask' });

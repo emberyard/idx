@@ -124,7 +124,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   shellMode: set('permissions', 'Shell commands', 'Run commands with ! in the message box', 'On by default. The host refuses a command while it is off.'),
   composerVim: set('shortcuts', 'Message box', 'Vim keys in the message box', 'Off until turned on, because it changes what typing does.'),
   shellModeExplained: state('Set once when the first-use explanation of ! shell mode is accepted.'),
-  autoContinueInterrupted: set('general', 'After a restart', 'Auto-continue interrupted work after restart', 'Only chats that were working carry on.'),
+  autoContinueInterrupted: set('general', 'After a restart', 'Carry on working chats after a restart', 'Chats that were working carry on by themselves. Chats waiting for you ask again.'),
   limitAutoContinue: retired('The Usage limits row is now When a limit hits. This stored switch is kept and no longer starts a wait by itself.'),
   limitContinueMode: adv('general', 'Usage limits', LIMIT_CONTINUE.label, LIMIT_CONTINUE.help, { more: LIMIT_CONTINUE.terms }),
   limitOnHitByProject: place('project-menu', 'Project ⋯ "When a limit hits"'),

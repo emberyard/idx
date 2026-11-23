@@ -149,15 +149,16 @@ describe('Settings', () => {
     expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ tidyEmptyChats: false });
     await waitFor(() => expect(box).not.toBeChecked());
   });
-  it('auto-continue after restart (ticket 422): off by default; the per-project choice is in the project menu, not here', async () => {
+  it('carry on after a restart (ticket 1382): on by default with one honest line; turning it off stores an explicit Off; per project stays in the project menu', async () => {
     let stored: Record<string, unknown> = { sandboxCleanupDays: 0 };
     const client = createFakeHost({ 'settings.get': () => stored, 'settings.set': (p: Record<string, unknown>) => { stored = { ...stored, ...p }; return stored; } } as never);
     const { user } = renderWithIdx(ui, { client, state: { view: 'settings', projects: { p1: makeProject({ id: 'p1', name: 'Alpha' }) } } });
-    const box = await screen.findByRole('switch', { name: 'Auto-continue interrupted work after restart' });
+    const box = await screen.findByRole('switch', { name: 'Carry on working chats after a restart' });
     await waitFor(() => expect(box).toBeEnabled());
-    expect(box).not.toBeChecked();
+    expect(box).toBeChecked();
+    expect(screen.getAllByText('Chats that were working carry on by themselves. Chats waiting for you ask again.').length).toBeGreaterThan(0);
     await user.click(box);
-    expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ autoContinueInterrupted: true });
+    expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ autoContinueInterrupted: false });
     expect(screen.queryByTestId('auto-continue-projects')).toBeNull();
   });
   it('sub-agent progress lines (IDX-342): on by default, says the cost in plain words, can be turned off', async () => {

@@ -67,6 +67,8 @@ export const PHONE_COMPAT = {
     { id: 'link.v1', since: '0.1.93', methods: [] },
     // IDX-1356: the phone finds this Mac on the same Wi-Fi (Bonjour) and pairs with one tap and one click on the Mac (`/v1/find`).
     { id: 'find.v1', since: '0.1.93', methods: [] },
+    // Ticket 1382: Continue on a chat a restart cut off, from the phone. An older Mac refuses it; the phone says it could not continue.
+    { id: 'restart.continue', since: '0.1.94', methods: ['session.continueAfterRestart'] },
   ],
   /** TestFlight's own link scheme: opens the TestFlight app (the phone's update path). */
   testflightUrl: 'itms-beta://',

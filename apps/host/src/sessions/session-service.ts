@@ -101,12 +101,13 @@ import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { EMAIL } from '@idx/protocol/config-email';
 import type { BypassNotice } from '@idx/protocol/bypass-policy';
 import { RestartService } from './restart-service.js';
+import { mayAutoContinue } from './restart-resume.js';
 import type { MetricsService } from '../metrics/metrics-service.js';
 import type { UsageLedger } from '../usage/usage-ledger.js';
 import { scheduledJobs } from '@idx/protocol/scheduled';
 import type { MemoryDelivery } from '@idx/protocol/app-memory';
 import { copyWanted } from '@idx/protocol/config-worktree';
-import { SMART_TITLES, ENV_PHONE_DEFAULT_OFF, APPROVALS, CLI_BRIDGE, BACKGROUND_JOBS, TASK_ENDS, SCHEDULED_WORK, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
+import { SMART_TITLES, ENV_PHONE_DEFAULT_OFF, APPROVALS, CLI_BRIDGE, BACKGROUND_JOBS, TASK_ENDS, SCHEDULED_WORK, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, RESTART_RESUME, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 
 /** IDX-625: where a chat works. `host` is a value now so a later remote host is data, not a rewrite. */
@@ -155,6 +156,10 @@ export interface SessionServiceDeps extends HostDeps {
   readonly contextChanges?: { schedule(sessionId: string, reason: 'turn' | 'compaction'): void } | undefined;
   /** IDX-699: a chat's status or a background job changed; the keep-awake count may have changed. */
   readonly workChanged?: (() => void) | undefined;
+  /** Ticket 1382 (review K-5): the account is at its usage limit now (a rejected window that has not reset). */
+  readonly accountAtLimit?: ((profileId: string) => boolean) | undefined;
+  /** Ticket 1382: chats that carried on by themselves after a launch (the windows show one notice). */
+  readonly restartCarriedOn?: ((sessionIds: readonly string[]) => void) | undefined;
   /** IDX-707: the env `!` commands start from (tests pass a fixed fake one; the host leaves it unset = its own env). */
   readonly shellBaseEnv?: NodeJS.ProcessEnv | undefined;
   /** IDX-46: when set, every Claude launch first checks a `claude` CLI exists (absent in tests with fake drivers). */
@@ -596,6 +601,11 @@ export class SessionService {
   private readonly shellRuns: ShellRuns;
   /** IDX-422: the interrupted-by-restart mark: set at quit / launch, Continue, auto-continue. */
   readonly restart: RestartService;
+  /** Ticket 1382: chats whose restart note is being sent: it goes ahead of the messages queued before the restart. */
+  private readonly noteAhead = new Set<string>();
+  private carried: { sessionIds: string[]; at: number } | null = null;
+  /** Ticket 1382: the chats that carried on by themselves after this launch (a window that opened late still shows the notice). */
+  restartCarriedOn(): { sessionIds: string[]; at: number } | null { return this.carried; }
   /** IDX-398 / IDX-399 / IDX-403: detached shell jobs, job output tails, and attention when a background job ends. */
   readonly jobs: BackgroundJobs;
   /** IDX-702: rule-based chat labels (ticket, branch, area, PR, did line). Failure-safe, off the send path. */
@@ -660,7 +670,20 @@ export class SessionService {
       settings: () => deps.settings?.get() ?? {},
       emitSession: (session) => { this.emit(session.id, { type: 'session', session }); },
       emitMessage: (sessionId, message) => { this.emit(sessionId, { type: 'message', message }); },
-      send: (sessionId, text) => this.send(sessionId, { text }),
+      send: async (sessionId, text) => {
+        // Ticket 1382: the note goes ahead of what was queued before the restart (those wait for the reply to the note).
+        this.noteAhead.add(sessionId);
+        try { return await this.send(sessionId, { text }); } finally { this.noteAhead.delete(sessionId); }
+      },
+      returnKeptQueue: (carried) => {
+        for (const id of this.store.outboxSessions()) {
+          const st = this.store.getSession(id)?.status;
+          if (!carried.has(id) && st !== 'working' && st !== 'needs_you') this.returnQueued(id, SENDING.returned.restart);
+        }
+      },
+      atLimit: (s) => this.recentRejectedLimit(s.id) || this.deps.accountAtLimit?.(s.profileId) === true,
+      checkAgentQueue: (sessionId) => this.checkAgentQueue(sessionId),
+      carriedOn: (sessionIds) => { this.carried = { sessionIds: [...sessionIds], at: deps.now() }; this.deps.restartCarriedOn?.(sessionIds); },
       terminals: () => {
         const t = this.terminals;
         if (!t?.write || !t.rerun || !t.listen) return undefined;
@@ -1161,7 +1184,7 @@ export class SessionService {
     const busy = this.get(id).status === 'working' || this.get(id).status === 'needs_you';
     // IDX-505: Grok queues a second prompt itself (and does not abort the running one), so it gets the message at once; it cannot steer, so Send now is refused.
     const queuesItself = driver.queuesMidTurn === true;
-    const waiting = busy || this.store.outboxQueued(id, 'host').length > 0;
+    const waiting = busy || (!this.noteAhead.has(id) && this.store.outboxQueued(id, 'host').length > 0);
     if (driver.midTurnInput !== true && delivery === 'now' && waiting && isSendingKind(session.kind)) throw conflict(sendingCopy(session.kind).nowRefused);
     if (driver.midTurnInput !== true && !queuesItself && delivery !== 'redirect' && waiting) return this.holdMessage(id, input);
     const redirecting = delivery === 'redirect' && driver.midTurnInput !== true && busy;
@@ -1387,6 +1410,33 @@ export class SessionService {
     const row = this.store.listMessages(sessionId, { limit: MID_RUN.recentScan }).find((m) => m.id === messageId);
     if (!row || row.delivered) return;
     this.emit(sessionId, { type: 'message', message: this.store.upsertMessage({ ...row, delivered: true }) });
+  }
+
+  /**
+   * Ticket 1382 (review K-6): a message the agent itself had queued when the app stopped may already have been read by it (the crash came
+   * before the app saw it). Before the restart note, its own saved transcript decides: the message is there (same words, at or after the
+   * time it was queued) = taken, dropped from the queue; the transcript is not readable or has no prompt at all = cannot tell, back to the
+   * message box (never a second send); otherwise it was not read and stays queued behind the note.
+   */
+  private async checkAgentQueue(sessionId: string): Promise<void> {
+    const mine = this.store.outboxQueued(sessionId).filter((e) => e.reason === RESTART_RESUME.agentQueueMark);
+    if (mine.length === 0) return;
+    let read: { available: boolean; messages: Message[] } = { available: false, messages: [] };
+    try { read = await this.transcriptMessages(sessionId); } catch { /* unreadable: cannot tell */ }
+    const prompts = read.available ? read.messages.filter((m) => m.role === 'user' && m.queued !== true) : [];
+    for (const e of mine) {
+      const words = e.text.trim();
+      const known = prompts.length > 0 && words !== '';
+      const taken = known && prompts.some((m) => m.ts >= e.createdAt - 1_000 && m.parts.some((p) => p.type === 'text' && p.text.includes(words)));
+      if (taken) {
+        if (this.store.outboxRemove(e.id)) this.emit(sessionId, { type: 'message_removed', messageId: e.id });
+        this.deps.log(`session ${sessionId}: a queued message the agent already read is not sent again`);
+      } else if (!known) {
+        if (!this.store.outboxReturn(e.id, SENDING.returned.restart)) continue;
+        this.emit(sessionId, { type: 'message_removed', messageId: e.id });
+        this.giveBack(sessionId, e.id);
+      }
+    }
   }
 
   /** IDX-199: tell the windows a message is back in play (they fetch it with `session.takeReturned`). */
@@ -1713,7 +1763,11 @@ export class SessionService {
 
   async interrupt(id: string, redirect = false): Promise<void> {
     const session = this.get(id);
-    if (!redirect && session.status === 'working') this.stopRequested.add(id);
+    if (!redirect && session.status === 'working') {
+      this.stopRequested.add(id);
+      // Ticket 1382 (review K-1): the Stop survives a quit/crash before the turn's end is written, so a restart never carries this chat on.
+      this.store.ledgerSet(`${RESTART_RESUME.ledger.stopPrefix}${id}`, String(this.deps.now()));
+    }
     // IDX-839: a Stop is a real stop from every caller (the phone and a chat's tools call this directly, not `takeQueued`): what IDX itself
     // holds for an agent that cannot read a message mid-turn goes back to the message box instead of being sent the moment the turn ends.
     if (!redirect) this.returnHeld(id, SENDING.returned.stopped);
@@ -3060,7 +3114,12 @@ export class SessionService {
       .filter((s) => s.status === 'working' && !this.live.has(s.id)).map((s) => s.id).sort();
     for (const id of ids) this.setStatus(id, 'idle');
     // IDX-199: nothing runs yet, so whatever was still waiting for an agent never arrived: it goes back to the message box.
-    this.store.outboxReturnAll(SENDING.returned.restart);
+    // Ticket 1382: except for a chat that may carry on by itself: its queue waits behind the restart note and goes after it, in order.
+    // Whatever the carry-on pass does not send goes back to the box at its end (`returnKeptQueue`).
+    const settings = this.deps.settings?.get() ?? {};
+    const keep = new Set(this.store.listSessions({ includeArchived: false })
+      .filter((s) => !s.handoff && mayAutoContinue({ settings, session: s })).map((s) => s.id));
+    this.store.outboxReturnAll(SENDING.returned.restart, keep);
     // IDX-93 / IDX-101: chats (Gemini, and Claude since IDX-101) an older IDX left "waiting on you" only because the reply
     // ended with "?" (no card pending) finished their turn: they settle to done, so they no longer count as waiting.
     const questions = new Set(this.deps.attention.list().filter((a) => a.kind === 'question').map((a) => a.sessionId));
@@ -3623,7 +3682,7 @@ export class SessionService {
         if (this.quietStops.has(sessionId)) return;
         this.touch(sessionId);
         const was = this.store.getSession(sessionId)?.status;
-        if (st.status === 'working' && was !== 'working') this.stopRequested.delete(sessionId);
+        if (st.status === 'working' && was !== 'working') { this.stopRequested.delete(sessionId); this.store.ledgerSet(`${RESTART_RESUME.ledger.stopPrefix}${sessionId}`, undefined); }
         this.setStatus(sessionId, st.status, { attention: st.attention, error: st.detail });
         // IDX-839: a working CLI's own words about a quiet turn ("Still waiting on Gemini. It retries quietly when it is rate-limited") used to
         // stop here (only an error keeps its detail). They reach the chat's live line now, until the CLI's next output.

@@ -65,6 +65,8 @@ export const events = {
   'snooze.changed': z.object({ items: z.array(Snooze) }),
   /** IDX-897: the chats set to continue at their limit reset changed (armed, sent, stopped, cancelled). */
   'limitResume.changed': z.object({ items: z.array(LimitResume) }),
+  /** Ticket 1382: after a launch, the chats that carried on by themselves (one notice per launch). */
+  'restart.carriedOn': z.object({ sessionIds: z.array(Id), at: z.number() }),
   /** IDX-1113: the agent updates changed (found, running, done, failed). */
   'agentUpdates.changed': z.object({ state: AgentUpdatesState }),
   /** Ticket 521: a warning or error kept repeating (once per message per cooldown). */

@@ -222,6 +222,8 @@ export interface RpcMap {
   /** ticket 422: Continue on a chat marked "Interrupted by restart": the restart note is sent once (typed into a terminal chat's CLI). */
   'session.continueAfterRestart': { params: { sessionId: string }; result: { sent: boolean; typed?: 'now' | 'later' | 'no' } };
   'session.dismissRestart': { params: { sessionId: string }; result: void };
+  /** Ticket 1382: the chats that carried on by themselves after this launch (null = none). */
+  'session.restartCarriedOn': { params: Record<string, never>; result: { sessionIds: string[]; at: number } | null };
   /** ticket 304: the chat's turns read straight from the CLI's own saved transcript now (read-only); for "Copy session as Markdown". */
   'session.transcript': { params: { sessionId: string }; result: { available: boolean; messages: Message[] } };
   /** ticket 77: a terminal branched the chat; continue the chat's own branch in a new chat. */
@@ -696,6 +698,8 @@ export interface EventMap {
   'attention.changed': { items: AttentionItem[] };
   'snooze.changed': { items: Snooze[] };
   'limitResume.changed': { items: LimitResume[] };
+  /** Ticket 1382: after a launch, the chats that carried on by themselves. */
+  'restart.carriedOn': { sessionIds: string[]; at: number };
   'agentUpdates.changed': { state: AgentUpdatesState };
   /** ticket 1166: a chat's pull request or its checks changed; read this, never poll. */
   pr: PrEvent;
