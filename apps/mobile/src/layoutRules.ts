@@ -22,6 +22,8 @@ export interface Probed extends Box {
   layer?: string | undefined;
   /** A bar that owns only what is drawn in it (its id is in their `layer`), not whatever scrolls behind it. */
   strict?: boolean;
+  /** A panel that holds a whole screen (the drawer): it sets the layer, but its lists scroll and it owns none of their rows. */
+  container?: boolean;
 }
 export interface Frame { width: number; height: number; insets: { top: number; bottom: number; left: number; right: number }; keyboard: number }
 export interface Finding { kind: 'small-target' | 'close-targets' | 'under-bars' | 'under-keyboard'; id: string; text: string }
@@ -57,7 +59,7 @@ export function checkLayout(items: readonly Probed[], f: Frame): Finding[] {
   const viewports = items.filter((i) => i.kind === 'viewport' && i.w > 0 && i.h > 0);
   const targets = items.filter((i) => i.kind === 'target' && i.w > 0 && i.h > 0 && inside(i, screen));
   const inLayer = (t: Probed, id: string) => (t.layer ?? '').split('>').includes(id);
-  const ownedBy = (t: Probed) => chrome.find((c) => (c.strict ? inLayer(t, c.id) : inside(t, c)));
+  const ownedBy = (t: Probed) => chrome.find((c) => !c.container && (c.strict ? inLayer(t, c.id) : inside(t, c)));
   const modals = chrome.filter((c) => c.modal);
   // A full-width target is a list row (Settings, Usage, New chat): rows stack edge to edge by design.
   const rowLike = (t: Probed) => !!t.row || t.w >= f.width * 0.6;

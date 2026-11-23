@@ -19,7 +19,7 @@ const EDGE = 22;
 export const drawerWidth = (screen: number): number => Math.min(DRAWER_MAX, Math.round(screen * 0.86));
 
 export function DrawerHost({ conn, children }: { conn: Connection; children: ReactNode }) {
-  const probe = useProbe('chrome', 'drawer', 'menu', { modal: true });
+  const probe = useProbe('chrome', 'drawer', 'menu', { modal: true, container: true });
   const { c, name } = useTheme();
   const reduce = useReduceMotion();
   const open = useApp((s) => s.drawerOpen);
