@@ -7,11 +7,20 @@ import { makeProfile } from '../src/test/fixtures';
  * an agent that reports no limits (Gemini), a long list (Cursor), a model with no options (Haiku-style row), and a carried chat.
  * Names here are fixture strings for pictures, not a product list: the app reads every name from the agent's own model list.
  */
-export const SWITCH_SCENES = ['model', 'model-search', 'model-carry', 'model-new', 'carried', 'carry-draft'] as const;
+export const SWITCH_SCENES = ['model', 'model-search', 'model-carry', 'model-new', 'carried', 'carry-draft', 'model-local', 'model-local-search', 'model-local-typo', 'model-local-empty', 'model-across', 'model-across-empty', 'model-scope', 'picker-settings'] as const;
+/** IDX-1370: the long-name scenes: a local server account (Ollama-style) with many long model names. */
+export const LOCAL_SCENES: readonly string[] = ['model-local', 'model-local-search', 'model-local-typo', 'model-local-empty', 'model-across', 'model-across-empty', 'model-scope', 'picker-settings'];
+/** Ticket 1370 (owner): search across every agent, its empty view, the provider filter row, and the Settings switches. */
+export const ACROSS_SCENES: readonly string[] = ['model-across', 'model-across-empty', 'model-scope', 'picker-settings'];
+/** IDX-1370: what each long-name scene types into the search. */
+export const LOCAL_QUERY: Readonly<Record<string, string>> = { 'model-local-search': 'q4 k m', 'model-local-typo': 'ocrhid 32b', 'model-local-empty': 'mistrall-large', 'model-across': 'co', 'model-scope': 'co' };
+/** IDX-1370: the model the long-name chat runs (the chip shows its short form). */
+export const LOCAL_CURRENT = 'hf.co/acme-labs/orchid-coder-32b-instruct-abliterated-i1-GGUF:Q5_K_M';
 export type SwitchScene = (typeof SWITCH_SCENES)[number];
 export const isSwitchScene = (s: string): s is SwitchScene => (SWITCH_SCENES as readonly string[]).includes(s);
 
-export const switchProfiles = (): Profile[] => [
+export const switchProfiles = (local = false): Profile[] => [
+  ...(local ? [makeProfile({ id: 'ollama', label: 'Ollama (local)', provider: 'claude', kind: 'claude-custom', config: { endpointMode: 'local', baseUrl: 'http://127.0.0.1:11434' } })] : []),
   makeProfile({ id: 'personal', label: 'Personal', provider: 'claude', kind: 'claude-subscription' }),
   makeProfile({ id: 'work', label: 'Work', provider: 'claude', kind: 'claude-subscription' }),
   makeProfile({ id: 'codex', label: 'Codex', provider: 'codex', kind: 'codex-default' } as never),
@@ -23,7 +32,37 @@ export const switchProfiles = (): Profile[] => [
 const m = (value: string, displayName: string, extra: Partial<ModelInfo> = {}): ModelInfo => ({ value, displayName, description: '', ...extra } as ModelInfo);
 const effort = { supportsEffort: true, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'] } as Partial<ModelInfo>;
 
+/**
+ * IDX-1370: invented names in the shapes local servers list (Ollama tags with size and quantisation, HuggingFace paths ending in a GGUF
+ * tag). Demo strings for pictures, not real models.
+ */
+export function localModels(): ModelInfo[] {
+  const GB = 1024 ** 3;
+  const row = (value: string, gb: number, params: string, quant: string, ctx: number): ModelInfo => ({ value, displayName: value, description: '', facts: { local: true, sizeBytes: Math.round(gb * GB), parameterSize: params, quantization: quant, contextTokens: ctx } } as ModelInfo);
+  const out: ModelInfo[] = [
+    row(LOCAL_CURRENT, 21.7, '32.8B', 'Q5_K_M', 131072),
+    row('hf.co/acme-labs/orchid-coder-32b-instruct-abliterated-i1-GGUF:Q4_K_M', 18.5, '32.8B', 'Q4_K_M', 131072),
+    row('hf.co/acme-labs/orchid-coder-32b-instruct-abliterated-i1-GGUF:IQ3_XXS', 12.1, '32.8B', 'IQ3_XXS', 131072),
+    row('hf.co/northwind-research/Lumen-Chat-3.2-70B-Instruct-Uncensored-GGUF:Q4_K_M', 39.6, '70.6B', 'Q4_K_M', 32768),
+    row('hf.co/northwind-research/Lumen-Chat-3.2-70B-Instruct-Uncensored-GGUF:Q6_K', 54.0, '70.6B', 'Q6_K', 32768),
+    row('lumen-chat:70b-instruct-q4_K_M', 39.6, '70.6B', 'Q4_K_M', 32768),
+    row('lumen-chat:70b-instruct-q8_0', 70.1, '70.6B', 'Q8_0', 32768),
+    row('lumen-chat:8b-instruct-q8_0', 8.1, '8.0B', 'Q8_0', 32768),
+    row('tidewater-coder-next:30b-a3b-instruct-2611-q4_K_M', 18.6, '30.5B', 'Q4_K_M', 262144),
+    row('tidewater-coder-next:30b-a3b-instruct-2611-q8_0', 32.4, '30.5B', 'Q8_0', 262144),
+    row('quartz-moe:235b-a22b-thinking-2611-q3_K_S', 101.2, '235B', 'Q3_K_S', 262144),
+    row('quartz-moe:14b', 9.3, '14.8B', 'Q4_K_M', 40960),
+    row('hf.co/bramble-ai/Fennel-Coder-14B-Instruct-v2.5-GGUF:Q5_K_M', 10.5, '14.8B', 'Q5_K_M', 32768),
+    row('hf.co/bramble-ai/Fennel-Coder-7B-Instruct-v2.5-GGUF:Q8_0', 8.1, '7.6B', 'Q8_0', 32768),
+    row('saffron-embed:0.6b', 0.6, '0.6B', 'Q8_0', 32768),
+  ];
+  // and many more of the same shapes, as a busy local library has
+  for (let i = 0; i < 48; i++) out.push(row(`hf.co/community-${i % 9}/meadow-${['instruct', 'coder', 'chat', 'reasoner'][i % 4]}-${8 + (i % 6) * 6}b-v${1 + (i % 3)}.${i % 10}-GGUF:Q${3 + (i % 5)}_K_${['S', 'M', 'L'][i % 3]}`, 4 + (i % 7) * 3, `${8 + (i % 6) * 6}B`, `Q${3 + (i % 5)}_K_${['S', 'M', 'L'][i % 3]}`, 32768));
+  return out;
+}
+
 export function switchModels(id: string): ModelInfo[] {
+  if (id === 'ollama') return localModels();
   if (id === 'personal' || id === 'work') {
     return [
       m('default', 'Default', { isDefault: true, resolvedModel: 'sonnet', ...effort } as Partial<ModelInfo>),

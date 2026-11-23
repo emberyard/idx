@@ -6,6 +6,7 @@ import type { Snooze } from '@idx/protocol/schemas';
 import { ACCOUNT_KIND_INFO, CHAT_IDENTITY, CLI_MARK, MODELS, SNOOZE, type AgentChoice } from '@idx/protocol/config';
 import { BRAND_COLOUR, BRAND_DOMINANT, BRAND_ICONS, brandColourMarkup, type BrandIconId } from '@idx/protocol/brand-icons';
 import { contrast, paint, parseColor, type ThemeName } from '@idx/tokens';
+import { compactModelName } from '@idx/protocol/model-search';
 import { useConn } from '../app';
 import { usePhone } from '../store';
 import { useV2, type ThemeChoice } from '../v2';
@@ -259,6 +260,8 @@ export function BypassOnce({ held, onDismiss }: { held: Parameters<typeof bypass
  */
 export function shortModel(model: string | undefined): string | null {
   if (!model || model === MODELS.defaultAlias) return null;
+  // IDX-1370: a local-style id (`org/name-GGUF:Q5_K_M`, `family:70b-instruct-q4_K_M`) keeps its tag: the middle is cut, never the end.
+  if (/[:/]/.test(model) && !/^[a-z]+\/[a-z0-9.-]+$/i.test(model.replace(/-\d{8}$/, ''))) return compactModelName(model, CHAT_IDENTITY.quietMax);
   const tail = model.split('/').filter(Boolean).pop() ?? model;
   const parts = tail.replace(/-\d{8}$/, '').replace(/^claude-/, '').split(/[-_\s]+/).filter(Boolean);
   const words: string[] = [];

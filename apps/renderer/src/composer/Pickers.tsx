@@ -57,7 +57,7 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
   const current = useIdx((s) => chipModel(s, chatId));
   const { models, provider, status, freshness, account, custom } = useChatModels();
   const { antigravity } = useChatAgent();
-  const menu = useMemo(() => buildModelMenu(models, provider, custom, earlyFor(provider, antigravity ? 'antigravity' : null)), [models, provider, custom, antigravity]);
+  const menu = useMemo(() => buildModelMenu(models, provider, custom, earlyFor(provider, antigravity ? 'antigravity' : null), antigravity ? 'antigravity' : null), [models, provider, custom, antigravity]);
   const projectId = useIdx((s) => s.activeProjectId);
   // ticket 472: a Cursor model that bills per token asks once per project; Auto and included models never ask.
   const [askBilled, setAskBilled] = useState<string | null>(null);
@@ -226,9 +226,11 @@ function modelItem(menu: ModelMenu, r: ModelRow, current: string, pick: (value: 
   const when = extra?.stat && extra.stat.lastAt > 0 ? MODEL_MENU.copy.lastUsed(relativeAge(Math.max(0, Date.now() - extra.stat.lastAt))) : undefined;
   const caps = [r.early ? MODELS.early.tag : '', menu.providerLabel, r.billing ?? ''].filter(Boolean).join(' ');
   const quiet = quietCount(extra?.stat);
+  // ticket 1370: the server's facts (Local · 32B · Q5_K_M · 18 GB) join the quiet line, and search reads them too.
+  const said = [r.description && !r.unsourced ? r.description : null, r.facts ?? null].filter(Boolean).join(MODELS.facts.separator);
   return {
-    kind: 'item', id: extra?.id ?? r.value, label: r.label, code: r.value, searchExtra: caps, checked: r.value === current && !isAutoChoice(current, menu),
-    ...(r.description && !r.unsourced ? { description: r.description } : {}),
+    kind: 'item', id: extra?.id ?? r.value, label: r.label, code: r.value, searchExtra: `${caps} ${r.facts ?? ''}`, checked: r.value === current && !isAutoChoice(current, menu),
+    ...(said ? { description: said } : {}),
     ...(quiet ? { quiet } : {}),
     ...(when ? { tooltip: when } : {}),
     ...(tags.length > 0 ? { tag: tags.join(' · ') } : {}),

@@ -31,6 +31,15 @@ export const ModelMenu: Story = scene('model');
 export const ModelSearch: Story = scene('model-search');
 export const ModelCarry: Story = scene('model-carry');
 export const ModelNewChat: Story = scene('model-new');
+/** IDX-1370: a local server account with many long model names (invented demo names): the whole list, a search, a typo, nothing found. */
+export const ModelLocalLong: Story = scene('model-local');
+export const ModelLocalSearch: Story = scene('model-local-search');
+export const ModelLocalTypo: Story = scene('model-local-typo');
+export const ModelLocalEmpty: Story = scene('model-local-empty');
+export const ModelAcross: Story = scene('model-across');
+export const ModelAcrossEmpty: Story = scene('model-across-empty');
+export const ModelScope: Story = scene('model-scope');
+export const PickerSettings: Story = scene('picker-settings');
 export const ContinuedChat: Story = scene('carried');
 export const ContinuingDraft: Story = scene('carry-draft');
 export const UsagePopover: Story = scene('usage');

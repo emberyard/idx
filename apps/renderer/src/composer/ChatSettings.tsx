@@ -97,7 +97,7 @@ export function useChatSettingsRows(): { rows: Row[]; started: boolean; account:
 
   if (own) rows.push({ id: 'terminal', section: 'how', label: CHAT_SETTINGS.ownTerminalSettings, icon: Cpu, value: CHAT_SETTINGS.setIn(CLI_FEATURES.names.antigravity) });
   else {
-    const menu = buildModelMenu(models, provider, [], earlyFor(provider, cli === 'antigravity' ? 'antigravity' : null));
+    const menu = buildModelMenu(models, provider, [], earlyFor(provider, cli === 'antigravity' ? 'antigravity' : null), cli === 'antigravity' ? 'antigravity' : null);
     const auto = isAutoChoice(current, menu);
     // The CLI's own words about the model (Grok: "Fast variant. 2x the price."), quoted from its model list, never written here.
     const value = modelChipLabel(current, menu, models);

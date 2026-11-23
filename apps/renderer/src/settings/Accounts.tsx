@@ -270,8 +270,9 @@ function CustomEndpointFields({ values, saved, onChange, accountId }: {
         ) : null}
       </div>
       {listed.length > 0 ? (
-        <p className="text-xs text-muted-foreground">
-          Served: {listed.slice(0, 8).join(', ')}{listed.length > 8 ? '…' : ''}
+        <p className="text-xs wrap-anywhere text-muted-foreground">
+          {/* ticket 1370: long local names wrap whole; the count says how many the server listed. */}
+          Served ({listed.length}): {listed.slice(0, 8).join(', ')}{listed.length > 8 ? '…' : ''}
           {' · '}
           <TextLink onClick={() => onChange('models', listed.join(', '))}>Use these</TextLink>
         </p>

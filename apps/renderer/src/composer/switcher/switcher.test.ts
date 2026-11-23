@@ -63,8 +63,9 @@ describe('rows, search, favourites, shortcuts', () => {
     expect(searchRows(all, 'gemini pro').filter((r) => !r.auto).map((r) => r.value)).toEqual(['gemini-2.5-pro']);
     expect(searchRows(all, 'claude').every((r) => r.agent === 'claude')).toBe(true);
     expect(searchRows(all, 'nothing-like-this')).toEqual([]);
+    // IDX-1370: groups follow the best match (an id hit beats a name-only hit of the same tier), each agent once.
     const grouped = groupResults(searchRows(all, '5'), () => false);
-    expect(grouped.map((s) => s.label)).toEqual(['Claude', 'Gemini']);
+    expect([...grouped.map((s) => s.label)].sort()).toEqual(['Claude', 'Gemini']);
   });
 
   it('favourites span agents, under the account in front for each agent', () => {

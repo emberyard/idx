@@ -420,6 +420,14 @@ export const methods = {
    * SDK's supportedModels() under that account's env; Bedrock / Vertex / custom endpoint: the ids saved on the account
    * (no cloud call); Gemini: its CLI's ACP list (last seen). `source` says which.
    */
+  /**
+   * IDX-1371: the zero-setup local offer. When the setting is on, no Ollama account exists and Ollama answers on its default loopback
+   * address, its installed chat models (with facts); otherwise an empty list. One quick GET, cached briefly; nothing is pulled.
+   */
+  'account.localOffer': {
+    params: z.object({}).strict(),
+    result: z.object({ models: z.array(ModelInfo), baseUrl: z.string().optional() }),
+  },
   'account.models': {
     params: ById,
     result: z.object({

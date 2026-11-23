@@ -3362,6 +3362,12 @@ export const MODELS = {
     claude: (now: string | null) => (now ? `Claude Code chooses (now ${now})` : 'Claude Code chooses the model'),
     gemini: () => 'Gemini CLI picks Pro or Flash per message',
     grok: () => 'Grok uses its own default model',
+    // Ticket 1370: every other agent names itself (Codex showed Gemini's line: the fallback was Gemini's).
+    codex: () => 'Codex uses its own default model',
+    kimi: () => 'Kimi uses its own default model',
+    opencode: () => 'OpenCode uses its own default model',
+    dsh: () => 'DeepSeek Harness uses its own default model',
+    antigravity: () => 'Antigravity uses its own default model',
     // IDX-459: Cursor has no auto model IDX trusts (its router may choose a per-token model), so the row means "an included one".
     // IDX-470: "Auto · included" is shown only while the list holds an included model for IDX to pick; `now` names it.
     cursor: (now: string | null) => (now ? `IDX picks an included model (now ${now}), never a billed one` : 'IDX picks an included model, never a billed one'),
@@ -3371,6 +3377,8 @@ export const MODELS = {
   cursorNoIncludedHint: 'No included model is listed: pick one below',
   /** IDX-470: the Cursor menu's two groups (the badge text comes from `CURSOR_CLI.copy`); a billed row carries `billedTag`. */
   cursorGroups: { included: 'Included in your plan', billed: 'Billed per token', billedTag: 'Billed' },
+  /** Ticket 1370: the heading of a local server's models (Ollama on this Mac): never the agent's name, they are not that maker's models. */
+  installedHeading: 'Installed',
   /** Section label above the list: the provider of the chat's agent. */
   providerLabel: { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode', dsh: 'DeepSeek Harness' },
   /**
@@ -3387,6 +3395,8 @@ export const MODELS = {
    * Ticket 812: a row whose CLI list gave no description. The name is the CLI's (`providerLabel`). Never a sentence made up here.
    */
   noCliDescription: (cli: string) => `no description from ${cli}`,
+  /** IDX-1370: the quiet second line of a model row, from facts its server reported (`ModelInfo.facts`). */
+  facts: { local: 'Local', context: (tokens: string) => `${tokens} context`, separator: ' \u00b7 ' },
   /**
    * With no CLI description, a generic hint from tier words in the id (first match wins, so `lite` beats `flash`).
    * Words, not model ids.
@@ -11674,6 +11684,22 @@ export const ACCOUNTS = {
     /** Check answers bigger than this are cut (a misconfigured URL can serve a whole web page). */
     checkMaxBytes: 256 * 1024,
     modelsMax: 50,
+    /**
+     * IDX-1371: a LOCAL custom endpoint (Local billing and a loopback / private address) lists its models live when the picker asks:
+     * Ollama's `/api/tags` (names plus size, parameters, quantisation and, when the server sends it, context), else `/v1/models` (names).
+     * Only the saved base URL is asked, with a short timeout; nothing is pulled or downloaded. Saved ids stay listed after the live ones.
+     */
+    discover: { paths: ['/api/tags', '/v1/models'] as readonly string[], timeoutMs: 1500, cacheMs: 10_000, maxModels: 500, maxBytes: 2 * 1024 * 1024 },
+    /**
+     * IDX-1371: zero setup. When no Ollama account exists and Ollama answers on its default LOOPBACK address, the model picker shows its
+     * installed chat models in an "Ollama (local)" group; picking one creates this account (the Ollama preset) and uses it. One quick GET when
+     * the picker opens (`discover` timeout and cache), never a pull or download. Settings › Agents and accounts › `showLocalModels` turns it off.
+     */
+    localOffer: { baseUrl: 'http://127.0.0.1:11434', label: 'Ollama (local)', authToken: 'ollama', defaultPort: '11434', loopbackHosts: ['127.0.0.1', 'localhost', '[::1]'] as readonly string[] },
+    discoverCopy: {
+      notRunning: (host: string) => `Nothing answered at ${host}; showing the models saved on this account. Start the local server to see all of them.`,
+      savedOnly: 'Saved on this account; the local server does not list it now',
+    },
     /** "Check" never calls these (the account exists to reach something else; Anthropic is the default account's job). */
     blockedHostSuffixes: ['anthropic.com', 'claude.ai', 'claude.com'] as readonly string[],
     presets: [
@@ -14603,14 +14629,28 @@ export const CHAT_FORK = {
 export const MODEL_SWITCHER = {
   /** Number shortcuts on the first visible model rows. */
   shortcutsMax: 9,
+  /** Ticket 1370: the most provider filters kept (shown only, hidden), and recent models shown across agents when the search is empty. */
+  scopeMaxKeys: 64,
+  recentAcross: 5,
   /** Rows drawn per agent before "Show all" (search always looks through every row). */
   rowsShown: 12,
   /** The tray's column widths and height, in 4 px grid units (rail, options; the list takes the rest). */
   railUnits: 54,
   optionsUnits: 58,
   heightUnits: 92,
-  /** v5: the picker is one floating panel, 620 px wide (4 px units) with a 232 px column of agents; its lists scroll past `listMaxUnits`. */
-  popoverUnits: 155,
+  /** v5: the picker is one floating panel (was 620 px wide; IDX-1370 below) (4 px units) with a 232 px column of agents; its lists scroll past `listMaxUnits`. */
+  /** IDX-1370: 760 px, so a long local model name (`org/name-GGUF:Q5_K_M`) reads whole on most rows. */
+  popoverUnits: 190,
+  /**
+   * IDX-1370 (lead review): on a big screen the picker uses the room. Its width is `popoverVw` of the window, between `popoverUnits` (760 px)
+   * and `popoverMaxUnits` (1100 px), and never wider than the window less `edgeUnits` each side. The lists scroll inside up to `listVh` of
+   * the window height, less the search and sort rows (`listChromeUnits`), and never less than `listMaxUnits`.
+   */
+  popoverMaxUnits: 275,
+  popoverVw: 60,
+  edgeUnits: 4,
+  listVh: 60,
+  listChromeUnits: 30,
   agentsUnits: 58,
   listMaxUnits: 84,
   /** v5: an agent's limit in the short form is amber when less than this much is left. */
@@ -14635,9 +14675,35 @@ export const MODEL_SWITCHER = {
     favourites: 'Favourites',
     agents: 'Agents',
     notReady: 'Not set up',
-    searchPlaceholder: 'Search every model…',
+    searchPlaceholder: 'Search every model, from every agent',
+    /** Ticket 1370: the search's empty view, across every agent. */
+    starredHeading: 'Starred',
+    recentHeading: 'Recent',
+    /** Ticket 1370: the provider filter row (owner: "include/exclude… to cut noise"). */
+    scopeLabel: 'Show models from',
+    scopeAll: 'All',
+    scopeLocal: 'Local only',
+    scopeQuota: 'Has quota left',
+    scopeChipTip: (name: string) => `Show only ${name}. Option-click or press Delete to hide ${name}.`,
+    scopeHide: (name: string) => `Hide ${name}`,
+    scopeHidden: (n: number) => `${n} hidden`,
+    scopeHiddenTip: (names: string) => `Hidden: ${names}. Click to show them again.`,
+    scopeReset: 'Reset',
+    scopeMore: (n: number) => `${n} more in hidden providers`,
+    scopeShow: 'Show',
+    scopeTyped: 'Tip: -gemini hides an agent, @codex or codex: shows only it.',
+    settingsTitle: 'Model picker',
+    settingsHelp: 'Choose which agents and accounts the model picker lists. Hide in the picker changes the same switches.',
+    settingsShow: 'Show in model picker',
+    settingsOnly: 'Only these models',
+    settingsOnlyHint: 'Model ids, comma separated. Blank lists every model.',
+    settingsOnlyHelp: 'Only these models: for a big catalogue, list the model ids an account shows; blank shows them all.',
     searchLabel: 'Search models',
     noMatch: 'No matching model',
+    /** IDX-1371: picking a local Ollama model could not add its account. */
+    localAddFailed: 'Could not add the local Ollama account',
+    /** IDX-1370: the empty search says what to try. */
+    noMatchTry: (q: string): string => `No model matches \u201c${q.trim()}\u201d. Try part of the name, a size such as 70b, a tag such as q4, or an agent name.`,
     noFavourites: 'Star a model to keep it here.',
     loading: 'Reading models…',
     showAll: (n: number) => `Show all ${n}`,

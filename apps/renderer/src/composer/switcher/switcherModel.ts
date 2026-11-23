@@ -13,6 +13,7 @@ import { isAntigravity, isAntigravityAgent, isMetered, kindInfo } from '../../st
 import { effortControl } from '../ChatOptionsPickers';
 import { buildModelMenu, earlyFor, isAutoChoice, isUnresolvedModelId, modelChipLabel, modelLabel, splitLatest, type ModelMenu, type ModelProvider, type ModelRow } from '../models';
 import { modelSections, type ModelSort, type ModelStat } from '../modelUse';
+import { rankModels, type ModelRankInput } from '@idx/protocol/model-search';
 
 /*
  * ticket 1266: the pure half of the one model picker. Everything the tray draws is computed here from plain data (accounts, their usage
@@ -106,6 +107,8 @@ export interface PickRow {
   key: string; accountId: string; agent: AgentChoice; cliName: string; accountLabel: string;
   value: string; label: string; description?: string; tags: string[]; auto: boolean; custom: boolean; billed: boolean;
   mark?: string;
+  /** ticket 1370: the quiet second line (size, quantisation, context, local), from the agent's own list. */
+  facts?: string;
 }
 export interface RowSection { id: string; label: string; rows: PickRow[] }
 
@@ -115,6 +118,7 @@ const toRow = (a: Pick<SwitchAccount, 'id' | 'agent' | 'cliName' | 'label' | 'ma
   tags: [r.early ? MODELS.early.tag : '', menu.provider === 'cursor' && r.billing !== undefined && r.billing !== 'included' ? MODELS.cursorGroups.billedTag : ''].filter((t) => t !== '') as string[],
   auto, custom: r.custom === true, billed: menu.provider === 'cursor' && r.billing !== undefined && r.billing !== 'included',
   ...(a.mark ? { mark: a.mark } : {}),
+  ...(r.facts ? { facts: r.facts } : {}),
 });
 
 /** The model menu of one account. An added agent uses only the models that account reported, under its own name. */
@@ -129,7 +133,7 @@ export const menuFor = (a: Pick<SwitchAccount, 'provider'> & { agent?: string | 
       rows: rest.map((m) => ({ value: m.value, label: m.displayName || m.value, ...(m.description ? { description: m.description } : {}) })),
     };
   }
-  return buildModelMenu(models, a.provider, custom, earlyFor(a.provider, a.agent));
+  return buildModelMenu(models, a.provider, custom, earlyFor(a.provider, a.agent), a.agent);
 };
 
 /** Every row of one account, Auto first. */
@@ -142,32 +146,26 @@ export function sectionsOf(a: SwitchAccount, menu: ModelMenu, o: { latestFirst: 
   const split = o.latestFirst ? splitLatest(menu) : null;
   const ordered = split ? [...split.latest, ...split.more, ...menu.rows.filter((r) => r.custom)] : menu.rows;
   const out: RowSection[] = [{ id: 'auto', label: '', rows: [toRow(a, menu, menu.auto, true)] }];
-  for (const s of modelSections(ordered, menu.providerLabel, o.stats, o.sort, o.pinned, o.recent, split?.latest ?? [])) {
+  // Ticket 1370: a local server's models sit under Installed, never under the agent's maker ("Claude" over Ollama models).
+  const heading = a.profile.config?.endpointMode === 'local' ? MODELS.installedHeading : menu.providerLabel;
+  for (const s of modelSections(ordered, heading, o.stats, o.sort, o.pinned, o.recent, split?.latest ?? [])) {
     out.push({ id: s.id, label: s.label, rows: s.rows.map((r) => toRow(a, menu, r, false)) });
   }
   return out;
 }
 
-const norm = (s: string): string => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '');
+/** What search reads of a row. An agent's Default row is found by its own name or the agent's, never by words in its explanation ("picks Pro or Flash"). */
+export const searchInput = (r: PickRow): ModelRankInput => (r.auto
+  ? { id: r.label, name: r.label, extra: `${r.cliName} ${r.accountLabel}` }
+  : { id: r.value, name: r.label, extra: [r.cliName, r.accountLabel, r.description ?? '', r.facts ?? '', ...r.tags].join(' ') });
 
 /**
- * Search across every agent. Every typed word must appear in the model's name, id, agent or account; a name that starts with what was
- * typed ranks first, then a word in the name that starts with it, then the rest. Within a rank the agents keep their rail order.
+ * ticket 1370: search across every agent with the one model matcher (`@idx/protocol/model-search`): case and separators do not matter, a
+ * typo is forgiven, and the order is exact, prefix, word start, substring, fuzzy, typo. `prefer` lifts pinned (2) and recent (1) models
+ * inside their tier; within a rank the agents keep their rail order.
  */
-export function searchRows(all: readonly PickRow[], query: string): PickRow[] {
-  const q = norm(query.trim());
-  if (q === '') return [...all];
-  const words = q.split(/\s+/);
-  const scored: Array<{ r: PickRow; rank: number; i: number }> = [];
-  all.forEach((r, i) => {
-    // An agent's Default row is found by its own name or the agent's, never by words in its explanation ("picks Pro or Flash").
-    const hay = norm(r.auto ? `${r.label} ${r.cliName} ${r.accountLabel}` : `${r.label} ${r.value} ${r.cliName} ${r.accountLabel} ${r.description ?? ''}`);
-    if (!words.every((w) => hay.includes(w))) return;
-    const name = norm(r.label);
-    const rank = name.startsWith(q) || norm(r.value).startsWith(q) ? 0 : name.split(/[\s\-/.]+/).some((w) => w.startsWith(words[0]!)) ? 1 : 2;
-    scored.push({ r, rank, i });
-  });
-  return scored.sort((a, b) => a.rank - b.rank || a.i - b.i).map((s) => s.r);
+export function searchRows(all: readonly PickRow[], query: string, prefer?: (r: PickRow) => number): PickRow[] {
+  return rankModels(all, query, searchInput, prefer);
 }
 
 /** Search results grouped under their agent (and account when the agent has more than one), in result order. */

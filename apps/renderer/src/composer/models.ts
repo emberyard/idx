@@ -5,6 +5,7 @@ import type { ModelInfo, Profile } from '../host/rpc';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { useAsync } from '../lib/useAsync';
+import { formatBytes, formatTokens } from '../lib/format';
 import { useClient, useIdx, useIdxOr, useIdxStore } from '../store/context';
 import { useChatSessionId } from '../store/chatScope';
 import { rememberGrokModels } from '../store/grokStart';
@@ -60,7 +61,7 @@ export const isDefaultModel = (m: ModelInfo): boolean => m.isDefault === true ||
 
 export type ModelProvider = keyof typeof MODELS.providerLabel;
 
-export interface ModelRow { value: string; label: string; description?: string; /** Ticket 812: the CLI list gave no description, so `description` is the muted "no description from …" line. */ unsourced?: boolean; /** ticket 710: the id its family and version are read from (the resolved model when the CLI gives one). */ familyId?: string; /** ticket 97: typed by the user, saved on the account. */ custom?: boolean; /** ticket 153: built-in early model (shows the Early tag). */ early?: boolean; /** ticket 470, Cursor: the model draws on the plan (`included`) or bills per token (`billed`); unset on other CLIs. */ billing?: 'included' | 'billed' }
+export interface ModelRow { value: string; label: string; description?: string; /** Ticket 812: the CLI list gave no description, so `description` is the muted "no description from …" line. */ unsourced?: boolean; /** ticket 710: the id its family and version are read from (the resolved model when the CLI gives one). */ familyId?: string; /** ticket 97: typed by the user, saved on the account. */ custom?: boolean; /** ticket 153: built-in early model (shows the Early tag). */ early?: boolean; /** ticket 470, Cursor: the model draws on the plan (`included`) or bills per token (`billed`); unset on other CLIs. */ billing?: 'included' | 'billed'; /** ticket 1370: the quiet facts line (Local · 32B · Q5_K_M · 18 GB · 128k context), when the server reported them. */ facts?: string }
 
 /** Ticket 812: the CLI's own words, cut to the cap, or the muted line. Never a hint invented from the id. */
 function cliDescription(provider: ModelProvider, text: string | null | undefined): { description: string; unsourced?: boolean } {
@@ -158,7 +159,7 @@ function orderModels(list: readonly ModelInfo[]): ModelInfo[] {
  */
 export const earlyFor = (provider: ModelProvider, agent?: string | null): readonly EarlyModel[] => (agent === 'antigravity' ? [] : MODELS.early[provider]);
 
-export function buildModelMenu(models: readonly ModelInfo[], provider: ModelProvider, custom: readonly string[] = [], early: readonly EarlyModel[] = MODELS.early[provider]): ModelMenu {
+export function buildModelMenu(models: readonly ModelInfo[], provider: ModelProvider, custom: readonly string[] = [], early: readonly EarlyModel[] = MODELS.early[provider], agent?: string | null): ModelMenu {
   const def = models.find(isDefaultModel);
   const now = provider === 'claude' ? defaultName(models) : null;
   // ticket 470: ONE name for "the CLI picks": Auto. Cursor reads "Auto · included" only while an included model really exists to resolve to.
@@ -167,7 +168,8 @@ export function buildModelMenu(models: readonly ModelInfo[], provider: ModelProv
   const auto: ModelRow = {
     value: def?.value ?? (provider !== 'claude' ? MODELS.autoAlias : MODELS.defaultAlias), // an agent's own alias, never the other agent's
     label: provider === 'cursor' && autoTarget ? MODELS.cursorAutoLabel : MODELS.autoLabel,
-    description: provider === 'claude' ? MODELS.autoHint.claude(now) : provider === 'grok' ? MODELS.autoHint.grok() : provider === 'cursor' ? (autoTarget ? MODELS.autoHint.cursor(cursorNow) : MODELS.cursorNoIncludedHint) : MODELS.autoHint.gemini(),
+    // Ticket 1370: each agent's Default row names that agent (Antigravity runs on the Gemini provider but is its own agent).
+    description: agent === 'antigravity' ? MODELS.autoHint.antigravity() : provider === 'claude' ? MODELS.autoHint.claude(now) : provider === 'cursor' ? (autoTarget ? MODELS.autoHint.cursor(cursorNow) : MODELS.cursorNoIncludedHint) : MODELS.autoHint[provider](),
   };
   const rest = models.filter((m) => m !== def);
   const rows = provider === 'gemini' ? geminiRows(rest) : orderModels(rest).map((m): ModelRow => {
@@ -189,6 +191,12 @@ export function buildModelMenu(models: readonly ModelInfo[], provider: ModelProv
     }
     return { value: m.value, label: effortParenToDot(m.displayName), ...fam(m), description: said.description, ...(said.unsourced ? { unsourced: true } : {}) };
   });
+  // ticket 1370: facts the model's own server reported (a local list) ride on the row's quiet second line.
+  const byValue = new Map(models.map((m) => [m.value, m] as const));
+  for (const r of rows) {
+    const line = modelFactsLine(byValue.get(r.value)?.facts);
+    if (line) r.facts = line;
+  }
   // ticket 97: ids the user typed for this account that the CLI does not list (yet), after the listed ones.
   const listed = new Set(models.map((m) => m.value));
   const sep = MODELS.gemini.separator;
@@ -205,6 +213,29 @@ export function buildModelMenu(models: readonly ModelInfo[], provider: ModelProv
     rows.push({ value: id, label: effortParenToDot(geminiModelName(id)?.label ?? id), description: `${MODELS.custom.rowHint}${sep}\`${id}\``, custom: true });
   }
   return { provider, providerLabel: MODELS.providerLabel[provider], auto, rows, ...(autoTarget ? { autoTarget } : {}) };
+}
+
+/**
+ * ticket 1370: the short form a chip shows: a path-like name (`hf.co/acme-labs/orchid-coder-32b-GGUF:Q5_K_M`) without its org path
+ * (`orchid-coder-32b-GGUF:Q5_K_M`); any other name as it is. The chip's hover always has the whole name.
+ */
+export function shortModelName(name: string): string {
+  const slash = name.lastIndexOf('/');
+  return slash > 0 && slash < name.length - 1 && !/\s/.test(name) ? name.slice(slash + 1) : name;
+}
+
+/** ticket 1370: "Local · 32B · Q5_K_M · 18 GB · 128k context" from what the server reported; null when it reported nothing. */
+export function modelFactsLine(f: ModelInfo['facts']): string | null {
+  if (!f) return null;
+  const F = MODELS.facts;
+  const bits = [
+    f.local ? F.local : null,
+    f.parameterSize ?? null,
+    f.quantization ?? null,
+    f.sizeBytes !== undefined && f.sizeBytes > 0 ? formatBytes(f.sizeBytes) : null,
+    f.contextTokens !== undefined ? F.context(formatTokens(f.contextTokens)) : null,
+  ].filter((b): b is string => b !== null && b !== '');
+  return bits.length > 0 ? bits.join(F.separator) : null;
 }
 
 /**

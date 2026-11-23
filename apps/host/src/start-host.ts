@@ -612,6 +612,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const accounts = new AccountService({
     samples: usageSamples,
     profiles, now, log, claudePath: () => claudeCli.ensure(), geminiPath: () => geminiCli.path(),
+    showLocalModels: () => settings.get().showLocalModels !== false,
     cursorCheck: (profileEnv) => cursorCli.check({ profileEnv }),
     kimiCheck: (profileEnv) => kimiCli.check({ profileEnv }),
     codexCheck: (profileEnv) => (labs.state(CODEX_CLI.labId) === 'off' ? Promise.resolve(undefined) : codexCli.check({ profileEnv })), // IDX-1167: Off = Codex is not even looked for

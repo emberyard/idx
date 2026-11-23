@@ -1,4 +1,4 @@
-import { MENUS, MODEL_MENU } from '#config';
+import { MENUS, MODEL_MENU, MODEL_SWITCHER } from '#config';
 import type { LucideIcon } from 'lucide-react';
 import { modelQueryRank } from '@idx/protocol/model-search';
 import { Check, ChevronLeft, ChevronRight, ShieldAlert, Star, X } from 'lucide-react';
@@ -11,6 +11,8 @@ import { InlineCode } from './InlineCode';
 import { optionDomId } from './Listbox';
 import { hintShortcut } from '../keys/hints';
 import { Kbd } from './Kbd';
+import { ModelName } from './ModelName';
+import { Tooltip } from './Tooltip';
 import { focusAfter, returnFocus, returnFocusIfLost } from './focus';
 import { useOverlayRegistration } from './overlay';
 import { Portal } from './Portal';
@@ -302,7 +304,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
             // ticket 587: focus stays on this container; the screen reader follows the active row (same model as the listboxes).
             aria-activedescendant={items[active] ? optionDomId(menuId, items[active].id) : undefined}
             onKeyDown={onKeyDown}
-            style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, maxHeight: pos?.maxHeight, maxWidth: pos ? `min(var(${shape === 'model' ? '--idx-size-model-menu-max' : '--idx-size-menu-max'}), ${pos.maxWidth}px)` : undefined, visibility: pos ? 'visible' : 'hidden' }}
+            style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, maxHeight: shape === 'model' && pos?.maxHeight !== undefined ? `min(${MODEL_SWITCHER.listVh}vh, ${pos.maxHeight}px)` : pos?.maxHeight, maxWidth: pos ? `min(var(${shape === 'model' ? '--idx-size-model-menu-max' : '--idx-size-menu-max'}), ${pos.maxWidth}px)` : undefined, visibility: pos ? 'visible' : 'hidden' }}
             className={cn('app-no-drag fixed layer-menu min-w-menu-min animate-popup-in overscroll-contain overflow-x-hidden border border-popover-border bg-popover p-1 text-sm shadow-menu outline-none data-[closing]:pointer-events-none data-[closing]:animate-popup-out', shape === 'model' ? 'w-max min-w-model-menu max-w-model-menu-max rounded-xl' : 'rounded-lg', filtering ? 'flex flex-col overflow-y-hidden' : 'overflow-y-auto', filtering && shape !== 'model' && 'min-w-80')}
           >
             {filtering && search ? (
@@ -373,8 +375,14 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
                     </span>
                   ) : null}
                   <span data-menu-label className={cn('flex min-w-0 max-w-full flex-col', shape === 'model' ? 'w-full' : 'flex-1')}>
-                    <span id={`${domId}-label`} className="flex min-w-0 items-center gap-1.5"><span className={cn(e.wrap ? 'whitespace-normal text-pretty' : 'truncate', dim)}>{e.label}</span>{e.tag ? <Badge>{e.tag}</Badge> : null}</span>
-                    {e.code && e.code !== e.label ? <span aria-hidden className="block min-w-0 max-w-full truncate type-code text-muted-foreground">{e.code}</span> : null}
+                    <span id={`${domId}-label`} className="flex min-w-0 items-center gap-1.5">
+                      {/* ticket 1370: a model name is cut in the middle with its tag kept, the search's letters marked, the whole name in the app tooltip. */}
+                      {shape === 'model' && !e.wrap
+                        ? <Tooltip label={[e.label, e.code && e.code !== e.label ? e.code : null].filter(Boolean).join('\n')} show={keyNav && idx === active} className="min-w-0 flex-1"><span className={cn('flex min-w-0 flex-1', dim)}><ModelName text={e.label} query={search?.rank === 'model' ? query : undefined} className="min-w-0 flex-1" /></span></Tooltip>
+                        : <span className={cn(e.wrap ? 'whitespace-normal text-pretty' : 'truncate', dim)}>{e.label}</span>}
+                      {e.tag ? <Badge>{e.tag}</Badge> : null}
+                    </span>
+                    {e.code && e.code !== e.label ? <span aria-hidden className="block min-w-0 max-w-full type-code text-muted-foreground">{shape === 'model' ? <ModelName text={e.code} /> : <span className="block truncate">{e.code}</span>}</span> : null}
                     {e.quiet ? <span aria-hidden className="min-w-0 truncate text-xs text-muted-foreground">{e.quiet}</span> : null}
                     {/* A model hint stays one line. Past the menu cap it truncates; the menu itself is the piece that grows. */}
                     {/* ticket 587: only the label and icon dim; the reason keeps normal muted contrast (the whole-row opacity made it 2.78:1). */}

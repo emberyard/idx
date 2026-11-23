@@ -1373,6 +1373,17 @@ export const ModelInfo = z.object({
   resolvedModel: z.string().min(1).optional(),
   /** The CLI's own default row (`value === MODELS.defaultAlias`). */
   isDefault: z.boolean().optional(),
+  /**
+   * IDX-1370: plain facts the model's own server reported (a local Ollama list: size on disk, parameter count, quantisation, context).
+   * Shown on the picker's quiet second line; never guessed from the name.
+   */
+  facts: z.object({
+    local: z.boolean().optional(),
+    sizeBytes: z.number().nonnegative().optional(),
+    parameterSize: z.string().max(32).optional(),
+    quantization: z.string().max(32).optional(),
+    contextTokens: z.number().int().positive().optional(),
+  }).optional(),
 });
 export type ModelInfo = z.infer<typeof ModelInfo>;
 /** One file's unified patch for a single assistant turn (subsystem D). */
@@ -1470,6 +1481,8 @@ export const HostSettings = z.object({
   dshEnabled: z.boolean().optional(),
   /** Ticket 795: run `agy -p /usage`. Absent = on. */
   readAgyUsage: z.boolean().optional(),
+  /** IDX-1371: offer the models of a local Ollama (loopback, default port) in the model picker when no Ollama account exists. Absent = on. */
+  showLocalModels: z.boolean().optional(),
   /** Ticket 795: Grok plan usage from the saved sign-in. Absent = on. */
   readGrokUsage: z.boolean().optional(),
   /** IDX-1267: read Kimi plan usage (or the API key balance) from what kimi saved. Absent = on. */

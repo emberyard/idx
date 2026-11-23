@@ -1,5 +1,5 @@
-import { AGENT_CHOICE_LABEL, CAPABILITY_COPY, CLI_CHIP, MODEL_MENU, MODEL_SWITCHER, MODELS, permissionModeInfo, type AgentChoice } from '#config';
-import { relativeAge } from '../../lib/format';
+import { ACCOUNTS, AGENT_CHOICE_LABEL, SHORTCUTS, CAPABILITY_COPY, CLI_CHIP, MODEL_MENU, MODEL_SWITCHER, MODELS, permissionModeInfo, type AgentChoice } from '#config';
+import { formatShortcut, relativeAge } from '../../lib/format';
 import { useUsedModelEntries } from '../../chat/usedModels';
 import { CustomModelDialog, nextCustomList } from '../CustomModelDialog';
 import { Check, ChevronDown, Star } from 'lucide-react';
@@ -18,15 +18,18 @@ import { agentOf, bypassConfirmed, resolveMode } from '../../store/modes';
 import { chatCli, consentedIn, isAntigravityAgent, kindInfo, setProjectDefaultAccount } from '../../store/profiles';
 import { usePrefs } from '../../theme/prefs';
 import { BrandIcon } from '../../ui/BrandIcon';
+import { ModelName } from '../../ui/ModelName';
 import { Button, Dialog, IconButton, Listbox, type ListboxOption, Loader, Popover as KitPopover, Row, SearchField, Segmented, Tooltip, toast } from '../../ui';
 import { BilledModelConfirm } from '../BilledModelConfirm';
 import { confirmBilledModel, needsBilledConfirm } from '../billedModel';
-import { chipModel, isAutoChoice, substitution, modelChipLabel, savedCustomModels, splitLatest, useChatModels, useModelsSeen } from '../models';
+import { chipModel, isAutoChoice, substitution, modelChipLabel, savedCustomModels, shortModelName, splitLatest, useChatModels, useModelsSeen } from '../models';
 const EMPTY_MODELS: readonly ModelInfo[] = [];
 import { tallyModelUse } from '../modelUse';
 import { useChatOptionsState } from '../ChatOptionsPickers';
-import { autoResolvedValue, chipNameOf, compactRows, concreteModelLabel, limitShort, carryMode, effortShown, effortWord, favouriteRows, groupResults, isCurrentRow, menuFor, modelInfoOf, modesOf, moveHighlight, optionsFor, planSwitch, rowsOf, searchRows, sectionsOf, shortcutOf, tokensText, agentGroups, accountReaches, chatsForReach, suggestedLabel, type PickRow, type RowSection, type SwitchAccount, type SwitchPlan } from './switcherModel';
+import { autoResolvedValue, chipNameOf, compactRows, concreteModelLabel, limitShort, carryMode, effortShown, effortWord, favouriteRows, groupResults, isCurrentRow, menuFor, modelInfoOf, modesOf, moveHighlight, optionsFor, planSwitch, rowsOf, searchRows, sectionsOf, shortcutOf, tokensText, agentGroups, accountReaches, chatsForReach, suggestedLabel, type AgentGroup, type PickRow, type RowSection, type SwitchAccount, type SwitchPlan } from './switcherModel';
 import { continueInAgent } from './carry';
+import { accountKey, agentKey, applyScope, hasQuota, isLocalRow, LOCAL_KEY, onlyThese, parseTypedScope, passes, QUOTA_KEY, scopeWords, toggleKey, type ScopeState } from './pickerScope';
+import { selectActiveSessionId } from '../../store/selectors';
 import { latestUsage } from '../../chat/usage';
 
 /*
@@ -45,8 +48,18 @@ function AgentMark({ agent, mark }: { agent: AgentChoice; mark?: string | undefi
   }
   return <BrandIcon id={agent} size="icon" />;
 }
+/** ticket 1371: the id of the not-yet-created Ollama account the picker offers (never a real profile id). */
+export const LOCAL_OFFER_ID = 'local-offer:ollama';
+/** ticket 1371: the offer drawn as the account it will become (a Claude custom endpoint, Local, not metered). */
+export const localOfferProfile = (baseUrl: string): Profile => ({
+  id: LOCAL_OFFER_ID, label: ACCOUNTS.custom.localOffer.label, provider: 'claude', kind: 'claude-custom', env: {}, metered: false,
+  config: { endpointMode: 'local', baseUrl },
+} as Profile);
+
 /** An agent with more rows than this opens its panel on its newest models. */
 const COMPACT_MAX = 6;
+/** Ticket 1370: Switch model (⌥P), shown in the chip's tooltip. */
+const OPEN_KEYS = SHORTCUTS.find((x) => x.id === 'composer.model')?.keys[0] ?? 'alt+p';
 type Start = 'search' | 'rail';
 export const useSwitcher = create<{
   scope: string | null; start: Start; nonce: number;
@@ -101,6 +114,10 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
   const projectId = useIdx((s) => s.activeProjectId);
   useEffect(() => {
     if (locked || status !== 'ready' || models.length === 0 || isAutoChoice(current, menu)) return;
+    // ticket 1371: judge only the list of THIS account: right after a pick moves the draft to another account (a just-added Ollama account),
+    // the previous account's list is still in the store for a render and would drop the model just picked.
+    const held = store.getState();
+    if (held.modelsAccount !== (profile?.id ?? null) || (held.models ?? []).length === 0) return;
     if (!menu.rows.some((r) => r.value === current) || needsBilledConfirm(menu, current, projectId)) store.setState((s) => ({ draft: { ...s.draft, model: null } }));
   }, [locked, status, models, current, menu, store, projectId]);
   // The hover says the model, its effort and the agent's own words about it (quoted from its list, never ours).
@@ -108,13 +125,30 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
   const said = isAutoChoice(current, menu) ? menu.auto.description : row?.description && !row.unsourced ? row.description.trim() : undefined;
   const shown = several && profile ? `${label} ${MODEL_SWITCHER.copy.chipAccount(profile.label)}` : label;
   const modelTitle = [`Model: ${shown}`, effort ? MODEL_MENU.copy.effort(effortWord(effort)) : null, agentTitle, said].filter(Boolean).join('. ');
+  // Ticket 1370: ⌥P (Switch model) opens the picker from anywhere in the chat window, not only from the message box (which handles it
+  // itself first). Another text field keeps the key, so ⌥P still types there.
+  const activeScope = useIdx((st) => switcherScope(selectActiveSessionId(st), st.activeProjectId));
+  useEffect(() => {
+    if (activeScope !== scope) return;
+    const on = (e: globalThis.KeyboardEvent) => {
+      if (e.defaultPrevented || !e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || e.code !== 'KeyP') return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.closest('input, textarea, select, [contenteditable="true"]') !== null)) return;
+      e.preventDefault();
+      toggle();
+    };
+    window.addEventListener('keydown', on);
+    return () => window.removeEventListener('keydown', on);
+  }, [activeScope, scope]); // eslint-disable-line react-hooks/exhaustive-deps
+  const tipWithKeys = `${modelTitle} (${formatShortcut(OPEN_KEYS)})`;
   return (
-    <Tooltip label={modelTitle} className="min-w-0 shrink">
+    <Tooltip label={tipWithKeys} className="min-w-0 shrink">
       <Button look="text" ref={anchorRef} variant="ghost" data-picker="model" data-cli={cli} data-locked={locked || undefined} aria-label={`Model: ${shown}`} {...(modelTitle !== `Model: ${shown}` ? { 'aria-description': modelTitle } : {})}
         aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? trayId(scope) : undefined}
         onClick={toggle} size="sm" className="min-w-0 max-w-full shrink gap-2 border-0 text-muted-foreground shadow-none">
         <AgentMark agent={cli} mark={profile?.config?.acpMark} />
-        <span data-picker-label className="min-w-14 max-w-56 shrink truncate font-medium text-foreground">{label}</span>
+        {/* ticket 1370: a long name reads short (the part after its org path), cut in the middle with its tag kept; the hover has the whole name. */}
+        <span data-picker-label className="flex min-w-14 max-w-56 shrink font-medium text-foreground"><ModelName text={shortModelName(label)} className="min-w-0" /></span>
         {several && profile ? <span data-picker-account className="min-w-0 max-w-32 shrink-[2] truncate text-muted-foreground">{MODEL_SWITCHER.copy.chipAccount(profile.label)}</span> : null}
         {effort ? <span data-picker-effort className="shrink-0 truncate">{effortWord(effort)}</span> : null}
         <ChevronDown className="shrink-0" />
@@ -169,7 +203,17 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const sessionsAll = useIdx((s) => s.sessions);
   const messagesAll = useIdx((s) => s.messages);
   const reaches = useMemo(() => accountReaches(profiles, usage, chatsForReach(sessionsAll, messagesAll), now, chatId), [profiles, usage, sessionsAll, messagesAll, now, chatId]);
-  const groups = useMemo(() => agentGroups(profiles, usage, notReady, now, (at) => whenText(at, now), reaches), [profiles, usage, notReady, now, reaches]);
+  // ticket 1371 zero setup: Ollama running on this Mac with no account for it yet shows as one more account ("Ollama (local)") with its live
+  // models. Nothing is created until a model is picked; nothing shows when no server answers or the setting is off (the host decides).
+  const [offer, setOffer] = useState<{ models: ModelInfo[]; baseUrl: string } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    client.call('account.localOffer', {}).then((r) => { if (alive && r && Array.isArray(r.models) && r.models.length > 0 && r.baseUrl) setOffer({ models: r.models, baseUrl: r.baseUrl }); }, () => undefined);
+    return () => { alive = false; };
+  }, [client]);
+  const offerProfile = useMemo(() => (offer && !profiles.some((p) => p.id === LOCAL_OFFER_ID) ? localOfferProfile(offer.baseUrl) : null), [offer, profiles]);
+  const railProfiles = useMemo(() => (offerProfile ? [...profiles, offerProfile] : profiles), [profiles, offerProfile]);
+  const groups = useMemo(() => agentGroups(railProfiles, usage, notReady, now, (at) => whenText(at, now), reaches), [railProfiles, usage, notReady, now, reaches]);
   const accounts = useMemo(() => groups.flatMap((g) => g.accounts), [groups]);
   const multi = (agent: string) => (groups.find((g) => g.agent === agent)?.accounts.length ?? 0) > 1;
 
@@ -179,7 +223,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   useEffect(() => {
     let alive = true;
     for (const a of accounts) {
-      if (a.id === currentId || asked.current.has(a.id)) continue;
+      if (a.id === currentId || a.id === LOCAL_OFFER_ID || asked.current.has(a.id)) continue;
       asked.current.add(a.id);
       client.call('account.models', { id: a.id }).then(
         (r) => { if (alive) setLists((l) => ({ ...l, [a.id]: { models: r.models, loaded: true, at: r.at, stale: r.stale === true, refreshing: r.refreshing === true, detail: r.detail } })); },
@@ -189,8 +233,8 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     return () => { alive = false; };
   }, [client, accounts.map((a) => a.id).join('|'), currentId]); // eslint-disable-line react-hooks/exhaustive-deps
   // The chat's own account reads the composer's list (it refreshes itself); the others read what the tray asked for.
-  const modelsOf = (id: string): readonly ModelInfo[] => (id === currentId && (live.models.length > 0 || live.status !== 'loading') ? live.models : lists[id]?.models ?? []);
-  const loadedOf = (id: string): boolean => (id === currentId ? live.status !== 'loading' : lists[id]?.loaded === true);
+  const modelsOf = (id: string): readonly ModelInfo[] => (id === LOCAL_OFFER_ID ? offer?.models ?? [] : id === currentId && (live.models.length > 0 || live.status !== 'loading') ? live.models : lists[id]?.models ?? []);
+  const loadedOf = (id: string): boolean => (id === LOCAL_OFFER_ID ? true : id === currentId ? live.status !== 'loading' : lists[id]?.loaded === true);
   /** The one quiet line under a list: loading, refreshing, an old list with its age, or why there is none (never a guess). */
   const statusLine = (id: string): { text: string; busy: boolean } | null => {
     const own = id === currentId;
@@ -206,13 +250,15 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     return null;
   };
   const menus = useMemo(() => new Map(accounts.map((a) => [a.id, menuFor(a, modelsOf(a.id), savedCustomModels(a.profile))] as const)),
-    [accounts, lists, storeModels, seen, currentId]); // eslint-disable-line react-hooks/exhaustive-deps
+    [accounts, lists, storeModels, seen, currentId, offer]); // eslint-disable-line react-hooks/exhaustive-deps
   const answeredModel = useIdx((st) => (chatId ? latestUsage(st.messages[chatId] ?? [])?.model ?? null : null));
   const currentMenu = currentId ? menus.get(currentId) : undefined;
   const resolved = useMemo(() => (currentMenu && isAutoChoice(current, currentMenu) ? autoResolvedValue(currentMenu, modelsOf(currentId ?? ''), answeredModel) : null),
     [currentMenu, current, answeredModel, lists, storeModels, seen, currentId]); // eslint-disable-line react-hooks/exhaustive-deps
   const isCur = (r: PickRow): boolean => isCurrentRow(r, currentId, current, menus.get(r.accountId), resolved);
-  const rowsBy = useMemo(() => new Map(accounts.map((a) => [a.id, rowsOf(a, menus.get(a.id)!)] as const)), [accounts, menus]);
+  // Ticket 1370: Settings › "Only these models" trims a big catalogue (Auto and the model in use always stay).
+  const onlyModels = usePrefs((p) => p.pickerOnlyModels);
+  const rowsBy = useMemo(() => new Map(accounts.map((a) => [a.id, onlyThese(rowsOf(a, menus.get(a.id)!), onlyModels[a.id], (r) => r.accountId === currentId && r.value === current)] as const)), [accounts, menus, onlyModels, currentId, current]);
   const allRows = useMemo(() => accounts.flatMap((a) => rowsBy.get(a.id) ?? []), [accounts, rowsBy]);
 
   const latestFirst = usePrefs((p) => p.latestModelsFirst);
@@ -232,20 +278,57 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const [expanded, setExpanded] = useState(false);
   const railAccount = accounts.find((a) => a.id === rail);
   const searching = query.trim() !== '';
+  // Ticket 1370 (owner): include / exclude providers to cut noise. Chips and Hide are remembered (prefs); typed -x / @x / x: last this search.
+  const include = usePrefs((p) => p.pickerInclude);
+  const hiddenPref = usePrefs((p) => p.pickerHidden);
+  const [reveal, setReveal] = useState(false);
+  const accountOf = (id: string): SwitchAccount | undefined => accounts.find((a) => a.id === id);
+  const words = useMemo(() => scopeWords(accounts), [accounts]);
+  const scopeQ = useMemo(() => parseTypedScope(query, words), [query, words]);
+  const scopeState: ScopeState = reveal ? { include: scopeQ.include, hidden: scopeQ.exclude } : { include: [...include, ...scopeQ.include], hidden: [...hiddenPref, ...scopeQ.exclude] };
+  const searchResult = useMemo(() => (searching
+    ? applyScope(searchRows(allRows, scopeQ.text, (r) => (pinned.includes(r.value) ? 2 : recent.includes(r.value) ? 1 : 0)), scopeState, accountOf)
+    : { shown: [], left: 0 }), [searching, allRows, scopeQ, pinned, recent, include, hiddenPref, reveal]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Ticket 1370: with an empty search the opening view starts with Starred and Recent from every agent (hidden providers left out).
+  const openRail = useRef(rail);
+  const topAcross: RowSection[] = useMemo(() => {
+    if (searching || rail === 'fav' || rail !== openRail.current || expanded) return [];
+    const keep = (r: PickRow) => passes(r, { include: [], hidden: hiddenPref }, accountOf);
+    const seenKeys = new Set<string>();
+    const starred = favouriteRows(rowsBy, groups, pinned, currentId).filter((r) => keep(r) && !seenKeys.has(r.key) && (seenKeys.add(r.key), true));
+    const recentRows: PickRow[] = [];
+    for (const id of recent) {
+      if (recentRows.length >= MODEL_SWITCHER.recentAcross) break;
+      if (pinned.includes(id)) continue;
+      const r = (rowsBy.get(currentId ?? '') ?? []).find((x) => !x.auto && x.value === id) ?? allRows.find((x) => !x.auto && x.value === id);
+      if (r && keep(r) && !seenKeys.has(r.key)) { seenKeys.add(r.key); recentRows.push(r); }
+    }
+    return [...(starred.length > 0 ? [{ id: 'starred', label: C.starredHeading, rows: starred }] : []), ...(recentRows.length > 0 ? [{ id: 'recent-across', label: C.recentHeading, rows: recentRows }] : [])];
+  }, [searching, rail, expanded, hiddenPref, rowsBy, groups, pinned, currentId, recent, allRows]); // eslint-disable-line react-hooks/exhaustive-deps
   /** v5: the agent's panel opens on its few newest models; "All <agent> models" opens the whole list in place (Recent, Most used, A–Z, Favourites). */
   const sections: RowSection[] = useMemo(() => {
-    if (searching) return groupResults(searchRows(allRows, query), multi);
+    // ticket 1370: starred models first, then recent ones, inside each match tier.
+    if (searching) return groupResults(searchResult.shown, multi);
     if (rail === 'fav' || !railAccount) return groupResults(favouriteRows(rowsBy, groups, pinned, currentId), multi);
     const menu = menus.get(railAccount.id)!;
     // A short list (up to COMPACT_MAX rows) is drawn whole, in its sections: there is nothing more behind "All <agent> models".
-    if (!expanded && (rowsBy.get(railAccount.id)?.length ?? 0) > COMPACT_MAX) return [{ id: 'compact', label: '', rows: compactRows(rowsBy.get(railAccount.id) ?? [], menu, isCur, COMPACT_MAX) }];
-    return sectionsOf(railAccount, menu, { latestFirst, stats, sort, pinned, recent });
-  }, [searching, query, allRows, rail, railAccount, rowsBy, groups, pinned, currentId, menus, latestFirst, stats, sort, recent, expanded, current, resolved]); // eslint-disable-line react-hooks/exhaustive-deps
+    const base = !expanded && (rowsBy.get(railAccount.id)?.length ?? 0) > COMPACT_MAX
+      ? [{ id: 'compact', label: '', rows: compactRows(rowsBy.get(railAccount.id) ?? [], menu, isCur, COMPACT_MAX) }]
+      : sectionsOf(railAccount, menu, { latestFirst, stats, sort, pinned, recent });
+    if (topAcross.length === 0) return base;
+    // Under Starred and Recent the agent's own rows get its name as a heading, without the rows already shown above.
+    const above = new Set(topAcross.flatMap((x) => x.rows.map((r) => r.key)));
+    const own = railAccount.profile.config?.endpointMode === 'local' ? MODELS.installedHeading : multi(railAccount.agent) ? `${railAccount.cliName} · ${railAccount.label}` : railAccount.cliName;
+    const rest = base.map((x) => ({ ...x, label: x.label === '' ? own : x.label, rows: x.rows.filter((r) => !above.has(r.key)) })).filter((x) => x.rows.length > 0);
+    return [...topAcross, ...rest];
+  }, [searching, searchResult, topAcross, query, allRows, rail, railAccount, rowsBy, groups, pinned, currentId, menus, latestFirst, stats, sort, recent, expanded, current, resolved]); // eslint-disable-line react-hooks/exhaustive-deps
   const total = rowsBy.get(railAccount?.id ?? '')?.length ?? 0;
   const shownSections = sections;
   const visible = useMemo(() => shownSections.flatMap((s) => s.rows), [shownSections]);
   const currentKey = visible.find((r) => isCur(r))?.key ?? null;
   const [active, setActive] = useState<string | null>(null);
+  // ticket 1370: the app tooltip follows the keyboard (rows never take focus); the pointer shows it on hover itself.
+  const [keyNav, setKeyNav] = useState(false);
   // The highlight starts on the model in use (or the first row) and follows every new list.
   useEffect(() => { setActive((a) => (a && visible.some((r) => r.key === a) ? a : currentKey ?? visible[0]?.key ?? null)); }, [visible, currentKey]);
   const activeRow = visible.find((r) => r.key === active);
@@ -273,7 +356,32 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     void actions.setModel(value).then(() => { if (effort !== null) void actions.setChatOptions({ effort: effort === 'default' ? null : effort as never }); });
     done();
   };
+  // ticket 1371: a model of the local offer creates the Ollama account (the preset, Local, nothing downloaded), then the pick finishes the usual
+  // way once that account is in the list (a new chat uses it; a started chat moves or continues there after the usual question).
+  const [pending, setPending] = useState<{ accountId: string; value: string | null; effort: string | null } | null>(null);
+  const adoptOffer = async (row: PickRow, effort: string | null) => {
+    if (!offer) return;
+    const O = ACCOUNTS.custom.localOffer;
+    const first = row.auto ? offer.models[0]?.value : row.value;
+    try {
+      const created = await client.call('account.create', { kind: 'claude-custom', label: O.label, config: { baseUrl: offer.baseUrl, authToken: O.authToken, endpointMode: 'local', authHeader: 'bearer', models: first ?? '' } });
+      setPending({ accountId: created.id, value: row.auto ? null : row.value, effort });
+      await actions.refreshProfiles();
+    } catch (e) {
+      toast({ title: C.localAddFailed, description: errorMessage(e), tone: 'error' });
+    }
+  };
+  useEffect(() => {
+    if (!pending) return;
+    const rows = rowsBy.get(pending.accountId);
+    if (!rows || !loadedOf(pending.accountId)) return;
+    const row = (pending.value !== null ? rows.find((r) => !r.auto && r.value === pending.value) : undefined) ?? rows.find((r) => r.auto);
+    if (!row) return;
+    setPending(null);
+    choose(row, pending.effort);
+  }); // eslint-disable-line react-hooks/exhaustive-deps
   const choose = (row: PickRow, effort: string | null = null) => {
+    if (row.accountId === LOCAL_OFFER_ID) { void adoptOffer(row, effort); return; }
     const a = accounts.find((x) => x.id === row.accountId);
     if (!a) return;
     const p = plan(a);
@@ -293,6 +401,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   /** A rail row: in a new chat it picks that account at once (as the old agent menu did); in a chat it only shows that agent's models. */
   const pickRail = (a: SwitchAccount) => {
     setRail(a.id); setQuery(''); setExpanded(false); search.current?.focus();
+    if (a.id === LOCAL_OFFER_ID) return; // nothing is created until a model is picked
     // In a started chat, another account of the same agent moves the chat (whole history, after the warning), as the agent menu did.
     const sameAdded = a.agent !== 'acp' || (a.profile.config?.acpAgentId ?? null) === (currentProfile?.config?.acpAgentId ?? null);
     if (chatId !== null && a.id !== currentId && a.agent === currentAgent && sameAdded) { close(); askAccount(a.profile); return; }
@@ -318,7 +427,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
 
   const railIds = [...(pinned.length > 0 ? ['fav'] : []), ...accounts.map((a) => a.id)];
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setActive(moveHighlight(visible, active, e.key === 'ArrowDown' ? 1 : -1)); return; }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setKeyNav(true); setActive(moveHighlight(visible, active, e.key === 'ArrowDown' ? 1 : -1)); return; }
     if (e.key === 'Enter') { e.preventDefault(); if (activeRow) choose(activeRow); return; }
     if ((e.metaKey || e.ctrlKey) && /^[1-9]$/.test(e.key)) { e.preventDefault(); e.stopPropagation(); const r = visible[Number(e.key) - 1]; if (r) choose(r); return; }
     if (query === '' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
@@ -359,16 +468,23 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const options: ListboxOption[] = visible.map((r, i) => {
     const section = shownSections.find((sec) => sec.rows.includes(r));
     const keys = shortcutOf(i);
-    const tags = tagsOf(r);
+    // Ticket 1370: across agents, a signed-out or full account still shows its models, marked (never hidden).
+    const acct = accountOf(r.accountId);
+    const flag = !across || !acct ? '' : plan(acct).kind === 'blocked' ? C.notReady : acct.limit.tone === 'limited' ? limitShort(acct.limit).text : '';
+    const tags = [...tagsOf(r), ...(flag ? [flag] : [])];
     const note = rowNote(r);
     const starred = !r.auto && pinned.includes(r.value);
+    const label = rowLabel(r, section?.id === 'compact');
+    // ticket 1370: the name gets the whole first line (cut in the middle, its tag kept); what is said about it goes on a quiet second line.
+    const second = [note, r.facts].filter(Boolean).join(MODELS.facts.separator);
+    const tip = [label, !r.auto && r.value !== label ? r.value : null, r.facts, multi(r.agent) ? `${r.cliName} · ${r.accountLabel}` : r.cliName].filter(Boolean).join('\n');
     return {
       id: r.key,
-      label: rowLabel(r, section?.id === 'compact'),
+      label, fit: 'model' as const, tip,
+      ...(second ? { second: { text: second } } : {}),
       ...(section?.label ? { group: section.label } : {}),
-      ...(across ? { icon: <AgentMark agent={r.agent} mark={r.mark} /> } : {}),
+      ...(across || section?.id === 'starred' || section?.id === 'recent-across' ? { icon: <AgentMark agent={r.agent} mark={r.mark} /> } : {}),
       ...(tags.length > 0 ? { tag: tags.join(' \u00b7 ') } : {}),
-      ...(note ? { description: note } : {}),
       trail: (
         <span className="flex shrink-0 items-center gap-1">
           {isCur(r) ? <Check aria-label={C.current} className={cn('size-icon-sm text-foreground', active === r.key && 'sr-only')} /> : null}
@@ -384,9 +500,16 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     };
   });
   const dialogOpen = askBilled !== null || askMetered !== null || carry !== null || customOpen;
-  const panelW = `calc(var(--idx-size-spacing) * ${MODEL_SWITCHER.popoverUnits})`;
+  const S = MODEL_SWITCHER;
+  const u = (n: number): string => `calc(var(--idx-size-spacing) * ${n})`;
+  // ticket 1370: grows with the window (floor 760, cap 1100, never past the window's edges); the lists scroll inside up to 60% of its height.
+  const panelW = `min(calc(100vw - ${u(S.edgeUnits * 2)}), max(${u(S.popoverUnits)}, min(${u(S.popoverMaxUnits)}, ${S.popoverVw}vw)))`;
   const colsW = `calc(var(--idx-size-spacing) * ${MODEL_SWITCHER.agentsUnits}) minmax(0, 1fr)`;
-  const scrollMax = `calc(var(--idx-size-spacing) * ${MODEL_SWITCHER.listMaxUnits})`;
+  // …and never taller than the room on the side it opens (above the chip in a chat, below it on a new chat), so nothing is cut off.
+  const anchorBox = anchorRef.current?.getBoundingClientRect();
+  const room = anchorBox && typeof window !== 'undefined' ? Math.max(0, chatId === null ? window.innerHeight - anchorBox.bottom : anchorBox.top) : null;
+  const tall = `max(${u(S.listMaxUnits)}, calc(${S.listVh}vh - ${u(S.listChromeUnits)}))`;
+  const scrollMax = room !== null && room > 0 ? `min(${tall}, calc(${room}px - ${u(S.listChromeUnits)}))` : tall;
   const levels = activeOptions.kind === 'effort' ? activeOptions.levels : [];
   return (
     <>
@@ -394,7 +517,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
         initialFocusRef={search} className="overflow-y-hidden rounded-xl border-0 bg-composer p-0 shadow-menu ring-1 ring-border">
         <div id={trayId(scope)} data-model-tray style={{ width: panelW, gridTemplateColumns: colsW }} className="grid max-w-full text-foreground">
           {/* Agents and accounts */}
-          <nav aria-label={C.agents} style={{ maxHeight: scrollMax }} className="flex min-w-0 flex-col gap-0.5 overflow-y-auto border-r border-border p-2">
+          <nav aria-label={C.agents} style={{ maxHeight: scrollMax }} className="relative flex min-w-0 flex-col gap-0.5 overflow-y-auto border-r border-border p-2">
             {suggested ? (
               <div data-switch-suggested={suggested.id} className="flex flex-col gap-0.5 border-b border-border pb-1">
                 <Tooltip className="w-full" label={C.suggestedTip(suggested.label)}>
@@ -411,7 +534,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
             {groups.map((g) => (
               <div key={g.acpId ?? g.agent} data-switch-agent={g.acpId ?? g.agent} className="flex flex-col gap-0.5">
                 {g.accounts.length > 1 ? <div className="flex items-center gap-2 px-2.5 pb-0.5 pt-2 type-caption font-medium text-muted-foreground"><AgentMark agent={g.agent} mark={g.mark} />{g.name}</div> : null}
-                {g.accounts.map((a) => {
+                {g.accounts.filter((a) => a.id === currentId || (!hiddenPref.includes(agentKey({ agent: a.agent, accountId: a.id })) && !hiddenPref.includes(accountKey(a.id)))).map((a) => {
                   const p = plan(a);
                   const blocked = p.kind === 'blocked' ? p.reason : null;
                   const short = limitShort(a.limit);
@@ -453,7 +576,8 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
               <SearchField size="sm" value={query} onValueChange={(v) => { setQuery(v); setExpanded(false); }} label={C.searchLabel} placeholder={C.searchPlaceholder}
                 className="border-0 has-[:focus-visible]:outline-0" inputRef={search} onKeyDown={onKey} inputProps={{ 'data-model-search': '' } as never} listbox={{ expanded: true, controls: listId, activeId: active ? `${listId}-opt-${active}` : null, combobox: true }} />
             </div>
-            <div style={{ maxHeight: scrollMax }} className="min-h-0 flex-1 overflow-y-auto overscroll-contain pt-1.5">
+            {searching ? <ScopeChips groups={groups} rows={allRows} accountOf={accountOf} include={include} hidden={hiddenPref} onChanged={() => { setReveal(false); search.current?.focus(); }} /> : null}
+            <div style={{ maxHeight: scrollMax }} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain pt-1.5">
               {railAccount && (expanded || total <= COMPACT_MAX) && !searching && modelsOf(railAccount.id).length >= MODEL_MENU.sortMinModels ? (
                 <div className="px-0.5 pb-1.5">
                   <Segmented label={MODEL_MENU.copy.sortLabel} value={sort} onValueChange={(modelListSort) => usePrefs.getState().update({ modelListSort })}
@@ -466,9 +590,16 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
                   <Button size="sm" variant="quiet" onClick={() => { close(); actions.openSettings('profiles'); }}>{C.blockedFix}</Button>
                 </div>
               ) : null}
-              <Listbox id={listId} label={C.searchLabel} options={options} activeId={active} onActiveChange={setActive}
+              <Listbox id={listId} label={C.searchLabel} options={options} activeId={active} onActiveChange={(id) => { setKeyNav(false); setActive(id); }}
+                query={searching ? scopeQ.text : undefined} groupCounts={across} tipActive={keyNav}
+                groupAction={searching ? (g) => { const sec = shownSections.find((x) => x.label === g); const r = sec?.rows[0]; if (!r) return null; const key = multi(r.agent) ? accountKey(r.accountId) : agentKey(r);
+                  return <Button variant="quiet" size="xs" data-scope-hide={key} onClick={() => { const pf = usePrefs.getState(); pf.update({ pickerHidden: [...pf.pickerHidden.filter((k) => k !== key), key], pickerInclude: pf.pickerInclude.filter((k) => k !== key) }); setReveal(false); search.current?.focus(); }}>{C.scopeHide(g)}</Button>; } : undefined}
                 onSelect={(id) => { const r = visible.find((x) => x.key === id); if (r) choose(r); }}
-                emptyText={rail === 'fav' && !searching ? C.noFavourites : C.noMatch} />
+                emptyText={rail === 'fav' && !searching ? C.noFavourites : `${C.noMatchTry(scopeQ.text || query)} ${C.scopeTyped}`} />
+              {searching && searchResult.left > 0 && !reveal ? (
+                <p data-scope-more className="flex items-center gap-1 px-2.5 py-1 type-meta text-muted-foreground"><span>{C.scopeMore(searchResult.left)}</span><span aria-hidden>·</span>
+                  <Button variant="quiet" size="xs" data-scope-show onClick={() => { setReveal(true); search.current?.focus(); }}>{C.scopeShow}</Button></p>
+              ) : null}
               {railAccount && !searching && rail !== 'fav' && !expanded && total > visible.length ? (
                 <div className="px-1 pt-0.5"><Button variant="quiet" size="sm" data-switch-all onClick={() => { setExpanded(true); search.current?.focus(); }}>{C.allModels(railAccount.cliName)}</Button></div>
               ) : null}
@@ -584,5 +715,46 @@ function CarryConfirm({ parentId, target, row, effort, typed, fromLabel, toLabel
         </div>
       </div>
     </Dialog>
+  );
+}
+
+/**
+ * Ticket 1370: the provider filter row under the search. A chip shows only that provider (several can be on); Option-click or Delete hides
+ * it (the same setting as Settings › Show in model picker); "N hidden" shows hidden ones again; Reset clears both. Remembered in prefs.
+ */
+function ScopeChips({ groups, rows, accountOf, include, hidden, onChanged }: {
+  groups: readonly AgentGroup[]; rows: readonly PickRow[]; accountOf(id: string): SwitchAccount | undefined;
+  include: readonly string[]; hidden: readonly string[]; onChanged(): void;
+}) {
+  const C = MODEL_SWITCHER.copy;
+  const update = (patch: { pickerInclude?: string[]; pickerHidden?: string[] }) => { usePrefs.getState().update(patch); onChanged(); };
+  const agents = groups.map((g) => ({ key: g.agent === 'acp' ? `acp:${g.accounts[0]?.id ?? ''}` : g.agent, name: g.name }));
+  const shown = agents.filter((a) => !hidden.includes(a.key));
+  const hiddenNames = agents.filter((a) => hidden.includes(a.key)).map((a) => a.name);
+  const hiddenCount = hidden.length;
+  const quick = [
+    ...(rows.some((r) => isLocalRow(r, accountOf(r.accountId))) ? [{ key: LOCAL_KEY, name: C.scopeLocal }] : []),
+    ...(groups.some((g) => g.accounts.some((a) => !hasQuota(a))) ? [{ key: QUOTA_KEY, name: C.scopeQuota }] : []),
+  ];
+  const hide = (key: string) => update({ pickerHidden: [...hidden.filter((k) => k !== key), key], pickerInclude: include.filter((k) => k !== key) });
+  const chip = (c: { key: string; name: string }, canHide: boolean) => (
+    <Tooltip key={c.key} label={canHide ? C.scopeChipTip(c.name) : c.name}>
+      <Button size="xs" variant="ghost" aria-pressed={include.includes(c.key)} data-scope={c.key}
+        onClick={(e) => { if (canHide && e.altKey) hide(c.key); else update({ pickerInclude: toggleKey(include, c.key) }); }}
+        onKeyDown={(e) => { if (canHide && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); hide(c.key); } }}>{c.name}</Button>
+    </Tooltip>
+  );
+  return (
+    <div role="group" aria-label={C.scopeLabel} data-model-scope className="flex shrink-0 flex-wrap items-center gap-1 border-b border-border px-0.5 py-1.5">
+      <Button size="xs" variant="ghost" aria-pressed={include.length === 0} data-scope="all" onClick={() => update({ pickerInclude: [] })}>{C.scopeAll}</Button>
+      {shown.map((c) => chip(c, true))}
+      {quick.map((c) => chip(c, false))}
+      {hiddenCount > 0 ? (
+        <Tooltip label={C.scopeHiddenTip(hiddenNames.length > 0 ? hiddenNames.join(', ') : String(hiddenCount))}>
+          <Button size="xs" variant="quiet" data-scope-hidden onClick={() => update({ pickerHidden: [] })}>{C.scopeHidden(hiddenCount)}</Button>
+        </Tooltip>
+      ) : null}
+      {include.length > 0 || hiddenCount > 0 ? <Button size="xs" variant="quiet" data-scope-reset onClick={() => update({ pickerInclude: [], pickerHidden: [] })}>{C.scopeReset}</Button> : null}
+    </div>
   );
 }

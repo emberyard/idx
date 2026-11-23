@@ -153,8 +153,8 @@ describe('composer: the model chip keeps its name on a compact slab', () => {
     ro.resizeAll(LAYOUT.composerCompactMaxWidth - 1);
     expect(toolbar).toHaveAttribute('data-compact', 'true');
     const model = screen.getByRole('button', { name: /^Model:/ });
-    expect(model.querySelector('.truncate')).not.toBeNull();
-    expect(model.querySelector('.truncate')!.textContent).not.toBe('');
+    expect(model.querySelector('[data-model-name]')).not.toBeNull();
+    expect(model.querySelector('[data-model-name]')!.textContent).not.toBe('');
     // The mode chip keeps its label: it is the safety-relevant one.
     expect(screen.getByRole('button', { name: /^Mode:/ })).toHaveTextContent(/\w/);
   });
@@ -162,7 +162,7 @@ describe('composer: the model chip keeps its name on a compact slab', () => {
     renderWithIdx(<Composer />, { state: { ...chat, activeSessionByProject: {}, draft: { model: null, mode: 'ask' as const, profileId: 'personal' } } });
     ro.resizeAll(LAYOUT.composerCompactMaxWidth);
     expect(screen.getByRole('group', { name: 'Message options' })).not.toHaveAttribute('data-compact');
-    expect(screen.getByRole('button', { name: /^Model:/ }).querySelector('.truncate')).not.toBeNull();
+    expect(screen.getByRole('button', { name: /^Model:/ }).querySelector('[data-model-name]')).not.toBeNull();
   });
 });
 

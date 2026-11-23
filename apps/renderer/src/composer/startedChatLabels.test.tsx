@@ -44,7 +44,8 @@ describe('a started chat never shows a nameless model chip or a wordless mode ch
     expect(chip.querySelector('[data-picker-label]')!.textContent).toBe('Claude');
     // The model's name shrinks with an ellipsis but keeps a minimum width: it never vanishes and never sits under another control.
     expect(chip.className).toContain('min-w-0');
-    expect(chip.querySelector('[data-picker-label]')!.className).toMatch(/min-w-14.*truncate|truncate.*min-w-14/);
+    expect(chip.querySelector('[data-picker-label]')!.className).toContain('min-w-14');
+    expect(chip.querySelector('[data-picker-label] [data-model-name]')).not.toBeNull(); // IDX-1370: cut in the middle, tag kept
     expect(screen.getByRole('button', { name: /^Mode: / }).className).toContain('shrink-0!');
   });
 });

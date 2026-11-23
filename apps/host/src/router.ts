@@ -487,6 +487,7 @@ export function registerCoreHandlers(
     if (!s.accounts) return { models: [], source: 'none' as const };
     return s.accounts.models(p.id);
   });
+  server.handle('account.localOffer', async () => (s.accounts ? s.accounts.localOffer() : { models: [] }));
   server.handle('account.checkEndpoint', (p) => {
     if (!s.accounts) throw new Error('Account checks are not available in this host');
     return s.accounts.checkEndpoint(p);

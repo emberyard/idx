@@ -92,6 +92,10 @@ export interface AccountServiceDeps {
   probe?: AccountProbe | undefined;
   /** IDX-78: the endpoint "Check" (tests pass a fake). */
   fetch?: FetchFn | undefined;
+  /** IDX-1371: the "Show local models when Ollama is running" setting. Absent = on. */
+  showLocalModels?: (() => boolean) | undefined;
+  /** IDX-1371: where the zero-setup offer looks (tests point it at a loopback stub). Default `ACCOUNTS.custom.localOffer.baseUrl`. */
+  localOfferBase?: string | undefined;
   /**
    * IDX-98: a Gemini account's catalog with no chat (`initialize` + `session/new`, no prompt, no tokens) under its env.
    * Absent = Gemini lists are only learnt from running chats.
@@ -797,6 +801,18 @@ export class AccountService {
     const configured = (ids: string[]): ModelInfo[] => ids.map((v) => ({ value: v, displayName: v, description: 'Saved on this account' }));
     if (kind === 'claude-custom') {
       const ids = customModels(c);
+      // IDX-1371: a local server (Ollama) lists what it has right now; the saved ids stay, after the live ones.
+      if (c.endpointMode === 'local' && isLocalUrl(c.baseUrl)) {
+        const live = await this.#localModels(id, c);
+        if (live !== null) {
+          const have = new Set(live.map((m) => m.value));
+          const saved = ids.filter((v) => !have.has(v)).map((v): ModelInfo => ({ value: v, displayName: v, description: ACCOUNTS.custom.discoverCopy.savedOnly }));
+          return { models: [...live, ...saved], source: 'configured' };
+        }
+        const url = normalizeBaseUrl(c.baseUrl);
+        const host = url ? new URL(url).host : (c.baseUrl ?? '');
+        return { models: configured(ids), source: 'configured', detail: ACCOUNTS.custom.discoverCopy.notRunning(host) };
+      }
       return { models: configured(ids), source: 'configured', ...(ids.length ? {} : { detail: 'Add model ids in Settings ▸ Accounts' }) };
     }
     if (kind === 'claude-bedrock' || kind === 'claude-vertex') {
@@ -820,6 +836,67 @@ export class AccountService {
     cached = read();
     if (cached) return { models: cached.list, source: gemini ? 'acp' : 'cli', ...(cached.modes ? { modes: cached.modes } : {}) };
     return { models: [], source: 'none', detail: gemini ? 'Gemini CLI did not list its models (is it signed in?)' : 'The CLI did not list its models' };
+  }
+
+  /**
+   * IDX-1371: zero setup. With the setting on and no Ollama account yet, the installed chat models of an Ollama on its default LOOPBACK
+   * address (one quick GET, cached like `#localModels`); else none. Never a pull or a download; never a non-loopback address.
+   */
+  async localOffer(): Promise<{ models: ModelInfo[]; baseUrl?: string }> {
+    const O = ACCOUNTS.custom.localOffer;
+    if (this.d.showLocalModels && !this.d.showLocalModels()) return { models: [] };
+    const base = normalizeBaseUrl(this.d.localOfferBase ?? O.baseUrl);
+    if (base === undefined) return { models: [] };
+    const target = new URL(base);
+    if (!O.loopbackHosts.includes(target.hostname)) return { models: [] };
+    const portOf = (u: URL): string => u.port || (u.protocol === 'https:' ? '443' : '80');
+    // An account already pointing at a local Ollama (any loopback name, same port) means the offer is not needed.
+    const have = this.d.profiles.listPublic().some((p) => {
+      if (this.d.profiles.kind(p.id) !== 'claude-custom') return false;
+      const u = normalizeBaseUrl(this.d.profiles.get(p.id).config?.baseUrl);
+      if (u === undefined) return false;
+      const url = new URL(u);
+      return O.loopbackHosts.includes(url.hostname) && portOf(url) === portOf(target);
+    });
+    if (have) return { models: [] };
+    const list = await this.#localModels('__local-offer__', { baseUrl: base });
+    return list && list.length > 0 ? { models: list, baseUrl: base } : { models: [] };
+  }
+
+  /** IDX-1371: the last live list per local account, so opening the picker twice in a row asks the server once. */
+  #localCache = new Map<string, { at: number; list: ModelInfo[] }>();
+
+  /**
+   * IDX-1371: the models a local custom endpoint serves right now, or null when nothing answered. GETs only the saved base URL
+   * (`ACCOUNTS.custom.discover.paths`), never following a redirect, with the account's own token when one is saved. Models that only
+   * embed (Ollama says `capabilities: ["embedding"]`) are left out: they cannot chat.
+   */
+  async #localModels(id: string, c: AccountConfig): Promise<ModelInfo[] | null> {
+    const D = ACCOUNTS.custom.discover;
+    const hit = this.#localCache.get(id);
+    if (hit && this.d.now() - hit.at < D.cacheMs) return hit.list;
+    const base = normalizeBaseUrl(c.baseUrl);
+    if (base === undefined) return null;
+    const headers: Record<string, string> = { accept: 'application/json' };
+    const launch = await this.d.profiles.resolveLaunch(id).catch(() => undefined);
+    const token = launch?.env.ANTHROPIC_AUTH_TOKEN ?? launch?.env.ANTHROPIC_API_KEY;
+    if (token !== undefined && token !== '' && token !== ACCOUNTS.custom.placeholderToken) {
+      if (c.authHeader === 'x-api-key') headers['x-api-key'] = token; else headers.authorization = `Bearer ${token}`;
+    }
+    const doFetch: FetchFn = this.d.fetch ?? ((u, init) => fetch(u, init));
+    for (const path of D.paths) {
+      try {
+        const r = await doFetch(`${base}${path}`, { method: 'GET', headers, redirect: 'manual', signal: AbortSignal.timeout(D.timeoutMs) });
+        if (r.status < 200 || r.status > 299) continue;
+        const list = localModelList(await r.text(), D.maxBytes, D.maxModels);
+        if (list === null) continue;
+        this.#localCache.set(id, { at: this.d.now(), list });
+        return list;
+      } catch {
+        return null; // nothing listening: the other path will not answer either
+      }
+    }
+    return null;
   }
 
   /**
@@ -1233,6 +1310,45 @@ export function modelIds(body: string): string[] {
     return typeof id === 'string' && id.length <= ACCOUNTS.custom.modelIdMax ? [id] : [];
   });
   return [...new Set(ids)].slice(0, ACCOUNTS.custom.modelsMax);
+}
+
+/**
+ * IDX-1371: a local server's model list as picker rows. Ollama's `/api/tags` (`models[]` with `name`, `size`, `details.parameter_size`,
+ * `details.quantization_level`; `details.context_length` and `capabilities` when the server sends them) or an OpenAI-style `/v1/models`
+ * (`data[].id`). Null when the body is neither. Only what the server said; nothing is guessed from a name.
+ */
+export function localModelList(body: string, maxBytes: number, maxModels: number): ModelInfo[] | null {
+  if (body.length > maxBytes) return null;
+  let j: unknown;
+  try { j = JSON.parse(body); } catch { return null; }
+  const o = typeof j === 'object' && j !== null ? (j as Record<string, unknown>) : null;
+  if (!o) return null;
+  const rows = Array.isArray(o.models) ? o.models : Array.isArray(o.data) ? o.data : null;
+  if (!rows) return null;
+  const str = (v: unknown, max = 32): string | undefined => (typeof v === 'string' && v.trim() !== '' && v.length <= max ? v.trim() : undefined);
+  const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined);
+  const out: ModelInfo[] = [];
+  const seen = new Set<string>();
+  for (const m of rows) {
+    if (typeof m !== 'object' || m === null) continue;
+    const r = m as Record<string, unknown>;
+    const name = str(r.name ?? r.model ?? r.id, ACCOUNTS.custom.modelIdMax);
+    if (!name || seen.has(name)) continue;
+    const caps = Array.isArray(r.capabilities) ? r.capabilities.filter((x): x is string => typeof x === 'string') : null;
+    if (caps && caps.includes('embedding') && !caps.includes('completion')) continue;
+    seen.add(name);
+    const d = typeof r.details === 'object' && r.details !== null ? (r.details as Record<string, unknown>) : {};
+    const size = num(r.size);
+    const ctx = num(d.context_length);
+    const params = str(d.parameter_size);
+    const quant = str(d.quantization_level);
+    out.push({
+      value: name, displayName: name,
+      facts: { local: true, ...(size ? { sizeBytes: size } : {}), ...(params ? { parameterSize: params } : {}), ...(quant ? { quantization: quant } : {}), ...(ctx ? { contextTokens: Math.round(ctx) } : {}) },
+    });
+    if (out.length >= maxModels) break;
+  }
+  return out;
 }
 
 /** IDX-78: a custom endpoint's auto label: Local / Gateway and the host (never the token). */

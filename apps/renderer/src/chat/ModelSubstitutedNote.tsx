@@ -10,5 +10,5 @@ export function ModelSubstitutedNote({ sessionId }: { sessionId: string }) {
   const models = useIdx((s) => s.models);
   const swapped = kind === 'gemini' ? substitution(usage, models) : null;
   if (!swapped) return null;
-  return <p role="status" data-model-substituted className="type-meta text-muted-foreground">{MODELS.substituted(swapped.asked, swapped.ran)}</p>;
+  return <p role="status" data-model-substituted className="type-meta wrap-anywhere text-muted-foreground">{MODELS.substituted(swapped.asked, swapped.ran)}</p>;
 }

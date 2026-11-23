@@ -264,6 +264,8 @@ a { color: inherit; text-decoration: none; }
 /* Mode sheet: the selected row stays the same card. The tick sits on the right, centred on the two lines. */
 .choice.choice-mode { flex-direction: row; align-items: center; gap: calc(var(--s) * 3); }
 .choice-copy { display: flex; flex-direction: column; align-items: flex-start; gap: calc(var(--s) * 0.5); flex: 1; min-width: 0; }
+/* IDX-1370: a long model name (`org/name-GGUF:Q5_K_M`) wraps whole in a picker row; it is never cut. */
+.choice-copy > span { overflow-wrap: anywhere; }
 .choice-tick { flex: none; width: calc(var(--s) * 5); height: calc(var(--s) * 5); margin-left: auto; color: var(--idx-foreground); }
 .choice.choice-mode[aria-pressed='true'] { background: var(--idx-card); color: var(--idx-foreground); border-color: var(--idx-border); }
 .choice.choice-mode[aria-pressed='true'] small { color: var(--idx-muted-foreground); }

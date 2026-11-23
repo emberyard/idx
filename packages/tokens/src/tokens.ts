@@ -603,7 +603,8 @@ export const size = {
   'settings-nav': '213px',
   /** Floor for the model menu. It grows with its longest line up to `model-menu-max`, so one item does not wrap. */
   'model-menu': '200px',
-  'model-menu-max': '320px',
+  /** IDX-1370: wide enough to show a long local model name whole on a big screen (still never past the window: the menu caps itself to the room) (`org/name-GGUF:Q5_K_M`); a longer one is cut in the middle, its tag kept. */
+  'model-menu-max': '720px',
   /** Change 25: an Appearance theme picture. */
   swatch: '120px',
   'swatch-h': '72px',
