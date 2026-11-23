@@ -271,6 +271,89 @@ export interface GateDeps extends Omit<PagePlanDeps, 'method' | 'origin'> {
   allow?: AllowContext | undefined;
   /** IDX-1359: told of every request the gate lets the handler serve (the handler serves nothing else). */
   approve?(url: string): void;
+  /** IDX-1360 (the rule): told of every frame or main-frame page load it lets through that a page of another folder caused. */
+  crossFolderPage?(url: string): void;
+}
+
+/**
+ * IDX-1360 (reviews 2 and 3 of #1316): THE RULE. Whenever a local page causes a page of ANOTHER folder to load, in any frame (top, frame,
+ * nested, named target, sandboxed, srcdoc child) and by any means (click or not, link, script, form, redirect), that page loads with no
+ * input the first page chose: no query, no hash, an empty window.name, and no opener beyond what an embedded frame has. The same top-level
+ * tree is no exception (one clickjacked click would otherwise run a payload in a sibling folder). Only loads the owner starts from the app
+ * (address bar, chat link, Reports list) keep their query and hash. A page's own folder tree is unchanged.
+ * Where it is enforced: the main frame here and in the view (a real click is also required, below); frames in the view's
+ * will-frame-navigate (a cross-folder frame load carrying a query or hash is refused: the hook cannot rewrite it) and in the gate (which
+ * notes every cross-folder page load for the pane preload, which drops what is left and clears window.name before the page's own script).
+ *
+ * The main frame: Electron reports no user gesture on will-navigate (44.7: url, isSameDocument, isMainFrame, frame, initiator), so the
+ * pane's isolated-world preload reports each real (isTrusted) click on a link, and the view passes `clicked` here.
+ *  - same: the target is in the page's own folder tree (it could read it anyway): unchanged.
+ *  - refuse: another folder, and not a real click on a link to exactly that address; or not a page; or a system path.
+ *  - load: another folder by a real click. The view loads it itself, without query or hash.
+ */
+export type PageNavigation = { kind: 'same' } | { kind: 'refuse' } | { kind: 'load'; fileUrl: string; path: string };
+
+/** The file path a local address names (`idx-page://<any host>/<path>` or `file:///<path>`), with its query and hash; null for any other address. */
+export function localTargetOf(url: string): { path: string; search: string; hash: string } | null {
+  let u: URL;
+  try { u = new URL(url); } catch { return null; }
+  if (u.protocol === `${LOCAL_PAGE.scheme}:`) {
+    const p = pagePathOf(u);
+    return p === null ? null : { path: p, search: u.search, hash: u.hash };
+  }
+  if (u.protocol === 'file:' && (u.host === '' || u.host === 'localhost')) {
+    try { return { path: fileURLToPath(u), search: u.search, hash: u.hash }; } catch { return null; }
+  }
+  return null;
+}
+
+/**
+ * IDX-1360: does a load of `toUrl` caused by the document at `fromUrl` cross into another folder? null when the rule does not apply
+ * (the document is not a local page, or the target is not a local address). The router host and an unknown token own no folder.
+ */
+export function crossesFolder(fromUrl: string, toUrl: string, roots: PageRoots): boolean | null {
+  let from: URL;
+  try { from = new URL(fromUrl); } catch { return null; }
+  if (from.protocol !== `${LOCAL_PAGE.scheme}:`) return null;
+  const to = localTargetOf(toUrl);
+  if (to === null) return null;
+  const root = isRouter(from.host) ? undefined : roots.get(from.host);
+  return !(root && isPathInRoot(to.path, root));
+}
+
+export function planPageNavigation(fromUrl: string, toUrl: string, clicked: boolean, roots: PageRoots, homes: readonly string[]): PageNavigation | null {
+  const cross = crossesFolder(fromUrl, toUrl, roots);
+  if (cross === null) return null; // not a local page, or not a local target: the view's other rules
+  if (!cross) return { kind: 'same' };
+  const to = localTargetOf(toUrl)!;
+  if (!clicked || !PAGE_EXT.has(extname(to.path).toLowerCase()) || isSystemPath(to.path, homes)) return { kind: 'refuse' };
+  return { kind: 'load', path: to.path, fileUrl: fileUrlOfPath(to.path) };
+}
+
+/**
+ * IDX-1360 (the rule; L3-3): page loads a local page caused in another folder, per pane (webContents id), keyed by the URL without its
+ * hash. The pane preload asks once, at the start of every local document: a marked one has its query and hash dropped from the address
+ * and window.name cleared before the page's own script runs. Each mark is used once and expires.
+ */
+export class CrossFolderMarks {
+  private readonly byKey = new Map<string, number[]>();
+  constructor(private readonly ttlMs: number = LOCAL_PAGE.markTtlMs, private readonly now: () => number = Date.now) {}
+  private static key(wc: number, url: string): string { const i = url.indexOf('#'); return `${wc} ${i === -1 ? url : url.slice(0, i)}`; }
+  mark(wc: number, url: string): void {
+    const k = CrossFolderMarks.key(wc, url);
+    const t = this.now();
+    this.byKey.set(k, [...(this.byKey.get(k) ?? []).filter((x) => t - x < this.ttlMs), t]);
+    if (this.byKey.size > 4096) for (const [key, v] of this.byKey) if (v.every((x) => t - x >= this.ttlMs)) this.byKey.delete(key);
+  }
+  take(wc: number, url: string): boolean {
+    const k = CrossFolderMarks.key(wc, url);
+    const t = this.now();
+    const live = (this.byKey.get(k) ?? []).filter((x) => t - x < this.ttlMs);
+    const ok = live.length > 0;
+    if (ok) live.shift();
+    if (live.length === 0) this.byKey.delete(k); else this.byKey.set(k, live);
+    return ok;
+  }
 }
 
 /** Only IDX itself and local pages may ask the scheme for anything; a web page (http, https, data, …) never may. */
@@ -287,11 +370,19 @@ export function isLocalInitiator(initiator: string | undefined, nearestOrigin?: 
  * one that learned the token (a token leaks through postMessage's e.origin), goes through the cross-folder rules, exactly as through
  * the router host: so a token is never enough on its own. A classic <script> sends no Origin header, so the handler cannot tell; this can.
  */
-export function isOwnSender(host: string, initiator: string | undefined, nearestOrigin?: string | null): boolean {
+export function isOwnSender(host: string, initiator: string | undefined, nearestOrigin?: string | null, resourceType?: string): boolean {
   if (initiator === undefined) return true;
   const self = `${LOCAL_PAGE.scheme}://${host}`;
-  return initiator === 'null' ? nearestOrigin === self : initiator === self;
+  // IDX-1360 (L2-4): for a navigation, the frame Electron names may be the frame being navigated, not the one that asked; an opaque
+  // (sandboxed) sender is then taken at that frame's word. So an opaque sender counts as the folder's own only for subresources.
+  // IDX-1360 (L3-5): nor for reads (fetch, XHR). The sandbox itself holds (the document's origin is opaque), but Chromium does not hold
+  // this scheme to CORS, so a sandboxed document's fetch of its own folder was served as the folder's own: an owner page that sandboxes
+  // content it does not trust would have let that content read the folder.
+  if (initiator === 'null') return !NAVIGATION_KINDS.has(resourceType ?? '') && !READ_KINDS.has(resourceType ?? '') && nearestOrigin === self;
+  return initiator === self;
 }
+const NAVIGATION_KINDS: ReadonlySet<string> = new Set(['mainFrame', 'subFrame']);
+const READ_KINDS: ReadonlySet<string> = new Set(['xhr', 'webSocket', 'other']);
 
 /** The token an `idx-page://<token>` origin names, or null. */
 const tokenOfOrigin = (o: string | null | undefined): string | null => {
@@ -386,7 +477,7 @@ export async function gateRequest(d: GateDeps): Promise<{ cancel: true } | Recor
   const asked = pagePathOf(u);
   if (asked === null) return {}; // planPageResponse refuses it
   const pass = (): Record<string, never> => { d.approve?.(d.url); return {}; };
-  if (root && isOwnSender(u.host, d.initiator, d.nearestOrigin)) {
+  if (root && isOwnSender(u.host, d.initiator, d.nearestOrigin, d.resourceType)) {
     let real: string | null = null;
     try { real = await d.realpath(asked); } catch { /* missing: planPageResponse answers 404 */ }
     if (real === null || isServable(real, root)) return pass();
@@ -404,7 +495,9 @@ export async function gateRequest(d: GateDeps): Promise<{ cancel: true } | Recor
   if (!allowed) return cancel;
   const token = d.roots.tokenFor(d.rootOf(dirname(asked)));
   const check = await planPageResponse({ ...d, method: 'HEAD', origin: null, url: `${LOCAL_PAGE.scheme}://${token}${encodeAbs(asked)}` });
-  return check.status === HTTP_STATUS.ok ? pass() : cancel;
+  if (check.status !== HTTP_STATUS.ok) return cancel;
+  if (NAVIGATION_KINDS.has(d.resourceType) && !(from && isPathInRoot(asked, from))) d.crossFolderPage?.(d.url);
+  return pass();
 }
 
 /**
