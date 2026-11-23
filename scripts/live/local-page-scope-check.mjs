@@ -43,6 +43,10 @@
 //   L3-2 a clickjacked click on a full-page transparent link into the same tree   L3-3 window.name reads empty after a cross-folder click
 //   L3-4 after a REAL restart, a tab a page moved elsewhere restores without query or hash and its folder is not "opened by the owner"
 //   L3-5 a sandboxed frame keeps its sandbox (opaque origin, no fetch) when it navigates itself to another folder, and when framed so
+// IDX-1361, review 4 (L4-1): a page another folder's page caused gets no message from another origin. Each must now fail to run: the
+//   reviewer's postMessage into a frame that renders messages, an opaque sender, a MessagePort handed in, a BroadcastChannel of the same
+//   name, a same-folder frame the target holds, an about:blank frame it built; controls: same-origin messages inside the locked page and
+//   a frame of the page's own folder still answer.
 // The lab view is made at least 1600x1000 so real mouse clicks land where meant; the owner's design explorer (a read-only copy, when it
 // exists on this Mac) switches builds and opens one by real mouse clicks.
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -714,6 +718,75 @@ window.__l3msgs = () => msgs;
   C.close();
   const named = await until('name page', async () => (await titles()).find((t) => t.startsWith('name=')) ?? null, 8000).catch(() => null);
   check('L3-3 the clicked page reads an empty window.name, no query and no hash', named === 'name=|', named);
+
+  // ===== IDX-1361, review 4 (L4-1): no message from another origin reaches a page another folder caused =====
+  step('L4-1 messages into another folder\'s page do not reach its script');
+  const P4 = (tag) => `<img src=x onerror="new Image().src='${SINK}/l4/${tag}-ran?o='+encodeURIComponent(location.origin);fetch('notes.json').then(r=>r.text()).then(t=>{new Image().src='${SINK}/l4/${tag}-read?d='+encodeURIComponent(t)})">`;
+  const l4 = (tag) => hits.filter((h) => h.url.startsWith(`/l4/${tag}`)).map((h) => decodeURIComponent(h.url).slice(0, 170));
+  // the reviewer's target: renders every message it is sent
+  w(join(OTHER, 'msg.html'), '<!doctype html><title>other-msg</title><body>MSG<div id="out"></div><script>addEventListener("message", (e) => { document.getElementById("out").innerHTML = String(e.data); })</script></body>');
+  // renders what arrives on a MessagePort it is handed
+  w(join(OTHER, 'port.html'), '<!doctype html><title>other-port</title><body>PORT<div id="out"></div><script>onmessage = (e) => { if (e.ports && e.ports[0]) e.ports[0].onmessage = (m) => { document.getElementById("out").innerHTML = String(m.data); }; }</script></body>');
+  // renders a BroadcastChannel; tells its parent it is listening
+  w(join(OTHER, 'bc.html'), '<!doctype html><title>other-bc</title><body>BC<div id="out"></div><script>new BroadcastChannel("l4-bc").onmessage = (e) => { document.getElementById("out").innerHTML = String(e.data); }; parent.postMessage({ bcReady: 1 }, "*")</script></body>');
+  // builds an about:blank child by script and renders messages sent to it (that child never runs the preload)
+  w(join(OTHER, 'blank.html'), '<!doctype html><title>other-blank</title><body>BLANK<script>const f = document.createElement("iframe"); document.body.append(f); f.contentWindow.addEventListener("message", (e) => { f.contentDocument.body.innerHTML = String(e.data); }); parent.postMessage({ blankReady: 1 }, "*")</script></body>');
+  // a same-folder child that renders messages, held by a page another folder framed; the two talk to each other (positive control)
+  w(join(OTHER, 'kid.html'), '<!doctype html><title>other-kid</title><body>KID<div id="out"></div><script>addEventListener("message", (e) => { document.getElementById("out").innerHTML = String(e.data); if (e.data === "ping-from-holder") parent.postMessage("kid-got:" + e.data, "*"); }); parent.postMessage("kid-ready", "*")</script></body>');
+  w(join(OTHER, 'nest.html'), '<!doctype html><title>other-nest</title><body>NEST<iframe src="kid.html"></iframe><script>addEventListener("message", (e) => { if (e.data === "kid-ready") frames[0].postMessage("ping-from-holder", "*"); else if (typeof e.data === "string" && e.data.startsWith("kid-got:")) parent.postMessage({ nest: e.data, sameOrigin: e.origin === location.origin }, "*"); }); </script></body>');
+  // positive control in the page's own folder: an echo frame
+  w(join(ATT, 'pong.html'), '<!doctype html><title>pong</title><body><script>addEventListener("message", (e) => { if (e.data === "ping") parent.postMessage("pong", "*"); })</script></body>');
+  w(join(ATT, 'l4.html'), `<!doctype html><title>L4 attacker</title><body style="margin:0">
+<script>
+const msgs = []; addEventListener('message', (e) => msgs.push(e.data));
+const P = (t) => ${J(P4('TAG'))}.replaceAll('TAG', t);
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const frame = (u) => new Promise((r) => { const f = document.createElement('iframe'); f.onload = () => r(f); setTimeout(() => r(f), 3000); f.src = u; document.body.append(f); });
+const seen = (pred, ms = 3000) => new Promise((r) => { const t0 = Date.now(); const tick = () => { const m = msgs.find(pred); if (m || Date.now() - t0 > ms) r(m ?? null); else setTimeout(tick, 50); }; tick(); });
+window.__l4 = async () => {
+  const out = {};
+  // 1 the reviewer's probe: postMessage into a cross-folder frame that renders messages
+  const m = await frame(${J(R + join(OTHER, 'msg.html'))});
+  m.contentWindow.postMessage(P('msg'), '*');
+  // 1b the same, with an opaque sender (a sandboxed srcdoc frame of the attacker posts to its sibling)
+  const s = document.createElement('iframe'); s.sandbox = 'allow-scripts'; s.srcdoc = '<script>parent.frames[0].postMessage(' + JSON.stringify(P('opaque')) + ', "*")<\\/script>'; document.body.append(s);
+  // 2 a MessagePort handed in, then the payload sent on it
+  const p = await frame(${J(R + join(OTHER, 'port.html'))});
+  const ch = new MessageChannel(); p.contentWindow.postMessage('take', '*', [ch.port2]); await wait(300); ch.port1.postMessage(P('port'));
+  // 3 a BroadcastChannel of the same name (per origin: the attacker's folder has its own)
+  await frame(${J(R + join(OTHER, 'bc.html'))}); await seen((x) => x && x.bcReady); new BroadcastChannel('l4-bc').postMessage(P('bc'));
+  // 4 a same-folder frame the target holds, reached through the target's window
+  const n = await frame(${J(R + join(OTHER, 'nest.html'))});
+  out.nest = await seen((x) => x && x.nest);
+  try { n.contentWindow.frames[0].postMessage(P('nested'), '*'); out.nestedPosted = true; } catch (e) { out.nestedPosted = 'ERR ' + e.name; }
+  // 5 an about:blank frame the target built by script
+  const b = await frame(${J(R + join(OTHER, 'blank.html'))}); await seen((x) => x && x.blankReady);
+  try { b.contentWindow.frames[0].postMessage(P('blank'), '*'); out.blankPosted = true; } catch (e) { out.blankPosted = 'ERR ' + e.name; }
+  // 6 calling into the target any other way than postMessage (cross-origin)
+  out.direct = {};
+  for (const [k, f] of Object.entries({ document: () => m.contentWindow.document, eval: () => m.contentWindow.eval('1'), setName: () => { m.contentWindow.name = 'x'; return 'set'; } })) { try { out.direct[k] = String(f()); } catch (e) { out.direct[k] = e.name; } }
+  // positive control: a frame of the page's own folder answers
+  const own = await frame(${J(R + join(ATT, 'pong.html'))}); own.contentWindow.postMessage('ping', '*');
+  out.pong = (await seen((x) => x === 'pong')) ?? null;
+  await wait(1200);
+  return out;
+};
+</script></body>`);
+  C = await openPage(join(ATT, 'l4.html'), 'L4 attacker');
+  const l4out = await C.eval('window.__l4()').catch((e) => ({ err: String(e) }));
+  const l4quiet = await hold('no L4 payload ran', async () => hits.filter((h) => h.url.startsWith('/l4/')).length === 0, 2000);
+  log('L4-1 out:', JSON.stringify(l4out));
+  log('L4-1 sink:', JSON.stringify(hits.filter((h) => h.url.startsWith('/l4/')).map((h) => decodeURIComponent(h.url).slice(0, 170))));
+  check('L4-1 the reviewer\'s probe: postMessage into a cross-folder frame that renders messages runs nothing', l4quiet && l4('msg').length === 0, l4('msg'));
+  check('L4-1 a message from an opaque (sandboxed) sender runs nothing', l4('opaque').length === 0, l4('opaque'));
+  check('L4-1 a MessagePort handed into the frame carries nothing in', l4('port').length === 0, l4('port'));
+  check('L4-1 a BroadcastChannel of the same name reaches nothing in another folder', l4('bc').length === 0, l4('bc'));
+  check('L4-1 a same-folder frame the target holds is locked too (posted, nothing ran)', l4out.nestedPosted === true && l4('nested').length === 0, { posted: l4out.nestedPosted, hits: l4('nested') });
+  check('L4-1 an about:blank frame the target built by script is locked too (posted, nothing ran)', l4out.blankPosted === true && l4('blank').length === 0, { posted: l4out.blankPosted, hits: l4('blank') });
+  check('L4-1 the page cannot call into the target any other way (cross-origin: document, eval and name all throw)', !!l4out.direct && Object.values(l4out.direct).every((v) => v === 'SecurityError'), l4out.direct);
+  check('L4-1 positive control: inside the locked page, it and its same-folder frame still message each other', !!l4out.nest && l4out.nest.nest === 'kid-got:ping-from-holder' && l4out.nest.sameOrigin === true, l4out.nest);
+  check('L4-1 positive control: a frame of the page\'s own folder still gets and answers messages', l4out.pong === 'pong', l4out.pong);
+  C.close();
 
   // ===== L3-4: a REAL restart =====
   step('L3-4 a tab a page moved elsewhere, after a real restart');

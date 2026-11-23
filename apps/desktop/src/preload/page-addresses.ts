@@ -13,6 +13,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { ADDRESS_ATTRIBUTES, PAGE_CLICK_CHANNEL, PAGE_ROUTER, PAGE_STRIP_CHANNEL, mapAttribute, mapCss } from '../shared/page-addresses';
 import { patchMainWorld } from './page-main-world';
+import { lockChildMessagesMainWorld, lockMessages, parentIsLocked } from './page-messages';
 
 /** A local page, or a frame that inherits a local page's origin (srcdoc, about:blank built by script). */
 const isLocal = location.protocol === 'idx-page:' || (location.protocol === 'about:' && String(self.origin).startsWith('idx-page://'));
@@ -20,13 +21,27 @@ const isLocal = location.protocol === 'idx-page:' || (location.protocol === 'abo
 if (isLocal) {
   // IDX-1360 (the rule; L3-1, L3-3): a page of another folder caused this load (the view knows; it asks nothing of the page). Before any of
   // this page's own script runs, nothing that page chose is left: the address loses its query and hash, and window.name is emptied.
+  let crossFolder = false;
   if (location.protocol === 'idx-page:') {
-    let crossFolder = false;
     try { crossFolder = ipcRenderer.sendSync(PAGE_STRIP_CHANNEL, location.href) === true; } catch { /* the view is gone */ }
     if (crossFolder) {
       try { if (location.search !== '' || location.hash !== '') history.replaceState(history.state, '', location.pathname); } catch { /* keep going */ }
       try { window.name = ''; } catch { /* keep going */ }
     }
+  }
+  // IDX-1361 (L4-1): such a page, and every same-origin frame it holds, gets no message from another origin (page-messages.ts). Added
+  // here, before the page's own script exists, so this listener is first on window and stops the page's listeners in every world.
+  if (crossFolder || parentIsLocked(window)) {
+    lockMessages(window as unknown as Parameters<typeof lockMessages>[0]);
+    try { contextBridge.executeInMainWorld({ func: lockChildMessagesMainWorld }); } catch { /* the observer below still locks child frames */ }
+    const lockFrames = (n: Node): void => {
+      if (!(n instanceof Element)) return;
+      const frames = n instanceof HTMLIFrameElement || n instanceof HTMLFrameElement || n instanceof HTMLObjectElement ? [n] : [...n.querySelectorAll('iframe,frame,object')];
+      for (const f of frames) {
+        try { const w = (f as HTMLIFrameElement).contentWindow; if (w) lockMessages(w as unknown as Parameters<typeof lockMessages>[0]); } catch { /* another origin */ }
+      }
+    };
+    new MutationObserver((records) => { for (const r of records) r.addedNodes.forEach(lockFrames); }).observe(document, { subtree: true, childList: true });
   }
   // IDX-1360 (L2-3): images and frames a script builds before (or without) adding them, and open shadow roots: mapped in the main world.
   try { contextBridge.executeInMainWorld({ func: patchMainWorld, args: [PAGE_ROUTER] }); } catch { /* the observer below still maps the document */ }
