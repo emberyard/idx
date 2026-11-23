@@ -20,6 +20,7 @@ import { IPC } from '../shared/ipc';
 import { DockMenuController, type DockAction, type DockRow } from './attention/dock-menu';
 import { bounceDock, setDockBadge, setDockMenu, showNotification } from './attention/electron';
 import { createReminders } from './attention/reminders';
+import { PhoneFindNotice } from './attention/phone-find-notice';
 import { menuChats, needsCount } from './attention/menu-bar';
 import { AttentionNotifier } from './attention/notifier';
 import { startMenuBar } from './attention/tray';
@@ -30,7 +31,7 @@ import { RunningProcesses } from '@idx/protocol/schemas';
 import { DevServerScanner, type ProjectRoot } from './browser/dev-servers';
 import { debounced, execText, probeHttp } from './browser/host-probe';
 import { createElectronView, debugPages, windowViewHost } from './browser/electron-views';
-import { shownUrlOf } from './browser/page-protocol';
+import { setPageProjectFolders, shownUrlOf } from './browser/page-protocol';
 import { toHostInfo } from './host/endpoint';
 import { HostConnection, pingHost } from './host/host-api';
 import { isPidAlive, readHostLock, waitForHostLock } from './host/lockfile';
@@ -600,6 +601,9 @@ async function main(): Promise<void> {
     } catch { return undefined; }
   };
   let projectRoots: ProjectRoot[] = [];
+  let namedProjectRoots: ProjectRoot[] = [];
+  // IDX-1359, rule 3 (a): a local page may embed another folder's files from the tree of a project open in a window (as named and realpath'd).
+  setPageProjectFolders(() => [...projectRoots, ...namedProjectRoots].filter((r) => windows.windowOf(r.id) !== undefined).map((r) => r.path));
   const ownProcessIds = async (): Promise<Set<number>> => {
     const own = new Set<number>([process.pid, ...app.getAppMetrics().map((m) => m.pid)]);
     const lock = await readHostLock(lockPath).catch(() => null);
@@ -690,6 +694,7 @@ async function main(): Promise<void> {
       projectRoots = await Promise.all(projects.flatMap((p) => (!p.archived && p.path !== undefined ? [{ id: p.id, path: p.path }] : []))
         .map(async (r) => ({ id: r.id, path: (await realRoots([r.path]))[0] ?? r.path })));
       const paths = projects.flatMap((p) => (!p.archived && p.path !== undefined ? [p.path] : []));
+      namedProjectRoots = projects.flatMap((p) => (!p.archived && p.path !== undefined ? [{ id: p.id, path: p.path }] : []));
       previewRoots = await realRoots([...paths, await screenshotFolder(), clipboardImageDir]);
     } catch (err) { log('warn', `project.list failed: ${String(err)}`); }
   };
@@ -730,6 +735,22 @@ async function main(): Promise<void> {
 
   // IDX-932: a CLI's idx_chat_open follows the same open rule as a notification click.
   host.onOpenChat(({ projectId, sessionId }) => { if (sessionId) focusSession(projectId, sessionId); else openProjectFromDock(projectId, false); });
+
+  // ticket 1356: a phone on this Wi-Fi waits for the owner's click while no window is in front: one silent notification per request;
+  // clicking it brings a window forward (every window shows the prompt). Withdrawn once the request is answered or gone.
+  const phoneFind = new PhoneFindNotice({
+    focused: () => BrowserWindow.getFocusedWindow() !== null,
+    notify: (copy, onClick) => showNotification(copy, onClick, [], { silent: true }),
+    bringForward: () => {
+      const all = windows.describe();
+      const id = windows.defaultOpener() ?? all.find((w) => w.role !== 'view')?.id ?? all[0]?.id;
+      app.focus({ steal: true });
+      if (id) windows.focus(id);
+    },
+  });
+  host.onPhoneFind((r) => phoneFind.update(r));
+  host.onConnected(() => { void host.phoneFindNow().then((r) => phoneFind.update(r), () => { /* the next phone.changed carries it */ }); });
+  app.on('browser-window-blur', () => { setTimeout(() => phoneFind.blurred(), 250); }); // moving between two of its windows is not leaving the app
 
   host.onBrowserDrive((req) => {
     void (async () => {

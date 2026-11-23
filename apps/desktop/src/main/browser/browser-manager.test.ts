@@ -5,10 +5,11 @@ import { BrowserManager, type SavedBrowser, type ViewCallbacks, type ViewHandle,
 
 class FakeView implements ViewHandle {
   loaded: string[] = [];
+  loadOpts: Array<{ byPage?: boolean } | undefined> = [];
   bounds: Rect | null = null;
   destroyed = false;
   constructor(public readonly partition: string, public readonly cb: ViewCallbacks) {}
-  load(url: string): void { this.loaded.push(url); }
+  load(url: string, opts?: { byPage?: boolean }): void { this.loaded.push(url); this.loadOpts.push(opts); }
   url(): string { return this.loaded.at(-1) ?? ''; }
   title(): string { return 'T'; }
   loading(): boolean { return false; }
@@ -683,5 +684,25 @@ describe('drive', () => {
     const none = await bm.drive(ask({ op: 'read' }));
     expect(none.ok).toBe(false);
     expect(none.error).toContain('No browser tab');
+  });
+  it('IDX-1360 (L3-4): a tab a page moved elsewhere is saved as page-reached and restored without the owner\'s rights; the owner\'s own address is not', () => {
+    const { bm, views, persisted } = setup();
+    bm.openTab('p1', 'file:///Users/me/r/report.html');
+    views[0]!.cb.onNavigated('file:///Users/me/r/report.html');
+    expect(persisted.at(-1)!.p1!.tabs[0]!.byPage).toBeUndefined();
+    views[0]!.loaded.push('file:///Users/me/other/page.html'); // the view is there now (its URL wins)
+    views[0]!.cb.onNavigated('file:///Users/me/other/page.html');
+    const saved = persisted.at(-1)!;
+    expect(saved.p1!.tabs[0]).toEqual(expect.objectContaining({ url: 'file:///Users/me/other/page.html', byPage: true }));
+    // after a restart: the restored tab loads with byPage (the view strips query and hash and grants nothing)
+    const r = setup(JSON.parse(JSON.stringify(saved)) as SavedBrowser);
+    r.bm.setPanel('w1', 'p1', RECT);
+    expect(r.views[0]!.loaded).toEqual(['file:///Users/me/other/page.html']);
+    expect(r.views[0]!.loadOpts).toEqual([{ byPage: true }]);
+    // the owner loading an address again makes it the owner's
+    r.bm.navigate(r.bm.list('p1')[0]!.id, 'file:///Users/me/other/page.html');
+    expect(r.views[0]!.loadOpts.at(-1)).toBeUndefined();
+    r.views[0]!.cb.onNavigated('file:///Users/me/other/page.html');
+    expect(r.persisted.at(-1)!.p1!.tabs[0]!.byPage).toBeUndefined();
   });
 });

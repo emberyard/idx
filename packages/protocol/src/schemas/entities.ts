@@ -558,6 +558,12 @@ export const PhoneDevice = z.object({
   compat: z.enum(['phone-old', 'mac-old']).optional(),
   /** IDX-1335: this phone registered a step-up key when it paired (it can confirm Run without asking once the Mac allows it). */
   stepUp: z.boolean().optional(),
+  /** IDX-1347: paired from a QR inside the seal, and has since opened a sealed session with its secret and the token from that pairing. */
+  sealed: z.boolean().optional(),
+  /** IDX-1347: an iPhone app not paired with the seal: pairing it again from a QR encrypts home Wi-Fi (Settings shows one line). */
+  pairAgain: z.boolean().optional(),
+  /** IDX-1347: when this pairing replaced an earlier pairing of the same phone (Settings shows one dated line). */
+  replacedAt: z.number().optional(),
 });
 export type PhoneDevice = z.infer<typeof PhoneDevice>;
 
@@ -596,6 +602,27 @@ export const PhoneRemoteStatus = z.object({
   pairingLocked: z.boolean().optional(),
   /** IDX-1335 (finding 5): Run without asking from the phone is allowed (Settings ▸ Phone; on by default). */
   bypassFromPhone: z.boolean().optional(),
+  /** IDX-1347: false = unsealed home Wi-Fi connections are refused (Settings ▸ Phone). Absent = allowed, as before. */
+  plainHome: z.boolean().optional(),
+  /**
+   * IDX-1356: the one Settings switch "Allow unencrypted home Wi-Fi" = `lan && plainHome !== false` (today's stored values; nothing is
+   * rewritten until the owner flips it). Sealed home Wi-Fi and finding the Mac need no switch: they follow phone access.
+   */
+  unencryptedHome: z.boolean().optional(),
+  /** IDX-1356 R4-6: the find listener and advert are on (phones on this Wi-Fi can find this Mac). */
+  findOn: z.boolean().optional(),
+  /** A NEW phone may pair by finding this Mac ("Let a new phone pair by finding this Mac"; default off: pair by QR). */
+  findPair: z.boolean().optional(),
+  /**
+   * IDX-1356: a phone on the same Wi-Fi asks to pair (found by Bonjour, one tap on the phone). At most one at a time. The Mac shows three
+   * 6-digit numbers in random order (the exchange's code and two decoys; which one is real is never sent here); the phone shows its code;
+   * the owner clicks the one his phone shows. Present only while it waits for the click.
+   */
+  findRequest: z.object({ id: z.string().min(1), name: z.string(), choices: z.array(z.string().regex(/^\d{6}$/)).length(3), expiresAt: z.number() }).optional(),
+  /** IDX-1356: phones turned away three times ("Not this phone"); ignored until cleared in Settings ▸ Phone. */
+  findIgnored: z.array(z.object({ id: z.string().min(1), name: z.string(), at: z.number() })).optional(),
+  /** IDX-1356: this Mac's name in its Bonjour advert, while it advertises. */
+  findName: z.string().optional(),
   devices: z.array(PhoneDevice),
 });
 export type PhoneRemoteStatus = z.infer<typeof PhoneRemoteStatus>;
@@ -605,6 +632,8 @@ export const PhonePairing = z.object({
   url: z.string().min(1),
   expiresAt: Timestamp,
   qr: z.array(z.array(z.boolean())),
+  /** IDX-1347: the exact text inside the QR (it may carry the sealed path's one-time secret, so the desktop never prints it). */
+  scan: z.string().optional(),
 });
 export type PhonePairing = z.infer<typeof PhonePairing>;
 /** IDX-624: a folder a phone may turn into a project (a subfolder of a folder that already holds projects). */

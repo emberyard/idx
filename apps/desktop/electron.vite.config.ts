@@ -36,7 +36,8 @@ export default defineConfig({
       // Sandboxed preload can only require('electron'); bundle everything else.
       externalizeDeps: false,
       rolldownOptions: {
-        input: { index: resolve(here, 'src/preload/index.ts') },
+        // IDX-1359: page-addresses is the Browser pane's isolated-world preload (maps file:// addresses a local page's script sets).
+        input: { index: resolve(here, 'src/preload/index.ts'), 'page-addresses': resolve(here, 'src/preload/page-addresses.ts') },
         external: electronExternal,
         output: { format: 'cjs', entryFileNames: '[name].cjs' },
       },

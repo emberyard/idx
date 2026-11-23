@@ -411,7 +411,6 @@ export const APP_SCHEME = {
 /**
  * IDX-1333 (security review 22 Nov, finding 3): a local HTML page from chat loads in the Browser panel through this scheme, not file://,
  * `idx-page://<token>/<absolute path>` (IDX-1357: the path mirrors file://): one random token per folder, so pages in different folders are different origins.
- * `idx-page://<token>/<path under the folder>`: one random token per folder, so pages in different folders are different origins.
  */
 export const LOCAL_PAGE = {
   scheme: 'idx-page',
@@ -437,9 +436,24 @@ export const LOCAL_PAGE = {
    * folder origin, or refused. Nothing is ever served from this host.
    */
   routerHost: 'file',
-  /** IDX-1357: served text that gets its file:// addresses rewritten (larger files go out unchanged). */
-  rewriteTypes: ['text/html', 'application/xhtml+xml', 'image/svg+xml', 'text/css', 'text/javascript', 'application/json'],
+  /**
+   * IDX-1357, IDX-1359: served markup and css whose ADDRESSES get rewritten (larger files go out unchanged). Only addresses: the attributes
+   * below and css url()/@import. Visible text, script text and JSON stay as written; an address a script sets at run time is mapped by the
+   * pane's isolated-world preload (src/preload/page-addresses.ts) instead.
+   */
+  rewriteTypes: ['text/html', 'application/xhtml+xml', 'image/svg+xml', 'text/css'],
   rewriteMaxBytes: 32 * 1024 * 1024,
+  /** IDX-1359: HTML/SVG attributes that carry addresses (style: only its url() values). */
+  addressAttributes: ['src', 'href', 'srcset', 'imagesrcset', 'poster', 'data', 'action', 'xlink:href', 'style'],
+  /**
+   * IDX-1359 (review of #1314, findings 3 and 7): system and app-data locations a page of another folder never embeds, by path prefix.
+   * The temp folders (where tests and scratch runs live) are the only exceptions under /private and /var. Under home: ~/Library except
+   * ~/Library/Caches. Other users' homes (siblings of the home folder) are refused too.
+   */
+  systemPrefixes: ['/Library', '/System', '/Applications', '/private', '/var', '/etc', '/usr', '/bin', '/sbin', '/dev', '/cores'],
+  systemExceptions: ['/private/tmp', '/private/var/folders', '/tmp', '/var/folders'],
+  homeSystemFolder: 'Library',
+  homeSystemException: 'Library/Caches',
   /**
    * IDX-1357: what a local page may embed from ANOTHER folder (redirected to that folder's own origin), by request kind. Only kinds a page
    * cannot read back: a frame is another origin, an image or video taints, a cross-origin stylesheet's rules throw. Scripts (they would run
@@ -448,6 +462,22 @@ export const LOCAL_PAGE = {
   crossFolder: {
     mainFrame: 'page', subFrame: 'page', image: 'image', media: 'media', stylesheet: 'css',
   } as Readonly<Record<string, 'page' | 'image' | 'media' | 'css'>>,
+  /** IDX-1359: request kinds that EMBED (subject to the allow rule); a main-frame navigation to another folder is refused only at system paths. */
+  embedKinds: ['subFrame', 'image', 'media', 'stylesheet'],
+  /** IDX-1359: a gate approval the protocol handler has not used within this time is dropped (the request never came). */
+  approvalTtlMs: 60_000,
+  /**
+   * IDX-1360 (L2-1): a local page's navigation to another folder's page goes only after a real click on a link to that address, which the
+   * pane preload reports (Electron's will-navigate carries no gesture). A click counts this long; the view waits up to clickWaitMs for its
+   * message (it travels apart from the navigation), polling every clickPollMs. At most clickKeep clicks are kept.
+   */
+  clickValidMs: 2000,
+  clickWaitMs: 300,
+  clickPollMs: 20,
+  clickKeep: 8,
+  clickUrlMaxChars: 8192,
+  /** IDX-1360: a cross-folder page load the gate noted waits this long for its document's preload to ask (it asks at document start). */
+  markTtlMs: 30_000,
   /** Script stays on (reports need it); the page can still load web css, fonts and images, but cannot fetch, post or open sockets to another origin. */
   csp: "connect-src 'self'; form-action 'self'; base-uri 'self'; object-src 'none'",
 } as const;

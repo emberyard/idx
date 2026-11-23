@@ -8,7 +8,9 @@ import { StatusBar } from 'expo-status-bar';
 import type { Attention, ChatResult, Message, Permission, PrCheck, PrInfo, Profile, Project, Session } from '@idx/protocol/schemas';
 import type { Connection } from '@idx/phone-core';
 import { featureSince } from '@idx/protocol/config-compat';
-import { useShotFocus, useShotMenu, useShotSheet } from './shotFixture';
+import { useShotFind, useShotFocus, useShotMenu, useShotSheet } from './shotFixture';
+import { finderOverride, type MacFinder } from './find/finder';
+import { deviceSecurityOverride, type DeviceSecurity } from './secure/device';
 import { NewChatScreen } from './screens/NewChat';
 import { ResultDetailScreen } from './screens/ResultDetail';
 import { ResultsScreen } from './screens/Results';
@@ -335,7 +337,7 @@ const conn = {
 } as unknown as Connection;
 
 type Net = 'online' | 'connecting' | 'offline' | 'unpaired';
-type SceneDef = { drawer?: boolean; pr?: Record<string, PrScene>; data: () => Data; net?: Net; loaded?: boolean; tab?: AppState['tab']; screen: (k: string) => React.ReactNode; pending?: Record<string, Permission[]>; /** Focuses the message box (the keyboard-up picture). */ focus?: boolean; /** Opens the decision sheet in the picture (see shotFixture). */ sheet?: { open: 'medium' | 'serious'; hold?: number }; /** Opens the chat's model and mode sheet. */ modeSheet?: boolean; page?: 'root' | 'model' | 'mode'; newPicker?: 'project' | 'agent' | 'model' | 'mode' };
+type SceneDef = { drawer?: boolean; pr?: Record<string, PrScene>; data: () => Data; net?: Net; loaded?: boolean; tab?: AppState['tab']; screen: (k: string) => React.ReactNode; pending?: Record<string, Permission[]>; /** Focuses the message box (the keyboard-up picture). */ focus?: boolean; /** Opens the decision sheet in the picture (see shotFixture). */ sheet?: { open: 'medium' | 'serious'; hold?: number }; /** Opens the chat's model and mode sheet. */ modeSheet?: boolean; page?: 'root' | 'model' | 'mode'; newPicker?: 'project' | 'agent' | 'model' | 'mode'; /** IDX-1356: a made-up Mac on this Wi-Fi (no real browse in pictures); 'none': nothing found yet, after a few seconds. */ find?: boolean | 'none'; /** IDX-1356: the find code screen with this number. */ code?: string };
 /** There is no tab bar any more: a screen is drawn as it is. Kept as one name so every scene reads the same. */
 const tabbed = (node: React.ReactNode) => node;
 const chat = (id: string) => () => <ChatV2 key={id} id={id} conn={conn} />;
@@ -435,9 +437,22 @@ export const SCENES: Record<string, SceneDef> = {
   usage: { data: base, screen: () => <UsageScreen conn={conn} /> },
   settings: { data: base, screen: () => <SettingsScreen conn={conn} origin="http://studio.tail1234.ts.net:7421" /> },
   pair: { data: () => EMPTY, screen: () => <PairScreen /> },
+  /** IDX-1356: the Mac found on this Wi-Fi, with Connect (made-up Mac), and the number to compare after the tap. */
+  'pair-find': { data: () => EMPTY, find: true, screen: () => <PairScreen /> },
+  'pair-find-code': { data: () => EMPTY, find: true, code: '482913', screen: () => <PairScreen /> },
+  'pair-find-looking': { data: () => EMPTY, find: 'none', screen: () => <PairScreen /> },
   gallery: { data: base, screen: () => <Gallery /> },
   update: { data: base, screen: () => <UpdateNeededScreen kind="macOld" hostVersion="0.1.40" minVersion={featureSince('pair.native')} origin="http://shot.local" onTryAgain={() => undefined} /> },
 };
+
+const SHOT_MAC = { key: 'Studio Mac', name: 'Studio Mac', id: '3f9c2a7be41d8065' };
+const SHOT_FINDER: MacFinder = {
+  type: '_idx-phone._tcp',
+  browse: (on) => { on.state?.('ready'); on.found(SHOT_MAC); return () => undefined; },
+  originOf: async () => null,
+};
+const SHOT_FINDER_NONE: MacFinder = { ...SHOT_FINDER, browse: (on) => { on.state?.('ready'); return () => undefined; } };
+const SHOT_SECURITY = { secureEnclave: false, random: (n: number) => new Uint8Array(n).fill(7), publicKey: async () => '', sign: async () => new Uint8Array(0) } as DeviceSecurity;
 
 /** A scene by id, or null. Never another scene's definition. */
 export const sceneOf = (id: string): SceneDef | null => (Object.hasOwn(SCENES, id) ? SCENES[id]! : null);
@@ -454,12 +469,16 @@ export function seed(id: string): void {
   useShotSheet.setState({ sheet: sc.sheet ?? null });
   useShotMenu.setState({ modeSheet: !!sc.modeSheet, page: sc.page ?? null, newPicker: sc.newPicker ?? null });
   useShotFocus.setState({ focus: !!sc.focus });
+  // IDX-1356: pictures never browse the real Wi-Fi. A find scene shows one made-up Mac; every other scene has no finder (as before).
+  finderOverride.current = sc.find === 'none' ? SHOT_FINDER_NONE : sc.find ? SHOT_FINDER : null;
+  deviceSecurityOverride.current = sc.find ? SHOT_SECURITY : undefined;
+  useShotFind.setState({ finding: sc.code ? { mac: SHOT_MAC.name, code: sc.code } : null, waited: sc.find === 'none' });
   useApp.setState({ drawerOpen: !!sc.drawer });
   for (const [cid, v] of Object.entries(prFor)) putPr(cid, { pr: v.pr, checks: v.checks, loaded: true });
   waitingSeed = d.waiting;
   const loaded = sc.loaded ?? true;
   useApp.setState({
-    hosts: id === 'pair' ? [] : [{ origin: 'http://studio.tail1234.ts.net:7421', deviceId: 'd', token: 'ab'.repeat(32), label: L('Studio Mac', 'The studio desktop in the upstairs office (M4 Ultra)'), pairedAt: 1 }],
+    hosts: id === 'pair' || id.startsWith('pair-') ? [] : [{ origin: 'http://studio.tail1234.ts.net:7421', deviceId: 'd', token: 'ab'.repeat(32), label: L('Studio Mac', 'The studio desktop in the upstairs office (M4 Ultra)'), pairedAt: 1 }],
     conn: net, offlineSince: net === 'offline' ? now - 18 * min : null, homeLoaded: loaded, homeAt: loaded ? now - (net === 'online' ? 0 : 21 * min) : null, v2: true, labs: [],
     projects: loaded ? d.projects : [], profiles: [profile],
     sessions: loaded ? Object.fromEntries(d.sessions.map((x) => [x.id, x])) : {},

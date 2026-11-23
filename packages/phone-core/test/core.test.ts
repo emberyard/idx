@@ -16,6 +16,9 @@ describe('pairing codes from the QR', () => {
   it('reads the origin and the code from <origin>/pair#<code>', () => {
     expect(parsePairingUrl('https://studio.tail1.ts.net/pair#ABCD2345')).toEqual({ origin: 'https://studio.tail1.ts.net', code: 'ABCD2345' });
     expect(parsePairingUrl('http://192.168.1.4:47624/pair#abcd2345')).toEqual({ origin: 'http://192.168.1.4:47624', code: 'ABCD2345' });
+    // IDX-1347: a newer Mac's home QR also carries the sealed path's one-time secret in the query; the code still comes from the fragment.
+    expect(parsePairingUrl(`http://192.168.1.4:47624/pair?s=${'B'.repeat(43)}#ABCD2345`)).toEqual({ origin: 'http://192.168.1.4:47624', code: 'ABCD2345', link: 'B'.repeat(43) });
+    expect(parsePairingUrl('http://192.168.1.4:47624/pair?s=short#ABCD2345')).toEqual({ origin: 'http://192.168.1.4:47624', code: 'ABCD2345' });
   });
   it('refuses anything that is not a pairing code from the Mac', () => {
     for (const bad of [

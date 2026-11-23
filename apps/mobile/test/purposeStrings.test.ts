@@ -36,6 +36,8 @@ describe('iOS purpose strings in the resolved Expo config', () => {
       expect(String(plist.NSPhotoLibraryUsageDescription)).toMatch(/picture/i);
       // Run without asking is confirmed with Face ID on the phone: the string says so.
       expect(String(plist.NSFaceIDUsageDescription)).toMatch(/Run without asking/);
+      // IDX-1356: each app may browse only its own channel's Bonjour type, so Nightly and stable never see each other's Mac app.
+      expect(plist.NSBonjourServices).toEqual([variant === 'nightly' ? '_idx-nightly._tcp' : '_idx-phone._tcp']);
     });
   }
 });

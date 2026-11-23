@@ -18,9 +18,13 @@ import type { NightlyUpdateDeps } from './nightly-updates.js';
 import { type GuardAccount, type GuardContext, guardCall } from './guard.js';
 import { PairingCodes } from './pairing.js';
 import { PhonePush, type PhonePushDeps, alertState } from './phone-push.js';
-import { PhoneStore } from './phone-store.js';
-import { PhoneStepUp, type IssuedStepUp, type StepUpAction } from './step-up.js';
+import { PhoneStore, findOnFor, type LinkSealer, type StoredDevice } from './phone-store.js';
+import { PhoneStepUp, validStepUpKey, type IssuedStepUp, type StepUpAction } from './step-up.js';
+import { PHONE_LINK, linkPairingUrl } from '@idx/protocol/config-phone-link';
 import { probeTailscale } from './tailscale.js';
+import { FindRequests } from './find-requests.js';
+import { macDisplayName, type Advertiser } from './advertise.js';
+import { PHONE_FIND, findPairingOn, findServiceType, findTxt } from '@idx/protocol/config-phone-find';
 import { cleanAddress, wayOf } from '@idx/protocol/phone-ways';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -62,10 +66,22 @@ export interface PhoneServiceDeps {
    * the IDX Nightly iPhone app's updates and its phone port defaults to `PHONE_UPDATES.nightlyPort`. Default: the env value.
    */
   nightlyDir?: string | null | undefined;
+  /** IDX-1347: seals phones' sealed-path secrets with the Mac's secrets key. Absent = no sealed pairing (home Wi-Fi QRs are plain). */
+  linkSealer?: (LinkSealer & { wait: (ms: number) => Promise<boolean> }) | undefined;
   /** IDX-1113: the folder with the Nightly signing key (tests). Default ~/`PHONE_UPDATES.keysDir`. */
   nightlyKeysDir?: string | undefined;
   /** IDX-1113: this Mac's Bonjour name (`scutil --get LocalHostName`), allowed as `<name>.local:<port>` in home Wi-Fi mode. */
   localHostName?: (() => string | null) | undefined;
+  /** IDX-1356: the Bonjour advert while phone access is on. Null or absent = none (tests). */
+  advertiser?: Advertiser | null | undefined;
+  /** IDX-1356: the Mac app is open (someone can see the find prompt). Absent = never: a find request is answered "Open IDX on the Mac". */
+  macOpen?: (() => boolean) | undefined;
+  /** IDX-1356 tests: the Mac's name in the advert, the service type, a shorter request life. */
+  macName?: (() => string | null) | undefined;
+  findType?: string | undefined;
+  findRequestMs?: number | undefined;
+  /** Tests: a roomier exchange budget for tests that are not about the budget. */
+  findExchanges?: Partial<Record<keyof typeof PHONE_FIND.exchanges, number>> | undefined;
 }
 
 let bonjourName: string | null | undefined;
@@ -154,13 +170,58 @@ export class PhoneService {
   private applying: Promise<void> = Promise.resolve();
 
   private readonly nightlyDir: string | null;
+  /** IDX-1356: the find prompt (one at a time, throttled). */
+  readonly find: FindRequests;
+  private advertName: string | null = null;
 
   constructor(private readonly deps: PhoneServiceDeps) {
     this.nightlyDir = deps.nightlyDir !== undefined ? deps.nightlyDir : process.env[PHONE_UPDATES.env] || null;
-    this.store = new PhoneStore(deps.db, this.nightlyDir ? PHONE_UPDATES.nightlyPort : PHONE_REMOTE.defaultPort);
+    this.store = new PhoneStore(deps.db, this.nightlyDir ? PHONE_UPDATES.nightlyPort : PHONE_REMOTE.defaultPort, deps.linkSealer ?? null);
     this.pairing = new PairingCodes(deps.now);
     this.stepUp = new PhoneStepUp({ macId: () => this.store.stepUpMacId(), now: deps.now });
     this.push = new PhonePush({ ...deps.push, store: this.store, now: deps.now, log: deps.log });
+    this.find = new FindRequests({ store: this.store, now: deps.now, macOpen: () => deps.macOpen?.() === true, onChange: () => this.changed(), requestMs: deps.findRequestMs, exchanges: deps.findExchanges });
+  }
+
+  /** IDX-1356: this channel's Bonjour service type (the Nightly Mac app and the stable one never see each other's phones). */
+  findType(): string {
+    return this.deps.findType ?? findServiceType(this.nightlyDir ? 'nightly' : 'stable');
+  }
+
+  private stopAdvert(): void {
+    this.deps.advertiser?.stop();
+    this.advertName = null;
+  }
+
+  /** Advertise the sealed listener (only when it listens and phones' secrets can be kept sealed). */
+  private startAdvert(): void {
+    const port = this.gateway?.sealedPort ?? null;
+    const name = (this.deps.macName ?? macDisplayName)();
+    if (!this.deps.advertiser || port === null || !name) return;
+    this.deps.advertiser.start({ name, type: this.findType(), port, txt: findTxt(this.store.findId(), findPairingOn() && this.store.config().findPair === true) });
+    this.advertName = name;
+  }
+
+  async answerFind(id: string, pick: string | null): Promise<PhoneRemoteStatus> {
+    this.find.answer(id, pick);
+    const s = await this.status();
+    this.deps.broadcast('phone.changed', s);
+    return s;
+  }
+
+  /** R4-10: Esc or "Not now": the request ends without counting as a refusal against the phone. */
+  async laterFind(id: string): Promise<PhoneRemoteStatus> {
+    this.find.later(id);
+    const s = await this.status();
+    this.deps.broadcast('phone.changed', s);
+    return s;
+  }
+
+  async clearFind(id: string): Promise<PhoneRemoteStatus> {
+    this.store.clearFind(id);
+    const s = await this.status();
+    this.deps.broadcast('phone.changed', s);
+    return s;
   }
 
   /** IDX-1334: open phone sockets right now (direct and through the relay, which hands its phones to the gateway). */
@@ -178,6 +239,8 @@ export class PhoneService {
     if (this.changeTimer) clearTimeout(this.changeTimer);
     await this.applying;
     this.stopRelay();
+    this.stopAdvert();
+    this.find.close();
     const g = this.gateway;
     this.gateway = null;
     await g?.close();
@@ -186,6 +249,8 @@ export class PhoneService {
   private apply(): Promise<void> {
     this.applying = this.applying.then(async () => {
       this.stopRelay();
+      this.stopAdvert();
+      this.find.close();
       const old = this.gateway;
       this.gateway = null;
       await old?.close();
@@ -211,11 +276,25 @@ export class PhoneService {
           ...(this.deps.desktopEnabled ? { desktopEnabled: this.deps.desktopEnabled } : {}),
           ...(this.nightlyDir ? { nightly: this.nightlyUpdates(this.nightlyDir) } : {}),
           stepUpMacId: () => this.store.stepUpMacId(),
+          plainHome: () => this.store.config().plainHome !== false,
+          // IDX-1356: the sealed listener and advert, on every network, only where the owner already let phones on his Wi-Fi in, paired one
+          // by finding, or turned "Let phones on this Wi-Fi find this Mac" on (R4-6); only with the Mac's secrets key.
+          ...(this.deps.linkSealer && findOnFor(cfg) ? { sealed: {
+            host: PHONE_REMOTE.lanHost,
+            port: cfg.port + PHONE_FIND.sealedPortOffset,
+            scope: this.findType(),
+            requests: this.find,
+            onFindPaired: () => { if (!this.store.config().findPaired) this.store.setConfig({ findPaired: true }); },
+            pairAllowed: () => findPairingOn() && this.store.config().findPair === true,
+            sealingReady: async () => this.store.linkSealingReady() || await (this.deps.linkSealer?.wait(PHONE_LINK.sealerWaitMs) ?? Promise.resolve(false)),
+            addresses: (p: number) => this.lan().map((ip) => `http://${ip}:${p}`),
+          } } : {}),
           now: this.deps.now,
           log: this.deps.log,
           onChange: () => this.changed(),
         });
-        this.deps.log(`phone remote listening on ${host}:${this.gateway.port}`);
+        this.deps.log(`phone remote listening on ${host}:${this.gateway.port}${this.gateway.sealedPort !== null ? ` (sealed on ${this.gateway.sealedPort})` : ''}`);
+        this.startAdvert();
         this.syncRelay();
         void this.tailscale(this.gateway.port, true).catch(() => undefined); // learn the Tailscale name for the Host check
       } catch (err) {
@@ -326,8 +405,15 @@ export class PhoneService {
       ...(cfg.enabled ? { relayState: !cfg.relay ? 'off' as const : !this.gateway ? 'unreachable' as const : (this.bridge?.state ?? 'connecting') } : {}),
       lanUrls: listening === 'lan' ? this.lan().map((ip) => `http://${ip}:${port}`) : [],
       bypassFromPhone: cfg.bypassFromPhone !== false,
+      plainHome: cfg.plainHome !== false,
+      unencryptedHome: cfg.lan && cfg.plainHome !== false,
+      findOn: findOnFor(cfg),
+      findPair: cfg.findPair === true,
       tailscale: await this.tailscale(port, fresh),
       ...(this.gateway && this.pairing.locked() ? { pairingLocked: true } : {}),
+      ...(this.find.status() ? { findRequest: this.find.status()! } : {}),
+      ...(this.store.findState().ignored.length ? { findIgnored: this.store.findState().ignored } : {}),
+      ...(this.advertName ? { findName: this.advertName } : {}),
       devices: this.store.devices().map((d) => ({
         id: d.id, name: d.name, pairedAt: d.pairedAt,
         ...(d.lastSeenAt !== undefined ? { lastSeenAt: d.lastSeenAt } : {}),
@@ -336,14 +422,26 @@ export class PhoneService {
         alerts: alertState(d.alerts),
         ...(d.app?.version ? { appVersion: d.app.version } : {}),
         ...(d.stepUpKey ? { stepUp: true } : {}),
+        // IDX-1347: sealed = paired from a QR inside the seal and has since opened a sealed session with that pairing's secret and token.
+        ...(d.tokenSealed && this.store.hasLink(d.id) && d.linkProvenAt !== undefined ? { sealed: true } : {}),
+        // An iPhone app not paired with the seal: pairing it again from a QR encrypts home Wi-Fi. The web phone cannot, so it gets no line.
+        ...(d.native && !d.tokenSealed ? { pairAgain: true } : {}),
+        // A pairing that replaced an earlier one says so, dated (a hijacked re-pair with a photographed QR would otherwise look normal).
+        ...(d.replacedAt !== undefined ? { replacedAt: d.replacedAt } : {}),
         // IDX-746: only when the phone has told us something, and only when it is not fine.
         ...(d.app && phoneAppStatus({ appVersion: d.app.version, protocol: d.app.protocol }) !== 'ok' ? { compat: phoneAppStatus({ appVersion: d.app.version, protocol: d.app.protocol }) as 'phone-old' | 'mac-old' } : {}),
       })),
     };
   }
 
-  async configure(patch: { enabled?: boolean | undefined; lan?: boolean | undefined; port?: number | undefined; away?: string | null | undefined; relay?: string | null | undefined; bypassFromPhone?: boolean | undefined }): Promise<PhoneRemoteStatus> {
+  async configure(patch: { enabled?: boolean | undefined; lan?: boolean | undefined; port?: number | undefined; away?: string | null | undefined; relay?: string | null | undefined; bypassFromPhone?: boolean | undefined; plainHome?: boolean | undefined; unencryptedHome?: boolean | undefined; find?: boolean | null | undefined }): Promise<PhoneRemoteStatus> {
     const before = this.store.config();
+    // IDX-1356: the one switch "Allow unencrypted home Wi-Fi". On = listen on the home network with the plain path allowed. Off = the
+    // plain path refused (the home listener stays as it was, so a sealed QR pairing at home keeps working). Stored keys are unchanged.
+    const { unencryptedHome, ...rest } = patch;
+    if (unencryptedHome === true) patch = { ...rest, lan: true, plainHome: true };
+    else if (unencryptedHome === false) patch = { ...rest, plainHome: false };
+    else patch = rest;
     let away: string | null | undefined;
     if (patch.away !== undefined) {
       if (patch.away === null || patch.away.trim() === '') away = null;
@@ -370,9 +468,13 @@ export class PhoneService {
       else this.store.rotateRelayRoom();
     }
     if (!next.enabled) this.pairing.cancel();
-    const restart = before.enabled !== next.enabled || before.lan !== next.lan || before.port !== next.port;
+    const restart = before.enabled !== next.enabled || before.lan !== next.lan || before.port !== next.port || findOnFor(before) !== findOnFor(next);
     if (restart) await this.apply();
     else if (relayChanged) this.syncRelay();
+    // The advert says whether a new phone may pair by finding (the phone picks Connect or Scan the QR code from it).
+    if (!restart && (before.findPair === true) !== (next.findPair === true) && this.advertName) { this.deps.advertiser?.stop(); this.advertName = null; this.startAdvert(); }
+    // IDX-1347: plain home Wi-Fi turned off: unsealed home Wi-Fi sockets that are open now end at once.
+    if (before.plainHome !== false && next.plainHome === false) this.gateway?.dropPlainHome();
     const s = await this.status(true);
     this.deps.broadcast('phone.changed', s);
     return s;
@@ -387,7 +489,20 @@ export class PhoneService {
     const { code, expiresAt } = this.pairing.issue();
     this.changed(); // a new code clears a pairing lockout: Settings drops the warning
     const url = `${base}/pair`;
-    return { code, url, expiresAt, qr: encode(`${url}#${code}`, { ecc: 'M', border: 0 }).data };
+    // IDX-1347: a home Wi-Fi QR also carries a one-time secret for the sealed path (in the query, which no released phone app sends).
+    // Only one QR secret at a time: any new code ends the previous one (a secret is never paired with another QR's code).
+    this.store.clearLinkPending();
+    let secret: string | null = null;
+    // The phone's secret is kept sealed with the Mac's secrets key; without it there is no sealed pairing, and the QR is plain as before.
+    const sealing = via === 'lan' && (this.store.linkSealingReady() || await (this.deps.linkSealer?.wait(PHONE_LINK.sealerWaitMs) ?? Promise.resolve(false)));
+    if (sealing) {
+      const raw = randomBytes(PHONE_RELAY.pskBytes);
+      secret = b64urlEncode(raw);
+      raw.fill(0);
+      this.store.setLinkPending(secret, expiresAt);
+    }
+    const scanned = linkPairingUrl(url, code, secret);
+    return { code, url, expiresAt, qr: encode(scanned, { ecc: 'M', border: 0 }).data, scan: scanned };
   }
 
   /**
@@ -510,3 +625,4 @@ export class PhoneService {
     this.changeTimer.unref?.();
   }
 }
+

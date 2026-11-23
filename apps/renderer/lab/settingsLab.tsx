@@ -60,6 +60,8 @@ import { DEFAULT_PREFS, usePrefs } from '../src/theme/prefs';
 /** One Settings page, in one of the states a picture has to show. */
 export type SettingsLabPage = SettingsSection;
 export type SettingsLabMode = 'empty' | 'filled' | 'error' | 'long' | 'search' | 'search-none';
+/** IDX-1356: a phone on this Wi-Fi asking to pair (the Mac prompt over a chat), or phones turned away (Settings ▸ Phone). */
+export type SettingsLabFind = 'request' | 'ignored';
 
 const LONG_NAME = 'Northwind platform team shared account name that should stay on one line';
 const LONG_HOST = 'northwind-platform-internal-tools.billing.example.com';
@@ -321,7 +323,7 @@ function seedLocal(page: SettingsLabPage, mode: SettingsLabMode): void {
   useSettingsSearch.setState({ query, active: null, chosen: null, picked: false });
 }
 
-function build(page: SettingsLabPage, mode: SettingsLabMode): { host: HostClient; store: IdxStore } {
+function build(page: SettingsLabPage, mode: SettingsLabMode, find?: SettingsLabFind): { host: HostClient; store: IdxStore; askToPair: () => void } {
   installLabPreload(page, mode);
   seedLocal(page, mode);
   const now = Date.now();
@@ -351,6 +353,8 @@ function build(page: SettingsLabPage, mode: SettingsLabMode): { host: HostClient
     const rules = resolveRules({ enabled: settings.workingRulesEnabled, user: settings.workingRules });
     return { enabled: settings.workingRulesEnabled !== false, rules, pack: rules.filter((r) => r.on).map((r) => r.text).join('\n') };
   };
+  // The request arrives while the owner is in a chat (after the app is up), so the prompt opens on top of what he is looking at.
+  let asking = false;
   const phone = () => {
     fail(page === 'phone' || page === 'notifications', 'Could not read the phones.');
     if (!rich(mode) || (page !== 'phone' && page !== 'notifications')) return phoneOff;
@@ -364,7 +368,19 @@ function build(page: SettingsLabPage, mode: SettingsLabMode): { host: HostClient
         installed: true, running: true, serving: true, dnsName: long ? LONG_HOST : 'mac.tail1234.ts.net', selfLogin: 'ada@example.com',
         serveCommand: PHONE_REMOTE.tailscale.serveCommand(PHONE_REMOTE.defaultPort),
       },
-      devices: [{ id: 'd1', name: long ? LONG_NAME : 'iPhone', pairedAt: now - CAPTURE_FIXTURE.dayMs, lastSeenAt: now - CAPTURE_FIXTURE.minuteMs, lastVia: 'lan' as const, connected: 1 }],
+      // ticket 1347: the phone talks sealed on home Wi-Fi, so it is not named under the unencrypted home Wi-Fi switch.
+      plainHome: true,
+      devices: [{ id: 'd1', name: long ? LONG_NAME : 'iPhone', pairedAt: now - CAPTURE_FIXTURE.dayMs, lastSeenAt: now - CAPTURE_FIXTURE.minuteMs, lastVia: 'lan' as const, connected: 1, sealed: true, stepUp: true }],
+      findName: 'Ada’s Mac Studio',
+      findOn: true,
+      findPair: false,
+      ...(find === 'request' && asking ? { findRequest: { id: 'lab-find', name: 'Ana’s iPhone', choices: ['482913', '507264', '139856'], expiresAt: now + CAPTURE_FIXTURE.hourMs } } : {}),
+      ...(find === 'ignored' ? {
+        findIgnored: [
+          { id: 'lab-x1', name: 'iPhone', at: now - 2 * CAPTURE_FIXTURE.hourMs },
+          { id: 'lab-x2', name: long ? LONG_NAME : 'Pixel 9 Pro', at: now - CAPTURE_FIXTURE.dayMs },
+        ],
+      } : {}),
     };
   };
   const db = () => {
@@ -558,26 +574,41 @@ function build(page: SettingsLabPage, mode: SettingsLabMode): { host: HostClient
     settingsReturn: 'chat',
     draft: { model: 'claude-opus', mode: 'ask', profileId: profiles[0]?.id ?? null },
   });
-  return { host, store };
+  const askToPair = () => {
+    asking = true;
+    host.emit('phone.changed', phone() as never);
+  };
+  return { host, store, askToPair };
 }
 
 /**
  * The real Settings dialog, on the capture harness, for one page and one state.
  * Search with results and with none uses the Settings search box, except Keyboard, whose own filter is the search.
  */
-export function LabSettings({ page, mode }: { page: SettingsLabPage; mode: SettingsLabMode }): ReactNode {
-  const [boot] = useState(() => build(page, mode));
+export function LabSettings({ page, mode, find, folded = false }: { page: SettingsLabPage; mode: SettingsLabMode; find?: SettingsLabFind; /** Leave the Advanced fold closed (the page as it first opens). */ folded?: boolean }): ReactNode {
+  const [boot] = useState(() => build(page, mode, find));
   useEffect(() => {
     let done = false;
     const put = () => {
       if (done || boot.store.getState().boot.status !== 'ready') return;
       done = true;
       applyPrefs(page, mode);
-      boot.store.setState({ view: 'settings', settingsSection: page, settingsReturn: 'chat', activeProjectId: 'p1' });
+      boot.store.setState(find === 'request' ? { view: 'chat', activeProjectId: 'p1' } : { view: 'settings', settingsSection: page, settingsReturn: 'chat', activeProjectId: 'p1' });
     };
     put();
     return boot.store.subscribe(put);
-  }, [boot, page, mode]);
+  }, [boot, page, mode, find]);
+  const [asked, setAsked] = useState(false);
+  useEffect(() => {
+    if (find !== 'request') return undefined;
+    const id = window.setInterval(() => {
+      if (boot.store.getState().boot.status !== 'ready' || !document.body.innerText.includes('The time stays on the row.')) return;
+      window.clearInterval(id);
+      boot.askToPair();
+      setAsked(true);
+    }, 200);
+    return () => window.clearInterval(id);
+  }, [boot, find]);
   useEffect(() => {
     if (page !== 'shortcuts' || (mode !== 'search' && mode !== 'search-none')) return undefined;
     const q = mode === 'search' ? 'new' : 'zzzznotasetting';
@@ -592,7 +623,7 @@ export function LabSettings({ page, mode }: { page: SettingsLabPage; mode: Setti
     return () => window.clearInterval(id);
   }, [page, mode]);
   useEffect(() => {
-    if (!rich(mode)) return undefined;
+    if (!rich(mode) || folded) return undefined;
     // The dialog is not in the document until boot finishes. Stopping on the first empty query leaves every fold closed.
     let left = 40;
     let calm = 0;
@@ -607,9 +638,10 @@ export function LabSettings({ page, mode }: { page: SettingsLabPage; mode: Setti
       if (left <= 0 || calm >= 3) window.clearInterval(id);
     }, 200);
     return () => window.clearInterval(id);
-  }, [mode]);
+  }, [mode, folded]);
   return (
-    <div className="h-full min-h-0 bg-background text-foreground" data-lab-scene={`settings-${page}-${mode}`}>
+    <div className="h-full min-h-0 bg-background text-foreground" data-lab-scene={`settings-${page}-${mode}${find ? `-find-${find}` : ''}`}
+      {...(find === 'request' ? { 'data-lab-ready': asked ? '1' : '0' } : {})}>
       <App client={boot.host} store={boot.store} />
     </div>
   );

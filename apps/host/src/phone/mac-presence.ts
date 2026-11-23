@@ -50,6 +50,12 @@ export class MacPresence {
     return l.sample.appFocused === true && !l.sample.locked && !l.sample.asleep;
   }
 
+  /** IDX-1356: the Mac app is running (desktop main reported within `withinMs`; it reports every 15 s while open). */
+  appRunning(withinMs: number): boolean {
+    const l = this.last;
+    return l !== null && this.now() - l.at <= withinMs;
+  }
+
   onChange(l: (atMac: boolean) => void): () => void {
     this.listeners.add(l);
     return () => { this.listeners.delete(l); };

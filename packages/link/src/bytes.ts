@@ -1,8 +1,26 @@
 import { equalBytes as nobleEqual } from '@noble/ciphers/utils.js';
 import { fail } from './errors.js';
 
+/** UTF-8 without the platform encoder (IDX-1347: the iPhone's JS engine may lack TextEncoder / TextDecoder). */
+function encodeUtf8(s: string): Uint8Array {
+  const out: number[] = [];
+  for (let i = 0; i < s.length; i++) {
+    let c = s.charCodeAt(i);
+    if (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length) {
+      const d = s.charCodeAt(i + 1);
+      if (d >= 0xdc00 && d <= 0xdfff) { c = 0x10000 + ((c - 0xd800) << 10) + (d - 0xdc00); i++; }
+    }
+    if (c < 0x80) out.push(c);
+    else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 63));
+    else if (c < 0x10000) out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+    else out.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+  }
+  return new Uint8Array(out);
+}
+
 export function utf8(s: string): Uint8Array {
-  return new TextEncoder().encode(s);
+  const Ctor = (globalThis as unknown as { TextEncoder?: new () => { encode(input: string): Uint8Array } }).TextEncoder;
+  return Ctor ? new Ctor().encode(s) : encodeUtf8(s);
 }
 
 export function concat(parts: readonly Uint8Array[]): Uint8Array {

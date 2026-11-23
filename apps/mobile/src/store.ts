@@ -37,6 +37,12 @@ export interface AppState extends CoreState {
   history: Place[];
   /** When the socket last went down (the "Mac unreachable since" line). */
   offlineSince: number | null;
+  /** IDX-1347: this phone has its sealed secret, home Wi-Fi answers but does not take it, and no encrypted address answers. */
+  sealedStranded?: boolean;
+  /** IDX-1347: home Wi-Fi refused this phone's plain connection (plain home Wi-Fi is off on the Mac). */
+  plainOffAtHome?: boolean;
+  /** IDX-1347: home refused this phone's sealed secret several times in a row (the Mac no longer knows this phone). */
+  sealNotKnown?: boolean;
   /** IDX-743: the Mac's lists arrived at least once (the Inbox shows Loading until then, not an empty list). */
   homeLoaded: boolean;
   /**

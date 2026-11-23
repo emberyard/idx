@@ -131,6 +131,7 @@ import { Truncate } from '../ui/Truncate';
 import { readLastKnownChats, useLastKnownChatsSnapshot } from './lastKnownChats';
 import { BootSkeleton, BootVeil } from '../shell/BootSkeleton';
 import { CapabilitiesNotice } from '../shell/CapabilitiesNotice';
+import { PhoneFindPrompt } from '../shell/PhoneFindPrompt';
 import { WhatsNewCard } from '../shell/WhatsNew';
 import { ChatColumns } from './ChatColumns';
 import { StartedElsewhere } from '../shell/StartedElsewhere';
@@ -356,6 +357,8 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <WorktreeDialogs />
       <WhatsNewCard />
       <CapabilitiesNotice />
+      {/* ticket 1356: a phone on this Wi-Fi asks to pair; shown over any page until answered, expired or gone. */}
+      <PhoneFindPrompt />
       <LinkBridge />
       <LinkChooser />
       <TerminalLinkMenu />
