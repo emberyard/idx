@@ -1,6 +1,6 @@
 import { BROWSER_LOAD, keysFor } from '#config';
 import { Plus, X } from 'lucide-react';
-import type { MouseEvent } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import type { BrowserTab } from '../host/preload';
 import { cn } from '../lib/cn';
 import { Button, IconButton, Tooltip } from '../ui';
@@ -15,12 +15,14 @@ const bar = BROWSER_LOAD.bar;
  * ticket 659: site tabs as a list down the side of the page (Chrome's vertical tabs): full titles and hosts, the one in
  * front marked, × on hover; right-click and middle click as in the strip. Same width and rows as the Reports list.
  */
-export function BrowserSideTabs({ tabs, onSelect, onClose, onMenu, onNew }: {
+export function BrowserSideTabs({ tabs, onSelect, onClose, onMenu, onNew, tail }: {
   tabs: readonly BrowserTab[];
   onSelect(id: string): void;
   onClose(tab: BrowserTab): void;
   onMenu(e: MouseEvent<HTMLElement>, id: string): void;
   onNew(): void;
+  /** ticket 1374: the shared "More tab actions" control (Close others, Close all), beside New tab. */
+  tail?: ReactNode;
 }) {
   return (
     <div data-testid="browser-side-tabs" className="flex w-reports-list shrink-0 flex-col border-r border-border">
@@ -54,10 +56,11 @@ export function BrowserSideTabs({ tabs, onSelect, onClose, onMenu, onNew }: {
           );
         })}
       </div>
-      <div className="border-t border-border p-1.5">
-        <Tooltip label={bar.newTab} keys={keysFor('session.new')}>
+      <div className="flex items-center gap-1 border-t border-border p-1.5">
+        <Tooltip label={bar.newTab} keys={keysFor('session.new')} className="min-w-0 flex-1">
           <Button variant="quiet" size="sm" onClick={onNew} className="w-full justify-start"><Plus aria-hidden />{bar.newTab}</Button>
         </Tooltip>
+        {tail}
       </div>
     </div>
   );

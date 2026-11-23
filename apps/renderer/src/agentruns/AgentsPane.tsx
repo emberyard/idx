@@ -16,6 +16,7 @@ import { Button, Chip, EmptyState, IconButton, StopConfirm, Tabs, Tooltip, useSt
 import { DropdownMenu, type MenuEntry } from '../ui/DropdownMenu';
 import { FoldScopeContext } from '../ui/Fold';
 import { menuModel } from '../ui/menuModel';
+import { useTabClose } from '../ui/TabCloseMenu';
 import { useAgentsMemory, useAgentsView } from './agentsMemory';
 import { ListRow } from './RunRows';
 import { RunDot } from './RunDot';
@@ -81,6 +82,13 @@ export function AgentsPane({ projectId }: { projectId: string }) {
   const tabs = view.tabs.filter((id) => runs.some((r) => r.id === id));
   const front = view.active !== 'all' && tabs.includes(view.active) ? view.active : 'all';
   const frontRun = front === 'all' ? undefined : runs.find((r) => r.id === front);
+  // ticket 1374: the shared tab closing actions on the run tabs. Closing a run's tab only takes it off this row (the run keeps going), so it never asks.
+  const closeRun = (id: string) => { if (chat) useAgentsMemory.getState().close(chat, id); };
+  const tabClose = useTabClose({
+    tabs: useMemo(() => tabs.map((id) => ({ id })), [tabs.join('\u0000')]), // eslint-disable-line react-hooks/exhaustive-deps
+    front: front === 'all' ? null : front, noun: { one: 'tab', many: 'tabs' }, moreTestId: 'agents-tabs-more',
+    closeOne: closeRun, closeMany: (ids) => { for (const id of ids) closeRun(id); },
+  });
   const subKind: Sub = sub.key === `${chat}:${front}` ? sub.kind : 'run';
   // Follow: the run that works now comes to the front, once per run.
   const working = useMemo(() => runs.filter((r) => r.state === 'working' || r.state === 'needs').at(-1)?.id ?? null, [runs]);
@@ -99,13 +107,17 @@ export function AgentsPane({ projectId }: { projectId: string }) {
         <Tabs label={AGENT_RUNS.name} variant="underline" value={front === 'all' ? 'all' : ''} onValueChange={() => mem.activate(chat, 'all')}
           items={[{ value: 'all', label: AGENT_RUNS.pane.all(listed), attrs: { 'data-agents-tab': 'all', 'data-agents-count': String(listed) } }]} />
         {tabs.length > 0 ? (
+          <span className="contents" {...tabClose.stripProps}>
           <Tabs label={AGENT_RUNS.name} variant="underline" value={front === 'all' ? '' : front} onValueChange={(id) => mem.activate(chat, id)}
             onClose={(id) => mem.close(chat, id)} closeLabel={(t) => AGENT_RUNS.pane.closeRun(t.label)} className="min-w-0"
             items={tabs.map((id) => {
               const r = runs.find((x) => x.id === id)!;
-              return { value: id, label: r.title, className: 'max-w-details-tab', adornment: <RunDot state={r.state} label={r.word} />, attrs: { 'data-agents-tab': id } };
+              return { value: id, label: r.title, className: 'max-w-details-tab', adornment: <RunDot state={r.state} label={r.word} />, attrs: { 'data-agents-tab': id, 'data-tab-close-id': id } };
             })} />
+          {tabClose.more}
+          </span>
         ) : null}
+        {tabClose.overlay}
         {frontRun ? (
           <span className="ml-auto flex shrink-0 items-center gap-0.5">
             <Tooltip label={AGENT_RUNS.pane.followHint}>

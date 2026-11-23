@@ -17,6 +17,7 @@ import { useActions, useIdx, useIdxStore } from '../store/context';
 import { type PanelCloseResult, registerPanelCloser } from '../store/closeFocused';
 import { Button, DropdownMenu, EmptyState, IconButton, Input, type MenuEntry, menuModel, Tooltip, toast } from '../ui';
 import { rovingTab } from '../ui/tablist';
+import { useTabClose } from '../ui/TabCloseMenu';
 import { useRegisterPopOut } from './panelPopOut';
 import { BrowserConsoleDrawer } from './BrowserViewConsole';
 import { BrowserAnnotateBar, BrowserAnnotateList } from './BrowserAnnotate';
@@ -140,8 +141,6 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
   const projectPath = useIdx((s) => s.projects[projectId]?.path ?? null);
   // ticket 657: the All tabs list (button and ⌘⇧A) and the tab right-click menu.
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [tabMenu, setTabMenu] = useState<string | null>(null);
-  const tabMenuAnchor = useRef<HTMLElement | null>(null);
   // ⌘⇧A while this panel shows its tabs (a 'browser' key: the app-wide handler leaves it to the panel; main forwards it from the page).
   useEffect(() => {
     if (onlyTab) return;
@@ -168,8 +167,9 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
    * brings them all back (in their order) and puts you back on the tab you were on.
    */
   // ticket 658: the tab menu acts on the tab row it was opened from (Sites); All tabs acts on every tab (`from` = state.tabs).
-  const closeMany = (which: CloseMany, pivot: string, from: readonly BrowserTab[] = state.tabs) => {
-    const gone = tabsToClose(from, pivot, which);
+  const closeMany = (which: CloseMany, pivot: string, from: readonly BrowserTab[] = state.tabs) => closeTabs(tabsToClose(from, pivot, which));
+  /** ticket 1374: the shared tab menu's close-many lands here too (each tab through `api.closeTab`, as its ×). */
+  const closeTabs = (gone: readonly BrowserTab[]) => {
     if (gone.length === 0) return;
     const before = state.tabs.find((t) => t.active)?.id ?? null;
     const order = state.tabs.map((t) => t.id);
@@ -218,20 +218,14 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
       if (st.panelMaximized !== prev.panelMaximized && st.rightPanel.open && prev.rightPanel.open && st.activeProjectId === projectId) useBrowserLayout.getState().set(projectId, { full: st.panelMaximized });
     });
   }, [projectId, onlyTab, store]);
-  const tabMenuEntries: MenuEntry[] = useMemo(() => {
-    const row = rep.siteTabs;
-    const t = row.find((x) => x.id === tabMenu);
-    if (!t) return [];
-    const at = row.indexOf(t);
-    return menuModel([
-      { kind: 'item', id: 'close', label: TABS.closeTab, ...(t.active ? { keys: keysFor('close.focused') } : {}), onSelect: () => closeOne(t) },
-      { kind: 'item', id: 'close-others', label: TABS.closeOthers, disabled: row.length < 2, onSelect: () => closeMany('others', t.id, row) },
-      { kind: 'item', id: 'close-right', label: TABS.closeRight, disabled: at === row.length - 1, onSelect: () => closeMany('right', t.id, row) },
-      { kind: 'item', id: 'close-all', label: TABS.closeAll, onSelect: () => closeMany('all', t.id, row) },
-      { kind: 'separator', id: 's1' },
-      { kind: 'item', id: 'reopen', label: TABS.reopen, keys: keysFor('tab.reopen'), disabled: !lastClosed, onSelect: reopenClosed },
-    ]);
-  }, [tabMenu, state.tabs, rep.siteTabs, lastClosed]); // eslint-disable-line react-hooks/exhaustive-deps
+  // ticket 1374 (657): the shared tab closing actions on the Sites row (strip or side list): right-click, the ⋯ control, middle click, ⌥⌘W.
+  // Closing a page loses nothing (a half-filled form is not counted), so closing many never asks; one Undo brings them all back.
+  const tabClose = useTabClose({
+    tabs: rep.siteTabs, front: active?.id ?? null, noun: { one: 'tab', many: 'tabs' }, closeKeys: keysFor('close.focused'), moreTestId: 'browser-tabs-more',
+    closeOne: (id) => { const t = state.tabs.find((x) => x.id === id); if (t) closeOne(t); },
+    closeMany: (ids) => closeTabs(rep.siteTabs.filter((t) => ids.includes(t.id))),
+    extra: lastClosed ? [{ kind: 'item', id: 'reopen', label: TABS.reopen, keys: keysFor('tab.reopen'), onSelect: reopenClosed }] : [],
+  });
 
   const open = useCallback((input: string) => {
     const url = toAddress(input);
@@ -396,14 +390,13 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
   const stripNode = (
     <>
         {/* ticket 659: the strip stays mounted (hidden in Reports) so its measured room is right the moment Sites shows. */}
-        <div ref={stripRef} hidden={kind === 'reports' || undefined} className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
+        <div ref={stripRef} hidden={kind === 'reports' || undefined} className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto" {...tabClose.stripProps}>
         <PaneTabList label={bar.tabs} onActivate={(id) => api.selectTab(projectId, id)}>
           {tabStrip.visible.map((t, i) => (
             <PaneTab key={t.id} draggable data-browser-tab={t.id} data-drop={dropAt?.id === t.id ? dropAt.side : undefined}
               title={readable(t.error?.url ?? t.url) || undefined}
-              onContextMenu={(e) => { e.preventDefault(); tabMenuAnchor.current = e.currentTarget; setTabMenu(t.id); }}
-              // ticket 657: a middle click closes the tab, as in every browser (⌘⇧T brings it back).
-              onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); closeOne(t); } }}
+              // ticket 657 / ticket 1374: right-click and a middle click (⌘⇧T brings it back) go through the shared tab menu on the row.
+              {...tabClose.tabAttrs(t.id)}
               onDragStart={(e) => {
                 dragSlop.begin(e); // ticket 603: a press that wobbled into a drag still selects the tab
                 e.dataTransfer.setData(TAB_MIME, JSON.stringify({ projectId, id: t.id })); e.dataTransfer.effectAllowed = 'move';
@@ -430,13 +423,14 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
           ))}
         </PaneTabList>
           {kind === 'sites' ? allTabs(!sideTabs && tabStrip.overflow.length > 0, compact) : null}
-          {tabMenu ? <DropdownMenu label={bar.tabs} entries={tabMenuEntries} anchorRef={tabMenuAnchor} open onOpenChange={(o) => { if (!o) setTabMenu(null); }} /> : null}
+          {kind === 'sites' && !sideTabs ? tabClose.more : null}
           <span data-strip-tail className="flex shrink-0"><Tooltip label={bar.newTab} keys={keysFor('session.new')}><IconButton label={bar.newTab} size="xs" variant="quiet" onClick={() => api.newTab(projectId)}><Plus /></IconButton></Tooltip></span>
         </div>
     </>
   );
   return (
-    <div data-testid="browser-view" className="flex min-h-0 flex-1 flex-col">
+    <div data-testid="browser-view" className="flex min-h-0 flex-1 flex-col" data-tab-close-scope={onlyTab ? undefined : tabClose.scope}>
+      {onlyTab ? null : tabClose.overlay}
       {onlyTab ? null : grouped ? <GroupTabs>{stripNode}</GroupTabs> : (
         // ticket 1247 r2: one control row when there is one page or none: the tab row (with nothing to switch between) folds away and its New tab
         // button joins the address row. A second page brings the row back.
@@ -535,7 +529,7 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
       <div className="flex min-h-0 flex-1">{onlyTab || kind !== 'reports' ? null : rep.list(false)}
       {sideTabs ? (
         <BrowserSideTabs tabs={rep.siteTabs} onSelect={(id) => api.selectTab(projectId, id)} onClose={closeOne} onNew={() => api.newTab(projectId)}
-          onMenu={(e, id) => { tabMenuAnchor.current = e.currentTarget; setTabMenu(id); }} />
+          onMenu={(e, id) => tabClose.openMenu(id, e.currentTarget)} tail={tabClose.more} />
       ) : null}
       <div data-testid="browser-body" className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col', active?.device && 'bg-well')}>
         {/* Keyed by project + tab: a change unmounts the old host, whose cleanup hides the OLD placement (v0.1.6). */}

@@ -4515,6 +4515,28 @@ export const CLOSE_MANY = {
   },
 } as const;
 
+/**
+ * IDX-1374: the closing actions every tab strip shares (Terminal, Browser strip and side list, Opened, Agents). One menu, one overflow
+ * control and one confirm, built by `apps/renderer/src/ui/tabClose*.ts(x)`. Wording only; the rules (pinned tabs stay, confirm only when work
+ * would be lost) are in the logic.
+ */
+export const TAB_CLOSE = {
+  copy: {
+    menu: 'Tab actions',
+    more: 'More tab actions',
+    close: 'Close',
+    closeOthers: 'Close others',
+    closeRight: 'Close to the right',
+    closeAll: 'Close all',
+    /** The one confirm, shown only when closing would lose something (a command still running). Count first. */
+    confirmTitle: (n: number, one: string, many: string) => `Close ${n} ${n === 1 ? one : many}?`,
+    confirmGo: (which: 'others' | 'right' | 'all', n: number) => (which === 'all' ? 'Close all' : `Close ${n}`),
+    terminalNoun: { one: 'terminal', many: 'terminals' },
+    terminalsRunning: (n: number) => (n === 1 ? '1 is still running a command. Closing stops it.' : `${n} are still running a command. Closing stops them.`),
+    cancel: 'Cancel',
+  },
+} as const;
+
 export const CHAT_LIST = {
   /** The line under the Chats group when it is empty. */
   noProjectHelp: 'Chats that are not in a project. Start one with New chat.',
@@ -8789,6 +8811,9 @@ export const SHORTCUTS = [
    */
   { id: 'close.focused', keys: ['mod+w'], label: 'Close the focused tab, panel or window', scope: 'app', menu: 'file', menuLabel: 'Close', command: 'close-focused' },
   { id: 'window.close', keys: ['mod+shift+w'], label: 'Close window', scope: 'app', menu: 'file' },
+  // IDX-1374: close every tab of the strip that has focus (Terminal, Browser, Opened, Agents); asks once only when a command would stop. ⌥ turns Close into
+  // Close All across macOS (Finder, Safari); ⌥⌘W was free in the app. A Browser page with focus keeps its keys (main forwards only its own list).
+  { id: 'tabs.closeAll', keys: ['mod+alt+w'], label: 'Close all tabs in the focused strip', scope: 'app' },
   // Polish A (IDX-60) + IDX-53: the last thing ⌘W closed in this window (chat, panel, drawer, Browser or Terminal tab,
   // project tab, popped-out view); with none, the last closed window.
   { id: 'tab.reopen', keys: ['mod+shift+t'], label: 'Reopen closed tab or window', scope: 'app', menu: 'file', menuLabel: 'Reopen Closed Tab', command: 'reopen-closed' },
@@ -9008,7 +9033,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   palette: G('everywhere'), 'shortcuts.guide': G('everywhere'), 'settings.open': G('everywhere', true), 'close.focused': G('everywhere', true),
   'tab.reopen': G('everywhere', true), 'edit.pasteMatchStyle': G('everywhere', true), 'projects.go': G('project'), 'inbox.go': G('project'), 'chats.go': G('project'), 'activity.go': G('project'),
   'chat.new': G('chat', true), 'session.new': G('project', true), 'sandbox.new': G('project'), 'claude.terminal': G('terminal'),
-  'window.new': G('windows'), 'project.open': G('project', true), 'window.close': G('windows', true),
+  'window.new': G('windows'), 'project.open': G('project', true), 'window.close': G('windows', true), 'tabs.closeAll': G('everywhere'),
   'composer.pasteScreenshot': G('chat'), 'sidebar.toggle': G('everywhere'), 'panel.toggle': G('files'), 'panel.maximize': G('files'),
   'panel.files': G('files'), 'panel.browser': G('files'), 'panel.diff': G('files'), 'panel.terminal': G('files'), 'panel.details': G('files'), 'panel.info': G('files'),
   'chat.back': G('chat'), 'chat.showTerminal': G('chat'), 'terminal.copyOutput': G('terminal'), 'terminal.fontBigger': G('terminal'), 'terminal.fontSmaller': G('terminal'), 'terminal.fontReset': G('terminal'), 'terminal.clear': G('terminal'), 'session.copyMarkdown': G('chat'), 'drawer.toggle': G('terminal'), 'view.popOut': G('windows'), 'view.dockBack': G('windows'), 'turn.stop': G('chat', true), 'turn.stopAsk': G('chat'),
