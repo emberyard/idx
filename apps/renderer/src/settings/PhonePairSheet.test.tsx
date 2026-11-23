@@ -45,7 +45,7 @@ describe('IDX-1362 Use IDX from your iPhone', () => {
         pairRefusal: { at: now - 60_000, reason: 'appOld' },
         devices: [
           { id: 'd1', name: 'iPhone', pairedAt: now - 26 * day, lastSeenAt: now - 3 * day, connected: 0, cannotConnect: 'plainOff' },
-          { id: 'd2', name: 'iPhone', pairedAt: now - 22 * day, connected: 0, pending: true },
+          { id: 'd2', name: 'iPhone', pairedAt: now - 22 * day, connected: 0, pending: true, device: { kind: 'iPhone', model: 'iPhone 18 Pro Max', channel: 'nightly', build: '2611231459' } },
         ],
       }),
       'phone.startPairing': () => code(),
@@ -58,9 +58,10 @@ describe('IDX-1362 Use IDX from your iPhone', () => {
     expect(within(sheet).getByTestId('phone-sheet-pair-another-label')).toHaveTextContent(PHONE_ENTRY.pairAnother);
     expect(within(sheet).queryByText(/^Paired:/)).toBeNull();
     const rows = within(sheet).getAllByTestId('phone-sheet-device');
-    expect(rows[0]).toHaveTextContent('iPhone · paired 26d ago · last seen 3d ago');
+    // IDX-1373: a pairing from before phones said what they are is named so; a new one by model, channel and build.
+    expect(rows[0]).toHaveTextContent('iPhone (older pairing) · paired 26d ago · last seen 3d ago');
     expect(within(rows[0]!).getByTestId('phone-sheet-cannot-connect')).toHaveTextContent(PHONE_ENTRY.cannotConnect);
-    expect(rows[1]).toHaveTextContent(`iPhone · paired 22d ago · not connected yet · ${PHONE_ENTRY.pending}`);
+    expect(rows[1]).toHaveTextContent(`iPhone 18 Pro Max · Nightly build 2611231459 · paired 22d ago · not connected yet · ${PHONE_ENTRY.pending}`);
     expect(within(sheet).getByTestId('phone-sheet-refused')).toHaveTextContent(PHONE_ENTRY.refused('appOld'));
     // No separate "Pair another" button while the QR is already up.
     expect(screen.queryByTestId('phone-sheet-pair-another')).toBeNull();

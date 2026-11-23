@@ -135,3 +135,76 @@ export const PHONE_NATIVE = {
     },
   },
 } as const;
+
+/**
+ * IDX-1373: what a phone says about itself at pairing and on every connect, so paired phones are told apart ("iPhone 18 Pro Max ·
+ * Rahul's iPhone · Nightly build 2611231459"). Every field is optional: a binary without the native parts sends only what JS knows.
+ * Untrusted text from the phone: shown, never acted on, cleaned to short printable strings.
+ */
+export interface PhoneDeviceInfo {
+  /** iPhone / iPad (from the interface idiom). */
+  kind?: string | undefined;
+  /** Marketing model name ("iPhone 18 Pro Max"); only a binary with a device-info module can tell. */
+  model?: string | undefined;
+  /** The name the owner gave the phone; iOS gives apps a generic "iPhone" without a special entitlement. */
+  name?: string | undefined;
+  /** iOS version. */
+  os?: string | undefined;
+  channel?: 'nightly' | 'stable' | undefined;
+  /** The app binary's build number (TestFlight build). */
+  build?: string | undefined;
+  /** The embedded or updated JS build, short. */
+  js?: string | undefined;
+}
+
+const DEVICE_TEXT_MAX = 40;
+const cleanText = (v: unknown): string | undefined => {
+  if (typeof v !== 'string') return undefined;
+  // Printable only (no control or bidi characters), one line, short.
+  const s = v.replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩]/g, '').replace(/\s+/g, ' ').trim().slice(0, DEVICE_TEXT_MAX);
+  return s === '' ? undefined : s;
+};
+
+/** IDX-1373: the phone's self-description, cleaned; null when it says nothing usable. */
+export function cleanDeviceInfo(v: unknown): PhoneDeviceInfo | null {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  const out: PhoneDeviceInfo = {};
+  for (const k of ['kind', 'model', 'name', 'os', 'build', 'js'] as const) { const t = cleanText(o[k]); if (t) out[k] = t; }
+  if (o.channel === 'nightly' || o.channel === 'stable') out.channel = o.channel;
+  return Object.keys(out).length ? out : null;
+}
+
+export const PHONE_DEVICE = {
+  copy: {
+    /** A pairing made before phones said what they are. */
+    older: 'iPhone (older pairing)',
+    channel: { nightly: 'Nightly', stable: 'IDX app' } as const,
+    build: (b: string): string => `build ${b}`,
+    os: (v: string): string => `iOS ${v}`,
+    /** The phone's own pairing screen. */
+    pairedWith: (macs: string): string => `This iPhone is paired with ${macs}.`,
+    notPaired: 'This iPhone is not paired with a Mac yet.',
+  },
+} as const;
+
+/**
+ * IDX-1373: one line naming a paired phone: model (or kind), its own name when it is more than generic, the app channel and build.
+ * No info = "iPhone (older pairing)".
+ */
+export function phoneDeviceLabel(info: PhoneDeviceInfo | null | undefined): string {
+  if (!info) return PHONE_DEVICE.copy.older;
+  const what = info.model ?? info.kind ?? 'iPhone';
+  const generic = new Set(['iphone', 'ipad', what.toLowerCase()]);
+  const app = info.channel ? `${PHONE_DEVICE.copy.channel[info.channel]}${info.build ? ` ${PHONE_DEVICE.copy.build(info.build)}` : ''}` : info.build ? PHONE_DEVICE.copy.build(info.build) : '';
+  return [what, info.name && !generic.has(info.name.toLowerCase()) ? info.name : '', app].filter((x) => x !== '').join(' · ');
+}
+
+/**
+ * IDX-1373: the name a paired phone is listed under on the Mac. What it said about itself when it did; a pairing that only carries the
+ * generic "iPhone" from before is "iPhone (older pairing)"; any other name (the web phone, a name typed by the owner) stays as it is.
+ */
+export function pairedPhoneName(name: string, device: PhoneDeviceInfo | null | undefined): string {
+  if (device) return phoneDeviceLabel(device);
+  return name.trim().toLowerCase() === 'iphone' ? PHONE_DEVICE.copy.older : name;
+}

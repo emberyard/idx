@@ -538,6 +538,7 @@ export class PhoneService {
         connected: this.gateway?.connections(d.id) ?? 0,
         alerts: alertState(d.alerts),
         ...(d.app?.version ? { appVersion: d.app.version } : {}),
+        ...(d.app?.device ? { device: d.app.device } : {}),
         ...(d.stepUpKey ? { stepUp: true } : {}),
         // IDX-1347: sealed = paired from a QR inside the seal and has since opened a sealed session with that pairing's secret and token.
         ...(d.tokenSealed && this.store.hasLink(d.id) && d.linkProvenAt !== undefined ? { sealed: true } : {}),

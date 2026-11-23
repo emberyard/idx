@@ -1,4 +1,5 @@
 import { findPair, type FindError } from '@idx/phone-relay/find';
+import { deviceInfo } from '../deviceInfo';
 import { PHONE_FIND, findPairingOn } from '@idx/protocol/config-phone-find';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { APP_VERSION } from '../appInfo';
@@ -61,7 +62,7 @@ export async function pairFound(mac: FoundMac, origin: string, scope: string, op
   // R6-1: pairing a new phone by finding does not ship: past the stored link there is nothing to do but scan the QR.
   if (!findPairingOn()) return { ok: false, error: 'qr' };
   const r = await (opts.pair ?? findPair)({
-    origin, scope, name: PHONE_REMOTE.pairPage.defaultName, appVersion: APP_VERSION, sec, onCode: opts.onCode, cancel: opts.cancel,
+    origin, scope, name: PHONE_REMOTE.pairPage.defaultName, appVersion: APP_VERSION, device: { ...deviceInfo() }, sec, onCode: opts.onCode, cancel: opts.cancel,
     replaces: before?.link ? { deviceId: before.deviceId, psk: before.link.psk } : undefined,
   });
   if (!r.ok) return r;

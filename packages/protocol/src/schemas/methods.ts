@@ -308,6 +308,8 @@ const HostHelloParams = z.object({
   build: z.string().max(32).optional(),
   protocol: ProtocolRange,
   features: z.array(z.string().max(64)).max(200).default([]),
+  /** IDX-1373: what the phone is (model, name, iOS, channel, build); the Mac cleans and shows it. An older Mac drops it. */
+  device: z.record(z.string(), z.unknown()).optional(),
 });
 const HostHelloResult = z.object({
   hostVersion: z.string(),

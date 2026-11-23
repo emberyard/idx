@@ -573,6 +573,11 @@ export const PhoneDevice = z.object({
    * or a phone paired before encrypted home Wi-Fi), unencrypted home Wi-Fi is off and Tailscale does not run. Nothing is removed.
    */
   cannotConnect: z.literal('plainOff').optional(),
+  /** IDX-1373: what the phone said about itself (model, name, iOS, channel, build); absent for a pairing from before. Cleaned on the Mac. */
+  device: z.object({
+    kind: z.string().max(40).optional(), model: z.string().max(40).optional(), name: z.string().max(40).optional(), os: z.string().max(40).optional(),
+    channel: z.enum(['nightly', 'stable']).optional(), build: z.string().max(40).optional(), js: z.string().max(40).optional(),
+  }).optional(),
 });
 export type PhoneDevice = z.infer<typeof PhoneDevice>;
 

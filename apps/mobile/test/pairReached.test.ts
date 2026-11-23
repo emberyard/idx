@@ -34,14 +34,14 @@ describe('IDX-1365 pairing says what failed', () => {
   it('a Mac that never answers: failed (not reached)', async () => {
     deviceSecurityOverride.current = null;
     globalThis.fetch = jest.fn(async () => { throw new Error('offline'); }) as typeof fetch;
-    expect(await pair({ origin: home, code: 'ABCDEFGH' }, 'iPhone')).toEqual({ ok: false, error: 'failed' });
+    expect(await pair({ origin: home, code: 'ABCDEFGH' }, 'iPhone')).toMatchObject({ ok: false, error: 'failed' });
   });
 
   it('an app without the sealed path, refused in the clear after the Mac answered (404 on its encrypted listener, 403 on the main one): tooOld', async () => {
     deviceSecurityOverride.current = null;
     for (const status of [PHONE_REMOTE.http.notFound, PHONE_REMOTE.http.forbidden]) {
       globalThis.fetch = jest.fn(async (url: unknown) => (String(url).endsWith('/api/info') ? json(200, info) : json(status, status === 403 ? { error: 'failed' } : null))) as typeof fetch;
-      expect(await pair({ origin: home, code: 'ABCDEFGH', link: SECRET }, 'iPhone')).toEqual({ ok: false, error: 'tooOld' });
+      expect(await pair({ origin: home, code: 'ABCDEFGH', link: SECRET }, 'iPhone')).toMatchObject({ ok: false, error: 'tooOld' });
     }
     // IDX-1369: the fix is updating the app, never turning encryption off on the Mac.
     expect(PHONE_REMOTE.native.copy.pairReached.tooOld).toMatch(/update the IDX app on this iPhone/i);
@@ -54,11 +54,40 @@ describe('IDX-1365 pairing says what failed', () => {
     const t = { origin: home, code: 'ABCDEFGH', link: SECRET, room: ROOM };
     const spy = jest.spyOn(linkClient, 'pairSealed');
     spy.mockResolvedValueOnce({ ok: false, error: 'failed', macRefused: true });
-    expect(await pair(t, 'iPhone')).toEqual({ ok: false, error: 'qrClosed' });
+    expect(await pair(t, 'iPhone')).toMatchObject({ ok: false, error: 'qrClosed' });
     spy.mockResolvedValueOnce({ ok: false, error: 'wrong', macRefused: true });
-    expect(await pair(t, 'iPhone')).toEqual({ ok: false, error: 'wrong' });
+    expect(await pair(t, 'iPhone')).toMatchObject({ ok: false, error: 'wrong' });
     spy.mockResolvedValueOnce({ ok: false, error: 'failed' });
-    expect(await pair(t, 'iPhone')).toEqual({ ok: false, error: 'failed' });
+    expect(await pair(t, 'iPhone')).toMatchObject({ ok: false, error: 'failed' });
     expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  it('IDX-1373: the error card names the failed step: a sealed link refused at the upgrade (as an iPhone saw it) reads "open link · http 403"', async () => {
+    deviceSecurityOverride.current = key();
+    globalThis.fetch = jest.fn(async () => { throw new Error('nothing is asked in the clear'); }) as typeof fetch;
+    const orig = globalThis.WebSocket;
+    // React Native's WebSocket on iOS reports a refused upgrade as an error event with this message, then closes.
+    (globalThis as { WebSocket: unknown }).WebSocket = class {
+      readyState = 0;
+      private l = new Map<string, ((e: unknown) => void)[]>();
+      constructor() { setTimeout(() => { this.readyState = 3; for (const f of this.l.get('error') ?? []) f({ message: 'Received bad response code from server: 403.' }); for (const f of this.l.get('close') ?? []) f({}); }, 0); }
+      addEventListener(t: string, f: (e: unknown) => void) { this.l.set(t, [...(this.l.get(t) ?? []), f]); }
+      send() { /* never open */ }
+      close() { /* closed */ }
+    };
+    try {
+      const r = await pair({ origin: home, code: 'ABCDEFGH', link: SECRET, room: ROOM }, 'iPhone');
+      expect(r).toEqual({ ok: false, error: 'failed', detail: 'step: open link · http 403 · 192.168.1.4:47627 · key on' });
+    } finally {
+      (globalThis as { WebSocket: unknown }).WebSocket = orig;
+    }
+  });
+
+  it('IDX-1373: a Mac that never answers the probe says so, with no code or secret in the line', async () => {
+    deviceSecurityOverride.current = null;
+    globalThis.fetch = jest.fn(async () => { throw new Error('offline'); }) as typeof fetch;
+    const r = await pair({ origin: home, code: 'ABCDEFGH' }, 'iPhone');
+    expect(r).toEqual({ ok: false, error: 'failed', detail: 'step: ask Mac · no answer · 192.168.1.4:47627 · key off' });
+    expect(JSON.stringify(r)).not.toContain('ABCDEFGH');
   });
 });

@@ -25,23 +25,25 @@ describe('pairing from the app', () => {
     expect(seen.every((x) => !x.url.includes('ABCD2345'))).toBe(true);
     expect(JSON.parse(String(seen[1]!.init?.body))).toEqual({
       code: 'ABCD2345', name: 'iPhone', client: PHONE_REMOTE.native.pairClient, appVersion: APP_VERSION, protocol: PHONE_COMPAT.protocol, features: PHONE_COMPAT.features.map((f) => f.id),
+      // IDX-1373: what this phone is (kind, iOS, channel, build), shown on the Mac; never a secret.
+      device: expect.objectContaining({ channel: 'stable' }),
     });
   });
 
   it('says why pairing failed, in the pairing page words', async () => {
     for (const [status, error] of [[403, 'wrong'], [410, 'expired'], [429, 'limited'], [409, 'full'], [500, 'failed']] as const) {
       globalThis.fetch = jest.fn(async () => ({ status, json: async () => ({ error }) }) as Response) as typeof fetch;
-      expect(await pair({ origin: 'https://x.ts.net', code: 'ABCD2345' }, 'iPhone')).toEqual({ ok: false, error });
+      expect(await pair({ origin: 'https://x.ts.net', code: 'ABCD2345' }, 'iPhone')).toMatchObject({ ok: false, error });
     }
     // A Mac on an IDX from before the native app refuses the request itself (403 {error:'failed'}): not a wrong code.
     // IDX-746: nor is a 403 whose body cannot be read.
     globalThis.fetch = jest.fn(async () => ({ status: 403, json: async () => { throw new SyntaxError('html'); } }) as unknown as Response) as typeof fetch;
-    expect(await pair({ origin: 'https://x.ts.net', code: 'ABCD2345' }, 'iPhone')).toEqual({ ok: false, error: 'outdated' });
+    expect(await pair({ origin: 'https://x.ts.net', code: 'ABCD2345' }, 'iPhone')).toMatchObject({ ok: false, error: 'outdated' });
     globalThis.fetch = jest.fn(async () => ({ status: 403, json: async () => ({ error: 'failed' }) }) as Response) as typeof fetch;
-    expect(await pair({ origin: 'https://x.ts.net', code: 'ABCD2345' }, 'iPhone')).toEqual({ ok: false, error: 'outdated' });
+    expect(await pair({ origin: 'https://x.ts.net', code: 'ABCD2345' }, 'iPhone')).toMatchObject({ ok: false, error: 'outdated' });
     const offline: string[] = [];
     globalThis.fetch = jest.fn(async (url: unknown) => { offline.push(String(url)); throw new Error('offline'); }) as typeof fetch;
-    expect(await pair({ origin: 'https://x.ts.net', code: 'ABCD2345' }, 'iPhone')).toEqual({ ok: false, error: 'failed' });
+    expect(await pair({ origin: 'https://x.ts.net', code: 'ABCD2345' }, 'iPhone')).toMatchObject({ ok: false, error: 'failed' });
     expect(offline).toEqual(['https://x.ts.net/api/info']);
   });
 
@@ -58,10 +60,10 @@ describe('pairing from the app', () => {
       return { urls, r: await pair({ origin: 'https://x.ts.net', code: 'ABCD2345' }, 'iPhone') };
     };
     const tooNew = await run(info({ protocol: { current: 3, min: 2 } }));
-    expect(tooNew.r).toEqual({ ok: false, error: 'appOutdated' });
+    expect(tooNew.r).toMatchObject({ ok: false, error: 'appOutdated' });
     expect(tooNew.urls).toEqual(['https://x.ts.net/api/info']); // no code sent
     const noNative = await run(info({ pairing: { native: false } }));
-    expect(noNative.r).toEqual({ ok: false, error: 'outdated' });
+    expect(noNative.r).toMatchObject({ ok: false, error: 'outdated' });
     expect(noNative.urls).toEqual(['https://x.ts.net/api/info']);
   });
 });
@@ -70,8 +72,8 @@ describe('away from home (IDX-1113)', () => {
   it('refuses to send a code to a plain http address that is not home or Tailscale, before any request is made', async () => {
     const seen: string[] = [];
     globalThis.fetch = jest.fn(async (url: unknown) => { seen.push(String(url)); throw new Error('no network'); }) as typeof fetch;
-    expect(await pair({ origin: 'http://mac.example.com', code: 'ABCD2345' }, 'iPhone')).toEqual({ ok: false, error: 'plain' });
-    expect(await pair({ origin: 'http://8.8.8.8:47624', code: 'ABCD2345' }, 'iPhone')).toEqual({ ok: false, error: 'plain' });
+    expect(await pair({ origin: 'http://mac.example.com', code: 'ABCD2345' }, 'iPhone')).toMatchObject({ ok: false, error: 'plain' });
+    expect(await pair({ origin: 'http://8.8.8.8:47624', code: 'ABCD2345' }, 'iPhone')).toMatchObject({ ok: false, error: 'plain' });
     expect(seen).toEqual([]);
     // Home and Tailscale http are still allowed (they are asked).
     await pair({ origin: 'http://192.168.1.4:47624', code: 'ABCD2345' }, 'iPhone');

@@ -1607,6 +1607,8 @@ export const PHONE_REMOTE = {
       pairWhy: 'Answer approvals and follow your chats from this iPhone.',
       pairSteps: ['On your Mac: Settings ▸ Phone.', 'Click Show QR code.', 'Scan it with this iPhone.'] as readonly string[],
       /** Short titles for the pairing error card; the line under each is the pairing page's own sentence (it says the fix). */
+      /** IDX-1373: the small line under a pairing error that names the failed step (one screenshot tells the cause). */
+      pairErrorDetails: 'Details',
       pairErrorTitle: {
         wrong: 'Wrong code', expired: 'Code expired', limited: 'Too many tries', full: 'Too many phones', failed: 'Couldn\'t reach your Mac',
         outdated: 'Update IDX on your Mac', appOutdated: 'Update this app', plain: 'Address is not encrypted', noSeal: 'Code not sent', sealUsed: 'QR code already used', camera: 'Camera is off', notCode: 'Not a pairing code', address: 'Check the address', keychain: 'Couldn\'t save the key',

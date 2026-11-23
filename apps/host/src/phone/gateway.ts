@@ -22,6 +22,7 @@ import { phoneNeedsWireShape, shapeWireForPhone } from './old-phone-wire.js';
 import { linkFromNodeSocket, type PhoneLink } from './phone-link.js';
 import { validStepUpKey } from './step-up.js';
 import { PHONE_LINK } from '@idx/protocol/config-phone-link';
+import { cleanDeviceInfo } from '@idx/protocol/config-phone-native';
 import { PHONE_UPDATES } from '@idx/protocol/config-phone-updates';
 import { startLinkLeg } from './link-leg.js';
 import { startFindLeg } from './find-leg.js';
@@ -496,7 +497,8 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     if (!added) return send(res, S.conflict, JSON.stringify({ error: 'full' }), 'application/json');
     touch(added.device, viaOf(req, awayHost(), ownTs), true);
     const reported = protocolOf(body.protocol);
-    if (appVersion || reported) deps.store.setApp(added.device.id, { version: appVersion ?? undefined, protocol: reported ?? undefined });
+    const told = cleanDeviceInfo(body.device);
+    if (appVersion || reported || told) deps.store.setApp(added.device.id, { version: appVersion ?? undefined, protocol: reported ?? undefined, device: told });
     if (native) {
       deps.log(`phone paired (${added.device.id}, native app${appVersion ? ` ${appVersion}` : ''})`);
       deps.onChange();
@@ -843,11 +845,13 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
         }
         if (method === 'host.hello') {
           // IDX-746: the phone's own version, for Settings ▸ Phone (versions only; the hello itself is answered by the host).
-          const a = g.params as { appVersion?: unknown; protocol?: unknown; features?: unknown } | null;
+          const a = g.params as { appVersion?: unknown; protocol?: unknown; features?: unknown; device?: unknown } | null;
           const v = isVersionString(a?.appVersion) ? a.appVersion : undefined;
           if (v) phoneVersion = v;
           const pr = protocolOf(a?.protocol) ?? undefined;
-          if (v || pr) deps.store.setApp(device.id, { version: v, protocol: pr });
+          // IDX-1373: every connect refreshes what the phone is, so an older pairing is named once its app says so.
+          const told = cleanDeviceInfo(a?.device);
+          if (v || pr || told) { deps.store.setApp(device.id, { version: v, protocol: pr, device: told }); if (told) deps.onChange(); }
           advertised = new Set(Array.isArray(a?.features) ? a.features.filter((x): x is string => typeof x === 'string' && x.length <= PHONE_COMPAT.versionMaxChars) : []);
           if (surface === 'phone' && (a as { client?: unknown } | null)?.client === 'native') { helloIds.add(id); deps.store.markNative(device.id); }
         }

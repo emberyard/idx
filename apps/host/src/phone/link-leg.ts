@@ -1,3 +1,4 @@
+import { cleanDeviceInfo } from '@idx/protocol/config-phone-native';
 import { randomBytes } from 'node:crypto';
 import type { WebSocket } from 'ws';
 import { PHONE_REMOTE } from '@idx/protocol/config';
@@ -127,7 +128,8 @@ export function startLinkLeg(ws: WebSocket, deps: LinkLegDeps): void {
     if (replaces) deps.store.setReplaces(deviceId, replaces);
     const version = isVersionString(body.appVersion) ? body.appVersion : undefined;
     const protocol = protocolOf(body.protocol);
-    if (version || protocol) deps.store.setApp(added.device.id, { ...(version ? { version } : {}), ...(protocol ? { protocol } : {}) });
+    const told = cleanDeviceInfo(body.device);
+    if (version || protocol || told) deps.store.setApp(added.device.id, { ...(version ? { version } : {}), ...(protocol ? { protocol } : {}), ...(told ? { device: told } : {}) });
     deps.store.touch(added.device.id, deps.now(), 'lan');
     reply({ t: 'paired', ok: true, token: added.token, deviceId: added.device.id, addresses: deps.addresses(), findId: deps.store.findId(), ...(stepUpKey ? { stepUp: { macId: deps.stepUpMacId() } } : {}), ...deps.capabilities() });
     const secret = randomBytes(PHONE_RELAY.pskBytes);

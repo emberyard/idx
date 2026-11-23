@@ -1,3 +1,4 @@
+import { cleanDeviceInfo, type PhoneDeviceInfo } from '@idx/protocol/config-phone-native';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { WebSocket } from 'ws';
 import { PHONE_REMOTE } from '@idx/protocol/config';
@@ -64,7 +65,7 @@ export function startFindLeg(ws: WebSocket, deps: FindLegDeps): void {
   let rotated: string | null = null;
   let name: string = PHONE_REMOTE.pairPage.defaultName;
   let stepUpKey: string | null = null;
-  let app: { version?: string; protocol?: ProtocolRange } = {};
+  let app: { version?: string; protocol?: ProtocolRange; device?: PhoneDeviceInfo } = {};
   let charged = false;
   let release: (() => void) | null = null;
 
@@ -104,6 +105,7 @@ export function startFindLeg(ws: WebSocket, deps: FindLegDeps): void {
     app = {
       ...(isVersionString(body.appVersion) ? { version: body.appVersion } : {}),
       ...(pr && Number.isInteger(pr.current) && Number.isInteger(pr.min) ? { protocol: { current: pr.current as number, min: pr.min as number } } : {}),
+      ...(cleanDeviceInfo(body.device) ? { device: cleanDeviceInfo(body.device)! } : {}),
     };
     const phoneId = createHash('sha256').update(stepUpKey, 'utf8').digest('hex').slice(0, 32);
     const code = session.code();
@@ -151,7 +153,7 @@ export function startFindLeg(ws: WebSocket, deps: FindLegDeps): void {
     if (!added) return refuse('full');
     deviceId = added.device.id;
     if (replaces) deps.store.setReplaces(deviceId, replaces);
-    if (app.version || app.protocol) deps.store.setApp(deviceId, app);
+    if (app.version || app.protocol || app.device) deps.store.setApp(deviceId, app);
     deps.store.touch(deviceId, deps.now(), deps.via);
     reply({
       t: 'paired', ok: true, token: added.token, deviceId, addresses: deps.addresses(), room: deps.store.linkRoom(), findId: deps.store.findId(),

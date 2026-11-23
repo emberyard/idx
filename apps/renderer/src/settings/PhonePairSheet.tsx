@@ -2,6 +2,7 @@ import { CircleAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { PHONE_ENTRY, UNITS } from '#config';
 import { plainPhoneName } from '@idx/protocol/config-phone-find';
+import { pairedPhoneName } from '@idx/protocol/config-phone-native';
 import type { PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import { errorMessage } from '../lib/useAsync';
 import { formatAge } from '../lib/format';
@@ -140,7 +141,7 @@ export function PhonePairSheet({ open, onOpenChange }: { open: boolean; onOpenCh
           <ul className="flex flex-col gap-1" data-testid="phone-sheet-paired">
             {s.devices.map((d) => (
               <li key={d.id} className="type-meta text-muted-foreground" data-testid="phone-sheet-device">
-                {PHONE_ENTRY.pairedRow(plainPhoneName(d.name), ago(d.pairedAt), d.pending ? null : d.lastSeenAt !== undefined ? ago(d.lastSeenAt) : null)}
+                {PHONE_ENTRY.pairedRow(pairedPhoneName(plainPhoneName(d.name), d.device), ago(d.pairedAt), d.pending ? null : d.lastSeenAt !== undefined ? ago(d.lastSeenAt) : null)}
                 {d.pending ? <> · {PHONE_ENTRY.pending}</> : null}
                 {d.cannotConnect ? <span className="block" data-testid="phone-sheet-cannot-connect">{PHONE_ENTRY.cannotConnect}</span> : null}
               </li>
