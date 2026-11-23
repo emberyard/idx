@@ -1,7 +1,8 @@
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import type { PhoneFolder } from '@idx/protocol/schemas';
+import { realFolder, within } from '@idx/protocol/safe-path';
 
 /** Folders of the home directory that never hold code (macOS). */
 const SKIP_IN_HOME = new Set(['Applications', 'Desktop', 'Documents', 'Downloads', 'Library', 'Movies', 'Music', 'Pictures', 'Public']);
@@ -33,6 +34,9 @@ export function listPhoneFolders(projectPaths: readonly string[], home: string):
       const path = join(parent, name);
       if (taken.has(path)) continue;
       try {
+        // IDX-1366: a link is offered only when it lands beside the folders it is listed with (inside the same parent). One that
+        // leads to `/`, the home folder or anywhere else would hand a phone a project the rules above never offer.
+        if (lstatSync(path).isSymbolicLink() && !within(realFolder(parent), realpathSync(path))) continue;
         const st = statSync(path);
         if (!st.isDirectory()) continue;
         out.push({ path, name, parent: basename(parent), git: existsSync(join(path, '.git')), modifiedAt: Math.round(st.mtimeMs) });

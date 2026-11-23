@@ -1,4 +1,4 @@
-import { randomInt, timingSafeEqual } from 'node:crypto';
+import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
 import { PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 
 export type PairResult = 'ok' | 'wrong' | 'expired' | 'limited';
@@ -38,8 +38,10 @@ export class PairingCodes {
     if (this.limited(address)) return 'limited';
     const code = normalizeCode(raw);
     const current = this.current;
-    const matches = current !== null && code.length === current.code.length
-      && timingSafeEqual(Buffer.from(code), Buffer.from(current.code));
+    // IDX-1366: compare fixed-length digests. Equal character counts can differ in bytes (`é`), and timingSafeEqual threw on
+    // that before the try was counted, so such guesses were free.
+    const digest = (v: string): Buffer => createHash('sha256').update(v, 'utf8').digest();
+    const matches = current !== null && timingSafeEqual(digest(code), digest(current.code));
     if (!matches) {
       this.fail(address);
       return 'wrong';

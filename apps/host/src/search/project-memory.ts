@@ -1,8 +1,9 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { extname, join, relative } from 'node:path';
 import ignore from 'ignore';
 import { smartDisplayTitle } from '@idx/protocol/config';
 import { PROJECT_MEMORY as M } from '@idx/protocol/config-control';
+import { within } from '@idx/protocol/safe-path';
 import type { Db } from '../db/database.js';
 import { ControlError } from '../cli-bridge/guard.js';
 import type { ChatSearchIndex } from './chat-search-index.js';
@@ -137,8 +138,11 @@ export class ProjectMemory {
   }
 
   private scanFiles(root: string, query: string, limit: number): Data[] {
+    // IDX-1366: every entry is judged by its real location; a link that leads out of the project is never read or walked.
+    let rootReal: string;
+    try { rootReal = realpathSync(root); } catch { return []; }
     let rootStat: ReturnType<typeof statSync> | undefined;
-    try { rootStat = statSync(root); } catch { return []; }
+    try { rootStat = statSync(rootReal); } catch { return []; }
     if (!rootStat.isDirectory()) return [];
     const ig = ignore();
     for (const d of M.skipDirs) ig.add(`${d}/`);
@@ -147,6 +151,7 @@ export class ProjectMemory {
     if (words.length === 0) return [];
     const hits: Array<{ score: number; path: string; snippet: string }> = [];
     const stack = [root];
+    const seenReal = new Set<string>([rootReal]);
     let seen = 0;
     let dirs = 0;
     while (stack.length > 0 && hits.length < limit && seen < M.fileMaxCount && dirs < M.dirMaxCount) {
@@ -159,14 +164,18 @@ export class ProjectMemory {
         const abs = join(dir, name);
         const rel = relative(root, abs);
         if (!rel || ig.ignores(rel) || ig.ignores(`${rel}/`)) continue;
+        let real: string;
+        try { real = realpathSync(abs); } catch { continue; }
+        if (!within(rootReal, real) || seenReal.has(real)) continue; // out of the project, or already read through another name (loops end)
+        seenReal.add(real);
         let st: ReturnType<typeof statSync>;
-        try { st = statSync(abs); } catch { continue; }
+        try { st = statSync(real); } catch { continue; }
         if (st.isDirectory()) { stack.push(abs); continue; }
         if (!st.isFile() || st.size > M.fileMaxBytes || st.size === 0) continue;
         if ((M.binaryExt as readonly string[]).includes(extname(name).toLowerCase())) continue;
         seen += 1;
         let raw: Buffer;
-        try { raw = readFileSync(abs); } catch { continue; }
+        try { raw = readFileSync(real); } catch { continue; }
         if (raw.subarray(0, M.probeBytes).includes(0)) continue;
         const text = raw.toString('utf8');
         const lower = text.toLowerCase();
