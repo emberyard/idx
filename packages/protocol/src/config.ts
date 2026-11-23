@@ -1620,7 +1620,7 @@ export const PHONE_REMOTE = {
       pairReached: {
         qrClosed: 'Your Mac was reached, but this QR code is no longer valid (it was closed on the Mac, replaced, or expired). Show it again on the Mac and scan the new one.',
         refused: 'Your Mac was reached, but it refused the pairing. Show a new QR code on the Mac and scan it again.',
-        tooOld: 'Your Mac was reached, but it accepts only encrypted pairing on this Wi-Fi, and this version of the app cannot do that. Update the app in TestFlight, or on the Mac allow unencrypted home Wi-Fi (Phone settings, Advanced).',
+        tooOld: 'Your Mac was reached, but it pairs only with encryption on this Wi-Fi, and this version of the app cannot do that. Update the IDX app on this iPhone from TestFlight, then scan a new code.',
       },
       loading: 'Loading your chats…',
       emptyTitle: 'No chats yet',
@@ -14901,9 +14901,12 @@ export const PHONE_ENTRY = {
     `${name} · paired ${paired === 'now' ? 'just now' : `${paired} ago`} · ${seen === null ? 'not connected yet' : `last seen ${seen === 'now' ? 'just now' : `${seen} ago`}`}`,
   pending: 'Waiting for this iPhone to finish pairing.',
   cannotConnect: 'Paired without encryption (for example copied from the regular IDX app). It cannot connect while unencrypted home Wi-Fi is off. Scan the QR code on that iPhone to pair it again.',
-  /** IDX-1365: a pairing attempt reached this Mac and was refused (the phone shows its own message). */
-  refused: (reason: 'appOld' | 'wrong' | 'expired' | 'limited' | 'full' | 'failed'): string => `An iPhone tried to pair and was refused: ${{
-    appOld: 'its app is older than this Mac expects. Update the iPhone app from TestFlight, or allow unencrypted home Wi-Fi in Phone settings, under Advanced.',
+  /**
+   * IDX-1365: a pairing attempt reached this Mac and was refused (the phone shows its own message). IDX-1369: one quiet line with a count
+   * for repeats; `appOld` also says the code shown then was ended (it travelled unencrypted) and a new one is shown.
+   */
+  refused: (reason: 'appOld' | 'wrong' | 'expired' | 'limited' | 'full' | 'failed', count = 1): string => `An iPhone tried to pair and was refused${count > 1 ? ` (${count} times)` : ''}: ${{
+    appOld: 'its IDX app is too old to pair with encryption, so that code was ended. Update the IDX app on that iPhone from TestFlight, then scan the new code.',
     wrong: 'the code was wrong.',
     expired: 'the code had expired or was closed. Scan the code shown now.',
     limited: 'too many wrong codes. Show a new code.',

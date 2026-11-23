@@ -83,7 +83,7 @@ it.runIf(!!OUT)('shipped-phone compatibility: the Mac side', async () => {
     st = await desk.call('phone.status', {});
     const devices = st.devices.map((d) => ({ name: d.name, pending: d.pending === true, sealed: d.sealed === true, seenThisRun: d.seenThisRun === true, cannotConnect: d.cannotConnect ?? null }));
     log.push(`mac after: devices=${JSON.stringify(devices)} refusal=${st.pairRefusal?.reason ?? 'none'}`);
-    writeFileSync(join(out, 'mac.json'), JSON.stringify({ log, devices, refusal: st.pairRefusal?.reason ?? null }, null, 2));
+    writeFileSync(join(out, 'mac.json'), JSON.stringify({ log, devices, refusal: st.pairRefusal?.reason ?? null, codeEnded: st.pairCodeEndedAt !== undefined }, null, 2));
   } finally {
     desk.close();
     await host.close();

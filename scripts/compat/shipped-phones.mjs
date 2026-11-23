@@ -83,6 +83,8 @@ for (const c of spec.clients) {
         if (p.pair === 'ok') problems.push('paired, expected a refusal');
         if (m.devices.length !== 0) problems.push(`a refused pairing left ${JSON.stringify(m.devices)} on the Mac`);
         if (k.refusal && m.refusal !== k.refusal) problems.push(`the Mac's reason: ${m.refusal}, expected ${k.refusal}`);
+        // IDX-1369 (review 3, F-1): a code that travelled in the clear must be ended on the Mac.
+        if (k.codeEnded && m.codeEnded !== true) problems.push('the code sent in the clear is still live on the Mac');
       }
     }
     const ok = problems.length === 0;

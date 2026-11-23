@@ -89,6 +89,11 @@ export interface GatewayDeps {
    */
   onPairRefused?: ((reason: PairRefusal) => void) | undefined;
   /**
+   * IDX-1369 (review 3, F-1): the live pairing code arrived in the clear on the Wi-Fi and was ended (the Mac shows a new QR where one is
+   * open). Only a post carrying the live code gets here: junk raises nothing.
+   */
+  onCodeExposed?: (() => void) | undefined;
+  /**
    * IDX-1356: the sealed listener (every network, while phone access is on). It answers only `/v1/link` (#1305's seal) and `/v1/find`
    * (the find pairing): never plain HTTP, never `/ws`. A busy preferred port falls back to any free one (the advert names the real one).
    */
@@ -514,7 +519,26 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
   };
 
   /**
-   * Review D-9 / IDX-1365: `/api/info` for a caller straight over the Wi-Fi, and on the sealed listener. Exactly the fields the oldest
+   * IDX-1369 (review 3, F-1): a `POST /api/pair` refused because it came in the clear on the Wi-Fi. Its code was exposed on the way: if it
+   * is the live code, that code ends now and the Mac says an iPhone with an app too old for encrypted pairing tried. A body without the
+   * live code (junk, a guess, an old code) changes nothing and raises no notice. The caller's answer is the same either way.
+   */
+  const refuseClearPair = async (req: IncomingMessage): Promise<void> => {
+    const raw = await readBody(req, PHONE_REMOTE.pairBodyMaxBytes).catch(() => null);
+    let code = '';
+    try {
+      const v = raw === null ? null : (JSON.parse(raw) as unknown);
+      if (typeof v === 'object' && v !== null && typeof (v as { code?: unknown }).code === 'string') code = (v as { code: string }).code;
+    } catch { /* not JSON: no code */ }
+    if (!code || !deps.pairing.burnIfLive(code)) return;
+    deps.log('phone pairing code sent in the clear on the Wi-Fi: ended');
+    deps.onPairRefused?.('appOld');
+    deps.onCodeExposed?.();
+  };
+
+  /**
+   * Review D-9 / IDX-1365: `/api/info` for a caller straight over the Wi-Fi with plain home Wi-Fi off (the sealed listener answers no
+   * plain request at all). Exactly the fields the oldest
    * shipped iPhone app (the 23 Nov Nightly, from before the QR carried the room) reads before it pairs inside the seal: what this is,
    * its version and protocol (`probeHost`), that it pairs natively, and the sealed path (`linkInfoOf`: the room, and the one feature id
    * it checks, the sealed path's own; that app sends nothing when it is missing). No other feature, no find id.
@@ -526,7 +550,10 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     if (misdirected(req)) return send(res, PHONE_REMOTE.misdirected, '');
     const pathname = new URL(req.url ?? '/', 'http://phone').pathname;
     if (req.method === 'POST' && pathname === '/api/pair') {
-      if (plainRefused(req)) { deps.onPairRefused?.('appOld'); return send(res, S.forbidden, JSON.stringify({ error: 'failed' }), 'application/json'); }
+      if (plainRefused(req)) {
+        void refuseClearPair(req).catch(() => undefined).finally(() => { if (!res.headersSent) send(res, S.forbidden, JSON.stringify({ error: 'failed' }), 'application/json'); });
+        return;
+      }
       void handlePair(req, res).catch((err: unknown) => { deps.log('phone pairing failed', err); if (!res.headersSent) send(res, S.error, ''); });
       return;
     }
@@ -816,10 +843,11 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
   if (deps.sealed) {
     const sv = createServer((req, res) => {
       const path = new URL(req.url ?? '/', 'http://phone').pathname;
-      // IDX-1365: an iPhone app without the sealed path posts its code in the clear to the QR's address (this listener). Refused as
-      // before (an empty 404, so that app shows what it always showed); the Mac now says why.
-      if (req.method === 'POST' && path === '/api/pair') deps.onPairRefused?.('appOld');
-      res.statusCode = S.notFound; res.setHeader('Content-Length', '0'); res.end();
+      const notFound = (): void => { if (res.headersSent) return; res.statusCode = S.notFound; res.setHeader('Content-Length', '0'); res.end(); };
+      // IDX-1365 / IDX-1369: an iPhone app without the sealed path posts its code in the clear to the QR's address (this listener).
+      // Refused as before (an empty 404); a live code in it ends, and only then does the Mac say why.
+      if (req.method === 'POST' && path === '/api/pair') { void refuseClearPair(req).catch(() => undefined).finally(notFound); return; }
+      notFound();
     });
     sv.headersTimeout = PHONE_REMOTE.limits.preAuthTimeoutMs;
     sv.requestTimeout = PHONE_REMOTE.limits.preAuthTimeoutMs;
