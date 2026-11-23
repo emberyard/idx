@@ -166,6 +166,7 @@ const PROBE = String.raw`(() => {
       return { id, ...desc(e), flow, scroller, hidden: hid, covered: cov, styles: styleSet(e), region: reg === document.body ? 'body' : where(reg) + '|' + (reg.getAttribute('aria-label') ?? reg.tagName), regionId: keep(reg), inModal: modalLayer ? modalLayer.contains(e) : null, modalOpen: !!modalLayer, inLayer: !!e.closest(layerSel), textField: e.matches('input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea, [contenteditable=true], [role=textbox], [role=combobox]'), keyshortcuts: e.getAttribute('aria-keyshortcuts') };
     },
     restStyles(id) { const e = T.get(id); return e && e.isConnected ? styleSet(e) : null; },
+    stylesNow(id) { const e = T.get(id); return e && e.isConnected ? styleSet(e) : null; },
     ring(id, focused, rest) { const e = T.get(id); return e ? ringFrom(focused, rest, e) : null; },
     /** Names and roles of every interactive element on screen. */
     audit() {
@@ -411,17 +412,28 @@ async function tabWalk(maxSteps = 140) {
       if (sameColumn && b < pt - 6) add('order', s.where, `Tab goes up from "${prev.name}" to "${s.name}" in the same column`, { from: prev.box, to: s.box, flowFrom: prev.flow, flowTo: s.flow });
     }
     // the ring: compare with how the element looks once focus has moved on
-    if (prev && !prev.hidden) await ringOf(prev);
+    if (prev && !prev.hidden) await ringOf(prev, s.id);
     prev = s;
   }
   if (prev && !prev.hidden) { await fx('__fx.blur()'); await ringOf(prev); }
   return { stops: seen.length, loops };
 }
-async function ringOf(s) {
+async function ringOf(s, currentId = null) {
   const rest = await fx(`__fx.restStyles(${s.id})`);
   if (!rest) return;
-  const ring = await fx(`__fx.ring(${s.id}, ${JSON.stringify(s.styles)}, ${JSON.stringify(rest)})`);
+  let ring = await fx(`__fx.ring(${s.id}, ${JSON.stringify(s.styles)}, ${JSON.stringify(rest)})`);
+  if (!ring) {
+    // read once more before calling it: focus it again by keyboard, let it settle, then compare with it blurred
+    const again = await fx(`__fx.focusKbd(${s.id})`);
+    await sleep(150);
+    const f2 = again ? await fx(`__fx.stylesNow(${s.id})`) : null;
+    await fx('__fx.blur()'); await sleep(150);
+    const r2 = await fx(`__fx.stylesNow(${s.id})`);
+    if (f2 && r2) ring = await fx(`__fx.ring(${s.id}, ${JSON.stringify(f2)}, ${JSON.stringify(r2)})`);
+    if (currentId !== null) { await fx(`__fx.focusKbd(${currentId})`); await sleep(40); } // the walk goes on from where it was
+  }
   TABSTOPS.push({ size: SIZE, screen: SCREEN, where: s.where, name: s.name, role: s.role ?? s.tag, ring });
+  if (process.env.RINGDEBUG && s.name.includes(process.env.RINGDEBUG)) log('RINGDEBUG', JSON.stringify({ focused: s.styles, rest }).slice(0, 1500));
   if (!ring) { add('ring', s.where, `no visible focus ring on "${s.name}" (${s.role ?? s.tag})`, { box: s.box }); if (SHOTS) RING_SHOTS.push(s); }
   else if (ring.fill ? ring.contrast < 1.15 : ring.contrast < 3) add('ring', s.where, `focus ring on "${s.name}" is ${ring.contrast}:1 against what is behind it (${ring.by})`, ring);
 }
