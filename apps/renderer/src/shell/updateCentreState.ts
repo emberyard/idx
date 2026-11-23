@@ -145,7 +145,9 @@ export function itemsOf(view: CentreView, s: CentreState, appInstalled: string |
   }));
   const showApp = running ? s.withApp : view.app !== null;
   const appState: ItemState = s.phase === 'app-wait' || s.phase === 'restarting' ? 'updating' : s.phase === 'agents' ? 'waiting' : s.phase === 'done' ? 'updated' : 'ready';
-  const app: UpdateItem[] = showApp ? [{ id: APP_ROW_ID, kind: 'app', name: PRODUCT_NAME, installed: known(appInstalled), available: known(view.app?.version), manual: false, command: undefined, state: appState, error: undefined }] : [];
+  // ticket 1363: a Restart that did not install (Nightly) shows as a failed row with the reason, until it is tried again.
+  const appFailed = !running && view.app?.applyError ? view.app.applyError : undefined;
+  const app: UpdateItem[] = showApp ? [{ id: APP_ROW_ID, kind: 'app', name: PRODUCT_NAME, installed: known(appInstalled), available: known(view.app?.version), manual: false, command: undefined, state: appFailed ? 'failed' : appState, error: appFailed }] : [];
   return [...app, ...agents.sort(byName)];
 }
 

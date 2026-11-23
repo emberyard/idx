@@ -17,11 +17,12 @@
  */
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { appPidsFromPs } from './process-match.mjs';
+import { APPLY, applyStaged, bundleSwap } from './apply.mjs';
+import { classifyAppProcesses } from './process-match.mjs';
 import { realDeps, verifyDevRange } from './verify-dev.mjs';
 
 const HOME = homedir();
@@ -36,6 +37,9 @@ const MANIFEST = join(CH, 'manifest.json');
 const ACTIVITY = join(CH, 'activity.json');
 const LOG = join(CH, 'nightly.log');
 const LOCK = join(CH, 'update.lock');
+/** IDX-1363: the last apply's outcome, read by the app's update banner (a refusal shows its reason and "Try again"). */
+const RESULT = join(CH, 'apply-result.json');
+const APP_BINARY = join(INSTALLED, 'Contents/MacOS', APP_NAME);
 const BUILT = join(REPO, 'apps/desktop/release/mac-arm64', `${APP_NAME}.app`);
 /** Inside the bundle; written into apps/desktop/out before packaging, so the signature covers it and nothing changes after signing. */
 const INFO_IN_APP = 'Contents/Resources/app/out/nightly-build.json';
@@ -89,10 +93,14 @@ function moveAway(path) {
 }
 
 // ---- Is Nightly in use? (its own activity file, written every 30 s by the app) ----
-function nightlyPids() {
-  const r = spawnSync('ps', ['-axo', 'pid=,comm='], { encoding: 'utf8' });
-  return appPidsFromPs(r.stdout, APP_NAME);
+/** IDX-1363: every process from the installed app's binary, each marked app / self / updater / node-script (see process-match.mjs). */
+function listApp() {
+  const ps = (col) => spawnSync('ps', ['-axo', `pid=,${col}=`], { encoding: 'utf8' }).stdout;
+  // ps reports the resolved path; the install folder may sit behind a symlink.
+  let binary = APP_BINARY; try { binary = realpathSync(APP_BINARY); } catch { /* not installed */ }
+  return classifyAppProcesses({ comm: ps('comm'), args: ps('args'), binary, selfPid: process.pid });
 }
+function nightlyPids() { return listApp().filter((p) => p.kind === 'app').map((p) => p.pid); }
 function usage() {
   const pids = nightlyPids();
   if (pids.length === 0) return { running: false, busy: false, why: 'Nightly is not open' };
@@ -104,13 +112,14 @@ function usage() {
   if (idle < IDLE_MS) return { running: true, busy: true, why: `Nightly was in front ${Math.round(idle / 1000)} s ago` };
   return { running: true, busy: false, why: `Nightly is open but idle for ${Math.round(idle / 60_000)} min with nothing running` };
 }
+function requestQuit() { spawnSync('osascript', ['-e', `tell application id "${BUNDLE_ID}" to quit`], { stdio: 'ignore', timeout: 20_000 }); }
 async function quitNightly() {
-  const before = nightlyPids();
-  if (before.length === 0) return true;
-  spawnSync('osascript', ['-e', `tell application id "${BUNDLE_ID}" to quit`], { stdio: 'ignore', timeout: 20_000 });
-  for (let i = 0; i < 60; i++) {
+  if (nightlyPids().length === 0) return true;
+  requestQuit();
+  const t0 = Date.now();
+  while (Date.now() - t0 < APPLY.quitCapMs) {
+    await new Promise((r) => setTimeout(r, APPLY.pollMs));
     if (nightlyPids().length === 0) return true;
-    await new Promise((r) => setTimeout(r, 1000));
   }
   return false; // it asked about running chats, or is stuck: never force it
 }
@@ -130,24 +139,37 @@ function takeLock() {
 
 // ---- Swap ----
 async function install(build, how) {
-  const u = usage();
-  if (u.running && !(await quitNightly())) { logLine('apply-refused', { sha: build.short, why: 'Nightly did not quit (a chat is running or it asked)' }); return false; }
+  const prs = build.prs.map((p) => `#${p.number}`).join(',');
+  const m = readJson(MANIFEST) ?? {};
+  const previous = m.sha ? { sha: m.sha, builtAt: m.builtAt, prs: m.prs ?? [] } : (m.previous ?? null);
   mkdirSync(dirname(PREVIOUS), { recursive: true });
   mkdirSync(dirname(INSTALLED), { recursive: true });
-  const m = readJson(MANIFEST) ?? {};
-  if (existsSync(INSTALLED)) { moveAway(PREVIOUS); renameSync(INSTALLED, PREVIOUS); }
-  renameSync(STAGED, INSTALLED);
-  const previous = m.sha ? { sha: m.sha, builtAt: m.builtAt, prs: m.prs ?? [] } : (m.previous ?? null);
-  writeJson(MANIFEST, { schema: 1, sha: build.sha, short: build.short, builtAt: build.builtAt, protocolVersion: build.protocolVersion, prs: build.prs, previous, staged: null, phone: m.phone ?? null });
-  logLine('installed', { sha: build.short, how, prs: build.prs.map((p) => `#${p.number}`).join(','), previous: previous?.sha?.slice(0, 9) });
-  if (u.running || args.has('--from-app') || NOW || how === 'first') openNightly();
-  return true;
+  const swap = bundleSwap({
+    installed: INSTALLED, staged: STAGED, previous: PREVIOUS, scratch: CH, moveAway,
+    onDone: () => writeJson(MANIFEST, { schema: 1, sha: build.sha, short: build.short, builtAt: build.builtAt, protocolVersion: build.protocolVersion, prs: build.prs, previous, staged: null, phone: m.phone ?? null }),
+  });
+  const r = await applyStaged({
+    sha: build.short,
+    listApp,
+    requestQuit,
+    sleep: (ms) => new Promise((res) => setTimeout(res, ms)),
+    now: () => Date.now(),
+    swap: () => swap.swap(),
+    restore: () => swap.restore(),
+    open: openNightly,
+    log: logLine,
+    result: (x) => { try { writeJson(RESULT, { sha: build.sha, at: Date.now(), ...x }); } catch { /* the banner then shows no reason */ } },
+    // The app asked (its Restart button), or the owner ran --now: it must be open at the end even if it was already closed.
+    reopen: args.has('--from-app') || NOW || how === 'first',
+  });
+  if (r.ok) logLine('installed', { sha: build.short, how: r.how === 'after-quit' ? `${how}-after-quit` : how, prs, previous: previous?.sha?.slice(0, 9) });
+  return r.ok;
 }
 
 async function rollback() {
   const m = readJson(MANIFEST);
   if (!m?.previous || !existsSync(PREVIOUS)) { say('no previous Nightly kept; nothing to roll back to'); process.exit(3); }
-  if (!(await quitNightly())) { logLine('rollback-refused', { why: 'Nightly did not quit' }); process.exit(4); }
+  if (!(await quitNightly())) { logLine('rollback-refused', { why: `Nightly did not quit within ${APPLY.quitCapMs / 1000} s` }); process.exit(4); }
   const tmp = join(CH, `swap-${Date.now()}.app`);
   renameSync(INSTALLED, tmp);
   renameSync(PREVIOUS, INSTALLED);
@@ -289,7 +311,10 @@ async function main() {
       logLine('unchanged', { sha: target.slice(0, 9) });
       return;
     }
-    if (AUTO) {
+    // IDX-1363: a build already staged for this tip (refused earlier, or waiting for an idle moment) needs no new build and no
+    // 30-min gap: it installs as soon as Nightly is closed or idle.
+    const stagedForTip = m?.staged?.sha === target && existsSync(STAGED);
+    if (AUTO && !stagedForTip) {
       const last = Math.max(Date.parse(m?.builtAt ?? 0) || 0, Date.parse(m?.staged?.builtAt ?? 0) || 0);
       if (Date.now() - last < MIN_GAP_MS) { say(`last Nightly built ${Math.round((Date.now() - last) / 60_000)} min ago; next after 30 min`); return; }
     }
@@ -308,7 +333,14 @@ async function main() {
   }
   const first = !existsSync(INSTALLED);
   const u = usage();
-  if (first || NOW || !u.busy) { await install(info, first ? 'first' : NOW ? 'now' : 'idle'); return; }
+  if (first || NOW || !u.busy) {
+    const safe = !first && !NOW && m?.staged?.sha === info.sha;
+    if (safe) logLine('staged-apply', { sha: info.short, why: `staged update applied at the next safe moment: ${u.why}` });
+    await install(info, first ? 'first' : NOW ? 'now' : safe ? 'staged-safe-moment' : 'idle');
+    return;
+  }
+  // A build that was already staged is not logged again on every scheduled run; only the first staging and changes of tip are.
+  if (AUTO && m?.staged?.sha === info.sha) { say(`staged ${info.short} still waits: ${u.why}`); return; }
   logLine('staged', { sha: info.short, why: u.why, prs: info.prs.map((p) => `#${p.number}`).join(',') });
 }
 

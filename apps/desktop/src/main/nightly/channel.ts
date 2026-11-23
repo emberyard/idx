@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { NIGHTLY_CHANNEL, type NightlyAction, type NightlyBuildInfo, type NightlyInfo, type NightlySeedRecord } from '@idx/protocol/config';
+import { NIGHTLY_CHANNEL, type NightlyAction, type NightlyApplyFailure, type NightlyBuildInfo, type NightlyInfo, type NightlySeedRecord } from '@idx/protocol/config';
 
 /**
  * IDX-1113 (21 Nov): the running Nightly app's side of the channel. The update script (`scripts/nightly/update.mjs` in the
@@ -30,7 +30,15 @@ export function readNightlyInfo(o: { resourcesPath: string; appPath: string; hom
   const prevApp = join(channelDir(o.home), NIGHTLY_CHANNEL.previousDir);
   const staged = m?.staged && m.staged.sha !== build?.sha ? m.staged : null;
   const previous = m?.previous && existsSync(prevApp) ? m.previous : null;
-  return { build, staged, previous, seed: readJson<NightlySeedRecord>(join(o.userData, NIGHTLY_CHANNEL.seedRecord)) };
+  return { build, staged, previous, seed: readJson<NightlySeedRecord>(join(o.userData, NIGHTLY_CHANNEL.seedRecord)), applyFailed: applyFailure(o.home, staged?.sha) };
+}
+
+/** IDX-1363: the update script's last apply, when it was for this staged build and did not install it. */
+export function applyFailure(home: string, stagedSha: string | undefined): NightlyApplyFailure | null {
+  if (!stagedSha) return null;
+  const r = readJson<{ sha?: string; at?: number; ok?: boolean; why?: string }>(join(channelDir(home), NIGHTLY_CHANNEL.applyResultFile));
+  if (!r || r.ok !== false || r.sha !== stagedSha || typeof r.why !== 'string' || typeof r.at !== 'number') return null;
+  return { sha: r.sha, at: r.at, why: r.why };
 }
 
 export interface Activity { pid: number; at: number; focused: boolean; lastFocusedAt: number; chats: number; jobs: number }
