@@ -102,7 +102,7 @@ describe('IDX-1356 round 4 attacks, refused', { timeout: 120_000 }, () => {
     if (dataDir) rmSync(dataDir, { recursive: true, force: true });
   });
 
-  async function boot(opts: { lan?: boolean; find?: boolean; roomy?: boolean; requestMs?: number; presence?: boolean; findPair?: boolean; defaultOn?: boolean } = {}) {
+  async function boot(opts: { lan?: boolean; find?: boolean; roomy?: boolean; requestMs?: number; presence?: boolean; findPair?: boolean; defaultOn?: boolean; legacyRow?: boolean } = {}) {
     dataDir = realpathSync(mkdtempSync(join(tmpdir(), 'idx-r4-')));
     const phoneDir = join(dataDir, 'phone-dist');
     mkdirSync(join(phoneDir, 'assets'), { recursive: true });
@@ -130,7 +130,8 @@ describe('IDX-1356 round 4 attacks, refused', { timeout: 120_000 }, () => {
     let port = 0;
     for (let attempt = 0; ; attempt += 1) {
       port = await freePort();
-      const st = await desk.call('phone.configure', { ...(opts.defaultOn ? {} : { enabled: true }), lan: opts.lan ?? false, port, findPair: opts.findPair ?? true, ...(opts.find === undefined ? {} : { find: opts.find }) });
+      // legacyRow: a row the owner's switch wrote before IDX-1362 (enabled stored, no `find`): find:null keeps `find` unwritten.
+      const st = await desk.call('phone.configure', { ...(opts.defaultOn ? {} : { enabled: true }), ...(opts.legacyRow ? { find: null } : {}), lan: opts.lan ?? false, port, findPair: opts.findPair ?? true, ...(opts.find === undefined ? {} : { find: opts.find }) });
       if (!st.error && st.listening !== 'off') break;
       if (attempt >= 4) throw new Error(`phone access could not listen: ${st.error ?? st.listening}`);
     }
@@ -350,20 +351,20 @@ describe('IDX-1356 round 4 attacks, refused', { timeout: 120_000 }, () => {
     // Home Wi-Fi already allowed, switch never touched: on.
     expect(await boot2(true)).toBe(true);
     // Review D-2: an owner who switched phone access on himself with home Wi-Fi off (Tailscale only) keeps the old rule: no finding.
-    expect(await boot2(false, false)).toBe(false);
+    expect(await boot2(false, false, true)).toBe(false);
     // Phone access off: nothing, whatever else is set.
     st = await clients[0]!.call('phone.configure', { enabled: false });
     expect(st.findOn).toBe(false);
   });
 
   /** A fresh host with only `lan` set (the switch never touched): is finding on? */
-  async function boot2(lan: boolean, defaultOn = true): Promise<boolean> {
+  async function boot2(lan: boolean, defaultOn = true, legacyRow = false): Promise<boolean> {
     for (const c of clients.splice(0)) c.close();
     await host?.close();
     host = null;
     if (dataDir) rmSync(dataDir, { recursive: true, force: true });
     ads.length = 0;
-    const { desk } = await boot({ lan, defaultOn });
+    const { desk } = await boot({ lan, defaultOn, legacyRow });
     const st = await desk.call('phone.status', {});
     return st.findOn === true && ads.length > 0;
   }

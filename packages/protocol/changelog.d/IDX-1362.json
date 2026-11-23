@@ -9,6 +9,6 @@
   ],
   "behind": [
     "With phone access on, nearby devices on the same network can see this Mac's name, that IDX is listening and its version, and an id that is the same on every network. Only a phone with this Mac's QR code can pair. Settings ▸ Data and privacy says so; \"Let phones on this Wi-Fi find this Mac\" (Settings ▸ Phone ▸ Advanced) or Turn off stops it.",
-    "Phone listeners cap their open connections and close idle ones after 5 seconds; an unreadable phone setting counts as off."
+    "Phone listeners limit connections that are not yet a phone's (a full listener closes the oldest stranger, never a phone) and close idle ones after 5 seconds; an unreadable phone setting counts as off. Turn on never overrides a finding choice you made."
   ]
 }

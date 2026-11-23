@@ -1495,9 +1495,10 @@ export const PHONE_REMOTE = {
   limits: {
     callsPerSecond: 20, burst: 60, connectionsPerDevice: 4, maxFrameBytes: 1_000_000, lastSeenWriteMs: 60_000, preAuthTimeoutMs: 10_000, heartbeatMs: 30_000,
     /**
-     * Review D-10: open sockets on each phone listener, all callers together (the find budget remembers the same number of addresses), and
-     * from one address (loopback is every Serve phone, so it is not counted per address). A socket idle this long before it becomes a
-     * phone's own connection is closed (a WebSocket that opened clears it), so idle sockets never pile up waiting for the 10 s check.
+     * Review D-10 / E-3: sockets on each phone listener that are not (yet) a paired phone's connection, all callers together (at the total
+     * the OLDEST is closed for the newcomer, so a neighbour cannot lock a phone out) and from one address (loopback is every Serve phone, so
+     * it is not counted per address). A socket idle this long before it becomes a phone's own connection is closed (a WebSocket that
+     * opened clears it), so idle sockets never pile up waiting for the 10 s check.
      */
     maxSockets: 256, socketsPerAddress: 16, idleUnauthMs: 5_000,
   },
@@ -1901,6 +1902,8 @@ export const PHONE_REMOTE = {
     /** IDX-674: the two pair buttons say what they show and which way the phone reaches this Mac. */
     pairViaTailscale: 'Show QR code (Tailscale)',
     pairViaLan: 'Show QR code',
+    /** Review E-2: the window that asked for a code closed it before it was made. */
+    pairCancelled: 'The pairing code was closed before it was ready.',
     /** IDX-1362: the QR is on screen: the button hides it. */
     pairHide: 'Hide',
     /** IDX-1362: the typed code and address (web phone, typed pairing), folded away. */

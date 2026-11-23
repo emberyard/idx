@@ -136,14 +136,23 @@ export function clientAddress(req: IncomingMessage): string {
   return req.socket.remoteAddress || 'unknown';
 }
 
+/** Review E-3: how a socket leaves its listener's cap once it is a paired phone's own connection. */
+const uncapped = new WeakMap<object, () => void>();
+/** Review E-3: this socket is now a paired phone's connection: it no longer counts toward the cap and is never evicted for a newcomer. */
+export function phoneSocket(sock: object): void {
+  uncapped.get(sock)?.();
+}
+
 /**
- * Review D-10: every phone listener caps its open sockets (all callers, and per address outside loopback) and closes a socket that sits
- * idle before it is a phone's own connection; ws clears the idle timer when a WebSocket opens.
+ * Review D-10 / E-3: every phone listener limits the sockets that are not (yet) a paired phone's connection: per address outside loopback
+ * (16), and all together (256). At the total, the OLDEST such socket is closed to make room, so a neighbour filling the listener cannot
+ * lock the owner's phone out; a phone's own connection is never counted or evicted. A socket idle before it is a phone's connection is
+ * closed (ws clears the idle timer when a WebSocket opens).
  */
-export function capSockets(sv: { maxConnections: number; on(ev: 'connection', fn: (s: Socket) => void): unknown }): void {
+export function capSockets(sv: { on(ev: 'connection', fn: (s: Socket) => void): unknown }): void {
   const L = PHONE_REMOTE.limits;
-  sv.maxConnections = L.maxSockets;
   const perAddress = new Map<string, number>();
+  const pending = new Set<Socket>();
   sv.on('connection', (sock) => {
     const a = sock.remoteAddress ?? '';
     if (!LOOPBACK.has(a)) {
@@ -152,6 +161,14 @@ export function capSockets(sv: { maxConnections: number; on(ev: 'connection', fn
       perAddress.set(a, n);
       sock.once('close', () => { const m = (perAddress.get(a) ?? 1) - 1; if (m <= 0) perAddress.delete(a); else perAddress.set(a, m); });
     }
+    while (pending.size >= L.maxSockets) {
+      const oldest = pending.values().next().value as Socket;
+      pending.delete(oldest);
+      oldest.destroy();
+    }
+    pending.add(sock);
+    uncapped.set(sock, () => pending.delete(sock));
+    sock.once('close', () => pending.delete(sock));
     sock.setTimeout(L.idleUnauthMs, () => sock.destroy());
   });
 }
@@ -568,6 +585,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
         adopt: (link, device) => {
           linkPending.delete(ws);
           if (!stillPaired(device.id) || (sockets.get(device.id)?.size ?? 0) >= PHONE_REMOTE.limits.connectionsPerDevice) return false;
+          phoneSocket(socket);
           onPhone(link, device, via, undefined, 'phone', true);
           return true;
         },
@@ -628,6 +646,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
       wss.handleUpgrade(req, socket, head, (ws) => {
         // Removed while the upgrade was in flight: the socket never starts.
         if (!stillPaired(device.id)) return void ws.close(PHONE_REMOTE.wsCloseRevoked, 'removed');
+        phoneSocket(socket);
         onPhone(linkFromNodeSocket(ws), device, via, origin, desktopSocket ? 'desktop' : 'phone', false);
       });
     } catch {

@@ -1241,10 +1241,10 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   server.handle('phone.configure', (p) => phone.configure(p));
   // Review D-4: the code lives only while the window that asked for it is there: its connection closing drops it (the window closed or
   // the app quit without the page saying so). The page and the sheet also cancel it themselves when it leaves the screen.
-  let pairingClient: number | null = null;
-  server.handle('phone.startPairing', (p, client) => { pairingClient = client.clientId; return phone.startPairing(p.via); });
-  server.handle('phone.cancelPairing', () => { pairingClient = null; phone.cancelPairing(); return { ok: true as const }; });
-  onRpcClientClose = (client) => { if (client.clientId === pairingClient) { pairingClient = null; phone.cancelPairing(); } };
+  // Review E-2/E-9: each code belongs to the window (connection) that asked for it; a cancel or a closing window ends only its own.
+  server.handle('phone.startPairing', (p, client) => phone.startPairing(p.via, client.clientId));
+  server.handle('phone.cancelPairing', (_p, client) => { phone.cancelPairing(client.clientId); return { ok: true as const }; });
+  onRpcClientClose = (client) => phone.cancelPairing(client.clientId);
   server.handle('phone.revoke', (p) => phone.revoke(p.deviceId));
   server.handle('phone.unpairAll', () => phone.unpairAll());
   server.handle('phone.find.answer', (p) => phone.answerFind(p.id, p.pick));

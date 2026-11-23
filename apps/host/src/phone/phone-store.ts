@@ -405,6 +405,13 @@ export class PhoneStore {
     this.write(RELAY_KEY, { roomId: cur.roomId, devices: cur.devices, pending: { psk, expiresAt } });
   }
 
+  /** Review E-8: the relay QR's secret, dropped when its code is cancelled (the QR left the screen). */
+  clearRelayPending(): void {
+    const cur = this.relaySecrets();
+    if (!cur?.pending) return;
+    this.write(RELAY_KEY, { roomId: cur.roomId, devices: cur.devices });
+  }
+
   /** Drops the QR secret only when it is the one this handshake used. A newer QR is left alone. */
   clearRelayPendingIf(keyId: Uint8Array): void {
     const cur = this.relaySecrets();
