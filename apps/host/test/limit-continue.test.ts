@@ -87,6 +87,21 @@ describe('a usage limit continues the work', () => {
     expect(env.limitResume!.tick()).toEqual([]);
   });
 
+  it('ticket 1383: with nothing stored it is automatic (waits for the reset on the same account); a stored ask stays ask', async () => {
+    const env = open({ limitSettings: () => ({}) });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.send(s.id, { text: '!limit claude soon' });
+    await env.limitContinue!.flush();
+    expect(env.limitResume!.list()[0]).toMatchObject({ sessionId: s.id, state: 'waiting' });
+    expect(env.sessions.get(s.id).profileId).toBe('personal');
+    const asked = open({ limitSettings: () => ({ limitContinueMode: 'ask' }) });
+    const t = await asked.sessions.create({ projectId: asked.projectId, kind: 'claude' });
+    await asked.sessions.send(t.id, { text: '!limit claude soon' });
+    await asked.limitContinue!.flush();
+    expect(asked.limitResume!.list()).toEqual([]);
+    expect(titles(asked, t.id)).toContain(LIMIT_CONTINUE_COPY.waitingForYou);
+  });
+
   it('does not wait when the sentence gives no reset time', async () => {
     const env = open({ limitSettings: () => ({ limitContinueMode: 'auto' }) });
     const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });

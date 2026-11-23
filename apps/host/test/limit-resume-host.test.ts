@@ -105,6 +105,8 @@ describe('continue at the limit reset over the host', () => {
     dir = realpathSync(mkdtempSync(join(tmpdir(), 'idx-limit-ask-')));
     let h = await boot();
     let a = await connect(h);
+    // Ticket 1383: automatic is the default now, so this test stores Ask me first (a stored choice stays).
+    await a.call('settings.set', { limitContinueMode: 'ask' });
     const project = await a.call('project.createSandbox', { name: 'Limits' });
     const chat = await a.call('session.create', { projectId: project.id, kind: 'claude' });
     const other = await a.call('session.create', { projectId: project.id, kind: 'claude' });

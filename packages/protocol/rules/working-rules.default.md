@@ -17,7 +17,7 @@ Think in different directions before you plan: alternatives, what can run at onc
 
 ## Save waiting time
 
-<!-- id: wall-clock-first; default: off -->
+<!-- id: wall-clock-first; default: on -->
 Optimise the person's waiting time, not your effort.
 - Pick the approach that finishes soonest when the extra cost is small, and say the cost.
 - Report setup time separately from work time.
@@ -25,7 +25,7 @@ Optimise the person's waiting time, not your effort.
 
 ## Capture real behaviour before building
 
-<!-- id: capture-real-behaviour; default: off -->
+<!-- id: capture-real-behaviour; default: on -->
 Before building against a tool, API or CLI, look at one real response (with its version) and the current docs. Do not rely on memory.
 - Test fakes must reject wrong shapes.
 

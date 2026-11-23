@@ -89,6 +89,21 @@ describe('start and a plain turn', () => {
     expect(ev.usage).toEqual([])
   })
 
+  it('ticket 1383: a token update that still equals the starting total stamps no 0 in / 0 out line; a real one does', async () => {
+    const { server, d } = make()
+    const live: { inputTokens?: number | undefined; outputTokens?: number | undefined }[] = []
+    d.events.on('turnUsage', (u) => live.push(u))
+    await start(d)
+    await turn(d, server, (id) => {
+      server.turnStarted(id)
+      server.tokenUsage(id, { totalTokens: 0, inputTokens: 0, outputTokens: 0 }, { totalTokens: 0, inputTokens: 0, outputTokens: 0 })
+      server.tokenUsage(id, { totalTokens: 30, inputTokens: 20, outputTokens: 10 }, { totalTokens: 30, inputTokens: 20, outputTokens: 10 })
+      server.turnCompleted(id)
+    })
+    await until('done', () => d.status === 'done')
+    expect(live).toEqual([{ inputTokens: 20, outputTokens: 10 }])
+  })
+
   it('a window size Codex did not report (null) gives no context row, and a resumed thread (unknown starting total) gives no per-turn tokens', async () => {
     const { server, d, ev } = make()
     await d.resume({ cwd: CWD, mode: 'ask', profileEnv: {}, providerSessionId: 'thread-old' })

@@ -147,7 +147,7 @@ export class CodexSafetyService {
     const writes = s?.kind === 'codex'
       ? (this.d.db.prepare(`SELECT COUNT(*) AS n FROM permissions WHERE session_id = ? AND tool IN (${CODEX_CLI.verify.writeKinds.map(() => '?').join(',')}) AND resolved_as IN ('allow','always')`).get(sessionId, ...CODEX_CLI.verify.writeKinds) as { n: number }).n
       : 0;
-    if (s?.kind === 'codex' && writes < CODEX_CLI.verify.minApprovals) problems.push('No file change in that chat came to you as an approval you allowed. Ask Codex to create a file in a scratch folder and allow it.');
+    if (s?.kind === 'codex' && writes < CODEX_CLI.verify.minApprovals) problems.push('No change in that chat (a file change, a command or an access request) came to you as an approval you allowed. Ask Codex to create a file in a scratch folder and allow it.');
     for (const b of this.scan()) problems.push(`${b.reason}${b.detail ? ` (${b.detail})` : ''}`);
     if (problems.length > 0) return { ...this.state(), problems };
     const rec: VerifiedRecord = { version: installed!, at: (this.d.now ?? Date.now)(), sessionId, approvals: writes };
