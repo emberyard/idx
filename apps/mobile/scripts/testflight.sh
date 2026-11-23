@@ -6,7 +6,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 # IDX-1358: `testflight.sh --nightly` uploads the IDX Nightly app (dev.emberyard.idx.phone.nightly, scheme IDXNightly) instead,
 # internal testing only. Its project is generated for Nightly (update address, certificate, runtime), so it lives in nightly-build.mjs.
-if [ "${1:-}" = "--nightly" ]; then exec node "$HERE/scripts/nightly-build.mjs" --testflight; fi
+if [ "${1:-}" = "--nightly" ]; then shift; exec node "$HERE/scripts/nightly-build.mjs" --testflight "$@"; fi
 TEAM=83QS27FD9B
 BUNDLE=dev.emberyard.idx.phone
 OUT="$(mktemp -d)/idx-testflight"; rm -rf "$OUT"; mkdir -p "$OUT" ~/.appstoreconnect/private_keys
