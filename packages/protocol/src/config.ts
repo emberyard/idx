@@ -14658,7 +14658,23 @@ export const MODEL_SWITCHER = {
   shortcutsMax: 9,
   /** Ticket 1370: the most provider filters kept (shown only, hidden), and recent models shown across agents when the search is empty. */
   scopeMaxKeys: 64,
-  recentAcross: 5,
+  recentAcross: 3,
+  /** Ticket 1379 (owner: "too big… looking odd"): the picker is a menu, not a panel. One column; its width follows its longest row between
+   * `menuMinPx` and `menuMaxPx`; it is at most `menuMaxHeightPx` tall and never more than `menuMaxVh` of the window; the list scrolls inside. */
+  menuMinPx: 440,
+  menuMaxPx: 640,
+  menuMaxHeightPx: 440,
+  menuMaxVh: 50,
+  /** Space the search, the agent chips and the padding take above the list. */
+  menuChromePx: 84,
+  /** The effort row under the list, when the highlighted model has levels. */
+  menuEffortPx: 40,
+  /** Mark, gaps, facts gap, tick and star around a row's name, for the fit-to-content width. */
+  rowChromePx: 112,
+  /** Starred models shown above the current agent's models when the search is empty. */
+  starredAcross: 3,
+  /** A row the keyboard is on opens to two lines when its name is at least this long (it may be cut on one line). */
+  openRowChars: 44,
   /** Rows drawn per agent before "Show all" (search always looks through every row). */
   rowsShown: 12,
   /** The tray's column widths and height, in 4 px grid units (rail, options; the list takes the rest). */
@@ -14702,7 +14718,7 @@ export const MODEL_SWITCHER = {
     favourites: 'Favourites',
     agents: 'Agents',
     notReady: 'Not set up',
-    searchPlaceholder: 'Search every model, from every agent',
+    searchPlaceholder: 'Search models',
     /** Ticket 1370: the search's empty view, across every agent. */
     starredHeading: 'Starred',
     recentHeading: 'Recent',
@@ -14719,6 +14735,15 @@ export const MODEL_SWITCHER = {
     scopeMore: (n: number) => `${n} more in hidden providers`,
     scopeShow: 'Show',
     scopeTyped: 'Tip: -gemini hides an agent, @codex or codex: shows only it.',
+    /** Ticket 1379: the filter button at the end of the agent chips, and a chip's own menu. */
+    filterLabel: 'Filter and sort',
+    sortHeading: 'Sort',
+    filterHeading: 'Show',
+    newChatsHeading: 'New chats here',
+    chipShowOnly: (name: string) => `Show only ${name}`,
+    chipMenu: (name: string) => `${name} options`,
+    hiddenShow: (n: number) => `Show ${n} hidden`,
+    chipTip: (name: string, state: string) => (state ? `${name}: ${state}` : name),
     settingsTitle: 'Model picker',
     settingsHelp: 'Choose which agents and accounts the model picker lists. Hide in the picker changes the same switches.',
     settingsShow: 'Show in model picker',

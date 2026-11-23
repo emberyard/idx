@@ -183,8 +183,8 @@ describe('Searchable model list in the one picker (tickets 812, 1266)', () => {
   });
 });
 
-describe('IDX-1183 UX-04: sort tabs only when there is a list to sort', () => {
-  it('a short list (fewer than the minimum) has no Recent / Most used / A-Z tabs; a long one does', async () => {
+describe('ticket 1379: sorting lives in the filter menu, never a row of tabs over the list', () => {
+  it('no sort tabs over the list; the filter button holds Recent / Most used / A–Z', async () => {
     const short: ModelInfo[] = [
       { value: 'default', displayName: 'Default (recommended)', description: 'Fam A 5.5', resolvedModel: 'fam-a-5-5', isDefault: true },
       { value: 'fam-a', displayName: 'Fam A 5.5', description: 'Everyday work', resolvedModel: 'fam-a-5-5' },
@@ -195,6 +195,11 @@ describe('IDX-1183 UX-04: sort tabs only when there is a list to sort', () => {
     one.unmount();
     const many = renderWithIdx(<Composer />, { client: host(), state: state('default') });
     await openModelTray(many.user);
-    expect(screen.getByRole('radiogroup', { name: MODEL_MENU.copy.sortLabel })).toBeInTheDocument();
+    expect(screen.queryByRole('radiogroup', { name: MODEL_MENU.copy.sortLabel })).toBeNull();
+    await many.user.click(screen.getByRole('button', { name: MODEL_SWITCHER.copy.filterLabel }));
+    const menu = screen.getByRole('listbox', { name: MODEL_SWITCHER.copy.filterLabel });
+    expect(within(within(menu).getByRole('group', { name: MODEL_SWITCHER.copy.sortHeading })).getAllByRole('option').map((b) => b.textContent)).toEqual([MODEL_MENU.copy.sortRecent, MODEL_MENU.copy.sortMost, MODEL_MENU.copy.sortAz]);
+    await many.user.click(within(menu).getByRole('option', { name: MODEL_MENU.copy.sortAz }));
+    expect(usePrefs.getState().modelListSort).toBe('az');
   });
 });
