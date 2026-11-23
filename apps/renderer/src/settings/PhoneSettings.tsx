@@ -4,6 +4,7 @@ import { PHONE_REMOTE, UNITS } from '#config';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { PHONE_LINK } from '@idx/protocol/config-phone-link';
+import { PHONE_FIND } from '@idx/protocol/config-phone-find';
 import type { PhoneAlertKind, PhoneAlerts, PhoneDevice, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import { preload } from '../host/preload';
 import { formatAge } from '../lib/format';
@@ -199,6 +200,12 @@ export function PhoneSettings() {
     } catch (e) { toast({ title: R.unpairAll, description: errorMessage(e), tone: 'error' }); }
     setUnpairAll(false);
   };
+  const [clearing, setClearing] = useState<string | null>(null);
+  const clearIgnored = async (id: string) => {
+    setClearing(id);
+    try { setStatus(await client.call('phone.find.clear', { id })); } catch (e) { toast({ title: PHONE_FIND.copy.ignoredTitle, description: errorMessage(e), tone: 'error' }); }
+    setClearing(null);
+  };
   const revoke = async () => {
     if (!removing) return;
     try { setStatus(await client.call('phone.revoke', { deviceId: removing.id })); } catch (e) { toast({ title: C.revoke, description: errorMessage(e), tone: 'error' }); }
@@ -371,6 +378,19 @@ export function PhoneSettings() {
           </div>
         ))}
       </Section>
+
+      {/* ticket 1356: phones turned away three times from the Wi-Fi prompt; Clear lets one ask again. */}
+      {s.findIgnored && s.findIgnored.length > 0 ? (
+        <Section name="Turned away" title={PHONE_FIND.copy.ignoredTitle} more={PHONE_FIND.copy.ignoredHelp}>
+          {s.findIgnored.map((p) => (
+            <SettingRow key={p.id} label={p.name} help={`${new Date(p.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}.`}
+              attrs={{ 'data-find-ignored': p.id }}>
+              <Button size="sm" variant="secondary" data-testid="phone-find-clear" aria-label={`${PHONE_FIND.copy.clear} ${p.name}`} disabled={clearing !== null}
+                onClick={() => void clearIgnored(p.id)}>{PHONE_FIND.copy.clear}</Button>
+            </SettingRow>
+          ))}
+        </Section>
+      ) : null}
 
       <Section name="New chats" title="New chats">
         <PhoneAccessDefault />

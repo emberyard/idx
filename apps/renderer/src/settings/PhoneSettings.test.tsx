@@ -11,6 +11,7 @@ import { SettingsNav } from './SettingsNav';
 import { SettingsView } from './SettingsView';
 import { showPlainHome } from './PhoneSettings';
 import { PHONE_LINK } from '@idx/protocol/config-phone-link';
+import { PHONE_FIND } from '@idx/protocol/config-phone-find';
 
 const C = PHONE_REMOTE.copy;
 const ui = <><SettingsNav /><SettingsView /><ToastViewport /></>;
@@ -382,5 +383,33 @@ describe('Settings > Phone (ticket 624)', () => {
     await user.click(within(dialog).getByTestId('phone-unpair-all-confirm'));
     expect(client.calls.find((c) => c.method === 'phone.unpairAll')?.params).toEqual({});
     expect(await screen.findByText(C.noDevices)).toBeInTheDocument();
+  });
+
+  it('IDX-1356: Turned away lists each ignored phone with a date, and Clear asks the host to forget it', async () => {
+    const F = PHONE_FIND.copy;
+    const at = Date.UTC(2026, 10, 22, 18, 30);
+    let status = on({ lan: true, listening: 'lan', findIgnored: [{ id: 'x1', name: 'Unknown iPhone', at }, { id: 'x2', name: 'Pixel 9', at: at + 60_000 }] });
+    const client = createFakeHost({
+      'phone.status': () => status,
+      'phone.find.clear': (p) => { status = { ...status, findIgnored: (status.findIgnored ?? []).filter((x) => x.id !== p.id) }; return status; },
+    });
+    const { user } = renderWithIdx(ui, { ...phone, client });
+    const section = await screen.findByRole('region', { name: F.ignoredTitle });
+    expect(within(section).getByText(F.ignoredHelp)).toBeInTheDocument();
+    expect(within(section).getByText('Unknown iPhone')).toBeInTheDocument();
+    expect(within(section).getByText('Pixel 9')).toBeInTheDocument();
+    expect(within(section).getAllByText(new RegExp(String(new Date(at).getFullYear())))).toHaveLength(2);
+    await user.click(within(section).getByRole('button', { name: `${F.clear} Unknown iPhone` }));
+    expect(client.calls.filter((c) => c.method === 'phone.find.clear').map((c) => c.params)).toEqual([{ id: 'x1' }]);
+    await waitFor(() => expect(screen.queryByText('Unknown iPhone')).toBeNull());
+    expect(screen.getByText('Pixel 9')).toBeInTheDocument();
+  });
+
+  it('IDX-1356: no Turned away section while no phone is ignored', async () => {
+    const client = createFakeHost({ 'phone.status': () => on({ findIgnored: [] }) });
+    renderWithIdx(ui, { ...phone, client });
+    await screen.findByTestId('phone-turn-off');
+    expect(screen.queryByRole('region', { name: PHONE_FIND.copy.ignoredTitle })).toBeNull();
+    expect(screen.queryByTestId('phone-find-clear')).toBeNull();
   });
 });

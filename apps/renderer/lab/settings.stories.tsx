@@ -86,6 +86,9 @@ export const PhoneError: Story = shot('phone', 'error');
 export const PhoneLong: Story = shot('phone', 'long');
 export const PhoneSearch: Story = shot('phone', 'search');
 export const PhoneSearchNone: Story = shot('phone', 'search-none');
+/** IDX-1356: the Mac prompt when a phone on this Wi-Fi asks to pair, and Settings ▸ Phone with phones turned away. */
+export const PhoneFindRequest: Story = { render: () => <LabSettings page="phone" mode="filled" find="request" /> };
+export const PhoneFindIgnored: Story = { render: () => <LabSettings page="phone" mode="filled" find="ignored" /> };
 
 export const RulesEmpty: Story = shot('rules', 'empty');
 export const RulesFilled: Story = shot('rules', 'filled');
