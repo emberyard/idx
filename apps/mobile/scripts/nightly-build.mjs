@@ -2,15 +2,22 @@
 // IDX-1113: build the IDX Nightly iPhone app (the binary). Needed only once, and again when native code changes (a new
 // runtime version); JavaScript-only changes reach the phone over the air from the Nightly desktop (nightly-bundle.mjs).
 //
-//   node apps/mobile/scripts/nightly-build.mjs [--sim] [--device] [--install] [--out <dir>]
+//   node apps/mobile/scripts/nightly-build.mjs [--sim] [--device] [--install] [--testflight] [--out <dir>]
 //     --sim      simulator build (default when nothing else is asked)
 //     --device   iPhone build signed with the "IDX Nightly Dev" development profile already on this Mac (no Apple sign-in,
 //                no -allowProvisioningUpdates: if the profile or the signing identity is missing it stops and says so)
 //     --install  after --device: install on the paired iPhone, only if it is connected and Developer Mode is on
+//     --testflight  (IDX-1358) archive for App Store Connect and upload a PRIVATE build: automatic distribution signing with the
+//                App Store Connect API key from the vault (asc-api-key-id, asc-api-issuer-id, asc-api-key-p8), the key written
+//                0600 to a temp folder and deleted after. Internal testing only (testFlightInternalTestingOnly): never external
+//                TestFlight or the App Store. Build number = local yyMMddHHmm (always increases); marketing version = the
+//                release version. Same Release configuration, update address, certificate and runtime version as --device, so the
+//                TestFlight app takes the Mac's signed Nightly bundles exactly as the development build does. ARCHIVE_ONLY=1
+//                archives and signs without uploading. Needs the "IDX Nightly" app record in App Store Connect (made once).
 // Heavy (Xcode): run it through the night slot gate; it caps Xcode at -jobs 8 and waits while another xcodebuild runs. ios/ is regenerated for Nightly (expo prebuild --clean) and is
 // gitignored; a later stable shots build regenerates it again. Prints the .app paths and the runtime version as JSON last.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,7 +27,8 @@ const root = resolve(app, '../..');
 const args = process.argv.slice(2);
 const opt = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
 const device = args.includes('--device');
-const sim = args.includes('--sim') || !device;
+const testflight = args.includes('--testflight');
+const sim = args.includes('--sim') || (!device && !testflight);
 const install = args.includes('--install');
 const out = resolve(opt('--out') ?? join(tmpdir(), 'idx-nightly-phone-build'));
 const TEAM = '83QS27FD9B';
@@ -124,5 +132,86 @@ if (device) {
     }
   }
 }
+if (testflight) Object.assign(result, archiveAndUpload());
 result.seconds = Math.round((Date.now() - t0) / 1000);
 console.log(JSON.stringify(result));
+
+/** IDX-1358: what a TestFlight build must carry, read from the generated project before minutes go into an archive. */
+function checkDistributionProject() {
+  const plist = join(app, 'ios', SCHEME, 'Info.plist');
+  const expo = join(app, 'ios', SCHEME, 'Supporting', 'Expo.plist');
+  const read = (file, key) => spawnSync('/usr/libexec/PlistBuddy', ['-c', `Print :${key}`, file], { encoding: 'utf8' });
+  // Apple refuses the upload (90683) when a purpose string is missing.
+  for (const k of ['NSMicrophoneUsageDescription', 'NSPhotoLibraryUsageDescription', 'NSSpeechRecognitionUsageDescription', 'NSCameraUsageDescription', 'NSLocalNetworkUsageDescription']) {
+    if (read(plist, k).status !== 0) fail(`Info.plist lacks ${k}: fix app.json (ios.infoPlist or the plugin options)`);
+  }
+  // Export compliance answered in the binary, as the stable app does, so TestFlight does not ask for each build.
+  if (read(plist, 'ITSAppUsesNonExemptEncryption').stdout.trim() !== 'false') fail('Info.plist: ITSAppUsesNonExemptEncryption must be false (app.json ios.infoPlist)');
+  // The update address is plain HTTP to <mac>.local: App Transport Security needs the local-networking allowance.
+  if (read(plist, 'NSAppTransportSecurity:NSAllowsLocalNetworking').stdout.trim() !== 'true') fail('Info.plist: NSAppTransportSecurity NSAllowsLocalNetworking must be true');
+  const want = { EXUpdatesEnabled: 'true', EXUpdatesRuntimeVersion: runtime, EXUpdatesURL: nightlyUrl() };
+  for (const [k, v] of Object.entries(want)) {
+    const got = read(expo, k).stdout.trim();
+    if (got !== v) fail(`Expo.plist ${k} is "${got}", expected "${v}": the TestFlight app would not take the Mac's updates`);
+  }
+  if (!read(expo, 'EXUpdatesCodeSigningCertificate').stdout.includes('BEGIN CERTIFICATE')) fail('Expo.plist has no update signing certificate: run scripts/nightly-keys.mjs');
+  return plist;
+}
+
+function nightlyUrl() {
+  const cfg = join(process.env.IDX_NIGHTLY_KEYS_DIR || join(homedir(), '.config/idx-nightly/phone-update'), 'config.json');
+  return process.env.IDX_NIGHTLY_UPDATE_URL || (existsSync(cfg) ? JSON.parse(readFileSync(cfg, 'utf8')).updateUrl : '');
+}
+
+function archiveAndUpload() {
+  const plist = checkDistributionProject();
+  const vault = (name) => execFileSync('gcloud', ['secrets', 'versions', 'access', 'latest', '--project', 'universal-agent-access', '--secret', name],
+    { env: { ...process.env, CLOUDSDK_CONFIG: join(homedir(), '.config/claude-vault/gcloud') }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  const keyId = vault('asc-api-key-id');
+  const issuer = vault('asc-api-issuer-id');
+  const p8 = vault('asc-api-key-p8');
+  if (keyId.length === 0 || issuer.length === 0 || !p8.includes('PRIVATE KEY')) fail('App Store Connect API key missing in the vault');
+  const keyDir = mkdtempSync(join(tmpdir(), 'idx-asc-'));
+  const keyFile = join(keyDir, `AuthKey_${keyId}.p8`);
+  writeFileSync(keyFile, `${p8}\n`, { mode: 0o600 });
+  chmodSync(keyFile, 0o600);
+  const cleanup = () => rmSync(keyDir, { recursive: true, force: true });
+  process.on('exit', cleanup);
+  try {
+    const auth = ['-allowProvisioningUpdates', '-authenticationKeyPath', keyFile, '-authenticationKeyID', keyId, '-authenticationKeyIssuerID', issuer];
+    const build = new Date().toLocaleString('sv-SE', { hour12: false }).replace(/\D/g, '').slice(2, 12); // yyMMddHHmm, local time, like testflight.sh
+    const version = process.env.IDX_MARKETING_VERSION || execFileSync(process.execPath, [join(root, 'scripts/release/phone-version.mjs'), 'print'], { encoding: 'utf8' }).trim();
+    if (!/^\d+\.\d+\.\d+$/.test(version)) fail(`bad marketing version "${version}"`);
+    const set = (k, v) => execFileSync('/usr/libexec/PlistBuddy', ['-c', `Set :${k} ${v}`, plist]);
+    set('CFBundleVersion', build); // the generated Info.plist hardcodes 1
+    set('CFBundleShortVersionString', version);
+    const archive = join(out, `${SCHEME}.xcarchive`);
+    rmSync(archive, { recursive: true, force: true });
+    waitForOtherXcode();
+    log(`xcodebuild archive ${SCHEME} ${version} (${build}) (-jobs ${JOBS})`);
+    const run = (name, a) => {
+      const r = spawnSync('xcodebuild', a, { env, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+      const text = `${r.stdout ?? ''}\n${r.stderr ?? ''}`;
+      writeFileSync(join(out, `xcodebuild-${name}.log`), text);
+      if (r.status !== 0) {
+        console.error(text.split('\n').filter((l) => /error|requires a provisioning|Signing|No profiles|agreement|ITMS-|9\d{4}/i.test(l)).slice(0, 40).join('\n'));
+        fail(`xcodebuild ${name} failed (full log ${join(out, `xcodebuild-${name}.log`)})`);
+      }
+    };
+    run('archive', ['-workspace', join(app, 'ios', `${SCHEME}.xcworkspace`), '-scheme', SCHEME, '-configuration', 'Release', '-destination', 'generic/platform=iOS',
+      '-archivePath', archive, '-jobs', String(JOBS), 'COMPILER_INDEX_STORE_ENABLE=NO', `DEVELOPMENT_TEAM=${TEAM}`, 'CODE_SIGN_STYLE=Automatic',
+      `CURRENT_PROJECT_VERSION=${build}`, `MARKETING_VERSION=${version}`, ...auth, 'archive']);
+    const upload = process.env.ARCHIVE_ONLY !== '1';
+    const opts = join(out, 'ExportOptions.plist');
+    writeFileSync(opts, `<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict><key>method</key><string>app-store-connect</string><key>teamID</key><string>${TEAM}</string>
+<key>destination</key><string>${upload ? 'upload' : 'export'}</string><key>signingStyle</key><string>automatic</string>
+<key>testFlightInternalTestingOnly</key><true/><key>manageAppVersionAndBuildNumber</key><false/></dict></plist>
+`);
+    log(upload ? 'export + upload to App Store Connect' : 'export (ARCHIVE_ONLY=1: signed .ipa, no upload)');
+    run('export', ['-exportArchive', '-archivePath', archive, '-exportOptionsPlist', opts, '-exportPath', join(out, 'export'), ...auth]);
+    return { archive, version, buildNumber: build, uploaded: upload, ...(upload ? {} : { ipa: join(out, 'export', `${SCHEME}.ipa`) }) };
+  } finally {
+    cleanup();
+  }
+}
