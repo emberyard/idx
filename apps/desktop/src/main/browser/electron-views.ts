@@ -9,7 +9,19 @@ import { browserKeyAction } from './browser-keys';
 import { presentedFrameAvailable } from './presented-frame';
 import { BLANK_PAGE_SCRIPT } from './load-error';
 import { isPageNavigationAllowed, isPageOpenableUrl } from './url';
-import { installPageProtocol, isLocalPageUrl, loadUrlFor, shownUrlOf } from './page-protocol';
+import { join } from 'node:path';
+import { installPageProtocol, isLocalPageUrl, loadUrlFor, ownerLoadUrlFor, shownUrlOf } from './page-protocol';
+import { isRefusedRedirect } from './page-scheme';
+
+/**
+ * IDX-1359 (review finding 4): the pane's preload. It runs in an ISOLATED world (sandbox + contextIsolation: the page's script cannot reach
+ * or change it), in every frame (nodeIntegrationInSubFrames only makes preloads run in frames; sandboxed, no frame gets Node), and does
+ * something only on an idx-page:// document: it maps file:// addresses a script sets at run time (a frame, image, media, stylesheet or
+ * link built from a JSON list) to the router host. Chromium refuses those inside the page, before any main-process hook sees a request
+ * (measured for IDX-1357: no webRequest, will-frame-navigate, did-fail-load or protocol handler, file: included, ever sees one), so there is
+ * no main-process route; the isolated world is the closest place that cannot be tampered with. It exposes nothing to the page.
+ */
+const PAGE_PRELOAD = join(import.meta.dirname, '../preload/page-addresses.cjs');
 
 interface Native { page: WebContentsView; devtools: WebContentsView | null; devtoolsWindow: BrowserWindow | null }
 const nativeViews = new WeakMap<ViewHandle, Native>();
@@ -70,7 +82,7 @@ const uaFor = (d: DeviceMode): string =>
 export function createElectronView(partition: string, cb: ViewCallbacks): ViewHandle {
   hardenPartition(partition);
   const page = new WebContentsView({
-    webPreferences: { partition, sandbox: true, contextIsolation: true, nodeIntegration: false },
+    webPreferences: { partition, sandbox: true, contextIsolation: true, nodeIntegration: false, preload: PAGE_PRELOAD, nodeIntegrationInSubFrames: true },
   });
   const native: Native = { page, devtools: null, devtoolsWindow: null };
   const wc = page.webContents;
@@ -150,6 +162,18 @@ export function createElectronView(partition: string, cb: ViewCallbacks): ViewHa
   // (and tearing down the docked view fires its own close), which is not the user closing DevTools.
   let switchedAt = 0;
   wc.on('devtools-closed', () => { if (Date.now() - switchedAt > BROWSER.devtoolsSwitchGraceMs) cb.onDevToolsClosed(); });
+  // IDX-1359 (review finding 2): a redirect into idx-page:// is refused unless the URL it redirects from is idx-page:// itself (the scheme's
+  // own redirect to a file's folder), for the main frame and every frame. The session refuses the same request too (page-protocol).
+  const navAt = new Map<number | string, string>();
+  const frameKey = (f: { frameTreeNodeId: number } | null | undefined, main: boolean): number | string => {
+    try { return f?.frameTreeNodeId ?? (main ? 'main' : 'sub'); } catch { return main ? 'main' : 'sub'; } // a disposed frame throws
+  };
+  wc.on('did-start-navigation', (e) => { if (!e.isSameDocument) navAt.set(frameKey(e.frame, e.isMainFrame), e.url); });
+  wc.on('will-redirect', (e) => {
+    const k = frameKey(e.frame, e.isMainFrame);
+    if (isRefusedRedirect(navAt.get(k), e.url)) { e.preventDefault(); return; }
+    navAt.set(k, e.url);
+  });
   wc.on('will-navigate', (event) => {
     const from = wc.getURL();
     // A local page's own links (relative, same scheme) stay in the scheme; nothing else may navigate into it.
@@ -198,7 +222,7 @@ export function createElectronView(partition: string, cb: ViewCallbacks): ViewHa
   wc.on('did-finish-load', () => { if (device) void applyDevice(lastScale); });
 
   const handle: ViewHandle = {
-    load: (url) => { wc.loadURL(loadUrlFor(url)).catch(fail); },
+    load: (url) => { wc.loadURL(ownerLoadUrlFor(url)).catch(fail); },
     url: () => shownUrlOf(wc.getURL()),
     title: () => wc.getTitle(),
     loading: () => wc.isLoading(),

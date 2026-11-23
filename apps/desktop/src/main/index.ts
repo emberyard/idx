@@ -31,7 +31,7 @@ import { RunningProcesses } from '@idx/protocol/schemas';
 import { DevServerScanner, type ProjectRoot } from './browser/dev-servers';
 import { debounced, execText, probeHttp } from './browser/host-probe';
 import { createElectronView, debugPages, windowViewHost } from './browser/electron-views';
-import { shownUrlOf } from './browser/page-protocol';
+import { setPageProjectFolders, shownUrlOf } from './browser/page-protocol';
 import { toHostInfo } from './host/endpoint';
 import { HostConnection, pingHost } from './host/host-api';
 import { isPidAlive, readHostLock, waitForHostLock } from './host/lockfile';
@@ -601,6 +601,9 @@ async function main(): Promise<void> {
     } catch { return undefined; }
   };
   let projectRoots: ProjectRoot[] = [];
+  let namedProjectRoots: ProjectRoot[] = [];
+  // IDX-1359, rule 3 (a): a local page may embed another folder's files from the tree of a project open in a window (as named and realpath'd).
+  setPageProjectFolders(() => [...projectRoots, ...namedProjectRoots].filter((r) => windows.windowOf(r.id) !== undefined).map((r) => r.path));
   const ownProcessIds = async (): Promise<Set<number>> => {
     const own = new Set<number>([process.pid, ...app.getAppMetrics().map((m) => m.pid)]);
     const lock = await readHostLock(lockPath).catch(() => null);
@@ -691,6 +694,7 @@ async function main(): Promise<void> {
       projectRoots = await Promise.all(projects.flatMap((p) => (!p.archived && p.path !== undefined ? [{ id: p.id, path: p.path }] : []))
         .map(async (r) => ({ id: r.id, path: (await realRoots([r.path]))[0] ?? r.path })));
       const paths = projects.flatMap((p) => (!p.archived && p.path !== undefined ? [p.path] : []));
+      namedProjectRoots = projects.flatMap((p) => (!p.archived && p.path !== undefined ? [{ id: p.id, path: p.path }] : []));
       previewRoots = await realRoots([...paths, await screenshotFolder(), clipboardImageDir]);
     } catch (err) { log('warn', `project.list failed: ${String(err)}`); }
   };

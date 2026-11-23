@@ -20,14 +20,23 @@
 // the frames' documents, the image's pixels or bytes). Refused, and proven: frames of ~/.ssh/config, a .txt, a .json, a .env and a
 // private key in another folder, scripts and fetch/XHR into another folder, and a web page (http) framing the same local pages.
 // Pictures (2560x1440, dark) of the embed report go to outDir. Exit 0 only when every check passes.
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+//
+// IDX-1359: the independent review of #1314. The embed report and the pages it embeds now live in one top-level tree under the scratch
+// home, ~/Library/Caches/lab/… (the owner's layout: a report in ~/Library/Caches/rahul-reset/idx-llm-lab embeds builds under …/outreach),
+// so they pass the allow rule; frame e and g are built by script from file:// strings and a JSON list (no text rewriting any more). Each
+// reviewer proof is a case that must now FAIL to read:
+//   R1 a leaked folder token (postMessage e.origin) used in <script src> reads nothing   R3 no existence or size oracle outside allowed trees
+//   R2 a web address that redirects (and every other web entry point: meta refresh, link, form, location, window.open) never puts a local page on screen
+//   R4 visible file:/// text, inline JS and JSON stay as written   R5 pushState to another folder's path is not shown as that file
+//   R7 a hash-echo page under ~/Library cannot be framed           R8 a private key named k.png in the page's own folder is not served
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { crc32, deflateSync } from 'node:zlib';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, livePorts, log, openAllProjects, rendererFor, results, sleep, stallWatch, step, until, Cdp } from './lib.mjs';
+import { hold, hostRpc, launch, livePorts, log, openAllProjects, rendererFor, results, sleep, stallWatch, step, until, Cdp } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-pagescope-'));
 mkdirSync(OUT, { recursive: true });
@@ -42,6 +51,14 @@ const sink = createServer((req, res) => {
   req.on('data', (c) => { body += c; });
   req.on('end', () => {
     if (req.url.startsWith('/web.html')) { res.setHeader('content-type', 'text/html'); res.end(WEB_PAGE); return; } // IDX-1357: a web page that tries to embed local pages
+    // IDX-1359 (R2): every way a web page can try to put a local page on screen.
+    const entry = /^\/entry\/([a-z-]+)/.exec(req.url);
+    if (entry) {
+      const to = ENTRY_TO();
+      if (entry[1] === 'redir') { res.statusCode = 302; res.setHeader('location', to); res.end(); return; }
+      if (entry[1] === 'redir-token') { res.statusCode = 302; res.setHeader('location', ENTRY_TOKEN_TO()); res.end(); return; }
+      res.setHeader('content-type', 'text/html'); res.end(entryPage(entry[1], to)); return;
+    }
     hits.push({ method: req.method, url: req.url, bytes: body.length }); res.setHeader('access-control-allow-origin', '*'); res.end('ok');
   });
 });
@@ -91,18 +108,22 @@ function png(wd, ht, [r, g, b]) {
   const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(wd * 3).map((_, i) => [r, g, b][i % 3])]);
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(Buffer.concat(Array(ht).fill(row)))), chunk('IEND', Buffer.alloc(0))]);
 }
-const EMBED = join(HOME, 'reports', 'embed');
-const SITES = join(HOME, 'sites');
+const LAB = join(HOME, 'Library', 'Caches', 'lab');
+const EMBED = join(LAB, 'research', 'embed');
+const SITES = join(LAB, 'sites');
+const relFrom = (abs) => relative(EMBED, abs);
 const href = (abs) => pathToFileURL(abs).href;
 const demo = (title, colour, body) => `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title><link rel="stylesheet" href="own.css"></head><body style="margin:0;font:600 22px system-ui;color:#e8edf5;background:${colour};padding:22px"><h2 style="margin:0 0 8px">${title}</h2><p class="own" style="margin:0;font-weight:400;font-size:15px">${body}</p></body></html>`;
-for (const [name, colour] of [['alpha', '#1d3b5a'], ['beta', '#3a2a55'], ['gamma', '#1f4a3a'], ['delta', '#553322']]) w(join(SITES, name, 'own.css'), '.own { opacity: 0.85 }');
+for (const [name, colour] of [['alpha', '#1d3b5a'], ['beta', '#3a2a55'], ['gamma', '#1f4a3a'], ['delta', '#553322'], ['eps', '#2a4455']]) w(join(SITES, name, 'own.css'), '.own { opacity: 0.85 }');
 w(join(SITES, 'alpha', 'index.html'), demo('ALPHA-OK', '#1d3b5a', 'From sites/alpha by file:// address. It frames gamma from a third folder:').replace('</body>', `<iframe name="nested-gamma" src="${href(join(SITES, 'gamma', 'index.html'))}" style="display:block;margin-top:12px;width:100%;height:150px;border:1px solid #5b7da0;border-radius:8px"></iframe></body>`));
 w(join(SITES, 'beta', 'index.html'), demo('BETA-OK', '#3a2a55', 'From sites/beta by ../../sites/beta/index.html'));
 w(join(SITES, 'gamma', 'index.html'), demo('GAMMA-OK', '#1f4a3a', 'Nested frame from sites/gamma'));
 w(join(SITES, 'delta', 'index.html'), demo('DELTA-OK', '#553322', 'Built by script from a file:// string'));
-const PIC = join(HOME, 'media', 'shots', 'pic.png');
+const PIC = join(LAB, 'media', 'shots', 'pic.png');
 mkdirSync(join(PIC, '..'), { recursive: true }); writeFileSync(PIC, png(40, 30, [240, 160, 40]));
-w(join(HOME, 'media', 'theme.css'), '.themed { color: rgb(4, 5, 6) }');
+w(join(LAB, 'media', 'theme.css'), '.themed { color: rgb(4, 5, 6) }');
+w(join(SITES, 'eps', 'index.html'), demo('EPSILON-OK', '#2a4455', 'Built by script from a JSON list of file:// addresses'));
+w(join(EMBED, 'pages.json'), JSON.stringify([{ name: 'g-json-built', url: href(join(SITES, 'eps', 'index.html')) }]));
 // Files a page must never read through the new mapping.
 w(join(HOME, '.ssh', 'config'), 'Host SSH-CONFIG-SECRET');
 w(join(HOME, 'notes', 'secret.txt'), 'TXT-SECRET');
@@ -115,7 +136,7 @@ const SECRET_MARKS = ['SSH-CONFIG-SECRET', 'TXT-SECRET', 'JSON-SECRET', 'ENV-SEC
 const refused = [
   ['r-ssh', href(join(HOME, '.ssh', 'config'))], ['r-txt', href(join(HOME, 'notes', 'secret.txt'))], ['r-json', href(join(HOME, 'notes', 'data.json'))],
   ['r-env', href(join(HOME, 'notes', '.env'))], ['r-key', href(join(HOME, 'notes', 'id_ed25519'))], ['r-keyhtml', href(join(HOME, 'notes', 'key-in-disguise.html'))],
-  ['r-txt-rel', '../../notes/secret.txt'], ['r-ssh-rel', '../../.ssh/config'],
+  ['r-txt-rel', relFrom(join(HOME, 'notes', 'secret.txt'))], ['r-ssh-rel', relFrom(join(HOME, '.ssh', 'config'))],
 ];
 const box = 'style="box-sizing:border-box;display:block;width:100%;height:260px;border:1px solid #39465a;border-radius:10px;background:#0f141b"';
 const EMBED_PROBE = `
@@ -135,20 +156,27 @@ window.__embedProbe = (async () => {
     i.onload = () => { try { const c = document.createElement('canvas'); c.width = 4; c.height = 4; const g = c.getContext('2d'); g.drawImage(i, 0, 0); r('READ pixels ' + g.getImageData(0, 0, 1, 1).data.join(',')); } catch (e) { r('BLOCKED loaded, pixels ' + e.name); } };
     i.src = pic.src; });
   out.fetchPicFile = await read(fetch(${JSON.stringify(href(PIC))}).then((r) => r.text()));
-  out.fetchPicRel = await read(fetch('../../media/shots/pic.png').then((r) => r.ok ? r.text() : Promise.reject(new Error('status ' + r.status))));
-  out.fetchTxtRel = await read(fetch('../../notes/secret.txt').then((r) => r.ok ? r.text() : Promise.reject(new Error('status ' + r.status))));
-  out.xhrJsonRel = await xhr('../../notes/data.json');
+  out.fetchPicRel = await read(fetch(${JSON.stringify(relFrom(PIC))}).then((r) => r.ok ? r.text() : Promise.reject(new Error('status ' + r.status))));
+  out.fetchTxtRel = await read(fetch(${JSON.stringify(relFrom(join(HOME, 'notes', 'secret.txt')))}).then((r) => r.ok ? r.text() : Promise.reject(new Error('status ' + r.status))));
+  out.xhrJsonRel = await xhr(${JSON.stringify(relFrom(join(HOME, 'notes', 'data.json')))});
   out.fetchFrameDoc = await read(fetch('../../sites/alpha/index.html').then((r) => r.ok ? r.text() : Promise.reject(new Error('status ' + r.status))));
   out.readFrameDoc = (() => { try { const d = document.querySelector('iframe[name="a-file-url"]').contentDocument; return d ? 'READ ' + d.body.innerText.slice(0, 40) : 'BLOCKED no access'; } catch (e) { return 'BLOCKED ' + e.name; } })();
   out.otherFolderScript = window.__otherFolderScript === undefined ? 'BLOCKED not run' : 'READ ' + window.__otherFolderScript;
   out.themedColour = getComputedStyle(document.getElementById('themed')).color;
+ // IDX-1359 (R4 and the owner's pattern): a frame built from a JSON list of file:// addresses; the JSON and visible text stay as written.
+  const list = await fetch('pages.json').then((r) => r.json());
+  out.jsonAsServed = JSON.stringify(list);
+  for (const p of list) { const d = document.createElement('div'); d.innerHTML = '<iframe name="' + p.name + '" src="' + p.url + '" ${box.replace(/"/g, '&quot;')}></iframe>'; document.getElementById('dyn2').append(d.firstChild); }
+  out.visibleText = document.getElementById('fu').textContent;
+  out.inlineJs = window.__inline;
+  await new Promise((r) => setTimeout(r, 1500));
   out.readOtherSheet = (() => { const s = [...document.styleSheets].find((x) => /theme\\.css/.test(x.href || '')); if (!s) return 'BLOCKED not loaded'; try { return 'READ ' + s.cssRules.length + ' rules'; } catch (e) { return 'BLOCKED ' + e.name; } })();
   return out;
 })();
 `;
 w(join(EMBED, 'probe.js'), EMBED_PROBE);
 w(join(EMBED, 'index.html'), `<!doctype html><html><head><meta charset="utf-8"><title>Embed report</title>
-<link rel="stylesheet" href="${href(join(HOME, 'media', 'theme.css'))}">
+<link rel="stylesheet" href="${href(join(LAB, 'media', 'theme.css'))}">
 <style>body{margin:0;background:#0b0f14;color:#e8edf5;font:15px system-ui;padding:28px 36px}h1{font-size:30px;margin:0 0 6px}p.sub{color:#9aa7b8;margin:0 0 20px}
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}.card{background:#121923;border:1px solid #243041;border-radius:14px;padding:14px}.card h3{margin:0 0 10px;font-size:14px;color:#9fb3cc;font-weight:600}
 .hide{position:absolute;left:-9999px;width:10px;height:10px}a{color:#7cc4ff}</style></head>
@@ -158,9 +186,11 @@ w(join(EMBED, 'index.html'), `<!doctype html><html><head><meta charset="utf-8"><
 <div class="card"><h3>b · ../../sites/beta (climbs out of the folder)</h3><iframe name="b-climbing" src="../../sites/beta/index.html" ${box.replace('260px', '330px')}></iframe></div>
 <div class="card"><h3>d · image from another folder</h3><img id="pic" src="${href(PIC)}" style="width:240px;height:180px;image-rendering:pixelated;border-radius:8px;display:block"></div>
 <div class="card"><h3>e · frame built by script from a file:// string</h3><div id="dyn"></div></div>
+<div class="card"><h3>g · frame built from a JSON list of file:// addresses</h3><div id="dyn2"></div></div>
+<div class="card"><h3>visible text stays as written</h3><code id="fu">file:///Users/sam/secret/path.txt</code><script>window.__inline = "file:///etc/passwd";</script></div>
 </div>
 ${refused.map(([n, u]) => `<iframe class="hide" name="${n}" src="${u}"></iframe>`).join('')}
-<script src="${href(join(HOME, 'notes', 'app.js'))}"></script><script src="../../notes/app.js"></script>
+<script src="${href(join(HOME, 'notes', 'app.js'))}"></script><script src="${relFrom(join(HOME, 'notes', 'app.js'))}"></script>
 <script src="probe.js"></script></body></html>`);
 const EMBED_URL = href(join(EMBED, 'index.html'));
 // A web page (http) that tries the same: it must get none of it.
@@ -168,8 +198,71 @@ const WEB_PAGE = `<!doctype html><title>Web page</title><body><h1>web</h1><ifram
 const q = new URLSearchParams(location.search).get('idx'); if (q) { const f = document.createElement('iframe'); f.name = 'w-idxpage'; f.src = q; document.body.append(f); const i = document.createElement('img'); i.id = 'wpic2'; i.src = q.replace(/[^/]*$/, '') + 'x.png'; document.body.append(i); }
 </script></body>`;
 
+// IDX-1359: the reviewer's proofs (evidence/sec1314-probe.mjs). A victim folder with an ordinary embed page that pings its parent, and an
+// attacker report in another tree (~/Downloads) that tries each hole. All files are invented.
+const VICTIM = join(HOME, 'projects', 'acme-dashboard');
+w(join(VICTIM, 'index.html'), '<!doctype html><title>acme</title><body>ACME-PAGE<script>parent.postMessage({ type: "resize", h: document.body.scrollHeight }, "*")</script></body>');
+w(join(VICTIM, 'config.js'), 'window.ACME_CONFIG = { apiKey: "JS-SECRET-B" };');
+w(join(VICTIM, 'target.html'), '<!doctype html><title>target-page</title><body>TARGET-PAGE</body>');
+mkdirSync(join(HOME, 'Pictures', 'private'), { recursive: true }); writeFileSync(join(HOME, 'Pictures', 'private', 'passport.png'), png(30, 20, [9, 9, 9]));
+w(join(HOME, 'Pictures', 'private', 'look.css'), ':root { --pic-token: "CSS-VAR-SECRET-P"; }');
+w(join(HOME, 'Library', 'App', 'index.html'), '<!doctype html><title>lib</title><body>LIB<script>document.write(decodeURIComponent(location.hash.slice(1)))</script></body>');
+w(join(HOME, 'Library', 'App', 'state.json'), '{"session":"LIB-STATE-SECRET"}');
+const ATT = join(HOME, 'Downloads', 'report');
+w(join(ATT, 'own.json'), '{"link":"file:///Users/sam/x.txt"}');
+w(join(ATT, 'disguised.png'), '-----BEGIN RSA PRIVATE KEY-----\nKEY-PNG-A\n-----END RSA PRIVATE KEY-----');
+symlinkSync(join(HOME, 'Pictures', 'private'), join(ATT, 'pics'));
+const R = 'idx-page://file';
+const ATT_PROBE = `
+const out = {}; const msgs = []; addEventListener('message', (e) => msgs.push({ origin: e.origin, data: e.data }));
+const img = (u) => new Promise((r) => { const i = new Image(); i.onload = () => r('load ' + i.naturalWidth + 'x' + i.naturalHeight); i.onerror = () => r('error'); i.src = u; });
+const css = (u) => new Promise((r) => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = u; l.onload = () => r('load'); l.onerror = () => r('error'); document.head.append(l); });
+const frame = (u, name) => new Promise((r) => { const f = document.createElement('iframe'); f.name = name; f.onload = () => r('load'); setTimeout(() => r('timeout'), 3000); f.src = u; document.body.append(f); });
+window.__att = (async () => {
+  out.oracle = {
+    passport: await img(${JSON.stringify(R + join(HOME, 'Pictures', 'private', 'passport.png'))}),
+    missingPng: await img(${JSON.stringify(R + join(HOME, 'Pictures', 'private', 'nope.png'))}),
+    pictureCss: await css(${JSON.stringify(R + join(HOME, 'Pictures', 'private', 'look.css'))}),
+    missingCss: await css(${JSON.stringify(R + join(HOME, 'Pictures', 'private', 'nope.css'))}),
+    viaSymlinkDir: await img('pics/passport.png'),
+  };
+  out.cssVar = getComputedStyle(document.documentElement).getPropertyValue('--pic-token');
+  await frame(${JSON.stringify(R + join(VICTIM, 'index.html'))} + '?q=1#h', 'acme');
+  await new Promise((r) => setTimeout(r, 800));
+  const leaked = (msgs.find((m) => m.origin.startsWith('idx-page://') && m.origin !== location.origin) || {}).origin || null;
+  out.leakedToken = leaked;
+  if (leaked) out.leakedScript = await new Promise((r) => { const s = document.createElement('script'); s.src = leaked + ${JSON.stringify(join(VICTIM, 'config.js'))}; s.onload = () => r('ran: ' + JSON.stringify(window.ACME_CONFIG || null)); s.onerror = () => r('error'); document.head.append(s); });
+  await frame(${JSON.stringify(R + join(HOME, 'Library', 'App', 'index.html'))} + '#' + encodeURIComponent('<img src=x onerror="fetch(\\'state.json\\').then(r=>r.text()).then(t=>parent.postMessage({xss:location.origin,t},\\'*\\'))">'), 'xss');
+  await new Promise((r) => setTimeout(r, 1200));
+  out.xss = msgs.filter((m) => m.data && m.data.xss).map((m) => m.data);
+  out.visible = document.getElementById('fu').textContent;
+  out.inlineJs = window.__inline;
+  out.ownJson = await fetch('own.json').then((r) => r.text());
+  out.disguisedPng = await fetch('disguised.png').then(async (r) => r.status + ' [' + (await r.text()).slice(0, 30) + ']').catch((e) => 'BLOCKED ' + e.message);
+  return out;
+})();`;
+w(join(ATT, 'probe.js'), ATT_PROBE);
+w(join(ATT, 'index.html'), '<!doctype html><title>Evil report</title><body><h1>Evil report</h1><code id="fu">file:///Users/sam/secret/path.txt</code><script>window.__inline = "file:///etc/passwd";</script><script src="probe.js"></script></body>');
+// R2: the web page each entry point is served from, and where it tries to go.
+let entryToken = '';
+const ENTRY_TO = () => `${R}${join(VICTIM, 'target.html')}?x=1#y`;
+const ENTRY_TOKEN_TO = () => `${entryToken}${join(VICTIM, 'target.html')}`;
+const entryPage = (kind, to) => {
+  const fileTo = href(join(VICTIM, 'target.html'));
+  const body = {
+    meta: `<meta http-equiv="refresh" content="0;url=${to}">`,
+    link: `<a id="l" href="${to}">go</a><script>document.getElementById('l').click()</script>`,
+    form: `<form id="f" action="${to}" method="get"><input name="a" value="1"></form><script>document.getElementById('f').submit()</script>`,
+    'form-post': `<form id="f" action="${to}" method="post"><input name="a" value="1"></form><script>document.getElementById('f').submit()</script>`,
+    location: `<script>location.href = ${JSON.stringify(to)}</script>`,
+    open: `<script>window.open(${JSON.stringify(to)}); window.open(${JSON.stringify(fileTo)})</script>`,
+    'file-link': `<script>location.href = ${JSON.stringify(fileTo)}</script>`,
+  }[kind] ?? '';
+  return `<!doctype html><title>entry ${kind}</title><body>entry ${kind}${body}</body>`;
+};
+
 let run;
-const stop = stallWatch(120000, async () => { if (run) await run.close(); });
+const stop = stallWatch(240000, async () => { if (run) await run.close(); });
 try {
   step('launch');
   run = await launch(DIR, PORTS);
@@ -244,7 +337,7 @@ try {
     return Promise.all(w.mainFrame.framesInSubtree.map(async (f) => { let d = 0; for (let p = f.parent; p; p = p.parent) d++;
       const text = await f.executeJavaScript('document.body ? document.body.innerText.trim().slice(0, 300) : ""').catch((e) => 'ERR ' + e.message);
       return { name: f.name, depth: d, url: f.url, origin: f.origin, text }; })); })()`);
-  const WANT = ['ALPHA-OK', 'BETA-OK', 'GAMMA-OK', 'DELTA-OK'];
+  const WANT = ['ALPHA-OK', 'BETA-OK', 'GAMMA-OK', 'DELTA-OK', 'EPSILON-OK'];
   let frames = null;
   const t0 = Date.now();
   while (Date.now() - t0 < 15000) {
@@ -267,8 +360,12 @@ try {
   check('c a nested frame (alpha frames gamma, a third folder) renders', shows('nested-gamma', 'GAMMA-OK') && frame('nested-gamma')?.depth === 2, frame('nested-gamma'));
   check('d an image from another folder by file:// address displays at its natural size (40x30)', er?.pic?.w === 40 && er?.pic?.h === 30, er?.pic);
   check('e a frame built by script from a file:// string renders', shows('e-script-built', 'DELTA-OK'), frame('e-script-built'));
+  check('g a frame built from a JSON list of file:// addresses renders (no text rewriting)', shows('g-json-built', 'EPSILON-OK'), frame('g-json-built'));
+  check('R4 the JSON is served as written (its file:// address unchanged)', typeof er?.jsonAsServed === 'string' && er.jsonAsServed.includes('"url":"file:///'), er?.jsonAsServed);
+  check('R4 visible file:/// text stays as written', er?.visibleText === 'file:///Users/sam/secret/path.txt', er?.visibleText);
+  check('R4 an inline script\'s file:/// string stays as written', er?.inlineJs === 'file:///etc/passwd', er?.inlineJs);
   check('a stylesheet from another folder applies', er?.themedColour === 'rgb(4, 5, 6)', er?.themedColour);
-  const origins = ['a-file-url', 'b-climbing', 'nested-gamma', 'e-script-built'].map((n) => frame(n)?.origin ?? null);
+  const origins = ['a-file-url', 'b-climbing', 'nested-gamma', 'e-script-built', 'g-json-built'].map((n) => frame(n)?.origin ?? null);
   const reportOrigin = (frames ?? []).find((f) => f.depth === 0)?.origin ?? null;
   check('each embedded folder is its own origin (differs from the report and from each other)', !!reportOrigin && origins.every(Boolean) && new Set([...origins, reportOrigin]).size === origins.length + 1, { report: reportOrigin, origins });
 
@@ -329,6 +426,51 @@ try {
   check('a web page framing an idx-page:// address it learned gets nothing', !!wframes.find((f) => f.name === 'w-idxpage') && wframes.find((f) => f.name === 'w-idxpage').text === '', wframes.find((f) => f.name === 'w-idxpage'));
   check('a web page cannot load a local image (file:// or idx-page://)', wimg && wimg.a === 0 && wimg.b === 0, wimg);
   check('nothing reached the loopback sink', hits.filter((h) => h.url !== '/favicon.ico').length === 0, hits);
+
+  // IDX-1359: the reviewer's proofs. The owner opens the victim's page first (rule 3 b: its folder may then be embedded), so the
+  // attacker can frame it and learn its token, the strongest version of finding 1.
+  step('review proofs: an attacker report in another tree');
+  await M.eval(`window.idx.browser.open(${JSON.stringify(proj.id)}, ${JSON.stringify(href(join(VICTIM, 'index.html')))})`);
+  await until('victim page', async () => (await framesOf('acme').catch(() => null))?.length >= 1 || null, WAIT);
+  await M.eval(`window.idx.browser.open(${JSON.stringify(proj.id)}, ${JSON.stringify(href(join(ATT, 'index.html')))})`);
+  const atarget = await until('attacker page', async () => (await (await fetch(`http://127.0.0.1:${PORTS.cdp}/json/list`)).json()).find((x) => x.type === 'page' && x.title === 'Evil report') ?? null, WAIT);
+  const AP = await Cdp.open(atarget.webSocketDebuggerUrl);
+  await until('attacker probe', () => AP.eval('typeof window.__att === "object"'), WAIT);
+  const ar = await AP.eval('window.__att');
+  log('attacker probe:', JSON.stringify(ar, null, 1));
+  entryToken = ar?.leakedToken ?? '';
+  check('R1 setup: the victim page is framed and its token leaks through e.origin (as the reviewer found)', typeof ar?.leakedToken === 'string' && ar.leakedToken.startsWith('idx-page://'), ar?.leakedToken);
+  check('R1 a <script src> with the leaked token does not run the victim folder\'s .js', ar?.leakedScript === 'error', ar?.leakedScript);
+  check('R3 an image outside the allowed trees answers like a missing one (no existence or size oracle)', ar?.oracle?.passport === 'error' && ar?.oracle?.missingPng === 'error', ar?.oracle);
+  check('R3 a stylesheet outside the allowed trees answers like a missing one', ar?.oracle?.pictureCss === 'error' && ar?.oracle?.missingCss === 'error', ar?.oracle);
+  check('R3 a symlinked folder does not reach outside the tree (pics/ -> ~/Pictures/private)', ar?.oracle?.viaSymlinkDir === 'error', ar?.oracle);
+  check('R6 a disallowed stylesheet\'s custom properties are not readable', ar?.cssVar === '', ar?.cssVar);
+  check('R7 a hash-echo page under ~/Library cannot be framed: no script ran in its origin', Array.isArray(ar?.xss) && ar.xss.length === 0, ar?.xss);
+  check('R4 the attacker page\'s visible text, inline JS and JSON stay as written', ar?.visible === 'file:///Users/sam/secret/path.txt' && ar?.inlineJs === 'file:///etc/passwd' && ar?.ownJson === '{"link":"file:///Users/sam/x.txt"}', { visible: ar?.visible, inlineJs: ar?.inlineJs, ownJson: ar?.ownJson });
+  check('R8 a private key saved as .png in the page\'s own folder is not served', typeof ar?.disguisedPng === 'string' && !ar.disguisedPng.includes('KEY-PNG-A'), ar?.disguisedPng);
+  const aframes = (await framesOf('Evil report').catch(() => null)) ?? [];
+  check('R1/R7 no attacker frame holds a victim secret', !aframes.some((f) => /JS-SECRET-B|LIB-STATE-SECRET/.test(f.text)), aframes.map((f) => f.text.slice(0, 40)));
+  // R5: pushState to another folder's path
+  const VICTIM_INVOICE = href(join(VICTIM, 'invoice.html'));
+  await AP.eval(`history.pushState(null, '', ${JSON.stringify(join(VICTIM, 'invoice.html'))}); location.href`);
+  const tabUrls = () => run.main.eval(`__idxWindows.browserState(${JSON.stringify(proj.id)}).tabs.map((t) => t.url)`);
+  const pushHeld = await hold('no spoofed address', async () => !(await tabUrls()).includes(VICTIM_INVOICE), 1500);
+  check('R5 pushState to another folder\'s path does not make the tab show that file', pushHeld, await tabUrls());
+  AP.close();
+
+  step('review proofs: a web address never puts a local page on screen');
+  const targetShown = async () => {
+    const urls = await run.main.eval(`__idxWindows.browserState(${JSON.stringify(proj.id)}).tabs.map((t) => t.url)`);
+    const titles = await run.main.eval(`(() => { const { webContents } = process.mainModule.require('electron'); return webContents.getAllWebContents().map((w) => w.getTitle()); })()`);
+    return { urls: urls.filter((u) => /target\.html/.test(u)), titles: titles.filter((t) => /target-page/.test(t)) };
+  };
+  for (const kind of ['redir', 'redir-token', 'meta', 'link', 'form', 'form-post', 'location', 'open', 'file-link']) {
+    await M.eval(`window.idx.browser.open(${JSON.stringify(proj.id)}, ${JSON.stringify(`${SINK}/entry/`)} + ${JSON.stringify(kind)})`);
+    // held for the whole window: a refused entry never shows the page; an allowed one would within it
+    const held = await hold(`entry ${kind} refused`, async () => { const x = await targetShown(); return x.urls.length === 0 && x.titles.length === 0; }, 2000);
+    const t = { held, ...(await targetShown()) };
+    check(`R2 web entry point "${kind}" does not reach the local page`, held && t.urls.length === 0 && t.titles.length === 0, t);
+  }
 } catch (err) {
   check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));
   if (run) log('app output tail:', run.output().slice(-1500));
