@@ -27,3 +27,16 @@ describe('IDX-239: locateLoaded', () => {
     expect(r.groups.find((g) => g.kind === 'commands')!.items[0]).not.toHaveProperty('path');
   });
 });
+
+describe('IDX-1366: a loaded item\'s name never walks out of its folder', () => {
+  it('`..`, absolute and NUL names get no path even when such a file exists', () => {
+    const loaded = claudeCliLoaded({
+      commands: [{ name: '../../../../etc/passwd', description: 'x' }, { name: '//etc/hosts', description: 'y' }, { name: 'a\0b', description: 'z' }, { name: 'ok', description: 'o' }],
+      agents: [{ name: '../../../secret', description: 's' }],
+    }, 's', 1);
+    const r = locateLoaded(loaded, folders, () => true);
+    const all = r.groups.flatMap((g) => g.items);
+    for (const i of all) if (i.path) expect(i.path.startsWith('/work/app/.claude/') || i.path.startsWith('/home/me/.claude/'), i.path).toBe(true);
+    expect(all.find((i) => i.name === '/ok')?.path).toBe('/work/app/.claude/skills/ok/SKILL.md');
+  });
+});

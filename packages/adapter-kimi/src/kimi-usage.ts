@@ -2,6 +2,7 @@ import { open, readdir, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { HarnessUsage } from '@idx/acp'
+import { isSafeId, isSafeSegment, joinInside } from '@idx/protocol/safe-path'
 
 /** How much of the end of a session log is read for one turn (a long turn writes hundreds of lines; the usage lines are small). */
 const TAIL_BYTES = 1_500_000
@@ -11,11 +12,13 @@ export const kimiHome = (env: Readonly<Record<string, string | undefined>> = pro
 
 /** `<home>/sessions/wd_<folder>_<hash>/<session id>/agents/main/wire.jsonl`, found by the session id (the folder name hashes the project path). */
 export async function findKimiWire(sessionId: string, home: string): Promise<string | undefined> {
+  // IDX-1366: the id becomes a folder name; `..`, a separator or an absolute id would reach a log outside the sessions folder.
+  if (!isSafeId(sessionId)) return undefined
   const root = join(home, 'sessions')
   const dirs = await readdir(root).catch(() => [] as string[])
   for (const d of dirs) {
-    const f = join(root, d, sessionId, 'agents', 'main', 'wire.jsonl')
-    if (await stat(f).then(() => true, () => false)) return f
+    const f = isSafeSegment(d) ? joinInside(root, d, sessionId, 'agents', 'main', 'wire.jsonl') : null
+    if (f !== null && await stat(f).then(() => true, () => false)) return f
   }
   return undefined
 }

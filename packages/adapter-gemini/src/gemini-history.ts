@@ -1,6 +1,7 @@
 import { readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { CHAT_SYNC } from '@idx/protocol/config'
+import { isSafeId, isSafeSegment, joinInside } from '@idx/protocol/safe-path'
 import { classifyUserText } from '@idx/protocol/cli-markup'
 import type { DriverMessage, Part } from '@idx/protocol/driver'
 
@@ -217,7 +218,7 @@ export async function projectTempDirs(home: string, cwd: string): Promise<string
   const reg = await readJson(join(home, g.dir, g.projectsFile))
   for (const want of wants) {
     const slug = isObj(reg) && isObj(reg.projects) ? reg.projects[want] : undefined
-    if (typeof slug === 'string' && slug && !slug.includes('/') && !out.includes(join(tmp, slug))) out.push(join(tmp, slug))
+    if (isSafeSegment(slug) && !out.includes(join(tmp, slug))) out.push(join(tmp, slug)) // IDX-1366: `..` has no slash
   }
   let entries: string[] = []
   try { entries = await readdir(tmp) } catch { return out }
@@ -300,8 +301,13 @@ export function newGeminiRecords(records: readonly GeminiRecord[], known: StoreM
 export async function agyConversationMark(home: string, conversationId: string): Promise<StoreMark | undefined> {
   const a = CHAT_SYNC.agy
   let st
-  for (const d of a.conversationDirs) {
-    try { st = await stat(join(home, d, `${conversationId}${a.conversationExt}`)); break } catch { /* next */ }
+  // IDX-1366: the id becomes a file name; one that is not a plain id never reaches the disk.
+  if (isSafeId(conversationId)) {
+    for (const d of a.conversationDirs) {
+      const file = joinInside(join(home, d), `${conversationId}${a.conversationExt}`)
+      if (file === null) continue
+      try { st = await stat(file); break } catch { /* next */ }
+    }
   }
   const meta = await readJson(join(home, a.metadataFile))
   const conv = isObj(meta) && isObj(meta.conversations) ? meta.conversations[conversationId] : undefined

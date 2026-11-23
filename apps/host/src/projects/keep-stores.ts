@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { appendFile, cp, mkdir, readdir, readFile, rename, rm, rmdir, writeFile } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 import { KEEP_STORES } from '@idx/protocol/config';
+import { isSafeSegment, joinInside } from '@idx/protocol/safe-path';
 
 /**
  * IDX-108 Keep as project: the CLIs keep each chat under the folder it ran in, so when a sandbox's folder moves, their
@@ -123,8 +124,9 @@ export async function moveGeminiStore(geminiDir: string, oldPath: string, newPat
   await writeFile(tmp, `${JSON.stringify(next, null, 2)}\n`);
   await rename(tmp, registry);
   for (const area of KEEP_STORES.geminiMarkedAreas) {
-    const marker = join(geminiDir, area, slug, KEEP_STORES.geminiMarker);
-    if (existsSync(marker)) await writeFile(marker, newPath);
+    // IDX-1366: the slug is a folder name another program wrote; `..` would rewrite a file above the area.
+    const marker = isSafeSegment(slug) ? joinInside(join(geminiDir, area), slug, KEEP_STORES.geminiMarker) : null;
+    if (marker !== null && existsSync(marker)) await writeFile(marker, newPath);
   }
   return slug;
 }

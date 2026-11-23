@@ -219,7 +219,9 @@ export class CliBridge {
     if (!leadGate && def.name !== 'idx_undo' && !sw[def.group]) return fail(CONTROL_COPY.switchOff(CONTROL_GROUPS[def.group].label), 'switch_off');
     const wait = this.rate.take(def.group, L.perMinute[def.group]);
     if (wait !== null) return fail(CONTROL_COPY.rateLimited(Math.ceil(wait / UNITS.secondMs)), 'rate_limited', wait);
-    const key = typeof a.idempotencyKey === 'string' ? `${def.name}\u0000${a.idempotencyKey}` : null;
+    // IDX-1366 review P-9: a key belongs to its caller; one chat reusing another's key runs its own change, never gets the other's answer.
+    const owner = who.chat ?? `?${who.claimed ?? ''}`;
+    const key = typeof a.idempotencyKey === 'string' ? `${owner}\u0000${def.name}\u0000${a.idempotencyKey}` : null;
     const run = () => this.finish(() => this.control(def, a, sw, who));
     if (!key) return run();
     const r = this.once.run(key, async () => {
