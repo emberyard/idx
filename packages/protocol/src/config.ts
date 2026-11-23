@@ -3362,6 +3362,12 @@ export const MODELS = {
     claude: (now: string | null) => (now ? `Claude Code chooses (now ${now})` : 'Claude Code chooses the model'),
     gemini: () => 'Gemini CLI picks Pro or Flash per message',
     grok: () => 'Grok uses its own default model',
+    // Ticket 1370: every other agent names itself (Codex showed Gemini's line: the fallback was Gemini's).
+    codex: () => 'Codex uses its own default model',
+    kimi: () => 'Kimi uses its own default model',
+    opencode: () => 'OpenCode uses its own default model',
+    dsh: () => 'DeepSeek Harness uses its own default model',
+    antigravity: () => 'Antigravity uses its own default model',
     // IDX-459: Cursor has no auto model IDX trusts (its router may choose a per-token model), so the row means "an included one".
     // IDX-470: "Auto · included" is shown only while the list holds an included model for IDX to pick; `now` names it.
     cursor: (now: string | null) => (now ? `IDX picks an included model (now ${now}), never a billed one` : 'IDX picks an included model, never a billed one'),
@@ -3371,6 +3377,8 @@ export const MODELS = {
   cursorNoIncludedHint: 'No included model is listed: pick one below',
   /** IDX-470: the Cursor menu's two groups (the badge text comes from `CURSOR_CLI.copy`); a billed row carries `billedTag`. */
   cursorGroups: { included: 'Included in your plan', billed: 'Billed per token', billedTag: 'Billed' },
+  /** Ticket 1370: the heading of a local server's models (Ollama on this Mac): never the agent's name, they are not that maker's models. */
+  installedHeading: 'Installed',
   /** Section label above the list: the provider of the chat's agent. */
   providerLabel: { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode', dsh: 'DeepSeek Harness' },
   /**

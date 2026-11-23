@@ -133,7 +133,7 @@ export const menuFor = (a: Pick<SwitchAccount, 'provider'> & { agent?: string | 
       rows: rest.map((m) => ({ value: m.value, label: m.displayName || m.value, ...(m.description ? { description: m.description } : {}) })),
     };
   }
-  return buildModelMenu(models, a.provider, custom, earlyFor(a.provider, a.agent));
+  return buildModelMenu(models, a.provider, custom, earlyFor(a.provider, a.agent), a.agent);
 };
 
 /** Every row of one account, Auto first. */
@@ -146,7 +146,9 @@ export function sectionsOf(a: SwitchAccount, menu: ModelMenu, o: { latestFirst: 
   const split = o.latestFirst ? splitLatest(menu) : null;
   const ordered = split ? [...split.latest, ...split.more, ...menu.rows.filter((r) => r.custom)] : menu.rows;
   const out: RowSection[] = [{ id: 'auto', label: '', rows: [toRow(a, menu, menu.auto, true)] }];
-  for (const s of modelSections(ordered, menu.providerLabel, o.stats, o.sort, o.pinned, o.recent, split?.latest ?? [])) {
+  // Ticket 1370: a local server's models sit under Installed, never under the agent's maker ("Claude" over Ollama models).
+  const heading = a.profile.config?.endpointMode === 'local' ? MODELS.installedHeading : menu.providerLabel;
+  for (const s of modelSections(ordered, heading, o.stats, o.sort, o.pinned, o.recent, split?.latest ?? [])) {
     out.push({ id: s.id, label: s.label, rows: s.rows.map((r) => toRow(a, menu, r, false)) });
   }
   return out;

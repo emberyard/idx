@@ -57,7 +57,7 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
   const current = useIdx((s) => chipModel(s, chatId));
   const { models, provider, status, freshness, account, custom } = useChatModels();
   const { antigravity } = useChatAgent();
-  const menu = useMemo(() => buildModelMenu(models, provider, custom, earlyFor(provider, antigravity ? 'antigravity' : null)), [models, provider, custom, antigravity]);
+  const menu = useMemo(() => buildModelMenu(models, provider, custom, earlyFor(provider, antigravity ? 'antigravity' : null), antigravity ? 'antigravity' : null), [models, provider, custom, antigravity]);
   const projectId = useIdx((s) => s.activeProjectId);
   // ticket 472: a Cursor model that bills per token asks once per project; Auto and included models never ask.
   const [askBilled, setAskBilled] = useState<string | null>(null);

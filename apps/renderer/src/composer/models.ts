@@ -159,7 +159,7 @@ function orderModels(list: readonly ModelInfo[]): ModelInfo[] {
  */
 export const earlyFor = (provider: ModelProvider, agent?: string | null): readonly EarlyModel[] => (agent === 'antigravity' ? [] : MODELS.early[provider]);
 
-export function buildModelMenu(models: readonly ModelInfo[], provider: ModelProvider, custom: readonly string[] = [], early: readonly EarlyModel[] = MODELS.early[provider]): ModelMenu {
+export function buildModelMenu(models: readonly ModelInfo[], provider: ModelProvider, custom: readonly string[] = [], early: readonly EarlyModel[] = MODELS.early[provider], agent?: string | null): ModelMenu {
   const def = models.find(isDefaultModel);
   const now = provider === 'claude' ? defaultName(models) : null;
   // ticket 470: ONE name for "the CLI picks": Auto. Cursor reads "Auto · included" only while an included model really exists to resolve to.
@@ -168,7 +168,8 @@ export function buildModelMenu(models: readonly ModelInfo[], provider: ModelProv
   const auto: ModelRow = {
     value: def?.value ?? (provider !== 'claude' ? MODELS.autoAlias : MODELS.defaultAlias), // an agent's own alias, never the other agent's
     label: provider === 'cursor' && autoTarget ? MODELS.cursorAutoLabel : MODELS.autoLabel,
-    description: provider === 'claude' ? MODELS.autoHint.claude(now) : provider === 'grok' ? MODELS.autoHint.grok() : provider === 'cursor' ? (autoTarget ? MODELS.autoHint.cursor(cursorNow) : MODELS.cursorNoIncludedHint) : MODELS.autoHint.gemini(),
+    // Ticket 1370: each agent's Default row names that agent (Antigravity runs on the Gemini provider but is its own agent).
+    description: agent === 'antigravity' ? MODELS.autoHint.antigravity() : provider === 'claude' ? MODELS.autoHint.claude(now) : provider === 'cursor' ? (autoTarget ? MODELS.autoHint.cursor(cursorNow) : MODELS.cursorNoIncludedHint) : MODELS.autoHint[provider](),
   };
   const rest = models.filter((m) => m !== def);
   const rows = provider === 'gemini' ? geminiRows(rest) : orderModels(rest).map((m): ModelRow => {

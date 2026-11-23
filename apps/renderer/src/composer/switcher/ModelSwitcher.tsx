@@ -318,7 +318,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     if (topAcross.length === 0) return base;
     // Under Starred and Recent the agent's own rows get its name as a heading, without the rows already shown above.
     const above = new Set(topAcross.flatMap((x) => x.rows.map((r) => r.key)));
-    const own = multi(railAccount.agent) ? `${railAccount.cliName} · ${railAccount.label}` : railAccount.cliName;
+    const own = railAccount.profile.config?.endpointMode === 'local' ? MODELS.installedHeading : multi(railAccount.agent) ? `${railAccount.cliName} · ${railAccount.label}` : railAccount.cliName;
     const rest = base.map((x) => ({ ...x, label: x.label === '' ? own : x.label, rows: x.rows.filter((r) => !above.has(r.key)) })).filter((x) => x.rows.length > 0);
     return [...topAcross, ...rest];
   }, [searching, searchResult, topAcross, query, allRows, rail, railAccount, rowsBy, groups, pinned, currentId, menus, latestFirst, stats, sort, recent, expanded, current, resolved]); // eslint-disable-line react-hooks/exhaustive-deps
