@@ -13,4 +13,4 @@ export const useShotFocus = create<{ focus: boolean }>(() => ({ focus: false }))
 export const useShotMenu = create<{ modeSheet: boolean; page: 'root' | 'model' | 'mode' | null; newPicker: 'project' | 'agent' | 'model' | 'mode' | null }>(() => ({ modeSheet: false, page: null, newPicker: null }));
 
 /** Pictures only (IDX-1356): the pairing screen shows the find code screen for this Mac and number. */
-export const useShotFind = create<{ finding: { mac: string; code: string } | null }>(() => ({ finding: null }));
+export const useShotFind = create<{ finding: { mac: string; code: string } | null; /** The "looking" picture: as after a few seconds with none found. */ waited?: boolean }>(() => ({ finding: null }));

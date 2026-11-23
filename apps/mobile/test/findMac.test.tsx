@@ -10,6 +10,14 @@ jest.mock('expo-secure-store', () => ({
 // The find pairing itself (key exchange, code) is tested against the real Mac code in packages/phone-relay; here it is a fake.
 const mockFindPair = jest.fn<(opts: Record<string, unknown>) => Promise<unknown>>();
 jest.mock('@idx/phone-relay/find', () => ({ findPair: (opts: Record<string, unknown>) => mockFindPair(opts) }));
+jest.mock('expo-camera', () => {
+  const React = jest.requireActual<typeof import('react')>('react');
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    CameraView: (p: { testID?: string }) => React.createElement(View, { testID: p.testID }),
+    useCameraPermissions: () => [{ granted: true }, async () => ({ granted: true })],
+  };
+});
 
 // eslint-disable-next-line import/first -- after the mocks
 import { Linking } from 'react-native';
@@ -20,6 +28,11 @@ import { PHONE_REMOTE } from '@idx/protocol/config';
 import { socketUrlOf } from '@idx/phone-core';
 import { APP_VERSION } from '../src/appInfo';
 import { addHost, loadHosts, originsOf, refound, type PairedHost } from '../src/hosts';
+import { pair } from '../src/net';
+import * as linkClient from '@idx/phone-relay/link';
+import { PHONE_COMPAT } from '@idx/protocol/config-compat';
+import { PHONE_LINK } from '@idx/protocol/config-phone-link';
+import { parsePairingUrl } from '@idx/phone-core';
 import { PairScreen } from '../src/screens/Pair';
 import { useApp } from '../src/store';
 import { deviceSecurityOverride, type DeviceSecurity } from '../src/secure/device';
@@ -63,7 +76,10 @@ afterEach(() => {
   finderOverride.current = undefined;
   deviceSecurityOverride.current = undefined;
   jest.useRealTimers();
+  globalThis.fetch = origFetch;
+  jest.restoreAllMocks();
 });
+const origFetch = globalThis.fetch;
 
 describe('an older binary (no find module)', () => {
   it('has no finder, and the pairing screen shows no Connect row at all', async () => {
@@ -73,6 +89,10 @@ describe('an older binary (no find module)', () => {
     expect(screen.queryByTestId('find-section')).toBeNull();
     expect(screen.queryByText(C.connect)).toBeNull();
     expect(screen.getByTestId('pair-scan')).toBeTruthy();
+    // The screen is exactly as before: the QR steps, the idle frame, and no "Other ways" row.
+    expect(screen.getByTestId('pair-steps')).toBeTruthy();
+    expect(screen.getByTestId('pair-reticle')).toBeTruthy();
+    expect(screen.queryByTestId('pair-other-ways')).toBeNull();
   });
 
   it('a finder without the device key shows nothing either (pairing by find needs the key)', async () => {
@@ -80,32 +100,76 @@ describe('an older binary (no find module)', () => {
     deviceSecurityOverride.current = null;
     await render(wrap(<PairScreen />));
     expect(screen.queryByTestId('find-section')).toBeNull();
+    expect(screen.queryByTestId('pair-other-ways')).toBeNull();
+    expect(screen.getByTestId('pair-scan')).toBeTruthy();
   });
 });
 
+/** The QR ways are hidden under "Other ways to pair" (no steps, no Scan, no idle frame, no bottom bar). */
+const qrHidden = (): void => {
+  expect(screen.getByTestId('pair-other-ways')).toHaveTextContent(C.otherWays);
+  expect(screen.queryByTestId('pair-steps')).toBeNull();
+  expect(screen.queryByTestId('pair-scan')).toBeNull();
+  expect(screen.queryByTestId('pair-type')).toBeNull();
+  expect(screen.queryByTestId('pair-reticle')).toBeNull();
+  expect(screen.queryByTestId('pair-actions')).toBeNull();
+};
+
 describe('On this Wi-Fi', () => {
-  it('a found Mac is one row with its name and Connect; the QR stays below as the second way', async () => {
+  it('a found Mac is the screen: its card with the name and Connect (the one primary action); the QR waits under Other ways', async () => {
     const f = fakeFinder();
     finderOverride.current = f;
     deviceSecurityOverride.current = sec;
     await render(wrap(<PairScreen />));
-    expect(screen.getByText(C.sectionTitle)).toBeTruthy();
     expect(screen.getByTestId('find-searching')).toHaveTextContent(C.searching);
+    expect(screen.queryByTestId('find-help')).toBeNull();
+    qrHidden();
     await act(async () => { f.on!.state?.('ready'); f.on!.found(MAC); });
     expect(screen.getByTestId(`find-row-${MAC.id}`)).toHaveTextContent(/Studio Mac/);
+    expect(screen.getByTestId(`find-row-${MAC.id}`)).toHaveTextContent(new RegExp(C.sectionTitle));
     expect(screen.getByTestId(`find-connect-${MAC.id}`)).toHaveTextContent(C.connect);
-    expect(screen.getByTestId('pair-scan')).toBeTruthy();
+    qrHidden();
     await act(async () => { f.on!.lost(MAC.key); });
     expect(screen.queryByTestId(`find-row-${MAC.id}`)).toBeNull();
   });
 
-  it('nothing found after a few seconds: the quiet line', async () => {
+  it('nothing found after a few seconds: still looking, plus one line of help; Other ways stays', async () => {
     jest.useFakeTimers();
     finderOverride.current = fakeFinder();
     deviceSecurityOverride.current = sec;
     await render(wrap(<PairScreen />));
     await act(async () => { jest.advanceTimersByTime(NONE_FOUND_MS + 10); });
-    expect(screen.getByTestId('find-none')).toHaveTextContent(C.noneFound);
+    expect(screen.getByTestId('find-searching')).toHaveTextContent(C.searching);
+    expect(screen.getByTestId('find-help')).toHaveTextContent(C.searchingHelp);
+    qrHidden();
+  });
+
+  it('Other ways opens the QR steps with Scan and Type (Scan quiet beside a found Mac); the scanner and typing work as before', async () => {
+    const f = fakeFinder();
+    finderOverride.current = f;
+    deviceSecurityOverride.current = sec;
+    await render(wrap(<PairScreen />));
+    await act(async () => { f.on!.found(MAC); });
+    await act(async () => { fireEvent.press(screen.getByTestId('pair-other-ways')); });
+    expect(screen.getByTestId('pair-other-ways').props.accessibilityState).toMatchObject({ expanded: true });
+    expect(screen.getByTestId('pair-steps')).toBeTruthy();
+    expect(screen.getByTestId('pair-type')).toBeTruthy();
+    // The found Mac keeps the primary action; no empty frame at rest.
+    expect(screen.getByTestId(`find-connect-${MAC.id}`)).toBeTruthy();
+    expect(screen.queryByTestId('pair-reticle')).toBeNull();
+    await act(async () => { fireEvent.press(screen.getByTestId('pair-scan')); });
+    expect(screen.getByTestId('pair-camera')).toBeTruthy();
+    expect(screen.getByTestId('pair-looking')).toHaveTextContent(PHONE_REMOTE.native.copy.lookingForCode);
+    await act(async () => { fireEvent.press(screen.getByTestId('pair-scan-cancel')); });
+    expect(screen.queryByTestId('pair-camera')).toBeNull();
+    await act(async () => { fireEvent.press(screen.getByTestId('pair-type')); });
+    expect(screen.getByTestId('pair-address')).toBeTruthy();
+    expect(screen.getByTestId('pair-submit')).toBeTruthy();
+    // The row stays while typing; closing it hides the ways again and the found Mac is the screen.
+    await act(async () => { fireEvent.press(screen.getByTestId('pair-other-ways')); });
+    qrHidden();
+    expect(screen.queryByTestId('pair-address')).toBeNull();
+    expect(screen.getByTestId(`find-connect-${MAC.id}`)).toBeTruthy();
   });
 
   it('Local Network off: the line says how to turn it on, with Open Settings', async () => {
@@ -118,6 +182,8 @@ describe('On this Wi-Fi', () => {
     expect(screen.getByTestId('find-denied')).toContainElement(screen.getByText(C.denied));
     await act(async () => { fireEvent.press(screen.getByTestId('find-open-settings')); });
     expect(open).toHaveBeenCalled();
+    qrHidden();
+    await act(async () => { fireEvent.press(screen.getByTestId('pair-other-ways')); });
     expect(screen.getByTestId('pair-scan')).toBeTruthy();
   });
 });
@@ -344,5 +410,97 @@ describe('the stored find id', () => {
     const worse = { ...good, origin: 'http://192.168.1.7:47626', deviceId: 'c', find: 'x' };
     mockStore.set(PHONE_REMOTE.native.secureKeys.hostsSealed, JSON.stringify([good, bad, worse]));
     expect((await loadHosts()).map((h) => h.deviceId)).toEqual(['a']);
+  });
+});
+
+describe('one entry per Mac (QR and find pair the same Mac identity)', () => {
+  const QR_HOME = 'http://192.168.1.20:47624';
+  const qr = (origin = QR_HOME) => parsePairingUrl(`${origin}/pair?${PHONE_LINK.qrParam}=${'B'.repeat(43)}#ABCD2345`)!;
+  const info = (withId = true) => ({ app: 'idx', hostVersion: '0.1.93', protocol: PHONE_COMPAT.protocol, features: [PHONE_LINK.feature], pairing: { native: true }, link: { path: PHONE_LINK.path, room: ROOM }, ...(withId ? { find: { id: MAC.id } } : {}) });
+  const macAnswers = (withId = true): void => {
+    globalThis.fetch = jest.fn(async (url: unknown) => {
+      const json = String(url).endsWith('/api/info') ? info(withId) : { ok: true, token: 'e'.repeat(64), deviceId: 'qr-plain' };
+      return { status: 200, json: async () => json, clone() { return this; } } as unknown as Response;
+    }) as typeof fetch;
+  };
+  const sealedOk = { ok: true as const, token: 'f'.repeat(64), deviceId: 'qr-dev', addresses: [], psk: PSK };
+  const findHost: PairedHost = { origin: ORIGIN, deviceId: 'find-dev', token: 'd'.repeat(64), label: 'Studio Mac', pairedAt: 1, link: { psk: PSK, room: ROOM }, find: { id: MAC.id } };
+
+  it('QR then find: the QR pairing keeps the Mac id from /api/info; finding the Mac later names it and replaces it', async () => {
+    deviceSecurityOverride.current = sec;
+    macAnswers();
+    jest.spyOn(linkClient, 'pairSealed').mockResolvedValue(sealedOk);
+    const r = await pair(qr(), 'iPhone');
+    expect(r).toMatchObject({ ok: true, host: { origin: QR_HOME, deviceId: 'qr-dev', find: { id: MAC.id } } });
+    if (!r.ok) throw new Error('not paired');
+    await addHost(r.host, r.replaced);
+    const f = fakeFinder();
+    finderOverride.current = f;
+    let seen: Record<string, unknown> = {};
+    mockFindPair.mockImplementation(async (opts) => { seen = opts; return okResult; });
+    await render(wrap(<PairScreen />));
+    await act(async () => { f.on!.found(MAC); });
+    await act(async () => { fireEvent.press(screen.getByTestId(`find-connect-${MAC.id}`)); });
+    expect(seen.replaces).toEqual({ deviceId: 'qr-dev', token: 'f'.repeat(64) });
+    expect((await loadHosts()).map((x) => x.deviceId)).toEqual(['dev-1']);
+  });
+
+  it('find then QR on another address: the QR pairing names the find pairing (same Mac id) inside the seal and replaces it', async () => {
+    deviceSecurityOverride.current = sec;
+    await addHost(findHost);
+    macAnswers();
+    const spy = jest.spyOn(linkClient, 'pairSealed').mockResolvedValue({ ...sealedOk, findId: MAC.id });
+    const r = await pair(qr(), 'iPhone');
+    expect(spy.mock.calls[0]![0]).toMatchObject({ replaces: { deviceId: 'find-dev', token: 'd'.repeat(64) } });
+    expect(r).toMatchObject({ ok: true, replaced: 'find-dev', host: { find: { id: MAC.id } } });
+    if (!r.ok) throw new Error('not paired');
+    expect((await addHost(r.host, r.replaced)).map((x) => x.deviceId)).toEqual(['qr-dev']);
+    expect((await loadHosts()).map((x) => x.deviceId)).toEqual(['qr-dev']);
+  });
+
+  it('a Mac without the id in /api/info: the QR pairing has none, and the address match still names the earlier pairing', async () => {
+    deviceSecurityOverride.current = sec;
+    const { find: _id, ...noId } = findHost;
+    await addHost({ ...noId, origin: QR_HOME });
+    macAnswers(false);
+    const spy = jest.spyOn(linkClient, 'pairSealed').mockResolvedValue(sealedOk);
+    const r = await pair(qr(), 'iPhone');
+    expect(spy.mock.calls[0]![0]).toMatchObject({ replaces: { deviceId: 'find-dev' } });
+    expect(r.ok && r.host.find).toBeUndefined();
+  });
+
+  it('plain QR (a build without the native parts): the host keeps the Mac id, and the find pairing with it goes from both Keychain lists', async () => {
+    deviceSecurityOverride.current = sec;
+    await addHost(findHost);
+    deviceSecurityOverride.current = null;
+    macAnswers();
+    const r = await pair(qr(), 'iPhone');
+    expect(r).toMatchObject({ ok: true, host: { origin: QR_HOME, deviceId: 'qr-plain', find: { id: MAC.id } } });
+    expect(r.ok && r.host.link).toBeFalsy();
+    if (!r.ok) throw new Error('not paired');
+    expect((await addHost(r.host)).map((x) => x.deviceId)).toEqual(['qr-plain']);
+    expect(mockStore.get(PHONE_REMOTE.native.secureKeys.hostsSealed)).toBeUndefined();
+    // The same phone with the native parts later: still one entry.
+    deviceSecurityOverride.current = sec;
+    expect((await loadHosts()).map((x) => x.deviceId)).toEqual(['qr-plain']);
+  });
+
+  it('two plain QR pairings with one Mac on two addresses are one entry; another Mac stays', async () => {
+    deviceSecurityOverride.current = null;
+    const other: PairedHost = { origin: 'http://192.168.1.30:47624', deviceId: 'other', token: 'a'.repeat(64), label: 'Other', pairedAt: 1, find: { id: '0000000000000000' } };
+    await addHost(other);
+    await addHost({ origin: 'http://192.168.1.21:47624', deviceId: 'p1', token: 'a'.repeat(64), label: 'Studio', pairedAt: 2, find: { id: MAC.id } });
+    const next = await addHost({ origin: QR_HOME, deviceId: 'p2', token: 'a'.repeat(64), label: 'Studio', pairedAt: 3, find: { id: MAC.id } });
+    expect(next.map((x) => x.deviceId)).toEqual(['p2', 'other']);
+  });
+
+  it('lists written by different builds that both hold one Mac read as one entry, the latest pairing', async () => {
+    deviceSecurityOverride.current = sec;
+    mockStore.set(PHONE_REMOTE.native.secureKeys.hostsSealed, JSON.stringify([{ ...findHost, pairedAt: 1 }]));
+    mockStore.set(PHONE_REMOTE.native.secureKeys.hosts, JSON.stringify([{ origin: QR_HOME, deviceId: 'newer', token: 'a'.repeat(64), label: 'Studio', pairedAt: 9, find: { id: MAC.id } }]));
+    expect((await loadHosts()).map((x) => x.deviceId)).toEqual(['newer']);
+    // A pairing without an id is never merged with another.
+    mockStore.set(PHONE_REMOTE.native.secureKeys.hosts, JSON.stringify([{ origin: QR_HOME, deviceId: 'noid', token: 'a'.repeat(64), label: 'Studio', pairedAt: 9 }]));
+    expect((await loadHosts()).map((x) => x.deviceId)).toEqual(['find-dev', 'noid']);
   });
 });

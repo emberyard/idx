@@ -1,21 +1,21 @@
 import { useEffect, useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 import { PHONE_FIND, formatFindCode } from '@idx/protocol/config-phone-find';
-import { SPACE, TYPE, useTheme } from '../theme';
-import { Button, Grouped, Loader, Row, StripeCard, T } from '../kit';
+import { HAIRLINE, HIT, MAX_SCALE, RADIUS, SPACE, TYPE, useTheme } from '../theme';
+import { Button, Card, Chevron, Icon, Loader, Press, StripeCard, T } from '../kit';
 import type { FinderState, FoundMac, MacFinder } from './finder';
 
 const C = PHONE_FIND.copy;
-/** With nothing found after this long, the quiet "no Mac found" line replaces "looking". */
+/** With nothing found after this long, one line of help joins "looking". */
 export const NONE_FOUND_MS = 4000;
 
 export type Nearby = { macs: FoundMac[]; state: 'searching' | 'none' | 'denied' | 'failed' | 'found' };
 
-/** IDX-1356: browses while mounted (the pairing screen is shown) and lists the Macs found on this Wi-Fi. */
-export function useNearby(finder: MacFinder | null): Nearby {
+/** IDX-1356: browses while mounted (the pairing screen is shown) and lists the Macs found on this Wi-Fi. `waited`: pictures only. */
+export function useNearby(finder: MacFinder | null, waited0 = false): Nearby {
   const [macs, setMacs] = useState<FoundMac[]>([]);
   const [state, setState] = useState<FinderState | null>(null);
-  const [waited, setWaited] = useState(false);
+  const [waited, setWaited] = useState(waited0);
   useEffect(() => {
     if (!finder) return undefined;
     const t = setTimeout(() => setWaited(true), NONE_FOUND_MS);
@@ -32,14 +32,16 @@ export function useNearby(finder: MacFinder | null): Nearby {
   return { macs, state: waited ? 'none' : 'searching' };
 }
 
-/** "On this Wi-Fi": one row per Mac with Connect, or a quiet line, or (Local Network off) the way to turn it on. */
+/**
+ * The Mac found on this Wi-Fi is the screen: one card per Mac with its name and Connect (the one primary action). Before one is found,
+ * a quiet "looking" line (with one line of help after a few seconds); with Local Network off, the way to turn it on.
+ */
 export function FindSection({ nearby, connecting, error, onConnect }: {
   nearby: Nearby; connecting: string | null; error: string | null; onConnect: (mac: FoundMac) => void;
 }) {
   const { c } = useTheme();
   return (
-    <View style={st.gap} testID="find-section">
-      <T style={[TYPE.section, { color: c['ink-2'] }]} accessibilityRole="header">{C.sectionTitle}</T>
+    <View style={st.section} testID="find-section">
       {nearby.state === 'denied' ? (
         <StripeCard stripe={c.attn} testID="find-denied">
           <View style={st.gap}>
@@ -50,17 +52,36 @@ export function FindSection({ nearby, connecting, error, onConnect }: {
           </View>
         </StripeCard>
       ) : nearby.macs.length ? (
-        <Grouped testID="find-list">
-          {nearby.macs.map((m, i) => (
-            <Row key={m.key} variant="setting" icon="desktop" first={i === 0} title={m.name} testID={`find-row-${m.id}`}
-              accessory={connecting === m.key ? <Loader testID="find-resolving" />
-                : <Button label={C.connect} variant="primary" onPress={() => onConnect(m)} disabled={connecting !== null} testID={`find-connect-${m.id}`} accessibilityLabel={`${C.connect} ${m.name}`} />} />
+        <View style={st.gap} testID="find-list">
+          {nearby.macs.map((m) => (
+            <Card variant="raised" key={m.key} testID={`find-row-${m.id}`}>
+              <View style={st.card}>
+                <View style={st.who}>
+                  <View style={[st.tile, { backgroundColor: c.fill }]}><Icon name="desktop" color={c['foreground-strong']} size={SPACE.xl} /></View>
+                  <View style={st.grow}>
+                    <T style={[TYPE.title, { color: c['foreground-strong'] }]} numberOfLines={2} maxFontSizeMultiplier={MAX_SCALE}>{m.name}</T>
+                    <T style={[TYPE.secondary, { color: c['ink-2'] }]}>{C.sectionTitle}</T>
+                  </View>
+                </View>
+                {connecting === m.key ? (
+                  <View style={st.resolving}><Loader testID="find-resolving" /></View>
+                ) : (
+                  <Button size="big" label={C.connect} variant="primary" onPress={() => onConnect(m)} disabled={connecting !== null} testID={`find-connect-${m.id}`} accessibilityLabel={`${C.connect} ${m.name}`} />
+                )}
+              </View>
+            </Card>
           ))}
-        </Grouped>
+        </View>
+      ) : nearby.state === 'failed' ? (
+        <T style={[TYPE.secondary, { color: c['ink-2'] }]} testID="find-none">{C.noneFound}</T>
       ) : (
-        <T style={[TYPE.secondary, { color: c['ink-3'] }]} testID={nearby.state === 'searching' ? 'find-searching' : 'find-none'}>
-          {nearby.state === 'searching' ? C.searching : C.noneFound}
-        </T>
+        <View style={st.gap} accessibilityLiveRegion="polite">
+          <View style={st.looking}>
+            <Loader size="tiny" />
+            <T style={[TYPE.body, st.grow, { color: c['foreground-strong'] }]} testID="find-searching">{C.searching}</T>
+          </View>
+          {nearby.state === 'none' ? <T style={[TYPE.secondary, { color: c['ink-2'] }]} testID="find-help">{C.searchingHelp}</T> : null}
+        </View>
       )}
       {error ? (
         <StripeCard stripe={c.attn} testID="find-error">
@@ -68,6 +89,17 @@ export function FindSection({ nearby, connecting, error, onConnect }: {
         </StripeCard>
       ) : null}
     </View>
+  );
+}
+
+/** "Other ways to pair": one quiet row that opens the QR and typed ways under it (and closes them again). */
+export function OtherWays({ open, onPress }: { open: boolean; onPress: () => void }) {
+  const { c } = useTheme();
+  return (
+    <Press onPress={onPress} testID="pair-other-ways" label={C.otherWays} state={{ expanded: open }} style={[st.other, { borderTopColor: c.separator }]}>
+      <T style={[TYPE.body, st.grow, { color: c.link }]}>{C.otherWays}</T>
+      <Chevron color={c['subtle-foreground']} dir={open ? 'up' : 'down'} size={SPACE.md} />
+    </Press>
   );
 }
 
@@ -89,7 +121,15 @@ export function FindCode({ mac, code }: { mac: string; code: string }) {
 }
 
 const st = StyleSheet.create({
+  section: { gap: SPACE.md },
   gap: { gap: SPACE.sm },
+  grow: { flex: 1 },
+  card: { gap: SPACE.lg },
+  who: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md },
+  tile: { width: SPACE.xl * 2, height: SPACE.xl * 2, borderRadius: RADIUS.control, alignItems: 'center', justifyContent: 'center' },
+  resolving: { minHeight: HIT, alignItems: 'center', justifyContent: 'center' },
+  looking: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  other: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT, borderTopWidth: HAIRLINE, paddingTop: SPACE.xs },
   actions: { flexDirection: 'row', gap: SPACE.md, marginTop: SPACE.xs },
   code: { gap: SPACE.lg },
   digits: { letterSpacing: SPACE.xs, paddingVertical: SPACE.lg, textAlign: 'center' },

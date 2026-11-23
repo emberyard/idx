@@ -99,8 +99,14 @@ async function writeList(key: string, hosts: readonly PairedHost[]): Promise<voi
 export async function loadHosts(): Promise<PairedHost[]> {
   const sealed = deviceSecurity() ? (await readList(SEALED_KEY)).filter((h) => h.link !== undefined) : [];
   const plain = (await readList(KEY)).filter((h) => h.link === undefined && !sealed.some((s) => s.origin === h.origin));
-  return [...sealed, ...plain].slice(0, PHONE_REMOTE.native.maxHosts);
+  // IDX-1356: one entry per Mac identity. Two lists written by different builds can both hold the same Mac: the latest pairing is shown.
+  const all = [...sealed, ...plain];
+  return all.filter((h, i) => !all.some((o, j) => j !== i && sameMac(o, h) && (o.pairedAt > h.pairedAt || (o.pairedAt === h.pairedAt && j < i))))
+    .slice(0, PHONE_REMOTE.native.maxHosts);
 }
+
+/** IDX-1356: two pairings with the same Mac identity (its public find id), whatever way or address each was made on. */
+const sameMac = (a: PairedHost, b: PairedHost): boolean => a.find !== undefined && b.find !== undefined && a.find.id === b.find.id;
 
 async function save(hosts: readonly PairedHost[]): Promise<void> {
   // Without the native parts this build cannot read the sealed list, so it leaves it as it is.
@@ -110,10 +116,18 @@ async function save(hosts: readonly PairedHost[]): Promise<void> {
 
 /**
  * Adds a Mac (or replaces the one with the same origin) and puts it first. IDX-1347: `replaced` is the pairing a sealed re-pair named
- * (the Mac ends it at the new one's first sealed session); it is dropped here too, whatever address it was paired on.
+ * (the Mac ends it at the new one's first sealed session); it is dropped here too, whatever address it was paired on. IDX-1356: so is
+ * any pairing with the same Mac identity (`find.id`): a Mac paired by QR and later found on the Wi-Fi (or the reverse) is one entry.
  */
 export async function addHost(h: PairedHost, replaced?: string): Promise<PairedHost[]> {
-  const next = [h, ...(await loadHosts()).filter((x) => x.origin !== h.origin && (replaced === undefined || x.deviceId !== replaced))].slice(0, PHONE_REMOTE.native.maxHosts);
+  const keep = (x: PairedHost): boolean => x.origin !== h.origin && (replaced === undefined || x.deviceId !== replaced) && !sameMac(x, h);
+  const next = [h, ...(await loadHosts()).filter(keep)].slice(0, PHONE_REMOTE.native.maxHosts);
+  // A build without the native parts never reads or rewrites the sealed list, but an old pairing with this same Mac there is dropped
+  // too, so a later build with the native parts does not show the Mac twice.
+  if (!deviceSecurity() && h.find) {
+    const sealed = await readList(SEALED_KEY);
+    if (sealed.some((x) => sameMac(x, h))) await writeList(SEALED_KEY, sealed.filter((x) => !sameMac(x, h)));
+  }
   await save(next);
   return next;
 }

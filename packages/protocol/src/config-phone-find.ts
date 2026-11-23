@@ -70,7 +70,7 @@ export const PHONE_FIND = {
     denied: 'To find your Mac, turn on Local Network for this app in Settings ▸ Privacy & Security ▸ Local Network. Or scan the QR code.',
     openSettings: 'Open Settings',
     /** Phone: the code screen. */
-    codeTitle: 'Check the number',
+    codeTitle: 'Your number',
     codeBody: (mac: string): string => `On ${mac}, click this number.`,
     codeWaiting: 'Waiting for your Mac…',
     cancel: 'Cancel',

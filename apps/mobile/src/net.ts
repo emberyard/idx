@@ -2,13 +2,13 @@ import { Connection, originOfSocketUrl, pairOutcome, probeHost, socketUrlOf, typ
 import { PHONE_LINK } from '@idx/protocol/config-phone-link';
 import type { MethodName, MethodParams, MethodResult } from '@idx/protocol/schemas';
 import { deviceSecurity } from './secure/device';
-import { linkInfoOf, pairSealed, sealedSocket, signStepUp, stepUpTargetOf } from '@idx/phone-relay/link';
+import { findIdOf, linkInfoOf, pairSealed, sealedSocket, signStepUp, stepUpTargetOf } from '@idx/phone-relay/link';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { APP_IDENTITY, APP_VERSION } from './appInfo';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 import type { WebSocketLike } from '@idx/protocol/rpc';
-import { keptAddresses, loadHosts, originsOf, updateAddresses, type PairedHost } from './hosts';
+import { FIND_ID_RE, keptAddresses, loadHosts, originsOf, updateAddresses, type PairedHost } from './hosts';
 import { addressProblem, wayOf, type Way } from '@idx/protocol/phone-ways';
 import { firstPending, swipeApprovable } from '@idx/phone-core';
 import type { SessionSearchHit } from '@idx/protocol/schemas';
@@ -203,18 +203,24 @@ export async function pair(t: PairTarget, name: string): Promise<{ ok: true; hos
   const sec = deviceSecurity();
   // IDX-1347: both sides can: pair inside the seal on home Wi-Fi. The code, the token and the key never travel in the clear.
   const linkInfo = probe.kind === 'info' ? linkInfoOf(infoBody) : null;
+  // IDX-1356: the Mac's public id (the one its Bonjour advert carries), so a QR pairing and a find pairing with one Mac are one entry.
+  const findId = probe.kind === 'info' ? findIdOf(infoBody) : null;
   if (sec && t.link && t.origin.startsWith('http://')) {
     // The QR itself proves this Mac has the seal, so an answer on the Wi-Fi that leaves it out (rewritten, or a different machine at that
     // address) never makes the phone send the code in the clear: nothing is sent.
     if (!linkInfo || wayOf(t.origin) !== 'home') return { ok: false, error: 'noSeal' };
     // Pairing again: the earlier pairing with this Mac is named (inside the seal) so the Mac ends it, old token and key included.
-    const before = (await loadHosts().catch(() => [] as PairedHost[])).find((h) => h.origin === t.origin || (h.addresses ?? []).includes(t.origin));
+    // IDX-1356: the same Mac identity first (a find pairing on another address), then the same address.
+    const known = await loadHosts().catch(() => [] as PairedHost[]);
+    const before = (findId ? known.find((h) => h.find?.id === findId) : undefined) ?? known.find((h) => h.origin === t.origin || (h.addresses ?? []).includes(t.origin));
     const r = await pairSealed({ origin: t.origin, room: linkInfo.room, secret: t.link, code: t.code, name, appVersion: APP_VERSION, sec, replaces: before ? { deviceId: before.deviceId, token: before.token } : undefined });
     if (!r.ok) return { ok: false, error: (['wrong', 'expired', 'limited', 'full'] as const).find((e) => e === r.error) ?? ('sealRefused' in r && r.sealRefused ? 'sealUsed' : 'failed') };
     const addresses = keptAddresses(t.origin, r.addresses);
+    const id = r.findId && FIND_ID_RE.test(r.findId) ? r.findId : findId;
     return { ok: true, host: {
       origin: t.origin, deviceId: r.deviceId, token: r.token, label: new URL(t.origin).host, pairedAt: Date.now(),
       ...(addresses.length ? { addresses } : {}), link: { psk: r.psk, room: linkInfo.room }, ...(r.stepUpMacId ? { stepUp: { macId: r.stepUpMacId } } : {}),
+      ...(id ? { find: { id } } : {}),
     }, ...(before ? { replaced: before.deviceId } : {}) };
   }
   // IDX-1347: a device key goes only with a pairing that is encrypted end to end (https here; the seal above). Over plain http the
@@ -244,7 +250,7 @@ export async function pair(t: PairTarget, name: string): Promise<{ ok: true; hos
   const told = typeof body === 'object' && body !== null && Array.isArray((body as { addresses?: unknown }).addresses) ? (body as { addresses: unknown[] }).addresses : [];
   const addresses = keptAddresses(t.origin, told);
   const macId = stepUpKey && typeof body === 'object' && body !== null ? (body as { stepUp?: { macId?: unknown } }).stepUp?.macId : undefined;
-  return { ok: true, host: { origin: t.origin, deviceId: out.deviceId, token: out.token, label: new URL(t.origin).host, pairedAt: Date.now(), ...(addresses.length ? { addresses } : {}), ...(typeof macId === 'string' ? { stepUp: { macId } } : {}) } };
+  return { ok: true, host: { origin: t.origin, deviceId: out.deviceId, token: out.token, label: new URL(t.origin).host, pairedAt: Date.now(), ...(addresses.length ? { addresses } : {}), ...(typeof macId === 'string' ? { stepUp: { macId } } : {}), ...(findId ? { find: { id: findId } } : {}) } };
 }
 
 /**

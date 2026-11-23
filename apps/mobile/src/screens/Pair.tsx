@@ -17,7 +17,7 @@ import { openInSafari } from './UpdateNeeded';
 import { PHONE_FIND } from '@idx/protocol/config-phone-find';
 import { deviceSecurity } from '../secure/device';
 import { macFinder, type FoundMac } from '../find/finder';
-import { FindCode, FindSection, useNearby } from '../find/FindSection';
+import { FindCode, FindSection, OtherWays, useNearby } from '../find/FindSection';
 import { FIND_ERROR_COPY, pairFound } from '../find/pairFound';
 import { useShotFind } from '../shotFixture';
 
@@ -49,7 +49,10 @@ export function PairScreen() {
   useEffect(() => { if (typing) addressField.current?.focus(); }, [typing]);
   // IDX-1356: a binary with the find module and the device key looks for the Mac on this Wi-Fi while this screen is shown.
   const finder = useMemo(() => (deviceSecurity() ? macFinder() : null), []);
-  const nearby = useNearby(finder);
+  const nearby = useNearby(finder, useShotFind((x) => x.waited === true));
+  // IDX-1356: with the finder, the QR and typed ways sit under "Other ways to pair" until it is opened. An older binary shows them at once.
+  const [others, setOthers] = useState(false);
+  const showQr = !finder || others;
   const [finding, setFinding] = useState<{ mac: FoundMac; code: string | null } | null>(null);
   const [findError, setFindError] = useState<string | null>(null);
   const findCancel = useRef<{ current: boolean; close?: () => void }>({ current: false });
@@ -169,7 +172,9 @@ export function PairScreen() {
         <ScrollView style={s.fill} contentContainerStyle={st.page} keyboardShouldPersistTaps="handled">
           <T style={[TYPE.largeTitle, { color: c['foreground-strong'] }]} accessibilityRole="header" maxFontSizeMultiplier={MAX_SCALE}>{N.pairTitle}</T>
           {finder && !quiet ? <FindSection nearby={nearby} connecting={finding ? finding.mac.key : null} error={findError} onConnect={(m) => void connectFound(m)} /> : null}
-          {quiet ? null : (
+          {/* Shown while typing too, so the form can be closed again (back to the found Mac). */}
+          {finder && !scanning && !denied ? <OtherWays open={others} onPress={() => { setOthers((v) => !v); setTyping(false); }} /> : null}
+          {quiet || !showQr ? null : (
             <View style={st.steps} testID="pair-steps">
               {N.pairSteps.map((step, n) => (
                 <View key={step} style={st.step} accessible accessibilityLabel={`${n + 1}. ${step}`}>
@@ -251,13 +256,14 @@ export function PairScreen() {
             </StripeCard>
           ) : null}
 
-          {quiet ? null : (
+          {quiet || finder ? null : (
             <View style={[st.finder, { borderColor: c.hairline, backgroundColor: c.raised }]} accessibilityLabel={NS.pairHow}>
               {marks}
             </View>
           )}
         </ScrollView>
-        <View style={[st.actions, { borderTopColor: c.separator, backgroundColor: c.background }]} testID="pair-actions">
+        {/* IDX-1356: with the found Mac as the screen (other ways closed), there is no bottom bar: Connect on the card is the action. */}
+        {!(scanning || denied || typing || showQr) ? null : <View style={[st.actions, { borderTopColor: c.separator, backgroundColor: c.background }]} testID="pair-actions">
           {scanning || denied ? <Button size="big" label={N.cancel} onPress={() => { setScanning(false); setDenied(false); setTorch(false); }} testID="pair-scan-cancel" />
             : typing ? (
               <>
@@ -271,7 +277,7 @@ export function PairScreen() {
                 <Button size="big" variant="quiet" label={N.typeInstead} onPress={() => setTyping(true)} testID="pair-type" />
               </>
             )}
-        </View>
+        </View>}
       </KeyboardAvoidingView>
     </Screen>
   );
