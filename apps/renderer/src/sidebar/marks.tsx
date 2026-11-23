@@ -62,11 +62,11 @@ export function SectionLabel({ label, count }: { label: string; count?: ReactNod
  * Design v5: the label row of a sidebar list (Pinned, Projects, Recents): 12 px, medium, sentence case, muted. `onLabel` makes the label a link (the Projects page);
  * `actions` sit at the right end (a +, a quiet menu). 20 px of air above, 6 below (a 16 px line; the + is 20 and reaches past it).
  */
-export function SectionHead({ label, onLabel, labelHint, actions, testId }: { label: string; onLabel?: () => void; labelHint?: string; actions?: ReactNode; testId?: string }) {
+export function SectionHead({ label, onLabel, labelHint, labelKeys, actions, testId }: { label: string; onLabel?: () => void; labelHint?: string; /** ticket 1353: the shortcut of the label's action, shown in its tooltip. */ labelKeys?: string; actions?: ReactNode; testId?: string }) {
   return (
     <div data-section-head={testId ?? label} className="relative mt-5 mb-1.5 flex h-4 items-center gap-1.5 pl-2 pr-0">
       {onLabel ? (
-        <Tooltip label={labelHint ?? label}>
+        <Tooltip label={labelHint ?? label} {...(labelKeys ? { keys: labelKeys } : {})}>
           <TextLink tone="inherit" data-testid={testId} onClick={onLabel} className="app-no-drag sidebar-head min-w-0 truncate text-sidebar-header-foreground no-underline hover:text-sidebar-foreground hover:underline">{label}</TextLink>
         </Tooltip>
       ) : <span data-testid={testId} className="sidebar-head min-w-0 truncate text-sidebar-header-foreground">{label}</span>}

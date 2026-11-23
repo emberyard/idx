@@ -2723,7 +2723,6 @@ export const CHAT_INFO = {
     reachedIn: (window: string): string => `${window} limit reached`,
     payPerUseShort: 'pay per use',
     switchAccount: 'switch account',
-    unknownShort: 'not reported',
     resets: (when: string): string => `Resets ${when}`,
     reached: 'Limit reached',
     open: 'Every account',

@@ -123,8 +123,8 @@ export function ProjectsPage() {
       </header>
       <Tabs label={PROJECTS_PAGE.tablist} variant="underline" idBase="projects" value={pageTab} onValueChange={(t: PageTab) => choose(t === 'chats' ? (shown === 'archived' || shown === 'past' ? shown : 'idx') : 'projects')}
         items={[
-          { value: 'projects', label: PROJECTS_PAGE.tabs.projects, badge: total, testId: 'projects-tab-projects' },
-          { value: 'chats', label: PROJECTS_PAGE.tabs.chats, testId: 'projects-tab-chats' },
+          { value: 'projects', label: PROJECTS_PAGE.tabs.projects, badge: total, testId: 'projects-tab-projects', keys: keysFor('projects.go') },
+          { value: 'chats', label: PROJECTS_PAGE.tabs.chats, testId: 'projects-tab-chats', keys: keysFor('chats.go') },
         ]} />
       <div key={pageTab} id={`projects-panel-${pageTab}`} role="tabpanel" aria-labelledby={`projects-tab-${pageTab}`} className="tab-in flex min-h-0 min-w-0 flex-1 flex-col">{panel}</div>
       <AddProjectDialog open={adding} onClose={() => setAdding(false)} />

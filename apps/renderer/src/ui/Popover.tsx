@@ -1,7 +1,7 @@
 import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { useEdgeFadeY } from '../lib/useEdgeFade';
 import { cn } from '../lib/cn';
-import { tabbables } from './focus';
+import { returnFocus, returnFocusIfLost, tabbables } from './focus';
 import { useFloating } from './floating';
 import { useOverlayRegistration } from './overlay';
 import { Portal } from './Portal';
@@ -46,7 +46,6 @@ export function Popover({ open, onOpenChange, anchorRef, label, side = 'bottom',
   useEffect(() => {
     if (!open) return;
     prior.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    if (focus === 'in') (initialFocusRef?.current ?? (panel.current ? tabbables(panel.current)[0] : null) ?? panel.current)?.focus();
     const onDown = (e: MouseEvent) => {
       const t = e.target as Node;
       if (!panel.current?.contains(t) && !anchorRef.current?.contains(t)) onOpenChange(false);
@@ -63,9 +62,20 @@ export function Popover({ open, onOpenChange, anchorRef, label, side = 'bottom',
     return () => {
       document.removeEventListener('mousedown', onDown);
       document.removeEventListener('keydown', onKey, true);
-      if (focus === 'in') prior.current?.focus?.();
+      // ticket 1353: back to what had focus; when that is gone (or a click away left focus on nothing), the anchor, then the message box.
+      if (focus === 'in') { const back = prior.current?.isConnected ? prior.current : anchorRef.current; returnFocus(back, anchorRef.current); }
+      returnFocusIfLost(prior.current, anchorRef.current);
     };
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  // ticket 1353: focus moves in once the panel is placed (before that it is `visibility: hidden` and cannot take focus).
+  const placed = pos !== null && pos !== undefined;
+  const tookFocus = useRef(false);
+  useEffect(() => {
+    if (!open) { tookFocus.current = false; return; }
+    if (focus !== 'in' || !placed || tookFocus.current) return;
+    tookFocus.current = true;
+    (initialFocusRef?.current ?? (panel.current ? tabbables(panel.current)[0] : null) ?? panel.current)?.focus({ preventScroll: true });
+  }, [open, placed]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!mounted) return null;
   return (
     <Portal>
