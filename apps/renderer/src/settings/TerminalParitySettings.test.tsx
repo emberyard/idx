@@ -23,12 +23,12 @@ describe('ticket 63: Settings ▸ General ▸ Phone access for new chats', () =>
     });
     const { user } = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'phone' } });
     // Default is Off (nothing chosen yet), even though Claude Code's own setting is on.
-    const trigger = await screen.findByRole('button', { name: 'Phone access for new chats: Off' });
+    const trigger = await screen.findByRole('button', { name: 'Claude Remote Control for new chats: Off' });
     await user.click(trigger);
     expect(screen.getByRole('menuitemcheckbox', { name: 'Follow Claude Code (on)' })).toBeInTheDocument();
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'On' }));
     expect(client.calls).toContainEqual({ method: 'settings.set', params: { phoneAccessDefault: 'on' } });
-    expect(await screen.findByRole('button', { name: 'Phone access for new chats: On' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Claude Remote Control for new chats: On' })).toBeInTheDocument();
   });
 });
 

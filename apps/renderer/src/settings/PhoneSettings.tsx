@@ -128,6 +128,8 @@ export function PhoneSettings() {
   const [status, setStatus] = useState<PhoneRemoteStatus | null>(null);
   const [pairing, setPairing] = useState<PhonePairing | null>(null);
   const [pairVia, setPairVia] = useState<'tailscale' | 'lan' | 'away' | 'relay' | null>(null);
+  /** ticket 1362: the typed code and address, behind "Can't scan?". */
+  const [typed, setTyped] = useState(false);
   const [busy, setBusy] = useState(false);
   const [unpairAll, setUnpairAll] = useState(false);
   const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
@@ -191,13 +193,14 @@ export function PhoneSettings() {
       setNow(Date.now());
     } catch (e) { toast({ title: via === 'relay' ? R.title : C.pairTitle, description: errorMessage(e), tone: 'warning' }); }
   };
-  // ticket 1362: with phone access on and no phone paired yet, the QR shows at once (near the top), once per visit.
+  // ticket 1362: with phone access on and no phone paired yet, the QR shows at once (near the top), when the page opens.
   const [autoShown, setAutoShown] = useState(false);
   useEffect(() => {
-    if (!s || autoShown || pairing || !s.enabled || s.devices.length > 0 || s.listening === 'off') return;
+    if (!s || autoShown) return;
+    setAutoShown(true);
+    if (pairing || !s.enabled || s.devices.length > 0 || s.listening === 'off') return;
     const ts = s.tailscale.running && s.tailscale.serving === true && Boolean(s.tailscale.dnsName);
     if (!ts && s.lanUrls.length === 0 && (s.sealedUrls ?? []).length === 0) return;
-    setAutoShown(true);
     void pair(ts ? 'tailscale' : 'lan');
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per visit, when the status first allows it
   }, [s, autoShown, pairing]);
@@ -290,17 +293,27 @@ export function PhoneSettings() {
             <div className="flex flex-wrap items-center gap-4" data-testid="phone-pairing">
               <PairingQr matrix={pairing.qr} label={C.pairTitle} />
               <div className="flex min-w-0 flex-col gap-2">
-                <PairCode code={pairing.code} />
+                {/* ticket 1362: no typed code up front. A QR on the encrypted listener cannot be typed at all (its secret is only in the QR), so
+                    it has no code to show; a plain or Tailscale QR keeps the code and the address for the web phone behind "Can't scan?". */}
+                {sealedOnlyQr ? null : (
+                  <>
+                    <Button size="xs" variant="quiet" aria-expanded={typed} data-testid="phone-cant-scan" onClick={() => setTyped(!typed)}>{C.cantScan}</Button>
+                    {typed ? <PairCode code={pairing.code} /> : null}
+                  </>
+                )}
                 {/* ticket 1362: a QR with the sealed secret pairs encrypted, so only a plain one gets the warning; an encrypted-listener QR has no address to open. */}
                 {pairing.url.startsWith('http://') && !(pairing.scan && linkSecretOf(pairing.scan)) ? <p className="text-xs text-muted-foreground" data-testid="phone-pair-plain"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{C.pairPlainHttp}</p> : null}
-                {pairing.url.startsWith(PHONE_RELAY.scheme) || sealedOnlyQr ? null : <p className="text-2xs break-all text-muted-foreground" title={pairing.url}>{pairing.url.replace(/^https?:\/\//, '')}</p>}
+                {pairing.url.startsWith(PHONE_RELAY.scheme) || sealedOnlyQr || !typed ? null : <p className="text-2xs break-all text-muted-foreground" title={pairing.url}>{pairing.url.replace(/^https?:\/\//, '')}</p>}
                 <p className="text-xs text-muted-foreground">{C.pairExpires(minutesLeft)}</p>
               </div>
             </div>
           ) : null}
         </>
       ) : undefined}>
-      <Button size="sm" variant="primary" disabled={!canPair} data-testid={tailscaleReady ? 'phone-pair-tailscale' : 'phone-pair-lan'} onClick={() => void pair(tailscaleReady ? 'tailscale' : 'lan')}>{tailscaleReady ? C.pairViaTailscale : C.pairViaLan}</Button>
+      {/* ticket 1362: while the QR is on screen the button hides it (it never offers to show what is already shown). */}
+      {(pairVia === 'lan' || pairVia === 'tailscale') && pairing
+        ? <Button size="sm" variant="secondary" data-testid="phone-pair-hide" onClick={() => { setPairing(null); setPairVia(null); setTyped(false); }}>{C.pairHide}</Button>
+        : <Button size="sm" variant="primary" disabled={!canPair} data-testid={tailscaleReady ? 'phone-pair-tailscale' : 'phone-pair-lan'} onClick={() => void pair(tailscaleReady ? 'tailscale' : 'lan')}>{tailscaleReady ? C.pairViaTailscale : C.pairViaLan}</Button>}
     </SettingRow>
   ) : null;
   const tailscaleRows = s.tailscale.serving ? 1 : 2;

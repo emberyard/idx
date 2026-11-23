@@ -146,6 +146,9 @@ describe('IDX-1362 a Mac nobody configured', { timeout: 120_000 }, () => {
     const phone = createRpcClient(sealedSocket(origin, { psk: r.psk, room: linkRoomOf(scan)! }, r.token, sec, () => undefined, WebSocket as never)!);
     clients.push(phone);
     await phone.ready;
+    // The per-chat "Claude Remote Control for new chats" (claude.ai) stays at its default, Off, and the paired phone still sees and
+    // reaches every chat: that setting is not the iPhone app's access.
+    expect((await desk.call('settings.get', {})).phoneAccessDefault).toBe('off');
     expect((await phone.call('session.list', {})).some((x) => x.id === chat.id)).toBe(true);
     await phone.call('session.send', { id: chat.id, input: { text: 'hello from the phone' } });
     // The one off-switch (phone access) closes everything, and it is kept.

@@ -1888,6 +1888,10 @@ export const PHONE_REMOTE = {
     /** IDX-674: the two pair buttons say what they show and which way the phone reaches this Mac. */
     pairViaTailscale: 'Show QR code (Tailscale)',
     pairViaLan: 'Show QR code',
+    /** IDX-1362: the QR is on screen: the button hides it. */
+    pairHide: 'Hide',
+    /** IDX-1362: the typed code and address (web phone, typed pairing), folded away. */
+    cantScan: 'Can’t scan?',
     pairExpires: (min: number): string => `The code works once and expires in ${min} min.`,
     pairPlainHttp: 'This address is not encrypted. Anyone on this Wi-Fi who has the code can open it. Prefer Tailscale once it is serving.',
     pairLocked: 'Too many wrong codes were tried. Show a new code to pair (a new code starts fresh).',
@@ -14824,6 +14828,9 @@ export const PHONE_ENTRY = {
   turnOn: 'Turn on',
   settings: 'Phone settings',
   working: 'Making a code…',
+  /** The one quiet status line under the QR. */
+  status: (state: string, minutes: number | null): string => (minutes === null ? state : `${state} · code expires in ${minutes} min`),
+  done: 'Done',
 } as const;
 
 export const SIDEBAR_FOOTER = {

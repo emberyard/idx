@@ -167,7 +167,7 @@ describe('Settings > Phone (ticket 624)', () => {
       'phone.status': () => st,
       'phone.startPairing': () => ({ code: 'ABCD2345', url: 'http://192.168.1.5:47626/pair', scan: `http://192.168.1.5:47626/pair?s=${'B'.repeat(43)}&r=${'ab'.repeat(16)}#ABCD2345`, expiresAt: Date.now() + 600_000, qr: [[true, false], [false, true]] }),
     });
-    renderWithIdx(ui, { ...phone, client });
+    const { user } = renderWithIdx(ui, { ...phone, client });
     expect(await screen.findByText(C.onEncrypted)).toBeInTheDocument();
     expect(screen.getByTestId('phone-turn-off')).toHaveTextContent(/^Turn off$/);
     const qr = await screen.findByTestId('phone-qr');
@@ -176,6 +176,12 @@ describe('Settings > Phone (ticket 624)', () => {
     // Encrypted QR: no "not encrypted" warning and no address to open; the line says where to scan.
     expect(screen.queryByTestId('phone-pair-plain')).toBeNull();
     expect(screen.getByText(PHONE_ENTRY.scan)).toBeInTheDocument();
+    // No typed code for an encrypted QR; Hide takes the QR away and brings Show QR code back.
+    expect(screen.queryByTestId('phone-pair-code')).toBeNull();
+    expect(screen.queryByTestId('phone-cant-scan')).toBeNull();
+    await user.click(screen.getByTestId('phone-pair-hide'));
+    expect(screen.queryByTestId('phone-qr')).toBeNull();
+    expect(screen.getByTestId('phone-pair-lan')).toHaveTextContent(C.pairViaLan);
   });
 
   it('ticket 1362: with unencrypted home Wi-Fi allowed, the top row says so', async () => {
@@ -267,17 +273,21 @@ describe('Settings > Phone (ticket 624)', () => {
     expect(screen.getByText(C.pairNeedsAddress)).toBeInTheDocument();
   });
 
-  it('pairs through home Wi-Fi: QR and code, and they go away once the phone has paired', async () => {
+  it('pairs through home Wi-Fi: the QR shows when the page opens (no phone yet), the typed code only behind Can\'t scan?, and they go away once the phone has paired', async () => {
     const lanOn = on({ lan: true, listening: 'lan', lanUrls: ['http://192.168.1.5:47624'] });
     const client = createFakeHost({
       'phone.status': () => lanOn,
       'phone.startPairing': () => ({ code: 'ABCD2345', url: 'http://192.168.1.5:47624/pair', expiresAt: Date.now() + 600_000, qr: [[true, false], [false, true]] }),
     });
     const { user } = renderWithIdx(ui, { ...phone, client });
-    await user.click(await screen.findByTestId('phone-pair-lan'));
+    expect(await screen.findByTestId('phone-qr')).toBeInTheDocument();
     expect(client.calls.find((c) => c.method === 'phone.startPairing')?.params).toEqual({ via: 'lan' });
+    // ticket 1362: while the QR is shown the button hides it; no typed code until asked.
+    expect(screen.getByTestId('phone-pair-hide')).toHaveTextContent(C.pairHide);
+    expect(screen.queryByTestId('phone-pair-lan')).toBeNull();
+    expect(screen.queryByTestId('phone-pair-code')).toBeNull();
+    await user.click(screen.getByTestId('phone-cant-scan'));
     expect(await screen.findByTestId('phone-pair-code')).toHaveTextContent('ABCD 2345');
-    expect(screen.getByTestId('phone-qr')).toBeInTheDocument();
     act(() => { client.emit('phone.changed', { ...lanOn, devices: [{ id: 'd1', name: 'iPhone', pairedAt: Date.now(), connected: 1 }] }); });
     await waitFor(() => expect(screen.queryByTestId('phone-pairing')).toBeNull());
     expect(screen.getByText('iPhone')).toBeInTheDocument();
@@ -303,6 +313,7 @@ describe('Settings > Phone (ticket 624)', () => {
     expect(screen.getByText(C.pairAnother)).toBeInTheDocument();
     await user.click(screen.getByTestId('phone-pair-lan'));
     expect(client.calls.find((c) => c.method === 'phone.startPairing')?.params).toEqual({ via: 'lan' });
+    await user.click(await screen.findByTestId('phone-cant-scan'));
     expect(await screen.findByTestId('phone-pair-code')).toHaveTextContent('WXYZ 6789');
     expect(screen.getByTestId('phone-qr')).toBeInTheDocument();
     // The second phone pairs: its code is used up and the QR goes, the row stays for a third.
@@ -318,7 +329,7 @@ describe('Settings > Phone (ticket 624)', () => {
   });
 
   it('says when pairing is locked by wrong codes, until a new code is shown', async () => {
-    const locked = on({ lan: true, listening: 'lan', lanUrls: ['http://192.168.1.5:47624'], pairingLocked: true });
+    const locked = on({ lan: true, listening: 'lan', lanUrls: ['http://192.168.1.5:47624'], pairingLocked: true, devices: [{ id: 'd1', name: 'iPhone', pairedAt: 1, connected: 0 }] });
     const client = createFakeHost({
       'phone.status': () => locked,
       'phone.startPairing': () => ({ code: 'ABCD2345', url: 'http://192.168.1.5:47624/pair', expiresAt: Date.now() + 600_000, qr: [[true]] }),
@@ -414,7 +425,7 @@ describe('Settings > Phone (ticket 624)', () => {
     const { user } = renderWithIdx(ui, { ...phone, client });
     await screen.findByTestId('phone-pair-off');
     expect(document.querySelectorAll('[data-setting-key="phoneAccessDefault"]')).toHaveLength(1);
-    const trigger = await screen.findByRole('button', { name: 'Phone access for new chats: Off' });
+    const trigger = await screen.findByRole('button', { name: 'Claude Remote Control for new chats: Off' });
     await waitFor(() => expect(trigger).toBeEnabled());
     await user.click(trigger);
     expect((await screen.findAllByRole('menuitemcheckbox')).map((e) => e.textContent)).toEqual([expect.stringMatching(/^Follow Claude Code/), 'On', 'Off']);
@@ -549,17 +560,17 @@ describe('ticket 1364: phone access that listens, and hints that name what is on
       'phone.status': () => owners(),
       'phone.startPairing': () => ({ code: 'ABCD2345', url: 'http://192.168.1.5:47642/pair', expiresAt: Date.now() + 600_000, qr: [[true, false], [false, true]] }),
     });
-    const { user } = renderWithIdx(ui, { ...phone, client });
-    const btn = await screen.findByTestId('phone-pair-lan');
-    expect(btn).toBeEnabled();
-    expect(btn).toHaveTextContent(/^Show QR code$/);
+    renderWithIdx(ui, { ...phone, client });
+    // ticket 1362: no phone yet, so the QR shows when the page opens; the button then hides it.
+    expect(await screen.findByTestId('phone-qr')).toBeInTheDocument();
+    expect(screen.getByTestId('phone-pair-hide')).toBeEnabled();
     const top = screen.getByTestId('phone-settings').textContent ?? '';
     expect(top).toContain(C.listeningWifi(47642));
     expect(top).toContain(C.portMoved(47624, 47640));
     expect(top).not.toContain('in use by another app.');
-    await user.click(btn);
     expect(client.calls.find((c) => c.method === 'phone.startPairing')?.params).toEqual({ via: 'lan' });
-    expect(await screen.findByTestId('phone-qr')).toBeInTheDocument();
+    // An encrypted-listener QR has no typed code at all (its secret is only in the QR).
+    expect(screen.queryByTestId('phone-cant-scan')).toBeNull();
   });
 
   it('no free port at all: the line says so and what to do, and the QR button explains with that same line', async () => {

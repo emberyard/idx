@@ -25,7 +25,11 @@ describe('IDX-1362 Use IDX from your iPhone', () => {
     const sheet = await screen.findByTestId('phone-pair-sheet');
     expect(await within(sheet).findByTestId('phone-qr')).toBeInTheDocument();
     expect(within(sheet).getByTestId('phone-sheet-scan')).toHaveTextContent(PHONE_ENTRY.scan);
-    expect(within(sheet).getByTestId('phone-sheet-state')).toHaveTextContent(PHONE_ENTRY.listening);
+    // One quiet status line (state · expiry); the TestFlight hint because no phone is paired; Done is the primary button.
+    expect(within(sheet).getByTestId('phone-sheet-state')).toHaveTextContent(/^Listening on this Wi-Fi · code expires in \d+ min$/);
+    expect(within(sheet).getByTestId('phone-sheet-get-app')).toHaveTextContent(PHONE_ENTRY.getApp);
+    expect(screen.getByTestId('phone-sheet-done')).toHaveAttribute('data-variant', 'primary');
+    expect(screen.getByTestId('phone-sheet-settings')).toHaveAttribute('data-variant', 'quiet');
     expect(client.calls.find((c) => c.method === 'phone.startPairing')?.params).toEqual({ via: 'lan' });
     expect(screen.getByRole('dialog', { name: PHONE_ENTRY.label })).toBeInTheDocument();
   });
@@ -35,6 +39,7 @@ describe('IDX-1362 Use IDX from your iPhone', () => {
     const { user } = renderWithIdx(<Sidebar />, { client });
     await user.click(within(screen.getByTestId('sidebar-footer')).getByRole('button', { name: PHONE_ENTRY.label }));
     expect(await screen.findByTestId('phone-sheet-paired')).toHaveTextContent('Ada’s iPhone');
+    expect(screen.queryByTestId('phone-sheet-get-app')).toBeNull();
     expect(client.calls.some((c) => c.method === 'phone.startPairing')).toBe(false);
     await user.click(screen.getByTestId('phone-sheet-pair-another'));
     expect(await screen.findByTestId('phone-qr')).toBeInTheDocument();

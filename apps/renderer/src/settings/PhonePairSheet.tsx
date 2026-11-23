@@ -83,23 +83,24 @@ export function PhonePairSheet({ open, onOpenChange }: { open: boolean; onOpenCh
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title={PHONE_ENTRY.label}>
-      <div className="flex flex-col items-center gap-3" data-testid="phone-pair-sheet">
+      {/* The standard dialog body (the title's own inset), one alignment throughout; the QR keeps its space under the title. */}
+      <div className="flex flex-col items-start gap-3 px-4 pt-4" data-testid="phone-pair-sheet">
         {pairing ? (
           <>
             <PairingQr matrix={pairing.qr} label={PHONE_ENTRY.label} />
             <p className="type-body" data-testid="phone-sheet-scan">{PHONE_ENTRY.scan}</p>
-            <p className="type-meta text-muted-foreground">{C.pairExpires(minutesLeft)}</p>
           </>
         ) : null}
         {s && s.devices.length > 0 ? <p className="type-body" data-testid="phone-sheet-paired">{PHONE_ENTRY.paired(names)}</p> : null}
-        {state ? <p className="type-meta text-muted-foreground" role="status" data-testid="phone-sheet-state">{state}</p> : null}
+        {state ? <p className="type-meta text-muted-foreground" role="status" data-testid="phone-sheet-state">{PHONE_ENTRY.status(state, pairing ? minutesLeft : null)}</p> : null}
         {problem ? <p className="type-meta text-danger-text" role="alert" data-testid="phone-sheet-problem"><CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{problem}</p> : null}
-        {s && s.devices.length === 0 ? <p className="type-meta text-muted-foreground">{PHONE_ENTRY.getApp}</p> : null}
+        {s && s.devices.length === 0 ? <p className="type-meta text-muted-foreground" data-testid="phone-sheet-get-app">{PHONE_ENTRY.getApp}</p> : null}
       </div>
       <DialogFooter>
-        <Button variant="quiet" data-testid="phone-sheet-settings" onClick={() => { onOpenChange(false); actions.openSettings('phone'); }}>{PHONE_ENTRY.settings}</Button>
-        {s && !s.enabled ? <Button variant="primary" data-testid="phone-sheet-turn-on" disabled={busy} onClick={() => void turnOn()}>{PHONE_ENTRY.turnOn}</Button> : null}
-        {s && s.enabled && s.devices.length > 0 && !pairing ? <Button variant="primary" data-testid="phone-sheet-pair-another" disabled={busy || !via} onClick={() => void show(s)}>{PHONE_ENTRY.pairAnother}</Button> : null}
+        <Button variant="quiet" className="mr-auto" data-testid="phone-sheet-settings" onClick={() => { onOpenChange(false); actions.openSettings('phone'); }}>{PHONE_ENTRY.settings}</Button>
+        {s && !s.enabled ? <Button variant="secondary" data-testid="phone-sheet-turn-on" disabled={busy} onClick={() => void turnOn()}>{PHONE_ENTRY.turnOn}</Button> : null}
+        {s && s.enabled && s.devices.length > 0 && !pairing ? <Button variant="secondary" data-testid="phone-sheet-pair-another" disabled={busy || !via} onClick={() => void show(s)}>{PHONE_ENTRY.pairAnother}</Button> : null}
+        <Button variant="primary" data-testid="phone-sheet-done" onClick={() => onOpenChange(false)}>{PHONE_ENTRY.done}</Button>
       </DialogFooter>
     </Dialog>
   );

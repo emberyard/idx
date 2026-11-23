@@ -71,7 +71,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   readGrokUsage: set('profiles', 'Grok', 'Read plan usage', 'Reads Grok plan usage from your saved sign-in.'),
   readCursorUsage: set('profiles', 'Cursor', 'Read plan usage', 'Reads Cursor plan usage from your saved sign-in.'),
   readKimiUsage: set('profiles', 'Kimi', 'Read plan usage', 'Reads Kimi plan usage, or the API key balance, from what kimi saved.'),
-  phoneAccessDefault: set('phone', 'New chats', 'Phone access for new chats', 'Off by default. Turn it on for one chat from its header.'),
+  phoneAccessDefault: set('phone', 'New chats', 'Claude Remote Control for new chats', 'Claude’s link via claude.ai; the iPhone app doesn’t need it. Off by default.'),
   chatIdleStopMinutes: set('general', 'This Mac', 'Stop idle chats after', 'Frees memory. Automatic follows how much is free.'),
   approvalTimeoutSec: set('permissions', 'When I’m away', 'Allow safe requests after', 'Never by default. Serious requests always wait for you.'),
   approvalAwayMinutes: set('permissions', 'When I’m away', 'Answer questions for me', 'Wait, or answer a simple question after 1, 5 or 15 min. Plans always wait.'),
