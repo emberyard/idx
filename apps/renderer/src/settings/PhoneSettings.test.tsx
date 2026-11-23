@@ -55,7 +55,7 @@ describe('Settings > Phone (ticket 624)', () => {
     });
     const { user } = renderWithIdx(ui, { ...phone, client });
     await user.click(await screen.findByTestId('phone-pair-off'));
-    expect(client.calls.find((c) => c.method === 'phone.configure')?.params).toEqual({ enabled: true });
+    expect(client.calls.find((c) => c.method === 'phone.configure')?.params).toEqual({ enabled: true, find: true });
     expect(await screen.findByTestId('phone-turn-off')).toBeInTheDocument();
     expect(screen.queryByTestId('phone-pair-off')).toBeNull();
     expect(screen.getByTestId('phone-turn-off')).toBeInTheDocument();
@@ -69,7 +69,7 @@ describe('Settings > Phone (ticket 624)', () => {
     });
     const { user } = renderWithIdx(ui, { ...phone, client });
     await user.click(await screen.findByTestId('phone-pair-off'));
-    expect(client.calls.find((c) => c.method === 'phone.configure')?.params).toEqual({ enabled: true });
+    expect(client.calls.find((c) => c.method === 'phone.configure')?.params).toEqual({ enabled: true, find: true });
     expect(screen.getByText(new RegExp(C.listeningLoopback(PHONE_REMOTE.defaultPort).replace(/[.()]/g, '\\$&')))).toBeInTheDocument();
     // Folded away until Advanced is opened; the old two switches are gone.
     expect(screen.queryByRole('switch', { name: UN })).toBeNull();
@@ -606,11 +606,63 @@ describe('ticket 1364: phone access that listens, and hints that name what is on
         // A control named "under Advanced" is in the fold: the fold must be on screen (its contents are checked once it is opened).
         if (m[2] && document.querySelector('[data-advanced-toggle]')?.getAttribute('aria-expanded') !== 'true') expect(document.querySelector('[data-advanced-toggle]')).not.toBeNull();
         else expect(named, `“${name}” is named but not on screen`).toBeGreaterThan(0);
+        // Review D-12: "under Advanced" is true only when the named control really sits in the Advanced fold (opened, it is there).
+        if (m[2] && document.querySelector('[data-advanced-toggle]')?.getAttribute('aria-expanded') === 'true') {
+          const fold = document.querySelector('[data-advanced-rows]') as HTMLElement;
+          const inFold = within(fold).queryAllByRole('switch', { name }).length + within(fold).queryAllByRole('button', { name }).length + within(fold).queryAllByText(name, { exact: true }).length;
+          expect(inFold, `“${name}” is said to be under Advanced but is not in the fold`).toBeGreaterThan(0);
+        }
       }
       if (/under Advanced/.test(text)) expect(document.querySelector('[data-advanced-toggle]'), 'Advanced is named but not on screen').not.toBeNull();
+      // Any other place word names a reachable place: "Settings ▸ Phone" is this page itself; "in Phone settings" belongs to the sheet only.
+      expect(text).not.toMatch(/in Phone settings/);
       if (/\(Copy command\)/.test(text)) expect(screen.getByRole('button', { name: C.copyCommand })).toBeInTheDocument();
     };
     check();
     if (toggle) { await user.click(toggle); check(); }
+  });
+});
+
+describe('review D-4: a code shown on Settings › Phone lives only while it is on screen', () => {
+  const on2 = () => on({ listening: 'loopback', sealedPort: 47626, sealedUrls: ['http://192.168.1.5:47626'], findOn: true });
+  const pairingCode = () => ({ code: 'ABCD2345', url: 'http://192.168.1.5:47626/pair', scan: `http://192.168.1.5:47626/pair?s=${'B'.repeat(43)}&r=${'ab'.repeat(16)}#ABCD2345`, expiresAt: Date.now() + 600_000, qr: [[true]] });
+  const count = (client: ReturnType<typeof createFakeHost>, m: string) => client.calls.filter((c) => c.method === m).length;
+  const setVisible = (v: boolean) => {
+    Object.defineProperty(document, 'visibilityState', { value: v ? 'visible' : 'hidden', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+
+  it('Hide cancels it on the Mac; leaving the page cancels it', async () => {
+    const client = createFakeHost({ 'phone.status': () => on2(), 'phone.startPairing': () => pairingCode() });
+    const { user, unmount } = renderWithIdx(ui, { ...phone, client });
+    await screen.findByTestId('phone-qr');
+    await user.click(screen.getByTestId('phone-pair-hide'));
+    await waitFor(() => expect(count(client, 'phone.cancelPairing')).toBe(1));
+    await user.click(screen.getByTestId('phone-pair-lan'));
+    await screen.findByTestId('phone-qr');
+    unmount();
+    expect(count(client, 'phone.cancelPairing')).toBe(2);
+  });
+
+  it('the window hidden cancels it; back on screen a new one is made', async () => {
+    const client = createFakeHost({ 'phone.status': () => on2(), 'phone.startPairing': () => pairingCode() });
+    renderWithIdx(ui, { ...phone, client });
+    await screen.findByTestId('phone-qr');
+    act(() => setVisible(false));
+    await waitFor(() => expect(screen.queryByTestId('phone-qr')).toBeNull());
+    expect(count(client, 'phone.cancelPairing')).toBe(1);
+    act(() => setVisible(true));
+    expect(await screen.findByTestId('phone-qr')).toBeInTheDocument();
+    expect(count(client, 'phone.startPairing')).toBe(2);
+  });
+
+  it('review D-11: a listener still starting waits; the QR follows once the Mac listens', async () => {
+    const starting = on({ listening: 'off' });
+    const client = createFakeHost({ 'phone.status': () => starting, 'phone.startPairing': () => pairingCode() });
+    renderWithIdx(ui, { ...phone, client });
+    await screen.findByTestId('phone-turn-off');
+    expect(count(client, 'phone.startPairing')).toBe(0);
+    act(() => { client.emit('phone.changed', on2()); });
+    expect(await screen.findByTestId('phone-qr')).toBeInTheDocument();
   });
 });

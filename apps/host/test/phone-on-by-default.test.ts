@@ -1,10 +1,10 @@
 import { createSign, generateKeyPairSync, randomBytes as nodeRandom } from 'node:crypto';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { networkInterfaces, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
-import { PHONE_REMOTE, isTailscaleIPv4 } from '@idx/protocol/config';
+import { ENV_PHONE_DEFAULT_OFF, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { linkRoomOf, linkSecretOf } from '@idx/protocol/config-phone-link';
 import { findServiceType } from '@idx/protocol/config-phone-find';
@@ -13,6 +13,7 @@ import { pairSealed, sealedSocket, type DeviceSecurity } from '@idx/phone-relay/
 import { openDatabase } from '../src/db/database.js';
 import { PhoneStore, findOnFor } from '../src/phone/phone-store.js';
 import { startHost, type RunningHost } from '../src/index.js';
+import { phoneOnByDefault } from '../src/start-host.js';
 import { FakeDriver } from '../src/testing.js';
 import type { Advert } from '../src/phone/advertise.js';
 
@@ -21,13 +22,19 @@ import type { Advert } from '../src/phone/advertise.js';
  * the network), finding follows phone access, and a phone pairs by QR and chats with unencrypted home Wi-Fi off and no Tailscale.
  * Migration: a Mac that never chose gets the defaults; an explicit off stays off; plain home Wi-Fi left on is unchanged; pairings stay.
  */
-function lanAddress(): string {
-  for (const list of Object.values(networkInterfaces())) {
-    for (const a of list ?? []) if (a.family === 'IPv4' && !a.internal && !isTailscaleIPv4(a.address)) return a.address;
-  }
-  return '127.0.0.1';
+// Loopback only (review 23 Nov): the "every network" listener is pointed at 127.0.0.1 and every channel's port and the fallback range
+// at random high ports, so these tests never bind this Mac's Wi-Fi or the owner's 47624–47630.
+const ADDR = '127.0.0.1';
+type Mutable = { lanHost: string; channelPorts: Record<string, number>; portFallback: { from: number; count: number } };
+const R = PHONE_REMOTE as unknown as Mutable;
+const saved = { lanHost: R.lanHost, channelPorts: { ...R.channelPorts }, portFallback: { ...R.portFallback } };
+function loopbackOnly(): void {
+  const base = 52000 + Math.floor(Math.random() * 8000);
+  R.lanHost = ADDR;
+  R.channelPorts.stable = base; R.channelPorts.nightly = base + 1; R.channelPorts.dev = base + 4;
+  R.portFallback = { from: base + 20, count: 4 };
 }
-const ADDR = lanAddress();
+function restore(): void { R.lanHost = saved.lanHost; Object.assign(R.channelPorts, saved.channelPorts); R.portFallback = { ...saved.portFallback }; }
 function security(): DeviceSecurity {
   const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
   const pub = Buffer.from(publicKey.export({ format: 'der', type: 'spki' }).subarray(-65)).toString('base64');
@@ -47,7 +54,7 @@ describe('IDX-1362 migration (the stored phone settings)', () => {
     expect(c).toMatchObject({ enabled: true, lan: false, port: 47624 });
     expect(c.plainHome).toBeUndefined();
     expect(c.lan && c.plainHome !== false).toBe(false); // "Allow unencrypted home Wi-Fi" stays off
-    expect(findOnFor(c)).toBe(true);
+    expect(findOnFor(c, s.enabledChosen())).toBe(true);
     expect(s.enabledChosen()).toBe(false);
     // Changing something else never writes the owner's choice for him: still following the default.
     s.setConfig({ bypassFromPhone: false });
@@ -75,6 +82,52 @@ describe('IDX-1362 migration (the stored phone settings)', () => {
     expect(findOnFor(c)).toBe(true);
   });
 
+  it('review D-2: an owner who chose phone access with home Wi-Fi off (Tailscale only) keeps the rule he chose under: no finding', () => {
+    const d = db();
+    writeRow(d, { enabled: true, lan: false, port: 47624 });
+    const s = new PhoneStore(d, 47624, null, true);
+    expect(s.enabledChosen()).toBe(true);
+    expect(findOnFor(s.config(), s.enabledChosen())).toBe(false);
+    // The same owner who had a phone find this Mac, or allowed home Wi-Fi, or switched finding on, keeps finding on.
+    writeRow(d, { enabled: true, lan: false, port: 47624, findPaired: true });
+    expect(findOnFor(s.config(), s.enabledChosen())).toBe(true);
+    writeRow(d, { enabled: true, lan: true, port: 47624 });
+    expect(findOnFor(s.config(), s.enabledChosen())).toBe(true);
+    writeRow(d, { enabled: true, lan: false, port: 47624, find: true });
+    expect(findOnFor(s.config(), s.enabledChosen())).toBe(true);
+  });
+
+  it('review D-3: a stored row that cannot be read (bad port, cut-off JSON, wrong field type) counts as OFF, and a later save keeps it off', () => {
+    for (const raw of [
+      JSON.stringify({ enabled: false, lan: false, port: 80 }),
+      '{"enabled":false,"lan":fal',
+      JSON.stringify({ enabled: false, lan: false, port: 47624, relay: 5 }),
+      JSON.stringify({ enabled: true, lan: 'yes', port: 47624 }),
+    ]) {
+      const d = db();
+      d.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').run('phone:config', raw);
+      const s = new PhoneStore(d, 47624, null, true);
+      expect(s.config().enabled).toBe(false);
+      expect(s.damaged()).toBe(true);
+      expect(findOnFor(s.config(), s.enabledChosen())).toBe(false);
+      // An unrelated save writes the off into the row; it never drops it into "follow the default (on)".
+      s.setConfig({ bypassFromPhone: false });
+      const row = d.prepare('SELECT value FROM settings WHERE key = ?').get('phone:config') as { value: string };
+      expect(JSON.parse(row.value).enabled).toBe(false);
+      expect(new PhoneStore(d, 47624, null, true).config().enabled).toBe(false);
+    }
+  });
+
+  it('review D-1: on by default only for the Mac app: a headless host or another platform stays off', () => {
+    const env = {} as NodeJS.ProcessEnv;
+    expect(phoneOnByDefault({ headless: false, platform: 'darwin', env })).toBe(true);
+    expect(phoneOnByDefault({ headless: true, platform: 'darwin', env })).toBe(false);
+    expect(phoneOnByDefault({ headless: false, platform: 'linux', env })).toBe(false);
+    expect(phoneOnByDefault({ headless: false, platform: 'win32', env })).toBe(false);
+    expect(phoneOnByDefault({ headless: false, platform: 'darwin', env: { VITEST: 'true' } })).toBe(false);
+    expect(phoneOnByDefault({ headless: false, platform: 'darwin', env: { [ENV_PHONE_DEFAULT_OFF]: '1' } })).toBe(false);
+  });
+
   it('finding switched off by the owner: stays off', () => {
     const d = db();
     writeRow(d, { enabled: true, lan: false, port: 47624, find: false });
@@ -95,6 +148,8 @@ describe('IDX-1362 migration (the stored phone settings)', () => {
 });
 
 describe('IDX-1362 a Mac nobody configured', { timeout: 120_000 }, () => {
+  beforeAll(loopbackOnly);
+  afterAll(restore);
   let dataDir = '';
   let host: RunningHost | null = null;
   const clients: RpcClient[] = [];
@@ -132,8 +187,8 @@ describe('IDX-1362 a Mac nobody configured', { timeout: 120_000 }, () => {
     expect(st.error).toBeUndefined();
     expect(st.sealedUrls?.[0]).toBe(`http://${ADDR}:${st.sealedPort}`);
     expect(ads.at(-1)).toMatchObject({ type: findServiceType('stable'), port: st.sealedPort });
-    // Nothing plain on the network: the main listener is on 127.0.0.1 only.
-    if (ADDR !== '127.0.0.1') await expect(fetch(`http://${ADDR}:${st.port}${PHONE_COMPAT.infoPath}`)).rejects.toThrow();
+    // The encrypted listener answers nothing in the clear.
+    expect((await fetch(`http://${ADDR}:${st.sealedPort}${PHONE_COMPAT.infoPath}`)).status).toBe(PHONE_REMOTE.http.notFound);
     // QR pairing on the encrypted listener, the app's own sealed calls, then a chat call.
     const pairing = await desk.call('phone.startPairing', { via: 'lan' });
     const scan = pairing.scan!;
@@ -154,5 +209,78 @@ describe('IDX-1362 a Mac nobody configured', { timeout: 120_000 }, () => {
     // The one off-switch (phone access) closes everything, and it is kept.
     st = await desk.call('phone.configure', { enabled: false });
     expect(st).toMatchObject({ enabled: false, listening: 'off', findOn: false });
+  });
+
+  async function bootDefault(): Promise<{ desk: RpcClient; st: Awaited<ReturnType<RpcClient['call']>> }> {
+    dataDir = realpathSync(mkdtempSync(join(tmpdir(), 'idx-1362-host-')));
+    host = await startHost({
+      dataDir, eagerResume: 0, log: () => undefined, phoneDir: null,
+      phoneTailscale: async (port) => ({ installed: false, running: false, serveCommand: PHONE_REMOTE.tailscale.serveCommand(port) }),
+      phoneLan: { addresses: () => [ADDR], localHostName: () => null },
+      drivers: { claude: (id) => new FakeDriver(id, { autoReply: true }) },
+      insecureSecrets: true, phoneDefaultOn: true, phoneChannel: { channel: 'stable' },
+      phoneFind: { advertiser: { start: () => undefined, stop: () => undefined }, macName: () => 'Studio Mac' },
+    });
+    const desk = createRpcClient(new WebSocket(host.url));
+    clients.push(desk);
+    await desk.ready;
+    let st = await desk.call('phone.status', {});
+    for (let i = 0; i < 100 && st.sealedPort === undefined; i += 1) { await new Promise((r) => setTimeout(r, 50)); st = await desk.call('phone.status', {}); }
+    return { desk, st };
+  }
+  const tryPair = async (pairing: { scan?: string | undefined; code: string }) => {
+    const scan = pairing.scan!;
+    const origin = scan.slice(0, scan.indexOf('/pair'));
+    return pairSealed({ origin, room: linkRoomOf(scan)!, secret: linkSecretOf(scan)!, code: pairing.code, name: 'iPhone', appVersion: '0.1.93', sec: security(), Ws: WebSocket as never });
+  };
+
+  it('review D-4: a cancelled code (sheet or page closed) pairs nothing; the window that asked for it closing cancels it too', async () => {
+    const { desk } = await bootDefault();
+    // Cancelled by the page.
+    const first = await desk.call('phone.startPairing', { via: 'lan' });
+    expect(await desk.call('phone.cancelPairing', {})).toEqual({ ok: true });
+    expect((await tryPair(first)).ok).toBe(false);
+    // Cancelled because the window (its host connection) went away.
+    const other = createRpcClient(new WebSocket(host!.url));
+    await other.ready;
+    const second = await other.call('phone.startPairing', { via: 'lan' });
+    other.close();
+    await new Promise((r) => setTimeout(r, 200));
+    expect((await tryPair(second)).ok).toBe(false);
+    // A code still on screen works.
+    const third = await desk.call('phone.startPairing', { via: 'lan' });
+    expect((await tryPair(third)).ok).toBe(true);
+  });
+});
+
+describe('review D-1: a headless host with nothing configured, outside the test-run default', { timeout: 60_000 }, () => {
+  beforeAll(loopbackOnly);
+  afterAll(restore);
+  it('keeps phone access off: no listener, no advert', async () => {
+    const saved = process.env.VITEST; delete process.env.VITEST;
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'idx-1362-hl-')));
+    const ads: Advert[] = [];
+    let h: RunningHost | null = null;
+    try {
+      h = await startHost({
+        dataDir: dir, eagerResume: 0, log: () => undefined, headless: true, insecureSecrets: true, phoneDir: null,
+        phoneTailscale: async (port) => ({ installed: false, running: false, serveCommand: PHONE_REMOTE.tailscale.serveCommand(port) }),
+        phoneLan: { addresses: () => [ADDR], localHostName: () => null },
+        phoneFind: { advertiser: { start: (ad) => { ads.push(ad); }, stop: () => undefined }, macName: () => 'box' },
+      });
+    } finally { process.env.VITEST = saved; }
+    try {
+      const desk = createRpcClient(new WebSocket(h.url));
+      await desk.ready;
+      await new Promise((r) => setTimeout(r, 300));
+      const st = await desk.call('phone.status', {});
+      desk.close();
+      expect(st).toMatchObject({ enabled: false, listening: 'off', findOn: false });
+      expect(st.sealedPort).toBeUndefined();
+      expect(ads).toHaveLength(0);
+    } finally {
+      await h.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

@@ -102,7 +102,7 @@ describe('IDX-1356 round 4 attacks, refused', { timeout: 120_000 }, () => {
     if (dataDir) rmSync(dataDir, { recursive: true, force: true });
   });
 
-  async function boot(opts: { lan?: boolean; find?: boolean; roomy?: boolean; requestMs?: number; presence?: boolean; findPair?: boolean } = {}) {
+  async function boot(opts: { lan?: boolean; find?: boolean; roomy?: boolean; requestMs?: number; presence?: boolean; findPair?: boolean; defaultOn?: boolean } = {}) {
     dataDir = realpathSync(mkdtempSync(join(tmpdir(), 'idx-r4-')));
     const phoneDir = join(dataDir, 'phone-dist');
     mkdirSync(join(phoneDir, 'assets'), { recursive: true });
@@ -113,6 +113,8 @@ describe('IDX-1356 round 4 attacks, refused', { timeout: 120_000 }, () => {
       phoneLan: { addresses: () => [ADDR], localHostName: () => null },
       drivers: { claude: (id) => new FakeDriver(id, { autoReply: true }) },
       insecureSecrets: true,
+      // IDX-1362: a Mac that never switched phone access (on by default); otherwise the boot switches it on as the owner.
+      ...(opts.defaultOn ? { phoneDefaultOn: true } : {}),
       phoneFind: {
         advertiser: { start: (ad) => { ads.push(ad); }, stop: () => undefined }, macName: () => 'Studio Mac', type: TYPE,
         ...(opts.roomy ? { exchanges: { perMinute: 1000, per10Min: 1000, perAddress: 1000 } } : {}),
@@ -128,7 +130,7 @@ describe('IDX-1356 round 4 attacks, refused', { timeout: 120_000 }, () => {
     let port = 0;
     for (let attempt = 0; ; attempt += 1) {
       port = await freePort();
-      const st = await desk.call('phone.configure', { enabled: true, lan: opts.lan ?? false, port, findPair: opts.findPair ?? true, ...(opts.find === undefined ? {} : { find: opts.find }) });
+      const st = await desk.call('phone.configure', { ...(opts.defaultOn ? {} : { enabled: true }), lan: opts.lan ?? false, port, findPair: opts.findPair ?? true, ...(opts.find === undefined ? {} : { find: opts.find }) });
       if (!st.error && st.listening !== 'off') break;
       if (attempt >= 4) throw new Error(`phone access could not listen: ${st.error ?? st.listening}`);
     }
@@ -332,8 +334,8 @@ describe('IDX-1356 round 4 attacks, refused', { timeout: 120_000 }, () => {
       w.on('unexpected-response', (_q, res) => ok(res.statusCode ?? 0));
       w.on('error', () => ok(0));
     });
-    // Home Wi-Fi never on (lan: false), switch untouched: the encrypted listener and the advert run (phone access is on).
-    const { desk } = await boot({ lan: false });
+    // Home Wi-Fi never on (lan: false), phone access never switched (on by default): the encrypted listener and the advert run.
+    const { desk } = await boot({ lan: false, defaultOn: true });
     let st = await desk.call('phone.status', {});
     expect(st.findOn).toBe(true);
     const ad = await advert();
@@ -347,19 +349,21 @@ describe('IDX-1356 round 4 attacks, refused', { timeout: 120_000 }, () => {
     expect(st.findOn).toBe(true);
     // Home Wi-Fi already allowed, switch never touched: on.
     expect(await boot2(true)).toBe(true);
+    // Review D-2: an owner who switched phone access on himself with home Wi-Fi off (Tailscale only) keeps the old rule: no finding.
+    expect(await boot2(false, false)).toBe(false);
     // Phone access off: nothing, whatever else is set.
     st = await clients[0]!.call('phone.configure', { enabled: false });
     expect(st.findOn).toBe(false);
   });
 
   /** A fresh host with only `lan` set (the switch never touched): is finding on? */
-  async function boot2(lan: boolean): Promise<boolean> {
+  async function boot2(lan: boolean, defaultOn = true): Promise<boolean> {
     for (const c of clients.splice(0)) c.close();
     await host?.close();
     host = null;
     if (dataDir) rmSync(dataDir, { recursive: true, force: true });
     ads.length = 0;
-    const { desk } = await boot({ lan });
+    const { desk } = await boot({ lan, defaultOn });
     const st = await desk.call('phone.status', {});
     return st.findOn === true && ads.length > 0;
   }

@@ -51,12 +51,14 @@ export type PhoneConfig = z.infer<typeof Config>;
 const StoredConfig = Config.extend({ enabled: z.boolean().optional() });
 type StoredConfig = z.infer<typeof StoredConfig>;
 /**
- * IDX-1362: whether the encrypted listener and the advert run: they follow phone access. The one off-switch is "Let phones on this
- * Wi-Fi find this Mac" (Settings ▸ Phone ▸ Advanced): an explicit stored off is kept. (Before: only where home Wi-Fi was allowed or a
- * phone was found before, R4-6.)
+ * IDX-1362: whether the encrypted listener and the advert run. On a Mac that never chose (phone access on by default) they follow phone
+ * access; the one off-switch is "Let phones on this Wi-Fi find this Mac" (Settings ▸ Phone ▸ Advanced). Review D-2: where the owner
+ * switched phone access himself (`chosen`), the rule he chose under is kept: finding only where home Wi-Fi is allowed or a phone was
+ * found before (R4-6), so an owner who chose Tailscale only is not put on every network. An explicit stored `find` wins in both.
  */
-export function findOnFor(c: PhoneConfig): boolean {
-  return c.enabled && c.find !== false;
+export function findOnFor(c: PhoneConfig, chosen = false): boolean {
+  if (!c.enabled) return false;
+  return c.find ?? (chosen ? c.lan || c.findPaired === true : true);
 }
 const DEFAULT_CONFIG: StoredConfig = { lan: false, port: PHONE_REMOTE.defaultPort };
 
@@ -177,8 +179,29 @@ export class PhoneStore {
     this.db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, JSON.stringify(value));
   }
 
+  /** Review D-3: the stored row exists but cannot be read (cut off, out of range, wrong type). */
+  private damagedRow = false;
+
+  /**
+   * Review D-3: a row that exists but does not read counts as phone access OFF (fail closed), with that off written into the row by the
+   * next save: an unreadable "off" is never turned on, not by the default and not by an unrelated save. Only a Mac with no row at all
+   * gets the default.
+   */
   private stored(): StoredConfig {
-    return this.read(CONFIG_KEY, StoredConfig, { ...DEFAULT_CONFIG, port: this.defaultPort });
+    const fallback: StoredConfig = { ...DEFAULT_CONFIG, port: this.defaultPort };
+    const row = this.db.prepare('SELECT value FROM settings WHERE key = ?').get(CONFIG_KEY) as { value: string } | undefined;
+    if (!row) return fallback;
+    let parsed: ReturnType<typeof StoredConfig.safeParse> | null = null;
+    try { parsed = StoredConfig.safeParse(JSON.parse(row.value)); } catch { parsed = null; }
+    if (parsed?.success) { this.damagedRow = false; return parsed.data; }
+    this.damagedRow = true;
+    return { ...fallback, enabled: false };
+  }
+
+  /** Review D-3: the phone settings row could not be read (phone access is off until switched on). */
+  damaged(): boolean {
+    this.stored();
+    return this.damagedRow;
   }
 
   config(): PhoneConfig {

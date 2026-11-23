@@ -44,7 +44,7 @@ function raw(port: number, req: string): Promise<string> {
 
 describe('D nightly 403 sweep (caller faked as 192.168.1.66)', () => {
   it('only /api/info, /v1/link and /nightly/phone/* answer', async () => {
-    const { gw } = await nightlyGateway();
+    const { gw, store } = await nightlyGateway();
     const emit = Server.prototype.emit;
     Server.prototype.emit = function (this: Server, ev: string, ...args: unknown[]) {
       if (ev === 'connection' && (this.address() as { port?: number } | null)?.port === gw.port) Object.defineProperty(args[0] as object, 'remoteAddress', { value: '192.168.1.66' });
@@ -92,9 +92,13 @@ describe('D nightly 403 sweep (caller faked as 192.168.1.66)', () => {
         const s = connect(gw.port, '127.0.0.1'); let b = '';
         s.on('data', (x) => { b += x.toString(); }); s.on('close', () => ok(b)); s.write(`GET /api/info HTTP/1.1\r\n${H}Connection: close\r\n\r\n`);
       });
-      void body;
-      const leaks = Object.entries(res).filter(([k, v]) => /^HTTP\/1\.1 (200|101|302)/.test(v) && !k.includes('/api/info') && !k.includes('/nightly/phone'));
+      const leaks = Object.entries(res).filter(([k, v]) => /^HTTP\/1\.1 (200|101|302)/.test(v) && k !== 'GET /api/info' && !k.includes('/nightly/phone'));
       expect(leaks).toEqual([]);
+      // Review D-9: an unpaired caller on the Wi-Fi gets only what an older iPhone app needs to pair inside the seal: no feature list,
+      // no find id (the advert's tracking id), no minimum phone version.
+      const infoBody = JSON.parse(body.slice(body.indexOf('\r\n\r\n') + 4)) as Record<string, unknown>;
+      expect(Object.keys(infoBody).sort()).toEqual(['app', 'hostVersion', 'link', 'pairing', 'protocol']);
+      expect(JSON.stringify(infoBody)).not.toContain(store.findId());
     } finally {
       Server.prototype.emit = emit;
       await gw.close();
@@ -121,5 +125,56 @@ describe('D-5 nightly: a caller from a 100.x address that arrived on a non-Tails
       expect(res.pairPage).toMatch(/^HTTP\/1\.1 403/);
       expect(res.apiPairWithCode).toMatch(/^HTTP\/1\.1 403/);
     } finally { Server.prototype.emit = emit; await gw.close(); }
+  }, 30_000);
+});
+
+describe('review D-10: idle sockets on the phone listeners', () => {
+  it('400 idle sockets: at most the cap stay open, and every idle one is closed within the idle limit', async () => {
+    const { gw } = await nightlyGateway();
+    const socks: Socket[] = [];
+    try {
+      for (let i = 0; i < 400; i += 1) { const s = connect(gw.port, '127.0.0.1'); s.on('error', () => undefined); s.write('GET / HTTP/1.1\r\n'); socks.push(s); }
+      await new Promise((r) => setTimeout(r, 1500));
+      const open = () => socks.filter((s) => !s.destroyed && s.readyState === 'open').length;
+      expect(open()).toBeLessThanOrEqual(PHONE_REMOTE.limits.maxSockets);
+      await new Promise((r) => setTimeout(r, PHONE_REMOTE.limits.idleUnauthMs + 1500));
+      expect(open()).toBe(0);
+    } finally {
+      for (const s of socks) s.destroy();
+      await gw.close();
+    }
+  }, 30_000);
+
+  it('one address on the Wi-Fi holds at most its share of sockets', async () => {
+    const { gw } = await nightlyGateway();
+    const emit = Server.prototype.emit;
+    Server.prototype.emit = function (this: Server, ev: string, ...args: unknown[]) {
+      if (ev === 'connection' && (this.address() as { port?: number } | null)?.port === gw.port) Object.defineProperty(args[0] as object, 'remoteAddress', { value: '192.168.1.66' });
+      return (emit as (this: Server, e: string, ...a: unknown[]) => boolean).call(this, ev, ...args);
+    } as typeof emit;
+    const socks: Socket[] = [];
+    try {
+      for (let i = 0; i < 60; i += 1) { const s = connect(gw.port, '127.0.0.1'); s.on('error', () => undefined); s.write('GET / HTTP/1.1\r\n'); socks.push(s); }
+      await new Promise((r) => setTimeout(r, 1000));
+      expect(socks.filter((s) => !s.destroyed && s.readyState === 'open').length).toBeLessThanOrEqual(PHONE_REMOTE.limits.socketsPerAddress);
+    } finally {
+      Server.prototype.emit = emit;
+      for (const s of socks) s.destroy();
+      await gw.close();
+    }
+  }, 30_000);
+});
+
+describe('review D-9: the full probe answers only where it is needed (Serve, loopback, Tailscale, plain home Wi-Fi)', () => {
+  it('a loopback caller gets /api/info', async () => {
+    const { gw } = await nightlyGateway();
+    try {
+      const full = await new Promise<string>((ok) => {
+        const sk = connect(gw.port, '127.0.0.1'); let b = '';
+        sk.on('data', (x) => { b += x.toString(); }); sk.on('close', () => ok(b)); sk.write(`GET /api/info HTTP/1.1\r\nHost: 127.0.0.1:${gw.port}\r\nConnection: close\r\n\r\n`);
+      });
+      expect(full).toMatch(/^HTTP\/1\.1 200/);
+      expect(Object.keys(JSON.parse(full.slice(full.indexOf('\r\n\r\n') + 4)) as object)).toEqual(expect.arrayContaining(['features', 'find']));
+    } finally { await gw.close(); }
   }, 30_000);
 });

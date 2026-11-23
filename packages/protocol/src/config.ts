@@ -1492,7 +1492,15 @@ export const PHONE_REMOTE = {
     deviceNameMaxChars: 60,
   },
   /** Per device: a token bucket of RPC calls, connections at once, and the largest frame accepted. */
-  limits: { callsPerSecond: 20, burst: 60, connectionsPerDevice: 4, maxFrameBytes: 1_000_000, lastSeenWriteMs: 60_000, preAuthTimeoutMs: 10_000, heartbeatMs: 30_000 },
+  limits: {
+    callsPerSecond: 20, burst: 60, connectionsPerDevice: 4, maxFrameBytes: 1_000_000, lastSeenWriteMs: 60_000, preAuthTimeoutMs: 10_000, heartbeatMs: 30_000,
+    /**
+     * Review D-10: open sockets on each phone listener, all callers together (the find budget remembers the same number of addresses), and
+     * from one address (loopback is every Serve phone, so it is not counted per address). A socket idle this long before it becomes a
+     * phone's own connection is closed (a WebSocket that opened clears it), so idle sockets never pile up waiting for the 10 s check.
+     */
+    maxSockets: 256, socketsPerAddress: 16, idleUnauthMs: 5_000,
+  },
   /**
    * IDX-1113: pictures sent from a phone. The Mac checks everything here itself (a phone's own checks are a courtesy). A picture is cut into
    * pieces of at most `chunkBytes` so every frame stays under `limits.maxFrameBytes`; the reply to the last piece carries the picture's id.
@@ -1830,8 +1838,9 @@ export const PHONE_REMOTE = {
     enableHelp: 'On by default, encrypted. While it is off, nothing listens for a phone.',
     /** IDX-1362 (Settings ▸ Data and privacy, and the pairing sheet): the honest line about being visible on the local network. */
     visibleTitle: 'Seen on the local network',
-    visibleShort: 'Nearby devices can see this Mac’s name. Nothing answers until a QR pairing.',
-    visibleOnNetwork: 'While phone access is on, devices on the same network can see this Mac’s name and that IDX is listening. Nothing answers them until a phone is paired by QR code. Turn it off in Settings ▸ Phone.',
+    visibleShort: 'Nearby devices see this Mac’s name and an id. Only its QR code pairs.',
+    /** Review D-9 / D-8: what is really visible. The id is the same on every network (a per-network id is not built yet). */
+    visibleOnNetwork: 'While phone access is on, devices on the same network can see this Mac’s name, that IDX is listening and its version, and an id that is the same on every network (so this Mac can be recognised from one network to the next). Only a phone with this Mac’s QR code can pair. Turn it off in Settings ▸ Phone.',
     lan: 'Also allow home Wi-Fi',
     lanHelp: 'For trying it at home before Tailscale is set up. Anyone on your Wi-Fi can reach the pairing page (they still need a code), and the connection is not encrypted. Turn it off when Tailscale works.',
     /** IDX-1335 (finding 5): the Mac switch for Run without asking from a phone. On by default. */
@@ -14828,8 +14837,13 @@ export const STATUS_STRIP = {
 export const PHONE_ENTRY = {
   label: 'Use IDX from your iPhone',
   scan: 'Open IDX on your iPhone and scan this.',
-  /** Shown only because the repo already names the iPhone app's channel (PHONE_COMPAT copy). */
-  getApp: 'No app yet? IDX Remote is on TestFlight.',
+  /** Shown only while no phone is paired; names the iPhone app of this Mac's channel (the Nightly Mac pairs with IDX Nightly). */
+  getApp: (nightly: boolean): string => `No app yet? ${nightly ? 'IDX Nightly' : 'IDX Remote'} is on TestFlight.`,
+  /** Review D-11: phone access is on and its listener is still starting (or the code is being made): never a wrong state meanwhile. */
+  starting: 'Starting…',
+  /** Review D-12: the sheet's own words for these, naming the one control it has ("Phone settings"), never one it does not show. */
+  needsFind: 'Finding on this Wi-Fi is off, so a phone here cannot reach this Mac. Turn it on in Phone settings.',
+  needsAddress: 'This Mac has no address your phone can open yet. Connect it to Wi-Fi, or set up Tailscale in Phone settings.',
   listening: 'Listening on this Wi-Fi',
   paired: (names: string): string => `Paired: ${names}`,
   pairAnother: 'Pair another',

@@ -1,5 +1,5 @@
 import { CircleAlert, Copy, Ellipsis, Smartphone, TriangleAlert } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { PHONE_ENTRY, PHONE_REMOTE, UNITS } from '#config';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
@@ -134,6 +134,7 @@ export function PhoneSettings() {
   const [unpairAll, setUnpairAll] = useState(false);
   const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [autoShown, setAutoShown] = useState(false);
   const s = status ?? loaded.data;
 
   useEffect(() => client.on('phone.changed', (next) => {
@@ -144,6 +145,25 @@ export function PhoneSettings() {
     });
   }), [client]);
   useEffect(() => { if (loaded.data) setStatus(loaded.data); }, [loaded.data]);
+  // Review D-4: a code shown here lives only while it is on screen. Hidden (Hide, a phone paired, expired, phone access off), the page
+  // closed, or the window gone: the Mac drops it at once, so a photo of a closed screen pairs nothing. A new one is made on return.
+  const held = useRef(false);
+  useEffect(() => {
+    if (pairing) { held.current = true; return; }
+    if (!held.current) return;
+    held.current = false;
+    void client.call('phone.cancelPairing', {}).catch(() => undefined);
+  }, [pairing, client]);
+  useEffect(() => {
+    const drop = () => { if (held.current) { held.current = false; void client.call('phone.cancelPairing', {}).catch(() => undefined); } };
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') { setPairing(null); setPairVia(null); drop(); }
+      else setAutoShown(false);
+    };
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('pagehide', drop);
+    return () => { document.removeEventListener('visibilitychange', onVis); window.removeEventListener('pagehide', drop); drop(); };
+  }, [client]);
   useEffect(() => {
     if (!pairing) return undefined;
     const t = setInterval(() => setNow(Date.now()), UNITS.secondMs);
@@ -193,14 +213,15 @@ export function PhoneSettings() {
       setNow(Date.now());
     } catch (e) { toast({ title: via === 'relay' ? R.title : C.pairTitle, description: errorMessage(e), tone: 'warning' }); }
   };
-  // ticket 1362: with phone access on and no phone paired yet, the QR shows at once (near the top), when the page opens.
-  const [autoShown, setAutoShown] = useState(false);
+  // ticket 1362: with phone access on and no phone paired yet, the QR shows at once (near the top), when the page opens (and again when
+  // the window comes back, review D-4).
   useEffect(() => {
-    if (!s || autoShown) return;
-    setAutoShown(true);
-    if (pairing || !s.enabled || s.devices.length > 0 || s.listening === 'off') return;
+    if (!s || autoShown || document.visibilityState === 'hidden') return;
+    if (pairing || !s.enabled || s.devices.length > 0) { setAutoShown(true); return; }
+    // A listener still starting (or no address yet) waits for phone.changed; the QR follows when it can be shown.
     const ts = s.tailscale.running && s.tailscale.serving === true && Boolean(s.tailscale.dnsName);
-    if (!ts && s.lanUrls.length === 0 && (s.sealedUrls ?? []).length === 0) return;
+    if (s.listening === 'off' || (!ts && s.lanUrls.length === 0 && (s.sealedUrls ?? []).length === 0)) return;
+    setAutoShown(true);
     void pair(ts ? 'tailscale' : 'lan');
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per visit, when the status first allows it
   }, [s, autoShown, pairing]);
@@ -251,7 +272,8 @@ export function PhoneSettings() {
   const pairOff = async () => {
     setBusy(true);
     try {
-      const next = await client.call('phone.configure', { enabled: true });
+      // Turned on here, in the form this page shows: encrypted, on this Wi-Fi (finding included; Advanced has its off-switch).
+      const next = await client.call('phone.configure', { enabled: true, find: true });
       setStatus(next);
       const via = next.tailscale.running && next.tailscale.dnsName ? 'tailscale' : next.lanUrls.length > 0 || (next.sealedUrls ?? []).length > 0 ? 'lan' : null;
       if (via && next.listening !== 'off') {

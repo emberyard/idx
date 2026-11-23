@@ -1,7 +1,7 @@
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { randomBytes } from 'node:crypto';
-import type { AddressInfo } from 'node:net';
+import type { AddressInfo, Socket } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import type { Duplex } from 'node:stream';
 import { extname, join, normalize, resolve, sep } from 'node:path';
@@ -134,6 +134,26 @@ const header = (req: IncomingMessage, name: string): string | undefined => {
  */
 export function clientAddress(req: IncomingMessage): string {
   return req.socket.remoteAddress || 'unknown';
+}
+
+/**
+ * Review D-10: every phone listener caps its open sockets (all callers, and per address outside loopback) and closes a socket that sits
+ * idle before it is a phone's own connection; ws clears the idle timer when a WebSocket opens.
+ */
+export function capSockets(sv: { maxConnections: number; on(ev: 'connection', fn: (s: Socket) => void): unknown }): void {
+  const L = PHONE_REMOTE.limits;
+  sv.maxConnections = L.maxSockets;
+  const perAddress = new Map<string, number>();
+  sv.on('connection', (sock) => {
+    const a = sock.remoteAddress ?? '';
+    if (!LOOPBACK.has(a)) {
+      const n = (perAddress.get(a) ?? 0) + 1;
+      if (n > L.socketsPerAddress) { sock.destroy(); return; }
+      perAddress.set(a, n);
+      sock.once('close', () => { const m = (perAddress.get(a) ?? 1) - 1; if (m <= 0) perAddress.delete(a); else perAddress.set(a, m); });
+    }
+    sock.setTimeout(L.idleUnauthMs, () => sock.destroy());
+  });
 }
 
 /** IDX-1364 D-5: a tunnel interface Tailscale uses (utunN on macOS, tailscale0 on Linux). */
@@ -480,6 +500,12 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     // IDX-746: the probe works without a paired device (the Host check above still applies): the phone asks before it sends a code.
     if (pathname === PHONE_COMPAT.infoPath) {
       securityHeaders(res, "default-src 'none'; frame-ancestors 'none'");
+      // Review D-9: a caller straight over the Wi-Fi with plain home Wi-Fi off gets only what an iPhone app from before the QR carried
+      // the room still needs to pair inside the seal (what it is, its version and protocol, the sealed path's room). No feature list and
+      // no find id: the current app reads the room from the QR and asks nothing here. Tailscale, Serve and plain home Wi-Fi get it all.
+      if (plainRefused(req)) {
+        return send(res, S.ok, JSON.stringify({ app: 'idx', hostVersion: hostVersion(), protocol: { ...PHONE_COMPAT.protocol }, pairing: { native: true }, link: { path: PHONE_LINK.path, room: deps.store.linkRoom() } }), 'application/json');
+      }
       return send(res, S.ok, JSON.stringify({ app: 'idx', ...capabilities(), pairing: { native: true }, phone: { min: PHONE_COMPAT.phoneMin }, link: { path: PHONE_LINK.path, room: deps.store.linkRoom() }, find: { id: deps.store.findId() } }), 'application/json');
     }
     // IDX-1347: the pairing QR's sealed-path secret rides in the query, which a browser sends in the clear: once seen here it is dropped.
@@ -518,6 +544,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
   });
   server.headersTimeout = PHONE_REMOTE.limits.preAuthTimeoutMs;
   server.requestTimeout = PHONE_REMOTE.limits.preAuthTimeoutMs;
+  capSockets(server);
 
   const reject = (socket: Duplex, status: string): void => {
     socket.write(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
@@ -755,6 +782,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     const sv = createServer((_req, res) => { res.statusCode = S.notFound; res.setHeader('Content-Length', '0'); res.end(); });
     sv.headersTimeout = PHONE_REMOTE.limits.preAuthTimeoutMs;
     sv.requestTimeout = PHONE_REMOTE.limits.preAuthTimeoutMs;
+    capSockets(sv);
     sv.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
       try {
         const url = new URL(req.url ?? '/', 'http://phone');

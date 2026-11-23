@@ -313,6 +313,7 @@ export class PhoneService {
       this.error = undefined;
       // IDX-1364 D-6: a saved port that is another channel's default (the 23 Nov Nightly saved 47624) moves to this channel's own
       // default, once and for good. A custom port that is no channel's default is kept.
+      if (this.store.damaged()) this.deps.log('phone remote: the phone settings could not be read; phone access stays off until it is switched on');
       if (otherChannelPort(this.store.config().port, this.channel)) this.store.setConfig({ port: PHONE_REMOTE.channelPorts[this.channel] });
       const cfg = this.store.config();
       if (!cfg.enabled) return;
@@ -376,7 +377,7 @@ export class PhoneService {
       plainHome: () => { const c = this.store.config(); return c.lan && c.plainHome !== false; },
       // IDX-1356: the sealed listener and advert, on every network, only where the owner already let phones on his Wi-Fi in, paired one
       // by finding, or turned "Let phones on this Wi-Fi find this Mac" on (R4-6); only with the Mac's secrets key.
-      ...(this.deps.linkSealer && findOnFor(cfg) ? { sealed: {
+      ...(this.deps.linkSealer && findOnFor(cfg, this.store.enabledChosen()) ? { sealed: {
         host: PHONE_REMOTE.lanHost,
         port: port + PHONE_FIND.sealedPortOffset,
         scope: this.findType(),
@@ -495,7 +496,7 @@ export class PhoneService {
       bypassFromPhone: cfg.bypassFromPhone !== false,
       plainHome: cfg.plainHome !== false,
       unencryptedHome: cfg.lan && cfg.plainHome !== false,
-      findOn: findOnFor(cfg),
+      findOn: findOnFor(cfg, this.store.enabledChosen()),
       findPair: cfg.findPair === true,
       tailscale: await this.tailscale(port, fresh),
       ...(this.gateway && this.pairing.locked() ? { pairingLocked: true } : {}),
@@ -549,6 +550,7 @@ export class PhoneService {
         relay = cleaned;
       }
     }
+    const chosenBefore = this.store.enabledChosen();
     const next = this.store.setConfig({ ...patch, away, relay });
     const relayChanged = (before.relay ?? null) !== (next.relay ?? null);
     if (relayChanged) {
@@ -556,7 +558,7 @@ export class PhoneService {
       else this.store.rotateRelayRoom();
     }
     if (!next.enabled) this.pairing.cancel();
-    const restart = before.enabled !== next.enabled || before.lan !== next.lan || before.port !== next.port || findOnFor(before) !== findOnFor(next);
+    const restart = before.enabled !== next.enabled || before.lan !== next.lan || before.port !== next.port || findOnFor(before, chosenBefore) !== findOnFor(next, this.store.enabledChosen());
     if (restart) await this.apply();
     else if (relayChanged) this.syncRelay();
     // The advert says whether a new phone may pair by finding (the phone picks Connect or Scan the QR code from it).
@@ -566,6 +568,12 @@ export class PhoneService {
     const s = await this.status(true);
     this.deps.broadcast('phone.changed', s);
     return s;
+  }
+
+  /** Review D-4: the code on screen went away: the code and its one-time QR secret stop working at once. */
+  cancelPairing(): void {
+    this.pairing.cancel();
+    this.store.clearLinkPending();
   }
 
   async startPairing(via: 'tailscale' | 'lan' | 'away' | 'relay'): Promise<PhonePairing> {
