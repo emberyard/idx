@@ -5,7 +5,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, revealChatRow, skipIntro, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, hold, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, revealChatRow, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-limits-scratch-')));
 const PORTS = await livePorts(['cdp', 'inspector']);
@@ -133,7 +133,7 @@ try {
       const ok = (r) => (want === 'armed' ? r.ui?.value === 'continue' && r.ui.checked && r.host.length === 1 && r.host[0].state === 'waiting' : r.ui?.value === '' && !r.ui?.checked && r.host.length === 0);
       const got = await until(`ui and host ${want}`, async () => { const r = await read(); return ok(r) ? r : null; }, 8000).catch(() => null);
       if (!got) return { ok: false, ...(await read()) };
-      await sleep(1500);
+      await hold(`ui and host stay ${want}`, async () => ok(await read()), 1500, 200);
       const held = await read();
       return { ok: ok(held), ...held };
     };
