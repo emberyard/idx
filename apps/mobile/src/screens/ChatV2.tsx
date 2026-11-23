@@ -5,7 +5,7 @@ import { PERF_ON, perfCount } from '../perfCount';
 import { Animated, FlatList, KeyboardAvoidingView, Platform, RefreshControl, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { File, Paths } from 'expo-file-system';
-import { commentRef, foldLabel, isReachabilityError, repairReplays, modelLabel, phoneCard, stepTitle, sticksToEnd, stepTitleNow, threadItems, toolCardsOf, pxFromEnd, type Connection, type RowPiece, type ThreadItem, type ToolCardData } from '@idx/phone-core';
+import { commentRef, foldLabel, isReachabilityError, rpcReason, repairReplays, modelLabel, phoneCard, stepTitle, sticksToEnd, stepTitleNow, threadItems, toolCardsOf, pxFromEnd, type Connection, type RowPiece, type ThreadItem, type ToolCardData } from '@idx/phone-core';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_CHAT_V2, PHONE_REMOTE, PERMISSION_MODES, UNITS, type PermissionModeId } from '@idx/protocol/config';
@@ -252,10 +252,10 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
     if (await submit(t, ids)) { setText(''); attach.clear(); }
   };
   const pickLibrary = async () => {
-    try { const got = await pickers.current.library(ATTACH.max - attach.items.length); if (got.length > 0) void attach.add(got); } catch (e) { attach.setNotice(e instanceof Error ? e.message : String(e)); }
+    try { const got = await pickers.current.library(ATTACH.max - attach.items.length); if (got.length > 0) void attach.add(got); } catch (e) { attach.setNotice(rpcReason(e instanceof Error ? e.message : String(e)).text); }
   };
   const pickCamera = async () => {
-    try { const got = await pickers.current.camera(); if (got) void attach.add([got]); } catch (e) { attach.setNotice(e instanceof Error ? e.message : String(e)); }
+    try { const got = await pickers.current.camera(); if (got) void attach.add([got]); } catch (e) { attach.setNotice(rpcReason(e instanceof Error ? e.message : String(e)).text); }
   };
   useEffect(() => {
     if (!online || queued.length === 0 || flushing.current) return;

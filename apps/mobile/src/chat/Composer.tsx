@@ -108,13 +108,15 @@ const CHIP_SLOP = (HIT - CHIP_H) / 2;
 const st = StyleSheet.create({
   wrap: { paddingHorizontal: SPACE.sm, paddingTop: SPACE.sm },
   box: { paddingHorizontal: SPACE.xs, paddingTop: SPACE.xs, paddingBottom: SPACE.xs },
-  notice: { paddingHorizontal: SPACE.md, paddingTop: SPACE.sm },
+  /** IDX-1354: 8 pt under the notice, so its Try again / Dismiss sit apart from Send and the mic below them. */
+  notice: { paddingHorizontal: SPACE.md, paddingTop: SPACE.sm, paddingBottom: SPACE.sm },
   pillBox: { padding: SPACE.xs + SPACE.xs / 2 },
   pill: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT + SPACE.xs },
   pillInput: { flex: 1, minWidth: 0 },
   inputPill: { paddingHorizontal: SPACE.xs, minHeight: HIT },
   input: { minHeight: HIT, maxHeight: TYPE.body.lineHeight! * 6 + SPACE.md, paddingHorizontal: SPACE.md, paddingTop: SPACE.sm + SPACE.xs / 2, paddingBottom: SPACE.xs },
-  row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minHeight: HIT, paddingHorizontal: SPACE.xs },
+  /** IDX-1354: 8 pt between the round buttons and the chips (it was 4 pt: the mode chip sat 4 pt from the mic). */
+  row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT, paddingHorizontal: SPACE.xs },
   chips: { flexGrow: 1, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, overflow: 'hidden' },
   chip: { flexShrink: 1, height: CHIP_H, paddingHorizontal: SPACE.md, borderRadius: CHIP_H / 2, flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
   chipText: { flexShrink: 1 },

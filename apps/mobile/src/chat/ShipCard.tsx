@@ -9,6 +9,7 @@ import { HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme
 import { s } from '../ui';
 import { ActionRow, Chevron, Press, T, type RowAction } from '../kit';
 import { Sheet } from './Sheet';
+import { RpcNote } from './RpcNote';
 
 const C = REVIEW.copy;
 /** A check's state by shape (a ring, a tick, a cross) and always beside its word; colour only backs it up. */
@@ -151,9 +152,9 @@ function SendFailure({ id, conn, disabled, leading }: { id: string; conn: Connec
   useEffect(() => {
     if (step !== 'loading') return undefined;
     let live = true;
-    conn.call('pr.failureReport', { sessionId: id }).then((r) => { if (live) { setReport(r.text); setStep('ask'); } }, (e: unknown) => { if (live) { setError(e instanceof Error ? e.message : String(e)); setStep('ask'); } });
+    conn.call('pr.failureReport', { sessionId: id }).then((r) => { if (live) { setReport(r.text); setStep(third !== null ? 'third' : 'ask'); } }, (e: unknown) => { if (live) { setError(e instanceof Error ? e.message : String(e)); setStep(third !== null ? 'third' : 'ask'); } });
     return () => { live = false; };
-  }, [conn, id, step]);
+  }, [conn, id, step, third]);
   const close = () => { setStep('closed'); setError(null); setThird(null); setReport(null); setFolded(true); };
   const send = async (confirmThird: boolean) => {
     setStep('sending');
@@ -170,10 +171,29 @@ function SendFailure({ id, conn, disabled, leading }: { id: string; conn: Connec
       setStep('ask');
     }
   };
+  // IDX-1354: as on the Mac, the first and second send are one press. Only when the Mac refuses a further send (the loop guard) does the sheet open,
+  // with the report and the count, to ask; a send that fails for another reason opens it too, with the error and Send again.
+  const [quick, setQuick] = useState(false);
+  const sendNow = async () => {
+    if (quick) return;
+    setQuick(true);
+    setError(null);
+    try {
+      await conn.call('pr.sendFailure', { sessionId: id });
+      markFixSent(id);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      const n = thirdSendAsk(msg);
+      if (n !== null) setThird(n); else setError(msg);
+      setStep('loading');
+    } finally {
+      setQuick(false);
+    }
+  };
   const ask = sendFailureAsk(third ?? 1);
   return (
     <>
-      <ActionRow testID="ship-actions" actions={[...leading, { id: 'send', label: C.card.sendFailure, testID: 'send-failure', primary: true, variant: 'primary', disabled, onPress: () => setStep('loading') }]} />
+      <ActionRow testID="ship-actions" actions={[...leading, { id: 'send', label: C.card.sendFailure, testID: 'send-failure', primary: true, variant: 'primary', disabled: disabled || quick, onPress: () => void sendNow() }]} />
       <Sheet visible={step !== 'closed'} onClose={close} testID="send-failure-sheet">
         <T style={[TYPE.title3, { color: c['foreground-strong'] }]}>{step === 'third' && third !== null ? C.thirdSend(third) : SHIP_UI.sendFixHead}</T>
         {step === 'third' ? <T style={[TYPE.subhead, SEMIBOLD, { color: c['attn-text'] }]} testID="risk-word">{ask.word}</T> : null}
@@ -187,7 +207,7 @@ function SendFailure({ id, conn, disabled, leading }: { id: string; conn: Connec
             {folded ? null : <View style={[st.report, { backgroundColor: c.well, borderColor: c['well-border'] }]}><T style={[TYPE.code, { color: c['well-foreground'] }]} testID="failure-report" selectable>{report}</T></View>}
           </View>
         ) : null}
-        {error ? <T style={[TYPE.subhead, { color: c['danger-text'] }]} testID="send-failure-error">{error}</T> : null}
+        {error ? <RpcNote raw={error} testID="send-failure-error" /> : null}
         <ActionRow testID="send-failure-actions" actions={[
           { id: 'cancel', label: C.notNow, testID: 'send-failure-cancel', onPress: close },
           { id: 'go', label: C.card.sendFailure, testID: 'send-failure-go', primary: true, variant: 'primary', disabled: step === 'loading' || step === 'sending' || report === null, onPress: () => void send(step === 'third') },

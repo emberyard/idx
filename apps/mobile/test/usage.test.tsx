@@ -40,7 +40,9 @@ describe('Usage screen', () => {
   it('explains the Lab when it is off', async () => {
     useApp.setState({ usage: { enabled: false, accounts: [] } });
     await render(wrap(<UsageScreen />));
-    expect(screen.getByTestId('usage-off')).toHaveTextContent(PHONE_USAGE.copy.off);
+    // IDX-1354: one empty-state voice: the first sentence is the title (no full stop), the rest the hint. The words are unchanged.
+    expect(screen.getByText('Usage on the phone is off')).toBeTruthy();
+    expect(screen.getByText(PHONE_USAGE.copy.off.split('. ')[1]!)).toBeTruthy();
   });
 
 });

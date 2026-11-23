@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, type AccessibilityState, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import { SPACE, TYPE, SEMIBOLD, useTheme } from '../theme';
 import { T } from './base';
@@ -12,12 +12,30 @@ export const DANGER_WORDS = /^(delete|remove|stop|deny|discard|forget|unpair|arc
  * slop everywhere, no look of its own): a fold header, a round send mark, a card that opens. `TextButton` is a Button `ghost` drawn as a link (link ink,
  * subhead, 44 pt target): "Show more", "Copy", "Details". Neither adds a variant to the contract; both exist so no screen reaches for `Pressable` itself.
  */
-export function Press({ onPress, testID, style, children, role = 'button', label, hint, state, disabled, hitSlop = SPACE.xs, ...rest }: Omit<PressableProps, 'style' | 'children' | 'accessibilityRole' | 'accessibilityLabel' | 'accessibilityHint' | 'accessibilityState'> & {
+/** Apple's minimum touch target (points). */
+const MIN_HIT = 44;
+type Slop = { top: number; bottom: number; left: number; right: number };
+/**
+ * IDX-1354: the touch area of a target drawn smaller than 44 pt: the caller's slop, grown on the short side(s) until the target is 44 pt. Nothing
+ * moves on screen; only the area that answers a touch grows.
+ */
+export function slopFor(size: { w: number; h: number } | null, given: number | Partial<Slop> | null | undefined): Slop {
+  const g = typeof given === 'number' ? { top: given, bottom: given, left: given, right: given } : { top: given?.top ?? 0, bottom: given?.bottom ?? 0, left: given?.left ?? 0, right: given?.right ?? 0 };
+  if (!size) return g;
+  const padY = Math.max(0, (MIN_HIT - size.h) / 2);
+  const padX = Math.max(0, (MIN_HIT - size.w) / 2);
+  return { top: Math.max(g.top, padY), bottom: Math.max(g.bottom, padY), left: Math.max(g.left, padX), right: Math.max(g.right, padX) };
+}
+
+export function Press({ onPress, testID, style, children, role = 'button', label, hint, state, disabled, hitSlop = SPACE.xs, onLayout, ...rest }: Omit<PressableProps, 'style' | 'children' | 'accessibilityRole' | 'accessibilityLabel' | 'accessibilityHint' | 'accessibilityState'> & {
   onPress: () => void; testID: string; style?: StyleProp<ViewStyle>; children: ReactNode; role?: PressableProps['accessibilityRole']; label?: string | undefined; hint?: string | undefined; state?: AccessibilityState;
 }) {
-  const probe = useProbe('target', testID, label, { slop: hitSlop, danger: !!label && DANGER_WORDS.test(label) });
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  const slop = slopFor(size, hitSlop as number | Partial<Slop> | null | undefined);
+  const probe = useProbe('target', testID, label, { slop, danger: !!label && DANGER_WORDS.test(label) });
   return (
-    <Pressable {...rest} ref={probe} accessibilityRole={role} accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ ...state, disabled: !!disabled }} disabled={disabled} onPress={onPress} testID={testID} hitSlop={hitSlop}
+    <Pressable {...rest} ref={probe} accessibilityRole={role} accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ ...state, disabled: !!disabled }} disabled={disabled} onPress={onPress} testID={testID} hitSlop={slop}
+      onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; setSize((cur) => (cur && cur.w === w && cur.h === h ? cur : { w, h })); onLayout?.(e); }}
       style={({ pressed }) => [style, pressed ? { opacity: 0.6 } : null]}>
       {children}
     </Pressable>

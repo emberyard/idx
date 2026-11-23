@@ -5,7 +5,7 @@ import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { back, go, useApp } from '../store';
 import { SPACE } from '../theme';
 import { ConnectionLine, Screen, ago } from '../ui';
-import { EmptyState, NavBar, Row, Section } from '../kit';
+import { EmptyState, NavBar, Row, Section, Skeleton } from '../kit';
 import { useProbe } from '../probe';
 
 const A = PHONE_REMOTE.app;
@@ -26,6 +26,8 @@ export function ResultsScreen({ conn }: { conn: Connection }) {
     .filter((x) => !x.archived && x.kind !== 'shell' && x.status !== 'working')
     .sort((a, b) => b.lastEventAt - a.lastEventAt).slice(0, RESULTS_MAX), [sessions]);
   const [cards, setCards] = useState<Record<string, ResultCard | null>>({});
+  // IDX-1354: until the Mac has answered, the list is loading, not empty (it said "No finished answers yet" and then jumped to rows).
+  const [loaded, setLoaded] = useState(false);
   const ids = finished.map((x) => x.id).join(',');
 
   useEffect(() => {
@@ -34,7 +36,7 @@ export function ResultsScreen({ conn }: { conn: Connection }) {
     void Promise.all(finished.map(async (x) => {
       const r = await conn.call('session.messages', { id: x.id, limit: RESULT_PAGE }).catch(() => null);
       return [x.id, r ? latestResult(x.id, r.messages) : null] as const;
-    })).then((rows) => { if (live) setCards(Object.fromEntries(rows)); });
+    })).then((rows) => { if (live) { setCards(Object.fromEntries(rows)); setLoaded(true); } });
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reload when the list of chats changes, not on every event
   }, [conn, online, ids]);
@@ -46,7 +48,8 @@ export function ResultsScreen({ conn }: { conn: Connection }) {
       <NavBar title={N.results} onBack={back} backLabel={A.back} />
       <ConnectionLine />
       <ScrollView ref={viewport} testID="results-list" contentContainerStyle={st.list}>
-        {shown.length === 0 ? <EmptyState title={N.noResults} hint={N.resultsEmpty} testID="results-empty" /> : (
+        {shown.length === 0 && !loaded && online && finished.length > 0 ? <Skeleton testID="results-loading" rows={4} />
+          : shown.length === 0 ? <EmptyState title={N.noResults} hint={N.resultsEmpty} testID="results-empty" /> : (
           <Section first>
             {shown.map((x, i) => {
               const card = cards[x.id]!;

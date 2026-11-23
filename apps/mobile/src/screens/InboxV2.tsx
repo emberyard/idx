@@ -264,6 +264,7 @@ function useNearLimit(): Readonly<Record<string, number>> {
  */
 export function InboxV2({ conn }: { conn?: Connection }) {
   const viewport = useProbe('viewport', 'inbox-list', 'inbox');
+  const dock = useProbe('chrome', 'inbox-dock', 'Settings and Usage');
   const { c } = useTheme();
   const compact = useCompactHeader();
   const sessions = useApp((x) => x.sessions);
@@ -363,8 +364,9 @@ export function InboxV2({ conn }: { conn?: Connection }) {
   let body;
   if (!loaded) {
     body = state === 'offline'
-      // The Mac card above already offers Try again: one next action on the screen, not two.
-      ? <EmptyState variant="compact" title={I.offlineTitle} hint={I.offlineHint} testID="inbox-offline" />
+      // The Mac card above already offers Try again: one next action on the screen, not two. IDX-1354: and it already says nothing is saved
+      // on this phone, so the state under it is the title alone (the same sentence twice on one screen was filler).
+      ? <EmptyState variant="compact" title={I.offlineTitle} testID="inbox-offline" />
       : state === 'unpaired' ? null
         : <Skeleton testID="inbox-loading" rows={4} />;
   } else if (total === 0 && online) {
@@ -476,7 +478,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
         <UndoToast note={armed.note} onUndo={armed.cancel} testID="inbox-undo" />
       </View>
       {/* The foot of the drawer: Settings and Usage. */}
-      <View style={[st.foot, { borderTopColor: c.hairline, paddingBottom: Math.max(bottomInset, SPACE.md) }]} testID="inbox-dock">
+      <View ref={dock} style={[st.foot, { borderTopColor: c.hairline, paddingBottom: Math.max(bottomInset, SPACE.md) }]} testID="inbox-dock">
         <DrawerRow icon="gear" label={PHONE_NATIVE.inbox.settings} onPress={() => go({ name: 'settings' })} testID="drawer-settings" />
         <DrawerRow icon="chart" label={PHONE_USAGE.copy.title} onPress={() => go({ name: 'usage' })} testID="drawer-usage" />
       </View>

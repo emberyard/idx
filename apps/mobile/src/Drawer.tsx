@@ -5,6 +5,7 @@ import { closeDrawer, openDrawer, useApp } from './store';
 import { MOTION, SPACE, shadowFor, useReduceMotion, useTheme } from './theme';
 import { GlassButton, Press } from './kit';
 import { InboxV2 } from './screens/InboxV2';
+import { ProbeLayer, useProbe } from './probe';
 
 /**
  * IDX-1113: the chat list is a drawer. It slides in from the left over the home or chat screen (round menu button, or a swipe from the left edge on
@@ -18,6 +19,7 @@ const EDGE = 22;
 export const drawerWidth = (screen: number): number => Math.min(DRAWER_MAX, Math.round(screen * 0.86));
 
 export function DrawerHost({ conn, children }: { conn: Connection; children: ReactNode }) {
+  const probe = useProbe('chrome', 'drawer', 'menu', { modal: true });
   const { c, name } = useTheme();
   const reduce = useReduceMotion();
   const open = useApp((s) => s.drawerOpen);
@@ -63,8 +65,8 @@ export function DrawerHost({ conn, children }: { conn: Connection; children: Rea
           <Animated.View style={[st.fill, st.scrim, { backgroundColor: c.scrim, opacity: progress }]} pointerEvents={open ? 'auto' : 'none'}>
             <Press style={st.fill} onPress={closeDrawer} label="Close menu" hitSlop={0} testID="drawer-scrim"><View style={st.fill} /></Press>
           </Animated.View>
-          <Animated.View {...sweep.panHandlers} testID="drawer" style={[st.panel, shadowFor(name, 'lift'), { width: panelW, backgroundColor: c.background, borderRightColor: c.hairline, transform: [{ translateX: slide }] }]}>
-            <InboxV2 conn={conn} />
+          <Animated.View ref={probe} {...sweep.panHandlers} testID="drawer" style={[st.panel, shadowFor(name, 'lift'), { width: panelW, backgroundColor: c.background, borderRightColor: c.hairline, transform: [{ translateX: slide }] }]}>
+            <ProbeLayer.Provider value="drawer"><InboxV2 conn={conn} /></ProbeLayer.Provider>
           </Animated.View>
         </>
       ) : null}

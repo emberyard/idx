@@ -123,7 +123,7 @@ export function ContextMenu({ items, children, testID, triggerTestID, style, ope
       {tap ? (
         typeof children === 'function'
           ? <View testID={triggerTestID} style={style}>{body}</View>
-          : <Pressable testID={triggerTestID} style={style} onPress={show} accessibilityRole="button" {...(accessibilityHint ? { accessibilityHint } : {})}>{body}</Pressable>
+          : <Pressable testID={triggerTestID} style={({ pressed }) => [style, pressed ? { opacity: 0.6 } : null]} onPress={show} accessibilityRole="button" {...(accessibilityHint ? { accessibilityHint } : {})}>{body}</Pressable>
       ) : (
         <Pressable testID={triggerTestID} style={style} delayLongPress={400} onLongPress={show} {...(accessibilityHint ? { accessibilityHint } : {})}
           accessibilityActions={[{ name: 'longpress' }, ...actions]} onAccessibilityAction={onAction}>{body}</Pressable>
