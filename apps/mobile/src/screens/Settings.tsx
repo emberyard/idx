@@ -135,7 +135,12 @@ const foot = { marginHorizontal: SPACE.lg + SPACE.lg, marginTop: SPACE.sm };
 /** Label and value side by side; under each other once large text would squeeze them (the value then reads in full). */
 function Fact({ label, value, testID, first, small, tone, icon }: { label: string; value: string; testID: string; first?: boolean; small?: boolean; tone?: 'ok' | 'wait' | 'bad'; icon?: IconName }) {
   const { c } = useTheme();
-  const stack = useWindowDimensions().fontScale > STACK_SCALE;
+  // IDX-1354: a one-word value (an address) that would wrap next to its label goes under it instead, so it is never broken mid-word
+  // ("studio.tail1234.ts.net:742" / "1" at the larger text size on the iPhone SE).
+  const [wraps, setWraps] = useState(false);
+  useEffect(() => { setWraps(false); }, [value]);
+  const oneWord = !/\s/.test(value);
+  const stack = useWindowDimensions().fontScale > STACK_SCALE || (oneWord && wraps);
   const dot = tone === 'ok' ? c.ok : tone === 'bad' ? c.danger : tone === 'wait' ? c.attn : null;
   return (
     <Row variant="setting" testID={testID} first={first} {...(icon ? { icon } : {})}>
@@ -143,7 +148,8 @@ function Fact({ label, value, testID, first, small, tone, icon }: { label: strin
         <T style={[TYPE.rowTitle, { color: c['foreground-strong'] }]}>{label}</T>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, flex: stack ? undefined : 1, justifyContent: stack ? 'flex-start' : 'flex-end' }}>
           {dot ? <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot }} /> : null}
-          <T style={[small ? TYPE.meta : TYPE.secondary, { color: tone === 'bad' ? c['danger-text'] : c['ink-2'], flexShrink: 1, textAlign: stack ? 'left' : 'right' }]} selectable>{value}</T>
+          <T style={[small ? TYPE.meta : TYPE.secondary, { color: tone === 'bad' ? c['danger-text'] : c['ink-2'], flexShrink: 1, textAlign: stack ? 'left' : 'right' }]} selectable
+            onTextLayout={oneWord && !stack ? (e) => { if (e.nativeEvent.lines.length > 1) setWraps(true); } : undefined}>{value}</T>
         </View>
       </View>
     </Row>
