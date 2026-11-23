@@ -4,7 +4,7 @@ import { PHONE_REMOTE, UNITS } from '#config';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { PHONE_LINK } from '@idx/protocol/config-phone-link';
-import { PHONE_FIND } from '@idx/protocol/config-phone-find';
+import { PHONE_FIND, plainPhoneName } from '@idx/protocol/config-phone-find';
 import type { PhoneAlertKind, PhoneAlerts, PhoneDevice, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import { preload } from '../host/preload';
 import { formatAge } from '../lib/format';
@@ -29,7 +29,7 @@ export function unencryptedHomeOn(s: Pick<PhoneRemoteStatus, 'lan' | 'plainHome'
 
 /** Ticket 1347: the paired phones that cannot use (or would lose) home Wi-Fi while plain home Wi-Fi is off: every one not sealed. */
 export function plainOffStops(s: Pick<PhoneRemoteStatus, 'devices'>): string[] {
-  return s.devices.filter((d) => d.sealed !== true).map((d) => d.name);
+  return s.devices.filter((d) => d.sealed !== true).map((d) => plainPhoneName(d.name));
 }
 
 function viaWord(via: 'tailscale' | 'lan' | 'away' | 'relay'): string {
@@ -314,7 +314,7 @@ export function PhoneSettings() {
       <Section name="Paired phones" title={C.devicesTitle} {...(s.devices.length > 0 ? { more: AL.help } : {})}>
         {s.devices.length === 0 ? <SettingRow label={C.noDevices} /> : s.devices.map((d) => (
           <div key={d.id} data-device-row={d.id} className="border-b border-border/70 last:border-b-0">
-            <SettingRow label={d.name}
+            <SettingRow label={plainPhoneName(d.name)}
               legacyHelp={`${C.pairedAt} ${formatAge(Date.now() - d.pairedAt)} · ${C.lastSeen} ${d.lastSeenAt ? formatAge(Date.now() - d.lastSeenAt) : C.never}${d.lastVia ? ` · ${viaWord(d.lastVia)}` : ''}`}
               below={(
                 <>
@@ -339,9 +339,9 @@ export function PhoneSettings() {
                 </>
               )}>
               {d.connected > 0 ? <Smartphone aria-label={C.connected} className="size-icon text-ok" /> : null}
-              <DropdownMenu label={`${d.name} menu`} align="end"
-                entries={[{ kind: 'item', id: 'revoke', label: C.revoke, destructive: true, onSelect: () => setRemoving({ id: d.id, name: d.name }) }]}
-                trigger={(p) => <IconButton {...p} label={`${d.name}: more`} size="xs" variant="quiet" data-testid="phone-device-menu"><Ellipsis aria-hidden /></IconButton>} />
+              <DropdownMenu label={`${plainPhoneName(d.name)} menu`} align="end"
+                entries={[{ kind: 'item', id: 'revoke', label: C.revoke, destructive: true, onSelect: () => setRemoving({ id: d.id, name: plainPhoneName(d.name) }) }]}
+                trigger={(p) => <IconButton {...p} label={`${plainPhoneName(d.name)}: more`} size="xs" variant="quiet" data-testid="phone-device-menu"><Ellipsis aria-hidden /></IconButton>} />
             </SettingRow>
           </div>
         ))}
@@ -360,9 +360,9 @@ export function PhoneSettings() {
       {s.findIgnored && s.findIgnored.length > 0 ? (
         <Section name="Turned away" title={PHONE_FIND.copy.ignoredTitle} more={PHONE_FIND.copy.ignoredHelp}>
           {s.findIgnored.map((p) => (
-            <SettingRow key={p.id} label={p.name} help={`${new Date(p.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}.`}
+            <SettingRow key={p.id} label={plainPhoneName(p.name)} help={`${new Date(p.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}.`}
               attrs={{ 'data-find-ignored': p.id }}>
-              <Button size="sm" variant="secondary" data-testid="phone-find-clear" aria-label={`${PHONE_FIND.copy.clear} ${p.name}`} disabled={clearing !== null}
+              <Button size="sm" variant="secondary" data-testid="phone-find-clear" aria-label={`${PHONE_FIND.copy.clear} ${plainPhoneName(p.name)}`} disabled={clearing !== null}
                 onClick={() => void clearIgnored(p.id)}>{PHONE_FIND.copy.clear}</Button>
             </SettingRow>
           ))}

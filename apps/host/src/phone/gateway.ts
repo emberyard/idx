@@ -339,14 +339,17 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
   const linkPending = new Map<WebSocket, string>();
   const pendingFrom = (addr: string): number => { let n = 0; for (const a of linkPending.values()) if (a === addr) n += 1; return n; };
   /** Pre-handshake limit on the sealed path, per socket address. */
-  const linkLimited = (addr: string): boolean => {
+  const limiter = (store: Map<string, number[]>, max: number) => (addr: string): boolean => {
     const t = deps.now();
-    const recent = (linkConnects.get(addr) ?? []).filter((x) => t - x < PHONE_LINK.connectWindowMs);
+    const recent = (store.get(addr) ?? []).filter((x) => t - x < PHONE_LINK.connectWindowMs);
     recent.push(t);
-    linkConnects.set(addr, recent);
-    if (linkConnects.size > 1000) for (const [k, v] of linkConnects) if (v.every((x) => t - x >= PHONE_LINK.connectWindowMs)) linkConnects.delete(k);
-    return recent.length > PHONE_LINK.connectsPerMinute;
+    store.set(addr, recent);
+    if (store.size > 1000) for (const [k, v] of store) if (v.every((x) => t - x >= PHONE_LINK.connectWindowMs)) store.delete(k);
+    return recent.length > max;
   };
+  const linkLimited = limiter(linkConnects, PHONE_LINK.connectsPerMinute);
+  /** R5-7: `/v1/find` has its own per-address counter, so find upgrades never make that address's sealed link answer 429. */
+  const findLimited = limiter(new Map<string, number[]>(), PHONE_FIND.upgradesPerMinute);
   const touch = (device: StoredDevice, via: Via, force = false): void => {
     const t = deps.now();
     if (!force && t - (lastTouch.get(device.id) ?? 0) < PHONE_REMOTE.limits.lastSeenWriteMs) return;
@@ -534,7 +537,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     const addr = clientAddress(req);
     let open = 0;
     for (const a of findPending.values()) if (a === addr) open += 1;
-    if (linkLimited(addr) || open >= PHONE_FIND.pendingPerAddress) return reject(socket, '429 Too Many Requests');
+    if (findLimited(addr) || open >= PHONE_FIND.pendingPerAddress) return reject(socket, '429 Too Many Requests');
     wss.handleUpgrade(req, socket, head, (ws) => {
       findPending.set(ws, addr);
       ws.once('close', () => findPending.delete(ws));

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { socketUrlOf, type Connection } from '@idx/phone-core';
+import { PHONE_FIND } from '@idx/protocol/config-phone-find';
 import { originsOf, refoundHost, type PairedHost } from '../hosts';
 import { macFinder, type MacFinder } from './finder';
 import { linkOpensAt } from './probe';
@@ -12,26 +13,80 @@ import { linkOpensAt } from './probe';
  * reach the live connection. The check runs beside the normal connect, so a found address that fails delays nothing and never counts as
  * a refusal (no "pair again" from a fake advert). Away from home nothing is found, so nothing changes.
  */
-export function startRefind(finder: MacFinder, host: PairedHost, conn: Pick<Connection, 'setUrls'>, heal = refoundHost, probe = linkOpensAt): () => void {
+/**
+ * R5-5: probe budget per pairing (by device id), shared by every browse of that pairing: one probe at a time, at most
+ * `PHONE_FIND.refind.per10Min` in 10 minutes, and after a failed one a pause that doubles up to `backoffMaxMs`. The newest found address
+ * waits for its turn (older ones are dropped). A spoofed advert with many names or one that flaps costs at most that many handshakes.
+ */
+type ProbeState = { busy: boolean; at: number[]; failures: number; nextAt: number; pending: { origin: string; run: () => void } | null; kick: (() => void) | null };
+const probes = new Map<string, ProbeState>();
+/** Tests only. */
+export function resetRefindProbes(): void { probes.clear(); }
+
+export function startRefind(finder: MacFinder, host: PairedHost, conn: Pick<Connection, 'setUrls'>, heal = refoundHost, probe = linkOpensAt, now: () => number = Date.now): () => void {
   const id = host.find?.id;
   if (!id || !host.link) return () => undefined;
+  const R = PHONE_FIND.refind;
+  let st = probes.get(host.deviceId);
+  if (!st) { st = { busy: false, at: [], failures: 0, nextAt: 0, pending: null, kick: null }; probes.set(host.deviceId, st); }
+  const state = st;
   const tried = new Set<string>();
   let live = true;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const pump = (): void => {
+    if (!live || state.busy || !state.pending) return;
+    const t = now();
+    state.at = state.at.filter((x) => t - x < R.windowMs);
+    const wait = Math.max(state.nextAt - t, state.at.length >= R.per10Min ? state.at[0]! + R.windowMs - t : 0);
+    if (wait > 0) {
+      if (!timer) timer = setTimeout(() => { timer = null; pump(); }, wait);
+      return;
+    }
+    const job = state.pending;
+    state.pending = null;
+    state.busy = true;
+    state.at.push(t);
+    job.run();
+  };
+  const check = (origin: string): void => {
+    state.kick = pump;
+    state.pending = {
+      origin,
+      run: () => {
+        void probe(host, origin).catch(() => false).then(async (ok) => {
+          if (ok) { state.failures = 0; state.nextAt = 0; } else {
+            state.failures += 1;
+            state.nextAt = now() + Math.min(R.backoffMs * 2 ** (state.failures - 1), R.backoffMaxMs);
+          }
+          if (ok && live) {
+            const updated = await heal(host.origin, origin).catch(() => null);
+            if (live && updated) conn.setUrls(originsOf(updated).map(socketUrlOf));
+          }
+          state.busy = false;
+          state.kick?.();
+        });
+      },
+    };
+    pump();
+  };
   const stop = finder.browse({
     found: (mac) => {
       if (mac.id !== id || tried.has(mac.key)) return;
       tried.add(mac.key);
-      void finder.originOf(mac.key).then(async (origin) => {
+      void finder.originOf(mac.key).then((origin) => {
         if (!live || !origin || originsOf(host)[0] === origin) return;
-        if (!(await probe(host, origin).catch(() => false)) || !live) return;
-        const updated = await heal(host.origin, origin).catch(() => null);
-        if (live && updated) conn.setUrls(originsOf(updated).map(socketUrlOf));
+        check(origin);
       });
     },
     // Gone and back (the Mac restarted, maybe on another port): resolve it again.
     lost: (key) => { tried.delete(key); },
   });
-  return () => { live = false; stop(); };
+  return () => {
+    live = false;
+    if (timer) clearTimeout(timer);
+    if (state.kick === pump) { state.kick = null; state.pending = null; }
+    stop();
+  };
 }
 
 /** Browses while the app is active and the pairing has a find id; stops in the background. */

@@ -11,8 +11,8 @@
  *   sees the Mac's), and both derive a 6-digit number from the whole exchange. The phone shows it; the Mac shows it among two decoys.
  *   Only picking the phone's number on the Mac pairs. A man in the middle gets different numbers on the two sides; each Mac-side number
  *   he makes costs one try from a budget charged when the Mac sends its half (`exchanges`), so per owner attempt his chance is at most
- *   `exchanges.perMinute` x 2 (a 90 s wait spans two minutes) in a million: 6 in a million, below 1 in 100,000, from any number of
- *   addresses. The phone's device key signs the exchange, and its name and key are bound into the number.
+ *   7 in a million: `exchanges.perMinute` x 2 fresh numbers (a 90 s wait spans two minute windows) plus one charged earlier and still
+ *   held as a live prompt (R5-6). Below 1 in 100,000, from any number of addresses. The phone's device key signs the exchange, and its name and key are bound into the number.
  *
  * Browser-safe: no node built-ins, no cipher code. Everything is additive: a Mac or a phone without it pairs by QR as before.
  */
@@ -40,7 +40,8 @@ export const PHONE_FIND = {
   finishMs: 15_000,
   /**
    * R4-1: the budget, charged when the Mac sends its half of the exchange (the moment a number exists), so a dropped socket is a spent
-   * try. Global across every address; one exchange in flight at a time. Never touches QR pairing.
+   * try. Global across every address; one exchange in flight at a time. Never touches QR pairing. R5-3: only a well-formed first
+   * message (the phone's commitment) is charged; junk is dropped free. R5-10: nothing is charged while the Mac app is not open.
    */
   exchanges: {
     /** Across all addresses, any 60 s. */
@@ -64,6 +65,15 @@ export const PHONE_FIND = {
   notify: { perMinute: 1, per10Min: 3 },
   /** R4-10: longest phone name shown on the Mac (control characters stripped). */
   nameShownMax: 40,
+  /** R5-8: what a name that cleans to nothing shows. */
+  unnamed: 'Unnamed phone',
+  /** R5-7: `/v1/find` upgrades per socket address per minute (its own counter, apart from `/v1/link`'s). */
+  upgradesPerMinute: 20,
+  /**
+   * R5-5: re-finding a paired Mac (iPhone app): one sealed probe at a time per pairing, at most `per10Min` in 10 minutes, and after a
+   * failed one a pause that doubles from `backoffMs` up to `backoffMaxMs`.
+   */
+  refind: { per10Min: 4, windowMs: 10 * 60_000, backoffMs: 30_000, backoffMaxMs: 5 * 60_000 },
   /** After this many "Not this phone" answers, that phone is ignored until the owner clears it in Settings ▸ Phone. */
   refusalsBeforeIgnore: 3,
   /** At most this many ignored phones are remembered (oldest dropped). */
@@ -132,6 +142,27 @@ export type FindChannel = keyof typeof PHONE_FIND.serviceTypes;
 /** The Bonjour service type for a channel. */
 export function findServiceType(channel: FindChannel): string {
   return PHONE_FIND.serviceTypes[channel];
+}
+
+const DOUBLE_QUOTES = /["\u201C\u201D\u201E\u201F\u00AB\u00BB\u2033\uFF02\u301D\u301E]/gu;
+/** Letters that draw nothing (Hangul fillers, blank braille, Khmer inherent vowels, Mongolian vowel separator). */
+const INVISIBLE = /[\u115F\u1160\u3164\uFFA0\u2800\u17B4\u17B5\u180E]/gu;
+
+/**
+ * R4-10/R5-8: a phone's name as the Mac shows it anywhere (prompt, Settings lists): one line; control, format, zero-width and
+ * direction-control characters out (a zero-width joiner stays only inside an emoji sequence); blank letters and double quote marks out
+ * (the name is shown inside fixed quotes); runs of combining marks cut to two; spaces collapsed; at most `nameShownMax` characters.
+ * Empty after that: `PHONE_FIND.unnamed`. Apostrophes stay ("Ana's iPhone").
+ */
+export function plainPhoneName(name: string): string {
+  let s = String(name ?? '').normalize('NFC').replace(/[\t\n\r\v\f\p{Zl}\p{Zp}\p{Zs}]/gu, ' ');
+  s = s.replace(/\u200D(?!\p{Extended_Pictographic})/gu, '').replace(/(?<!\p{Extended_Pictographic}[\p{M}\p{Sk}]*)\u200D/gu, '');
+  s = s.replace(/\p{Cc}/gu, '').replace(/(?!\u200D)\p{Cf}/gu, '').replace(INVISIBLE, '').replace(DOUBLE_QUOTES, '');
+  s = s.replace(/(^|\s)\p{M}+/gu, '$1').replace(/(\p{M}{2})\p{M}+/gu, '$1').replace(/\s+/g, ' ').trim();
+  const Seg = (Intl as unknown as { Segmenter?: new (l?: string, o?: { granularity: 'grapheme' }) => { segment(t: string): Iterable<{ segment: string }> } }).Segmenter;
+  const parts = Seg ? [...new Seg(undefined, { granularity: 'grapheme' }).segment(s)].map((x) => x.segment) : [...s];
+  if (parts.length === 0) return PHONE_FIND.unnamed;
+  return parts.length > PHONE_FIND.nameShownMax ? `${parts.slice(0, PHONE_FIND.nameShownMax).join('').trimEnd()}…` : s;
 }
 
 /** The code as shown: two groups of three digits ("123 456"). */

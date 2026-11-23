@@ -1,5 +1,5 @@
 import { randomBytes, randomInt } from 'node:crypto';
-import { PHONE_FIND } from '@idx/protocol/config-phone-find';
+import { PHONE_FIND, plainPhoneName } from '@idx/protocol/config-phone-find';
 import type { PhoneStore } from './phone-store.js';
 
 export type FindAnswer = 'allow' | 'deny' | 'later' | 'expired' | 'gone';
@@ -76,7 +76,9 @@ export class FindRequests {
    * R4-1: the Mac is about to send its half of an exchange. Charges the budget (global and this address) and takes the one in-flight
    * slot; `release` gives the slot back when that socket ends. Refused when the budget is spent or another exchange is in flight.
    */
-  charge(address: string): { ok: true; release: () => void } | { ok: false; error: 'limited' | 'busy' } {
+  charge(address: string): { ok: true; release: () => void } | { ok: false; error: 'limited' | 'busy' | 'macClosed' } {
+    // R5-10: no window to show a prompt in: nothing is charged and nothing notifies; the phone says to open IDX on the Mac.
+    if (!this.deps.macOpen()) return { ok: false, error: 'macClosed' };
     const t = this.deps.now();
     const E = { ...PHONE_FIND.exchanges, ...this.deps.exchanges };
     this.global = this.global.filter((x) => t - x < E.windowMs);
@@ -161,12 +163,8 @@ export class FindRequests {
   }
 }
 
-/** R4-10: the phone's name as the Mac shows it: control and format characters out, spaces collapsed, length capped. */
-export function shownName(name: string): string {
-  const clean = name.replace(/[\t\n\r\v\f\p{Zl}\p{Zp}]/gu, ' ').replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/\s+/g, ' ').trim();
-  const cut = [...clean].slice(0, PHONE_FIND.nameShownMax).join('');
-  return cut.length < clean.length ? `${cut}…` : cut || 'iPhone';
-}
+/** R4-10/R5-8: the phone's name as the Mac shows it (one shared rule, `plainPhoneName`). */
+export const shownName = plainPhoneName;
 
 /** The code and two different random 6-digit decoys, shuffled (all from the system's secure random source). */
 export function findChoices(code: string): string[] {

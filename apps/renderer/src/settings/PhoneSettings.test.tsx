@@ -457,6 +457,16 @@ describe('Settings > Phone (ticket 624)', () => {
     expect(screen.getByText('Pixel 9')).toBeInTheDocument();
   });
 
+  it('R5-8: stored phone names are shown plain in Paired phones and Turned away (no direction or zero-width characters, no quote marks)', async () => {
+    const F = PHONE_FIND.copy;
+    const client = createFakeHost({ 'phone.status': () => on({ lan: true, listening: 'lan', devices: [{ id: 'd1', name: 'Ana\u202E enohp', pairedAt: Date.now(), connected: 0 }], findIgnored: [{ id: 'x1', name: 'Pix\u200Bel\u201D Click \u201C', at: 1 }] }) });
+    renderWithIdx(ui, { ...phone, client });
+    const section = await screen.findByRole('region', { name: F.ignoredTitle });
+    expect(within(section).getByText('Pixel Click')).toBeInTheDocument();
+    expect(screen.getByText('Ana enohp')).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/[\u202E\u200B\u201C\u201D]/);
+  });
+
   it('IDX-1356: no Turned away section while no phone is ignored', async () => {
     const client = createFakeHost({ 'phone.status': () => on({ findIgnored: [] }) });
     renderWithIdx(ui, { ...phone, client });

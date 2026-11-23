@@ -2,7 +2,7 @@ import { Connection, originOfSocketUrl, pairOutcome, probeHost, socketUrlOf, typ
 import { PHONE_LINK } from '@idx/protocol/config-phone-link';
 import type { MethodName, MethodParams, MethodResult } from '@idx/protocol/schemas';
 import { deviceSecurity } from './secure/device';
-import { findIdOf, linkInfoOf, pairSealed, sealedSocket, signStepUp, stepUpTargetOf } from '@idx/phone-relay/link';
+import { linkInfoOf, pairSealed, sealedSocket, signStepUp, stepUpTargetOf } from '@idx/phone-relay/link';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { APP_IDENTITY, APP_VERSION } from './appInfo';
 import { PHONE_REMOTE } from '@idx/protocol/config';
@@ -203,16 +203,15 @@ export async function pair(t: PairTarget, name: string): Promise<{ ok: true; hos
   const sec = deviceSecurity();
   // IDX-1347: both sides can: pair inside the seal on home Wi-Fi. The code, the token and the key never travel in the clear.
   const linkInfo = probe.kind === 'info' ? linkInfoOf(infoBody) : null;
-  // IDX-1356: the Mac's public id (the one its Bonjour advert carries), so a QR pairing and a find pairing with one Mac are one entry.
-  const findId = probe.kind === 'info' ? findIdOf(infoBody) : null;
   if (sec && t.link && t.origin.startsWith('http://')) {
     // The QR itself proves this Mac has the seal, so an answer on the Wi-Fi that leaves it out (rewritten, or a different machine at that
     // address) never makes the phone send the code in the clear: nothing is sent.
     if (!linkInfo || wayOf(t.origin) !== 'home') return { ok: false, error: 'noSeal' };
     // Pairing again: the earlier pairing with this Mac is named (inside the seal) so the Mac ends it, old token and key included.
-    // IDX-1356: the same Mac identity first (a find pairing on another address), then the same address.
+    // R5-9: chosen only by the exact stored origin, never by an unauthenticated /api/info id or a kept address (either can be rewritten
+    // on the way and would name, and send the token of, a pairing with another Mac).
     const known = await loadHosts().catch(() => [] as PairedHost[]);
-    const before = (findId ? known.find((h) => h.find?.id === findId) : undefined) ?? known.find((h) => h.origin === t.origin || (h.addresses ?? []).includes(t.origin));
+    const before = known.find((h) => h.origin === t.origin);
     const r = await pairSealed({ origin: t.origin, room: linkInfo.room, secret: t.link, code: t.code, name, appVersion: APP_VERSION, sec, replaces: before ? { deviceId: before.deviceId, token: before.token } : undefined });
     if (!r.ok) return { ok: false, error: (['wrong', 'expired', 'limited', 'full'] as const).find((e) => e === r.error) ?? ('sealRefused' in r && r.sealRefused ? 'sealUsed' : 'failed') };
     const addresses = keptAddresses(t.origin, r.addresses);

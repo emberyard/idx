@@ -181,15 +181,16 @@ export function startFindLeg(ws: WebSocket, deps: FindLegDeps): void {
     if (!isBinary) return end();
     const bytes = Buffer.isBuffer(data) ? new Uint8Array(data) : data instanceof ArrayBuffer ? new Uint8Array(data) : null;
     if (!bytes) return end();
-    // R4-1: the Mac's half (KEYS) is what makes a number exist: charge the budget before sending it. Refused: say why, unauthenticated.
+    let out: { reply: Uint8Array[]; messages: Uint8Array[] };
+    try { out = session.receive(bytes); } catch { return end(); }
+    // R4-1: the Mac's half (KEYS) is what makes a number exist: charge the budget before sending it. R5-3: only after the first message
+    // parsed as a well-formed commitment (junk ends here free); a well-formed exchange dropped after KEYS stays a spent try.
     if (!charged) {
       charged = true;
       const c = deps.requests.charge(deps.clientAddress);
       if (!c.ok) { deps.log(`phone find refused before the exchange (${c.error})`); sendRaw(findRefusalFrame(c.error)); return end(); }
       release = c.release;
     }
-    let out: { reply: Uint8Array[]; messages: Uint8Array[] };
-    try { out = session.receive(bytes); } catch { return end(); }
     for (const r of out.reply) sendRaw(r);
     if (phase === 'exchange' && session.ready) phase = 'hello';
     for (const m of out.messages) { onPlain(m); if ((phase as string) === 'ended') return; }

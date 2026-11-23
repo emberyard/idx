@@ -119,19 +119,23 @@ async function save(hosts: readonly PairedHost[]): Promise<void> {
 }
 
 /**
- * Adds a Mac (or replaces the one with the same origin) and puts it first. IDX-1347: `replaced` is the pairing a sealed re-pair named
- * (the Mac ends it at the new one's first sealed session); it is dropped here too, whatever address it was paired on. IDX-1356: so is
- * any pairing with the same Mac identity (`find.id`): a Mac paired by QR and later found on the Wi-Fi (or the reverse) is one entry.
+ * Adds a Mac and puts it first. IDX-1347: `replaced` is the pairing a re-pair named and proved (the Mac ends it at the new one's first
+ * sealed session); it is dropped here too, whatever address it was paired on. A pairing at the same origin is replaced too
+ * (`sameOrigin`, default on: a QR or typed pairing, whose answer is authenticated by its code). R5-1: a find pairing passes
+ * `sameOrigin: false`: what a found Mac says never drops another pairing; nothing here merges by Mac id or device id (that happens
+ * only when two stored lists are read together, `loadHosts`).
  */
-export async function addHost(h: PairedHost, replaced?: string): Promise<PairedHost[]> {
-  const keep = (x: PairedHost): boolean => x.origin !== h.origin && (replaced === undefined || x.deviceId !== replaced) && !sameMac(x, h);
+export async function addHost(h: PairedHost, replaced?: string, opts: { sameOrigin?: boolean } = {}): Promise<PairedHost[]> {
+  const sameOrigin = opts.sameOrigin ?? true;
+  const keep = (x: PairedHost): boolean => !(sameOrigin && x.origin === h.origin) && (replaced === undefined || x.deviceId !== replaced);
   const next = [h, ...(await loadHosts()).filter(keep)].slice(0, PHONE_REMOTE.native.maxHosts);
-  // A build without the native parts never reads or rewrites the sealed list, but an old pairing with this same Mac there is dropped
-  // too, so a later build with the native parts does not show the Mac twice.
-  if (!deviceSecurity() && h.find) {
-    const sealed = await readList(SEALED_KEY);
-    if (sealed.some((x) => sameMac(x, h))) await writeList(SEALED_KEY, sealed.filter((x) => !sameMac(x, h)));
-  }
+  await save(next);
+  return next;
+}
+
+/** R5-4: drops one pairing by its device id (a proven replace, after the new pairing is kept and has opened once). */
+export async function dropPairing(deviceId: string): Promise<PairedHost[]> {
+  const next = (await loadHosts()).filter((x) => x.deviceId !== deviceId);
   await save(next);
   return next;
 }

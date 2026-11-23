@@ -70,7 +70,14 @@ export function PairScreen() {
     const origin = await finder.originOf(mac.key);
     if (cancel.current) return;
     if (!origin) { setFinding(null); setFindError(FIND_ERROR_COPY.failed); return; }
-    const r = await pairFound(mac, origin, finder.type, { cancel, onCode: (code) => { if (!cancel.current) setFinding({ mac, code }); } });
+    let r: Awaited<ReturnType<typeof pairFound>>;
+    try {
+      r = await pairFound(mac, origin, finder.type, { cancel, onCode: (code) => { if (!cancel.current) setFinding({ mac, code }); } });
+    } catch (e) {
+      setFinding(null);
+      setError(problem('keychain', `${N.keychainFailed} (${e instanceof Error ? e.message : String(e)})`));
+      return;
+    }
     if (cancel.current) return;
     if (!r.ok) {
       setFinding(null);
@@ -79,16 +86,8 @@ export function PairScreen() {
       if (r.error === 'limited') setOthers(true);
       return;
     }
-    let hosts: PairedHost[];
-    try {
-      // R4-2: the stored pairing opened at the found address: nothing new to keep.
-      hosts = r.reused ? await loadHosts() : await addHost(r.host, r.replaced);
-    } catch (e) {
-      setFinding(null);
-      setError(problem('keychain', `${N.keychainFailed} (${e instanceof Error ? e.message : String(e)})`));
-      return;
-    }
-    useApp.setState({ hosts, conn: 'connecting' });
+    // Already in the Keychain (R5-4: saved before the new link opened); a reused pairing changed nothing.
+    useApp.setState({ hosts: r.hosts, conn: 'connecting' });
   };
   const cancelFound = () => {
     const cancel = findCancel.current;

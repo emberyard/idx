@@ -1,4 +1,4 @@
-import { formatFindCode, PHONE_FIND } from '@idx/protocol/config-phone-find';
+import { formatFindCode, PHONE_FIND, plainPhoneName } from '@idx/protocol/config-phone-find';
 import type { PhoneRemoteStatus } from '@idx/protocol/schemas';
 import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../lib/useAsync';
@@ -41,12 +41,8 @@ function useFindRequest(): [FindRequest | null, (s: PhoneRemoteStatus) => void] 
 /** How long the closing dialog animates before a later request may open (so a click meant for one never lands on the next). */
 const SWAP_GAP_MS = 300;
 
-/** The name as plain text: control and format characters out, capped (the host does the same; this never trusts it). */
-export function plainPhoneName(name: string): string {
-  const clean = name.replace(/[\t\n\r\v\f\p{Zl}\p{Zp}]/gu, ' ').replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/\s+/g, ' ').trim();
-  const cut = [...clean].slice(0, PHONE_FIND.nameShownMax).join('');
-  return cut.length < clean.length ? `${cut}…` : cut;
-}
+/** R5-8: one rule for every place the Mac shows a phone's name. */
+export { plainPhoneName };
 
 /**
  * ticket 1356: a phone on this Wi-Fi asks to pair. The Mac shows three numbers (the exchange's code and two decoys, in random order; the

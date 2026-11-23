@@ -42,7 +42,7 @@ import { deviceSecurityOverride, type DeviceSecurity } from '../src/secure/devic
 import { findChannel, finderOf, finderOverride, macFinder, originOfResolved, type FinderEvents, type FoundMac, type MacFinder } from '../src/find/finder';
 import { NONE_FOUND_MS } from '../src/find/FindSection';
 import { FIND_ERROR_COPY } from '../src/find/pairFound';
-import { startRefind } from '../src/find/refind';
+import { resetRefindProbes, startRefind } from '../src/find/refind';
 
 /**
  * IDX-1356: the phone finds the Mac on the same Wi-Fi and pairs with one tap (and one click on the Mac). A binary without the find
@@ -74,6 +74,7 @@ beforeEach(() => {
   mockFindPair.mockReset();
   mockProbe.mockReset();
   mockProbe.mockImplementation(async () => false);
+  resetRefindProbes();
   useApp.setState({ hosts: [], conn: 'connecting' });
 });
 afterEach(() => {
@@ -519,17 +520,17 @@ describe('one entry per Mac (QR and find pair the same Mac identity)', () => {
     expect(r.ok && r.host.find).toBeUndefined();
   });
 
-  it('find then QR on another address: the QR pairing names the find pairing (same Mac id) inside the seal and replaces it', async () => {
+  it('R5-9: find then QR on another address: the QR pairing names no earlier pairing (only the exact stored origin is ever named), so an /api/info id never sends another pairing\'s token', async () => {
     deviceSecurityOverride.current = sec;
     await addHost(findHost);
     macAnswers();
     const spy = jest.spyOn(linkClient, 'pairSealed').mockResolvedValue({ ...sealedOk, findId: MAC.id });
     const r = await pair(qr(), 'iPhone');
-    expect(spy.mock.calls[0]![0]).toMatchObject({ replaces: { deviceId: 'find-dev', token: 'd'.repeat(64) } });
-    expect(r).toMatchObject({ ok: true, replaced: 'find-dev', host: { find: { id: MAC.id } } });
+    expect((spy.mock.calls[0]![0] as { replaces?: unknown }).replaces).toBeUndefined();
+    expect(r).toMatchObject({ ok: true, host: { find: { id: MAC.id } } });
     if (!r.ok) throw new Error('not paired');
-    expect((await addHost(r.host, r.replaced)).map((x) => x.deviceId)).toEqual(['qr-dev']);
-    expect((await loadHosts()).map((x) => x.deviceId)).toEqual(['qr-dev']);
+    expect(r.replaced).toBeUndefined();
+    expect((await addHost(r.host, r.replaced)).map((x) => x.deviceId)).toEqual(['qr-dev', 'find-dev']);
   });
 
   it('a Mac without the id in /api/info: the QR pairing has none, and the address match still names the earlier pairing', async () => {

@@ -33,7 +33,8 @@ const T_REVEAL = 3;
 const T_DATA = 4;
 /** Before KEYS, the Mac can only say no: [1, 5, reason]. Unauthenticated, so it is only ever a reason to stop (never to trust). */
 const T_REFUSE = 5;
-const REFUSALS = ['limited', 'busy', 'failed'] as const;
+// R5-10: 'macClosed' is new at the end (an older phone reads an unknown reason as 'failed').
+const REFUSALS = ['limited', 'busy', 'failed', 'macClosed'] as const;
 export type FindEarlyRefusal = (typeof REFUSALS)[number];
 
 /** The Mac's refusal before any key exists (the budget is spent, or another exchange is in flight). */

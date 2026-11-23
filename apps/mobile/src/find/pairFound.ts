@@ -2,7 +2,7 @@ import { findPair, type FindError } from '@idx/phone-relay/find';
 import { PHONE_FIND } from '@idx/protocol/config-phone-find';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { APP_VERSION } from '../appInfo';
-import { FIND_ID_RE, keptAddresses, loadHosts, refoundHost, type PairedHost } from '../hosts';
+import { addHost, dropPairing, FIND_ID_RE, keptAddresses, loadHosts, refoundHost, type PairedHost } from '../hosts';
 import { linkOpensAt } from './probe';
 import { deviceSecurity } from '../secure/device';
 import type { FoundMac } from './finder';
@@ -14,13 +14,16 @@ export const FIND_ERROR_COPY: Record<Exclude<FindError, 'cancelled'>, string> = 
   macClosed: C.macClosed, denied: C.denied2, ignored: C.ignored, busy: C.busy, limited: C.limited, expired: C.expired, failed: C.failed, full: C.full, later: C.later,
 };
 
-/** `reused`: this phone's stored sealed link opened at the found address, so it is the real Mac and nothing was paired. */
-export type PairFoundResult = { ok: true; host: PairedHost; replaced?: string; reused?: true } | { ok: false; error: FindError };
+/**
+ * `hosts`: the Keychain list after this pairing (already saved). `reused`: this phone's stored sealed link opened at the found address,
+ * so it is the real Mac and nothing was paired. `replaced`: the earlier pairing this one replaced (proven, and dropped).
+ */
+export type PairFoundResult = { ok: true; host: PairedHost; hosts: PairedHost[]; replaced?: string; reused?: true } | { ok: false; error: FindError };
 
 /**
  * IDX-1356: pairs with a Mac found on this Wi-Fi (`origin` = its sealed listener as resolved). The phone shows the code (`onCode`), the
- * person picks it on the Mac, and the host is built as a sealed QR pairing is (`net.ts` `pair()`), plus the Mac's public id. Nothing is
- * stored here: the caller puts the host in the Keychain. R4-2:
+ * person picks it on the Mac, and the host is built as a sealed QR pairing is (`net.ts` `pair()`), plus the Mac's public id. The host
+ * is saved in the Keychain here (R5-4); a Keychain error is thrown. R4-2:
  * - A Mac whose id this phone already holds a SEALED pairing for: its stored link is tried at the found address first; if it opens, that
  *   is the real Mac and the pairing is just used (`reused`), nothing new is made.
  * - Pairing again sends only the old device id and a proof with the old sealed secret (never a token). The old entry is replaced only
@@ -41,7 +44,7 @@ export async function pairFound(mac: FoundMac, origin: string, scope: string, op
   if (before && await probe(before, origin)) {
     if (opts.cancel.current) return { ok: false, error: 'cancelled' };
     const updated = await refoundHost(before.origin, origin).catch(() => null);
-    return { ok: true, host: updated ?? before, reused: true };
+    return { ok: true, host: updated ?? before, hosts: await loadHosts(), reused: true };
   }
   if (opts.cancel.current) return { ok: false, error: 'cancelled' };
   const r = await (opts.pair ?? findPair)({
@@ -51,6 +54,9 @@ export async function pairFound(mac: FoundMac, origin: string, scope: string, op
   if (!r.ok) return r;
   // Kept only in the shape the Keychain list accepts (a host that does not read back would be gone on the next launch).
   if (!/^[0-9a-f]{32}$/.test(r.room)) return { ok: false, error: 'failed' };
+  // R5-1: a real Mac always issues a fresh device id. One this phone already holds came from the phone itself (the replace message):
+  // that answer is a fake's, and nothing of it is kept.
+  if ((await loadHosts().catch(() => [] as PairedHost[])).some((h) => h.deviceId === r.deviceId)) return { ok: false, error: 'failed' };
   const addresses = keptAddresses(origin, r.addresses);
   const id = r.findId && FIND_ID_RE.test(r.findId) ? r.findId : mac.id;
   const host: PairedHost = {
@@ -58,6 +64,13 @@ export async function pairFound(mac: FoundMac, origin: string, scope: string, op
     ...(addresses.length ? { addresses } : {}), link: { psk: r.psk, room: r.room },
     ...(r.stepUpMacId ? { stepUp: { macId: r.stepUpMacId } } : {}), find: { id },
   };
-  const replaced = before && r.replaceProven && await probe(host, origin) ? before.deviceId : undefined;
-  return { ok: true, host, ...(replaced ? { replaced } : {}) };
+  // R5-4: kept first (the old entry stays), then the new link is opened once (the Mac ends the old pairing at that moment), and only then
+  // the old entry goes. A failure at any step leaves a pairing that works: the old one until the new one has opened, then the new one.
+  // R5-1: never by origin or Mac id: only the pairing the Mac proved it held.
+  let hosts = await addHost(host, undefined, { sameOrigin: false });
+  if (before && r.replaceProven && await probe(host, origin).catch(() => false)) {
+    hosts = await dropPairing(before.deviceId);
+    return { ok: true, host, hosts, replaced: before.deviceId };
+  }
+  return { ok: true, host, hosts };
 }

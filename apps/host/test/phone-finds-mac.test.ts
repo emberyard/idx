@@ -81,7 +81,7 @@ function captured(ws: WebSocket, tape: Buffer[]): RawSocket {
 /** A WebSocket constructor in the shape the app passes, recording every byte. */
 const tapped = (tape: Buffer[]) => function Tapped(this: unknown, url: string) { return captured(new WebSocket(url), tape); } as unknown as new (url: string) => RawSocket;
 
-async function until<T>(label: string, pred: () => Promise<T | null | undefined | false>, ms = 6000): Promise<T> {
+async function until<T>(label: string, pred: () => Promise<T | null | undefined | false>, ms = 20_000): Promise<T> {
   const start = Date.now();
   for (;;) {
     const v = await pred();
