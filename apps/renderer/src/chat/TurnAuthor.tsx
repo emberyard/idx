@@ -6,8 +6,23 @@ import { ModelName } from '../ui/ModelName';
 import { Tooltip } from '../ui/Tooltip';
 import { useIdx } from '../store/context';
 import type { Lead } from './timeline';
+import type { ModelInfo } from '../host/rpc';
 
 const C = PROVENANCE.copy;
+
+/**
+ * ticket 1380: the name of the model that wrote a reply, from what the chat stored about that reply only: its own record, else the model
+ * the chat's "Model changed to …" lines say was in force. The chat's current model names only a turn still running (it has no record yet);
+ * an older reply with nothing stored shows no model rather than a wrong one. Before, every reply without a record borrowed the current model,
+ * so switching the chat renamed its earlier replies.
+ */
+export function replyModelLabel(lead: Lead, chatModel: string | undefined, models: readonly ModelInfo[]): string | undefined {
+  const ref = lead.model;
+  if (ref?.id) return modelLabel(ref.id, models);
+  if (ref?.name) return ref.name;
+  if (lead.live && chatModel && !isUnresolvedModelId(chatModel, models)) return modelLabel(chatModel, models);
+  return undefined;
+}
 
 /**
  * ticket 823 / v5: the quiet line above the first reply of a turn: the agent that wrote it (its real mark and name) and the model that answered, or
@@ -19,8 +34,7 @@ export function TurnAuthor({ sessionId, lead }: { sessionId: string; lead: Lead 
   const models = useIdx((s) => s.models);
   const fromTurn = useTurnModelLabel(lead.usage);
   const agent = session ? agentOfSession(session, profiles) : null;
-  const chatModel = session?.model && !isUnresolvedModelId(session.model, models) ? modelLabel(session.model, models) : undefined;
-  const model = fromTurn ?? chatModel;
+  const model = fromTurn ?? replyModelLabel(lead, session?.model, models);
   // v5: every reply starts under one quiet label (the real agent mark, its name, the model). The header names no agent.
   if (!lead.self && !agent) return null;
   // ticket 1259 polish: a turn the agent began by itself (a background helper finished) stays in the main thread under one quiet label:
