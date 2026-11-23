@@ -19,7 +19,7 @@ How IDX is built, where the words live, how to run a live test, and how a releas
 ### Labs switches
 
 - Auto-archive old chats (`chats.auto-park`) ships off
-- Codex as an agent (`agents.codex`) ships off
+- Codex as an agent (`agents.codex`) ships on
 - Gemini runs commands through IDX (`chats.gemini-terminal`) ships on
 - Answer for me when away (`approvals.away-answer`) ships off, retired
 - Chats started elsewhere (`chats.started-elsewhere`) ships on
