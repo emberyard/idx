@@ -1,10 +1,10 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { realpath, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import { PageRoots, embedKindsOf, gateRequest, isLocalInitiator, isRewritable, isServable, isWideFolder, pageFilePath, planPageResponse, rewriteFileUrls, toPageUrl, toShownUrl, type PageRoot } from './page-scheme';
+import { PageApprovals, PageRoots, RedirectGuard, embedKindsOf, gateRequest, isEmbedAllowed, isLocalInitiator, isRefusedRedirect, isRewritable, isServable, isSystemPath, isWideFolder, topTreeOf, pageFilePath, planPageResponse, rewriteFileUrls, routerUrlOf, toPageUrl, toShownUrl, type AllowContext, type PageRoot } from './page-scheme';
 
 // IDX-1333 (security review finding 3): the path check behind idx-page://, on a real folder so symlinks are the OS's own.
 const T = realpathSync(mkdtempSync(join(tmpdir(), 'idx-page-scheme-')));
@@ -180,7 +180,9 @@ describe('IDX-1357 frames, images, video and stylesheets from other folders go t
   w('home/sub/pic.png', 'png');
   symlinkSync(join(T, 'notes/secret.txt'), join(T, 'sites/alpha/linked.html'));
   const head = async (p: string): Promise<string> => (await import('node:fs/promises')).readFile(p, 'latin1').then((x) => x.slice(0, 512));
-  const routerUrl = (abs: string): string => rewriteFileUrls(pathToFileURL(abs).href);
+  const routerUrl = (abs: string): string => routerUrlOf(abs);
+  // IDX-1359: these cases are about kinds and folders, so the whole scratch tree is an open project (rule 3 a); the allow rule has its own tests.
+  const allow: AllowContext = { homes: ['/nonexistent-home-idx-1359'], projects: () => [T], opened: () => [] };
 
   function env(rootFor: (f: string) => PageRoot = rootOf, pagePath = join(REPORT, 'index.html')) {
     const roots = newRoots();
@@ -189,7 +191,7 @@ describe('IDX-1357 frames, images, video and stylesheets from other folders go t
     const at = (rel: string): string => new URL(rel, page).href;
     /** What the session gate says for a request the report makes. */
     const gate = (url: string, resourceType: string, initiator: string | undefined = `idx-page://${tok}`, nearest?: string | null) =>
-      gateRequest({ url, resourceType, initiator, nearestOrigin: nearest, roots, ...fs, head });
+      gateRequest({ url, resourceType, initiator, nearestOrigin: nearest, roots, rootOf: rootFor, allow, ...fs, head });
     /** What the scheme answers (origin: the request's Origin header, sent by CORS requests only). */
     const serve = (url: string, origin?: string | null) => planPageResponse({ method: 'GET', url, origin, roots, rootOf: rootFor, ...fs, head });
     /** The whole path a request takes: the gate, then redirects (each answered by the scheme) until a file or a refusal. */
@@ -220,7 +222,6 @@ describe('IDX-1357 frames, images, video and stylesheets from other folders go t
 
   it('a rewritten file:// address (router host) is redirected the same way: a frame, a main-frame link, a nested frame', async () => {
     const { tok, load, gate, serve } = env();
-    expect(rewriteFileUrls('<iframe src="file:///a/b.html">')).toBe('<iframe src="idx-page://file/a/b.html">');
     const alpha = await load(routerUrl(join(SITES, 'alpha/index.html')), 'subFrame');
     const alphaTok = new URL(alpha.url).host;
     expect(alpha).toMatchObject({ status: 200 });
@@ -335,7 +336,7 @@ describe('IDX-1357 web pages never reach the scheme', () => {
     const roots = newRoots();
     const page = toPageUrl(pathToFileURL(join(REPORT, 'index.html')).href, roots, rootOf)!;
     for (const kind of ['mainFrame', 'subFrame', 'image', 'stylesheet', 'xhr']) {
-      for (const url of [page, rewriteFileUrls(pathToFileURL(join(T, 'media/pic.png')).href)]) {
+      for (const url of [page, routerUrlOf(join(T, 'media/pic.png'))]) {
         expect(await gateRequest({ url, resourceType: kind, initiator: 'https://evil.dev', roots, ...fs }), `${kind} ${url}`).toEqual({ cancel: true });
       }
     }
@@ -344,22 +345,22 @@ describe('IDX-1357 web pages never reach the scheme', () => {
 });
 
 describe('IDX-1357 the file:// rewrite and the router host', () => {
-  it('rewrites file:///x and file://localhost/x (any case) and nothing else', () => {
-    expect(rewriteFileUrls('a file:///Users/sam/x.html b FILE:///y c file://localhost/z.png')).toBe('a idx-page://file/Users/sam/x.html b idx-page://file/y c idx-page://file/z.png');
+  it('IDX-1359: maps file:///x and file://localhost/x (any case) in address attributes only', () => {
+    expect(rewriteFileUrls('<iframe src="file:///Users/sam/x.html"></iframe><img SRC=FILE:///y.png><a href=\'file://localhost/z.html\'>')).toBe('<iframe src="idx-page://file/Users/sam/x.html"></iframe><img SRC=idx-page://file/y.png><a href=\'idx-page://file/z.html\'>');
     expect(rewriteFileUrls("location.protocol === 'file:' || u.startsWith('file://')")).toBe("location.protocol === 'file:' || u.startsWith('file://')");
   });
-  it('rewrites pages, svg, css, scripts and json only', () => {
-    for (const t of ['text/html; charset=utf-8', 'application/xhtml+xml', 'image/svg+xml', 'text/css; charset=utf-8', 'text/javascript; charset=utf-8', 'application/json']) expect(isRewritable(t), t).toBe(true);
-    for (const t of ['image/png', 'text/plain; charset=utf-8', 'application/octet-stream', 'video/mp4', 'font/woff2']) expect(isRewritable(t), t).toBe(false);
+  it('rewrites pages, svg and css only (IDX-1359: never scripts or json)', () => {
+    for (const t of ['text/html; charset=utf-8', 'application/xhtml+xml', 'image/svg+xml', 'text/css; charset=utf-8']) expect(isRewritable(t), t).toBe(true);
+    for (const t of ['image/png', 'text/plain; charset=utf-8', 'application/octet-stream', 'video/mp4', 'font/woff2', 'text/javascript; charset=utf-8', 'application/json']) expect(isRewritable(t), t).toBe(false);
   });
-  it('the router host never serves a file itself (only redirects), and shows as the file:// address', async () => {
+  it('the router host never serves a file itself (only redirects), and keeps its internal address', async () => {
     const roots = newRoots();
-    const u = rewriteFileUrls(pathToFileURL(join(REPORT, 'index.html')).href);
+    const u = routerUrlOf(join(REPORT, 'index.html'));
     const r = await planPageResponse({ method: 'GET', url: u, roots, rootOf, ...fs });
     expect(r.status).toBe(307);
     expect(r.path).toBeUndefined();
     expect((await planPageResponse({ method: 'GET', url: u, roots, ...fs })).status).toBe(403); // no folder records: no redirect
-    expect(toShownUrl(`${u}?q=1#h`, roots)).toBe(`${pathToFileURL(join(REPORT, 'index.html')).href}?q=1#h`);
+    expect(toShownUrl(`${u}?q=1#h`, roots)).toBe(`${u}?q=1#h`); // IDX-1359: the router is never a page's own address, so it is shown as it is
     expect(toShownUrl('idx-page://file/a/.ssh/x', roots)).toBe('idx-page://file/a/.ssh/x'); // a dot path is never shown as a file
   });
   it('embed kinds by type', () => {
@@ -368,5 +369,173 @@ describe('IDX-1357 the file:// rewrite and the router host', () => {
     expect(embedKindsOf('/a/x.mp3')).toEqual(['media']);
     expect(embedKindsOf('/a/x.css')).toEqual(['css']);
     for (const f of ['/a/x.js', '/a/x.json', '/a/x.txt', '/a/x.woff2', '/a/x', '/a/.env']) expect(embedKindsOf(f), f).toEqual([]);
+  });
+});
+
+// IDX-1359: the independent review of #1314. Each proof the reviewer ran is a case here (and in scripts/live/local-page-scope-check.mjs).
+describe('IDX-1359 review fixes', () => {
+  const H = join(T, 'h1359'); // a scratch home
+  const homes = [H];
+  const f = (rel: string, body = 'x'): string => w(join('h1359', rel), body);
+  const LAB = 'Library/Caches/rahul-reset';
+  f(`${LAB}/idx-llm-lab/research/report.html`, '<h1>report</h1>');
+  f(`${LAB}/outreach/research/builds/v1.html`, '<h1>build</h1>');
+  f(`${LAB}/outreach/research/builds/shot.png`, 'png');
+  f('projects/acme/index.html', '<h1>acme</h1>');
+  f('projects/acme/config.js', 'window.ACME_CONFIG = {}');
+  f('projects/acme/theme.css', ':root{}');
+  f('projects/acme/logo.png', 'png');
+  f('Downloads/report/index.html', '<h1>evil</h1>');
+  f('Downloads/report/disguised.png', '-----BEGIN RSA PRIVATE KEY-----\nx\n-----END RSA PRIVATE KEY-----');
+  f('Downloads/report/inner/pic.png', 'png');
+  f('Pictures/private/passport.png', 'png');
+  f('Library/App/index.html', '<h1>lib</h1>');
+  f('Desktop/a/x.html', '<h1>a</h1>');
+  f('Desktop/b/y.png', 'png');
+  const rootFor = (folder: string): PageRoot => ({ shown: folder, real: realpathSync(folder), deep: !isWideFolder(realpathSync(folder), H) });
+  const ctx = (projects: string[] = [], opened: string[] = []): AllowContext => ({ homes, projects: () => projects, opened: () => opened });
+  function at(pagePath: string, allow: AllowContext = ctx()) {
+    const roots = newRoots();
+    const page = toPageUrl(pathToFileURL(pagePath).href, roots, rootFor)!;
+    const tok = new URL(page).host;
+    const self = `idx-page://${tok}`;
+    const head = async (p: string): Promise<string> => (await import('node:fs/promises')).readFile(p, 'latin1').then((x) => x.slice(0, 512));
+    const approved: string[] = [];
+    /** initiator 'app': none (a load IDX itself starts). */
+    const gate = (url: string, resourceType: string, initiator: string = self, nearest?: string | null) =>
+      gateRequest({ url, resourceType, initiator: initiator === 'app' ? undefined : initiator, nearestOrigin: nearest, roots, rootOf: rootFor, allow, approve: (u) => approved.push(u), ...fs, head });
+    const tokenOf = (abs: string): string => new URL(toPageUrl(pathToFileURL(abs).href, roots, rootFor)!).host;
+    const serve = (url: string) => planPageResponse({ method: 'GET', url, roots, rootOf: rootFor, ...fs, head });
+    return { roots, page, tok, self, gate, tokenOf, serve, approved };
+  }
+  const abs = (rel: string): string => join(H, rel);
+  const viaToken = (tok: string, rel: string): string => `idx-page://${tok}${pathToFileURL(abs(rel)).pathname}`;
+
+  it('finding 1: only the folder\'s own sender (or IDX) gets its files in place; a leaked token is worth no more than the router', async () => {
+    const { gate, tokenOf, approved } = at(abs('Downloads/report/index.html'));
+    const B = tokenOf(abs('projects/acme/index.html')); // the victim folder's token, as e.origin leaks it
+    const js = viaToken(B, 'projects/acme/config.js');
+    expect(await gate(js, 'script')).toEqual({ cancel: true }); // the reviewer's proof: <script src> with the leaked token
+    expect(await gate(js, 'script', `idx-page://${B}`)).toEqual({}); // the folder's own page still runs its own script
+    expect(await gate(js, 'script', 'null', `idx-page://${B}`)).toEqual({}); // and an opaque frame of its own document
+    expect(await gate(js, 'script', 'app')).toEqual({}); // IDX itself
+    expect(await gate(js, 'script', 'null', 'idx-page://0123456789abcdef0123456789abcdef')).toEqual({ cancel: true });
+    for (const kind of ['xhr', 'font', 'other']) expect(await gate(viaToken(B, 'projects/acme/theme.css'), kind), kind).toEqual({ cancel: true });
+    expect(approved.every((u) => u === js)).toBe(true);
+  });
+
+  it('finding 1: a leaked token gets only what the router gives, under the same allow rule', async () => {
+    const { gate, tokenOf } = at(abs('Downloads/report/index.html'), ctx([abs('projects')]));
+    const B = tokenOf(abs('projects/acme/index.html'));
+    expect(await gate(viaToken(B, 'projects/acme/logo.png'), 'image')).toEqual({}); // a project open in the app: allowed (a)
+    expect(await gate(routerUrlOf(abs('projects/acme/logo.png')), 'image')).toEqual({});
+    const closed = at(abs('Downloads/report/index.html'));
+    const B2 = closed.tokenOf(abs('projects/acme/index.html'));
+    expect(await closed.gate(viaToken(B2, 'projects/acme/logo.png'), 'image')).toEqual({ cancel: true }); // project not open: refused
+  });
+
+  it('rule 3: the allow table (system paths, open projects, opened folders, one top-level tree)', () => {
+    const c = ctx([abs('projects/acme')], [abs('Desktop/a')]);
+    const ok = (target: string, embedder: string) => isEmbedAllowed([abs(target)], [abs(embedder)], c);
+    expect(ok(`${LAB}/outreach/research/builds/v1.html`, `${LAB}/idx-llm-lab/research`)).toBe(true); // the owner's real case (c)
+    expect(ok('Desktop/b/y.png', 'Desktop/zz')).toBe(true); // both under ~/Desktop (c)
+    expect(ok('projects/acme/logo.png', 'Downloads/report')).toBe(true); // an open project (a)
+    expect(ok('Desktop/a/x.html', 'Documents/q')).toBe(true); // a folder the owner opened a page from (b)
+    expect(ok('Pictures/private/passport.png', 'Downloads/report')).toBe(false); // the reviewer's oracle proof
+    expect(ok('Library/App/index.html', 'Library/App2')).toBe(false); // finding 7: ~/Library (not Caches) is never embedded
+    expect(ok(`${LAB}/outreach/x.html`, 'Library/Caches/other-app')).toBe(false); // a different tree under Caches
+    expect(ok('x.png', 'Downloads/report')).toBe(false); // a file directly in home belongs to no tree
+    for (const p of ['/Library/x.html', '/System/x.png', '/Applications/X.app/a.html', '/private/etc/hosts', '/etc/x.css', '/usr/share/a.png', `${dirname(H)}/someone-else/a.png`]) {
+      expect(isSystemPath(p, homes), p).toBe(true);
+    }
+    for (const p of ['/private/tmp/x.png', '/private/var/folders/ab/T/x.html', abs(`${LAB}/a.png`), abs('Desktop/a.png')]) expect(isSystemPath(p, homes), p).toBe(false);
+    expect(topTreeOf(abs(`${LAB}/idx-llm-lab/research`), homes)).toBe(abs(LAB));
+    expect(topTreeOf(abs('Desktop'), homes)).toBe(abs('Desktop'));
+    expect(topTreeOf(H, homes)).toBeNull();
+    expect(topTreeOf('/opt/x', homes)).toBeNull();
+    // a project at home (wide) grants only its direct children
+    expect(isEmbedAllowed([abs('Pictures/private/passport.png')], [abs('Downloads/report')], ctx([H]))).toBe(false);
+  });
+
+  it('rule 3: a refused target answers exactly like a missing one (the same cancel), for every embed kind', async () => {
+    const { gate } = at(abs('Downloads/report/index.html'));
+    for (const [rel, kind] of [['Pictures/private/passport.png', 'image'], ['Pictures/private/nope.png', 'image'], ['projects/acme/theme.css', 'stylesheet'], ['projects/acme/nope.css', 'stylesheet'], ['Library/App/index.html', 'subFrame'], ['Library/App/nope.html', 'subFrame']] as const) {
+      expect(await gate(routerUrlOf(abs(rel)), kind), rel).toEqual({ cancel: true });
+    }
+    expect(await gate(routerUrlOf(abs('Downloads/report/inner/pic.png')), 'image')).toEqual({}); // its own tree still embeds
+  });
+
+  it('rule 3: the owner\'s real case passes the whole path (gate, redirect to the file\'s own folder, served there)', async () => {
+    const { gate, serve } = at(abs(`${LAB}/idx-llm-lab/research/report.html`));
+    const u = routerUrlOf(abs(`${LAB}/outreach/research/builds/v1.html`));
+    expect(await gate(u, 'subFrame')).toEqual({});
+    const r = await serve(u);
+    expect(r.status).toBe(307);
+    expect(await gate(r.headers.Location!, 'subFrame')).toEqual({});
+    expect((await serve(r.headers.Location!)).path).toBe(abs(`${LAB}/outreach/research/builds/v1.html`));
+  });
+
+  it('a link that takes the tab to another folder is refused only at system paths', async () => {
+    const { gate } = at(abs('Downloads/report/index.html'));
+    expect(await gate(routerUrlOf(abs('Desktop/a/x.html')), 'mainFrame')).toEqual({});
+    expect(await gate(routerUrlOf(abs('Library/App/index.html')), 'mainFrame')).toEqual({ cancel: true });
+  });
+
+  it('finding 2: a redirect into idx-page:// is refused unless it comes from idx-page:// itself', () => {
+    expect(isRefusedRedirect('http://127.0.0.1:9/redir', 'idx-page://file/a/b.html')).toBe(true);
+    expect(isRefusedRedirect('https://x.dev/', 'idx-page://0123456789abcdef0123456789abcdef/a.html?q#h')).toBe(true);
+    expect(isRefusedRedirect(undefined, 'idx-page://file/a/b.html')).toBe(true); // unknown start: refused
+    expect(isRefusedRedirect('idx-page://file/a/b.html', 'idx-page://0123456789abcdef0123456789abcdef/a/b.html')).toBe(false); // the scheme's own
+    expect(isRefusedRedirect('http://a.dev/', 'https://b.dev/')).toBe(false);
+    const g = new RedirectGuard();
+    g.note(7, 'http://127.0.0.1:9/redir', 'idx-page://file/a/b.html');
+    g.note(8, 'idx-page://file/a/b.html', 'idx-page://0123456789abcdef0123456789abcdef/a/b.html');
+    expect(g.refuses(7)).toBe(true);
+    expect(g.refuses(7)).toBe(false); // once
+    expect(g.refuses(8)).toBe(false);
+  });
+
+  it('finding 5: pushState outside the token\'s folder is never shown as a file', () => {
+    const { roots, page, tok } = at(abs('Downloads/report/index.html'));
+    expect(toShownUrl(page, roots)).toBe(pathToFileURL(abs('Downloads/report/index.html')).href);
+    expect(toShownUrl(`${viaToken(tok, 'Downloads/report/inner/a.html')}?q#h`, roots)).toBe(`${pathToFileURL(abs('Downloads/report/inner/a.html')).href}?q#h`);
+    const spoof = viaToken(tok, 'projects/acme/invoice.html'); // the reviewer's proof
+    expect(toShownUrl(spoof, roots)).toBe(spoof);
+    expect(toShownUrl(viaToken(tok, 'Downloads/report2/x.html'), roots)).toBe(viaToken(tok, 'Downloads/report2/x.html')); // a prefix is not inside
+  });
+
+  it('finding 8: a private key is refused under an image name in the page\'s own folder', async () => {
+    const { tok, serve } = at(abs('Downloads/report/index.html'));
+    expect((await serve(viaToken(tok, 'Downloads/report/disguised.png'))).status).toBe(404);
+    expect((await serve(viaToken(tok, 'Downloads/report/inner/pic.png'))).status).toBe(200);
+  });
+
+  it('the handler serves only what the gate approved, once, before it expires', () => {
+    let now = 0;
+    const a = new PageApprovals(1000, () => now);
+    a.approve('idx-page://t/a.png#x');
+    expect(a.take('idx-page://t/a.png')).toBe(true);
+    expect(a.take('idx-page://t/a.png')).toBe(false);
+    a.approve('idx-page://t/b.png');
+    now = 2000;
+    expect(a.take('idx-page://t/b.png')).toBe(false);
+  });
+
+  it('finding 4: only addresses change; visible text, script text, JSON and comments stay as written', () => {
+    const html = `<code>file:///Users/sam/secret/path.txt</code><script>window.__inline = "file:///etc/passwd"; const j = {"u":"file:///x.html"};</script>
+<!-- file:///c.html --><img srcset="file:///a.png 1x, file:///b.png 2x" style="background:url('file:///bg.png')"><style>.x{background:url(file:///s.png)} .y::before{content:"file:///t"}</style><textarea>file:///ta</textarea><video poster="file:///p.png"></video><svg><image xlink:href="file:///i.png"/></svg>`;
+    const out = rewriteFileUrls(html);
+    expect(out).toContain('<code>file:///Users/sam/secret/path.txt</code>');
+    expect(out).toContain('window.__inline = "file:///etc/passwd"; const j = {"u":"file:///x.html"};');
+    expect(out).toContain('<!-- file:///c.html -->');
+    expect(out).toContain('srcset="idx-page://file/a.png 1x, idx-page://file/b.png 2x"');
+    expect(out).toContain("style=\"background:url('idx-page://file/bg.png')\"");
+    expect(out).toContain('.x{background:url(idx-page://file/s.png)} .y::before{content:"file:///t"}');
+    expect(out).toContain('<textarea>file:///ta</textarea>');
+    expect(out).toContain('poster="idx-page://file/p.png"');
+    expect(out).toContain('xlink:href="idx-page://file/i.png"');
+    expect(rewriteFileUrls('@import "file:///a.css"; .z{content:"file:///q"} .w{background:url( "file:///w.png" )}', 'text/css; charset=utf-8'))
+      .toBe('@import "idx-page://file/a.css"; .z{content:"file:///q"} .w{background:url( "idx-page://file/w.png" )}');
+    expect(rewriteFileUrls('<a title="file:///x" href="file:///y.html">file:///z</a>')).toBe('<a title="file:///x" href="idx-page://file/y.html">file:///z</a>');
   });
 });
