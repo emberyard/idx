@@ -3387,6 +3387,8 @@ export const MODELS = {
    * Ticket 812: a row whose CLI list gave no description. The name is the CLI's (`providerLabel`). Never a sentence made up here.
    */
   noCliDescription: (cli: string) => `no description from ${cli}`,
+  /** IDX-1370: the quiet second line of a model row, from facts its server reported (`ModelInfo.facts`). */
+  facts: { local: 'Local', context: (tokens: string) => `${tokens} context`, separator: ' \u00b7 ' },
   /**
    * With no CLI description, a generic hint from tier words in the id (first match wins, so `lite` beats `flash`).
    * Words, not model ids.
@@ -11674,6 +11676,16 @@ export const ACCOUNTS = {
     /** Check answers bigger than this are cut (a misconfigured URL can serve a whole web page). */
     checkMaxBytes: 256 * 1024,
     modelsMax: 50,
+    /**
+     * IDX-1371: a LOCAL custom endpoint (Local billing and a loopback / private address) lists its models live when the picker asks:
+     * Ollama's `/api/tags` (names plus size, parameters, quantisation and, when the server sends it, context), else `/v1/models` (names).
+     * Only the saved base URL is asked, with a short timeout; nothing is pulled or downloaded. Saved ids stay listed after the live ones.
+     */
+    discover: { paths: ['/api/tags', '/v1/models'] as readonly string[], timeoutMs: 1500, cacheMs: 10_000, maxModels: 500, maxBytes: 2 * 1024 * 1024 },
+    discoverCopy: {
+      notRunning: (host: string) => `Nothing answered at ${host}; showing the models saved on this account. Start the local server to see all of them.`,
+      savedOnly: 'Saved on this account; the local server does not list it now',
+    },
     /** "Check" never calls these (the account exists to reach something else; Anthropic is the default account's job). */
     blockedHostSuffixes: ['anthropic.com', 'claude.ai', 'claude.com'] as readonly string[],
     presets: [
@@ -14609,8 +14621,9 @@ export const MODEL_SWITCHER = {
   railUnits: 54,
   optionsUnits: 58,
   heightUnits: 92,
-  /** v5: the picker is one floating panel, 620 px wide (4 px units) with a 232 px column of agents; its lists scroll past `listMaxUnits`. */
-  popoverUnits: 155,
+  /** v5: the picker is one floating panel (was 620 px wide; IDX-1370 below) (4 px units) with a 232 px column of agents; its lists scroll past `listMaxUnits`. */
+  /** IDX-1370: 760 px, so a long local model name (`org/name-GGUF:Q5_K_M`) reads whole on most rows. */
+  popoverUnits: 190,
   agentsUnits: 58,
   listMaxUnits: 84,
   /** v5: an agent's limit in the short form is amber when less than this much is left. */
@@ -14638,6 +14651,8 @@ export const MODEL_SWITCHER = {
     searchPlaceholder: 'Search every model…',
     searchLabel: 'Search models',
     noMatch: 'No matching model',
+    /** IDX-1370: the empty search says what to try. */
+    noMatchTry: (q: string): string => `No model matches \u201c${q.trim()}\u201d. Try part of the name, a size such as 70b, a tag such as q4, or an agent name.`,
     noFavourites: 'Star a model to keep it here.',
     loading: 'Reading models…',
     showAll: (n: number) => `Show all ${n}`,

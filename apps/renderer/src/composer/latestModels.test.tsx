@@ -110,7 +110,7 @@ const host = (list: ModelInfo[] = claudeList) => createFakeHost({ 'session.model
 
 describe('Searchable model list in the one picker (tickets 812, 1266)', () => {
   /** The name of each row as drawn (the label, without the second words, tags or shortcut). */
-  const names = (tray: HTMLElement) => trayRows(tray).map((e) => e.querySelector(':scope > span')?.textContent ?? e.textContent);
+  const names = (tray: HTMLElement) => trayRows(tray).map((e) => e.querySelector('[data-option-title]')?.textContent ?? e.textContent);
   it('search is focused on open, newest models come first, typing filters, Enter picks', async () => {
     const client = host();
     const { user } = renderWithIdx(<Composer />, { client, state: state('default') });

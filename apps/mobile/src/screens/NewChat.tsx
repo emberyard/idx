@@ -20,6 +20,11 @@ import { joinVoiceText } from '@idx/protocol/config-voice';
 import { modeChoices } from '../chat/modes';
 import { useShotFocus, useShotMenu } from '../shotFixture';
 import { ProbeLayer, layerIn, useProbe } from '../probe';
+import { compactModelName } from '@idx/protocol/model-search';
+
+/** IDX-1370: characters a model name keeps on the box's chip and on a picker row (the row's title has two lines). */
+const MODEL_CHIP_MAX = 26;
+const MODEL_ROW_MAX = 64;
 
 const A = PHONE_REMOTE.app;
 const N = PHONE_REMOTE.native.copy;
@@ -114,7 +119,8 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus, home
   };
 
   const projectLabel = pid ? (choices.find((p) => p.id === pid)?.quick ? GLOSSARY.noProject : choices.find((p) => p.id === pid)?.name ?? N.project) : GLOSSARY.noProject;
-  const modelLabel = model ? (models.find((m) => m.id === model)?.label || model) : V.modelDefault;
+  // IDX-1370: the chip names a long local model by its short form with its tag kept (`orchid-c…GGUF:Q5_K_M`), never cut at the end.
+  const modelLabel = model ? compactModelName(models.find((m) => m.id === model)?.label || model, MODEL_CHIP_MAX) : V.modelDefault;
   const modeLabel = permissionModeInfo(startMode).label;
   const canStart = !busy && !!agent && !!text.trim();
   // Start never sits greyed without a reason: one line says what is missing.
@@ -133,7 +139,8 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus, home
   // The choices of whichever picker is open, as menu rows (a check on the current one).
   const menuItems: MenuItem[] = open === 'project' ? projectOptions.map((p) => ({ id: p.id ?? 'none', title: p.label, selected: pid === p.id, testID: p.id ? `project-${p.id}` : 'project-none', onPress: () => setProjectId(p.id) }))
     : open === 'agent' ? agents.map((k) => ({ id: k, title: AGENT_CHOICE_LABEL[k], selected: agent === k, testID: `agent-${k}`, onPress: () => setKind(k) }))
-    : open === 'model' ? [{ id: '', label: V.modelDefault }, ...models].map((m) => ({ id: m.id || 'default', title: m.label || m.id, selected: model === m.id, testID: m.id ? `model-${m.id}` : 'model-default', onPress: () => setModel(m.id) }))
+    // IDX-1370: a row's title is the name without its org path (two lines); the whole id is the detail line when it differs, so two long names never look alike.
+    : open === 'model' ? [{ id: '', label: V.modelDefault }, ...models].map((m) => { const name = m.label || m.id; const title = m.id ? compactModelName(name, MODEL_ROW_MAX) : name; return { id: m.id || 'default', title, ...(/[:/]/.test(m.id) && title !== m.id ? { detail: m.id } : {}), selected: model === m.id, testID: m.id ? `model-${m.id}` : 'model-default', onPress: () => setModel(m.id) }; })
     : open === 'mode' ? modes.map((m) => ({ id: m.id, title: m.label, detail: m.reason ?? m.description, selected: startMode === m.id, disabled: !m.available, testID: `mode-${m.id}`, onPress: () => { if (m.id === 'bypass' && bypassAskNeeded(safety, pid)) setConfirmBypass(true); else setMode(m.id); } }))
     : [];
   return (

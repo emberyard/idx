@@ -3,8 +3,10 @@ import { type KeyboardEvent, type ReactNode, useEffect } from 'react';
 import { cn } from '../lib/cn';
 import { Badge } from './Badge';
 import { Kbd } from './Kbd';
+import { ModelName } from './ModelName';
+import { Tooltip } from './Tooltip';
 
-export interface ListboxOption { id: string; label: string; description?: string; /** ticket 1327: a second line under the label (a search hit's matching text), with its own [start, length] highlights. The row is two lines tall; `marks` then belong to this line's owner. */ second?: { text: string; marks?: ReadonlyArray<readonly [number, number]> }; icon?: ReactNode; keys?: string; group?: string; /** ticket 174: a small tag after the label (e.g. Archived). */ tag?: string; /** ticket 529: dimmed, with its reason in `description`; choosing it does nothing. */ disabled?: boolean; /** ticket 700: [start, length] ranges of `label` drawn as highlighted matches. */ marks?: ReadonlyArray<readonly [number, number]>; /** ticket 712: a small mark right after the label (a chat's CLI mark). */ trail?: ReactNode; /** ticket 935: right-aligned, after the description: a time or a value, the same on every row of a kind. */ meta?: ReactNode }
+export interface ListboxOption { id: string; label: string; description?: string; /** ticket 1327: a second line under the label (a search hit's matching text), with its own [start, length] highlights. The row is two lines tall; `marks` then belong to this line's owner. */ second?: { text: string; marks?: ReadonlyArray<readonly [number, number]> }; icon?: ReactNode; keys?: string; group?: string; /** ticket 174: a small tag after the label (e.g. Archived). */ tag?: string; /** ticket 529: dimmed, with its reason in `description`; choosing it does nothing. */ disabled?: boolean; /** ticket 700: [start, length] ranges of `label` drawn as highlighted matches. */ marks?: ReadonlyArray<readonly [number, number]>; /** ticket 712: a small mark right after the label (a chat's CLI mark). */ trail?: ReactNode; /** ticket 935: right-aligned, after the description: a time or a value, the same on every row of a kind. */ meta?: ReactNode; /** IDX-1370: the label is a model name: cut in the middle with its tag kept (`ModelName`), the search's letters marked. */ fit?: 'model'; /** IDX-1370: the app tooltip on the label (hover, and while the keyboard is on the row when the list says `tipActive`). */ tip?: string }
 
 function enabledIds(options: readonly ListboxOption[]): string[] {
   return options.filter((o) => !o.disabled).map((o) => o.id);
@@ -42,6 +44,12 @@ export interface ListboxProps {
   className?: string;
   /** Set when this list itself is focused (a time list). Omit it and focus stays on the owner, as `Select` does. */
   tabIndex?: number;
+  /** IDX-1370: the typed search, for the marks on `fit: 'model'` labels. */
+  query?: string | undefined;
+  /** IDX-1370: each group heading carries its number of rows. */
+  groupCounts?: boolean;
+  /** IDX-1370: the active row's `tip` is shown (the keyboard moved onto it). */
+  tipActive?: boolean;
   onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
 }
 
@@ -54,7 +62,7 @@ export interface ListboxProps {
 /** ticket 1164: one variant, the picker (a search box over it is the owner's own input; the list is the same). */
 export const LISTBOX_VARIANTS = ['picker'] as const;
 export const LISTBOX_SIZE_TOKENS = { md: 'menu-item' } as const;
-export function Listbox({ id, label, options, activeId, onActiveChange, onSelect, emptyText, titleFirst = false, className, tabIndex, onKeyDown }: ListboxProps) {
+export function Listbox({ id, label, options, activeId, onActiveChange, onSelect, emptyText, titleFirst = false, className, tabIndex, onKeyDown, query, groupCounts = false, tipActive = false }: ListboxProps) {
   // The description starts from nothing and grows into what the label leaves; it gives way first.
   const descClass = titleFirst ? 'min-w-0 grow shrink-[999] basis-0 truncate text-xs text-muted-foreground' : 'min-w-0 flex-1 truncate text-xs text-muted-foreground';
   // Keep the active option visible when the list scrolls inside its container (arrows, paging).
@@ -77,7 +85,7 @@ export function Listbox({ id, label, options, activeId, onActiveChange, onSelect
     <div id={id} role="listbox" aria-label={label} tabIndex={tabIndex} onKeyDown={onKeyDown} aria-activedescendant={activeDesc} data-kit="listbox" data-variant="picker" className={rootClass}>
       {groups.map((g) => (
         <div key={g || 'default'} role="group" aria-label={g || label}>
-          {g ? <div className="px-2 pb-1 pt-2 text-xs font-medium text-muted-foreground">{g}</div> : null}
+          {g ? <div className="flex items-baseline gap-2 px-2 pb-1 pt-2 text-xs font-medium text-muted-foreground"><span className="min-w-0 truncate">{g}</span>{groupCounts ? <span data-group-count className="ml-auto shrink-0 font-normal tabular-nums text-subtle-foreground">{options.filter((o) => (o.group ?? '') === g).length}</span> : null}</div> : null}
           {options.filter((o) => (o.group ?? '') === g).map((o) => (
             <div
               key={o.id}
@@ -95,7 +103,7 @@ export function Listbox({ id, label, options, activeId, onActiveChange, onSelect
               {o.second ? (
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="flex min-w-0 items-center gap-2">
-                    <span data-option-title className="min-w-0 truncate">{o.label}</span>
+                    {titleOf(o, query, o.description ? 'min-w-0 truncate' : 'min-w-0 flex-1 truncate', tipActive && o.id === activeId)}
                     {o.trail}
                     {o.tag ? <Badge>{o.tag}</Badge> : null}
                     {o.description ? <span className={descClass}>{o.description}</span> : null}
@@ -104,7 +112,7 @@ export function Listbox({ id, label, options, activeId, onActiveChange, onSelect
                 </span>
               ) : (
                 <>
-                  <span data-option-title className={!o.description ? 'min-w-0 flex-1 truncate' : titleFirst ? 'min-w-0 truncate' : 'min-w-0 max-w-3/5 shrink-0 truncate'}>{o.marks && o.marks.length > 0 ? <Marked text={o.label} marks={o.marks} /> : o.label}</span>
+                  {titleOf(o, query, !o.description ? 'min-w-0 flex-1 truncate' : titleFirst ? 'min-w-0 truncate' : 'min-w-0 max-w-3/5 shrink-0 truncate', tipActive && o.id === activeId)}
                   {o.trail}
                   {o.tag ? <Badge className="shrink-0">{o.tag}</Badge> : null}
                   {o.description ? <span className={descClass}>{o.description}</span> : null}
@@ -118,6 +126,16 @@ export function Listbox({ id, label, options, activeId, onActiveChange, onSelect
       ))}
     </div>
   );
+}
+
+/** A row's label: plain (with its marks), or a model name (IDX-1370), inside the app tooltip when the row has one. */
+function titleOf(o: ListboxOption, query: string | undefined, cls: string, keyTip: boolean): ReactNode {
+  const body = o.fit === 'model'
+    ? <ModelName text={o.label} query={query} className={cls.replace(' truncate', '')} />
+    : <span data-option-title className={cls}>{o.marks && o.marks.length > 0 ? <Marked text={o.label} marks={o.marks} /> : o.label}</span>;
+  const titled = o.fit === 'model' ? <span data-option-title className={cn('flex', cls.replace(' truncate', ''))}>{body}</span> : body;
+  if (!o.tip) return titled;
+  return <Tooltip label={o.tip} show={keyTip} className={cn('min-w-0', cls.includes('flex-1') && 'flex-1')}>{titled}</Tooltip>;
 }
 
 /** ticket 700: `text` with the given [start, length] ranges in <mark> (ranges outside the text are ignored). */

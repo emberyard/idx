@@ -2,6 +2,8 @@ import { PROVENANCE } from '#config';
 import { CornerDownRight } from 'lucide-react';
 import { isUnresolvedModelId, modelLabel, useTurnModelLabel } from '../composer/models';
 import { CliMark, agentOfSession } from '../ui/CliMark';
+import { ModelName } from '../ui/ModelName';
+import { Tooltip } from '../ui/Tooltip';
 import { useIdx } from '../store/context';
 import type { Lead } from './timeline';
 
@@ -34,7 +36,8 @@ export function TurnAuthor({ sessionId, lead }: { sessionId: string; lead: Lead 
   return (
     <div data-turn-author className="type-meta flex min-w-0 items-center gap-2 font-medium text-muted-foreground">
       {session && agent ? <CliMark session={session} agent={agent} always words surface="panel" /> : null}
-      {model ? <span data-turn-model className="min-w-0 truncate font-normal text-subtle-foreground">{model}</span> : null}
+      {/* IDX-1370: a long name is cut in the middle with its tag kept; the whole name is in the app tooltip. */}
+      {model ? <Tooltip label={model} className="min-w-0"><span data-turn-model className="flex min-w-0 font-normal text-subtle-foreground"><ModelName text={model} className="min-w-0" /></span></Tooltip> : null}
     </div>
   );
 }

@@ -13,6 +13,7 @@ import { BrandMark, isBrandIcon } from '../BrandMark';
 import { modeChoices, type ModeChoice } from './modes';
 import { BypassConfirmBody } from './BypassConfirm';
 import { prLine } from './ShipCard';
+import { compactModelName } from '@idx/protocol/model-search';
 
 const C = PHONE_CHAT_V2.copy;
 export type DetailsPage = 'root' | 'model' | 'mode';
@@ -47,7 +48,8 @@ export function SettingsSheet({ visible, onClose, session, safety, onMode, onMod
   const agent = session?.kind ? (AGENT_CHOICE_LABEL as Partial<Record<string, string>>)[session.kind] ?? session.kind : null;
   const account = useMemo(() => usageView(usage).find((a) => a.provider === session?.kind), [usage, session?.kind]);
   const ship = pr ? phoneShip(pr, checks) : null;
-  const modelText = modelName ?? session?.model ?? C.modelUnknown;
+  // IDX-1370: a long local name shows its short form with its tag kept (the value cell is one line); the picker rows carry the whole id.
+  const modelText = compactModelName(modelName ?? session?.model ?? C.modelUnknown, 28);
   // Not memoised: the Mac's rule for Run without asking is read every time the list is drawn.
   const choices = modeChoices(session?.kind, safety.bypassHeld);
   const choose = (mode: PermissionModeId) => {
@@ -75,7 +77,7 @@ export function SettingsSheet({ visible, onClose, session, safety, onMode, onMod
         <Picker footer={error}>
           <Grouped testID="sheet-model">
             {onModel && models.length > 0 ? models.map((m, i) => {
-              const item: MenuItem = { id: m.id, title: m.label, selected: m.label === modelName || m.id === session?.model, onPress: () => onModel(m.id), testID: `sheet-model-${m.id}` };
+              const short = compactModelName(m.label, 64); const item: MenuItem = { id: m.id, title: short, ...(/[:/]/.test(m.id) && short !== m.id ? { detail: m.id } : {}), selected: m.label === modelName || m.id === session?.model, onPress: () => onModel(m.id), testID: `sheet-model-${m.id}` };
               return <MenuRow key={m.id} item={item} first={i === 0} onPick={() => item.onPress()} />;
             }) : <Row first variant="setting" title={modelText} testID="sheet-model-current" />}
           </Grouped>

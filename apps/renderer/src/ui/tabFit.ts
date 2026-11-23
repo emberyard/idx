@@ -65,6 +65,41 @@ export function fitMiddle(text: string, avail: number, measure: (s: string) => n
   return best;
 }
 
+/**
+ * IDX-1370: how many end letters of a model name are never cut: its tag after the last `:` (`:70b-instruct-q4_K_M`), else its last
+ * two `-` parts (`32b-Q5`). Between long names it is the end that differs (size, quantisation), so the end stays and the middle goes.
+ */
+export function modelTailLength(name: string): number {
+  const colon = name.lastIndexOf(':');
+  if (colon > 0 && name.length - colon <= 28) return name.length - colon;
+  const parts = name.split(/(?=[-_/])/);
+  const tail = parts.slice(-2).join('');
+  return Math.min(name.length - 1, Math.max(6, Math.min(tail.length, 20)));
+}
+
+/** IDX-1370: `fitMiddle` for a model name: its tail (`modelTailLength`) always stays whole; the start fills what is left, then the tail grows. */
+export function fitModelName(text: string, avail: number, measure: (s: string) => number): string {
+  if (measure(text) <= avail) return text;
+  const tailMin = modelTailLength(text);
+  const make = (h: number, t: number): string => `${text.slice(0, h)}…${text.slice(text.length - t)}`;
+  if (measure(make(1, tailMin)) > avail) return fitMiddle(text, avail, measure);
+  let h = 1;
+  let t = tailMin;
+  // Grow the start up to as long as the tail, then both in turn.
+  while (h + t + 1 < text.length) {
+    const growHead = h <= t;
+    const next = growHead ? make(h + 1, t) : make(h, t + 1);
+    if (measure(next) > avail) {
+      if (!growHead) break;
+      const other = make(h, t + 1);
+      if (h + t + 1 >= text.length || measure(other) > avail) break;
+      t += 1; continue;
+    }
+    if (growHead) h += 1; else t += 1;
+  }
+  return make(h, t);
+}
+
 /** The canvas font of an element (built from its parts: the computed `font` shorthand can be empty), with its letter spacing after a "|". */
 export function fontOf(el: Element): string {
   const cs = getComputedStyle(el);

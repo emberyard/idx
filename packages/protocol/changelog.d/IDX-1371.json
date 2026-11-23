@@ -1,0 +1,6 @@
+{
+  "headline": "A local Ollama account lists the models it has right now",
+  "improved": [
+    "A custom endpoint account set to Local on this Mac (the Ollama preset) shows every model the local server lists, with its size, parameters, quantisation and context, without typing their names. Models saved on the account still show; models that only make embeddings are left out. If the server is not running, the saved models show with a line saying so. Nothing is downloaded."
+  ]
+}

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { ACCOUNTS, CLAUDE_CLI } from '@idx/protocol/config';
 import { accountCustomModels, buildAccountEnv, isLocalUrl, meteredAccount, missingConfig } from '../src/accounts/account-env.js';
 import { AccountMetaStore, mergeRateLimit } from '../src/accounts/account-meta.js';
-import { AccountService, childEnv, modelIds, planName, type AccountProbe, type FetchFn } from '../src/accounts/account-service.js';
+import { AccountService, childEnv, localModelList, modelIds, planName, type AccountProbe, type FetchFn } from '../src/accounts/account-service.js';
 import { ProfileService } from '../src/profiles/profile-service.js';
 import { makeTestEnv, unlockedSecrets, type TestEnv } from './helpers.js';
 
@@ -228,9 +228,11 @@ describe('IDX-78 AccountService: names, auto label, usage, per-account models, C
   it('models per account: custom + Bedrock/Vertex = the saved ids (no cloud call); subscription = the SDK list under ITS env; Gemini = ACP', async () => {
     const probes: Array<Record<string, string>> = [];
     const probe: AccountProbe = async (launch) => { probes.push(launch.env); return { models: [{ value: 'sonnet', displayName: 'Sonnet', description: '', supportsAutoMode: false }], account: { subscriptionType: 'pro', email: 'w@x.com' } }; };
-    const { accounts, profiles } = setup({ probe });
+    // IDX-1371: a local endpoint is asked for its live list first; here nothing answers (never the real server on this machine).
+    const refused: FetchFn = async () => { throw Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }); };
+    const { accounts, profiles } = setup({ probe, fetch: refused });
     const c = await profiles.create('claude-custom', 'Ollama', { baseUrl: 'http://localhost:11434', models: 'qwen3-coder, gpt-oss:20b', endpointMode: 'local' });
-    expect(await accounts.models(c.id)).toEqual({ source: 'configured', models: [
+    expect(await accounts.models(c.id)).toEqual({ source: 'configured', detail: ACCOUNTS.custom.discoverCopy.notRunning('localhost:11434'), models: [
       { value: 'qwen3-coder', displayName: 'qwen3-coder', description: 'Saved on this account' },
       { value: 'gpt-oss:20b', displayName: 'gpt-oss:20b', description: 'Saved on this account' },
     ] });
@@ -360,6 +362,48 @@ describe('IDX-78 AccountService: names, auto label, usage, per-account models, C
     expect(dead.ok).toBe(false);
     expect(dead.detail).toMatch(/Not reachable/);
     expect(modelIds('<html>')).toEqual([]);
+  });
+
+  it('IDX-1371: a local endpoint lists its live models (stub Ollama on loopback): facts kept, embedders dropped, saved ids after, cached briefly', async () => {
+    const asked: string[] = [];
+    // Invented names in the Ollama /api/tags shape (size, details, capabilities); not a product list.
+    const tags = { models: [
+      { name: 'hf.co/acme-labs/orchid-coder-32b-instruct-GGUF:Q5_K_M', size: 23_300_000_000, details: { parameter_size: '32.8B', quantization_level: 'Q5_K_M', context_length: 131072 }, capabilities: ['completion', 'tools'] },
+      { name: 'lumen-chat:8b-instruct-q8_0', size: 8_100_000_000, details: { parameter_size: '8.0B', quantization_level: 'Q8_0' } },
+      { name: 'saffron-embed:0.6b', size: 600_000_000, details: {}, capabilities: ['embedding'] },
+    ] };
+    server = createServer((req, res) => {
+      asked.push(`${req.method} ${req.url} ${req.headers.authorization ?? ''}`);
+      if (req.url === '/api/tags') { res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(tags)); return; }
+      res.writeHead(404).end();
+    });
+    await new Promise<void>((r) => server!.listen(0, '127.0.0.1', () => r()));
+    const port = (server.address() as AddressInfo).port;
+    const { accounts, profiles, tick } = setup();
+    const c = await profiles.create('claude-custom', 'Ollama', { baseUrl: `http://127.0.0.1:${port}`, authToken: 'ollama', models: 'my-saved-model, lumen-chat:8b-instruct-q8_0', endpointMode: 'local' });
+    const r = await accounts.models(c.id);
+    expect(r.source).toBe('configured');
+    expect(r.detail).toBeUndefined();
+    expect(r.models.map((m) => m.value)).toEqual(['hf.co/acme-labs/orchid-coder-32b-instruct-GGUF:Q5_K_M', 'lumen-chat:8b-instruct-q8_0', 'my-saved-model']);
+    expect(r.models[0]!.facts).toEqual({ local: true, sizeBytes: 23_300_000_000, parameterSize: '32.8B', quantization: 'Q5_K_M', contextTokens: 131072 });
+    expect(r.models[2]).toEqual({ value: 'my-saved-model', displayName: 'my-saved-model', description: ACCOUNTS.custom.discoverCopy.savedOnly });
+    expect(asked).toEqual(['GET /api/tags Bearer ollama']);
+    await accounts.models(c.id);
+    expect(asked).toHaveLength(1); // cached for a moment
+    tick(ACCOUNTS.custom.discover.cacheMs + 1);
+    await accounts.models(c.id);
+    expect(asked).toHaveLength(2);
+    // A gateway account (billed) is never asked live; its saved ids are the list.
+    const gw = await profiles.create('claude-custom', 'GW', { baseUrl: `http://127.0.0.1:${port}`, models: 'a', endpointMode: 'gateway' });
+    expect((await accounts.models(gw.id)).models.map((m) => m.value)).toEqual(['a']);
+    expect(asked).toHaveLength(2);
+  });
+
+  it('IDX-1371: an OpenAI-style /v1/models list works too; a body that is neither is ignored', () => {
+    expect(localModelList(JSON.stringify({ data: [{ id: 'x:1b' }, { id: 'x:1b' }] }), 1e6, 10)).toEqual([{ value: 'x:1b', displayName: 'x:1b', facts: { local: true } }]);
+    expect(localModelList('<html>', 1e6, 10)).toBeNull();
+    expect(localModelList(JSON.stringify({ models: [] }), 1e6, 10)).toEqual([]);
+    expect(localModelList('x'.repeat(20), 10, 10)).toBeNull();
   });
 
   it('a custom endpoint\'s status is its config only (Local / Gateway + host), never a call', async () => {

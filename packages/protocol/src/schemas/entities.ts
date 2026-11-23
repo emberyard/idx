@@ -1368,6 +1368,17 @@ export const ModelInfo = z.object({
   resolvedModel: z.string().min(1).optional(),
   /** The CLI's own default row (`value === MODELS.defaultAlias`). */
   isDefault: z.boolean().optional(),
+  /**
+   * IDX-1370: plain facts the model's own server reported (a local Ollama list: size on disk, parameter count, quantisation, context).
+   * Shown on the picker's quiet second line; never guessed from the name.
+   */
+  facts: z.object({
+    local: z.boolean().optional(),
+    sizeBytes: z.number().nonnegative().optional(),
+    parameterSize: z.string().max(32).optional(),
+    quantization: z.string().max(32).optional(),
+    contextTokens: z.number().int().positive().optional(),
+  }).optional(),
 });
 export type ModelInfo = z.infer<typeof ModelInfo>;
 /** One file's unified patch for a single assistant turn (subsystem D). */

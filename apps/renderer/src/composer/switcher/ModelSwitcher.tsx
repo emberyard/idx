@@ -18,10 +18,11 @@ import { agentOf, bypassConfirmed, resolveMode } from '../../store/modes';
 import { chatCli, consentedIn, isAntigravityAgent, kindInfo, setProjectDefaultAccount } from '../../store/profiles';
 import { usePrefs } from '../../theme/prefs';
 import { BrandIcon } from '../../ui/BrandIcon';
+import { ModelName } from '../../ui/ModelName';
 import { Button, Dialog, IconButton, Listbox, type ListboxOption, Loader, Popover as KitPopover, Row, SearchField, Segmented, Tooltip, toast } from '../../ui';
 import { BilledModelConfirm } from '../BilledModelConfirm';
 import { confirmBilledModel, needsBilledConfirm } from '../billedModel';
-import { chipModel, isAutoChoice, substitution, modelChipLabel, savedCustomModels, splitLatest, useChatModels, useModelsSeen } from '../models';
+import { chipModel, isAutoChoice, substitution, modelChipLabel, savedCustomModels, shortModelName, splitLatest, useChatModels, useModelsSeen } from '../models';
 const EMPTY_MODELS: readonly ModelInfo[] = [];
 import { tallyModelUse } from '../modelUse';
 import { useChatOptionsState } from '../ChatOptionsPickers';
@@ -114,7 +115,8 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
         aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? trayId(scope) : undefined}
         onClick={toggle} size="sm" className="min-w-0 max-w-full shrink gap-2 border-0 text-muted-foreground shadow-none">
         <AgentMark agent={cli} mark={profile?.config?.acpMark} />
-        <span data-picker-label className="min-w-14 max-w-56 shrink truncate font-medium text-foreground">{label}</span>
+        {/* IDX-1370: a long name reads short (the part after its org path), cut in the middle with its tag kept; the hover has the whole name. */}
+        <span data-picker-label className="flex min-w-14 max-w-56 shrink font-medium text-foreground"><ModelName text={shortModelName(label)} className="min-w-0" /></span>
         {several && profile ? <span data-picker-account className="min-w-0 max-w-32 shrink-[2] truncate text-muted-foreground">{MODEL_SWITCHER.copy.chipAccount(profile.label)}</span> : null}
         {effort ? <span data-picker-effort className="shrink-0 truncate">{effortWord(effort)}</span> : null}
         <ChevronDown className="shrink-0" />
@@ -234,7 +236,8 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const searching = query.trim() !== '';
   /** v5: the agent's panel opens on its few newest models; "All <agent> models" opens the whole list in place (Recent, Most used, A–Z, Favourites). */
   const sections: RowSection[] = useMemo(() => {
-    if (searching) return groupResults(searchRows(allRows, query), multi);
+    // IDX-1370: starred models first, then recent ones, inside each match tier.
+    if (searching) return groupResults(searchRows(allRows, query, (r) => (pinned.includes(r.value) ? 2 : recent.includes(r.value) ? 1 : 0)), multi);
     if (rail === 'fav' || !railAccount) return groupResults(favouriteRows(rowsBy, groups, pinned, currentId), multi);
     const menu = menus.get(railAccount.id)!;
     // A short list (up to COMPACT_MAX rows) is drawn whole, in its sections: there is nothing more behind "All <agent> models".
@@ -246,6 +249,8 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const visible = useMemo(() => shownSections.flatMap((s) => s.rows), [shownSections]);
   const currentKey = visible.find((r) => isCur(r))?.key ?? null;
   const [active, setActive] = useState<string | null>(null);
+  // IDX-1370: the app tooltip follows the keyboard (rows never take focus); the pointer shows it on hover itself.
+  const [keyNav, setKeyNav] = useState(false);
   // The highlight starts on the model in use (or the first row) and follows every new list.
   useEffect(() => { setActive((a) => (a && visible.some((r) => r.key === a) ? a : currentKey ?? visible[0]?.key ?? null)); }, [visible, currentKey]);
   const activeRow = visible.find((r) => r.key === active);
@@ -318,7 +323,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
 
   const railIds = [...(pinned.length > 0 ? ['fav'] : []), ...accounts.map((a) => a.id)];
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setActive(moveHighlight(visible, active, e.key === 'ArrowDown' ? 1 : -1)); return; }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setKeyNav(true); setActive(moveHighlight(visible, active, e.key === 'ArrowDown' ? 1 : -1)); return; }
     if (e.key === 'Enter') { e.preventDefault(); if (activeRow) choose(activeRow); return; }
     if ((e.metaKey || e.ctrlKey) && /^[1-9]$/.test(e.key)) { e.preventDefault(); e.stopPropagation(); const r = visible[Number(e.key) - 1]; if (r) choose(r); return; }
     if (query === '' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
@@ -362,13 +367,17 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     const tags = tagsOf(r);
     const note = rowNote(r);
     const starred = !r.auto && pinned.includes(r.value);
+    const label = rowLabel(r, section?.id === 'compact');
+    // IDX-1370: the name gets the whole first line (cut in the middle, its tag kept); what is said about it goes on a quiet second line.
+    const second = [note, r.facts].filter(Boolean).join(MODELS.facts.separator);
+    const tip = [label, !r.auto && r.value !== label ? r.value : null, r.facts, multi(r.agent) ? `${r.cliName} · ${r.accountLabel}` : r.cliName].filter(Boolean).join('\n');
     return {
       id: r.key,
-      label: rowLabel(r, section?.id === 'compact'),
+      label, fit: 'model' as const, tip,
+      ...(second ? { second: { text: second } } : {}),
       ...(section?.label ? { group: section.label } : {}),
       ...(across ? { icon: <AgentMark agent={r.agent} mark={r.mark} /> } : {}),
       ...(tags.length > 0 ? { tag: tags.join(' \u00b7 ') } : {}),
-      ...(note ? { description: note } : {}),
       trail: (
         <span className="flex shrink-0 items-center gap-1">
           {isCur(r) ? <Check aria-label={C.current} className={cn('size-icon-sm text-foreground', active === r.key && 'sr-only')} /> : null}
@@ -466,9 +475,10 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
                   <Button size="sm" variant="quiet" onClick={() => { close(); actions.openSettings('profiles'); }}>{C.blockedFix}</Button>
                 </div>
               ) : null}
-              <Listbox id={listId} label={C.searchLabel} options={options} activeId={active} onActiveChange={setActive}
+              <Listbox id={listId} label={C.searchLabel} options={options} activeId={active} onActiveChange={(id) => { setKeyNav(false); setActive(id); }}
+                query={searching ? query : undefined} groupCounts={across} tipActive={keyNav}
                 onSelect={(id) => { const r = visible.find((x) => x.key === id); if (r) choose(r); }}
-                emptyText={rail === 'fav' && !searching ? C.noFavourites : C.noMatch} />
+                emptyText={rail === 'fav' && !searching ? C.noFavourites : C.noMatchTry(query)} />
               {railAccount && !searching && rail !== 'fav' && !expanded && total > visible.length ? (
                 <div className="px-1 pt-0.5"><Button variant="quiet" size="sm" data-switch-all onClick={() => { setExpanded(true); search.current?.focus(); }}>{C.allModels(railAccount.cliName)}</Button></div>
               ) : null}
