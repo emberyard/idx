@@ -27,6 +27,24 @@ describe('update centre: pure parts (IDX-1113)', () => {
     expect(items[0]).toMatchObject({ kind: 'app', installed: '0.9.1', available: '0.9.2' });
     expect(agentName('Gemini CLI')).toBe('Gemini');
   });
+  it('IDX-1363: a Nightly Restart that did not install marks the app row failed with the reason, until a run starts', () => {
+    const why = 'Nightly did not close within 30 s, so nothing was changed.';
+    const view = centreView({ state: 'ready', version: 'Nightly abc', applyError: why, failedAt: 1 }, agents([]));
+    expect(itemsOf(view, fresh(), '0.9.1')[0]).toMatchObject({ kind: 'app', state: 'failed', error: why });
+    expect(itemsOf(view, { ...fresh(), phase: 'restarting', withApp: true }, '0.9.1')[0]).toMatchObject({ state: 'updating', error: undefined });
+  });
+  it('IDX-1363: the failed app row says why and Try again asks main to restart again', async () => {
+    const p = preloadMock();
+    const why = 'Nightly did not close within 30 s, so nothing was changed.';
+    vi.mocked(p.update.getStatus).mockResolvedValue({ state: 'ready', version: 'Nightly abc', applyError: why, failedAt: 1 });
+    vi.mocked(p.update.onStatus).mockImplementation(() => () => {});
+    renderWithIdx(<><UpdateCentreEngine /><UpdateButton /></>, { client: createFakeHost({ 'agentUpdates.get': () => agents([]) } as never) });
+    await act(async () => {});
+    act(() => { setCentre({ popover: true }); });
+    expect((await screen.findByTestId('update-centre-app-reason')).textContent).toBe(why);
+    await userEvent.click(screen.getByRole('button', { name: UPDATE_CENTRE.popover.tryAgain }));
+    expect(p.update.install).toHaveBeenCalledTimes(1);
+  });
   it('counts only what IDX can update and not what the person unticked', () => {
     const view = centreView(READY, agents([row(), row({ id: 'codex', name: 'Codex', mode: 'manual', command: 'x', why: 'y' })]));
     const items = itemsOf(view, fresh(), '0.9.1');

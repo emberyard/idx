@@ -10,7 +10,7 @@ import { BrandIcon } from '../ui/BrandIcon';
 import { Button, Check, Dialog, DialogFooter, Fold, IconButton, Loader, Popover, TextLink, Tooltip } from '../ui';
 import { startUpdate } from './UpdateCentre';
 import { useUpdateStatus } from './UpdatePill';
-import { APP_ROW_ID, centreView, highlightsOf, itemsOf, pickedOf, setCentre, toggleTick, updateLabel, useCentre, type CentreView, type UpdateItem } from './updateCentreState';
+import { APP_ROW_ID, centreState, centreView, highlightsOf, itemsOf, pickedOf, setCentre, toggleTick, updateLabel, useCentre, type CentreView, type UpdateItem } from './updateCentreState';
 
 const C = UPDATE_CENTRE;
 const P = C.popover;
@@ -76,7 +76,7 @@ function Right({ item, onRetry }: { item: UpdateItem; onRetry: () => void }) {
     return (
       <span className="flex items-center gap-1" title={item.error}>
         <span className="type-meta text-danger-text">{P.failed}</span>
-        <Button size="sm" variant="quiet" onClick={onRetry} data-update-focus="">{P.retry}</Button>
+        <Button size="sm" variant="quiet" onClick={onRetry} data-update-focus="">{item.kind === 'app' ? P.tryAgain : P.retry}</Button>
       </span>
     );
   }
@@ -103,6 +103,11 @@ export function UpdatePopover({ view, anchor, open }: { view: CentreView; anchor
   const hasApp = items.some((i) => i.kind === 'app');
   const notes = highlightsOf(view.app?.notes).shown;
   const label = running ? P.updating : done ? P.done : updateLabel(picked.count, picked.total);
+  // ticket 1363: the app's Restart did not install; Try again asks main again (it asks first when chats are running).
+  const retryApp = () => {
+    setCentre({ popover: false, phase: 'restarting' });
+    void preload().update.install().finally(() => { if (centreState().phase === 'restarting') setCentre({ phase: 'idle' }); });
+  };
   const start = () => {
     if (done) { setCentre({ popover: false }); return; }
     if (picked.withApp) setCentre({ popover: false, dialog: true });
@@ -132,8 +137,11 @@ export function UpdatePopover({ view, anchor, open }: { view: CentreView; anchor
                 <span className="grid size-control-xs shrink-0 place-items-center"><Lead item={item} ticked={!s.unticked.includes(item.id)} onTick={() => toggleTick(item.id)} running={running} /></span>
                 <span className="grid size-icon shrink-0 place-items-center"><Mark item={item} /></span>
                 <span className="min-w-0 flex-1 truncate type-ui text-foreground" title={item.name}>{item.name}</span>
-                <span className="shrink-0"><Right item={item} onRetry={() => void startUpdate(client, [item.id], false)} /></span>
+                <span className="shrink-0"><Right item={item} onRetry={() => (item.kind === 'app' ? retryApp() : void startUpdate(client, [item.id], false))} /></span>
               </div>
+              {item.kind === 'app' && item.state === 'failed' && item.error ? (
+                <p className="pb-1 pl-14 type-meta text-foreground" data-testid="update-centre-app-reason">{item.error}</p>
+              ) : null}
               {item.id === APP_ROW_ID && notes.length > 0 ? (
                 <Fold label={P.whatsNew} className="pl-14" headerClassName="type-meta">
                   <ul className="flex flex-col gap-1 pb-1 pl-5 type-meta text-muted-foreground" data-testid="update-centre-notes">{notes.map((n) => <li key={n}>{n}</li>)}</ul>

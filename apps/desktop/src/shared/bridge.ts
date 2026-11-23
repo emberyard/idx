@@ -223,7 +223,8 @@ export type UpdateStatus =
    * check the user asked for is running; `error`: that check failed (the downloaded update is still ready).
    */
   /** `notes`: the update's one or two headline changes (from its release notes), shown before restarting. */
-  | { phase: 'ready'; version: string; skipped?: boolean; checking?: boolean; checkedAt?: number; error?: string; failedAt?: number; notes?: string[] }
+  /** `applyError` (IDX-1363, Nightly): Restart was clicked but the update did not install; plain-words reason, offer "Try again". */
+  | { phase: 'ready'; version: string; skipped?: boolean; checking?: boolean; checkedAt?: number; error?: string; failedAt?: number; notes?: string[]; applyError?: string }
   | { phase: 'installing'; version: string }
   /** `version`: the update whose download failed (Retry checks again). */
   | { phase: 'error'; message: string; version?: string; failedAt?: number };

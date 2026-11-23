@@ -889,13 +889,14 @@ async function main(): Promise<void> {
   // IDX-1113: a script-built Nightly shows its staged build in the same quiet "Update ready" pill; one click runs the update script's
   // --apply (it asks before stopping a running chat, quits and reopens Nightly). "Check for updates" runs the script.
   let nightlyStaged: string | null = null;
-  const stagedNow = (): { sha: string; prs: string[] } | null => {
+  const stagedNow = (): { sha: string; prs: string[]; applyError?: string; failedAt?: number } | null => {
     if (!NIGHTLY_LOCAL) return null;
     const i = readNightlyInfo({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), home: homedir(), userData });
-    return i.staged ? { sha: i.staged.sha.slice(0, 9), prs: [] } : null;
+    // IDX-1363: a Restart that did not install shows why (from the update script), with "Try again".
+    return i.staged ? { sha: i.staged.sha.slice(0, 9), prs: [], ...(i.applyFailed ? { applyError: i.applyFailed.why, failedAt: i.applyFailed.at } : {}) } : null;
   };
   const nightlyAwareUpdater: Pick<UpdaterController, 'check' | 'install' | 'skip' | 'getStatus'> = !NIGHTLY_LOCAL ? updater : {
-    getStatus: () => { const st = stagedNow(); return st ? { phase: 'ready', version: `Nightly ${st.sha}` } : { phase: 'current', version: app.getVersion(), checkedAt: Date.now() }; },
+    getStatus: () => { const st = stagedNow(); return st ? { phase: 'ready', version: `Nightly ${st.sha}`, ...(st.applyError ? { applyError: st.applyError, failedAt: st.failedAt } : {}) } : { phase: 'current', version: app.getVersion(), checkedAt: Date.now() }; },
     check: () => { startNightlyScript({ info: readNightlyInfo({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), home: homedir(), userData }).build, action: 'update', execPath: process.execPath, home: homedir() }); },
     install: async () => {
       if (!(await confirmStopChats(NIGHTLY_CHANNEL.words.updateNow))) return;
@@ -905,7 +906,8 @@ async function main(): Promise<void> {
   };
   if (NIGHTLY_LOCAL) {
     const t = setInterval(() => {
-      const st = stagedNow()?.sha ?? null;
+      const s = stagedNow();
+      const st = s ? `${s.sha}:${s.failedAt ?? ''}` : null; // a new refusal is pushed too, not only a new staged build
       if (st !== nightlyStaged) { nightlyStaged = st; windows.broadcast(IPC.updateStatus, nightlyAwareUpdater.getStatus()); }
     }, NIGHTLY_CHANNEL.activityEveryMs);
     t.unref();
