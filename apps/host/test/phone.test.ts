@@ -997,8 +997,10 @@ describe('phone gateway end to end', () => {
     expect(info.features).toEqual(PHONE_COMPAT.features.map((f) => f.id));
     // Nothing but those facts: no paths, names, chats.
     // IDX-1347: plus where the sealed home Wi-Fi path is and this Mac's link id (bound into the seal; not a secret).
-    expect(Object.keys(info).sort()).toEqual(['app', 'features', 'hostVersion', 'link', 'pairing', 'phone', 'protocol']);
+    // IDX-1356: plus this Mac's public find id (the same one its Bonjour advert carries), so a QR and a found pairing are one entry.
+    expect(Object.keys(info).sort()).toEqual(['app', 'features', 'find', 'hostVersion', 'link', 'pairing', 'phone', 'protocol']);
     expect(Object.keys(info.link as object).sort()).toEqual(['path', 'room']);
+    expect(info.find).toEqual({ id: expect.stringMatching(/^[0-9a-f]{16}$/) });
     expect((await http(port, 'GET', PHONE_COMPAT.infoPath, { host: 'evil.example' })).status).toBe(421);
   });
 
