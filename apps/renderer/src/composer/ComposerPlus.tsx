@@ -2,7 +2,7 @@ import { CHAT_SETTINGS, COMPOSER } from '#config';
 import { CHAT_SURFACE } from '@idx/protocol/config-chatstd';
 import { LEAD } from '@idx/protocol/config-lead';
 import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
-import { Columns3, Paperclip, Plus, SlidersHorizontal } from 'lucide-react';
+import { Columns3, GitBranch, Paperclip, Plus, SlidersHorizontal } from 'lucide-react';
 import { type RefObject, useCallback, useRef, useState } from 'react';
 import { DelegateDialog } from '../orchestration/DelegateDialog';
 import { useOrchBoard, useOrchestrationOn } from '../orchestration/useBoard';
@@ -27,7 +27,7 @@ export function ComposerPlus({ disabled, onAttach, onTry, sessionId }: { disable
     <>
       <DropdownMenu label={COMPOSER.plusMenu} side="top" anchorRef={anchor as RefObject<HTMLElement | null>} entries={[
         { kind: 'item', id: 'attach', label: COMPOSER.attachFiles, icon: Paperclip, ...(disabled ? { disabled: true } : {}), onSelect: onAttach },
-        ...(showHand ? [{ kind: 'item' as const, id: 'hand', label: CHAT_SURFACE.hand, ...(leadOff ? { disabled: true, description: LEAD.switchOff } : {}), onSelect: () => setHand(true) }] : []),
+        ...(showHand ? [{ kind: 'item' as const, id: 'hand', label: CHAT_SURFACE.hand, icon: GitBranch, ...(leadOff ? { disabled: true, description: LEAD.switchOff } : {}), onSelect: () => setHand(true) }] : []),
         ...(onTry ? [{ kind: 'item' as const, id: 'try-ways', label: TRY_N_WAYS.copy.menu, icon: Columns3, onSelect: onTry }] : []),
         { kind: 'item', id: 'chat-settings', label: CHAT_SETTINGS.title, icon: SlidersHorizontal, onSelect: () => setSettings(true) },
       ]} trigger={(p) => (

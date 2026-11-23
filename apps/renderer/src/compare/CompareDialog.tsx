@@ -112,7 +112,7 @@ function AgentRow({ profiles, models, pick, onPick, onRemove, canRemove }: {
   return (
     <div className="flex items-center gap-1 px-2">
       <DropdownMenu label="Model" side="bottom" shape="model" entries={entries} trigger={(p) => (
-        <Button {...p} variant="ghost" size="sm" aria-label={`Model: ${label}`} data-compare-agent className="min-w-0 max-w-full shrink gap-2 border-0 font-normal text-muted-foreground shadow-none">
+        <Button look="text" {...p} variant="ghost" size="sm" aria-label={`Model: ${label}`} data-compare-agent className="min-w-0 max-w-full shrink gap-2 border-0 text-muted-foreground shadow-none">
           <AgentMark agent={agent} className="shrink-0" />
           <span data-picker-label className="min-w-14 max-w-56 shrink truncate font-medium text-foreground">{label}</span>
           <ChevronDown className="shrink-0" />

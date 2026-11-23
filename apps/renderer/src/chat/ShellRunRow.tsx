@@ -68,7 +68,7 @@ export function ShellRunRow({ item, sessionId, enter }: { item: ShellItem; sessi
   return (
     <div data-shell-run data-status={part.status} data-testid="shell-run" className={cn('min-w-0', enter && 'animate-message-in')}>
       <div className="flex min-w-0 items-center gap-1">
-        <Button variant="quiet" size="sm" {...fold.buttonProps} className="justify-start gap-1.5 font-normal group/step flex-1 gap-2 text-foreground min-w-0">
+        <Button look="text" variant="quiet" size="sm" {...fold.buttonProps} className="justify-start gap-1.5 group/step flex-1 gap-2 text-foreground min-w-0">
           <FoldChevron open={fold.open} />
           <SquareTerminal aria-hidden className={cn('size-icon shrink-0', failed ? 'text-error-foreground' : 'text-muted-foreground')} />
           <span className="shrink-0 font-normal">{C.rowTitle}</span>

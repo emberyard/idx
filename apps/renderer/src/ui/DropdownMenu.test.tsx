@@ -267,6 +267,17 @@ it('a danger row has a separator above it, a shield in the danger colour and kee
   expect(items[1]).toHaveTextContent('Cannot be undone');
 });
 
+it('ticket 1355: in a menu with no icons a danger row keeps its red label and draws no shield (no row has an icon then)', async () => {
+  await open([
+    { kind: 'item', id: 'a', label: 'Rename…', onSelect: noop },
+    { kind: 'item', id: 'b', label: 'Reveal in Finder', onSelect: noop },
+    { kind: 'item', id: 'd', label: 'Remove from list', destructive: true, onSelect: noop },
+  ]);
+  const items = screen.getAllByRole('menuitem');
+  expect(items.every((r) => r.querySelector('svg') === null)).toBe(true);
+  expect(items[2]!.className).toContain('text-danger-text');
+});
+
 it('a danger row first in the menu or after a separator gets no extra separator', async () => {
   await open([
     { kind: 'item', id: 'd', label: 'Danger', destructive: true, onSelect: noop },

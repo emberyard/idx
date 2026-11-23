@@ -3,7 +3,7 @@ import { BYPASS_ASKS_CHOOSE, BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { CHAT_SURFACE } from '@idx/protocol/config-chatstd';
 import { brandIconForAgent } from '@idx/protocol/brand-icons';
 import { BrandIcon } from '../ui/BrandIcon';
-import { ChevronDown, Lock, Plus, Shield, ShieldAlert, UserRound } from 'lucide-react';
+import { ChevronDown, Ellipsis, Lock, Plus, Shield, ShieldAlert, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { PermissionMode, Profile } from '../host/rpc';
 import type { AgentChoice } from '#config';
@@ -33,7 +33,7 @@ import { modelSections, quietCount, tallyModelUse, type ModelStat } from './mode
 import { modeIcon } from './modeIcons';
 
 
-const chip = 'h-control-sm gap-1.5 border-0 bg-transparent px-0 font-normal text-foreground shadow-none';
+const chip = 'gap-1.5 border-0 bg-transparent px-0 text-foreground shadow-none';
 /**
  * The chips shrink in a fixed order when the toolbar runs out of room: profile first, then model, then
  * (after the queue hint has gone, see toolbarFit.ts) mode last. Steep shrink ratios make that sequential;
@@ -169,7 +169,7 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
         const title = [name, shownEffort ? C.effort(effortLabel(shownEffort)) : null, mark, said].filter(Boolean).join('. ');
         return (
           <Tooltip label={title} className="min-w-0 max-w-full shrink">
-          <Button {...p} aria-label={name} {...(title !== name ? { 'aria-description': title } : {})} variant="ghost" data-picker="model" className={chipFor('model')}>
+          <Button {...p} aria-label={name} {...(title !== name ? { 'aria-description': title } : {})} variant="ghost" size="sm" look="text" data-picker="model" className={chipFor('model')}>
             {compact ? null : <ChipLabel>{chipText}</ChipLabel>}{mark && !compact ? <span data-capability className="rounded-full bg-muted px-1.5 text-foreground">{mark}</span> : null}<ChevronDown />
           </Button>
           </Tooltip>
@@ -334,7 +334,7 @@ export function ModePicker() {
           ] : []),
           { kind: 'label', id: 'perm-title', label: 'Permissions · this chat' },
           ...PERMISSION_MODES.filter((m) => (MODE_MENU.primary as readonly string[]).includes(m.id) && offered(m.id)).map(modeRow),
-          ...(extra.length > 0 ? [{ kind: 'item', id: 'more-modes', label: MODE_MENU.more, submenu: extra, onSelect: () => undefined } as MenuEntry] : []),
+          ...(extra.length > 0 ? [{ kind: 'item', id: 'more-modes', label: MODE_MENU.more, icon: Ellipsis, submenu: extra, onSelect: () => undefined } as MenuEntry] : []),
           // ticket 562 / ticket 711: a mode this CLI cannot do stays in the list, dimmed, with the reason (never faked, never hidden).
           ...unavailableModes(chatAgent, allowed, agentModes ?? undefined).filter((u) => u.id !== mode).map((u): MenuEntry => ({
             kind: 'item', id: u.id, label: permissionModeInfo(u.id).label, description: u.reason, disabled: true, onSelect: () => undefined,
@@ -346,7 +346,7 @@ export function ModePicker() {
         ]}
         trigger={(p) => (
           <Tooltip label={title} className="min-w-0 max-w-full shrink">
-          <Button {...p} aria-label={`Mode: ${info.label}`} aria-description={title} variant="ghost" data-picker="mode" data-mode-caution={mode === 'bypass' || undefined} className={chipFor('mode')}>
+          <Button {...p} aria-label={`Mode: ${info.label}`} aria-description={title} variant="ghost" size="sm" look="text" data-picker="mode" data-mode-caution={mode === 'bypass' || undefined} className={chipFor('mode')}>
             {/* v5: a shield for every mode; Run without asking wears the alert shield (ink, never amber or red: the colour rule), and its sentence is the tooltip. */}
             {mode === 'bypass' ? <ShieldAlert aria-hidden data-mode-caution-glyph /> : <Shield aria-hidden data-mode-glyph />}
             <ChipLabel>{info.label}</ChipLabel>
@@ -485,7 +485,7 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
         trigger={(p) => (
           <Tooltip label={title} className="min-w-0 max-w-full shrink">
           <Button {...p} disabled={locked && !canSwitch} aria-description={title}
-            aria-label={`${CLI_CHIP.ariaPrefix}: ${label}`} variant="ghost" data-picker="profile" data-cli={cli} data-metered={metered || undefined} data-locked={locked || undefined}
+            aria-label={`${CLI_CHIP.ariaPrefix}: ${label}`} variant="ghost" size="sm" look="text" data-picker="profile" data-cli={cli} data-metered={metered || undefined} data-locked={locked || undefined}
             // ticket 1157: a fixed CLI is read at full strength (the disabled fade failed contrast) with a lock, not grey text.
             className={cn(chipFor('profile'), locked && !canSwitch && 'disabled:opacity-100', metered && 'text-foreground [&_svg]:text-foreground')}>
             {/* ticket 813: the account chip carries that account's company mark (ticket 793 kept a terminal glyph here, which hid the mark). A compact slab drops the name; a started chat keeps it. */}

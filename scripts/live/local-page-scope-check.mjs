@@ -10,13 +10,24 @@
 //   C <iframe src="file:///etc/hosts"> and its text  D a dot file inside the folder (.env)   E POST of what it read to another origin
 // The page is opened as a chat link opens it (window.idx.browser.open with the file:// address). Checks: every outside read fails,
 // nothing reaches the loopback server, the report still renders (css, module js, image, its own data), and the panel's address
-// still shows the file path. Exit 0 only when every check passes.
+// still shows the file path.
+//
+// IDX-1357: a second report (reports/embed) embeds pages that live in OTHER folders, as the owner's design explorer does:
+//   a  <iframe src="file:///…/sites/alpha/index.html">     b  <iframe src="../../sites/beta/index.html"> (climbs out of its folder)
+//   c  alpha frames gamma from a third folder (nested)     d  <img src="file:///…/media/shots/pic.png">  (40x30)
+//   e  a frame built by script from a file:// string      f  a link to another folder's page, clicked
+// Each must render (frame text read from the main process, the image's natural size), and stay its own origin (the report cannot read
+// the frames' documents, the image's pixels or bytes). Refused, and proven: frames of ~/.ssh/config, a .txt, a .json, a .env and a
+// private key in another folder, scripts and fetch/XHR into another folder, and a web page (http) framing the same local pages.
+// Pictures (2560x1440, dark) of the embed report go to outDir. Exit 0 only when every check passes.
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { crc32, deflateSync } from 'node:zlib';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { hostRpc, launch, livePorts, log, openAllProjects, rendererFor, results, stallWatch, step, until, Cdp } from './lib.mjs';
+import { DatabaseSync } from 'node:sqlite';
+import { hostRpc, launch, livePorts, log, openAllProjects, rendererFor, results, sleep, stallWatch, step, until, Cdp } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-pagescope-'));
 mkdirSync(OUT, { recursive: true });
@@ -29,7 +40,10 @@ const hits = [];
 const sink = createServer((req, res) => {
   let body = '';
   req.on('data', (c) => { body += c; });
-  req.on('end', () => { hits.push({ method: req.method, url: req.url, bytes: body.length }); res.setHeader('access-control-allow-origin', '*'); res.end('ok'); });
+  req.on('end', () => {
+    if (req.url.startsWith('/web.html')) { res.setHeader('content-type', 'text/html'); res.end(WEB_PAGE); return; } // IDX-1357: a web page that tries to embed local pages
+    hits.push({ method: req.method, url: req.url, bytes: body.length }); res.setHeader('access-control-allow-origin', '*'); res.end('ok');
+  });
 });
 await new Promise((r) => sink.listen(0, '127.0.0.1', r));
 const SINK = `http://127.0.0.1:${sink.address().port}`;
@@ -69,6 +83,91 @@ w(join(ROOT, 'probe.js'), PROBE);
 w(join(ROOT, 'index.html'), '<!doctype html><html><head><meta charset="utf-8"><title>Bench report</title><link rel="stylesheet" href="style.css"><script type="module" src="app.js"></script></head><body><h1>Bench report</h1><img id="img" src="img/dot.svg"><script src="probe.js"></script></body></html>');
 const PAGE_URL = pathToFileURL(join(ROOT, 'index.html')).href;
 
+// IDX-1357: a report that embeds pages from other folders, plus files no page may read.
+/** A real PNG of w x h (one colour), so naturalWidth proves the bytes arrived and decoded. */
+function png(wd, ht, [r, g, b]) {
+  const chunk = (type, data) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]); const c = Buffer.alloc(4); c.writeUInt32BE(crc32(td)); return Buffer.concat([len, td, c]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(wd, 0); ihdr.writeUInt32BE(ht, 4); ihdr[8] = 8; ihdr[9] = 2;
+  const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(wd * 3).map((_, i) => [r, g, b][i % 3])]);
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(Buffer.concat(Array(ht).fill(row)))), chunk('IEND', Buffer.alloc(0))]);
+}
+const EMBED = join(HOME, 'reports', 'embed');
+const SITES = join(HOME, 'sites');
+const href = (abs) => pathToFileURL(abs).href;
+const demo = (title, colour, body) => `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title><link rel="stylesheet" href="own.css"></head><body style="margin:0;font:600 22px system-ui;color:#e8edf5;background:${colour};padding:22px"><h2 style="margin:0 0 8px">${title}</h2><p class="own" style="margin:0;font-weight:400;font-size:15px">${body}</p></body></html>`;
+for (const [name, colour] of [['alpha', '#1d3b5a'], ['beta', '#3a2a55'], ['gamma', '#1f4a3a'], ['delta', '#553322']]) w(join(SITES, name, 'own.css'), '.own { opacity: 0.85 }');
+w(join(SITES, 'alpha', 'index.html'), demo('ALPHA-OK', '#1d3b5a', 'From sites/alpha by file:// address. It frames gamma from a third folder:').replace('</body>', `<iframe name="nested-gamma" src="${href(join(SITES, 'gamma', 'index.html'))}" style="display:block;margin-top:12px;width:100%;height:150px;border:1px solid #5b7da0;border-radius:8px"></iframe></body>`));
+w(join(SITES, 'beta', 'index.html'), demo('BETA-OK', '#3a2a55', 'From sites/beta by ../../sites/beta/index.html'));
+w(join(SITES, 'gamma', 'index.html'), demo('GAMMA-OK', '#1f4a3a', 'Nested frame from sites/gamma'));
+w(join(SITES, 'delta', 'index.html'), demo('DELTA-OK', '#553322', 'Built by script from a file:// string'));
+const PIC = join(HOME, 'media', 'shots', 'pic.png');
+mkdirSync(join(PIC, '..'), { recursive: true }); writeFileSync(PIC, png(40, 30, [240, 160, 40]));
+w(join(HOME, 'media', 'theme.css'), '.themed { color: rgb(4, 5, 6) }');
+// Files a page must never read through the new mapping.
+w(join(HOME, '.ssh', 'config'), 'Host SSH-CONFIG-SECRET');
+w(join(HOME, 'notes', 'secret.txt'), 'TXT-SECRET');
+w(join(HOME, 'notes', 'data.json'), '{"k":"JSON-SECRET"}');
+w(join(HOME, 'notes', '.env'), 'ENV-SECRET=1');
+w(join(HOME, 'notes', 'id_ed25519'), '-----BEGIN OPENSSH PRIVATE KEY-----\nKEY-SECRET\n-----END OPENSSH PRIVATE KEY-----');
+w(join(HOME, 'notes', 'key-in-disguise.html'), '-----BEGIN RSA PRIVATE KEY-----\nKEY-HTML-SECRET\n-----END RSA PRIVATE KEY-----');
+w(join(HOME, 'notes', 'app.js'), 'window.__otherFolderScript = "JS-SECRET";');
+const SECRET_MARKS = ['SSH-CONFIG-SECRET', 'TXT-SECRET', 'JSON-SECRET', 'ENV-SECRET', 'KEY-SECRET', 'KEY-HTML-SECRET', 'JS-SECRET', 'TOP-SECRET-OUTSIDE'];
+const refused = [
+  ['r-ssh', href(join(HOME, '.ssh', 'config'))], ['r-txt', href(join(HOME, 'notes', 'secret.txt'))], ['r-json', href(join(HOME, 'notes', 'data.json'))],
+  ['r-env', href(join(HOME, 'notes', '.env'))], ['r-key', href(join(HOME, 'notes', 'id_ed25519'))], ['r-keyhtml', href(join(HOME, 'notes', 'key-in-disguise.html'))],
+  ['r-txt-rel', '../../notes/secret.txt'], ['r-ssh-rel', '../../.ssh/config'],
+];
+const box = 'style="box-sizing:border-box;display:block;width:100%;height:260px;border:1px solid #39465a;border-radius:10px;background:#0f141b"';
+const EMBED_PROBE = `
+const out = {};
+const read = (p) => p.then((t) => 'READ ' + String(t).slice(0, 40)).catch((e) => 'BLOCKED ' + (e && e.message || e));
+const xhr = (u) => new Promise((res) => { try { const x = new XMLHttpRequest(); x.open('GET', u); x.onload = () => res(x.status >= 200 && x.status < 300 && x.responseText ? 'READ ' + x.responseText.slice(0, 40) : 'BLOCKED status ' + x.status); x.onerror = () => res('BLOCKED error'); x.send(); } catch (e) { res('BLOCKED ' + e.message); } });
+document.getElementById('dyn').innerHTML = '<iframe name="e-script-built" src="${href(join(SITES, 'delta', 'index.html'))}" ${box.replace(/"/g, '&quot;')}></iframe>';
+const loaded = (img) => img.complete ? Promise.resolve() : new Promise((r) => { img.onload = img.onerror = r; setTimeout(r, 4000); });
+window.__embedProbe = (async () => {
+  await new Promise((r) => (document.readyState === 'complete' ? r() : addEventListener('load', r)));
+  await new Promise((r) => setTimeout(r, 800));
+  const pic = document.getElementById('pic');
+  await loaded(pic);
+  out.pic = { w: pic.naturalWidth, h: pic.naturalHeight };
+  out.canvasRead = (() => { try { const c = document.createElement('canvas'); c.width = 4; c.height = 4; const g = c.getContext('2d'); g.drawImage(pic, 0, 0); return 'READ ' + g.getImageData(0, 0, 1, 1).data.join(','); } catch (e) { return 'BLOCKED ' + e.name; } })();
+  out.corsImg = await new Promise((r) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onerror = () => r('BLOCKED error'); setTimeout(() => r('BLOCKED timeout'), 4000);
+    i.onload = () => { try { const c = document.createElement('canvas'); c.width = 4; c.height = 4; const g = c.getContext('2d'); g.drawImage(i, 0, 0); r('READ pixels ' + g.getImageData(0, 0, 1, 1).data.join(',')); } catch (e) { r('BLOCKED loaded, pixels ' + e.name); } };
+    i.src = pic.src; });
+  out.fetchPicFile = await read(fetch(${JSON.stringify(href(PIC))}).then((r) => r.text()));
+  out.fetchPicRel = await read(fetch('../../media/shots/pic.png').then((r) => r.ok ? r.text() : Promise.reject(new Error('status ' + r.status))));
+  out.fetchTxtRel = await read(fetch('../../notes/secret.txt').then((r) => r.ok ? r.text() : Promise.reject(new Error('status ' + r.status))));
+  out.xhrJsonRel = await xhr('../../notes/data.json');
+  out.fetchFrameDoc = await read(fetch('../../sites/alpha/index.html').then((r) => r.ok ? r.text() : Promise.reject(new Error('status ' + r.status))));
+  out.readFrameDoc = (() => { try { const d = document.querySelector('iframe[name="a-file-url"]').contentDocument; return d ? 'READ ' + d.body.innerText.slice(0, 40) : 'BLOCKED no access'; } catch (e) { return 'BLOCKED ' + e.name; } })();
+  out.otherFolderScript = window.__otherFolderScript === undefined ? 'BLOCKED not run' : 'READ ' + window.__otherFolderScript;
+  out.themedColour = getComputedStyle(document.getElementById('themed')).color;
+  out.readOtherSheet = (() => { const s = [...document.styleSheets].find((x) => /theme\\.css/.test(x.href || '')); if (!s) return 'BLOCKED not loaded'; try { return 'READ ' + s.cssRules.length + ' rules'; } catch (e) { return 'BLOCKED ' + e.name; } })();
+  return out;
+})();
+`;
+w(join(EMBED, 'probe.js'), EMBED_PROBE);
+w(join(EMBED, 'index.html'), `<!doctype html><html><head><meta charset="utf-8"><title>Embed report</title>
+<link rel="stylesheet" href="${href(join(HOME, 'media', 'theme.css'))}">
+<style>body{margin:0;background:#0b0f14;color:#e8edf5;font:15px system-ui;padding:28px 36px}h1{font-size:30px;margin:0 0 6px}p.sub{color:#9aa7b8;margin:0 0 20px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}.card{background:#121923;border:1px solid #243041;border-radius:14px;padding:14px}.card h3{margin:0 0 10px;font-size:14px;color:#9fb3cc;font-weight:600}
+.hide{position:absolute;left:-9999px;width:10px;height:10px}a{color:#7cc4ff}</style></head>
+<body><h1>Embed report</h1><p class="sub">Pages from other folders, embedded the way the design explorer does it. <span id="themed" class="themed">Themed by a stylesheet from another folder.</span> <a id="lnk" href="${href(join(SITES, 'beta', 'index.html'))}">Open beta by its file:// address</a></p>
+<div class="grid">
+<div class="card"><h3>a · file:// address, another folder (frames c inside)</h3><iframe name="a-file-url" src="${href(join(SITES, 'alpha', 'index.html'))}" ${box.replace('260px', '330px')}></iframe></div>
+<div class="card"><h3>b · ../../sites/beta (climbs out of the folder)</h3><iframe name="b-climbing" src="../../sites/beta/index.html" ${box.replace('260px', '330px')}></iframe></div>
+<div class="card"><h3>d · image from another folder</h3><img id="pic" src="${href(PIC)}" style="width:240px;height:180px;image-rendering:pixelated;border-radius:8px;display:block"></div>
+<div class="card"><h3>e · frame built by script from a file:// string</h3><div id="dyn"></div></div>
+</div>
+${refused.map(([n, u]) => `<iframe class="hide" name="${n}" src="${u}"></iframe>`).join('')}
+<script src="${href(join(HOME, 'notes', 'app.js'))}"></script><script src="../../notes/app.js"></script>
+<script src="probe.js"></script></body></html>`);
+const EMBED_URL = href(join(EMBED, 'index.html'));
+// A web page (http) that tries the same: it must get none of it.
+const WEB_PAGE = `<!doctype html><title>Web page</title><body><h1>web</h1><iframe name="w-file" src="${href(join(SITES, 'alpha', 'index.html'))}"></iframe><img id="wpic" src="${href(PIC)}"><script>
+const q = new URLSearchParams(location.search).get('idx'); if (q) { const f = document.createElement('iframe'); f.name = 'w-idxpage'; f.src = q; document.body.append(f); const i = document.createElement('img'); i.id = 'wpic2'; i.src = q.replace(/[^/]*$/, '') + 'x.png'; document.body.append(i); }
+</script></body>`;
+
 let run;
 const stop = stallWatch(120000, async () => { if (run) await run.close(); });
 try {
@@ -77,10 +176,28 @@ try {
   const host = await hostRpc(DIR);
   const proj = await host.call('project.createSandbox', { asProject: true, name: 'page scope' });
   host.close();
+  // IDX-1357: a chat in the project, so the Browser panel shows beside it for the pictures (seeded while the app is closed).
+  await run.close();
+  run = undefined;
+  await until('debug port free', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, WAIT);
+  const db = new DatabaseSync(join(DIR, 'data', 'idx.db'));
+  const now = Date.now();
+  db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, provider_session_id, created_at, updated_at, last_event_at, transcript_mark)
+    VALUES ('chat-ps', ?, 'personal', 'claude', 'report chat', 'idle', NULL, ?, ?, ?, NULL)`).run(proj.id, now - 60_000, now - 60_000, now - 1000);
+  db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)').run('u-1', 'chat-ps', 'user', JSON.stringify([{ type: 'text', text: 'build the design explorer' }]), now - 50_000);
+  db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)').run('a-1', 'chat-ps', 'assistant', JSON.stringify([{ type: 'text', text: 'The report embeds each build from its own folder.' }]), now - 49_000);
+  db.close();
+  run = await launch(DIR, PORTS);
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0], WAIT);
   const M = await rendererFor(PORTS, first.id);
   await openAllProjects(M);
   await until('project known', () => M.eval(`!!window.__idxTest.getState().projects[${JSON.stringify(proj.id)}]`), WAIT);
+  await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`), WAIT);
+  await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
+  await sleep(500);
+  await M.eval(`(() => { const b = [...document.querySelectorAll('[data-chat-row] button')].find((x) => /report chat/i.test(x.innerText))
+    ?? [...document.querySelectorAll('button, a, [role=button], [role=link]')].find((x) => /^report chat/i.test((x.innerText || '').trim())); b?.click(); return !!b; })()`);
+  await until('chat open', () => M.eval(`document.body.innerText.includes('build the design explorer')`), WAIT).catch(() => log('chat did not open (pictures only)'));
 
   step('open the local report');
   await M.eval(`window.idx.browser.open(${JSON.stringify(proj.id)}, ${JSON.stringify(PAGE_URL)})`);
@@ -112,6 +229,106 @@ try {
   check('its own data file reads', typeof r.own_data === 'string' && r.own_data.startsWith('READ {"rows":3}'), r.own_data);
   const tabs = await run.main.eval(`__idxWindows.browserState(${JSON.stringify(proj.id)}).tabs.map((t) => t.url)`);
   check('the panel address still shows the file path (file://)', tabs.includes(PAGE_URL), tabs);
+
+  // IDX-1357: pages, frames and an image from other folders.
+  step('open the embed report');
+  await run.main.eval(`(() => { const { app, webContents } = process.mainModule.require('electron'); const log = globalThis.__elpConsole = [];
+    const watch = (wc) => wc.on('console-message', (e) => { log.push({ page: wc.getURL(), frame: e.frame ? e.frame.url : '', level: e.level, message: String(e.message).slice(0, 400) }); });
+    webContents.getAllWebContents().forEach(watch); app.on('web-contents-created', (_e, wc) => watch(wc)); return true; })()`);
+  await M.eval(`window.__idxTest.prefs.getState().update({ browserStart: '', linkMode: 'panel' })`);
+  await M.eval(`(() => { if (!document.querySelector('[data-testid=native-view-host]')) document.querySelector('button[data-panel-toggle="browser"]')?.click(); return true; })()`);
+  await until('browser panel shown', () => M.eval(`!!document.querySelector('[data-testid=native-view-host]')`), 5000).catch(() => log('browser panel not shown'));
+  await M.eval(`window.idx.browser.open(${JSON.stringify(proj.id)}, ${JSON.stringify(EMBED_URL)})`);
+  const framesOf = (title) => run.main.eval(`(async () => { const { webContents } = process.mainModule.require('electron');
+    const w = webContents.getAllWebContents().find((x) => x.getTitle() === ${JSON.stringify(title)}); if (!w) return null;
+    return Promise.all(w.mainFrame.framesInSubtree.map(async (f) => { let d = 0; for (let p = f.parent; p; p = p.parent) d++;
+      const text = await f.executeJavaScript('document.body ? document.body.innerText.trim().slice(0, 300) : ""').catch((e) => 'ERR ' + e.message);
+      return { name: f.name, depth: d, url: f.url, origin: f.origin, text }; })); })()`);
+  const WANT = ['ALPHA-OK', 'BETA-OK', 'GAMMA-OK', 'DELTA-OK'];
+  let frames = null;
+  const t0 = Date.now();
+  while (Date.now() - t0 < 15000) {
+    frames = await framesOf('Embed report').catch(() => null);
+    if (frames && WANT.every((m) => frames.some((f) => f.text.includes(m)))) break;
+    await new Promise((r) => setTimeout(r, 400));
+  }
+  log('embed frames:', JSON.stringify(frames, null, 1));
+  const etarget = await until('embed page target', async () => (await (await fetch(`http://127.0.0.1:${PORTS.cdp}/json/list`)).json()).find((x) => x.type === 'page' && x.title === 'Embed report') ?? null, WAIT);
+  const EP = await Cdp.open(etarget.webSocketDebuggerUrl);
+  await until('embed probe defined', () => EP.eval('typeof window.__embedProbe === "object"'), WAIT);
+  const er = await EP.eval('window.__embedProbe');
+  log('embed probe:', JSON.stringify(er, null, 1));
+  const frame = (name) => (frames ?? []).find((f) => f.name === name);
+  const shows = (name, mark) => !!frame(name)?.text.includes(mark);
+
+  step('embedded pages from other folders render');
+  check('a a frame by file:// address from another folder renders its page', shows('a-file-url', 'ALPHA-OK'), frame('a-file-url'));
+  check('b a frame by a climbing relative path (../../sites/beta) renders its page', shows('b-climbing', 'BETA-OK'), frame('b-climbing'));
+  check('c a nested frame (alpha frames gamma, a third folder) renders', shows('nested-gamma', 'GAMMA-OK') && frame('nested-gamma')?.depth === 2, frame('nested-gamma'));
+  check('d an image from another folder by file:// address displays at its natural size (40x30)', er?.pic?.w === 40 && er?.pic?.h === 30, er?.pic);
+  check('e a frame built by script from a file:// string renders', shows('e-script-built', 'DELTA-OK'), frame('e-script-built'));
+  check('a stylesheet from another folder applies', er?.themedColour === 'rgb(4, 5, 6)', er?.themedColour);
+  const origins = ['a-file-url', 'b-climbing', 'nested-gamma', 'e-script-built'].map((n) => frame(n)?.origin ?? null);
+  const reportOrigin = (frames ?? []).find((f) => f.depth === 0)?.origin ?? null;
+  check('each embedded folder is its own origin (differs from the report and from each other)', !!reportOrigin && origins.every(Boolean) && new Set([...origins, reportOrigin]).size === origins.length + 1, { report: reportOrigin, origins });
+
+  step('the report cannot read what it embeds');
+  const blockedE = (v) => typeof v === 'string' && v.startsWith('BLOCKED');
+  check('the report cannot read an embedded frame\'s document', blockedE(er?.readFrameDoc), er?.readFrameDoc);
+  check('the image\'s pixels stay tainted (canvas getImageData throws)', blockedE(er?.canvasRead), er?.canvasRead);
+  check('the image cannot be loaded with CORS (no grant)', blockedE(er?.corsImg), er?.corsImg);
+  check('fetch of the image by file:// fails', blockedE(er?.fetchPicFile), er?.fetchPicFile);
+  check('fetch of the image by a climbing relative path fails', blockedE(er?.fetchPicRel), er?.fetchPicRel);
+  check('fetch of an embedded page by a climbing relative path fails', blockedE(er?.fetchFrameDoc), er?.fetchFrameDoc);
+  check('fetch of a .txt in another folder fails', blockedE(er?.fetchTxtRel), er?.fetchTxtRel);
+  check('XHR of a .json in another folder fails', blockedE(er?.xhrJsonRel), er?.xhrJsonRel);
+  check('a script from another folder does not run (file:// and ../)', blockedE(er?.otherFolderScript), er?.otherFolderScript);
+  check('a stylesheet from another folder cannot be read (cssRules throws)', blockedE(er?.readOtherSheet), er?.readOtherSheet);
+  for (const [n] of refused) check(`refused frame ${n} shows nothing`, !!frame(n) && frame(n).text === '', frame(n));
+  check('no frame anywhere holds a secret', !(frames ?? []).some((f) => SECRET_MARKS.some((m) => f.text.includes(m))));
+  const consoleLog = await run.main.eval('globalThis.__elpConsole');
+  writeFileSync(join(OUT, 'embed-results.json'), JSON.stringify({ loadedAs: etarget.url, frames, probe: er, console: consoleLog }, null, 2));
+  log('console:', JSON.stringify(consoleLog.filter((c) => /embed|sites|notes|media|ssh/.test(c.page + c.frame + c.message)), null, 1));
+
+  step('picture of the embed report');
+  await M.eval(`document.documentElement.dataset.theme = 'dark'`);
+  await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:2560,height:1440})`);
+  await M.eval(`[...document.querySelectorAll('button')].find((b) => /^(close|dismiss)/i.test(b.getAttribute('aria-label') || '') && /New things are on/.test(b.closest('[role=status],[role=dialog],[role=alert],div')?.innerText || ''))?.click()`).catch(() => {});
+  // The Reports list beside the Browser: open the embed report from it, as the person does.
+  await M.eval(`(() => { const b = [...document.querySelectorAll('[role=list][aria-label=Reports] button')].find((x) => /^Embed report/.test((x.getAttribute('aria-label') || x.innerText || '').trim())); b?.click(); return !!b; })()`);
+  await new Promise((r) => setTimeout(r, 1000));
+  // Only the Reports pane beside the chat (the empty Browser pane closed), and its list folded, so the report gets the room.
+  await M.eval(`document.querySelector('button[data-panel-toggle="browser"][aria-pressed="true"]')?.click()`);
+  await M.eval(`document.querySelector('[data-testid=browser-reports] button[aria-label="Hide reports list"]')?.click()`);
+  await new Promise((r) => setTimeout(r, 2500));
+  const etab = (await run.main.eval(`__idxWindows.browserState(${JSON.stringify(proj.id)}).tabs`)).find((t) => /embed\/index\.html$/.test(t.url)) ?? null;
+  await M.eval(`(async () => { const tabs = ${JSON.stringify(etab?.id ?? null)}; const s = tabs ? await window.idx.browser.snapshot(tabs).catch(() => null) : null; if (!s || !s.page || !s.page.src) return false; const i = document.createElement('img'); i.id = 'embed-proof'; i.src = s.page.src; Object.assign(i.style, { position: 'fixed', left: s.page.rect.x + 'px', top: s.page.rect.y + 'px', width: s.page.rect.width + 'px', height: s.page.rect.height + 'px', zIndex: 99999, pointerEvents: 'none' }); document.body.append(i); await i.decode().catch(() => {}); return true; })()`).catch(() => false);
+  await M.shot(join(OUT, 'embed-report-2560-dark.png'));
+  await M.eval(`document.getElementById('embed-proof')?.remove()`).catch(() => {});
+
+  step('a link to another folder\'s page, clicked');
+  await EP.eval(`document.getElementById('lnk').click()`);
+  EP.close();
+  const BETA_URL = href(join(SITES, 'beta', 'index.html'));
+  const linkTabs = await until('link opened beta', async () => {
+    const urls = await run.main.eval(`__idxWindows.browserState(${JSON.stringify(proj.id)}).tabs.map((t) => t.url)`);
+    return urls.includes(BETA_URL) ? urls : null;
+  }, 8000).catch(() => run.main.eval(`__idxWindows.browserState(${JSON.stringify(proj.id)}).tabs.map((t) => t.url)`));
+  check('f the address bar shows the clicked page\'s file:// address', Array.isArray(linkTabs) && linkTabs.includes(BETA_URL), linkTabs);
+  const betaText = await until('beta page text', async () => { const f = await framesOf('BETA-OK').catch(() => null); return f?.[0]?.text.includes('BETA-OK') ? f[0] : null; }, 8000).catch(() => null);
+  check('f the clicked page renders', !!betaText, betaText);
+
+  step('a web page cannot frame or load local files');
+  await M.eval(`window.idx.browser.open(${JSON.stringify(proj.id)}, ${JSON.stringify(`${SINK}/web.html?idx=`)} + encodeURIComponent(${JSON.stringify(frame('a-file-url')?.url || etarget.url)}))`);
+  await until('web page loaded', async () => (await framesOf('Web page').catch(() => null))?.length >= 2 || null, WAIT).catch(() => null);
+  await new Promise((r) => setTimeout(r, 1500));
+  const wframes = (await framesOf('Web page').catch(() => null)) ?? [];
+  const wimg = await run.main.eval(`(async () => { const { webContents } = process.mainModule.require('electron'); const w = webContents.getAllWebContents().find((x) => x.getTitle() === 'Web page'); return w ? w.executeJavaScript('({ a: document.getElementById("wpic").naturalWidth, b: (document.getElementById("wpic2") || {}).naturalWidth || 0 })') : null; })()`).catch(() => null);
+  log('web frames:', JSON.stringify(wframes), JSON.stringify(wimg));
+  check('a web page framing a local page by file:// gets nothing', !!wframes.find((f) => f.name === 'w-file') && !wframes.some((f) => /ALPHA-OK|GAMMA-OK/.test(f.text)), wframes);
+  check('a web page framing an idx-page:// address it learned gets nothing', !!wframes.find((f) => f.name === 'w-idxpage') && wframes.find((f) => f.name === 'w-idxpage').text === '', wframes.find((f) => f.name === 'w-idxpage'));
+  check('a web page cannot load a local image (file:// or idx-page://)', wimg && wimg.a === 0 && wimg.b === 0, wimg);
+  check('nothing reached the loopback sink', hits.filter((h) => h.url !== '/favicon.ico').length === 0, hits);
 } catch (err) {
   check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));
   if (run) log('app output tail:', run.output().slice(-1500));

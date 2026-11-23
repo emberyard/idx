@@ -341,8 +341,9 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
                 );
               }
               const idx = items.indexOf(e);
-              // ticket 587: a destructive row carries a shield in the danger colour in place of its own icon.
-              const Icon = e.destructive ? ShieldAlert : e.icon;
+              // ticket 587: a destructive row carries a shield in the danger colour in place of its own icon. In a menu with no icons it keeps
+              // the red label only (ticket 1355: the shield alone gave one row an icon, so the labels sat on two edges).
+              const Icon = e.destructive && anyIcon ? ShieldAlert : e.icon;
               const domId = optionDomId(menuId, e.id);
               const dim = e.disabled && 'opacity-(--idx-effect-disabled-opacity)';
               return (
