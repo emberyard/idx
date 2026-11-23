@@ -62,7 +62,7 @@ for (const c of spec.clients) {
   copyFileSync(join(root, 'scripts/compat/shipped-phone-client.test.ts'), join(dir, 'apps/mobile/test/zz-shipped-phone-client.test.ts'));
   for (const k of c.cases) {
     const out = mkdtempSync(join(tmpdir(), 'idx-shipped-'));
-    const env = { ...process.env, IDX_COMPAT_OUT: out, IDX_COMPAT_WS: ws, IDX_COMPAT_KEY: c.deviceKey ? 'on' : 'off', IDX_COMPAT_CHANNEL: c.channel, IDX_COMPAT_PLAIN: k.plain };
+    const env = { ...process.env, IDX_COMPAT_OUT: out, IDX_COMPAT_WS: ws, IDX_COMPAT_KEY: c.deviceKey ? 'on' : 'off', IDX_COMPAT_CHANNEL: c.channel, IDX_COMPAT_PLAIN: k.plain, IDX_COMPAT_VIA: k.via ?? 'qr' };
     const [mac, phone] = await Promise.all([
       run(join(root, 'apps/host/node_modules/.bin/vitest'), ['run', 'test/phone-shipped-compat.harness.test.ts'], { cwd: join(root, 'apps/host'), env }),
       run(join(dir, 'apps/mobile/node_modules/.bin/jest'), ['--ci', 'zz-shipped-phone-client'], { cwd: join(dir, 'apps/mobile'), env }),
@@ -89,7 +89,7 @@ for (const c of spec.clients) {
     }
     const ok = problems.length === 0;
     if (!ok) failed += 1;
-    console.log(`${ok ? 'PASS' : 'FAIL'} ${c.id} (unencrypted home Wi-Fi ${k.plain}): expected ${k.expect}; phone pair=${p?.pair ?? '?'} connect=${p?.connect ?? '?'}; Mac devices=${m?.devices.length ?? '?'} refusal=${m?.refusal ?? '-'}`);
+    console.log(`${ok ? 'PASS' : 'FAIL'} ${c.id} (unencrypted home Wi-Fi ${k.plain}${k.via === 'typed' ? ', typed address' : ''}): expected ${k.expect}; phone pair=${p?.pair ?? '?'} connect=${p?.connect ?? '?'}; Mac devices=${m?.devices.length ?? '?'} refusal=${m?.refusal ?? '-'}`);
     for (const line of [...(m?.log ?? []), ...(p?.log ?? [])]) console.log(`    ${line}`);
     for (const pr of problems) console.log(`    problem: ${pr}`);
     rmSync(out, { recursive: true, force: true });

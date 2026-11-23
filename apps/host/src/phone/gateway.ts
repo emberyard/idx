@@ -1,7 +1,7 @@
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { randomBytes } from 'node:crypto';
-import type { AddressInfo, Socket } from 'node:net';
+import { isIP, type AddressInfo, type Socket } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import type { Duplex } from 'node:stream';
 import { extname, join, normalize, resolve, sep } from 'node:path';
@@ -268,6 +268,24 @@ export function readBearer(req: IncomingMessage): string | null {
  * together with the native client's own proof (a bearer token, or the native pairing flag). A request that does carry an
  * Origin must still name this Mac.
  */
+/**
+ * IDX-1372: the sealed and find paths carry no credential in the clear, and the native app is the only client. No Origin (Node, Android)
+ * or an Origin naming this Mac's own address (iOS: SocketRocket always sends the dialled address as Origin) passes; any other is a page.
+ */
+export function linkOriginOk(req: IncomingMessage, allowed: ReadonlySet<string>): boolean {
+  const origin = header(req, 'origin');
+  if (origin === undefined) return true;
+  let u: URL;
+  try { u = new URL(origin); } catch { return false; }
+  if (u.protocol !== 'http:' || u.pathname !== '/' || u.username !== '' || u.password !== '') return false;
+  const host = u.host.toLowerCase();
+  if (allowed.has(host)) return true;
+  // The sealed listener answers on any address of this Mac: there the Origin must be the very address the phone dialled (its Host),
+  // named by an IP address or a Bonjour `.local` name. A name a page can rebind to this Mac (DNS) never passes.
+  const bare = u.hostname.replace(/^\[|\]$/g, '');
+  return (header(req, 'host') ?? '').toLowerCase() === host && (isIP(bare) !== 0 || bare.endsWith('.local'));
+}
+
 export function originOk(req: IncomingMessage, allowed: ReadonlySet<string>, native: boolean): boolean {
   if (header(req, 'origin') === undefined) return native;
   return sameOrigin(req, allowed);
@@ -610,11 +628,35 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     socket.destroy();
   };
 
+  /**
+   * IDX-1372: one log line when the sealed or find path refuses an upgrade before any exchange, so a phone that "could not reach" the
+   * Mac leaves a trace. Names the reason, the Origin (scheme, host and port only), the caller's address and the listener's port: never
+   * a header value, query or token. At most one line per address and reason a minute.
+   */
+  const refusedLogged = new Map<string, number>();
+  const logRefused = (req: IncomingMessage, path: string, why: 'origin' | 'credential' | 'query'): void => {
+    const addr = clientAddress(req);
+    const k = `${addr} ${path} ${why}`;
+    const t = deps.now();
+    if (t - (refusedLogged.get(k) ?? -Infinity) < 60_000) return;
+    if (refusedLogged.size > 500) refusedLogged.clear();
+    refusedLogged.set(k, t);
+    let origin = '';
+    if (why === 'origin') { try { const u = new URL(header(req, 'origin') ?? ''); origin = ` origin=${u.protocol}//${u.host}`; } catch { origin = ' origin=(not a URL)'; } }
+    deps.log(`phone ${path} upgrade refused (403): ${why}${origin} from ${addr} on :${req.socket.localPort ?? '?'}`);
+  };
+  /** IDX-1372: why the sealed or find path refuses this upgrade, or null to go on. */
+  const linkRefusal = (req: IncomingMessage, url: URL): 'origin' | 'credential' | 'query' | null =>
+    !linkOriginOk(req, allowed()) ? 'origin' : readBearer(req) !== null ? 'credential' : url.search !== '' ? 'query' : null;
+
   /** IDX-1347: the sealed path (on the main listener and the sealed listener alike). */
   const linkUpgrade = (req: IncomingMessage, socket: Duplex, head: Buffer, url: URL): void => {
-    // IDX-1347: the sealed path. Only the native app uses it: a browser page (which always sends Origin) is refused, and so is any
-    // credential outside the seal. Who the phone is gets proven inside the seal, then the gateway serves it like any other socket.
-    if (header(req, 'origin') !== undefined || readBearer(req) !== null || url.search !== '') return reject(socket, '403 Forbidden');
+    // IDX-1347: the sealed path. Only the native app uses it: a page from another site is refused, and so is any credential outside
+    // the seal. Who the phone is gets proven inside the seal, then the gateway serves it like any other socket.
+    // IDX-1372: the iPhone's WebSocket (SocketRocket under React Native) always sends `Origin: http://<the address it dialled>`, so an
+    // Origin is accepted when its host is one of this Mac's own (the same rule as `/ws`); any other Origin is still refused.
+    const refusal = linkRefusal(req, url);
+    if (refusal) { logRefused(req, PHONE_LINK.path, refusal); return reject(socket, '403 Forbidden'); }
     const addr = clientAddress(req);
     if (linkLimited(addr) || pendingFrom(addr) >= PHONE_LINK.pendingPerAddress) return reject(socket, '429 Too Many Requests');
     const via = viaOf(req, awayHost(), ownTs);
@@ -646,7 +688,9 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
   /** IDX-1356: the find pairing, on the sealed listener only. No credential of any kind is read here. */
   const findUpgrade = (req: IncomingMessage, socket: Duplex, head: Buffer, url: URL): void => {
     const sealed = deps.sealed;
-    if (!sealed || header(req, 'origin') !== undefined || readBearer(req) !== null || url.search !== '') return reject(socket, '403 Forbidden');
+    if (!sealed) return reject(socket, '403 Forbidden');
+    const refusal = linkRefusal(req, url);
+    if (refusal) { logRefused(req, PHONE_FIND.path, refusal); return reject(socket, '403 Forbidden'); }
     const addr = clientAddress(req);
     let open = 0;
     for (const a of findPending.values()) if (a === addr) open += 1;

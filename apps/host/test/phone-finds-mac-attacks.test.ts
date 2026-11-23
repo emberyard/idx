@@ -326,6 +326,10 @@ describe('IDX-1356 round 4 attacks, refused', { timeout: 120_000 }, () => {
     });
     expect({ ws: await up('/ws'), desk: await up('/desktop'), findOrigin: await up(PHONE_FIND.path, { Origin: 'http://evil.example' }), linkOrigin: await up('/v1/link', { Origin: 'http://evil.example' }), findBearer: await up(PHONE_FIND.path, { Authorization: `Bearer ${'a'.repeat(64)}` }) })
       .toEqual({ ws: 404, desk: 404, findOrigin: 403, linkOrigin: 403, findBearer: 403 });
+    // IDX-1372: the iPhone's WebSocket always sends `Origin: http://<the address it dialled>`: that one is the app, not a page.
+    const own = `http://${ADDR}:${ad.port}`;
+    expect({ findIos: await up(PHONE_FIND.path, { Origin: own }), linkIos: await up('/v1/link', { Origin: own }), rebound: await up(PHONE_FIND.path, { Origin: 'http://evil.example', Host: 'evil.example' }) })
+      .toEqual({ findIos: 101, linkIos: 101, rebound: 403 });
   });
 
   it('IDX-1362 (was R4-6): finding follows phone access whatever home Wi-Fi is; the one switch turns it off and on', async () => {
