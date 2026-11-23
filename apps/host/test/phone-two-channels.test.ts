@@ -170,7 +170,9 @@ describe('IDX-1364 two IDX hosts on one Mac', { timeout: 120_000 }, () => {
 
     // QR pairing and a sealed chat call on both.
     const originN = await pairByQr(n.desk, stN, n.chat.id);
-    expect(originN).toBe(`http://${ADDR}:${stN.sealedPort}`);
+    // IDX-1365: Nightly's main listener is on the Wi-Fi (plain path refused), so its QR names that one: an iPhone app from before the
+    // QR carried the room asks `/api/info` at the QR's address first, which the encrypted listener never answers. Pairing is sealed either way.
+    expect(originN).toBe(`http://${ADDR}:${stN.port}`);
     await pairByQr(s.desk, stS, s.chat.id);
     expect((await n.desk.call('phone.status', {})).devices).toHaveLength(1);
     expect((await s.desk.call('phone.status', {})).devices).toHaveLength(1);

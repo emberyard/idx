@@ -4,6 +4,7 @@ import { PHONE_ENTRY, UNITS } from '#config';
 import { plainPhoneName } from '@idx/protocol/config-phone-find';
 import type { PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import { errorMessage } from '../lib/useAsync';
+import { formatAge } from '../lib/format';
 import { nightlyFlavor } from '../lib/devMarker';
 import { useActions, useClient } from '../store/context';
 import { Button, Dialog, DialogFooter } from '../ui';
@@ -64,8 +65,9 @@ export function PhonePairSheet({ open, onOpenChange }: { open: boolean; onOpenCh
     void client.call('phone.status', {}).then((st) => { if (live) setS(st); }, (e: unknown) => { if (live) setProblem(errorMessage(e)); });
     const off = client.on('phone.changed', (next) => {
       setS((prev) => {
-        // A phone just paired: its code is used up (the Mac dropped it).
-        if (prev && next.devices.length > prev.devices.length) { setPairing(null); setAnother(false); minted.current = false; }
+        // A phone just paired and connected: its code is used up (the Mac dropped it). IDX-1365: a pairing still waiting for the phone's
+        // first sealed session keeps the sheet as it is (if the phone never finishes, the Mac undoes it).
+        if (prev && next.devices.filter((d) => d.seenThisRun).length > prev.devices.filter((d) => d.seenThisRun).length) { setPairing(null); setAnother(false); minted.current = false; }
         return next;
       });
     });
@@ -85,9 +87,11 @@ export function PhonePairSheet({ open, onOpenChange }: { open: boolean; onOpenCh
     return () => { document.removeEventListener('visibilitychange', onVis); window.removeEventListener('pagehide', cancel); };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- cancel reads refs only
   }, [open, client]);
-  // The QR whenever it is wanted and the Mac can show one: no phone yet, or "Pair another". Review D-11: a listener that is still
-  // starting comes in through phone.changed and the QR follows then.
-  const wanted = open && !hidden && s !== null && s.enabled && (s.devices.length === 0 || another);
+  // The QR whenever it is wanted and the Mac can show one: no paired phone has connected since this Mac app started (IDX-1365: an old
+  // pairing is not the phone in your hand), or "Pair another". Review D-11: a listener that is still starting comes in through
+  // phone.changed and the QR follows then.
+  const connected = s?.devices.some((d) => d.seenThisRun === true) ?? false;
+  const wanted = open && !hidden && s !== null && s.enabled && (!connected || another);
   useEffect(() => {
     if (wanted && s && !pairing && !problem) void show(s);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- show is stable in effect
@@ -115,7 +119,7 @@ export function PhonePairSheet({ open, onOpenChange }: { open: boolean; onOpenCh
     : !s.enabled ? PHONE_ENTRY.off
     : s.error ?? (starting ? PHONE_ENTRY.starting : via ? PHONE_ENTRY.listening : s.findOn === false ? PHONE_ENTRY.needsFind : PHONE_ENTRY.needsAddress);
   const minutesLeft = pairing ? Math.max(0, Math.ceil((pairing.expiresAt - now) / UNITS.minuteMs)) : 0;
-  const names = s?.devices.map((d) => plainPhoneName(d.name)).join(', ') ?? '';
+  const ago = (t: number): string => formatAge(Math.max(0, now - t));
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title={PHONE_ENTRY.label} initialFocusRef={doneRef}>
@@ -123,11 +127,23 @@ export function PhonePairSheet({ open, onOpenChange }: { open: boolean; onOpenCh
       <div className="flex flex-col items-start gap-3 px-4 pt-4" data-testid="phone-pair-sheet">
         {pairing ? (
           <>
+            {s && s.devices.length > 0 ? <p className="type-label" data-testid="phone-sheet-pair-another-label">{PHONE_ENTRY.pairAnother}</p> : null}
             <PairingQr matrix={pairing.qr} label={PHONE_ENTRY.label} />
             <p className="type-body" data-testid="phone-sheet-scan">{PHONE_ENTRY.scan}</p>
           </>
         ) : null}
-        {s && s.devices.length > 0 ? <p className="type-body" data-testid="phone-sheet-paired">{PHONE_ENTRY.paired(names)}</p> : null}
+        {s?.pairRefusal ? <p className="type-meta text-danger-text" role="alert" data-testid="phone-sheet-refused"><CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{PHONE_ENTRY.refused(s.pairRefusal.reason)}</p> : null}
+        {s && s.devices.length > 0 ? (
+          <ul className="flex flex-col gap-1" data-testid="phone-sheet-paired">
+            {s.devices.map((d) => (
+              <li key={d.id} className="type-meta text-muted-foreground" data-testid="phone-sheet-device">
+                {PHONE_ENTRY.pairedRow(plainPhoneName(d.name), ago(d.pairedAt), d.pending ? null : d.lastSeenAt !== undefined ? ago(d.lastSeenAt) : null)}
+                {d.pending ? <> · {PHONE_ENTRY.pending}</> : null}
+                {d.cannotConnect ? <span className="block" data-testid="phone-sheet-cannot-connect">{PHONE_ENTRY.cannotConnect}</span> : null}
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {state ? <p className="type-meta text-muted-foreground" role="status" data-testid="phone-sheet-state">{PHONE_ENTRY.status(state, pairing ? minutesLeft : null)}</p> : null}
         {problem ? <p className="type-meta text-danger-text" role="alert" data-testid="phone-sheet-problem"><CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{problem}</p> : null}
         {s && s.devices.length === 0 ? <p className="type-meta text-muted-foreground" data-testid="phone-sheet-get-app">{PHONE_ENTRY.getApp(nightlyFlavor())}</p> : null}
@@ -135,7 +151,7 @@ export function PhonePairSheet({ open, onOpenChange }: { open: boolean; onOpenCh
       <DialogFooter>
         <Button variant="quiet" className="mr-auto" data-testid="phone-sheet-settings" onClick={() => { onOpenChange(false); actions.openSettings('phone'); }}>{PHONE_ENTRY.settings}</Button>
         {s && !s.enabled ? <Button variant="secondary" data-testid="phone-sheet-turn-on" disabled={busy} onClick={() => void turnOn()}>{PHONE_ENTRY.turnOn}</Button> : null}
-        {s && s.enabled && s.devices.length > 0 && !pairing ? <Button variant="secondary" data-testid="phone-sheet-pair-another" disabled={busy || making || !via} onClick={() => { setProblem(null); setAnother(true); }}>{PHONE_ENTRY.pairAnother}</Button> : null}
+        {s && s.enabled && connected && !pairing ? <Button variant="secondary" data-testid="phone-sheet-pair-another" disabled={busy || making || !via} onClick={() => { setProblem(null); setAnother(true); }}>{PHONE_ENTRY.pairAnother}</Button> : null}
         <Button ref={doneRef} variant="primary" data-testid="phone-sheet-done" onClick={() => onOpenChange(false)}>{PHONE_ENTRY.done}</Button>
       </DialogFooter>
     </Dialog>

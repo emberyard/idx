@@ -35,7 +35,8 @@ export interface PairRelayOptions {
 
 export type PairRelayResult =
   | { ok: true; token: string; deviceId: string; addresses: string[]; psk: string; stepUpMacId?: string; features?: string[]; /** IDX-1356: the Mac's public id (its Bonjour advert's). */ findId?: string }
-  | { ok: false; error: string; /** IDX-1347: the secret was refused (no handshake): the other side does not hold it (any more). */ sealRefused?: true };
+  | { ok: false; error: string; /** IDX-1347: the secret was refused (no handshake): the other side does not hold it (any more). */ sealRefused?: true;
+    /** IDX-1365: the Mac itself answered inside the seal with this error (it was reached; the pairing was refused). */ macRefused?: true };
 
 class Frames {
   private q: RelayFrame[] = [];
@@ -165,7 +166,7 @@ async function runPair(opts: PairRelayOptions, frames: Frames, progress: { opene
   const paired = await nextPlain(opts.socket, frames, session, conn);
   if (!paired || typeof paired !== 'object') return { ok: false, error: 'failed' };
   const row = paired as { t?: unknown; error?: unknown; token?: unknown; deviceId?: unknown; addresses?: unknown; stepUp?: unknown; features?: unknown };
-  if (row.t === 'error') return { ok: false, error: typeof row.error === 'string' ? row.error : 'failed' };
+  if (row.t === 'error') return { ok: false, error: typeof row.error === 'string' ? row.error : 'failed', macRefused: true };
   if (row.t !== 'paired' || typeof row.token !== 'string' || typeof row.deviceId !== 'string') return { ok: false, error: 'failed' };
   const rotate = await nextPlain(opts.socket, frames, session, conn);
   const next = rotate && typeof rotate === 'object' ? (rotate as { t?: unknown; psk?: unknown }) : null;

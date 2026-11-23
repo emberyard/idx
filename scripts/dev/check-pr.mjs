@@ -120,6 +120,11 @@ add('third-party notices up to date', flags.notices ? vitest('apps/desktop', ['r
 // Host-side cheap guards CI runs in `check`.
 add('fake CLIs match captures', flags.host ? node(['scripts/drift-fakes.mjs']) : 'skip', 'pnpm drift:fakes shows the drift; update the fake or record again');
 add('phone protocol compatible', flags.host ? node(['scripts/compat/snapshot.mjs', '--check']) : 'skip', 'a method/event/field a phone uses was removed or renamed: restore it');
+// IDX-1365: every iPhone app build that is out still pairs with and connects to a Mac from this tree, as a caller on the Wi-Fi (each app's own
+// code, from the commit it shipped; scripts/compat/shipped-phones.json). Runs when the Mac's phone side, or code a phone bundles, changes.
+const phoneSide = (f) => /^apps\/host\/src\/(phone\/|start-host\.ts|index\.ts)/.test(f) || /^packages\/(phone-relay|phone-core|link)\//.test(f)
+  || /^packages\/protocol\/src\/(config(-phone[^/]*|-compat)?\.ts|phone-ways\.ts|schemas\/)/.test(f) || f.startsWith('scripts/compat/shipped-phone') || f === 'apps/host/test/phone-shipped-compat.harness.test.ts';
+add('shipped iPhone apps still pair (Wi-Fi caller)', files.some(phoneSide) ? node(['scripts/compat/shipped-phones.mjs']) : 'skip', 'a host change broke a phone that is out: node scripts/compat/shipped-phones.mjs prints each request and answer; fix the host (a phone gets new JS only after it pairs)');
 add('check:pr script tests', files.some((f) => f.startsWith('scripts/dev/check-pr')) ? node(['--test', 'scripts/dev/check-pr.test.mjs', 'scripts/dev/check-pr-sync.test.mjs']) : 'skip', 'node --test scripts/dev/check-pr.test.mjs scripts/dev/check-pr-sync.test.mjs');
 
 // Related tests, the same plan as CI's fast lane (scripts/ci/related-tests.mjs, jobs `light` / `renderer-test-light`): tests that import the

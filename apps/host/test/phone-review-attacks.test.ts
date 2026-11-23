@@ -94,10 +94,12 @@ describe('D nightly 403 sweep (caller faked as 192.168.1.66)', () => {
       });
       const leaks = Object.entries(res).filter(([k, v]) => /^HTTP\/1\.1 (200|101|302)/.test(v) && k !== 'GET /api/info' && !k.includes('/nightly/phone'));
       expect(leaks).toEqual([]);
-      // Review D-9: an unpaired caller on the Wi-Fi gets only what an older iPhone app needs to pair inside the seal: no feature list,
-      // no find id (the advert's tracking id), no minimum phone version.
+      // Review D-9: an unpaired caller on the Wi-Fi gets only what an older iPhone app needs to pair inside the seal: no find id (the
+      // advert's tracking id), no minimum phone version, and of the feature list only the one id that app checks (IDX-1365: the
+      // 23 Nov Nightly sends nothing without `link.v1`).
       const infoBody = JSON.parse(body.slice(body.indexOf('\r\n\r\n') + 4)) as Record<string, unknown>;
-      expect(Object.keys(infoBody).sort()).toEqual(['app', 'hostVersion', 'link', 'pairing', 'protocol']);
+      expect(Object.keys(infoBody).sort()).toEqual(['app', 'features', 'hostVersion', 'link', 'pairing', 'protocol']);
+      expect(infoBody.features).toEqual(['link.v1']);
       expect(JSON.stringify(infoBody)).not.toContain(store.findId());
     } finally {
       Server.prototype.emit = emit;

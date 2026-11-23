@@ -27,6 +27,8 @@ export interface LinkLegDeps {
   adopt: (link: PhoneLink, device: StoredDevice) => boolean;
   /** A new sealed pairing of the same phone replaced this device (at its first sealed session): it ends now (sockets, token, key, secret). */
   replaced: (deviceId: string) => void;
+  /** IDX-1365: a pairing inside the seal was refused, and why (shown on the Mac; the phone gets its own error as before). */
+  refused?: ((reason: 'wrong' | 'expired' | 'limited' | 'full' | 'failed') => void) | undefined;
   log: (message: string) => void;
   onChange: () => void;
 }
@@ -100,12 +102,14 @@ export function startLinkLeg(ws: WebSocket, deps: LinkLegDeps): void {
   };
 
   const onPair = (body: Record<string, unknown>): void => {
-    if (!usedPending()) { reply({ t: 'error', error: 'failed' }); return end(); }
+    // The QR's one-time secret is no longer the pending one: that QR was closed, replaced or ran out (the Mac says "expired").
+    if (!usedPending()) { deps.refused?.('expired'); reply({ t: 'error', error: 'failed' }); return end(); }
     const code = typeof body.code === 'string' ? body.code : '';
     const name = (typeof body.name === 'string' ? body.name.trim() : '').slice(0, PHONE_REMOTE.pairing.deviceNameMaxChars) || PHONE_REMOTE.pairPage.defaultName;
     const result = deps.pairing.consume(code, deps.clientAddress);
     if (result !== 'ok') {
       deps.log(`phone pairing refused (${result}, sealed)`);
+      deps.refused?.(result);
       if (result === 'limited' || deps.pairing.locked()) deps.onChange();
       reply({ t: 'error', error: result });
       return end();
@@ -118,7 +122,7 @@ export function startLinkLeg(ws: WebSocket, deps: LinkLegDeps): void {
     const replaces = oldDevice && oldDevice.id === old?.deviceId ? oldDevice.id : null;
     // The token is born inside the seal, so it is only ever accepted inside it, over https or the relay.
     const added = deps.store.add(name, deps.now(), stepUpKey, { sealed: true });
-    if (!added) { reply({ t: 'error', error: 'full' }); return end(); }
+    if (!added) { deps.refused?.('full'); reply({ t: 'error', error: 'full' }); return end(); }
     deviceId = added.device.id;
     if (replaces) deps.store.setReplaces(deviceId, replaces);
     const version = isVersionString(body.appVersion) ? body.appVersion : undefined;

@@ -29,6 +29,8 @@ import type { FindRequests } from './find-requests.js';
 import { PHONE_FIND } from '@idx/protocol/config-phone-find';
 
 export type Via = 'tailscale' | 'lan' | 'away' | 'relay';
+/** IDX-1365: why a pairing attempt that reached this Mac was refused. */
+export type PairRefusal = 'appOld' | 'wrong' | 'expired' | 'limited' | 'full' | 'failed';
 
 export interface GatewayDeps {
   /** IDX-1364 D-5: tests only: which local addresses are this Mac's own Tailscale ones (default: read the interfaces). */
@@ -80,6 +82,12 @@ export interface GatewayDeps {
    * home Wi-Fi address). Absent or true = plain home Wi-Fi works as before.
    */
   plainHome?: (() => boolean) | undefined;
+  /**
+   * IDX-1365: a pairing attempt reached this Mac and was refused, and why (the Mac's sheet and Settings say so; the caller learns
+   * nothing new). `appOld` = it tried to pair without encryption on the Wi-Fi with unencrypted home Wi-Fi off: an iPhone app without the
+   * sealed path (or a browser).
+   */
+  onPairRefused?: ((reason: PairRefusal) => void) | undefined;
   /**
    * IDX-1356: the sealed listener (every network, while phone access is on). It answers only `/v1/link` (#1305's seal) and `/v1/find`
    * (the find pairing): never plain HTTP, never `/ws`. A busy preferred port falls back to any free one (the advert names the real one).
@@ -457,6 +465,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     const result = deps.pairing.consume(code, clientAddress(req));
     if (result !== 'ok') {
       deps.log(`phone pairing refused (${result})`);
+      deps.onPairRefused?.(result);
       if (result === 'limited' || deps.pairing.locked()) deps.onChange(); // Settings says: make a new code
       return send(res, result === 'limited' ? S.tooMany : result === 'expired' ? S.gone : S.forbidden, JSON.stringify({ error: result }), 'application/json');
     }
@@ -504,12 +513,20 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     createReadStream(file).on('error', () => res.destroy()).pipe(res);
   };
 
+  /**
+   * Review D-9 / IDX-1365: `/api/info` for a caller straight over the Wi-Fi, and on the sealed listener. Exactly the fields the oldest
+   * shipped iPhone app (the 23 Nov Nightly, from before the QR carried the room) reads before it pairs inside the seal: what this is,
+   * its version and protocol (`probeHost`), that it pairs natively, and the sealed path (`linkInfoOf`: the room, and the one feature id
+   * it checks, the sealed path's own; that app sends nothing when it is missing). No other feature, no find id.
+   */
+  const wifiInfo = (): string => JSON.stringify({ app: 'idx', hostVersion: hostVersion(), protocol: { ...PHONE_COMPAT.protocol }, features: [PHONE_LINK.feature], pairing: { native: true }, link: { path: PHONE_LINK.path, room: deps.store.linkRoom() } });
+
   const server = createServer((req, res) => {
     if (blocked(req)) return send(res, S.forbidden, '');
     if (misdirected(req)) return send(res, PHONE_REMOTE.misdirected, '');
     const pathname = new URL(req.url ?? '/', 'http://phone').pathname;
     if (req.method === 'POST' && pathname === '/api/pair') {
-      if (plainRefused(req)) return send(res, S.forbidden, JSON.stringify({ error: 'failed' }), 'application/json');
+      if (plainRefused(req)) { deps.onPairRefused?.('appOld'); return send(res, S.forbidden, JSON.stringify({ error: 'failed' }), 'application/json'); }
       void handlePair(req, res).catch((err: unknown) => { deps.log('phone pairing failed', err); if (!res.headersSent) send(res, S.error, ''); });
       return;
     }
@@ -520,9 +537,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
       // Review D-9: a caller straight over the Wi-Fi with plain home Wi-Fi off gets only what an iPhone app from before the QR carried
       // the room still needs to pair inside the seal (what it is, its version and protocol, the sealed path's room). No feature list and
       // no find id: the current app reads the room from the QR and asks nothing here. Tailscale, Serve and plain home Wi-Fi get it all.
-      if (plainRefused(req)) {
-        return send(res, S.ok, JSON.stringify({ app: 'idx', hostVersion: hostVersion(), protocol: { ...PHONE_COMPAT.protocol }, pairing: { native: true }, link: { path: PHONE_LINK.path, room: deps.store.linkRoom() } }), 'application/json');
-      }
+      if (plainRefused(req)) return send(res, S.ok, wifiInfo(), 'application/json');
       return send(res, S.ok, JSON.stringify({ app: 'idx', ...capabilities(), pairing: { native: true }, phone: { min: PHONE_COMPAT.phoneMin }, link: { path: PHONE_LINK.path, room: deps.store.linkRoom() }, find: { id: deps.store.findId() } }), 'application/json');
     }
     // IDX-1347: the pairing QR's sealed-path secret rides in the query, which a browser sends in the clear: once seen here it is dropped.
@@ -582,6 +597,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
       startLinkLeg(ws, {
         store: deps.store, pairing: deps.pairing, now: deps.now, clientAddress: addr, capabilities, addresses: () => sealedFirst(deps.addresses?.() ?? []),
         stepUpMacId: () => deps.stepUpMacId?.() ?? '', validKey: validStepUpKey, fresh: (d) => credentialFresh(d, deps.now()),
+        ...(deps.onPairRefused ? { refused: deps.onPairRefused } : {}),
         adopt: (link, device) => {
           linkPending.delete(ws);
           if (!stillPaired(device.id) || (sockets.get(device.id)?.size ?? 0) >= PHONE_REMOTE.limits.connectionsPerDevice) return false;
@@ -798,7 +814,13 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
   // IDX-1356: the sealed listener. Plain requests get an empty 404; only the two sealed WebSockets are upgraded.
   let sealedServer: ReturnType<typeof createServer> | null = null;
   if (deps.sealed) {
-    const sv = createServer((_req, res) => { res.statusCode = S.notFound; res.setHeader('Content-Length', '0'); res.end(); });
+    const sv = createServer((req, res) => {
+      const path = new URL(req.url ?? '/', 'http://phone').pathname;
+      // IDX-1365: an iPhone app without the sealed path posts its code in the clear to the QR's address (this listener). Refused as
+      // before (an empty 404, so that app shows what it always showed); the Mac now says why.
+      if (req.method === 'POST' && path === '/api/pair') deps.onPairRefused?.('appOld');
+      res.statusCode = S.notFound; res.setHeader('Content-Length', '0'); res.end();
+    });
     sv.headersTimeout = PHONE_REMOTE.limits.preAuthTimeoutMs;
     sv.requestTimeout = PHONE_REMOTE.limits.preAuthTimeoutMs;
     capSockets(sv);

@@ -1,0 +1,11 @@
+{
+  "headline": "The IDX Nightly iPhone app pairs again",
+  "fixed": [
+    "The IDX Nightly iPhone app from 23 Nov could not pair by QR with the Mac's IDX Nightly: it asked the Mac first whether it offers encrypted pairing, and the Mac's answer had lost the one word that app reads. The QR now points at the address that answers, and the answer carries that word again. No new phone install is needed."
+  ],
+  "new": [
+    "The \"Use IDX from your iPhone\" sheet and Settings ▸ Phone list each paired phone with when it was paired and last seen, keep the QR code up until a paired phone has connected since IDX started, and say when a phone tried to pair and was refused, and why.",
+    "A pairing made without encryption (for example one copied from the regular IDX app) says it cannot connect while unencrypted home Wi-Fi is off. Nothing is removed.",
+    "The iPhone app says what went wrong when pairing fails: the Mac could not be reached, the QR code is no longer valid, the Mac refused, or the app is too old for that Mac."
+  ]
+}

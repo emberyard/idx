@@ -13,7 +13,10 @@ import type { Broadcast, Log } from '../context.js';
 import type { Db } from '../db/database.js';
 import { phoneAppStatus } from '@idx/protocol/config-compat';
 import { listPhoneFolders } from './folders.js';
-import { type Gateway, startGateway } from './gateway.js';
+import { type Gateway, type PairRefusal, startGateway } from './gateway.js';
+
+/** IDX-1365: how long the Mac shows a refused pairing attempt. */
+const PAIR_REFUSAL_SHOWN_MS = 15 * 60_000;
 import { RelayBridge } from './relay-bridge.js';
 import type { NightlyUpdateDeps } from './nightly-updates.js';
 import { type GuardAccount, type GuardContext, guardCall } from './guard.js';
@@ -193,6 +196,8 @@ export function pairingBase(
   via: 'tailscale' | 'lan' | 'away',
   loopback: boolean,
   away?: string | undefined,
+  /** IDX-1365: the main listener's Wi-Fi addresses when it listens there with the plain path refused (Nightly), else none. */
+  mainOnWifi: readonly string[] = [],
 ): string | undefined {
   if (via === 'away') return away;
   if (via === 'tailscale') {
@@ -200,8 +205,11 @@ export function pairingBase(
     if (loopback) return `http://${PHONE_REMOTE.loopbackHost}:${s.port}`;
     return undefined;
   }
-  // IDX-1364: with unencrypted home Wi-Fi off, the encrypted listener's address (the QR then pairs only inside the seal).
-  return s.lanUrls[0] ?? s.sealedUrls?.[0];
+  // IDX-1364: with unencrypted home Wi-Fi off, the encrypted listener's address (the QR then pairs only inside the seal). IDX-1365: where
+  // the main listener is on the Wi-Fi anyway with its plain path refused (Nightly), its address: an iPhone app from before the QR carried
+  // the room (the 23 Nov Nightly) first asks `/api/info` at the QR's address, which only the main listener answers (the encrypted one
+  // stays silent), then pairs inside the seal there (`/v1/link` answers on both).
+  return s.lanUrls[0] ?? mainOnWifi[0] ?? s.sealedUrls?.[0];
 }
 
 /**
@@ -229,7 +237,13 @@ export class PhoneService {
   readonly find: FindRequests;
   private advertName: string | null = null;
 
+  /** IDX-1365: the last refused pairing attempt (kept in memory only; shown for PAIR_REFUSAL_SHOWN_MS). */
+  private refusal: { at: number; reason: PairRefusal } | null = null;
+  /** IDX-1365: when this Mac app started (a phone seen since then counts as connected in this session). */
+  private readonly startedAt: number;
+
   constructor(private readonly deps: PhoneServiceDeps) {
+    this.startedAt = deps.now();
     this.nightlyDir = deps.nightlyDir !== undefined ? deps.nightlyDir : process.env[PHONE_UPDATES.env] || null;
     this.channel = deps.channel ?? (this.nightlyDir ? 'nightly' : process.env[ENV_SHIPPED_BUILD] === '1' ? 'stable' : 'dev');
     this.store = new PhoneStore(deps.db, PHONE_REMOTE.channelPorts[this.channel], deps.linkSealer ?? null, deps.defaultOn ?? true);
@@ -375,6 +389,7 @@ export class PhoneService {
       ...(this.nightlyDir ? { nightly: this.nightlyUpdates(this.nightlyDir) } : {}),
       stepUpMacId: () => this.store.stepUpMacId(),
       plainHome: () => { const c = this.store.config(); return c.lan && c.plainHome !== false; },
+      onPairRefused: (reason) => { this.refusal = { at: this.deps.now(), reason }; this.changed(); },
       // IDX-1356: the sealed listener and advert, on every network, only where the owner already let phones on his Wi-Fi in, paired one
       // by finding, or turned "Let phones on this Wi-Fi find this Mac" on (R4-6); only with the Mac's secrets key.
       ...(this.deps.linkSealer && findOnFor(cfg, this.store.enabledChosen()) ? { sealed: {
@@ -481,6 +496,10 @@ export class PhoneService {
     const cfg = this.store.config();
     const port = this.gateway?.port ?? cfg.port;
     const listening = this.gateway ? (cfg.lan ? 'lan' : 'loopback') : 'off';
+    const tailscale = await this.tailscale(port, fresh);
+    // IDX-1365: a plain (unsealed) pairing has no way in with unencrypted home Wi-Fi off and no Tailscale or away address.
+    const plainBlocked = !(cfg.lan && cfg.plainHome !== false) && !tailscale.running && !this.awayOrigin();
+    const refusal = this.refusal && this.deps.now() - this.refusal.at < PAIR_REFUSAL_SHOWN_MS ? this.refusal : null;
     return {
       enabled: cfg.enabled,
       lan: cfg.lan,
@@ -498,11 +517,12 @@ export class PhoneService {
       unencryptedHome: cfg.lan && cfg.plainHome !== false,
       findOn: findOnFor(cfg, this.store.enabledChosen()),
       findPair: cfg.findPair === true,
-      tailscale: await this.tailscale(port, fresh),
+      tailscale,
       ...(this.gateway && this.pairing.locked() ? { pairingLocked: true } : {}),
       ...(this.find.status() ? { findRequest: this.find.status()! } : {}),
       ...(this.store.findState().ignored.length ? { findIgnored: this.store.findState().ignored } : {}),
       ...(this.advertName ? { findName: this.advertName } : {}),
+      ...(refusal ? { pairRefusal: refusal } : {}),
       devices: this.store.devices().map((d) => ({
         id: d.id, name: d.name, pairedAt: d.pairedAt,
         ...(d.lastSeenAt !== undefined ? { lastSeenAt: d.lastSeenAt } : {}),
@@ -517,6 +537,9 @@ export class PhoneService {
         ...(d.native && !d.tokenSealed ? { pairAgain: true } : {}),
         // A pairing that replaced an earlier one says so, dated (a hijacked re-pair with a photographed QR would otherwise look normal).
         ...(d.replacedAt !== undefined ? { replacedAt: d.replacedAt } : {}),
+        ...((this.gateway?.connections(d.id) ?? 0) > 0 || (!(d.tokenSealed && d.linkProvenAt === undefined) && (d.lastSeenAt ?? 0) >= this.startedAt) ? { seenThisRun: true } : {}),
+        ...(d.tokenSealed && d.linkProvenAt === undefined ? { pending: true } : {}),
+        ...(!d.tokenSealed && plainBlocked ? { cannotConnect: 'plainOff' as const } : {}),
         // IDX-746: only when the phone has told us something, and only when it is not fine.
         ...(d.app && phoneAppStatus({ appVersion: d.app.version, protocol: d.app.protocol }) !== 'ok' ? { compat: phoneAppStatus({ appVersion: d.app.version, protocol: d.app.protocol }) as 'phone-old' | 'mac-old' } : {}),
       })),
@@ -610,7 +633,8 @@ export class PhoneService {
     const s = await this.status(true);
     this.stillWanted(owner, epoch);
     if (s.listening === 'off') throw new RpcError(RpcErrorCode.Conflict, s.error ?? PHONE_REMOTE.copy.notListening);
-    const base = pairingBase(s, via, this.deps.loopbackPairing === true, s.awayAddress);
+    const mainOnWifi = this.gateway && s.lanUrls.length === 0 && this.lanBound(this.store.config()) ? this.lan().map((ip) => `http://${ip}:${this.gateway!.port}`) : [];
+    const base = pairingBase(s, via, this.deps.loopbackPairing === true, s.awayAddress, mainOnWifi);
     if (!base) throw new RpcError(RpcErrorCode.Conflict, PHONE_REMOTE.copy.pairNeedsAddress);
     const { code, expiresAt } = this.pairing.issue();
     this.codeOwner = owner;

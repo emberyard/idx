@@ -1610,6 +1610,17 @@ export const PHONE_REMOTE = {
       pairErrorTitle: {
         wrong: 'Wrong code', expired: 'Code expired', limited: 'Too many tries', full: 'Too many phones', failed: 'Couldn\'t reach your Mac',
         outdated: 'Update IDX on your Mac', appOutdated: 'Update this app', plain: 'Address is not encrypted', noSeal: 'Code not sent', sealUsed: 'QR code already used', camera: 'Camera is off', notCode: 'Not a pairing code', address: 'Check the address', keychain: 'Couldn\'t save the key',
+        qrClosed: 'QR code no longer valid', refused: 'Your Mac said no', tooOld: 'Update this app',
+      },
+      /**
+       * IDX-1365: the pairing reached the Mac and the Mac refused it, so never "check that your Mac is on". `qrClosed`: the Mac no longer
+       * holds this QR. `refused`: refused without a reason the app knows. `tooOld`: this app can pair only without encryption and the Mac
+       * accepts only encrypted pairing on this Wi-Fi.
+       */
+      pairReached: {
+        qrClosed: 'Your Mac was reached, but this QR code is no longer valid (it was closed on the Mac, replaced, or expired). Show it again on the Mac and scan the new one.',
+        refused: 'Your Mac was reached, but it refused the pairing. Show a new QR code on the Mac and scan it again.',
+        tooOld: 'Your Mac was reached, but it accepts only encrypted pairing on this Wi-Fi, and this version of the app cannot do that. Update the app in TestFlight, or on the Mac allow unencrypted home Wi-Fi (Phone settings, Advanced).',
       },
       loading: 'Loading your chats…',
       emptyTitle: 'No chats yet',
@@ -14849,6 +14860,23 @@ export const PHONE_ENTRY = {
   needsAddress: 'This Mac has no address your phone can open yet. Connect it to Wi-Fi, or set up Tailscale in Phone settings.',
   listening: 'Listening on this Wi-Fi',
   paired: (names: string): string => `Paired: ${names}`,
+  /**
+   * IDX-1365: one line per paired phone, so an old pairing never reads as the phone in your hand ("iPhone · paired 26d ago · last seen
+   * 3d ago"). Ages are `formatAge`'s short form; 'now' reads "just now".
+   */
+  pairedRow: (name: string, paired: string, seen: string | null): string =>
+    `${name} · paired ${paired === 'now' ? 'just now' : `${paired} ago`} · ${seen === null ? 'not connected yet' : `last seen ${seen === 'now' ? 'just now' : `${seen} ago`}`}`,
+  pending: 'Waiting for this iPhone to finish pairing.',
+  cannotConnect: 'Paired without encryption (for example copied from the regular IDX app). It cannot connect while unencrypted home Wi-Fi is off. Scan the QR code on that iPhone to pair it again.',
+  /** IDX-1365: a pairing attempt reached this Mac and was refused (the phone shows its own message). */
+  refused: (reason: 'appOld' | 'wrong' | 'expired' | 'limited' | 'full' | 'failed'): string => `An iPhone tried to pair and was refused: ${{
+    appOld: 'its app is older than this Mac expects. Update the iPhone app from TestFlight, or allow unencrypted home Wi-Fi in Phone settings, under Advanced.',
+    wrong: 'the code was wrong.',
+    expired: 'the code had expired or was closed. Scan the code shown now.',
+    limited: 'too many wrong codes. Show a new code.',
+    full: 'too many phones are paired. Remove one in Phone settings first.',
+    failed: 'the pairing did not finish. Scan the code again.',
+  }[reason]}`,
   pairAnother: 'Pair another',
   off: 'Phone access is off on this Mac.',
   turnOn: 'Turn on',

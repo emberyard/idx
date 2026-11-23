@@ -139,8 +139,8 @@ export function PhoneSettings() {
 
   useEffect(() => client.on('phone.changed', (next) => {
     setStatus((prev) => {
-      // A phone just paired: the code is used up, so the QR goes away.
-      if (prev && next.devices.length > prev.devices.length) { setPairing(null); setPairVia(null); }
+      // A phone just paired and connected: the code is used up, so the QR goes away (IDX-1365: not while it still waits for the phone).
+      if (prev && next.devices.filter((d) => d.seenThisRun).length > prev.devices.filter((d) => d.seenThisRun).length) { setPairing(null); setPairVia(null); }
       return next;
     });
   }), [client]);
@@ -217,7 +217,8 @@ export function PhoneSettings() {
   // the window comes back, review D-4).
   useEffect(() => {
     if (!s || autoShown || document.visibilityState === 'hidden') return;
-    if (pairing || !s.enabled || s.devices.length > 0) { setAutoShown(true); return; }
+    // IDX-1365: old pairings are not the phone in your hand: the QR shows until a paired phone has connected since this Mac app started.
+    if (pairing || !s.enabled || s.devices.some((d) => d.seenThisRun === true)) { setAutoShown(true); return; }
     // A listener still starting (or no address yet) waits for phone.changed; the QR follows when it can be shown.
     const ts = s.tailscale.running && s.tailscale.serving === true && Boolean(s.tailscale.dnsName);
     if (s.listening === 'off' || (!ts && s.lanUrls.length === 0 && (s.sealedUrls ?? []).length === 0)) return;
@@ -361,6 +362,7 @@ export function PhoneSettings() {
       </Section>
 
       <Section name="Paired phones" title={C.devicesTitle} {...(s.devices.length > 0 ? { more: AL.help } : {})}>
+        {s.pairRefusal ? <SettingRow label={PHONE_ENTRY.refused(s.pairRefusal.reason)} data-testid="phone-refused" /> : null}
         {s.devices.length === 0 ? <SettingRow label={C.noDevices} /> : s.devices.map((d) => (
           <div key={d.id} data-device-row={d.id} className="border-b border-border/70 last:border-b-0">
             <SettingRow label={plainPhoneName(d.name)}
@@ -379,6 +381,8 @@ export function PhoneSettings() {
                       <Button size="xs" variant="secondary" onClick={() => void pair('lan')}>{C.pairViaLan}</Button>
                     </p>
                   ) : null}
+                  {d.pending ? <p className="pb-2 text-xs text-muted-foreground" data-testid="phone-pending">{PHONE_ENTRY.pending}</p> : null}
+                  {d.cannotConnect ? <p className="pb-2 text-xs text-muted-foreground" data-testid="phone-cannot-connect">{PHONE_ENTRY.cannotConnect}</p> : null}
                   {d.replacedAt !== undefined ? (
                     <p className="pb-2 text-xs text-muted-foreground" data-testid="phone-replaced">
                       {PHONE_LINK.copy.replaced(new Date(d.replacedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }))}
