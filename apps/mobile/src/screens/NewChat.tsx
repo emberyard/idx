@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { accountFor, bypassAskNeeded, bypassFlag, has, rememberBypass, type Connection } from '@idx/phone-core';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
@@ -19,6 +19,7 @@ import { voiceStatusWords } from '@idx/phone-core';
 import { joinVoiceText } from '@idx/protocol/config-voice';
 import { modeChoices } from '../chat/modes';
 import { useShotFocus, useShotMenu } from '../shotFixture';
+import { useProbe } from '../probe';
 
 const A = PHONE_REMOTE.app;
 const N = PHONE_REMOTE.native.copy;
@@ -27,6 +28,7 @@ const NC = PHONE_NATIVE.newChat;
 
 /** New chat: project, agent, mode, first message. Nothing is made until Start. */
 export function NewChatScreen({ conn, projectId: initialProject, autoFocus, home }: { conn: Connection; projectId?: string | undefined; /** IDX-1113: this is the app's home (the menu button opens the chat list, there is no back). */ home?: boolean; /** Opens with the keyboard up (the pictures of the keyboard state). */ autoFocus?: boolean }) {
+  const viewport = useProbe('viewport', 'new-chat-hero', 'new chat');
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const keyboardUp = useKeyboardUp();
@@ -139,13 +141,14 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus, home
       <ConnectionLine />
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         {/* IDX-1113 look pass (phone drawing): the heading centred on the page, the chips (project, agent) above the rounded box, the model and mode inside it. */}
-        <View style={st.hero}>
+        {/* IDX-1354: centred while it fits, scrolls when it does not (the keyboard on the iPhone SE): it used to spill under Back and over the project row. */}
+        <ScrollView ref={viewport} style={s.fill} contentContainerStyle={st.hero} keyboardShouldPersistTaps="handled" testID="new-chat-hero">
           <T style={[TYPE.title, st.heading, { color: c['foreground-strong'] }]} accessibilityRole="header">{V.heading}</T>
           {/* The starters stay, as quiet chips under the heading: a tap fills the box and starts nothing. */}
           <View style={st.starters}>{V.templatesList.map((t) => <Chip key={t.id} label={t.label} a11y={t.label} testID={`template-${t.id}`} onPress={() => setText(t.text)} />)}</View>
           {agents.length === 0 ? <T style={[TYPE.secondary, st.note, { color: c['ink-2'] }]}>{A.noAgents}</T> : null}
           {error ? <View style={st.note}><RpcNote raw={error} testID="new-chat-error" /></View> : null}
-        </View>
+        </ScrollView>
         <View style={st.chipsRow}>
           <Chip icon="folder" label={projectLabel} a11y={`${N.project}: ${projectLabel}`} testID="project-picker" onPress={() => pick('project')} strong />
           {agents.length > 1 ? <Chip label={agent ? AGENT_CHOICE_LABEL[agent] : ''} a11y={`${A.agent}: ${agent ? AGENT_CHOICE_LABEL[agent] : ''}`} testID="agent-picker" onPress={() => pick('agent')} /> : null}
@@ -183,7 +186,7 @@ function Chip({ icon, label, a11y, testID, onPress, strong }: { icon?: IconName;
 }
 
 const st = StyleSheet.create({
-  hero: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: SPACE.xl },
+  hero: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: SPACE.xl, paddingVertical: SPACE.md },
   heading: { textAlign: 'center' },
   starters: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: SPACE.sm, marginTop: SPACE.lg },
   chipsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm, paddingHorizontal: SPACE.lg, paddingBottom: SPACE.sm },

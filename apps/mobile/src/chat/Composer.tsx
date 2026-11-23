@@ -82,8 +82,10 @@ export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled
             <>
               <RoundButton icon="attach" label={optionsLabel} onPress={onOptions} testID="composer-options" />
               <View style={st.chips}>
-                {chips.map((chip) => (
-                  <Press key={chip.testID} label={chip.a11y} onPress={chip.onPress ?? onOptions} testID={chip.testID} hitSlop={{ top: CHIP_SLOP, bottom: CHIP_SLOP, left: SPACE.xs, right: SPACE.xs }} style={[st.chip, { backgroundColor: chip.bg ?? c.fill }]}>
+                {chips.map((chip, i) => (
+                  // IDX-1354: the first chip (the model: long names) gives way first; a short word after it (the mode) keeps its word. On the iPhone SE both
+                  // were cut to a few letters ("Default m…", "Ask f…").
+                  <Press key={chip.testID} label={chip.a11y} onPress={chip.onPress ?? onOptions} testID={chip.testID} hitSlop={{ top: CHIP_SLOP, bottom: CHIP_SLOP, left: SPACE.xs, right: SPACE.xs }} style={[st.chip, i > 0 && chip.label.length <= SHORT_CHIP ? st.keep : null, { backgroundColor: chip.bg ?? c.fill }]}>
                     {chip.mark && isBrandIcon(chip.mark) ? <BrandMark id={chip.mark} size={16} mono={chip.ink ?? c['foreground-strong']} /> : null}
                     <T style={[TYPE.secondary, st.chipText, { color: chip.ink ?? c.foreground }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{chip.label}</T>
                     {chip.trailing}
@@ -105,6 +107,8 @@ export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled
 /** Chips draw 32 pt tall; the slop above and below brings the touch area to 44 pt. */
 const CHIP_H = SPACE.xl + SPACE.sm;
 const CHIP_SLOP = (HIT - CHIP_H) / 2;
+/** A chip label this short is kept whole (a mode word); longer ones shrink with an ellipsis. */
+const SHORT_CHIP = 12;
 
 const st = StyleSheet.create({
   wrap: { paddingHorizontal: SPACE.sm, paddingTop: SPACE.sm },
@@ -121,4 +125,5 @@ const st = StyleSheet.create({
   chips: { flexGrow: 1, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, overflow: 'hidden' },
   chip: { flexShrink: 1, height: CHIP_H, paddingHorizontal: SPACE.md, borderRadius: CHIP_H / 2, flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
   chipText: { flexShrink: 1 },
+  keep: { flexShrink: 0 },
 });
