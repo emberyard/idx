@@ -466,6 +466,16 @@ export const LOCAL_PAGE = {
   embedKinds: ['subFrame', 'image', 'media', 'stylesheet'],
   /** IDX-1359: a gate approval the protocol handler has not used within this time is dropped (the request never came). */
   approvalTtlMs: 60_000,
+  /**
+   * IDX-1360 (L2-1): a local page's navigation to another folder's page goes only after a real click on a link to that address, which the
+   * pane preload reports (Electron's will-navigate carries no gesture). A click counts this long; the view waits up to clickWaitMs for its
+   * message (it travels apart from the navigation), polling every clickPollMs. At most clickKeep clicks are kept.
+   */
+  clickValidMs: 2000,
+  clickWaitMs: 300,
+  clickPollMs: 20,
+  clickKeep: 8,
+  clickUrlMaxChars: 8192,
   /** Script stays on (reports need it); the page can still load web css, fonts and images, but cannot fetch, post or open sockets to another origin. */
   csp: "connect-src 'self'; form-action 'self'; base-uri 'self'; object-src 'none'",
 } as const;

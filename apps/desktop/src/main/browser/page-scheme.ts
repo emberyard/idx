@@ -273,6 +273,48 @@ export interface GateDeps extends Omit<PagePlanDeps, 'method' | 'origin'> {
   approve?(url: string): void;
 }
 
+/**
+ * IDX-1360 (review 2 of #1316, L2-1): what a local page's own main-frame navigation does. A page could move the tab, with no click, to a
+ * page of another folder with a query and hash it chose; a page there that echoes its hash then ran the attacker's script in that folder's
+ * origin and read that folder. Electron reports no user gesture on will-navigate (44.7: url, isSameDocument, isMainFrame, frame,
+ * initiator), so the pane's isolated-world preload reports each real (isTrusted) click on a link, and the view passes `clicked` here.
+ *  - same: the target is in the page's own folder tree (it could read it anyway): unchanged.
+ *  - refuse: another folder, and not a real click on a link to exactly that address; or not a page; or a system path.
+ *  - load: another folder by a real click. The view loads it itself; the query and hash survive only when the target is in the same
+ *    top-level tree as the page (the tree the embed rule already trusts, rule c). Elsewhere they are dropped.
+ * Navigations the owner starts (address bar, chat link, Reports) never come here: they keep their query and hash.
+ */
+export type PageNavigation = { kind: 'same' } | { kind: 'refuse' } | { kind: 'load'; fileUrl: string; path: string };
+
+/** The file path a local address names (`idx-page://<any host>/<path>` or `file:///<path>`), with its query and hash; null for any other address. */
+export function localTargetOf(url: string): { path: string; search: string; hash: string } | null {
+  let u: URL;
+  try { u = new URL(url); } catch { return null; }
+  if (u.protocol === `${LOCAL_PAGE.scheme}:`) {
+    const p = pagePathOf(u);
+    return p === null ? null : { path: p, search: u.search, hash: u.hash };
+  }
+  if (u.protocol === 'file:' && (u.host === '' || u.host === 'localhost')) {
+    try { return { path: fileURLToPath(u), search: u.search, hash: u.hash }; } catch { return null; }
+  }
+  return null;
+}
+
+export function planPageNavigation(fromUrl: string, toUrl: string, clicked: boolean, roots: PageRoots, homes: readonly string[]): PageNavigation | null {
+  let from: URL;
+  try { from = new URL(fromUrl); } catch { return null; }
+  if (from.protocol !== `${LOCAL_PAGE.scheme}:`) return null; // not a local page: the view's other rules
+  const to = localTargetOf(toUrl);
+  if (to === null) return null; // a web address, about:blank, …: the view's other rules
+  const root = isRouter(from.host) ? undefined : roots.get(from.host);
+  if (root && isPathInRoot(to.path, root)) return { kind: 'same' };
+  if (!clicked || !PAGE_EXT.has(extname(to.path).toLowerCase()) || isSystemPath(to.path, homes)) return { kind: 'refuse' };
+  const treeOf = (folder: string): string | null => topTreeOf(folder, homes);
+  const target = treeOf(dirname(to.path));
+  const sameTree = !!root && target !== null && (treeOf(root.shown) === target || treeOf(root.real) === target);
+  return { kind: 'load', path: to.path, fileUrl: `${fileUrlOfPath(to.path)}${sameTree ? `${to.search}${to.hash}` : ''}` };
+}
+
 /** Only IDX itself and local pages may ask the scheme for anything; a web page (http, https, data, …) never may. */
 export function isLocalInitiator(initiator: string | undefined, nearestOrigin?: string | null): boolean {
   const local = (o: string | null | undefined): boolean => typeof o === 'string' && o.startsWith(`${LOCAL_PAGE.scheme}://`);
@@ -287,11 +329,15 @@ export function isLocalInitiator(initiator: string | undefined, nearestOrigin?: 
  * one that learned the token (a token leaks through postMessage's e.origin), goes through the cross-folder rules, exactly as through
  * the router host: so a token is never enough on its own. A classic <script> sends no Origin header, so the handler cannot tell; this can.
  */
-export function isOwnSender(host: string, initiator: string | undefined, nearestOrigin?: string | null): boolean {
+export function isOwnSender(host: string, initiator: string | undefined, nearestOrigin?: string | null, resourceType?: string): boolean {
   if (initiator === undefined) return true;
   const self = `${LOCAL_PAGE.scheme}://${host}`;
-  return initiator === 'null' ? nearestOrigin === self : initiator === self;
+  // IDX-1360 (L2-4): for a navigation, the frame Electron names may be the frame being navigated, not the one that asked; an opaque
+  // (sandboxed) sender is then taken at that frame's word. So an opaque sender counts as the folder's own only for subresources.
+  if (initiator === 'null') return !NAVIGATION_KINDS.has(resourceType ?? '') && nearestOrigin === self;
+  return initiator === self;
 }
+const NAVIGATION_KINDS: ReadonlySet<string> = new Set(['mainFrame', 'subFrame']);
 
 /** The token an `idx-page://<token>` origin names, or null. */
 const tokenOfOrigin = (o: string | null | undefined): string | null => {
@@ -386,7 +432,7 @@ export async function gateRequest(d: GateDeps): Promise<{ cancel: true } | Recor
   const asked = pagePathOf(u);
   if (asked === null) return {}; // planPageResponse refuses it
   const pass = (): Record<string, never> => { d.approve?.(d.url); return {}; };
-  if (root && isOwnSender(u.host, d.initiator, d.nearestOrigin)) {
+  if (root && isOwnSender(u.host, d.initiator, d.nearestOrigin, d.resourceType)) {
     let real: string | null = null;
     try { real = await d.realpath(asked); } catch { /* missing: planPageResponse answers 404 */ }
     if (real === null || isServable(real, root)) return pass();

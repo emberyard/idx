@@ -6,8 +6,8 @@ import { Readable } from 'node:stream';
 import type { Session, WebFrameMain } from 'electron';
 import { HTTP_STATUS, LOCAL_PAGE } from '@idx/protocol/config-desktop';
 import {
-  PageApprovals, PageRoots, RedirectGuard, isWideFolder, gateRequest, pageFilePath, planPageResponse, rewriteFileUrls, toPageUrl, toShownUrl,
-  type AllowContext, type PageRoot,
+  PageApprovals, PageRoots, RedirectGuard, isSystemPath, isWideFolder, gateRequest, pageFilePath, planPageNavigation, planPageResponse, rewriteFileUrls,
+  toPageUrl, toShownUrl, type AllowContext, type PageRoot,
 } from './page-scheme';
 
 /** IDX-1333: one table of page folders for the whole app (tokens are per folder, valid for this launch). */
@@ -52,6 +52,29 @@ export function ownerLoadUrlFor(url: string): string {
 export const shownUrlOf = (url: string): string => toShownUrl(url, roots);
 export const isLocalPageUrl = (url: string): boolean => url.startsWith(`${LOCAL_PAGE.scheme}:`);
 
+/**
+ * IDX-1360 (L2-1): a local page's own main-frame navigation (will-navigate). 'same': let it go as it is. 'refuse': the tab stays where it is.
+ * A URL: the view loads that instead (another folder's page, reached by a real click; its query and hash only inside the same top-level
+ * tree). The target is checked as the gate would check it (resolved path not a system path, and its own folder serves it), because a load
+ * the view starts has no initiator and the gate takes it as the owner's.
+ */
+/** True when a local page's main-frame navigation to `toUrl` leaves its own folder tree (pageNavigationFor then decides). */
+export const isCrossFolderNavigation = (fromUrl: string, toUrl: string): boolean => {
+  const plan = planPageNavigation(fromUrl, toUrl, false, roots, allow.homes);
+  return plan !== null && plan.kind !== 'same';
+};
+export async function pageNavigationFor(fromUrl: string, toUrl: string, clicked: boolean): Promise<'same' | 'refuse' | string> {
+  const plan = planPageNavigation(fromUrl, toUrl, clicked, roots, allow.homes);
+  if (plan === null || plan.kind === 'same') return 'same';
+  if (plan.kind === 'refuse') return 'refuse';
+  let real: string;
+  try { real = await realpath(plan.path); } catch { return 'refuse'; }
+  if (isSystemPath(real, allow.homes)) return 'refuse';
+  const via = loadUrlFor(plan.fileUrl);
+  const check = await planPageResponse({ method: 'HEAD', url: via, origin: null, roots, rootOf, ...fsDeps });
+  return check.status === HTTP_STATUS.ok ? via : 'refuse';
+}
+
 const fsDeps = {
   realpath: (p: string) => realpath(p),
   stat: async (p: string) => { try { return { isFile: (await stat(p)).isFile() }; } catch { return null; } },
@@ -88,7 +111,10 @@ export function installPageProtocol(s: Session): void {
   s.webRequest.onBeforeRequest({ urls: [`${LOCAL_PAGE.scheme}://*/*`] }, (details, callback) => {
     if (redirects.refuses(details.id)) { callback({ cancel: true }); return; }
     let frameOrigin: string | null = null;
-    try { frameOrigin = details.initiatorOrigin === 'null' ? nearestOrigin(details.frame) : null; } catch { frameOrigin = null; }
+    // IDX-1360 (L2-4): for a frame navigation the frame named may be the one being navigated (it would vouch for the page it already
+    // shows); the document that holds the frame is the one that embeds, so start from its parent.
+    const navigation = details.resourceType === 'subFrame' || details.resourceType === 'mainFrame';
+    try { frameOrigin = details.initiatorOrigin === 'null' ? nearestOrigin(navigation ? (details.frame?.parent ?? details.frame) : details.frame) : null; } catch { frameOrigin = null; }
     gateRequest({
       url: details.url, resourceType: details.resourceType, initiator: details.initiatorOrigin, nearestOrigin: frameOrigin,
       roots, rootOf, allow, approve: (u) => approvals.approve(u), ...fsDeps,

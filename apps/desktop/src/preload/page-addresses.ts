@@ -1,17 +1,41 @@
 /**
  * IDX-1359 (review of #1314, finding 4): the Browser pane's preload. Electron runs it in an ISOLATED world (sandbox + contextIsolation), in
- * every frame; the page's own script shares the DOM with it but cannot reach or change this code. It imports nothing from Electron and
- * exposes nothing to the page.
+ * every frame; the page's own script shares the DOM with it but cannot reach or change this code. It uses Electron only to report a real link
+ * click to the view and to patch the main world (page-main-world.ts); it exposes nothing to the page.
  *
  * Only on a local page (idx-page://): a file:// address a script sets at run time (a frame, image, media, stylesheet or link built from a
  * JSON list of file:/// addresses, as the owner's design explorer does) is mapped to the router host `idx-page://file/<path>`. Chromium
  * refuses a file:// address from this origin inside the page, before any request exists, so no main-process hook can see it. The mapping
  * grants nothing (the page could write the router address itself) and every rule of the session gate applies to the mapped address.
  * Only attributes that carry addresses and <style> url()s change; text, script text and JSON never do.
+ * IDX-1360: it now also reports real clicks on links (ipc, one channel, the link's address only) and maps addresses in the main world.
  */
-import { ADDRESS_ATTRIBUTES, mapAttribute, mapCss } from '../shared/page-addresses';
+import { contextBridge, ipcRenderer } from 'electron';
+import { ADDRESS_ATTRIBUTES, PAGE_CLICK_CHANNEL, PAGE_ROUTER, mapAttribute, mapCss } from '../shared/page-addresses';
+import { patchMainWorld } from './page-main-world';
 
-if (location.protocol === 'idx-page:') {
+/** A local page, or a frame that inherits a local page's origin (srcdoc, about:blank built by script). */
+const isLocal = location.protocol === 'idx-page:' || (location.protocol === 'about:' && String(self.origin).startsWith('idx-page://'));
+
+if (isLocal) {
+  // IDX-1360 (L2-3): images and frames a script builds before (or without) adding them, and open shadow roots: mapped in the main world.
+  try { contextBridge.executeInMainWorld({ func: patchMainWorld, args: [PAGE_ROUTER] }); } catch { /* the observer below still maps the document */ }
+  // IDX-1360 (L2-1): Electron reports no user gesture on will-navigate. A real click (isTrusted: a page cannot make one) on a link is
+  // told to the view with the link's address, read here where the page cannot change the getter; the view lets a navigation to another
+  // folder go only when it matches such a click. Sent before the click's default action, so it reaches the view before the navigation.
+  addEventListener('click', (e) => {
+    if (!e.isTrusted || e.button !== 0) return;
+    for (const n of e.composedPath()) {
+      if (!(n instanceof Element) || (n.localName !== 'a' && n.localName !== 'area')) continue;
+      const raw = n instanceof HTMLAnchorElement || n instanceof HTMLAreaElement ? n.href : n instanceof SVGAElement ? n.href.baseVal : '';
+      if (!raw) return;
+      let url = '';
+      try { url = new URL(raw, document.baseURI).href; } catch { return; }
+      ipcRenderer.send(PAGE_CLICK_CHANNEL, url);
+      return;
+    }
+  }, true);
+
   // MutationObserver's attributeFilter takes local names: 'href' covers xlink:href too.
   const watched = [...new Set(ADDRESS_ATTRIBUTES.map((a) => a.slice(a.indexOf(':') + 1)))];
   const fixElement = (el: Element): void => {
