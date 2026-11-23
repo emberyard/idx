@@ -1,10 +1,10 @@
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { CHROME_SCALE, HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Chevron, Lift, Press, RoundButton, StopButton, T, Textarea } from '../kit';
 import { BrandMark, isBrandIcon } from '../BrandMark';
 import { PHONE_REMOTE } from '@idx/protocol/config';
-import { useProbe } from '../probe';
+import { ProbeLayer, layerIn, useProbe } from '../probe';
 
 export interface ComposerChip {
   label: string; a11y: string; testID: string; ink?: string | undefined;
@@ -42,10 +42,11 @@ export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled
   const { c } = useTheme();
   const showStop = working && value.trim() === '';
   const hasText = value.trim() !== '';
-  const probe = useProbe('chrome', 'composer', 'message box');
+  const probe = useProbe('chrome', 'composer', 'message box', { strict: true });
+  const layer = layerIn(useContext(ProbeLayer), 'composer');
   if (compact) {
     return (
-      <View ref={probe} style={st.wrap} testID="composer-wrap">
+      <View ref={probe} style={st.wrap} testID="composer-wrap"><ProbeLayer.Provider value={layer}>
         <Lift level="lift" fill="lift" radius={RADIUS.composer} testID="composer-box" innerStyle={st.pillBox}>
           {notice ? <View style={st.notice}>{notice}</View> : null}
           {attachments}
@@ -64,11 +65,11 @@ export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled
               : <RoundButton icon="arrow-up" label={sendLabel} onPress={onSend} testID="send" tone={hasText ? 'accent' : 'quiet'} disabled={!sendEnabled} />}
           </View>
         </Lift>
-      </View>
+      </ProbeLayer.Provider></View>
     );
   }
   return (
-    <View ref={probe} style={st.wrap} testID="composer-wrap">
+    <View ref={probe} style={st.wrap} testID="composer-wrap"><ProbeLayer.Provider value={layer}>
       <Lift level="lift" fill="lift" radius={RADIUS.composer} testID="composer-box" innerStyle={st.box}>
         {notice ? <View style={st.notice}>{notice}</View> : null}
         {voice ? null : (
@@ -97,7 +98,7 @@ export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled
             : hasText ? <RoundButton icon="arrow-up" label={sendLabel} onPress={onSend} testID="send" tone="accent" disabled={!sendEnabled} /> : null}
         </View>
       </Lift>
-    </View>
+    </ProbeLayer.Provider></View>
   );
 }
 

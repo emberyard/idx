@@ -366,7 +366,9 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
             scrollEventThrottle={32}
             // IDX-1343: the keyboard (or a taller message box) shrinks the thread's view; a thread that was at its end stays at its end, so the
             // decision card is not left under the message box (measured 297 pt under it on the simulator before this).
-            onLayout={(e) => { const h = e.nativeEvent.layout.height; const changed = box.current.viewH !== h; box.current.viewH = h; if (changed && stick.current) followIfStuck(); }}
+            // IDX-1354: with a decision waiting and the thread untouched, a new view height (the keyboard on a small phone) places the card again by the same
+            // rule (all of it, or its top), instead of leaving its answers under the message box wherever the first placement put them.
+            onLayout={(e) => { const h = e.nativeEvent.layout.height; const changed = box.current.viewH !== h; box.current.viewH = h; if (!changed) return; if (firstIdRef.current && !dragged.current) showDecision(); else if (stick.current) followIfStuck(); }}
             onContentSizeChange={(_w, h) => { box.current.contentH = h; followIfStuck(); }} />
           <JumpButton visible={showJump} label={C.jumpLatest} bottom={SPACE.md} onPress={() => { stick.current = true; setShowJump(false); toEnd(true); }} />
         </View>
