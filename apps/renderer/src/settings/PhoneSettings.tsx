@@ -1,9 +1,9 @@
 import { CircleAlert, Copy, Ellipsis, Smartphone, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { PHONE_REMOTE, UNITS } from '#config';
+import { PHONE_ENTRY, PHONE_REMOTE, UNITS } from '#config';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
-import { PHONE_LINK } from '@idx/protocol/config-phone-link';
+import { PHONE_LINK, linkSecretOf } from '@idx/protocol/config-phone-link';
 import { PHONE_FIND, findPairingOn, plainPhoneName } from '@idx/protocol/config-phone-find';
 import type { PhoneAlertKind, PhoneAlerts, PhoneDevice, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import { preload } from '../host/preload';
@@ -191,6 +191,16 @@ export function PhoneSettings() {
       setNow(Date.now());
     } catch (e) { toast({ title: via === 'relay' ? R.title : C.pairTitle, description: errorMessage(e), tone: 'warning' }); }
   };
+  // ticket 1362: with phone access on and no phone paired yet, the QR shows at once (near the top), once per visit.
+  const [autoShown, setAutoShown] = useState(false);
+  useEffect(() => {
+    if (!s || autoShown || pairing || !s.enabled || s.devices.length > 0 || s.listening === 'off') return;
+    const ts = s.tailscale.running && s.tailscale.serving === true && Boolean(s.tailscale.dnsName);
+    if (!ts && s.lanUrls.length === 0 && (s.sealedUrls ?? []).length === 0) return;
+    setAutoShown(true);
+    void pair(ts ? 'tailscale' : 'lan');
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per visit, when the status first allows it
+  }, [s, autoShown, pairing]);
   const confirmUnpair = async () => {
     try {
       setStatus(await client.call('phone.unpairAll', {}));
@@ -232,6 +242,8 @@ export function PhoneSettings() {
   const canPair = s.listening !== 'off' && (tailscaleReady || homeUrls.length > 0);
   // ticket 1364: why there is no QR yet, naming only controls on screen in this state (never "above", never a folded-away switch).
   const noPairHelp = s.error ?? (s.findOn === false ? C.pairNeedsFind : C.pairNeedsAddress);
+  // ticket 1362: a QR on the encrypted listener works only in the iPhone app (no address to open, no plain page), so it says so.
+  const sealedOnlyQr = !tailscaleReady && s.lanUrls.length === 0 && (s.sealedUrls ?? []).length > 0;
   const minutesLeft = pairing ? Math.max(0, Math.ceil((pairing.expiresAt - now) / UNITS.minuteMs)) : 0;
   const pairOff = async () => {
     setBusy(true);
@@ -270,7 +282,7 @@ export function PhoneSettings() {
     </SettingRow>
   ) : null;
   const pairRow = offerPair ? (
-    <SettingRow label={pairLabel} help={canPair ? C.pairScan : noPairHelp}
+    <SettingRow label={pairLabel} help={canPair ? (sealedOnlyQr ? PHONE_ENTRY.scan : C.pairScan) : noPairHelp}
       below={(s.pairingLocked && !pairing) || ((pairVia === 'lan' || pairVia === 'tailscale') && pairing) ? (
         <>
           {s.pairingLocked && !pairing ? <p role="alert" data-testid="phone-pair-locked" className="type-meta text-danger-text"><CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{C.pairLocked}</p> : null}
@@ -279,8 +291,9 @@ export function PhoneSettings() {
               <PairingQr matrix={pairing.qr} label={C.pairTitle} />
               <div className="flex min-w-0 flex-col gap-2">
                 <PairCode code={pairing.code} />
-                {pairing.url.startsWith('http://') ? <p className="text-xs text-muted-foreground" data-testid="phone-pair-plain"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{C.pairPlainHttp}</p> : null}
-                {pairing.url.startsWith(PHONE_RELAY.scheme) ? null : <p className="text-2xs break-all text-muted-foreground" title={pairing.url}>{pairing.url.replace(/^https?:\/\//, '')}</p>}
+                {/* ticket 1362: a QR with the sealed secret pairs encrypted, so only a plain one gets the warning; an encrypted-listener QR has no address to open. */}
+                {pairing.url.startsWith('http://') && !(pairing.scan && linkSecretOf(pairing.scan)) ? <p className="text-xs text-muted-foreground" data-testid="phone-pair-plain"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{C.pairPlainHttp}</p> : null}
+                {pairing.url.startsWith(PHONE_RELAY.scheme) || sealedOnlyQr ? null : <p className="text-2xs break-all text-muted-foreground" title={pairing.url}>{pairing.url.replace(/^https?:\/\//, '')}</p>}
                 <p className="text-xs text-muted-foreground">{C.pairExpires(minutesLeft)}</p>
               </div>
             </div>
@@ -291,7 +304,7 @@ export function PhoneSettings() {
     </SettingRow>
   ) : null;
   const tailscaleRows = s.tailscale.serving ? 1 : 2;
-  const advancedCount = 1 + (findPairingOn() && s.findPair !== undefined ? 1 : 0) + 2 + 1 + (awayPairRow && !pairAtTop ? 1 : 0) + (pairRow && !pairAtTop ? 1 : 0) + tailscaleRows;
+  const advancedCount = 1 + (s.findOn === undefined ? 0 : 1) + (findPairingOn() && s.findPair !== undefined ? 1 : 0) + 2 + 1 + (awayPairRow && !pairAtTop ? 1 : 0) + (pairRow && !pairAtTop ? 1 : 0) + tailscaleRows;
 
   return (
     <div className="flex flex-col gap-8" data-testid="phone-settings">
@@ -303,16 +316,10 @@ export function PhoneSettings() {
         ) : (
           <>
             {/* ticket 1259 (pages): the group is "Phone access"; its first row says what is happening, not the group's name again. */}
-            <SettingRow label={C.onLabel} help={listeningLine}>
-              <Button size="sm" variant="secondary" data-testid="phone-turn-off" disabled={busy} onClick={() => void configure({ enabled: false })}>Turn off phone access</Button>
+            {/* ticket 1362: a status, not a setup step: on, and how (encrypted unless the owner allowed the plain path). */}
+            <SettingRow label={unencrypted ? C.onPlain : C.onEncrypted} help={listeningLine}>
+              <Button size="sm" variant="secondary" data-testid="phone-turn-off" disabled={busy} onClick={() => void configure({ enabled: false })}>{C.turnOff}</Button>
             </SettingRow>
-            {/* ticket 1356 R4-6: finding is on with no step where home Wi-Fi was already allowed or a phone was found before; elsewhere
-                the owner turns it on here. A host without the field shows no switch. */}
-            {s.findOn === undefined ? null : (
-              <SettingRow label={PHONE_FIND.copy.findSwitch} help={PHONE_FIND.copy.findSwitchHelp}>
-                <Switch aria-label={PHONE_FIND.copy.findSwitch} data-testid="phone-find-switch" checked={s.findOn} disabled={busy} onChange={(e) => void configure({ find: e.target.checked })} />
-              </SettingRow>
-            )}
             {pairAtTop ? <>{awayPairRow}{pairRow}</> : null}
           </>
         )}
@@ -389,6 +396,12 @@ export function PhoneSettings() {
           {/* ticket 1356: ONE switch for the plain path (was "Also allow home Wi-Fi" and "Plain home Wi-Fi"). Sealed home Wi-Fi and finding the
               Mac follow phone access and need no switch. */}
           <Section name="Home Wi-Fi" title={PHONE_FIND.copy.homeTitle}>
+            {/* ticket 1362: finding follows phone access; this is its one off-switch (on by default). A host without the field shows none. */}
+            {s.findOn === undefined ? null : (
+              <SettingRow label={PHONE_FIND.copy.findSwitch} help={PHONE_FIND.copy.findSwitchHelp}>
+                <Switch aria-label={PHONE_FIND.copy.findSwitch} data-testid="phone-find-switch" checked={s.findOn} disabled={busy} onChange={(e) => void configure({ find: e.target.checked })} />
+              </SettingRow>
+            )}
             <SettingRow label={PHONE_FIND.copy.unencrypted} help={PHONE_FIND.copy.unencryptedHelp}
               below={stops.length > 0 ? <p className="type-meta text-muted-foreground" data-testid="phone-plain-stops">{L.plainOffStops(stops.join(', '))}</p> : undefined}>
               <Switch aria-label={PHONE_FIND.copy.unencrypted} data-testid="phone-unencrypted-home" checked={unencrypted} disabled={busy} onChange={(e) => void configure({ unencryptedHome: e.target.checked })} />

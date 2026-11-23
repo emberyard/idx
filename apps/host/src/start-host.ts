@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { cpus, homedir, hostname, loadavg } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import {
-  CONNECTIONS, DATA_PERMISSIONS, DEFAULT_PROFILE_ID, EAGER_RESUME_COUNT, ENV_INSECURE_SECRETS, insecureSecretsAllowed, DEFAULT_SESSION_TITLE, ENV_PHONE_DIR, ENV_PHONE_LOOPBACK_PAIRING, ENV_PHONE_PUSH_TEST_ORIGIN, HOST_BIND_ADDRESS, PHONE_REMOTE, PHONE_USAGE, HOST_PORT, HOST_TOKEN_BYTES, PROTOCOL_VERSION, USAGE_READERS,
+  CONNECTIONS, DATA_PERMISSIONS, DEFAULT_PROFILE_ID, EAGER_RESUME_COUNT, ENV_INSECURE_SECRETS, insecureSecretsAllowed, DEFAULT_SESSION_TITLE, ENV_PHONE_DIR, ENV_PHONE_LOOPBACK_PAIRING, ENV_PHONE_DEFAULT_OFF, ENV_PHONE_PUSH_TEST_ORIGIN, HOST_BIND_ADDRESS, PHONE_REMOTE, PHONE_USAGE, HOST_PORT, HOST_TOKEN_BYTES, PROTOCOL_VERSION, USAGE_READERS,
   idxPaths, idxPathsFromRoot, hostUrl, type IdxPaths,
 } from '@idx/protocol/config';
 import type { DriverRegistry, ModelOption } from '@idx/protocol/driver';
@@ -295,6 +295,8 @@ export interface StartHostOptions {
   phoneAdvertise?: boolean | undefined;
   /** IDX-1364 (tests): this host's channel for its default phone port, and a Nightly channel folder (serves the Nightly phone updates). */
   phoneChannel?: { channel: 'stable' | 'nightly' | 'dev'; nightlyDir?: string | undefined } | undefined;
+  /** IDX-1362: phone access for a Mac that never switched it. Default on, except under vitest or with `ENV_PHONE_DEFAULT_OFF=1`. */
+  phoneDefaultOn?: boolean | undefined;
   /** IDX-1356 (tests): a stand-in advertiser, the Mac's name, the service type and a shorter request life for the find pairing. */
   phoneFind?: { advertiser?: import('./phone/advertise.js').Advertiser; macName?: () => string | null; type?: string; requestMs?: number; exchanges?: Partial<Record<keyof typeof PHONE_FIND.exchanges, number>> } | undefined;
   /** IDX-916 tests: a fake email sender (no real email ever leaves a test). Default: Resend over HTTPS. */
@@ -1127,6 +1129,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     // IDX-1356: the Bonjour advert (the system's responder) and "is the Mac app open" for the find prompt. Test runs never advertise.
     advertiser: options.phoneFind?.advertiser ?? (process.env.VITEST || options.phoneAdvertise === false ? null : systemAdvertiser((m) => log(m), { stateFile: join(paths.root, 'phone-advert.pid') })),
     macOpen: () => macPresence.appRunning(PHONE_FIND.macOpenMs),
+    defaultOn: options.phoneDefaultOn ?? !(process.env.VITEST || process.env[ENV_PHONE_DEFAULT_OFF] === '1'),
     ...(options.phoneChannel ? { channel: options.phoneChannel.channel, ...(options.phoneChannel.nightlyDir ? { nightlyDir: options.phoneChannel.nightlyDir } : {}) } : {}),
     ...(options.phoneFind?.macName ? { macName: options.phoneFind.macName } : {}),
     ...(options.phoneFind?.type ? { findType: options.phoneFind.type } : {}),

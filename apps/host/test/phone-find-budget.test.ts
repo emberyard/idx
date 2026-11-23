@@ -82,16 +82,16 @@ describe('IDX-1356 find budget (fake clock)', () => {
   });
 });
 
-describe('IDX-1356 R4-6: when phones on this Wi-Fi can find the Mac', () => {
+describe('IDX-1362 (was R4-6): finding follows phone access; one explicit off-switch', () => {
   const base: PhoneConfig = { enabled: true, lan: false, port: 47624 };
   it.each([
     ['phone access off', { ...base, enabled: false, lan: true, find: true }, false],
-    ['home Wi-Fi never on, switch untouched', base, false],
+    ['home Wi-Fi never on, switch untouched', base, true],
     ['home Wi-Fi never on, switch on', { ...base, find: true }, true],
     ['home Wi-Fi allowed (plain or sealed-only), switch untouched', { ...base, lan: true, plainHome: false }, true],
-    ['home Wi-Fi allowed, switch off', { ...base, lan: true, find: false }, false],
-    ['paired a phone by finding before', { ...base, findPaired: true }, true],
-    ['paired by finding, switch reset to default', { ...base, findPaired: true, find: null }, true],
+    ['home Wi-Fi allowed, switch off (explicit off is kept)', { ...base, lan: true, find: false }, false],
+    ['home Wi-Fi never on, switch off', { ...base, find: false }, false],
+    ['switch reset to default (null)', { ...base, find: null }, true],
   ] as [string, PhoneConfig, boolean][])('%s', (_n, c, on) => {
     expect(findOnFor(c)).toBe(on);
   });

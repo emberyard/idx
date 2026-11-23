@@ -44,14 +44,21 @@ const Config = z.object({ enabled: z.boolean(), lan: z.boolean(), port: z.number
 });
 export type PhoneConfig = z.infer<typeof Config>;
 /**
- * R4-6: whether the find listener and advert run. Only with phone access on, and only where the owner already let phones on his
- * Wi-Fi in (home Wi-Fi allowed), already paired a phone by finding, or turned the switch on. The switch, once touched, decides.
+ * IDX-1362: what is stored. `enabled` is written only when the owner switches phone access on or off, so a Mac that never chose gets
+ * the current default (on, in its safe form) and an explicit "off" stays off. Rows written before this always carry `enabled`: only
+ * the owner's own switch (or "Pair a phone") wrote them, so they are kept as the owner's choice.
+ */
+const StoredConfig = Config.extend({ enabled: z.boolean().optional() });
+type StoredConfig = z.infer<typeof StoredConfig>;
+/**
+ * IDX-1362: whether the encrypted listener and the advert run: they follow phone access. The one off-switch is "Let phones on this
+ * Wi-Fi find this Mac" (Settings ▸ Phone ▸ Advanced): an explicit stored off is kept. (Before: only where home Wi-Fi was allowed or a
+ * phone was found before, R4-6.)
  */
 export function findOnFor(c: PhoneConfig): boolean {
-  if (!c.enabled) return false;
-  return c.find ?? (c.lan || c.findPaired === true);
+  return c.enabled && c.find !== false;
 }
-const DEFAULT_CONFIG: PhoneConfig = { enabled: false, lan: false, port: PHONE_REMOTE.defaultPort };
+const DEFAULT_CONFIG: StoredConfig = { lan: false, port: PHONE_REMOTE.defaultPort };
 
 const Kinds = z.object({ approval: z.boolean(), finished: z.boolean(), failed: z.boolean(), stopped: z.boolean(), supervisor: z.boolean(), limit: z.boolean() }).partial();
 /** IDX-624 S2: a phone's alerts. Absent values are the defaults (`PHONE_REMOTE.push.defaults`); Reset removes them. */
@@ -151,7 +158,9 @@ export class PhoneStore {
    * IDX-1113: the Nightly host passes its own default port, so it can listen beside the stable app. A saved port wins.
    * IDX-1347: `sealer` seals phones' sealed-path secrets with the Mac's secrets key; without it none are kept (no sealed pairing).
    */
-  constructor(private readonly db: Db, private readonly defaultPort: number = PHONE_REMOTE.defaultPort, private readonly sealer: LinkSealer | null = null) {}
+  constructor(private readonly db: Db, private readonly defaultPort: number = PHONE_REMOTE.defaultPort, private readonly sealer: LinkSealer | null = null,
+    /** IDX-1362: phone access for a Mac that never switched it (the product passes true; unit tests that build a bare store keep false). */
+    private readonly defaultOn = false) {}
 
   private read<T>(key: string, schema: z.ZodType<T>, fallback: T): T {
     const row = this.db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined;
@@ -168,14 +177,24 @@ export class PhoneStore {
     this.db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, JSON.stringify(value));
   }
 
+  private stored(): StoredConfig {
+    return this.read(CONFIG_KEY, StoredConfig, { ...DEFAULT_CONFIG, port: this.defaultPort });
+  }
+
   config(): PhoneConfig {
-    return this.read(CONFIG_KEY, Config, { ...DEFAULT_CONFIG, port: this.defaultPort });
+    const raw = this.stored();
+    return { ...raw, enabled: raw.enabled ?? this.defaultOn };
+  }
+
+  /** IDX-1362: whether the owner ever switched phone access (false = it follows the default). */
+  enabledChosen(): boolean {
+    return this.stored().enabled !== undefined;
   }
 
   setConfig(patch: { [K in keyof PhoneConfig]?: PhoneConfig[K] | undefined }): PhoneConfig {
-    const next = Config.parse({ ...this.config(), ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) });
-    this.write(CONFIG_KEY, next);
-    return next;
+    const raw = StoredConfig.parse({ ...this.stored(), ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) });
+    this.write(CONFIG_KEY, raw);
+    return { ...raw, enabled: raw.enabled ?? this.defaultOn };
   }
 
   /**

@@ -325,32 +325,27 @@ describe('IDX-1356 round 4 attacks, refused', { timeout: 120_000 }, () => {
       .toEqual({ ws: 404, desk: 404, findOrigin: 403, linkOrigin: 403, findBearer: 403 });
   });
 
-  it('R4-6 what each existing configuration gets: a Mac that never allowed home Wi-Fi gets no listener and no advert until the owner switches finding on', async () => {
+  it('IDX-1362 (was R4-6): finding follows phone access whatever home Wi-Fi is; the one switch turns it off and on', async () => {
     const sealedUp = async (port: number) => new Promise<number>((ok) => {
       const w = new WebSocket(`ws://${ADDR}:${port}${PHONE_FIND.path}`);
       w.on('open', () => { ok(101); w.terminate(); });
       w.on('unexpected-response', (_q, res) => ok(res.statusCode ?? 0));
       w.on('error', () => ok(0));
     });
-    // Home Wi-Fi never on (lan: false), switch untouched: nothing new listens, nothing is advertised.
-    const { desk, port } = await boot({ lan: false });
+    // Home Wi-Fi never on (lan: false), switch untouched: the encrypted listener and the advert run (phone access is on).
+    const { desk } = await boot({ lan: false });
     let st = await desk.call('phone.status', {});
-    expect(st.findOn).toBe(false);
-    expect(ads).toHaveLength(0);
-    expect(await sealedUp(port + PHONE_FIND.sealedPortOffset)).toBe(0);
-    // The owner turns on "Let phones on this Wi-Fi find this Mac": listener and advert.
-    st = await desk.call('phone.configure', { find: true });
     expect(st.findOn).toBe(true);
     const ad = await advert();
     expect(await sealedUp(ad.port)).toBe(101);
-    // ...and off again.
+    // The off-switch: nothing listens on the network.
     st = await desk.call('phone.configure', { find: false });
     expect(st.findOn).toBe(false);
     expect(await sealedUp(ad.port)).toBe(0);
-    // Back to "decided by what the Mac had" (null): off again for this Mac.
+    // Back to the default (null): on.
     st = await desk.call('phone.configure', { find: null });
-    expect(st.findOn).toBe(false);
-    // Home Wi-Fi already allowed (the owner's case), switch never touched: on with no step.
+    expect(st.findOn).toBe(true);
+    // Home Wi-Fi already allowed, switch never touched: on.
     expect(await boot2(true)).toBe(true);
     // Phone access off: nothing, whatever else is set.
     st = await clients[0]!.call('phone.configure', { enabled: false });
@@ -378,7 +373,7 @@ describe('IDX-1356 round 4 attacks, refused', { timeout: 120_000 }, () => {
     await until('code', async () => code);
     await desk.call('phone.find.answer', { id: req.id, pick: code });
     expect((await p).ok).toBe(true);
-    // The switch goes back to "decided by what the Mac had": found-paired keeps it on.
+    // The switch back to its default: on (finding follows phone access).
     const st = await desk.call('phone.configure', { find: null });
     expect(st.findOn).toBe(true);
   });

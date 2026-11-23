@@ -103,6 +103,16 @@ export const PHONE_FIND = {
     searching: 'Looking for your Mac on this Wi-Fi…',
     /** Phone: one line under `searching` once nothing was found for a few seconds. */
     searchingHelp: 'Open IDX on the Mac, on the same Wi-Fi as this iPhone.',
+    /**
+     * IDX-1362: the help under `searching` once nothing was found for a few seconds: the real causes, most likely first. The Mac can say
+     * nothing when it does not listen, so "turned off or could not start" covers both (Settings ▸ Phone on the Mac says which).
+     */
+    searchingCauses: [
+      'IDX is not open on the Mac.',
+      'The Mac is on another Wi-Fi.',
+      'Phone access is turned off on the Mac, or could not start (IDX on the Mac: Settings ▸ Phone).',
+    ],
+    searchingCausesTitle: 'No Mac yet. Check:',
     /** Phone: the quiet row that opens the QR and typed ways. */
     otherWays: 'Other ways to pair',
     /** Phone: nothing found (no Mac on this Wi-Fi, or a Mac without this). */
@@ -147,7 +157,7 @@ export const PHONE_FIND = {
     scanQr: 'Scan the QR code',
     qr: 'This Mac pairs by QR code. On that Mac: Settings › Phone › Show QR code.',
     findSwitch: 'Let phones on this Wi-Fi find this Mac',
-    findSwitchHelp: 'A paired iPhone finds this Mac again on the same Wi-Fi by itself, even when its address changes. New phones pair by QR code.',
+    findSwitchHelp: 'On by default. Phones on the same Wi-Fi can see this Mac and pair by its QR code over an encrypted link; a paired iPhone finds it again by itself. Off: only Tailscale, the away address or the relay.',
     /** Mac: Settings ▸ Phone ▸ Advanced section titles. */
     homeTitle: 'Home Wi-Fi',
     awayTitle: 'Away from home',

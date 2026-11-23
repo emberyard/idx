@@ -143,14 +143,17 @@ describe('On this Wi-Fi', () => {
     expect(screen.queryByTestId(`find-row-${MAC.id}`)).toBeNull();
   });
 
-  it('nothing found after a few seconds: still looking, plus one line of help; Other ways stays', async () => {
+  it('IDX-1362: nothing found after a few seconds: still looking, plus the real causes in order (IDX closed, another Wi-Fi, phone access off on the Mac); Other ways stays', async () => {
     jest.useFakeTimers();
     finderOverride.current = fakeFinder();
     deviceSecurityOverride.current = sec;
     await render(wrap(<PairScreen />));
     await act(async () => { jest.advanceTimersByTime(NONE_FOUND_MS + 10); });
     expect(screen.getByTestId('find-searching')).toHaveTextContent(C.searching);
-    expect(screen.getByTestId('find-help')).toHaveTextContent(C.searchingHelp);
+    expect(screen.getByTestId('find-help')).toHaveTextContent(new RegExp(`^${C.searchingCausesTitle.replace(/[.]/g, '\\.')}`));
+    expect(screen.getByTestId('find-help-1')).toHaveTextContent(/IDX is not open on the Mac/);
+    expect(screen.getByTestId('find-help-2')).toHaveTextContent(/another Wi-Fi/);
+    expect(screen.getByTestId('find-help-3')).toHaveTextContent(/Phone access is turned off on the Mac, or could not start .*Settings ▸ Phone/);
     qrHidden();
   });
 

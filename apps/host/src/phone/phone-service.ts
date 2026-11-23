@@ -100,6 +100,11 @@ export interface PhoneServiceDeps {
    * `nightlyDir` is set, the regular app for a shipped build (`ENV_SHIPPED_BUILD`), otherwise dev.
    */
   channel?: PhoneChannel | undefined;
+  /**
+   * IDX-1362: phone access for a Mac whose owner never switched it: on (the encrypted listener and the advert; never the plain path).
+   * Default true. Test hosts and live scripts pass false (start-host: VITEST or `ENV_PHONE_DEFAULT_OFF`), so they never listen unasked.
+   */
+  defaultOn?: boolean | undefined;
   /** IDX-1347: seals phones' sealed-path secrets with the Mac's secrets key. Absent = no sealed pairing (home Wi-Fi QRs are plain). */
   linkSealer?: (LinkSealer & { wait: (ms: number) => Promise<boolean> }) | undefined;
   /** IDX-1113: the folder with the Nightly signing key (tests). Default ~/`PHONE_UPDATES.keysDir`. */
@@ -214,7 +219,7 @@ export class PhoneService {
   constructor(private readonly deps: PhoneServiceDeps) {
     this.nightlyDir = deps.nightlyDir !== undefined ? deps.nightlyDir : process.env[PHONE_UPDATES.env] || null;
     this.channel = deps.channel ?? (this.nightlyDir ? 'nightly' : process.env[ENV_SHIPPED_BUILD] === '1' ? 'stable' : 'dev');
-    this.store = new PhoneStore(deps.db, PHONE_REMOTE.channelPorts[this.channel], deps.linkSealer ?? null);
+    this.store = new PhoneStore(deps.db, PHONE_REMOTE.channelPorts[this.channel], deps.linkSealer ?? null, deps.defaultOn ?? true);
     this.pairing = new PairingCodes(deps.now);
     this.stepUp = new PhoneStepUp({ macId: () => this.store.stepUpMacId(), now: deps.now });
     this.push = new PhonePush({ ...deps.push, store: this.store, now: deps.now, log: deps.log });

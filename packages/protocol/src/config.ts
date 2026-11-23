@@ -734,6 +734,8 @@ export const ENV_PHONE_DIR = 'IDX_PHONE_DIR';
  * so a hidden live run can pair a headless browser without Tailscale and without listening on the network. The app never sets it.
  */
 export const ENV_PHONE_LOOPBACK_PAIRING = 'IDX_PHONE_LOOPBACK_PAIRING';
+/** IDX-1362: '1' = phone access stays off until switched on (live scripts and benches; the product default is on, encrypted only). */
+export const ENV_PHONE_DEFAULT_OFF = 'IDX_PHONE_DEFAULT_OFF';
 /**
  * IDX-624 S2, tests only: one extra push-service origin (`http://127.0.0.1:<port>`) a phone subscription may point at, so a hidden
  * live run delivers alerts to a local fake push service instead of Apple's or Google's. The app never sets it.
@@ -1817,7 +1819,15 @@ export const PHONE_REMOTE = {
     enable: 'Phone access',
     /** IDX-1259 (pages): the first row of the Phone access group while it is on (the listening line is its help). */
     onLabel: 'Listening for your phone',
-    enableHelp: 'Off by default. While it is off, nothing listens for a phone.',
+    /** IDX-1362: the first row while phone access is on: a status, not a setup step. */
+    onEncrypted: 'Phone access is on · encrypted',
+    onPlain: 'Phone access is on · unencrypted home Wi-Fi allowed',
+    turnOff: 'Turn off',
+    enableHelp: 'On by default, encrypted. While it is off, nothing listens for a phone.',
+    /** IDX-1362 (Settings ▸ Data and privacy, and the pairing sheet): the honest line about being visible on the local network. */
+    visibleTitle: 'Seen on the local network',
+    visibleShort: 'Nearby devices can see this Mac’s name. Nothing answers until a QR pairing.',
+    visibleOnNetwork: 'While phone access is on, devices on the same network can see this Mac’s name and that IDX is listening. Nothing answers them until a phone is paired by QR code. Turn it off in Settings ▸ Phone.',
     lan: 'Also allow home Wi-Fi',
     lanHelp: 'For trying it at home before Tailscale is set up. Anyone on your Wi-Fi can reach the pairing page (they still need a code), and the connection is not encrypted. Turn it off when Tailscale works.',
     /** IDX-1335 (finding 5): the Mac switch for Run without asking from a phone. On by default. */
@@ -1873,7 +1883,7 @@ export const PHONE_REMOTE = {
     /** IDX-1364: never names a control by position or one that is not on screen (renderer test "hints name a rendered control"). */
     pairNeedsAddress: 'This Mac has no address your phone can open yet. Connect this Mac to Wi-Fi, or set up Tailscale under Advanced.',
     /** IDX-1364: the encrypted listener is off because finding is off; the switch is the first row under Phone access. */
-    pairNeedsFind: 'Turn on “Let phones on this Wi-Fi find this Mac” so your phone can reach this Mac on this Wi-Fi, or set up Tailscale under Advanced.',
+    pairNeedsFind: 'Finding is off, so a phone on this Wi-Fi cannot reach this Mac. Turn on “Let phones on this Wi-Fi find this Mac” under Advanced, or set up Tailscale there.',
     pairScan: 'Scan with the iPhone camera, or open the address and type the code.',
     /** IDX-674: the two pair buttons say what they show and which way the phone reaches this Mac. */
     pairViaTailscale: 'Show QR code (Tailscale)',
@@ -14801,6 +14811,21 @@ export const STATUS_STRIP = {
 } as const;
 
 /** IDX-1259 (owner, 08:02): the sidebar footer is one quiet icon row. */
+/** IDX-1362: the one way in from the main app: "Use IDX from your iPhone" (sidebar footer) and its pairing sheet. */
+export const PHONE_ENTRY = {
+  label: 'Use IDX from your iPhone',
+  scan: 'Open IDX on your iPhone and scan this.',
+  /** Shown only because the repo already names the iPhone app's channel (PHONE_COMPAT copy). */
+  getApp: 'No app yet? IDX Remote is on TestFlight.',
+  listening: 'Listening on this Wi-Fi',
+  paired: (names: string): string => `Paired: ${names}`,
+  pairAnother: 'Pair another',
+  off: 'Phone access is off on this Mac.',
+  turnOn: 'Turn on',
+  settings: 'Phone settings',
+  working: 'Making a code…',
+} as const;
+
 export const SIDEBAR_FOOTER = {
   settings: 'Settings', insights: 'Usage and activity',
   /** The settings tooltip names the build: "Settings · Nightly · 11:52". */

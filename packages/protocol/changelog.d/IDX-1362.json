@@ -1,0 +1,12 @@
+{
+  "headline": "Use IDX from your iPhone without setting anything up",
+  "new": [
+    "Phone access is on by default, encrypted: phones on the same Wi-Fi can find this Mac and pair by its QR code. Unencrypted home Wi-Fi stays off. If you turned phone access off before, it stays off.",
+    "\"Use IDX from your iPhone\" in the sidebar footer opens the QR code with one line: open IDX on your iPhone and scan this.",
+    "Settings ▸ Phone starts with \"Phone access is on · encrypted\", Turn off, and the QR code when no phone is paired yet.",
+    "When the iPhone app finds no Mac, it lists the likely causes in order: IDX not open on the Mac, the Mac on another Wi-Fi, phone access off on the Mac."
+  ],
+  "behind": [
+    "With phone access on, nearby devices on the same network can see this Mac's name and that IDX is listening; nothing answers them until a phone is paired by QR. Settings ▸ Data and privacy says so; \"Let phones on this Wi-Fi find this Mac\" (Settings ▸ Phone ▸ Advanced) or Turn off stops it."
+  ]
+}

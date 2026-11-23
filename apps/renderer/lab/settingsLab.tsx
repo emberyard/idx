@@ -62,7 +62,21 @@ export type SettingsLabPage = SettingsSection;
 export type SettingsLabMode = 'empty' | 'filled' | 'error' | 'long' | 'search' | 'search-none';
 /** IDX-1356: a phone on this Wi-Fi asking to pair (the Mac prompt over a chat), or phones turned away (Settings ▸ Phone). */
 /** ticket 1364 `portMoved`: Nightly beside the regular app (its stored port taken), encrypted listener only, no Tailscale, no phone yet. */
-export type SettingsLabFind = 'request' | 'ignored' | 'portMoved';
+export type SettingsLabFind = 'request' | 'ignored' | 'portMoved' | 'defaultOn' | 'entry' | 'sheet';
+/** ticket 1362: the scenes of a Mac nobody configured (phone access on, encrypted only, no phone yet). */
+const DEFAULT_ON_SCENES: readonly SettingsLabFind[] = ['defaultOn', 'entry', 'sheet'];
+/** A made-up QR-like matrix (three finder squares and a fixed pattern): demo data, not a working code. */
+function labQr(): boolean[][] {
+  const n = 29;
+  const finder = (x: number, y: number) => {
+    for (const [ox, oy] of [[0, 0], [n - 7, 0], [0, n - 7]] as const) {
+      const dx = x - ox; const dy = y - oy;
+      if (dx >= 0 && dx < 7 && dy >= 0 && dy < 7) return dx === 0 || dy === 0 || dx === 6 || dy === 6 || (dx >= 2 && dx <= 4 && dy >= 2 && dy <= 4);
+    }
+    return null;
+  };
+  return Array.from({ length: n }, (_, y) => Array.from({ length: n }, (_, x) => finder(x, y) ?? ((x * 7 + y * 13 + x * y) % 5 < 2)));
+}
 
 const LONG_NAME = 'Northwind platform team shared account name that should stay on one line';
 const LONG_HOST = 'northwind-platform-internal-tools.billing.example.com';
@@ -359,6 +373,12 @@ function build(page: SettingsLabPage, mode: SettingsLabMode, find?: SettingsLabF
   const phone = () => {
     fail(page === 'phone' || page === 'notifications', 'Could not read the phones.');
     if (!rich(mode) || (page !== 'phone' && page !== 'notifications')) return phoneOff;
+    if (find && DEFAULT_ON_SCENES.includes(find)) {
+      return {
+        ...phoneOff, enabled: true, listening: 'loopback' as const, sealedPort: PHONE_REMOTE.defaultPort + 2,
+        sealedUrls: [`http://192.168.1.20:${PHONE_REMOTE.defaultPort + 2}`], findOn: true, findPair: false, unencryptedHome: false, findName: 'Ada’s Mac Studio',
+      };
+    }
     if (find === 'portMoved') {
       return {
         ...phoneOff, enabled: true, listening: 'loopback' as const, port: 47640, wantedPort: PHONE_REMOTE.defaultPort, sealedPort: 47642,
@@ -457,6 +477,7 @@ function build(page: SettingsLabPage, mode: SettingsLabMode, find?: SettingsLabF
     },
     'rules.get': () => rulesState(),
     'phone.status': () => phone(),
+    'phone.startPairing': () => ({ code: 'K7PQ2M9X', url: `http://192.168.1.20:${PHONE_REMOTE.defaultPort + 2}/pair`, scan: `http://192.168.1.20:${PHONE_REMOTE.defaultPort + 2}/pair?s=${'D'.repeat(43)}&r=${'0f'.repeat(16)}#K7PQ2M9X`, expiresAt: Date.now() + 10 * CAPTURE_FIXTURE.minuteMs, qr: labQr() }),
     'trust.rules': () => {
       fail(page === 'permissions', 'Could not read the rules.');
       if (!rich(mode) || page !== 'permissions') return { rules: [] };
@@ -600,12 +621,24 @@ export function LabSettings({ page, mode, find, folded = false }: { page: Settin
       if (done || boot.store.getState().boot.status !== 'ready') return;
       done = true;
       applyPrefs(page, mode);
-      boot.store.setState(find === 'request' ? { view: 'chat', activeProjectId: 'p1' } : { view: 'settings', settingsSection: page, settingsReturn: 'chat', activeProjectId: 'p1' });
+      boot.store.setState(find === 'request' || find === 'entry' || find === 'sheet' ? { view: 'chat', activeProjectId: 'p1' } : { view: 'settings', settingsSection: page, settingsReturn: 'chat', activeProjectId: 'p1' });
     };
     put();
     return boot.store.subscribe(put);
   }, [boot, page, mode, find]);
   const [asked, setAsked] = useState(false);
+  // ticket 1362: the entry point (focused, so its name shows) and the sheet it opens.
+  useEffect(() => {
+    if (find !== 'entry' && find !== 'sheet') return undefined;
+    const id = window.setInterval(() => {
+      const btn = document.querySelector<HTMLButtonElement>('[data-testid="phone-entry-button"]');
+      if (boot.store.getState().boot.status !== 'ready' || !btn) return;
+      window.clearInterval(id);
+      if (find === 'sheet') btn.click();
+      else btn.focus();
+    }, 200);
+    return () => window.clearInterval(id);
+  }, [boot, find]);
   useEffect(() => {
     if (find !== 'request') return undefined;
     const id = window.setInterval(() => {

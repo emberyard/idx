@@ -49,7 +49,7 @@ try {
   const guard = runGuard(run);
   const hostTok = spawnHostToken(); // IDX-1334: the full token is given on stdin, never read from host.json
   child = guard.track(spawn('/bin/sh', ['-c', `ulimit -n ${ulimit}; exec "$0" "$@"`, process.execPath, hostMain], {
-    env: { ...hostTok.env, [MARKER_ENV]: guard.runId, ...(process.env[TAG_ENV] ? { [TAG_ENV]: process.env[TAG_ENV] } : {}), HOME: join(run, 'home'), PATH: '/usr/bin:/bin:/usr/sbin:/sbin', IDX_DATA_DIR: dataDir, IDX_FAKE_DRIVER: '1', IDX_INSECURE_SECRETS: '1', IDX_BUILD_FLAVOR: 'dev' },
+    env: { ...hostTok.env, [MARKER_ENV]: guard.runId, ...(process.env[TAG_ENV] ? { [TAG_ENV]: process.env[TAG_ENV] } : {}), HOME: join(run, 'home'), PATH: '/usr/bin:/bin:/usr/sbin:/sbin', IDX_DATA_DIR: dataDir, IDX_PHONE_DEFAULT_OFF: '1', IDX_FAKE_DRIVER: '1', IDX_INSECURE_SECRETS: '1', IDX_BUILD_FLAVOR: 'dev' },
     stdio: ['pipe', 'pipe', 'pipe'],
   }), { detached: false });
   child.stdin.end(hostTok.stdin);
