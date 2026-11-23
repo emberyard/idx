@@ -27,6 +27,7 @@ import { closeDrawer, go as goRoute, upsertSession, useApp, type Route } from '.
 import { HAIRLINE, HIT, MEDIUM, MOTION, RADIUS, SEMIBOLD, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
 import { ConnectionLine, LargeHeader, Screen, UsageGlance, ago, clock, s, statusWord, useCompactHeader } from '../ui';
 import { Button, buttonColors, CodeWell, EmptyState, GlassButton, Icon, Input, MacCard, MenuSheet, Press, Row, Section, Skeleton, T, Textarea, TextButton, type IconName, type MenuItem } from '../kit';
+import { ProbeLayer, layerIn, useProbe } from '../probe';
 
 /** The list's title in the phone drawing. */
 const CHATS_TITLE = 'Chats';
@@ -262,6 +263,9 @@ function useNearLimit(): Readonly<Record<string, number>> {
  * they are from. New chat floats bottom right. The Mac card shows only when the connection is wrong (offline, or this phone was removed).
  */
 export function InboxV2({ conn }: { conn?: Connection }) {
+  const viewport = useProbe('viewport', 'inbox-list', 'inbox');
+  const dock = useProbe('chrome', 'inbox-dock', 'Settings and Usage', { strict: true });
+  const dockLayer = layerIn(useContext(ProbeLayer), 'inbox-dock');
   const { c } = useTheme();
   const compact = useCompactHeader();
   const sessions = useApp((x) => x.sessions);
@@ -361,8 +365,9 @@ export function InboxV2({ conn }: { conn?: Connection }) {
   let body;
   if (!loaded) {
     body = state === 'offline'
-      // The Mac card above already offers Try again: one next action on the screen, not two.
-      ? <EmptyState variant="compact" title={I.offlineTitle} hint={I.offlineHint} testID="inbox-offline" />
+      // The Mac card above already offers Try again: one next action on the screen, not two. IDX-1354: and it already says nothing is saved
+      // on this phone, so the state under it is the title alone (the same sentence twice on one screen was filler).
+      ? <EmptyState variant="compact" title={I.offlineTitle} testID="inbox-offline" />
       : state === 'unpaired' ? null
         : <Skeleton testID="inbox-loading" rows={4} />;
   } else if (total === 0 && online) {
@@ -457,7 +462,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
           <InboxFilterButton />
         </View>
       ) : null}
-      <ScrollView ref={listRef} style={s.grow} contentContainerStyle={[st.list, { paddingBottom: SPACE.lg }]} testID="inbox-list" keyboardShouldPersistTaps="handled"
+      <ScrollView ref={(el) => { listRef.current = el; viewport?.(el); }} style={s.grow} contentContainerStyle={[st.list, { paddingBottom: SPACE.lg }]} testID="inbox-list" keyboardShouldPersistTaps="handled"
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['ink-2']} /> : undefined}>
         <DrawerRow icon="compose" label={I.compose} onPress={newChat} testID="new-chat" />
         {state === 'connecting' ? <ConnectionLine /> : null}
@@ -474,9 +479,11 @@ export function InboxV2({ conn }: { conn?: Connection }) {
         <UndoToast note={armed.note} onUndo={armed.cancel} testID="inbox-undo" />
       </View>
       {/* The foot of the drawer: Settings and Usage. */}
-      <View style={[st.foot, { borderTopColor: c.hairline, paddingBottom: Math.max(bottomInset, SPACE.md) }]} testID="inbox-dock">
-        <DrawerRow icon="gear" label={PHONE_NATIVE.inbox.settings} onPress={() => go({ name: 'settings' })} testID="drawer-settings" />
-        <DrawerRow icon="chart" label={PHONE_USAGE.copy.title} onPress={() => go({ name: 'usage' })} testID="drawer-usage" />
+      <View ref={dock} style={[st.foot, { borderTopColor: c.hairline, paddingBottom: Math.max(bottomInset, SPACE.md) }]} testID="inbox-dock">
+        <ProbeLayer.Provider value={dockLayer}>
+          <DrawerRow icon="gear" label={PHONE_NATIVE.inbox.settings} onPress={() => go({ name: 'settings' })} testID="drawer-settings" />
+          <DrawerRow icon="chart" label={PHONE_USAGE.copy.title} onPress={() => go({ name: 'usage' })} testID="drawer-usage" />
+        </ProbeLayer.Provider>
       </View>
       <Sheet visible={!!confirm} hug onClose={() => setConfirm(null)} testID="inbox-confirm"
         footer={

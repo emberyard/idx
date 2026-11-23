@@ -49,6 +49,8 @@ const phones = allPhones.filter((p) => (flag('phone') ? p.short === flag('phone'
 const themes = ['dark', 'light'].filter((t) => !flag('theme') || t === flag('theme'));
 // --content-size accessibility-extra-extra-large (and the other iOS sizes): the picture of large Dynamic Type; the file name says the size.
 const contentSize = flag('content-size');
+// IDX-1354: --long draws every scene with long names (project, chat title, branch, file path, account, model, Mac); the file name says -long.
+const longNames = args.includes('--long');
 const missing = [];
 const app = process.env.IDX_MOBILE_APP;
 if (!app || !existsSync(app)) {
@@ -171,7 +173,7 @@ try {
       if (contentSize) run('xcrun', ['simctl', 'ui', udid, 'content_size', contentSize]);
       // One app launch per phone and theme; each scene is a /set on the server (the app polls it and redraws). The first launch is the cold start.
       spawnSync('xcrun', ['simctl', 'terminate', udid, bundleId], { encoding: 'utf8' });
-      run('xcrun', ['simctl', 'launch', udid, bundleId, '-IDX_SHOT_PORT', String(port)]);
+      run('xcrun', ['simctl', 'launch', udid, bundleId, '-IDX_SHOT_PORT', String(port), ...(longNames ? ['-IDX_SHOT_LONG', '1'] : [])]);
       for (const scene of runScenes) {
         const label = `${scene} on ${phone.name} ${appearance}`;
         const set = await ask(port, `/set?id=${encodeURIComponent(scene)}`);
@@ -196,7 +198,7 @@ try {
         // IDX-1343: optional extra wait after the draw ack, so a thread that scrolls after drawing is pictured where it settles.
         const afterAck = Number(process.env.IDX_SHOTS_AFTER_ACK_MS ?? 0);
         if (afterAck > 0) await sleep(afterAck);
-        const file = join(outDir, `${scene}-${appearance}${contentSize ? `-${contentSize}` : ''}-${phone.name.replaceAll(' ', '-')}.png`);
+        const file = join(outDir, `${scene}-${appearance}${longNames ? '-long' : ''}${contentSize ? `-${contentSize}` : ''}-${phone.name.replaceAll(' ', '-')}.png`);
         let stats = null;
         for (let attempt = 0; attempt < 3; attempt += 1) {
           run('xcrun', ['simctl', 'io', udid, 'screenshot', file]);
@@ -219,7 +221,21 @@ try {
         // Cut text is a layout fact the app measured (src/truncation.ts), never the accessibility text, which keeps the whole string.
         const cut = await status(port).then((st) => (Array.isArray(st.truncated) ? st.truncated : []), () => null);
         if (cut === null) { failed.push(`${label}: scene server did not answer the cut-text check`); continue; }
-        if (cut.length > 0) { failed.push(`${label}: text cut on screen: ${cut.join(' | ')}`); log(`FAIL: ${label}: text cut: ${cut.join(' | ')}`); continue; }
+        // IDX-1354: the app measures its own layout (every kit target and fixed bar, the safe-area insets, the keyboard) and checks the rules in
+        // src/layoutRules.ts: targets under 44 pt, targets under 8 pt apart, a bar's control under the status bar, the home indicator or the keyboard.
+        const asked = await ask(port, '/layout-req').then((r) => r.layout, () => null);
+        let layout = null;
+        for (let i = 0; asked !== null && i < 25 && !layout; i += 1) {
+          await sleep(200);
+          const st = await status(port).catch(() => null);
+          if (st?.layout?.req === asked) layout = st.layout;
+        }
+        if (!layout) { failed.push(`${label}: the app did not answer the layout check`); log(`FAIL: ${label}: no layout answer`); }
+        else writeFileSync(file.replace(/\.png$/, '.layout.json'), JSON.stringify({ cut, ...layout }, null, 2));
+        const rules = layout?.findings ?? [];
+        if (cut.length > 0) { failed.push(`${label}: text cut on screen: ${cut.join(' | ')}`); log(`FAIL: ${label}: text cut: ${cut.join(' | ')}`); }
+        if (rules.length > 0) { failed.push(`${label}: layout: ${rules.map((f) => `${f.kind} ${f.text}`).join(' | ')}`); log(`FAIL: ${label}: layout: ${rules.length} finding(s)`); }
+        if (cut.length > 0 || rules.length > 0) continue;
         // IDX-1343: layout numbers the app measured (points). Kept beside the picture; a broken rule fails it.
         const measures = await status(port).then((st) => st.measures ?? {}, () => ({}));
         if (Object.keys(measures).length > 0) {

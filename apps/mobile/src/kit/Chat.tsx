@@ -4,6 +4,7 @@ import { HIT, MOTION, SPACE, liftStyle, useReduceMotion, useTheme } from '../the
 import { Icon, type IconName } from './base';
 import { Press } from './Press';
 import { TopLight } from './Surfaces';
+import { ProbeLayer, useOwnLayer, useProbe } from '../probe';
 
 /**
  * Phone v2 chat parts (spec MOBILE-V2-SPEC 3.2 and 3.3): the 32 pt round control of the message box and the jump-to-latest button.
@@ -38,6 +39,8 @@ export function JumpButton({ visible, label, onPress, bottom, testID = 'jump-lat
   const reduce = useReduceMotion();
   const o = useRef(new Animated.Value(visible ? 1 : 0)).current;
   const [mounted, setMounted] = useState(visible);
+  const probe = useProbe('chrome', `${testID}-float`, label, { strict: true });
+  const layer = useOwnLayer(`${testID}-float`);
   useEffect(() => {
     if (visible) setMounted(true);
     Animated.timing(o, { toValue: visible ? 1 : 0, duration: reduce ? 0 : MOTION.fast, easing: Easing.out(Easing.cubic), useNativeDriver: true })
@@ -45,12 +48,12 @@ export function JumpButton({ visible, label, onPress, bottom, testID = 'jump-lat
   }, [visible, o, reduce]);
   if (!mounted) return null;
   return (
-    <Animated.View pointerEvents="box-none" style={[st.jumpWrap, { bottom, opacity: o }]}>
+    <Animated.View ref={probe} pointerEvents="box-none" style={[st.jumpWrap, { bottom, opacity: o }]}><ProbeLayer.Provider value={layer}>
       <Press label={label} onPress={onPress} testID={testID} hitSlop={SPACE.xs} style={[st.jump, liftStyle(c, name, 'lift')]}>
         <TopLight radius={SPACE.xxl} />
         <Icon name="arrow-down" color={c['foreground-strong']} size={SPACE.lg + SPACE.xs} />
       </Press>
-    </Animated.View>
+    </ProbeLayer.Provider></Animated.View>
   );
 }
 

@@ -3,7 +3,7 @@ import { VOICE_NOTES } from '@idx/protocol/config-voice';
 import { useEffect, useRef, useState } from 'react';
 import { LogBox, Settings, Text, View } from 'react-native';
 LogBox.ignoreAllLogs();
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import type { Attention, ChatResult, Message, Permission, PrCheck, PrInfo, Profile, Project, Session } from '@idx/protocol/schemas';
 import type { Connection } from '@idx/phone-core';
@@ -30,6 +30,7 @@ import { SHOT_PICTURE, SHOT_PICTURE_URI } from './shotsPicture';
 import { useTheme } from './theme';
 import { perfCount } from './perfCount';
 import { setCutReporting } from './truncation';
+import { measureLayout, setProbeInsets } from './probe';
 
 /**
  * Layout inventory only. Compiled in when EXPO_PUBLIC_PHONE_SHOTS=1; a normal build never enters this. Data is made up.
@@ -60,12 +61,18 @@ export function afterFrames(cb: () => void, frames = 2): () => void {
 const report = (path: 'ack' | 'fail', key: string, why?: string) =>
   void fetch(`${sceneUrl()}/${path}?id=${encodeURIComponent(key)}${why ? `&why=${encodeURIComponent(why)}` : ''}`).catch(() => undefined);
 
+/**
+ * IDX-1354: `-IDX_SHOT_LONG 1` at launch (shots.mjs --long) draws every scene with long names: project, chat title, branch, file path, account,
+ * model and Mac, so a picture shows how each one is cut.
+ */
+const LONG_NAMES = (() => { try { const v: unknown = Settings.get('IDX_SHOT_LONG'); return v === '1' || v === 1 || v === true; } catch { return false; } })();
+const L = (short: string, long: string): string => (LONG_NAMES ? long : short);
 const now = Date.now();
 const min = 60_000;
 const hour = 60 * min;
 const proj = (id: string, name: string, extra: Partial<Project> = {}) => ({ id, name, path: `/work/${name}`, kind: 'folder', createdAt: 1, lastOpenedAt: now - hour, pinned: false, archived: false, ...extra }) as unknown as Project;
-const PROJECTS = [proj('p', 'idx', { pinned: true, lastOpenedAt: now }), proj('p2', 'marketing-site'), proj('p3', 'stenograph-pipeline-with-a-long-name'), proj('p4', 'outreach-console')];
-const profile = { id: 'acct', provider: 'claude', label: 'Personal', metered: false } as unknown as Profile;
+const PROJECTS = [proj('p', L('idx', 'customer-onboarding-identity-verification-service'), { pinned: true, lastOpenedAt: now }), proj('p2', L('marketing-site', 'marketing-site-redesign-for-the-autumn-campaign-2026')), proj('p3', 'stenograph-pipeline-with-a-long-name'), proj('p4', 'outreach-console')];
+const profile = { id: 'acct', provider: 'claude', label: L('Personal', 'Personal account for the long-running agency work'), metered: false } as unknown as Profile;
 const ses = (id: string, projectId: string, kind: string, title: string, status: string, ago: number, extra: Partial<Session> = {}) =>
   ({ id, projectId, kind, title, status, archived: false, pinned: false, lastEventAt: now - ago, createdAt: now - ago - hour, updatedAt: now - ago, permissionMode: 'ask', model: kind === 'claude' ? 'opus' : 'auto', profileId: kind === 'claude' ? 'acct' : `acct-${kind}`, ...extra }) as unknown as Session;
 
@@ -103,16 +110,16 @@ const P_PLAN = perm('pp', 'n5', { tool: 'ExitPlanMode', title: 'Plan', input: { 
 type Data = { sessions: Session[]; attention: Attention[]; waiting: Record<string, Permission>; projects: Project[] };
 const base = (): Data => {
   const sessions = [
-    ses('n1', 'p', 'claude', 'Run the mobile tests after the tab bar fix', 'needs_you', 2 * min),
-    ses('n2', 'p2', 'cursor', 'Resize the hero images for the new landing page', 'needs_you', 4 * min),
-    ses('n3', 'p', 'claude', 'Clean the release branch', 'needs_you', 1 * min),
-    ses('r1', 'p2', 'cursor', 'Rewrite the footer', 'working', 30_000, { activity: { step: 'Running pnpm test', since: now - 72_000 } }),
+    ses('n1', 'p', 'claude', L('Run the mobile tests after the tab bar fix', `${'Run the mobile tests after the tab bar fix'} and then check every screen size on the small phone before the release goes out`), 'needs_you', 2 * min),
+    ses('n2', 'p2', 'cursor', L('Resize the hero images for the new landing page', `${'Resize the hero images for the new landing page'} and then check every screen size on the small phone before the release goes out`), 'needs_you', 4 * min),
+    ses('n3', 'p', 'claude', L('Clean the release branch', `${'Clean the release branch'} and then check every screen size on the small phone before the release goes out`), 'needs_you', 1 * min),
+    ses('r1', 'p2', 'cursor', L('Rewrite the footer', `${'Rewrite the footer'} and then check every screen size on the small phone before the release goes out`), 'working', 30_000, { activity: { step: 'Running pnpm test', since: now - 72_000 } }),
     ses('r2', 'p3', 'gemini', 'Summarise yesterday’s interviews into themes', 'working', 3 * min, { activity: { step: 'Reading interviews-q3.md', since: now - 41_000 } }),
-    ses('d1', 'p', 'claude', 'Hero image crop', 'idle', 9 * min),
+    ses('d1', 'p', 'claude', L('Hero image crop', `${'Hero image crop'} and then check every screen size on the small phone before the release goes out`), 'idle', 9 * min),
     ses('lg', 'p', 'claude', 'Long chat for the scroll measure', 'idle', 30 * min),
     ses('sh1', 'p', 'claude', 'Add an is_sorted helper', 'idle', 10 * min),
-    ses('d2', 'p4', 'claude', 'Draft the follow-up email', 'idle', 45 * min),
-    ses('d3', 'p2', 'cursor', 'Fix the flaky sitemap test', 'error', 2 * hour),
+    ses('d2', 'p4', 'claude', L('Draft the follow-up email', `${'Draft the follow-up email'} and then check every screen size on the small phone before the release goes out`), 'idle', 45 * min),
+    ses('d3', 'p2', 'cursor', L('Fix the flaky sitemap test', `${'Fix the flaky sitemap test'} and then check every screen size on the small phone before the release goes out`), 'error', 2 * hour),
   ];
   return {
     sessions, projects: PROJECTS,
@@ -243,17 +250,17 @@ const chatMessages = (id: string): Message[] => {
   return [
     { id: 'u', sessionId: id, role: 'user', parts: [{ type: 'text', text: 'Crop the hero so a face stays in frame on a small phone, and show me the table, the list and the code.' }], ts: now - 10 * min },
     { id: 'a', sessionId: id, role: 'assistant', ts: now - 9 * min, parts: [
-      { type: 'tool_use', id: 'e1', name: 'Edit', input: { file_path: 'src/Hero.tsx', old_string: 'const FRAME = [0, 0];\nconst anchor = height / 2;', new_string: 'const FRAME = faceFrame(hero);\nif (!FRAME) return null;\n\nexport const HERO_RATIO = 16 / 9;\nconst anchor = height * 0.38;\nconst top = anchor - 12;' } },
+      { type: 'tool_use', id: 'e1', name: 'Edit', input: { file_path: L('src/Hero.tsx', 'src/features/customer-onboarding/identity-verification/components/IdentityVerificationStepWithDocumentUpload.tsx'), old_string: 'const FRAME = [0, 0];\nconst anchor = height / 2;', new_string: 'const FRAME = faceFrame(hero);\nif (!FRAME) return null;\n\nexport const HERO_RATIO = 16 / 9;\nconst anchor = height * 0.38;\nconst top = anchor - 12;' } },
       { type: 'text', text: LONG },
     ] },
     { id: 't', sessionId: id, role: 'tool', ts: now - 9 * min, parts: [{ type: 'tool_result', id: 'e1', output: 'Updated src/Hero.tsx', isError: false }] },
-    { id: 's', sessionId: id, role: 'system', ts: now - 9 * min, parts: [{ type: 'files_changed', files: [{ path: 'src/components/hero/Hero.tsx', add: 6, del: 2 }, { path: 'src/components/hero/crop.test.ts', add: 4, del: 1 }], diff: true }, { type: 'worked', durationMs: 74_000, toolCount: 3 }] },
+    { id: 's', sessionId: id, role: 'system', ts: now - 9 * min, parts: [{ type: 'files_changed', files: [{ path: L('src/components/hero/Hero.tsx', 'src/features/customer-onboarding/identity-verification/components/IdentityVerificationStepWithDocumentUpload.tsx'), add: 6, del: 2 }, { path: L('src/components/hero/crop.test.ts', 'src/features/customer-onboarding/identity-verification/components/IdentityVerificationStepWithDocumentUpload.test.ts'), add: 4, del: 1 }], diff: true }, { type: 'worked', durationMs: 74_000, toolCount: 3 }] },
   ] as Message[];
 };
 
 const result: ChatResult = {
   sessionId: 'd1', projectId: 'p', replyId: 'r', summaryId: 'sum', spokenSummary: 'Fixed the crop so faces stay inside the frame.', finishedAt: now - 9 * min, outcome: 'done',
-  files: { count: 2, add: 10, del: 3, list: [{ path: 'src/components/hero/Hero.tsx', add: 6, del: 2 }, { path: 'src/components/hero/crop.test.ts', add: 4, del: 1 }], diff: true }, workedMs: 74_000, steps: 3,
+  files: { count: 2, add: 10, del: 3, list: [{ path: L('src/components/hero/Hero.tsx', 'src/features/customer-onboarding/identity-verification/components/IdentityVerificationStepWithDocumentUpload.tsx'), add: 6, del: 2 }, { path: L('src/components/hero/crop.test.ts', 'src/features/customer-onboarding/identity-verification/components/IdentityVerificationStepWithDocumentUpload.test.ts'), add: 4, del: 1 }], diff: true }, workedMs: 74_000, steps: 3,
   detail: {
     happened: ['The hero crop now keeps faces inside the frame on a phone.', 'A table of viewports is in the reply.'],
     why: ['The old crop was centred, so faces were cut off on the small phone.'],
@@ -272,8 +279,8 @@ const PR_RUNNING: PrScene = { pr: { number: 894, state: 'OPEN', checks: 'pending
 const PR_PASSING: PrScene = { pr: { number: 894, state: 'OPEN', checks: 'passing', draft: false, url: PR_URL }, checks: [ck('lint', 'pass'), ck('build', 'pass'), ck('test', 'pass')] };
 let prFor: Record<string, PrScene> = {};
 const DIFF = [
-  { path: 'src/components/hero/Hero.tsx', kind: 'text', add: 6, del: 2, patch: '@@ -10,6 +10,10 @@\n import { crop } from \'./crop\';\n \n-const FRAME = [0, 0];\n+const FRAME = faceFrame(hero);\n+if (!FRAME) return null;\n+\n+export const HERO_RATIO = 16 / 9;\n' },
-  { path: 'src/components/hero/crop.test.ts', kind: 'text', add: 4, del: 1, patch: '@@ -1,3 +1,6 @@\n-it(\'crops\', () => {});\n+it(\'keeps a face in frame\', () => {\n+  expect(crop(face)).toContain(face);\n+});\n' },
+  { path: L('src/components/hero/Hero.tsx', 'src/features/customer-onboarding/identity-verification/components/IdentityVerificationStepWithDocumentUpload.tsx'), kind: 'text', add: 6, del: 2, patch: '@@ -10,6 +10,10 @@\n import { crop } from \'./crop\';\n \n-const FRAME = [0, 0];\n+const FRAME = faceFrame(hero);\n+if (!FRAME) return null;\n+\n+export const HERO_RATIO = 16 / 9;\n' },
+  { path: L('src/components/hero/crop.test.ts', 'src/features/customer-onboarding/identity-verification/components/IdentityVerificationStepWithDocumentUpload.test.ts'), kind: 'text', add: 4, del: 1, patch: '@@ -1,3 +1,6 @@\n-it(\'crops\', () => {});\n+it(\'keeps a face in frame\', () => {\n+  expect(crop(face)).toContain(face);\n+});\n' },
 ];
 let pendingFor: Record<string, Permission[]> = {};
 let attachSeq = 0;
@@ -292,7 +299,7 @@ const conn = {
     // Each agent offers its own models: a Cursor, Gemini or Grok chat is never shown on a Claude model.
     if (method === 'account.models') {
       const account = (params as { id?: string }).id ?? 'acct';
-      return account === 'acct' ? { models: [{ value: 'opus', displayName: 'Opus 5.5' }, { value: 'sonnet', displayName: 'Sonnet 5.5' }], source: 'cli' }
+      return account === 'acct' ? { models: [{ value: 'opus', displayName: L('Opus 5.5', 'Opus 5.5 with the one million token context window') }, { value: 'sonnet', displayName: 'Sonnet 5.5' }], source: 'cli' }
         : { models: [{ value: 'auto', displayName: 'Auto' }], source: 'cli' };
     }
     // IDX-1113: the start of a chat with no project and a mode change answer like the Mac, so the pictures and the Maestro flows run the real screens end to end.
@@ -311,7 +318,7 @@ const conn = {
       return { messageId: 'm1' };
     }
     if (method === 'session.setMode') { const { id, mode } = params as { id: string; mode: string }; return { ...useApp.getState().sessions[id]!, permissionMode: mode }; }
-    if (method === 'project.cards') return { cards: [{ projectId: 'p', branch: 'feat/hero-crop', dirty: 3, unpushed: 2 }] };
+    if (method === 'project.cards') return { cards: [{ projectId: 'p', branch: L('feat/hero-crop', 'feature/NW-4821-customer-onboarding-identity-verification-document-upload'), dirty: 3, unpushed: 2 }] };
     if (method === 'labs.get') return { features: [] };
     if (method === 'phone.alerts.get') return { subscribed: false, enabled: false };
     if (method === 'session.search') return [{ messageId: 'a', sessionId: 'd1', projectId: 'p', cli: 'claude', ts: now, snippet: 'keep the face inside the frame on a phone' }];
@@ -452,18 +459,18 @@ export function seed(id: string): void {
   waitingSeed = d.waiting;
   const loaded = sc.loaded ?? true;
   useApp.setState({
-    hosts: id === 'pair' ? [] : [{ origin: 'http://studio.tail1234.ts.net:7421', deviceId: 'd', token: 'ab'.repeat(32), label: 'Studio Mac', pairedAt: 1 }],
+    hosts: id === 'pair' ? [] : [{ origin: 'http://studio.tail1234.ts.net:7421', deviceId: 'd', token: 'ab'.repeat(32), label: L('Studio Mac', 'The studio desktop in the upstairs office (M4 Ultra)'), pairedAt: 1 }],
     conn: net, offlineSince: net === 'offline' ? now - 18 * min : null, homeLoaded: loaded, homeAt: loaded ? now - (net === 'online' ? 0 : 21 * min) : null, v2: true, labs: [],
     projects: loaded ? d.projects : [], profiles: [profile],
     sessions: loaded ? Object.fromEntries(d.sessions.map((x) => [x.id, x])) : {},
     attention: loaded ? d.attention : [], snoozes: [], waiting: loaded ? d.waiting : {}, inboxNote: null,
     chats: loaded ? Object.fromEntries(d.sessions.map((x) => [x.id, { messages: chatMessages(x.id), pending: pendingFor[x.id] ?? [], streaming: x.id === 'r1' ? { live: 'The footer links now stack under 600 points. Running the footer tests to check nothing else moved' } : {}, loaded: true }])) : {},
     usage: { enabled: true, accounts: [
-      { label: 'Claude · Personal', provider: 'claude', windows: [{ id: 'five_hour', percent: 42 }, { id: 'seven_day', percent: 81 }] },
+      { label: L('Claude · Personal', 'Claude · Personal account for the long-running agency work'), provider: 'claude', windows: [{ id: 'five_hour', percent: 42 }, { id: 'seven_day', percent: 81 }] },
       { label: 'Codex', provider: 'cursor', windows: [{ id: 'five_hour', percent: 96 }] },
     ] } as never,
     compat: { source: 'hello', hostVersion: '0.1.74', protocol: { current: 1, min: 1 }, features: new Set(['results.v1']), phoneMin: null, phoneLatest: null, verdict: 'ok' },
-    cards: { p: { projectId: 'p', branch: 'feat/hero-crop', dirty: 3, unpushed: 2 } as never },
+    cards: { p: { projectId: 'p', branch: L('feat/hero-crop', 'feature/NW-4821-customer-onboarding-identity-verification-document-upload'), dirty: 3, unpushed: 2 } as never },
     tab: sc.tab ?? 'inbox', route: { name: 'inbox' }, history: [],
   });
 }
@@ -480,17 +487,32 @@ function UnknownScene({ k, id }: { k: string; id: string }) {
   return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#ffffff' }}><Text testID="unknown-scene" style={{ color: '#000000' }}>{`Unknown scene: ${id}`}</Text></View>;
 }
 
+/** Hands the safe-area insets to the layout probe. */
+function ProbeInsets() {
+  const i = useSafeAreaInsets();
+  useEffect(() => { setProbeInsets({ top: i.top, bottom: i.bottom, left: i.left, right: i.right }); }, [i.top, i.bottom, i.left, i.right]);
+  return null;
+}
+/** IDX-1354: measures the drawn layout when the shots script asks (`layout` in the scene answer goes up) and posts the findings. */
+async function sendLayout(req: number): Promise<void> {
+  const { frame, findings, items } = await measureLayout();
+  const compact = items.map((x) => ({ k: x.kind, id: x.id, l: x.label.slice(0, 60), x: Math.round(x.x), y: Math.round(x.y), w: Math.round(x.w), h: Math.round(x.h), s: [x.slop.x, x.slop.y] }));
+  await fetch(`${sceneUrl()}/layout?req=${req}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ frame, findings, items: compact }) }).catch(() => undefined);
+}
+
 export function ShotApp() {
   const [scene, setScene] = useState<{ id: string; n: number } | null>(null);
   const { name, c } = useTheme();
   const cur = useRef('');
+  const layoutAsked = useRef(0);
   useEffect(() => {
     let live = true;
     const tick = async () => {
       try {
         const r = await fetch(`${sceneUrl()}/scene`);
-        const j = (await r.json()) as { id: string; n: number };
+        const j = (await r.json()) as { id: string; n: number; layout?: number };
         const key = `${j.id}:${j.n}`;
+        if (live && j.layout && j.layout !== layoutAsked.current && key === cur.current) { layoutAsked.current = j.layout; void sendLayout(j.layout); }
         if (live && key !== cur.current) { cur.current = key; seed(j.id); setScene(j); }
       } catch {
         if (live && !cur.current) { cur.current = 'inbox:0'; seed('inbox'); setScene({ id: 'inbox', n: 0 }); }
@@ -504,6 +526,7 @@ export function ShotApp() {
   const sc = scene ? sceneOf(scene.id) : null;
   return (
     <SafeAreaProvider>
+      <ProbeInsets />
       <StatusBar style={name === 'dark' ? 'light' : 'dark'} />
       {/* The root paints the theme's page colour, so a scene that is still mounting is never a black frame. */}
       <View style={{ flex: 1, backgroundColor: c.background }}>

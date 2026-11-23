@@ -3,6 +3,7 @@ import { BrandMark } from '../BrandMark';
 import { ModeBars, modeInk } from '../ModeMark';
 import { CHROME_SCALE, HAIRLINE, MEDIUM, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme, type Palette } from '../theme';
 import { T } from './base';
+import { useProbe } from '../probe';
 
 /**
  * IDX-1164 (wave 3, lane K5): the native Chip and Badge on the shared contract. A Chip is a capsule (`filter` and `value` press; `removable`, `status` and `risk`
@@ -18,8 +19,9 @@ const CHIP_SLOP = (44 - CHIP_SIZES.md) / 2;
 export function Chip({ label, on, onPress, testID, mark, mode, variant = 'filter' }: { label: string; on: boolean; onPress: () => void; testID: string; mark?: string; /** A permission mode. Every mode, including Bypass, is ink. Every mode draws its bars. */ mode?: string; variant?: ChipVariant }) {
   const { c } = useTheme();
   const m = modeInk(c, mode, on ? c['foreground-strong'] : c.foreground);
+  const probe = useProbe('target', testID, label, { slop: { top: CHIP_SLOP, bottom: CHIP_SLOP } });
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} testID={testID} hitSlop={{ top: CHIP_SLOP, bottom: CHIP_SLOP }}
+    <Pressable ref={probe} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} testID={testID} hitSlop={{ top: CHIP_SLOP, bottom: CHIP_SLOP }}
       style={({ pressed }) => [st.chip, { backgroundColor: on ? (m.bg ?? c['accent-tint']) : c.card, borderColor: m.border ?? (on ? c.accent : c.separator), borderWidth: on ? HAIRLINE * 1.5 : HAIRLINE }, pressed ? st.pressed : null]}>
       {mark ? <BrandMark id={mark} size={16} /> : null}
       <T style={[TYPE.subhead, MEDIUM, { color: m.fg }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{label}</T>

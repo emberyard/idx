@@ -8,6 +8,7 @@ import { MenuSheet, type MenuItem } from './ContextMenu';
 import { tapHaptic } from '../haptic';
 import { Badge } from './Chip';
 import { Loader } from './Surfaces';
+import { useProbe } from '../probe';
 
 /**
  * IDX-1164 (wave 3, lane K5): the native Row on the shared contract (`KIT.Row`): `list` and `nav` (a chevron), `selectable` (a check when picked) and
@@ -165,11 +166,12 @@ export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detail
     </>
   );
   const [menuOpen, setMenuOpen] = useState(false);
+  const probe = useProbe('target', testID, accessibilityLabel ?? title, { row: true });
   const rowStyle = chat ? st.chatRow : trailing === null || (variant === 'selectable' && accessory === undefined) ? [st.row, st.rowEnd] : st.row;
   const shown = chat ? chatBody : body;
   if (!onPress) return <View accessibilityRole="text" accessibilityLabel={accessibilityLabel} testID={testID} style={rowStyle}>{shown}</View>;
   const pressable = (
-    <Pressable accessibilityRole={role} accessibilityLabel={accessibilityLabel} accessibilityHint={accessibilityHint} accessibilityState={{ ...(variant === 'selectable' ? { selected: !!selected } : null), ...accessibilityState, ...(disabled ? { disabled: true } : null) }} disabled={disabled} onPress={onPress} onLongPress={menu && menu.length > 0 ? () => { tapHaptic(); setMenuOpen(true); } : undefined} testID={testID}
+    <Pressable ref={probe} accessibilityRole={role} accessibilityLabel={accessibilityLabel} accessibilityHint={accessibilityHint} accessibilityState={{ ...(variant === 'selectable' ? { selected: !!selected } : null), ...accessibilityState, ...(disabled ? { disabled: true } : null) }} disabled={disabled} onPress={onPress} onLongPress={menu && menu.length > 0 ? () => { tapHaptic(); setMenuOpen(true); } : undefined} testID={testID}
       {...(menu && menu.length > 0 ? { accessibilityActions: [{ name: 'longpress' }, ...menu.map((m) => ({ name: m.id, label: m.title }))], onAccessibilityAction: (e: { nativeEvent: { actionName: string } }) => { const a = e.nativeEvent.actionName; if (a === 'longpress') setMenuOpen(true); else menu.find((m) => m.id === a)?.onPress(); } } : null)}
       style={({ pressed }) => [rowStyle, pressed ? { backgroundColor: c.pressed } : null]}>
       {shown}
@@ -185,6 +187,19 @@ export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detail
 }
 
 /** A row that only informs (no press, no chevron). A branch name is one of these. */
+/**
+ * IDX-1354: one meta line that ends in a branch or a path. The words before it keep their place and the path gives way, cut in the middle so both
+ * its ends stay (a branch cut at its end read "feature/NW-4821-customer-onb…" on the iPhone SE).
+ */
+export function MetaPath({ lead, path, color, testID }: { lead: ReactNode; path?: string | null | undefined; color: string; testID?: string }) {
+  return (
+    <View style={st.metaPath} testID={testID}>
+      <T style={[TYPE.secondary, st.metaLead, { color }]} numberOfLines={1}>{lead}{lead && path ? ' \u00b7 ' : ''}</T>
+      {path ? <T style={[TYPE.secondary, st.metaTail, { color }]} numberOfLines={1} ellipsizeMode="middle" cutOk>{path}</T> : null}
+    </View>
+  );
+}
+
 export function InfoRow({ title, detail, first, testID }: { title: string; detail?: string | undefined; first?: boolean; testID: string }) {
   const { c } = useTheme();
   return (
@@ -206,6 +221,9 @@ function Check({ color }: { color: string }) {
 }
 
 const st = StyleSheet.create({
+  metaPath: { flexDirection: 'row', alignItems: 'baseline', minWidth: 0 },
+  metaLead: { flexShrink: 0, maxWidth: '70%' },
+  metaTail: { flexShrink: 1, minWidth: 0 },
   grow: { flex: 1 },
   shrink: { flexShrink: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: ROW_SIZES.md, paddingVertical: SPACE.md, paddingLeft: SPACE.lg, paddingRight: SPACE.md },

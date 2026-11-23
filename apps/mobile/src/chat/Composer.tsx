@@ -1,9 +1,10 @@
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { CHROME_SCALE, HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Chevron, Lift, Press, RoundButton, StopButton, T, Textarea } from '../kit';
 import { BrandMark, isBrandIcon } from '../BrandMark';
 import { PHONE_REMOTE } from '@idx/protocol/config';
+import { ProbeLayer, layerIn, useProbe } from '../probe';
 
 export interface ComposerChip {
   label: string; a11y: string; testID: string; ink?: string | undefined;
@@ -41,9 +42,11 @@ export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled
   const { c } = useTheme();
   const showStop = working && value.trim() === '';
   const hasText = value.trim() !== '';
+  const probe = useProbe('chrome', 'composer', 'message box', { strict: true });
+  const layer = layerIn(useContext(ProbeLayer), 'composer');
   if (compact) {
     return (
-      <View style={st.wrap} testID="composer-wrap">
+      <View ref={probe} style={st.wrap} testID="composer-wrap"><ProbeLayer.Provider value={layer}>
         <Lift level="lift" fill="lift" radius={RADIUS.composer} testID="composer-box" innerStyle={st.pillBox}>
           {notice ? <View style={st.notice}>{notice}</View> : null}
           {attachments}
@@ -62,11 +65,11 @@ export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled
               : <RoundButton icon="arrow-up" label={sendLabel} onPress={onSend} testID="send" tone={hasText ? 'accent' : 'quiet'} disabled={!sendEnabled} />}
           </View>
         </Lift>
-      </View>
+      </ProbeLayer.Provider></View>
     );
   }
   return (
-    <View style={st.wrap} testID="composer-wrap">
+    <View ref={probe} style={st.wrap} testID="composer-wrap"><ProbeLayer.Provider value={layer}>
       <Lift level="lift" fill="lift" radius={RADIUS.composer} testID="composer-box" innerStyle={st.box}>
         {notice ? <View style={st.notice}>{notice}</View> : null}
         {voice ? null : (
@@ -79,8 +82,10 @@ export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled
             <>
               <RoundButton icon="attach" label={optionsLabel} onPress={onOptions} testID="composer-options" />
               <View style={st.chips}>
-                {chips.map((chip) => (
-                  <Press key={chip.testID} label={chip.a11y} onPress={chip.onPress ?? onOptions} testID={chip.testID} hitSlop={{ top: CHIP_SLOP, bottom: CHIP_SLOP, left: SPACE.xs, right: SPACE.xs }} style={[st.chip, { backgroundColor: chip.bg ?? c.fill }]}>
+                {chips.map((chip, i) => (
+                  // IDX-1354: the first chip (the model: long names) gives way first; a short word after it (the mode) keeps its word. On the iPhone SE both
+                  // were cut to a few letters ("Default m…", "Ask f…").
+                  <Press key={chip.testID} label={chip.a11y} onPress={chip.onPress ?? onOptions} testID={chip.testID} hitSlop={{ top: CHIP_SLOP, bottom: CHIP_SLOP, left: SPACE.xs, right: SPACE.xs }} style={[st.chip, i > 0 && chip.label.length <= SHORT_CHIP ? st.keep : null, { backgroundColor: chip.bg ?? c.fill }]}>
                     {chip.mark && isBrandIcon(chip.mark) ? <BrandMark id={chip.mark} size={16} mono={chip.ink ?? c['foreground-strong']} /> : null}
                     <T style={[TYPE.secondary, st.chipText, { color: chip.ink ?? c.foreground }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{chip.label}</T>
                     {chip.trailing}
@@ -95,25 +100,30 @@ export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled
             : hasText ? <RoundButton icon="arrow-up" label={sendLabel} onPress={onSend} testID="send" tone="accent" disabled={!sendEnabled} /> : null}
         </View>
       </Lift>
-    </View>
+    </ProbeLayer.Provider></View>
   );
 }
 
 /** Chips draw 32 pt tall; the slop above and below brings the touch area to 44 pt. */
 const CHIP_H = SPACE.xl + SPACE.sm;
 const CHIP_SLOP = (HIT - CHIP_H) / 2;
+/** A chip label this short is kept whole (a mode word); longer ones shrink with an ellipsis. */
+const SHORT_CHIP = 12;
 
 const st = StyleSheet.create({
   wrap: { paddingHorizontal: SPACE.sm, paddingTop: SPACE.sm },
   box: { paddingHorizontal: SPACE.xs, paddingTop: SPACE.xs, paddingBottom: SPACE.xs },
-  notice: { paddingHorizontal: SPACE.md, paddingTop: SPACE.sm },
+  /** IDX-1354: 8 pt under the notice, so its Try again / Dismiss sit apart from Send and the mic below them. */
+  notice: { paddingHorizontal: SPACE.md, paddingTop: SPACE.sm, paddingBottom: SPACE.sm },
   pillBox: { padding: SPACE.xs + SPACE.xs / 2 },
   pill: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT + SPACE.xs },
   pillInput: { flex: 1, minWidth: 0 },
   inputPill: { paddingHorizontal: SPACE.xs, minHeight: HIT },
   input: { minHeight: HIT, maxHeight: TYPE.body.lineHeight! * 6 + SPACE.md, paddingHorizontal: SPACE.md, paddingTop: SPACE.sm + SPACE.xs / 2, paddingBottom: SPACE.xs },
-  row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minHeight: HIT, paddingHorizontal: SPACE.xs },
+  /** IDX-1354: 8 pt between the round buttons and the chips (it was 4 pt: the mode chip sat 4 pt from the mic). */
+  row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT, paddingHorizontal: SPACE.xs },
   chips: { flexGrow: 1, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, overflow: 'hidden' },
   chip: { flexShrink: 1, height: CHIP_H, paddingHorizontal: SPACE.md, borderRadius: CHIP_H / 2, flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
   chipText: { flexShrink: 1 },
+  keep: { flexShrink: 0 },
 });
