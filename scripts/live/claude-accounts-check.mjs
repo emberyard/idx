@@ -12,7 +12,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hostRpc, killLeftovers, launch, livePorts, log, openProject, rendererFor, results, sleep, until } from './lib.mjs';
+import { hostRpc, killLeftovers, launch, livePorts, log, openProject, quiet, rendererFor, results, sleep, until } from './lib.mjs';
 import { LIMIT_CONTINUE_COPY } from '../../packages/protocol/src/config-limit-continue.ts';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-claudeaccts-'));
@@ -23,6 +23,11 @@ const ENV = { IDX_FAKE_DRIVER: '1' };
 const { list, check } = results();
 const q = JSON.stringify;
 const SIZES = [{ n: '2560x1440', width: 2560, height: 1440 }, { n: '1440x900', width: 1440, height: 900 }];
+// Set the window size, then wait until the page's own size stops changing (the OS may clamp it).
+const resizeTo = async (z) => {
+  await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${z.width},height:${z.height}})`);
+  await quiet('window size', () => M.eval('[innerWidth, innerHeight]'), { quietMs: 300 });
+};
 const HOME = join(DIR, 'home');
 for (const d of ['.claude-studio', '.claude-work', '.claude-side', '.claude-team/projects']) mkdirSync(join(HOME, d), { recursive: true });
 writeFileSync(join(HOME, '.claude-team', 'settings.json'), '{}');
@@ -87,7 +92,7 @@ try {
   check('the Run without asking line says what to press', (await transcript()).includes(LIMIT_CONTINUE_COPY.unattended) && !(await transcript()).includes('so it waits for you'), LIMIT_CONTINUE_COPY.unattended);
 
   for (const z of SIZES) {
-    await run.main.eval(`__idxWindows.setBounds(${q(first.id)}, {x:0,y:0,width:${z.width},height:${z.height}})`); await sleep(1200);
+    await resizeTo(z);
     await dark(); await openChat(s.id);
     const bar = await M.eval(`document.querySelector('[data-testid=limit-title]')?.innerText ?? ''`);
     check(`${z.n}: the limit bar names Studio and its reset time`, /Studio hit its limit · resets /.test(bar), bar);
@@ -128,7 +133,7 @@ try {
   check('the same chat moved to Work with its whole history', kept && after.length > before.length, { before: before.length, after: after.length });
   check('a new reply arrived on Work', reply.length > 0, reply.map((m) => m.parts.find((p) => p.type === 'text')?.text?.slice(0, 60)));
   for (const z of SIZES) {
-    await run.main.eval(`__idxWindows.setBounds(${q(first.id)}, {x:0,y:0,width:${z.width},height:${z.height}})`); await sleep(1200);
+    await resizeTo(z);
     await dark(); await openChat(s.id);
     const chip = await M.eval(`(() => { const b = document.querySelector('[data-picker=model]'); const l = b?.querySelector('[data-picker-label]'); const a = b?.querySelector('[data-picker-account]'); const r = b?.getBoundingClientRect(); return b ? { text: b.innerText.replace(/\\s+/g, ' ').trim(), aria: b.getAttribute('aria-label'), labelCut: l ? l.scrollWidth > l.clientWidth + 1 : null, accountCut: a ? a.scrollWidth > a.clientWidth + 1 : null, rect: r ? [r.left, r.top, r.width, r.height] : null, dpr: devicePixelRatio } : null; })()`);
     check(`${z.n}: the model chip names the account ("· Work") and nothing in it is cut`, /· Work/.test(chip?.text ?? '') && chip?.labelCut === false && chip?.accountCut === false, chip);
@@ -149,9 +154,10 @@ try {
 
   // 5. Add account › Use a sign-in already on this Mac.
   for (const z of SIZES) {
-    await run.main.eval(`__idxWindows.setBounds(${q(first.id)}, {x:0,y:0,width:${z.width},height:${z.height}})`); await sleep(1000);
+    await resizeTo(z);
     await dark();
-    await M.eval(`window.__idxTest.actions.openSettings('profiles'); 0`); await sleep(1200);
+    await M.eval(`window.__idxTest.actions.openSettings('profiles'); 0`);
+    await until('add account button', () => M.eval(`[...document.querySelectorAll('button')].some((b) => (b.innerText || '').trim() === 'Add account' || b.getAttribute('aria-label') === 'Add account')`), 8000);
     await M.eval(`[...document.querySelectorAll('button')].find((b) => (b.innerText || '').trim() === 'Add account' || b.getAttribute('aria-label') === 'Add account')?.click(); 0`);
     await until('add dialog', () => M.eval(`!!document.querySelector('form[aria-label="Add an account"]')`), 8000);
     await M.eval(`[...document.querySelectorAll('form[aria-label="Add an account"] [role=radio]')].find((b) => b.innerText.trim() === 'Already on this Mac')?.click(); 0`);

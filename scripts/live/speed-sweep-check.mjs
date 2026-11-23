@@ -16,7 +16,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Cdp, ROOT, hostRpc, killLeftovers, launch, livePorts, log, setLiveHeadScript, sleep, stallWatch, step, until } from './lib.mjs';
+import { Cdp, ROOT, hostRpc, killLeftovers, launch, listLeftovers, livePorts, log, quiet, dirStamp, setLiveHeadScript, sleep, stallWatch, step, until } from './lib.mjs';
 import { PROBES, REACT_HOOK, frameStat, stat } from './speed-sweep-page.mjs';
 import { LONG_IDS, PROJECTS, SHORT_IDS, STREAM_IDS, marker, seedGitChanges, seedSpeedData } from './speed-sweep-seed.mjs';
 
@@ -258,7 +258,7 @@ async function memory() {
 /* ---------- React commit census ---------- */
 async function renders() {
   // The hook was served in <head> at launch (before React loaded); it counts only while __rc.on.
-  await openChat(SHORT_IDS[0]); await ensurePanel(); await ensureStreams(); await sleep(1500);
+  await openChat(SHORT_IDS[0]); await ensurePanel(); await ensureStreams(); await quiet('chat painted', () => ev('document.getElementsByTagName("*").length'), { quietMs: 500 });
   const census = async (id, act) => { await ev('(__rc.reset(), __rc.on = true)'); await act(); await sleep(700); const r = await ev('(__rc.on = false, __rc.read())'); RESULTS.renders[id] = r; log('renders', id, JSON.stringify(r).slice(0, 400)); };
   await census('idle 1 s, 8 chats streaming (no input)', () => sleep(300));
   await census('switch.short', () => click(`[data-chat-row="${SHORT_IDS[1]}"] button`));
@@ -296,7 +296,7 @@ try {
   await attach();
   await ev(`(() => { const s = window.__idxTest; const ids = Object.values(s.getState().projects).map((p) => p.id); s.setState({ windowProjectIds: ids }); })()`);
   await openChat(SHORT_IDS[0]);
-  await sleep(2500); // the window state is saved
+  await quiet('window state saved', () => dirStamp(DIR), { quietMs: 1500, maxMs: 15000 }); // the app writes it a moment after the change
   M.close(); await run.close(); run = undefined; await portFree(); killLeftovers(DIR);
 
   if (want('cold')) {
@@ -307,7 +307,7 @@ try {
       await attach();
       const b = await until('boot clock', () => ev('(() => { const b = window.__boot; return b && b.usable !== undefined && b.chatList !== undefined ? { o: performance.timeOrigin, ...b } : null; })()'), 60000, 100).catch(() => ev('({ o: performance.timeOrigin, ...window.__boot })'));
       usable.push(b.usable === undefined ? -1 : b.o + b.usable - run.t0); list.push(b.chatList === undefined ? -1 : b.o + b.chatList - run.t0);
-      M.close(); await run.close(); run = undefined; await portFree(); killLeftovers(DIR); await sleep(1000);
+      M.close(); await run.close(); run = undefined; await portFree(); killLeftovers(DIR); await until('old app processes gone', () => listLeftovers(DIR).filter((r) => !/crashpad-handler/.test(r.command)).length === 0 ? true : null, 10000, 100);
     }
     record('cold.usable', 'Cold start to a usable window', usable);
     record('cold.chatList', 'Cold start to the first chat list', list);
@@ -353,7 +353,7 @@ try {
     await sleep(800);
     await framesWhile('frames.streamLong', 'Reply streaming into the 400-turn chat', () => sleep(5000));
     await host.call('session.interrupt', { id: LONG_IDS[0] }).catch(() => null);
-    await sleep(1000);
+    await until('long chat stopped', () => st(`s.sessions[${JSON.stringify(LONG_IDS[0])}]?.status !== 'working'`), 10000, 100);
     const { x, y } = await center('[data-transcript-scroller]');
     await framesWhile('frames.scrollLong', 'Scrolling the 400-turn chat (8 streaming)', async () => {
       for (let i = 0; i < 90; i++) { await M.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: i < 60 ? -300 : 300 }); await sleep(16); }
