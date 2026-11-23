@@ -17,6 +17,8 @@ export function setProbeInsets(i: typeof insets): void { insets = i; }
 
 /** The sheet a target is drawn in (a sheet's content sits behind this provider). */
 export const ProbeLayer = createContext<string | undefined>(undefined);
+/** The layer path for a sheet or dock drawn inside `outer` (a dock inside the drawer is `drawer>inbox-dock`). */
+export const layerIn = (outer: string | undefined, id: string): string => (outer ? `${outer}>${id}` : id);
 
 /** Smallest extra touch area on the sides (x) and above and below (y). */
 export function slopOf(hitSlop: number | Insets | null | undefined): { x: number; y: number } {
@@ -26,11 +28,11 @@ export function slopOf(hitSlop: number | Insets | null | undefined): { x: number
 }
 
 /** A ref for one measured box (undefined outside the pictures build). `opts.slop` is the press target's hit slop. */
-export function useProbe(kind: Meta['kind'], id: string, label: string | undefined, opts: { slop?: number | Insets | null | undefined; row?: boolean; group?: string | undefined; danger?: boolean; modal?: boolean } = {}): ((el: unknown) => void) | undefined {
+export function useProbe(kind: Meta['kind'], id: string, label: string | undefined, opts: { slop?: number | Insets | null | undefined; row?: boolean; group?: string | undefined; danger?: boolean; modal?: boolean; strict?: boolean } = {}): ((el: unknown) => void) | undefined {
   const key = useRef<object>({}).current;
   const layer = useContext(ProbeLayer);
   const meta = useRef<Meta>({ kind, id, label: label ?? '', slop: { x: 0, y: 0 } });
-  meta.current = { kind, id, label: label ?? '', slop: slopOf(opts.slop), row: !!opts.row, group: opts.group, danger: !!opts.danger, modal: !!opts.modal, layer };
+  meta.current = { kind, id, label: label ?? '', slop: slopOf(opts.slop), row: !!opts.row, group: opts.group, danger: !!opts.danger, modal: !!opts.modal, strict: !!opts.strict, layer };
   useEffect(() => () => { registry.delete(key); }, [key]);
   const ref = useCallback((el: unknown) => {
     if (el) registry.set(key, { meta, el: el as Measurable }); else registry.delete(key);

@@ -31,6 +31,11 @@ describe('layout rules (pictures build)', () => {
     const sheet: Probed = { kind: 'chrome', id: 'sheet', label: 'sheet', slop: { x: 0, y: 0 }, modal: true, x: 0, y: 300, w: 375, h: 367 };
     expect(checkLayout([sheet, t('behind', 10, 100, 20, 20), t('under', 10, 600, 20, 20), t('in', 10, 400, 200, 44, { layer: 'sheet' })], frame)).toEqual([]);
   });
+  it('a strict dock owns only what is drawn in it, not the rows scrolled behind it', () => {
+    const dock: Probed = { kind: 'chrome', id: 'dock', label: 'dock', slop: { x: 0, y: 0 }, strict: true, x: 0, y: 560, w: 375, h: 107 };
+    expect(checkLayout([dock, t('behind', 0, 600, 375, 62, { row: true })], frame)).toEqual([]);
+    expect(checkLayout([dock, t('own', 10, 600, 40, 40, { layer: 'dock' })], frame).map((f) => f.kind)).toEqual(['small-target']);
+  });
   it('paths, file names and branches are path-like; sentences are not', () => {
     expect(pathLike('src/components/hero/Hero.tsx')).toBe(true);
     expect(pathLike('Hero.tsx')).toBe(true);

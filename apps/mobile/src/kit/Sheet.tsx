@@ -5,7 +5,7 @@ import { PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { HAIRLINE, MOTION, RADIUS, SPACE, reduceMotionNow, shadowFor, useReduceMotion, useTheme } from '../theme';
 import { TopLight } from './Surfaces';
-import { ProbeLayer, useProbe } from '../probe';
+import { ProbeLayer, layerIn, useProbe } from '../probe';
 
 /**
  * IDX-1164 (wave 3, lane K5): the native Sheet on the shared contract (`KIT.Sheet`).
@@ -87,6 +87,7 @@ export function Sheet({ visible, onClose, children, footer, testID, tall: _tall,
   const pad = Math.max(insets.bottom, SPACE.lg);
   const [bodyH, setBodyH] = useState(0);
   const probe = useProbe('chrome', testID, label ?? 'sheet', { modal: true });
+  const layer = layerIn(useContext(ProbeLayer), testID);
   const [footH, setFootH] = useState(0);
   const grab = SPACE.md * 2 + SPACE.xs;
   const scrollH = Math.min(bodyH || 0, Math.max(0, cap - grab - footH));
@@ -119,9 +120,9 @@ export function Sheet({ visible, onClose, children, footer, testID, tall: _tall,
             <View style={[st.grab, { backgroundColor: c['subtle-foreground'] }]} />
           </View>
           <ScrollView style={{ height: footer ? scrollH : undefined, maxHeight: cap - grab - (footer ? footH : 0), flexGrow: 0 }} contentContainerStyle={{ gap: SPACE.md, paddingBottom: footer ? SPACE.sm : pad }} keyboardShouldPersistTaps="handled" testID={`${testID}-scroll`}>
-            <View onLayout={(e) => setBodyH(e.nativeEvent.layout.height)} style={{ gap: SPACE.md }}><ProbeLayer.Provider value={testID}>{children}</ProbeLayer.Provider></View>
+            <View onLayout={(e) => setBodyH(e.nativeEvent.layout.height)} style={{ gap: SPACE.md }}><ProbeLayer.Provider value={layer}>{children}</ProbeLayer.Provider></View>
           </ScrollView>
-          {footer ? <View onLayout={(e) => setFootH(e.nativeEvent.layout.height)} style={{ gap: SPACE.md, paddingTop: SPACE.sm, paddingBottom: pad }} testID={`${testID}-footer`}><ProbeLayer.Provider value={testID}>{footer}</ProbeLayer.Provider></View> : null}
+          {footer ? <View onLayout={(e) => setFootH(e.nativeEvent.layout.height)} style={{ gap: SPACE.md, paddingTop: SPACE.sm, paddingBottom: pad }} testID={`${testID}-footer`}><ProbeLayer.Provider value={layer}>{footer}</ProbeLayer.Provider></View> : null}
         </Animated.View>
       </View>
     </Modal>

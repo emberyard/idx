@@ -27,7 +27,7 @@ import { closeDrawer, go as goRoute, upsertSession, useApp, type Route } from '.
 import { HAIRLINE, HIT, MEDIUM, MOTION, RADIUS, SEMIBOLD, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
 import { ConnectionLine, LargeHeader, Screen, UsageGlance, ago, clock, s, statusWord, useCompactHeader } from '../ui';
 import { Button, buttonColors, CodeWell, EmptyState, GlassButton, Icon, Input, MacCard, MenuSheet, Press, Row, Section, Skeleton, T, Textarea, TextButton, type IconName, type MenuItem } from '../kit';
-import { useProbe } from '../probe';
+import { ProbeLayer, layerIn, useProbe } from '../probe';
 
 /** The list's title in the phone drawing. */
 const CHATS_TITLE = 'Chats';
@@ -264,7 +264,8 @@ function useNearLimit(): Readonly<Record<string, number>> {
  */
 export function InboxV2({ conn }: { conn?: Connection }) {
   const viewport = useProbe('viewport', 'inbox-list', 'inbox');
-  const dock = useProbe('chrome', 'inbox-dock', 'Settings and Usage');
+  const dock = useProbe('chrome', 'inbox-dock', 'Settings and Usage', { strict: true });
+  const dockLayer = layerIn(useContext(ProbeLayer), 'inbox-dock');
   const { c } = useTheme();
   const compact = useCompactHeader();
   const sessions = useApp((x) => x.sessions);
@@ -479,8 +480,10 @@ export function InboxV2({ conn }: { conn?: Connection }) {
       </View>
       {/* The foot of the drawer: Settings and Usage. */}
       <View ref={dock} style={[st.foot, { borderTopColor: c.hairline, paddingBottom: Math.max(bottomInset, SPACE.md) }]} testID="inbox-dock">
-        <DrawerRow icon="gear" label={PHONE_NATIVE.inbox.settings} onPress={() => go({ name: 'settings' })} testID="drawer-settings" />
-        <DrawerRow icon="chart" label={PHONE_USAGE.copy.title} onPress={() => go({ name: 'usage' })} testID="drawer-usage" />
+        <ProbeLayer.Provider value={dockLayer}>
+          <DrawerRow icon="gear" label={PHONE_NATIVE.inbox.settings} onPress={() => go({ name: 'settings' })} testID="drawer-settings" />
+          <DrawerRow icon="chart" label={PHONE_USAGE.copy.title} onPress={() => go({ name: 'usage' })} testID="drawer-usage" />
+        </ProbeLayer.Provider>
       </View>
       <Sheet visible={!!confirm} hug onClose={() => setConfirm(null)} testID="inbox-confirm"
         footer={

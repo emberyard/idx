@@ -18,8 +18,10 @@ export interface Probed extends Box {
   danger?: boolean;
   /** A sheet over the screen: while one is up, only what is in it can be touched. */
   modal?: boolean;
-  /** The sheet this target is drawn in (its testID), when it is in one. */
+  /** The sheets and docks this target is drawn in, outermost first (their ids, joined by `>`). */
   layer?: string | undefined;
+  /** A bar that owns only what is drawn in it (its id is in their `layer`), not whatever scrolls behind it. */
+  strict?: boolean;
 }
 export interface Frame { width: number; height: number; insets: { top: number; bottom: number; left: number; right: number }; keyboard: number }
 export interface Finding { kind: 'small-target' | 'close-targets' | 'under-bars' | 'under-keyboard'; id: string; text: string }
@@ -54,14 +56,15 @@ export function checkLayout(items: readonly Probed[], f: Frame): Finding[] {
   const chrome = items.filter((i) => i.kind === 'chrome' && i.w > 0 && i.h > 0);
   const viewports = items.filter((i) => i.kind === 'viewport' && i.w > 0 && i.h > 0);
   const targets = items.filter((i) => i.kind === 'target' && i.w > 0 && i.h > 0 && inside(i, screen));
-  const ownedBy = (t: Probed) => chrome.find((c) => inside(t, c));
+  const inLayer = (t: Probed, id: string) => (t.layer ?? '').split('>').includes(id);
+  const ownedBy = (t: Probed) => chrome.find((c) => (c.strict ? inLayer(t, c.id) : inside(t, c)));
   const modals = chrome.filter((c) => c.modal);
   // A full-width target is a list row (Settings, Usage, New chat): rows stack edge to edge by design.
   const rowLike = (t: Probed) => !!t.row || t.w >= f.width * 0.6;
   const visible: Probed[] = [];
   const fixed = new Set<Probed>();
   for (const t of targets) {
-    if (modals.length > 0 && !modals.some((m) => m.id === t.layer)) continue;
+    if (modals.length > 0 && !modals.some((m) => inLayer(t, m.id))) continue;
     const owner = ownedBy(t);
     if (owner) {
       if (!inside(t, safe)) {
