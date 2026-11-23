@@ -36,6 +36,10 @@ describe('layout rules (pictures build)', () => {
     expect(checkLayout([dock, t('behind', 0, 600, 375, 62, { row: true })], frame)).toEqual([]);
     expect(checkLayout([dock, t('own', 10, 600, 40, 40, { layer: 'dock' })], frame).map((f) => f.kind)).toEqual(['small-target']);
   });
+  it('a target drawn in a list that says so counts only when wholly inside it', () => {
+    const v: Probed = { kind: 'viewport', id: 'hero', label: 'hero', slop: { x: 0, y: 0 }, x: 0, y: 76, w: 375, h: 139 };
+    expect(checkLayout([v, t('below', 27, 217, 160, 44, { layer: 'hero' }), t('chip', 16, 215, 122, 44)], frame)).toEqual([]);
+  });
   it('paths, file names and branches are path-like; sentences are not', () => {
     expect(pathLike('src/components/hero/Hero.tsx')).toBe(true);
     expect(pathLike('Hero.tsx')).toBe(true);
