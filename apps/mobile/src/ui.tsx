@@ -10,7 +10,7 @@ import type { Session } from '@idx/protocol/schemas';
 import { Button, Chevron, Loader, Meter, Press, Row, T } from './kit';
 import { useApp, type Place } from './store';
 import { CHROME_SCALE, HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from './theme';
-import { useProbe } from './probe';
+import { ProbeLayer, useOwnLayer, useProbe } from './probe';
 
 // IDX-1164 (wave 3, lane K5): the controls moved to `./kit` (Button, IconButton, Row, Chip, Badge, Switch, Segmented, SearchField, EmptyState, Skeleton, Loader,
 // Sheet, Toast, Meter, Card, Notice and the widgets). This file keeps the layout helpers and re-exports the moved names (with their old spellings) for one release.
@@ -56,10 +56,11 @@ export function placeTitle(place: Place, sessions: Readonly<Record<string, Sessi
  */
 export function Bar({ title, subtitle, onBack, backLabel, action }: { title: string; subtitle?: string | undefined; onBack?: (() => void) | undefined; backLabel?: string; action?: ReactNode }) {
   const { c } = useTheme();
-  const probe = useProbe('chrome', 'bar', title);
+  const probe = useProbe('chrome', 'bar', title, { strict: true });
+  const layer = useOwnLayer('bar');
   return (
     <View>
-      <View ref={probe} style={[s.bar, { borderBottomColor: c.hairline }]}>
+      <View ref={probe} style={[s.bar, { borderBottomColor: c.hairline }]}><ProbeLayer.Provider value={layer}>
         {onBack ? (
           <Press onPress={onBack} testID="bar-back" label={backLabel ?? A.back} style={s.back}>
             <Chevron color={c.foreground} dir="left" size={SPACE.lg + SPACE.xs} />
@@ -70,7 +71,7 @@ export function Bar({ title, subtitle, onBack, backLabel, action }: { title: str
           {subtitle ? <T style={[TYPE.meta, { color: c['ink-3'] }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{subtitle}</T> : null}
         </View>
         <View style={s.barSide}>{action}</View>
-      </View>
+      </ProbeLayer.Provider></View>
       <ConnectionLine />
     </View>
   );
@@ -79,14 +80,15 @@ export function Bar({ title, subtitle, onBack, backLabel, action }: { title: str
 /** Large title that becomes the inline bar once `compact` (the list has scrolled). */
 export function LargeHeader({ title, action, compact, quiet }: { title: string; action?: ReactNode; compact?: boolean; /** The screen shows the Mac's state itself (the Inbox's Mac card). */ quiet?: boolean }) {
   const { c } = useTheme();
-  const probe = useProbe('chrome', 'large-header', title);
+  const probe = useProbe('chrome', 'large-header', title, { strict: true });
+  const layer = useOwnLayer('large-header');
   return (
     <View>
-      <View ref={probe} style={[s.largeHeader, compact ? s.largeCompact : null, compact ? { borderBottomColor: c.hairline } : null]}>
+      <View ref={probe} style={[s.largeHeader, compact ? s.largeCompact : null, compact ? { borderBottomColor: c.hairline } : null]}><ProbeLayer.Provider value={layer}>
         <T testID={compact ? 'title-compact' : 'title-large'} style={[compact ? TYPE.navTitle : TYPE.largeTitle, s.grow, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={1}
           maxFontSizeMultiplier={CHROME_SCALE} adjustsFontSizeToFit minimumFontScale={0.85}>{title}</T>
         {action}
-      </View>
+      </ProbeLayer.Provider></View>
       {quiet ? null : <ConnectionLine />}
     </View>
   );

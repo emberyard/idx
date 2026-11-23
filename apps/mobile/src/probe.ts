@@ -20,6 +20,9 @@ export const ProbeLayer = createContext<string | undefined>(undefined);
 /** The layer path for a sheet or dock drawn inside `outer` (a dock inside the drawer is `drawer>inbox-dock`). */
 export const layerIn = (outer: string | undefined, id: string): string => (outer ? `${outer}>${id}` : id);
 
+/** The layer a strict bar gives what it draws (see `strict` in layoutRules). */
+export function useOwnLayer(id: string): string { return layerIn(useContext(ProbeLayer), id); }
+
 /** Smallest extra touch area on the sides (x) and above and below (y). */
 export function slopOf(hitSlop: number | Insets | null | undefined): { x: number; y: number } {
   if (typeof hitSlop === 'number') return { x: hitSlop, y: hitSlop };
