@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { Server } from 'node:net';
+import { Server, createServer } from 'node:net';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -26,9 +26,11 @@ it.runIf(!!OUT)('shipped-phone compatibility: the Mac side', async () => {
   const out = OUT!;
   const channel = (process.env.IDX_COMPAT_CHANNEL ?? 'nightly') as 'stable' | 'nightly';
   const plain = process.env.IDX_COMPAT_PLAIN === 'on';
-  const base = 52000 + Math.floor(Math.random() * 8000);
-  R.lanHost = ADDR; R.channelPorts.stable = base; R.channelPorts.nightly = base + 1; R.channelPorts.dev = base + 4;
-  R.portFallback = { from: base + 20, count: 4 };
+  // Ports the OS hands out as free right now (never a fixed range another test may be using; never 47624-47630).
+  const free = (): Promise<number> => new Promise((ok, fail) => { const s = createServer(); s.once('error', fail); s.listen(0, ADDR, () => { const p = (s.address() as { port: number }).port; s.close(() => ok(p)); }); });
+  const main = await free();
+  R.lanHost = ADDR; R.channelPorts.stable = main; R.channelPorts.nightly = main; R.channelPorts.dev = main;
+  R.portFallback = { from: await free(), count: 1 };
   const log: string[] = [];
   const ports = new Set<number>();
   const stamp = (): string => new Date().toISOString().slice(11, 23);
