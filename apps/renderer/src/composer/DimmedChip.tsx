@@ -8,7 +8,7 @@ type Props = ComponentProps<'button'> & { descId: string; toolbar: boolean };
 function Described({ descId, toolbar, 'aria-describedby': tip, className, ...rest }: Props) {
   const described = [descId, tip].filter(Boolean).join(' ');
   return toolbar
-    ? <Button {...rest} variant="ghost" size="sm" aria-describedby={described} className={cn('hover:bg-transparent', className)} />
+    ? <Button {...rest} variant="ghost" size="sm" look="text" aria-describedby={described} className={cn('hover:bg-transparent', className)} />
     : <button {...rest} aria-describedby={described} className={className} />;
 }
 

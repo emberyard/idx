@@ -167,8 +167,8 @@ function TableHead({ query, setQuery, sort, setSort, onKeyDown }: { query: strin
       </div>
       <div role="group" aria-label={`Sort ${PROJECTS_PAGE.searchLabel}`} data-projects-sort className="ml-auto flex items-center gap-0.5">
         {PROJECTS_PAGE.sorts.map((o) => (
-          <Button key={o.id} size="xs" variant="quiet" aria-pressed={sort === o.id} data-sort={o.id} onClick={() => setSort(o.id)}
-            className={cn('font-normal', sort === o.id ? 'text-foreground' : 'text-muted-foreground')}>{o.label}</Button>
+          <Button key={o.id} size="xs" variant="quiet" look="text" aria-pressed={sort === o.id} data-sort={o.id} onClick={() => setSort(o.id)}
+            className={sort === o.id ? 'text-foreground' : 'text-muted-foreground'}>{o.label}</Button>
         ))}
       </div>
     </div>

@@ -97,6 +97,8 @@ export const ROWS = [
     globs: ['scripts/live/state-check.mjs'] },
   { id: 'focus', suites: ['focus'], note: 'IDX-1353 keyboard and focus: focus back on the opener when a layer closes (never the body), Esc one layer per press, focus lands in the message box, Tab order, a visible ring and a name on every stop, menu and list keys, shortcut hints, no shared shortcut',
     globs: ['scripts/live/focus-check.mjs'] },
+  { id: 'consistency-sweep', suites: ['consistency'], note: 'IDX-1355 visual consistency: a menu mixing rows with and without icons, a kit control off its size or radius token, one role at two type sizes, text off the type scale, a literal colour in a component file (plus the reported kinds: icon gaps, pane headers, spacing, borders, states, contrast, motion)',
+    globs: ['scripts/live/consistency-sweep-check.mjs'] },
   { id: 'agent-token-scope', suites: ['token-scope'], note: 'IDX-1334 agents hold only a scoped chat token; the full host token never on disk',
     globs: ['packages/protocol/src/rpc/server.ts', 'packages/mcp/src/**', 'apps/host/src/lockfile.ts', 'apps/desktop/src/main/host/host-token.ts', 'scripts/live/agent-token-scope-check.mjs'] },
   { id: 'orchestration', suites: ['orchestration', 'subagents', 'layout'], note: 'IDX-729 child chats under a main chat: queue, quota gate, board, summary card',

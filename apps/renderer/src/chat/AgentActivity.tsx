@@ -97,7 +97,7 @@ function HookGroup({ parts, id }: { parts: NoticePart[]; id: string }) {
   const label = `${event ? `${event} hooks` : 'Hooks'}${messages > 0 ? ` · ${plural(messages, 'message', 'messages')}` : ''}${errors ? ` · ${names.length === 1 && errors === 1 ? `${names[0]} ${QUIET_WORK.hookProblem}` : `${plural(errors, 'hook', 'hooks')} ${QUIET_WORK.hookProblem}`}` : ''}`;
   return (
     <div data-notice="hook" data-hook-group={parts.length} className="text-xs text-muted-foreground">
-      <Button variant="quiet" size="sm" {...fold.buttonProps} className="w-full justify-start gap-1.5 font-normal">
+      <Button look="text" variant="quiet" size="sm" {...fold.buttonProps} className="w-full justify-start gap-1.5">
         <FoldChevron open={open} />
         <Webhook aria-hidden className="size-icon-sm shrink-0" />
         <span className="min-w-0 truncate">{label}</span>
@@ -141,7 +141,7 @@ function HookBlockNotice({ part, id, repeat }: { part: NoticePart; id: string | 
   return (
     <div data-notice="hook" data-hook-block data-repeat={repeat > 1 ? repeat : undefined} className="text-xs text-muted-foreground">
       <div className="flex min-w-0 items-center gap-1">
-        <Button variant="quiet" size="sm" {...fold.buttonProps} className="min-w-0 flex-1 shrink justify-start gap-1.5 font-normal">
+        <Button look="text" variant="quiet" size="sm" {...fold.buttonProps} className="min-w-0 flex-1 shrink justify-start gap-1.5">
           <FoldChevron open={open} />
           <Webhook aria-hidden className="size-icon-sm shrink-0" />
           <span className="shrink-0">{HOOK_BLOCK.copy.title}{repeat > 1 ? ` \u00b7 ${HOOK_BLOCK.copy.times(repeat)}` : ''}</span>
@@ -215,7 +215,7 @@ function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: Notic
   const problem = isHookProblem(part);
   return (
     <div data-notice={part.kind} className="text-xs text-muted-foreground">
-      <Button variant="quiet" size="sm" {...fold.buttonProps} aria-expanded={detail ? open : undefined} disabled={!detail} className="w-full justify-start gap-1.5 font-normal disabled:opacity-100">
+      <Button look="text" variant="quiet" size="sm" {...fold.buttonProps} aria-expanded={detail ? open : undefined} disabled={!detail} className="w-full justify-start gap-1.5 disabled:opacity-100">
         {detail ? <FoldChevron open={open} /> : <span aria-hidden className="size-icon shrink-0" />}
         {/* ticket 1177 T15: one leading glyph. The "Claude Code isn't saving this chat" note has no action: ink, the chevron alone and the word Note first. */}
         {noteOnly ? null : <Icon aria-hidden className={cn('size-icon-sm shrink-0', toned && part.tone === 'error' && 'text-danger', toned && part.tone === 'warning' && 'text-muted-foreground')} />}

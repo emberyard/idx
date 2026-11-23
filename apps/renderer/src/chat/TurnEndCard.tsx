@@ -197,7 +197,7 @@ export function TurnEndCard({ sessionId, messageId, files, diffAvailable, source
           {shownOutside.map(row)}
           {files.length > cap ? (
             <li role="presentation">
-              <Button variant="quiet" size="sm" {...all.buttonProps} data-files-more className="w-full justify-start gap-1.5 font-normal">
+              <Button look="text" variant="quiet" size="sm" {...all.buttonProps} data-files-more className="w-full justify-start gap-1.5">
                 <FoldChevron open={all.open} />
                 <span>{all.open ? CHANGED_FILES.less : CHANGED_FILES.more(files.length - cap)}</span>
               </Button>

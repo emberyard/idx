@@ -75,7 +75,7 @@
     "live:archive": "node scripts/live/archive-check.mjs",
     "live:search": "node --no-warnings scripts/live/search-check.mjs",
     "live:outside": "node --no-warnings scripts/live/outside-check.mjs",
-    "live:consistency": "node scripts/live/consistency-check.mjs",
+    "live:consistency": "node scripts/live/consistency-check.mjs; r=$?; node --no-warnings scripts/live/consistency-sweep-check.mjs && exit $r",
     "live:acctkinds": "node --no-warnings scripts/live/acctkinds.mjs",
     "live:acctui": "node --no-warnings scripts/live/account-ui-check.mjs",
     "live:colour": "node --no-warnings scripts/live/colour-check.mjs",

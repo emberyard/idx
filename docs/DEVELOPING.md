@@ -175,7 +175,7 @@ Each of these starts a hidden scratch app through the file in the root `package.
 - `pnpm live:archive` — Hidden scratch app: archive check (`scripts/live/archive-check.mjs`). What it asserts is the Live checks table when this name has a row.
 - `pnpm live:search` — Hidden scratch app: search check (`scripts/live/search-check.mjs`). What it asserts is the Live checks table when this name has a row.
 - `pnpm live:outside` — Hidden scratch app: outside check (`scripts/live/outside-check.mjs`). What it asserts is the Live checks table when this name has a row.
-- `pnpm live:consistency` — Hidden scratch app: consistency check (`scripts/live/consistency-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:consistency` — Hidden scratch app: consistency check (`scripts/live/consistency-check.mjs`), then the visual consistency sweep (`scripts/live/consistency-sweep-check.mjs`, IDX-1355: icons in menus, kit sizes and radii, type roles, literal colours). What it asserts is the Live checks table when this name has a row.
 - `pnpm live:acctkinds` — Hidden scratch app: acctkinds (`scripts/live/acctkinds.mjs`). What it asserts is the Live checks table when this name has a row.
 - `pnpm live:acctui` — Hidden scratch app: account ui check (`scripts/live/account-ui-check.mjs`). What it asserts is the Live checks table when this name has a row.
 - `pnpm live:colour` — Hidden scratch app: colour check (`scripts/live/colour-check.mjs`). What it asserts is the Live checks table when this name has a row.

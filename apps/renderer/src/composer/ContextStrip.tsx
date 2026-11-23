@@ -15,7 +15,7 @@ import type { MenuEntry } from '../ui/DropdownMenu';
 import { setPendingCopyChoice } from './copyChoiceMemory';
 
 /** One item of the strip: a quiet button (it opens its chooser), the icon and the words. */
-const item = 'h-7 min-w-0 max-w-full gap-2 px-1.5 font-normal text-muted-foreground transition-quick hover:text-foreground aria-expanded:text-foreground focus-ring';
+const item = 'min-w-0 max-w-full gap-2 px-1.5 text-muted-foreground transition-quick hover:text-foreground aria-expanded:text-foreground focus-ring';
 
 /**
  * v5: the strip attached above the message box, narrower than the box by 14 px each side: the project, where the chat runs, and the branch (a git
@@ -74,17 +74,17 @@ function DraftStrip() {
   return (
     <Shell>
       <ProjectMenu side="bottom" trigger={(p) => (
-        <Button variant="ghost" {...p} data-strip="project" aria-label={`${PROJECTS_PAGE.inAria}: ${name}`} className={`${item} shrink !font-medium text-foreground`}>
+        <Button variant="ghost" size="sm" {...p} data-strip="project" aria-label={`${PROJECTS_PAGE.inAria}: ${name}`} className={`${item} shrink text-foreground`}>
           {project && !isQuickChat(project) ? <PlaceIcon project={project} className="size-icon-sm shrink-0" /> : <PlaceIcon project={undefined} className="size-icon-sm shrink-0" />}
           <Truncate text={name} />
         </Button>
       )} />
       <DropdownMenu label={COMPOSER.whereMenu} side="bottom" entries={whereEntries} trigger={(p) => (
-        <Button variant="ghost" {...p} data-strip="where" aria-label={`${COMPOSER.whereMenu}: ${COMPOSER.strip.thisMac}`} className={`${item} shrink-0`}><Laptop aria-hidden className="size-icon-sm shrink-0" />{COMPOSER.strip.thisMac}</Button>
+        <Button variant="ghost" size="sm" look="text" {...p} data-strip="where" aria-label={`${COMPOSER.whereMenu}: ${COMPOSER.strip.thisMac}`} className={`${item} shrink-0`}><Laptop aria-hidden className="size-icon-sm shrink-0" />{COMPOSER.strip.thisMac}</Button>
       )} />
       {branch ? (
         <DropdownMenu label={COMPOSER.strip.branch} side="bottom" entries={branchEntries} trigger={(p) => (
-          <Button variant="ghost" {...p} data-strip="branch" aria-label={`${COMPOSER.strip.branch}: ${chip}`} className={`${item} shrink-0`}><GitBranch aria-hidden className="size-icon-sm shrink-0" /><Truncate text={chip} /></Button>
+          <Button variant="ghost" size="sm" look="text" {...p} data-strip="branch" aria-label={`${COMPOSER.strip.branch}: ${chip}`} className={`${item} shrink-0`}><GitBranch aria-hidden className="size-icon-sm shrink-0" /><Truncate text={chip} /></Button>
         )} />
       ) : null}
     </Shell>
@@ -131,18 +131,18 @@ function StartedStrip({ sessionId }: { sessionId: string }) {
   return (
     <Shell chat>
       <DropdownMenu label={COMPOSER.whereMenu} side="bottom" entries={fixed} trigger={(p) => (
-        <Button variant="ghost" {...p} data-strip="project" aria-label={`${COMPOSER.whereMenu}: ${place}`} className={`${item} shrink !font-medium text-foreground`}>
+        <Button variant="ghost" size="sm" {...p} data-strip="project" aria-label={`${COMPOSER.whereMenu}: ${place}`} className={`${item} shrink text-foreground`}>
           <PlaceIcon project={isQuickChat(project) ? undefined : project} className="size-icon-sm shrink-0" /><Truncate text={place} />
         </Button>
       )} />
       <DropdownMenu label={COMPOSER.whereMenu} side="bottom" entries={fixed} trigger={(p) => (
-        <Button variant="ghost" {...p} data-strip="where" aria-label={`${COMPOSER.whereMenu}: ${COMPOSER.strip.thisMac}`} className={`${item} shrink-0`}>
+        <Button variant="ghost" size="sm" look="text" {...p} data-strip="where" aria-label={`${COMPOSER.whereMenu}: ${COMPOSER.strip.thisMac}`} className={`${item} shrink-0`}>
           <Laptop aria-hidden className="size-icon-sm shrink-0" />{COMPOSER.strip.thisMac}
         </Button>
       )} />
       {showBranch ? (
         <DropdownMenu label={COMPOSER.strip.branch} side="bottom" entries={branchEntries} trigger={(p) => (
-          <Button variant="ghost" {...p} data-strip="branch" aria-label={COMPOSER.branchOnly(chip)} className={`${item} shrink-0`}>
+          <Button variant="ghost" size="sm" look="text" {...p} data-strip="branch" aria-label={COMPOSER.branchOnly(chip)} className={`${item} shrink-0`}>
             <GitBranch aria-hidden className="size-icon-sm shrink-0" /><Truncate text={chip} />
           </Button>
         )} />
