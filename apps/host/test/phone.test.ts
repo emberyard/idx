@@ -637,7 +637,8 @@ describe('phone gateway end to end', () => {
 
   it('is off by default: no listener, nothing to pair', async () => {
     const s = await desk!.call('phone.status', {});
-    expect(s).toMatchObject({ enabled: false, listening: 'off', port: PHONE_REMOTE.defaultPort, devices: [] });
+    // IDX-1364: a test host is a dev build: its own default port, so it never takes the regular app's or Nightly's.
+    expect(s).toMatchObject({ enabled: false, listening: 'off', port: PHONE_REMOTE.channelPorts.dev, devices: [] });
     await expect(desk!.call('phone.startPairing', { via: 'tailscale' })).rejects.toMatchObject({ code: RpcErrorCode.Conflict });
   });
 

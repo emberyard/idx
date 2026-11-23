@@ -591,6 +591,12 @@ export const PhoneRemoteStatus = z.object({
   error: z.string().optional(),
   /** Addresses a phone on the same Wi-Fi can open (only while `lan`). */
   lanUrls: z.array(z.string()),
+  /** IDX-1364: the encrypted listener's port, while it listens (only the sealed link and find answer there). */
+  sealedPort: z.number().int().positive().optional(),
+  /** IDX-1364: this Mac's local addresses on the encrypted listener (a QR pairs there with unencrypted home Wi-Fi off and no Tailscale). */
+  sealedUrls: z.array(z.string()).optional(),
+  /** IDX-1364: the stored port, when it was taken and the host listens on another (`port`). */
+  wantedPort: z.number().int().positive().optional(),
   /** IDX-1113: the away address the person entered (https), if any. */
   awayAddress: z.string().optional(),
   /** Relay server base. Absent means the field is empty. */

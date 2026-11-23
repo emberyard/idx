@@ -1433,6 +1433,18 @@ export const PHONE_USAGE = {
 export const PHONE_REMOTE = {
   /** Fixed so the one-time `tailscale serve` command stays valid; Settings shows it. */
   defaultPort: 47624,
+  /**
+   * IDX-1364: each channel's own default phone port, so the regular app, IDX Nightly and a dev build can all listen on one Mac. Nightly's
+   * equals `PHONE_UPDATES.nightlyPort` (the IDX Nightly iPhone app's built-in update address). Each one's sealed listener is
+   * `+ PHONE_FIND.sealedPortOffset` (47626, 47627, 47630), so none of these collide.
+   */
+  channelPorts: { stable: 47624, nightly: 47625, dev: 47628 } as const,
+  /**
+   * IDX-1364: when the stored port and the channel's default are both taken (another app, or another IDX), the host takes the first free
+   * port from here and carries on. The QR code, the Bonjour advert and the addresses sent to phones carry the real port; the stored port
+   * stays as it was, so it is used again whenever it is free.
+   */
+  portFallback: { from: 47640, count: 24 },
   /** How long the default-route interface name is reused, and how long `route` may take. */
   routeCacheMs: 30_000,
   routeLookupMs: 500,
@@ -1816,8 +1828,15 @@ export const PHONE_REMOTE = {
     bypassStepUpFailed: 'The confirmation on the phone did not check out. Try again.',
     listeningLoopback: (port: number): string => `Listening on this Mac only (127.0.0.1:${port}).`,
     listeningLan: (port: number): string => `Listening on every network (port ${port}).`,
+    /** IDX-1364: phone access on with only the encrypted listener on the local network (no unencrypted home Wi-Fi). */
+    listeningWifi: (port: number): string => `Listening on this Wi-Fi (port ${port}).`,
     notListening: 'Not listening.',
-    portBusy: (port: number): string => `Port ${port} is in use by another app.`,
+    /** IDX-1364: no free port at all (the stored one, the channel's default and every fallback were taken). Says what to do. */
+    portBusy: (port: number): string => `Not listening: port ${port} and the spare ports after it are in use by other apps. Quit the app that uses port ${port}, then turn phone access off and on again.`,
+    /** IDX-1364: the wanted port was taken, so another one is used (phones paired by QR follow it; nothing to do). */
+    portMoved: (wanted: number, port: number): string => `Port ${wanted} is used by another app, so this Mac uses port ${port}.`,
+    /** IDX-1364: a QR on the encrypted listener needs the Mac's key store open (it seals the phone's secret). */
+    pairNeedsKey: 'This Mac\'s key store is locked, so it cannot make an encrypted pairing code. Unlock it and try again.',
     /** IDX-1185: only used when `bypassFromPhone` is `'mac-only'`. Switching to a stricter mode is always allowed. */
     bypassOnMac: 'Change to Run without asking on the Mac',
     /** IDX-1113: the one line a chat gets when a phone turns Run without asking on. */
@@ -1830,11 +1849,11 @@ export const PHONE_REMOTE = {
     tailscaleStopped: 'Tailscale is installed but not connected.',
     tailscaleReady: (name: string): string => `Tailscale is connected as ${name}.`,
     /** Connected, but `tailscale serve` is not forwarding the phone port, so a QR must not use the https name yet. */
-    tailscaleNeedsServe: (name: string): string => `Tailscale knows this Mac as ${name}. Pairing over Tailscale waits until the command below is running.`,
+    tailscaleNeedsServe: (name: string): string => `Tailscale knows this Mac as ${name}. Pairing over Tailscale waits until the Tailscale serve command is running.`,
     tailscaleSteps: [
       'Install Tailscale on this Mac and on your iPhone, and sign in to the same account on both.',
       'In the Tailscale admin console, open DNS and turn on HTTPS certificates.',
-      'On this Mac, run the command below once in Terminal. It keeps working after restarts.',
+      'On this Mac, copy the serve command (Copy command) and run it once in Terminal. It keeps working after restarts.',
       'Come back here and pair your phone.',
     ],
     copyCommand: 'Copy command',
@@ -1851,11 +1870,14 @@ export const PHONE_REMOTE = {
     awayClear: 'Remove',
     awayPlaceholder: 'https://mac.example.com',
     pairViaAway: 'Show QR code (away address)',
-    pairNeedsAddress: 'Turn on home Wi-Fi above, or set up Tailscale, so your phone has an address to open.',
+    /** IDX-1364: never names a control by position or one that is not on screen (renderer test "hints name a rendered control"). */
+    pairNeedsAddress: 'This Mac has no address your phone can open yet. Connect this Mac to Wi-Fi, or set up Tailscale under Advanced.',
+    /** IDX-1364: the encrypted listener is off because finding is off; the switch is the first row under Phone access. */
+    pairNeedsFind: 'Turn on “Let phones on this Wi-Fi find this Mac” so your phone can reach this Mac on this Wi-Fi, or set up Tailscale under Advanced.',
     pairScan: 'Scan with the iPhone camera, or open the address and type the code.',
     /** IDX-674: the two pair buttons say what they show and which way the phone reaches this Mac. */
     pairViaTailscale: 'Show QR code (Tailscale)',
-    pairViaLan: 'Show QR code (home Wi-Fi)',
+    pairViaLan: 'Show QR code',
     pairExpires: (min: number): string => `The code works once and expires in ${min} min.`,
     pairPlainHttp: 'This address is not encrypted. Anyone on this Wi-Fi who has the code can open it. Prefer Tailscale once it is serving.',
     pairLocked: 'Too many wrong codes were tried. Show a new code to pair (a new code starts fresh).',

@@ -219,19 +219,26 @@ export function PhoneSettings() {
       </div>
     );
   }
-  const listeningLine = s.error ?? (s.listening === 'lan' ? C.listeningLan(s.port) : s.listening === 'loopback' ? C.listeningLoopback(s.port) : C.notListening);
+  // ticket 1364: the encrypted listener counts as listening on this Wi-Fi; a port taken by another app is said with the one in use.
+  const homeUrls = s.lanUrls.length > 0 ? s.lanUrls : (s.sealedUrls ?? []);
+  const listeningLine = s.error ?? [
+    s.listening === 'lan' ? C.listeningLan(s.port) : s.listening === 'loopback' && s.sealedPort !== undefined ? C.listeningWifi(s.sealedPort) : s.listening === 'loopback' ? C.listeningLoopback(s.port) : C.notListening,
+    s.wantedPort !== undefined && s.listening !== 'off' ? C.portMoved(s.wantedPort, s.port) : null,
+  ].filter(Boolean).join(' ');
   const tailscaleReady = s.tailscale.running && s.tailscale.serving === true && Boolean(s.tailscale.dnsName);
   // ticket 1344: a pairing code can be shown whenever phone access is on, so a second phone (or the other iPhone app) can be added.
   const offerPair = s.enabled;
   const pairLabel = s.devices.length > 0 ? C.pairAnother : C.pairTitle;
-  const canPair = s.listening !== 'off' && (tailscaleReady || s.lanUrls.length > 0);
+  const canPair = s.listening !== 'off' && (tailscaleReady || homeUrls.length > 0);
+  // ticket 1364: why there is no QR yet, naming only controls on screen in this state (never "above", never a folded-away switch).
+  const noPairHelp = s.error ?? (s.findOn === false ? C.pairNeedsFind : C.pairNeedsAddress);
   const minutesLeft = pairing ? Math.max(0, Math.ceil((pairing.expiresAt - now) / UNITS.minuteMs)) : 0;
   const pairOff = async () => {
     setBusy(true);
     try {
       const next = await client.call('phone.configure', { enabled: true });
       setStatus(next);
-      const via = next.tailscale.running && next.tailscale.dnsName ? 'tailscale' : next.lanUrls.length > 0 ? 'lan' : null;
+      const via = next.tailscale.running && next.tailscale.dnsName ? 'tailscale' : next.lanUrls.length > 0 || (next.sealedUrls ?? []).length > 0 ? 'lan' : null;
       if (via && next.listening !== 'off') {
         setPairVia(via);
         setPairing(await client.call('phone.startPairing', { via }));
@@ -263,7 +270,7 @@ export function PhoneSettings() {
     </SettingRow>
   ) : null;
   const pairRow = offerPair ? (
-    <SettingRow label={pairLabel} help={canPair ? C.pairScan : C.pairNeedsAddress}
+    <SettingRow label={pairLabel} help={canPair ? C.pairScan : noPairHelp}
       below={(s.pairingLocked && !pairing) || ((pairVia === 'lan' || pairVia === 'tailscale') && pairing) ? (
         <>
           {s.pairingLocked && !pairing ? <p role="alert" data-testid="phone-pair-locked" className="type-meta text-danger-text"><CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{C.pairLocked}</p> : null}
@@ -324,7 +331,7 @@ export function PhoneSettings() {
                       {d.compat === 'phone-old' ? PHONE_COMPAT.copy.phoneOld.body(d.appVersion ?? '') : PHONE_COMPAT.copy.macBehind.body}
                     </p>
                   ) : null}
-                  {d.pairAgain && s.lanUrls.length > 0 ? (
+                  {d.pairAgain && homeUrls.length > 0 ? (
                     <p className="flex items-center gap-2 pb-2 text-xs text-muted-foreground" data-testid="phone-pair-again">
                       {PHONE_LINK.copy.pairAgain}
                       <Button size="xs" variant="secondary" onClick={() => void pair('lan')}>{C.pairViaLan}</Button>

@@ -61,7 +61,8 @@ import { DEFAULT_PREFS, usePrefs } from '../src/theme/prefs';
 export type SettingsLabPage = SettingsSection;
 export type SettingsLabMode = 'empty' | 'filled' | 'error' | 'long' | 'search' | 'search-none';
 /** IDX-1356: a phone on this Wi-Fi asking to pair (the Mac prompt over a chat), or phones turned away (Settings ▸ Phone). */
-export type SettingsLabFind = 'request' | 'ignored';
+/** ticket 1364 `portMoved`: Nightly beside the regular app (its stored port taken), encrypted listener only, no Tailscale, no phone yet. */
+export type SettingsLabFind = 'request' | 'ignored' | 'portMoved';
 
 const LONG_NAME = 'Northwind platform team shared account name that should stay on one line';
 const LONG_HOST = 'northwind-platform-internal-tools.billing.example.com';
@@ -358,6 +359,12 @@ function build(page: SettingsLabPage, mode: SettingsLabMode, find?: SettingsLabF
   const phone = () => {
     fail(page === 'phone' || page === 'notifications', 'Could not read the phones.');
     if (!rich(mode) || (page !== 'phone' && page !== 'notifications')) return phoneOff;
+    if (find === 'portMoved') {
+      return {
+        ...phoneOff, enabled: true, listening: 'loopback' as const, port: 47640, wantedPort: PHONE_REMOTE.defaultPort, sealedPort: 47642,
+        sealedUrls: ['http://192.168.1.20:47642'], plainHome: false, unencryptedHome: false, findOn: true, findPair: false, findName: 'Ada’s Mac Studio',
+      };
+    }
     return {
       enabled: true,
       lan: true,

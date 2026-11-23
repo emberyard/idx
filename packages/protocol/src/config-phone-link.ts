@@ -18,6 +18,11 @@ export const PHONE_LINK = {
    * it in the request line, so the Mac drops that secret the moment it sees one there.
    */
   qrParam: 's',
+  /**
+   * IDX-1364: the sealed path's room id (`&r=`, 32 hex) in the same QR. With it the app pairs inside the seal with no request in the clear
+   * first (no `/api/info` probe), which is what makes a QR on the encrypted listener work: that listener answers nothing in the clear.
+   */
+  qrRoomParam: 'r',
   /** New connects per socket address per minute on the sealed path, before any handshake. */
   connectsPerMinute: 30,
   /** Sockets on the sealed path from one address that have not finished their handshake, at once. */
@@ -70,8 +75,19 @@ export const PHONE_LINK = {
  * The pairing QR with the sealed-path secret added (`?s=`), or the plain one when there is none. The code stays in the fragment, which
  * no request ever carries.
  */
-export function linkPairingUrl(pairUrl: string, code: string, secret: string | null): string {
-  return secret ? `${pairUrl}?${PHONE_LINK.qrParam}=${secret}#${code}` : `${pairUrl}#${code}`;
+export function linkPairingUrl(pairUrl: string, code: string, secret: string | null, room?: string | null): string {
+  if (!secret) return `${pairUrl}#${code}`;
+  return `${pairUrl}?${PHONE_LINK.qrParam}=${secret}${room ? `&${PHONE_LINK.qrRoomParam}=${room}` : ''}#${code}`;
+}
+
+/** IDX-1364: the sealed path's room id in a scanned pairing link, or null (a link from an older Mac has none). */
+export function linkRoomOf(scanned: string): string | null {
+  const hash = scanned.indexOf('#');
+  const head = hash < 0 ? scanned : scanned.slice(0, hash);
+  let u: URL;
+  try { u = new URL(head); } catch { return null; }
+  const r = u.searchParams.get(PHONE_LINK.qrRoomParam);
+  return r && /^[0-9a-f]{32}$/.test(r) ? r : null;
 }
 
 /** The sealed-path secret in a scanned pairing link, or null (a link from an older Mac has none). */
