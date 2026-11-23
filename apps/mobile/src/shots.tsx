@@ -26,7 +26,6 @@ import { ChangesScreen } from './screens/Changes';
 import { Gallery } from './screens/Gallery';
 import { putPr, usePrs } from './ship';
 import { setChat, useApp, type AppState } from './store';
-import { DrawerHost } from './Drawer';
 import { pickers } from './chat/attach';
 import { SHOT_PICTURE, SHOT_PICTURE_URI } from './shotsPicture';
 import { useTheme } from './theme';
@@ -130,6 +129,8 @@ const base = (): Data => {
       { sessionId: 'n1', projectId: 'p', kind: 'permission', since: now - 2 * min, summary: 'Run the tests' },
       { sessionId: 'n2', projectId: 'p2', kind: 'permission', since: now - 4 * min, summary: 'Run the resize script on every image' },
       { sessionId: 'd1', projectId: 'p', kind: 'done', since: now - 9 * min, summary: 'Fixed the crop.' },
+      // Ticket 1375: a failed run not opened yet waits in Needs you (`quiet` drops it: that is the same run after it was opened, in Recent, marked Failed).
+      { sessionId: 'd3', projectId: 'p2', kind: 'error', since: now - 2 * hour, summary: 'Tests failed: 2 of 118' },
     ] as Attention[],
     waiting: { n1: P_LOW, n2: P_MED, n3: P_SER },
   };
@@ -337,7 +338,7 @@ const conn = {
 } as unknown as Connection;
 
 type Net = 'online' | 'connecting' | 'offline' | 'unpaired';
-type SceneDef = { drawer?: boolean; pr?: Record<string, PrScene>; data: () => Data; net?: Net; loaded?: boolean; tab?: AppState['tab']; screen: (k: string) => React.ReactNode; pending?: Record<string, Permission[]>; /** Focuses the message box (the keyboard-up picture). */ focus?: boolean; /** Opens the decision sheet in the picture (see shotFixture). */ sheet?: { open: 'medium' | 'serious'; hold?: number }; /** Opens the chat's model and mode sheet. */ modeSheet?: boolean; page?: 'root' | 'model' | 'mode'; newPicker?: 'project' | 'agent' | 'model' | 'mode'; /** IDX-1356: a made-up Mac on this Wi-Fi (no real browse in pictures); 'none': nothing found yet, after a few seconds. */ find?: boolean | 'none'; /** IDX-1356: the find code screen with this number. */ code?: string };
+type SceneDef = { pr?: Record<string, PrScene>; data: () => Data; net?: Net; loaded?: boolean; tab?: AppState['tab']; screen: (k: string) => React.ReactNode; pending?: Record<string, Permission[]>; /** Focuses the message box (the keyboard-up picture). */ focus?: boolean; /** Opens the decision sheet in the picture (see shotFixture). */ sheet?: { open: 'medium' | 'serious'; hold?: number }; /** Opens the chat's model and mode sheet. */ modeSheet?: boolean; page?: 'root' | 'model' | 'mode'; newPicker?: 'project' | 'agent' | 'model' | 'mode'; /** IDX-1356: a made-up Mac on this Wi-Fi (no real browse in pictures); 'none': nothing found yet, after a few seconds. */ find?: boolean | 'none'; /** IDX-1356: the find code screen with this number. */ code?: string };
 /** There is no tab bar any more: a screen is drawn as it is. Kept as one name so every scene reads the same. */
 const tabbed = (node: React.ReactNode) => node;
 const chat = (id: string) => () => <ChatV2 key={id} id={id} conn={conn} />;
@@ -427,9 +428,9 @@ export const SCENES: Record<string, SceneDef> = {
   'chat-voice-wrote': { data: base, screen: () => { previewVoice({ phase: 'idle', wrote: 'phone' }); return chat('d1')(); } },
   'chat-voice-error': { data: base, screen: () => { previewVoice({ phase: 'error', error: VOICE_NOTES.copy.errors.unreachable, canRetry: true }); return chat('d1')(); } },
   new: { data: base, screen: () => <NewChatScreen conn={conn} autoFocus={false} /> },
-  /** IDX-1113: the app's home (New chat with the menu button), and the chat list drawer open over it. */
-  home: { data: base, screen: () => <DrawerHost conn={conn as never}><NewChatScreen conn={conn} autoFocus={false} home /></DrawerHost> },
-  drawer: { data: base, drawer: true, screen: () => <DrawerHost conn={conn as never}><NewChatScreen conn={conn} autoFocus={false} home /></DrawerHost> },
+  /** Ticket 1375: the app's root is the Inbox again (all three sections), and the same with nothing needing you. The first-time welcome is `inbox-empty`. */
+  home: { data: base, screen: () => <InboxV2 conn={conn} /> },
+  'home-quiet': { data: quiet, screen: () => <InboxV2 conn={conn} /> },
   projects: { data: base, tab: 'projects', screen: () => tabbed(<ProjectsScreen conn={conn} />) },
   project: { data: base, tab: 'projects', screen: () => tabbed(<ProjectDetail id="p" conn={conn} />) },
   results: { data: base, screen: () => <ResultsScreen conn={conn} /> },
@@ -473,7 +474,6 @@ export function seed(id: string): void {
   finderOverride.current = sc.find === 'none' ? SHOT_FINDER_NONE : sc.find ? SHOT_FINDER : null;
   deviceSecurityOverride.current = sc.find ? SHOT_SECURITY : undefined;
   useShotFind.setState({ finding: sc.code ? { mac: SHOT_MAC.name, code: sc.code } : null, waited: sc.find === 'none' });
-  useApp.setState({ drawerOpen: !!sc.drawer });
   for (const [cid, v] of Object.entries(prFor)) putPr(cid, { pr: v.pr, checks: v.checks, loaded: true });
   waitingSeed = d.waiting;
   const loaded = sc.loaded ?? true;

@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
-import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
+import { NavigationContainer, StackActions, createNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator, type NativeStackNavigationOptions } from '@react-navigation/native-stack';
 import type { Connection } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
@@ -9,7 +9,7 @@ import { noteLeftChat } from './links';
 import { go, setNavDrivers, useApp, type Route } from './store';
 import { ChangesScreen } from './screens/Changes';
 import { ChatV2 } from './screens/ChatV2';
-import { DrawerHost } from './Drawer';
+import { InboxV2 } from './screens/InboxV2';
 import { NewChatScreen } from './screens/NewChat';
 import { ProjectDetail } from './screens/ProjectDetail';
 import { ProjectsScreen } from './screens/Projects';
@@ -78,9 +78,12 @@ export function projectsOptions(): NativeStackNavigationOptions {
 
 const Stack = createNativeStackNavigator<PhoneParams>();
 
-/** Home: the New chat screen. The chat list is the drawer over it. */
+/**
+ * The root: the Inbox (ticket 1375, owner 23 Nov: "mobile home page should not be new chat"). What needs you, what is running, what finished;
+ * New chat is pushed on top of it from the bar at its foot. The stack keeps it mounted, so back from a chat returns to the same scroll place.
+ */
 function RootScreen() {
-  return <NewChatScreen conn={useConn()} home />;
+  return <InboxV2 conn={useConn()} />;
 }
 function ProjectsNav() {
   return <ProjectsScreen conn={useConn()} />;
@@ -143,16 +146,22 @@ export function PhoneNav({ conn }: { conn: Connection }) {
         navigationRef.goBack();
         return true;
       },
+      swap: (route) => {
+        if (!navigationRef.isReady()) return false;
+        const next = paramsOf(route);
+        if (next.name === 'root' || !navigationRef.canGoBack()) return false;
+        navigationRef.dispatch(StackActions.replace(next.name, next.params));
+        return true;
+      },
     });
     return () => {
-      setNavDrivers({ go: null, back: null });
+      setNavDrivers({ go: null, back: null, swap: null });
       useApp.setState({ nativeChrome: false });
     };
   }, []);
 
   return (
     <Conn.Provider value={conn}>
-      <DrawerHost conn={conn}>
       <NavigationContainer
         ref={navigationRef}
         onStateChange={(state) => {
@@ -179,7 +188,6 @@ export function PhoneNav({ conn }: { conn: Connection }) {
           <Stack.Screen name="settings" component={SettingsNav} />
         </Stack.Navigator>
       </NavigationContainer>
-      </DrawerHost>
     </Conn.Provider>
   );
 }

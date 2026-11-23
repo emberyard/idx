@@ -2,8 +2,6 @@ appId: dev.emberyard.idx.phone
 ---
 - launchApp
 - tapOn:
-    id: "drawer-open"
-- tapOn:
     id: "inbox-search"
 - tapOn:
     id: "inbox-search-field"

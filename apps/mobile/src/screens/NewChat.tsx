@@ -4,13 +4,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { accountFor, bypassAskNeeded, bypassFlag, has, rememberBypass, type Connection } from '@idx/phone-core';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { AGENT_CHOICE_LABEL, DANGER_DIALOGS, GLOSSARY, PHONE_REMOTE, permissionModeInfo, phoneStartMode, type PermissionModeId, type PhoneKind } from '@idx/protocol/config';
-import { back, go, upsertSession, useApp } from '../store';
+import { back, swap, upsertSession, useApp } from '../store';
 import { CHROME_SCALE, MEDIUM, SPACE, TYPE, useTheme } from '../theme';
 import { RpcNote } from '../chat/RpcNote';
 import { ConnectionLine, Screen, s, useKeyboardUp } from '../ui';
 import { Icon, MenuSheet, NavBar, Press, T, type IconName, type MenuItem } from '../kit';
 import { Composer, type ComposerChip } from '../chat/Composer';
-import { DrawerButton } from '../Drawer';
 import { BypassConfirmBody } from '../chat/BypassConfirm';
 import { Sheet } from '../chat/Sheet';
 import { VoiceMic, VoiceRow } from '../chat/VoiceNote';
@@ -32,7 +31,7 @@ const V = PHONE_REMOTE.v2.newChat;
 const NC = PHONE_NATIVE.newChat;
 
 /** New chat: project, agent, mode, first message. Nothing is made until Start. */
-export function NewChatScreen({ conn, projectId: initialProject, autoFocus, home }: { conn: Connection; projectId?: string | undefined; /** IDX-1113: this is the app's home (the menu button opens the chat list, there is no back). */ home?: boolean; /** Opens with the keyboard up (the pictures of the keyboard state). */ autoFocus?: boolean }) {
+export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { conn: Connection; projectId?: string | undefined; /** Opens with the keyboard up (the pictures of the keyboard state). */ autoFocus?: boolean }) {
   const viewport = useProbe('viewport', 'new-chat-hero', 'new chat');
   const heroLayer = layerIn(useContext(ProbeLayer), 'new-chat-hero');
   const { c } = useTheme();
@@ -107,8 +106,8 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus, home
       }
       upsertSession(session);
       await conn.call('session.send', { id: session.id, input: { text: text.trim() } });
-      go({ name: 'chat', id: session.id });
-      // Home stays mounted under the chat: when you come back it is a fresh box.
+      // The chat takes New chat's place in the stack, so Back from it returns to the Inbox.
+      swap({ name: 'chat', id: session.id });
       setText('');
       setBusy(false);
       setMode(null);
@@ -145,7 +144,7 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus, home
     : [];
   return (
     <Screen testID="screen-new-chat" edges={['top', 'left', 'right']}>
-      <NavBar title="" backLabel={A.back} {...(home ? { left: <DrawerButton /> } : { onBack: back })} />
+      <NavBar title="" backLabel={A.back} onBack={back} />
       <ConnectionLine />
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         {/* IDX-1113 look pass (phone drawing): the heading centred on the page, the chips (project, agent) above the rounded box, the model and mode inside it. */}

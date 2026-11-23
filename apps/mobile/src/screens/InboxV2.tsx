@@ -2,7 +2,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, LayoutAnimation, PanResponder, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { allowStep, APPROVAL_TEST_IDS, attentionLoad, commandClippedOnCard, commandCutByLayout, denyNoteMessage, elapsedText, has, INBOX_COMMAND_CHARS, INBOX_COMMAND_LINES, inboxV2Of, lowRiskBatch, needsSwipeLeft, needsSwipeRight, phoneShip, requestDetail, riskKind, swipeApprovable, swipeDecision, usageView, type Connection, type NeedsYouRow } from '@idx/phone-core';
-import { CHAT_ACTIONS, GLOSSARY, PHONE_REMOTE, PHONE_USAGE } from '@idx/protocol/config';
+import { CHAT_ACTIONS, GLOSSARY, PHONE_REMOTE, PHONE_USAGE, SIDEBAR_NAV } from '@idx/protocol/config';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import { PHONE_COMPAT, featureSince } from '@idx/protocol/config-compat';
@@ -10,6 +10,7 @@ import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
+import { WAY_COPY } from '@idx/protocol/phone-ways';
 import type { Permission, Session } from '@idx/protocol/schemas';
 import { Sheet } from '../chat/Sheet';
 import { PrChip } from '../chat/ShipCard';
@@ -23,24 +24,25 @@ import { bindAllowSender, pendingAllows, PendingAllowToast, UndoToast, useArmedA
 import { copyText } from './ChatParts';
 import { narrowInbox } from '../links';
 import { InboxFilterButton } from '../shell';
-import { closeDrawer, go as goRoute, upsertSession, useApp, type Route } from '../store';
-import { HAIRLINE, HIT, MEDIUM, MOTION, RADIUS, SEMIBOLD, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
-import { ConnectionLine, LargeHeader, Screen, UsageGlance, ago, clock, s, statusWord, useCompactHeader } from '../ui';
-import { Button, buttonColors, CodeWell, EmptyState, GlassButton, Icon, Input, MacCard, MenuSheet, Press, Row, Section, Skeleton, T, Textarea, TextButton, type IconName, type MenuItem } from '../kit';
+import { go, upsertSession, useApp } from '../store';
+import { CHROME_SCALE, HAIRLINE, HIT, MEDIUM, MOTION, RADIUS, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
+import { Screen, UsageGlance, ago, clock, s, statusWord } from '../ui';
+import { Button, EmptyState, GlassButton, Icon, Input, Loader, MacCard, MenuSheet, Press, Row, Section, Skeleton, T, Textarea, TextButton, type IconName, type MenuItem } from '../kit';
 import { ProbeLayer, layerIn, useProbe } from '../probe';
 
-/** The list's title in the phone drawing. */
-const CHATS_TITLE = 'Chats';
-/** Every screen the drawer opens closes it first (a row for the chat that is already open would not change the route, so the route alone cannot close it). */
-const go = (route: Route): void => { closeDrawer(); goRoute(route); };
-const APP_NAME = 'IDX';
-const ALL_CHATS = 'All chats';
-const FOOT_H = HIT * 2 + SPACE.md;
+/** Ticket 1375: the New chat bar at the foot of the page (a 52 pt field-like capsule), used to keep the toasts and the list's end above it. */
+const BAR_H = HIT + SPACE.sm;
+/** The most projects the New chat bar's hold menu offers (most recently opened first). */
+const NEW_IN_MAX = 6;
+/** The fade above the New chat band: its height and the opacity of each step, top to bottom. */
+const FADE_H = SPACE.xl;
+const FADE_STEPS = [0.15, 0.35, 0.55, 0.75, 0.9] as const;
 const A = PHONE_REMOTE.app;
 const N = PHONE_REMOTE.native.copy;
 const V = PHONE_V2.copy;
 const I = PHONE_NATIVE.inbox;
 const ND = PHONE_NATIVE.needs;
+const MC = PHONE_NATIVE.mac;
 /** List moves (a card leaving, one arriving): between the fast and base motion tokens, about 210 ms. */
 const LIST_MS = Math.round((MOTION.fast + MOTION.base) / 2);
 /** From this text size up, rows stack instead of squeezing (the same step Settings uses). */
@@ -50,8 +52,6 @@ const INBOX_LIST_COMMAND_LINES = COMMAND_FOLD_LINES;
 const SWIPE_PX = SPACE.xxl * 2;
 /** A released row settles back quickly and without a bounce (the system list feel), not the default springy overshoot. */
 const SWIPE_SPEED = 20;
-/** The New chat button's height (the kit's floating capsule), used to keep the toasts above it. */
-const FAB_HEIGHT = HIT + SPACE.xs + SPACE.xs / 2;
 
 /** IDX-1166: a quiet row (Recent). When the Mac has said the chat has a pull request, its chip's words follow the state ("#894 ✕ Checks failing"); nothing is read for the row. */
 function DoneRow({ r, word, first, projectName, gauge }: { r: { session: { id: string; kind: string; title?: string | null; lastEventAt: number }; project: { name: string; quick?: boolean | undefined } | undefined; unread: boolean; failed: boolean }; word: string | null; first: boolean; projectName: (p: { name: string; quick?: boolean | undefined } | undefined) => string; gauge?: number | undefined }) {
@@ -257,17 +257,19 @@ function useNearLimit(): Readonly<Record<string, number>> {
 }
 
 /**
- * IDX-746 + round 2 + phone v2: the Inbox, the app's root. Sections, each only when it has something: Needs you (cards with the answer on
- * them), Working and Recent (plain rows on the page), then the finished-results link and one quiet usage line. It never says "nothing needs
- * you" about lists it does not have: loading shows placeholder rows, offline without saved lists says so, offline with saved lists says when
- * they are from. New chat floats bottom right. The Mac card shows only when the connection is wrong (offline, or this phone was removed).
+ * IDX-746 + round 2 + phone v2: the Inbox. Ticket 1375 (owner, 23 Nov: "mobile home page should not be new chat"): it is the app's root again.
+ * Top: the page title with search, Usage and Settings, and one quiet line with the Mac's name and connection. Then, each section only when it
+ * has something: Needs you (answer in place), Working now (step and time, live), Recent (unread marked), the finished-results link and one
+ * quiet usage line. New chat is a capsule in the thumb zone at the foot (hold it for "New chat in <project>"). With no chats at all the
+ * page is a short welcome with New chat in the middle; that is the only time New chat is the centre of the page. It never says "nothing
+ * needs you" about lists it does not have: loading shows placeholder rows, offline without saved lists says so, offline with saved lists
+ * says when they are from. The Mac card shows only when the connection is wrong (offline, or this phone was removed).
  */
 export function InboxV2({ conn }: { conn?: Connection }) {
   const viewport = useProbe('viewport', 'inbox-list', 'inbox');
-  const dock = useProbe('chrome', 'inbox-dock', 'Settings and Usage', { strict: true });
+  const dock = useProbe('chrome', 'inbox-dock', 'New chat', { strict: true });
   const dockLayer = layerIn(useContext(ProbeLayer), 'inbox-dock');
   const { c } = useTheme();
-  const compact = useCompactHeader();
   const sessions = useApp((x) => x.sessions);
   const attention = useApp((x) => x.attention);
   const projects = useApp((x) => x.projects);
@@ -282,18 +284,13 @@ export function InboxV2({ conn }: { conn?: Connection }) {
   const query = useApp((x) => x.inboxQuery);
   const filter = useApp((x) => x.inboxFilter);
   const [searching, setSearching] = useState(false);
-  const [needsOnly, setNeedsOnly] = useState(false);
+  const [newIn, setNewIn] = useState(false);
   const listRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const bottomInset = useContext(SafeAreaInsetsContext)?.bottom ?? 0;
-  const fabBottom = bottomInset + SPACE.md;
-  const { fontScale } = useWindowDimensions();
-  const bigType = fontScale >= STACK_SCALE;
-  const commandLines = INBOX_LIST_COMMAND_LINES;
   const hasResults = has(useApp((x) => x.compat), 'results.v1');
   const glance = useUsageGlance();
   const near = useNearLimit();
   const facts = useNeedsFacts();
-  const load = useMemo(() => attentionLoad({ sessions, attention, projects, snoozes }, facts), [sessions, attention, projects, snoozes, facts]);
   const inbox = useMemo(() => {
     const base = inboxV2Of({ sessions, attention, projects, snoozes }, Date.now(), undefined, facts);
     // The search bar and the Filter menu both narrow every section the same way.
@@ -354,14 +351,23 @@ export function InboxV2({ conn }: { conn?: Connection }) {
     setRefreshing(false);
   };
   const pairAgain = () => { if (origin) void unpairMac(origin); };
-  const newChat = () => go({ name: 'inbox' });
+  // The pushed New chat screen opens with the keyboard up.
+  const newChat = () => go({ name: 'new-chat' });
+  // Hold the New chat bar: the most recently opened projects, the same "New chat in <project>" a project's page starts with.
+  const recentProjects = useMemo(() => projects.filter((p) => !p.archived && !p.quick).sort((a, b) => b.lastOpenedAt - a.lastOpenedAt).slice(0, NEW_IN_MAX), [projects]);
+  const newInItems: MenuItem[] = recentProjects.map((p) => ({ id: p.id, title: SIDEBAR_NAV.copy.newChatNamed(p.name), icon: 'folder' as const, testID: `new-in-${p.id}`, onPress: () => go({ name: 'new-chat', projectId: p.id }) }));
 
   const lowBatch = safeBatchOf(inbox.needsYou.map((r) => r.session.id), waiting);
   const total = inbox.needsYou.length + inbox.running.length + inbox.done.length + inbox.putAway.length;
   const done = more ? inbox.done : inbox.done.slice(0, PHONE_V2.doneMax);
   const hasNeeds = inbox.needsYou.length > 0;
-  const hasWorking = inbox.running.length > 0 && !needsOnly;
-  const hasDone = done.length > 0 && !needsOnly;
+  const hasWorking = inbox.running.length > 0;
+  const hasDone = done.length > 0;
+  // A first-time person (the Mac answered and has no chats at all, archived ones aside): a welcome with New chat in the middle, and no bar.
+  // Someone whose chats are all older than Recent's window is not new: they get the page with a note that points to Projects.
+  const hasChats = useMemo(() => Object.values(sessions).some((x) => !x.archived && x.kind !== 'shell'), [sessions]);
+  const narrowed = !!query || !!filter.projectId || !!filter.kind;
+  const firstRun = loaded && online && !hasChats && !narrowed;
   let body;
   if (!loaded) {
     body = state === 'offline'
@@ -370,8 +376,17 @@ export function InboxV2({ conn }: { conn?: Connection }) {
       ? <EmptyState variant="compact" title={I.offlineTitle} testID="inbox-offline" />
       : state === 'unpaired' ? null
         : <Skeleton testID="inbox-loading" rows={4} />;
-  } else if (total === 0 && online) {
+  } else if (firstRun) {
+    body = <EmptyState icon="compose" title={I.welcomeTitle} hint={I.welcomeHint} actionLabel={I.compose} onAction={newChat} testID="inbox-welcome" />;
+  } else if (total === 0 && online && narrowed) {
     body = <EmptyState title={N.emptyTitle} hint={N.emptyHint} testID="inbox-empty" />;
+  } else if (total === 0 && online) {
+    body = (
+      <>
+        <T style={[TYPE.secondary, st.note, { color: c['ink-2'] }]} testID="inbox-nothing-recent">{I.nothingRecent}</T>
+        <View style={st.tail}><Row variant="nav" first title={V.projects.title} onPress={() => go({ name: 'projects' })} testID="home-projects" /></View>
+      </>
+    );
   } else {
     body = (
       <>
@@ -427,7 +442,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
           </Section>
         ) : null}
 
-        {inbox.putAway.length > 0 && !needsOnly ? (
+        {inbox.putAway.length > 0 ? (
           <Section title={N.putAway(inbox.putAway.length)}>
             {inbox.putAway.map((r, i) => (
               <Row key={r.session.id} testID={`away-${r.session.id}`} first={i === 0} kind={r.session.kind} eyebrow={projectName(r.project)}
@@ -439,22 +454,29 @@ export function InboxV2({ conn }: { conn?: Connection }) {
         <View style={st.tail}>
           <Row variant="nav" first title={I.seeResults} onPress={() => go({ name: 'results' })} disabled={!hasResults} testID="open-results" />
           {hasResults ? null : <T style={[TYPE.meta, st.note, { color: c['ink-3'] }]} testID="results-needs">{PHONE_COMPAT.copy.needsFeature(featureSince('results.v1'))}</T>}
+          <Row variant="nav" title={V.projects.title} onPress={() => go({ name: 'projects' })} testID="home-projects" />
           {glance ? <UsageGlance text={glance.text} percent={glance.percent} onPress={() => go({ name: 'usage' })} /> : null}
         </View>
       </>
     );
   }
 
+  const showBar = !firstRun && state !== 'unpaired';
+  // The band's real height (bar, its padding, the home indicator), measured; before the first layout, the same sum worked out.
+  const [dockH, setDockH] = useState<number | null>(null);
+  const bandH = showBar ? dockH ?? SPACE.sm + BAR_H + Math.max(bottomInset, SPACE.md) : 0;
+  // The list ends a full fade plus a gap above the band, so its last row always scrolls fully clear of it.
+  const listEnd = showBar ? bandH + FADE_H + SPACE.lg : SPACE.lg + bottomInset;
   return (
-    <Screen testID="screen-inbox" edges={['top', 'left']}>
-      {/* IDX-1113 (the drawer): the app name at the left, the bell (amber count) and search at the right. */}
+    <Screen testID="screen-inbox" edges={['top', 'left', 'right']}>
+      {/* Ticket 1375: the page title, then search, Usage and Settings as round glass buttons (44 pt). */}
       <View style={st.head}>
-        <T style={[TYPE.title3, st.appName, { color: c['foreground-strong'] }]} accessibilityRole="header" testID="drawer-title">{APP_NAME}</T>
-        <GlassButton name="bell" label={`${A.needsYou}: ${inbox.needsYou.length}`} onPress={() => setNeedsOnly((v) => !v)} testID="inbox-bell">
-          {inbox.needsYou.length > 0 ? <View style={[st.badge, { backgroundColor: c['attn-fill'], borderColor: c.background }]} testID="inbox-bell-count"><T style={[TYPE.caption, SEMIBOLD, { color: c['on-attn'] }]}>{String(inbox.needsYou.length)}</T></View> : null}
-        </GlassButton>
+        <T style={[TYPE.title, st.title, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE} testID="inbox-title">{I.title}</T>
         <GlassButton name="search" label={V.search.placeholder} onPress={() => { if (searching) useApp.setState({ inboxQuery: '' }); setSearching((v) => !v); }} testID="inbox-search" />
+        <GlassButton name="chart" label={PHONE_USAGE.copy.title} onPress={() => go({ name: 'usage' })} testID="home-usage" />
+        <GlassButton name="gear" label={I.settings} onPress={() => go({ name: 'settings' })} testID="home-settings" />
       </View>
+      <MacLine />
       {searching ? (
         <View style={st.searchRow}>
           <Input value={query} onChangeText={(t) => useApp.setState({ inboxQuery: t })} placeholder={V.search.placeholder} placeholderTextColor={c['ink-3']} autoFocus autoCapitalize="none" autoCorrect={false} testID="inbox-search-field" accessibilityLabel={V.search.placeholder}
@@ -462,29 +484,34 @@ export function InboxV2({ conn }: { conn?: Connection }) {
           <InboxFilterButton />
         </View>
       ) : null}
-      <ScrollView ref={(el) => { listRef.current = el; viewport?.(el); }} style={s.grow} contentContainerStyle={[st.list, { paddingBottom: SPACE.lg }]} testID="inbox-list" keyboardShouldPersistTaps="handled"
+      <ScrollView ref={(el) => { listRef.current = el; viewport?.(el); }} style={s.grow} contentContainerStyle={[st.list, firstRun ? st.listCentre : null, { paddingBottom: listEnd }]} testID="inbox-list" keyboardShouldPersistTaps="handled"
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['ink-2']} /> : undefined}>
-        <DrawerRow icon="compose" label={I.compose} onPress={newChat} testID="new-chat" />
-        {state === 'connecting' ? <ConnectionLine /> : null}
         {online || state === 'connecting' ? null : <MacCard onRetry={() => void refresh()} onPairAgain={pairAgain} onOpen={() => go({ name: 'settings' })} />}
         {body}
-        <View style={st.more}>
-          <DrawerRow icon="inbox" label={ALL_CHATS} onPress={() => { setNeedsOnly(false); setMore(true); }} testID="drawer-all-chats" />
-          <DrawerRow icon="folder" label={V.projects.title} onPress={() => go({ name: 'projects' })} testID="drawer-projects" />
-        </View>
       </ScrollView>
-      {/* The toasts float over the list, just above the footer, so a row never jumps while one is up. */}
-      <View style={[st.toasts, { bottom: FOOT_H + bottomInset + SPACE.sm }]} pointerEvents="box-none">
+      {/* The toasts float over the list, just above the New chat bar, so a row never jumps while one is up. */}
+      <View style={[st.toasts, { bottom: (showBar ? bandH : bottomInset) + SPACE.sm }]} pointerEvents="box-none">
         <PendingAllowToast />
         <UndoToast note={armed.note} onUndo={armed.cancel} testID="inbox-undo" />
       </View>
-      {/* The foot of the drawer: Settings and Usage. */}
-      <View ref={dock} style={[st.foot, { borderTopColor: c.hairline, paddingBottom: Math.max(bottomInset, SPACE.md) }]} testID="inbox-dock">
-        <ProbeLayer.Provider value={dockLayer}>
-          <DrawerRow icon="gear" label={PHONE_NATIVE.inbox.settings} onPress={() => go({ name: 'settings' })} testID="drawer-settings" />
-          <DrawerRow icon="chart" label={PHONE_USAGE.copy.title} onPress={() => go({ name: 'usage' })} testID="drawer-usage" />
-        </ProbeLayer.Provider>
-      </View>
+      {showBar ? (
+        // The foot of the page, in the thumb zone: one capsule that looks like a message box and opens New chat with the keyboard up.
+        <View ref={dock} onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); setDockH((cur) => (cur === h ? cur : h)); }}
+          style={[st.dock, { paddingBottom: Math.max(bottomInset, SPACE.md), backgroundColor: c.background }]} pointerEvents="box-none" testID="inbox-dock">
+          {/* A soft fade above the band (the page colour, steps of rising opacity; no gradient module): a row passing under it fades out instead of being sliced. */}
+          <View style={st.fade} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="inbox-dock-fade">
+            {FADE_STEPS.map((o) => <View key={o} style={[st.fadeStep, { backgroundColor: c.background, opacity: o }]} />)}
+          </View>
+          <ProbeLayer.Provider value={dockLayer}>
+            <Press onPress={newChat} onLongPress={newInItems.length > 0 ? () => setNewIn(true) : undefined} delayLongPress={350} testID="new-chat" label={I.compose} hint={newInItems.length > 0 ? I.newChatHint : undefined} hitSlop={0}
+              style={[st.bar, { backgroundColor: c.card, borderColor: c.separator }]}>
+              <Icon name="compose" color={c['foreground-strong']} size={SPACE.lg + SPACE.xs} />
+              <T style={[TYPE.body, MEDIUM, st.barText, { color: c['foreground-strong'] }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{I.compose}</T>
+            </Press>
+          </ProbeLayer.Provider>
+        </View>
+      ) : null}
+      <MenuSheet visible={newIn} onClose={() => setNewIn(false)} testID="new-in-sheet" title={I.newChatIn} items={newInItems} />
       <Sheet visible={!!confirm} hug onClose={() => setConfirm(null)} testID="inbox-confirm"
         footer={
           <>
@@ -516,13 +543,40 @@ export function InboxV2({ conn }: { conn?: Connection }) {
   );
 }
 
+/**
+ * Ticket 1375: one quiet line under the title: the Mac's name and how this phone reaches it (a dot, or the small loader while connecting).
+ * A tap opens Settings (the Mac and this phone). Hidden while the Mac card is up (offline, removed), which says the same thing with its actions.
+ */
+export function MacLine() {
+  const { c } = useTheme();
+  const conn = useApp((x) => x.conn);
+  const way = useApp((x) => x.way);
+  const host = useApp((x) => x.hosts?.[0] ?? null);
+  if (conn === 'offline' || conn === 'unpaired') return null;
+  const name = host?.label ? host.label.replace(/:\d+$/, '') : MC.fallbackName;
+  const how = conn === 'connecting' ? MC.connecting : way === null || way === 'home' ? MC.connected : WAY_COPY.line('online', way);
+  return (
+    <Press onPress={() => go({ name: 'settings' })} testID={`mac-line-${conn}`} label={`${name}, ${how}`} hint={MC.openSettings} hitSlop={SPACE.xs} style={st.macLine}>
+      {conn === 'connecting' ? <Loader size="tiny" /> : <View style={[st.macDot, { backgroundColor: c.ok }]} />}
+      <T style={[TYPE.meta, s.shrink, { color: c['ink-2'] }]} numberOfLines={1} cutOk>{`${name}  ·  ${how}`}</T>
+    </Press>
+  );
+}
+
 const st = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.lg, minHeight: HIT + SPACE.md },
-  appName: { flex: 1 },
-  more: { marginTop: SPACE.lg },
-  foot: { borderTopWidth: HAIRLINE, paddingTop: SPACE.xs },
-  drawerRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: HIT + SPACE.xs, paddingHorizontal: SPACE.xl },
-  badge: { position: 'absolute', top: -SPACE.xs / 2, right: -SPACE.xs / 2, minWidth: SPACE.xl, height: SPACE.xl, borderRadius: SPACE.md + SPACE.xs, borderWidth: SPACE.xs / 2, alignItems: 'center', justifyContent: 'center', paddingHorizontal: SPACE.xs },
+  title: { flex: 1 },
+  /** The Mac line: quiet, one line, a full touch target tall, lined up with the title. */
+  macLine: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, alignSelf: 'flex-start', maxWidth: '100%', minHeight: HIT - SPACE.md, paddingHorizontal: SPACE.lg, marginBottom: SPACE.xs },
+  macDot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs },
+  /** The New chat bar's band at the foot, in the page colour with a hairline above: the list ends above it (its bottom padding), so no row hides under it. */
+  dock: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: SPACE.lg, paddingTop: SPACE.sm },
+  fade: { position: 'absolute', left: 0, right: 0, top: -FADE_H, height: FADE_H },
+  fadeStep: { flex: 1 },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: BAR_H, borderRadius: BAR_H / 2, borderWidth: HAIRLINE, paddingHorizontal: SPACE.lg },
+  barText: { flex: 1 },
+  /** The first-run welcome sits in the middle of the page. */
+  listCentre: { justifyContent: 'center' },
   searchRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.lg, paddingBottom: SPACE.sm },
   searchField: { flex: 1, height: HIT, borderRadius: HIT / 2, borderWidth: 0, paddingHorizontal: SPACE.lg },
   list: { flexGrow: 1 },
@@ -557,14 +611,3 @@ const st = StyleSheet.create({
   rowButtons: { flexDirection: 'row', gap: SPACE.lg },
   rowButton: { flex: 1, minHeight: HIT },
 });
-
-/** A plain drawer row: a symbol and a label (New chat, All chats, Projects, Settings, Usage). */
-function DrawerRow({ icon, label, onPress, testID }: { icon: IconName; label: string; onPress: () => void; testID: string }) {
-  const { c } = useTheme();
-  return (
-    <Press onPress={onPress} testID={testID} label={label} hitSlop={0} style={st.drawerRow}>
-      <Icon name={icon} color={c['ink-2']} size={SPACE.lg + SPACE.xs} />
-      <T style={[TYPE.rowTitle, MEDIUM, { color: c['foreground-strong'] }]} numberOfLines={1}>{label}</T>
-    </Press>
-  );
-}

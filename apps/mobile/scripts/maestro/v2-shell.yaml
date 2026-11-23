@@ -1,12 +1,10 @@
-# IDX-1113: home is New chat; the chat list is the drawer over it (menu button at the top-left). Fixture scene: drawer.
+# Ticket 1375: the app opens on the Inbox (title, search, Usage, Settings, the Mac line; New chat bar at the foot). Fixture scene: home.
 appId: dev.emberyard.idx.phone
 ---
 - assertVisible:
-    id: "drawer"
+    id: "screen-inbox"
 - assertVisible:
     id: "new-chat"
-- assertVisible:
-    id: "inbox-bell"
 - tapOn:
     id: "inbox-search"
 - assertVisible:
@@ -15,18 +13,20 @@ appId: dev.emberyard.idx.phone
     id: "inbox-search"
 - assertNotVisible:
     id: "tab-bar"
-- assertVisible:
-    id: "open-results"
+- scrollUntilVisible:
+    element:
+      id: "open-results"
 - tapOn:
     id: "open-results"
 - assertVisible:
     id: "screen-results"
 - tapOn:
     id: "bar-back"
+- scrollUntilVisible:
+    element:
+      id: "home-projects"
 - tapOn:
-    id: "drawer-open"
-- tapOn:
-    id: "drawer-projects"
+    id: "home-projects"
 - assertVisible:
     id: "screen-projects"
 - assertVisible:
@@ -36,4 +36,4 @@ appId: dev.emberyard.idx.phone
     from:
       point: "2%,50%"
 - assertVisible:
-    id: "drawer-open"
+    id: "screen-inbox"

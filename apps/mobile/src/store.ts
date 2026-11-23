@@ -72,11 +72,9 @@ export interface AppState extends CoreState {
   nativeChrome: boolean;
   /** Inbox search text from the system search bar. */
   inboxQuery: string;
-  /** IDX-1113: the chat list is a drawer over the home screen; this says whether it is open. */
-  drawerOpen: boolean;
 }
 
-export const useApp = create<AppState>(() => ({ ...emptyCore(), hosts: null, conn: 'connecting', way: null, route: { name: 'inbox' }, history: [], offlineSince: null, homeLoaded: false, homeAt: null, labs: null, usage: null, v2: false, tab: 'inbox', inboxFilter: NO_FILTER, waiting: {}, inboxNote: null, cards: {}, compat: null, nativeChrome: false, inboxQuery: '', drawerOpen: false }));
+export const useApp = create<AppState>(() => ({ ...emptyCore(), hosts: null, conn: 'connecting', way: null, route: { name: 'inbox' }, history: [], offlineSince: null, homeLoaded: false, homeAt: null, labs: null, usage: null, v2: false, tab: 'inbox', inboxFilter: NO_FILTER, waiting: {}, inboxNote: null, cards: {}, compat: null, nativeChrome: false, inboxQuery: '' }));
 
 /**
  * The native stack (nav.tsx) registers these while it is mounted. Tests render screens without it, so `go` and `back` stay on this store.
@@ -84,15 +82,24 @@ export const useApp = create<AppState>(() => ({ ...emptyCore(), hosts: null, con
  */
 let goDriver: ((route: Route) => boolean) | null = null;
 let backDriver: (() => boolean) | null = null;
-export function setNavDrivers(next: { go: ((route: Route) => boolean) | null; back: (() => boolean) | null }): void {
+let swapDriver: ((route: Route) => boolean) | null = null;
+export function setNavDrivers(next: { go: ((route: Route) => boolean) | null; back: (() => boolean) | null; swap?: ((route: Route) => boolean) | null }): void {
   goDriver = next.go;
   backDriver = next.back;
+  swapDriver = next.swap ?? null;
 }
 
 /** Open a screen on top of the current one (Back returns here, on the same tab). */
 export const go = (route: Route): void => {
   if (goDriver?.(route)) return;
   useApp.setState((s) => ({ history: [...(s.history ?? []), { route: s.route, tab: s.tab }], route }));
+};
+/** Ticket 1375: open a screen IN PLACE of the current one (Back skips it). A chat started from New chat replaces New chat, so Back returns to the Inbox. */
+export const swap = (route: Route): void => {
+  if (swapDriver?.(route)) return;
+  // Nothing under this screen to replace (or no stack): open it on top instead.
+  if (goDriver?.(route)) return;
+  useApp.setState({ route });
 };
 /** Return to the screen this one was opened from. With nothing under it, the Inbox tab. */
 export const back = (): void => {
@@ -105,9 +112,6 @@ export const back = (): void => {
   });
 };
 /** Kept for old callers: there are no tabs, so this only returns to the Inbox. */
-/** Open and close the chat-list drawer. */
-export const openDrawer = (): void => useApp.setState({ drawerOpen: true });
-export const closeDrawer = (): void => { if (useApp.getState().drawerOpen) useApp.setState({ drawerOpen: false }); };
 export const goTab = (tab: Tab): void => useApp.setState({ tab, route: { name: 'inbox' }, history: [] });
 
 export function setHome(d: Pick<CoreState, 'projects' | 'attention' | 'profiles' | 'snoozes'> & { sessions: Session[] }, at: number = Date.now()): void {
