@@ -65,6 +65,8 @@ export const PHONE_COMPAT = {
     { id: 'bypass.stepup', since: '0.1.92', methods: ['phone.stepUp.start'] },
     // IDX-1347: the sealed home Wi-Fi path (`/v1/link`), set up only at QR pairing. An older Mac does not list it; the phone pairs plain.
     { id: 'link.v1', since: '0.1.93', methods: [] },
+    // IDX-1356: the phone finds this Mac on the same Wi-Fi (Bonjour) and pairs with one tap and one click on the Mac (`/v1/find`).
+    { id: 'find.v1', since: '0.1.93', methods: [] },
   ],
   /** TestFlight's own link scheme: opens the TestFlight app (the phone's update path). */
   testflightUrl: 'itms-beta://',

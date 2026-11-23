@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypt
 import { z } from 'zod';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
+import { PHONE_FIND } from '@idx/protocol/config-phone-find';
 import { PHONE_LINK } from '@idx/protocol/config-phone-link';
 import { keyIdOf, pskFromB64 } from '@idx/phone-relay';
 import { macId as linkMacId } from '@idx/link';
@@ -16,6 +17,13 @@ const RELAY_KEY = 'phone:relay';
 const STEPUP_KEY = 'phone:stepup';
 /** IDX-1347: the sealed home Wi-Fi path: this Mac's link id, the one-time QR secret and each phone's secret. Kept off the config row. */
 const LINK_KEY = 'phone:link';
+/** IDX-1356: phones turned away on the find prompt (ids are hashes of their public device keys; names as they said). */
+const FIND_KEY = 'phone:find';
+const FindState = z.object({
+  refusals: z.record(z.string(), z.number().int().min(0)),
+  ignored: z.array(z.object({ id: z.string().min(1), name: z.string(), at: z.number() })),
+});
+export type FindState = z.infer<typeof FindState>;
 
 const Config = z.object({ enabled: z.boolean(), lan: z.boolean(), port: z.number().int().min(PHONE_REMOTE.portRange.min).max(PHONE_REMOTE.portRange.max),
   /** IDX-1113: the address a phone uses away from home (https, set by the person); absent = none. */
@@ -507,5 +515,40 @@ export class PhoneStore {
     const ok = keyIdOf(raw);
     if (ok.length !== keyId.length || !timingSafeEqual(ok, keyId)) { raw.fill(0); return null; }
     return raw;
+  }
+
+  /** IDX-1356: the Mac's public id in its Bonjour advert: a hash of its link id (which itself stays out of the advert). Not a secret. */
+  findId(): string {
+    return createHash('sha256').update(`idx-find-id:${this.linkRoom()}`, 'utf8').digest('hex').slice(0, PHONE_FIND.idChars);
+  }
+
+  findState(): FindState {
+    return this.read(FIND_KEY, FindState, { refusals: {}, ignored: [] });
+  }
+
+  isFindIgnored(phoneId: string): boolean {
+    return this.findState().ignored.some((p) => p.id === phoneId);
+  }
+
+  /** "Not this phone": counts one refusal; the third ignores that phone until cleared. Returns whether it is now ignored. */
+  refuseFind(phoneId: string, name: string, now: number): boolean {
+    const cur = this.findState();
+    const n = (cur.refusals[phoneId] ?? 0) + 1;
+    if (n < PHONE_FIND.refusalsBeforeIgnore) {
+      const refusals = Object.fromEntries(Object.entries({ ...cur.refusals, [phoneId]: n }).slice(-PHONE_FIND.ignoredKeep * 5));
+      this.write(FIND_KEY, { ...cur, refusals });
+      return false;
+    }
+    const { [phoneId]: _gone, ...refusals } = cur.refusals;
+    const ignored = [...cur.ignored.filter((p) => p.id !== phoneId), { id: phoneId, name, at: now }].slice(-PHONE_FIND.ignoredKeep);
+    this.write(FIND_KEY, { refusals, ignored });
+    return true;
+  }
+
+  /** Allow, or the owner cleared it in Settings: the count starts again. */
+  clearFind(phoneId: string): void {
+    const cur = this.findState();
+    const { [phoneId]: _gone, ...refusals } = cur.refusals;
+    this.write(FIND_KEY, { refusals, ignored: cur.ignored.filter((p) => p.id !== phoneId) });
   }
 }

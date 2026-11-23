@@ -604,6 +604,15 @@ export const PhoneRemoteStatus = z.object({
   bypassFromPhone: z.boolean().optional(),
   /** IDX-1347: false = unsealed home Wi-Fi connections are refused (Settings ▸ Phone). Absent = allowed, as before. */
   plainHome: z.boolean().optional(),
+  /**
+   * IDX-1356: a phone on the same Wi-Fi asks to pair (found by Bonjour, one tap on the phone). At most one at a time. The Mac shows a
+   * prompt with the 6-digit code (Allow / Not this phone); the phone shows its own code. Present only while it waits for the click.
+   */
+  findRequest: z.object({ id: z.string().min(1), name: z.string(), code: z.string().regex(/^\d{6}$/), expiresAt: z.number() }).optional(),
+  /** IDX-1356: phones turned away three times ("Not this phone"); ignored until cleared in Settings ▸ Phone. */
+  findIgnored: z.array(z.object({ id: z.string().min(1), name: z.string(), at: z.number() })).optional(),
+  /** IDX-1356: this Mac's name in its Bonjour advert, while it advertises. */
+  findName: z.string().optional(),
   devices: z.array(PhoneDevice),
 });
 export type PhoneRemoteStatus = z.infer<typeof PhoneRemoteStatus>;

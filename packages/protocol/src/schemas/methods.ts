@@ -705,6 +705,10 @@ export const methods = {
   'phone.revoke': { params: z.object({ deviceId: Id }), result: PhoneRemoteStatus },
   /** Removes every phone and changes the relay room, so each phone has to pair again. */
   'phone.unpairAll': { params: Empty, result: PhoneRemoteStatus },
+  /** IDX-1356: the owner's click on the find prompt. `allow: false` = Not this phone (three of those ignore that phone). Desktop windows only. */
+  'phone.find.answer': { params: z.object({ id: z.string().min(1).max(64), allow: z.boolean() }), result: PhoneRemoteStatus },
+  /** IDX-1356: a phone turned away is no longer ignored (Settings ▸ Phone ▸ Turned away ▸ Clear). Desktop windows only. */
+  'phone.find.clear': { params: z.object({ id: z.string().min(1).max(64) }), result: PhoneRemoteStatus },
   /** Folders a phone may add as a project (subfolders of the folders that hold projects; never the whole disk). */
   'phone.folders': { params: Empty, result: z.array(PhoneFolder) },
   /**

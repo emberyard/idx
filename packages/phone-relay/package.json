@@ -19,6 +19,11 @@
       "@idx/source": "./src/link-client.ts",
       "types": "./dist/link-client.d.ts",
       "default": "./dist/link-client.js"
+    },
+    "./find": {
+      "@idx/source": "./src/find-client.ts",
+      "types": "./dist/find-client.d.ts",
+      "default": "./dist/find-client.js"
     }
   },
   "scripts": {

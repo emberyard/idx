@@ -244,6 +244,8 @@ export interface RpcMap {
   'phone.startPairing': { params: { via: 'tailscale' | 'lan' | 'away' | 'relay' }; result: PhonePairing };
   'phone.revoke': { params: { deviceId: string }; result: PhoneRemoteStatus };
   'phone.unpairAll': { params: Empty; result: PhoneRemoteStatus };
+  'phone.find.answer': { params: { id: string; allow: boolean }; result: PhoneRemoteStatus };
+  'phone.find.clear': { params: { id: string }; result: PhoneRemoteStatus };
   /** ticket 624 S2: one phone's alerts (on/off, each kind, Reset) and a test alert. */
   'phone.alerts.set': { params: { deviceId: string; enabled?: boolean; kinds?: Partial<PhoneAlertKinds>; reset?: true }; result: PhoneAlerts };
   'phone.alerts.test': { params: { deviceId: string }; result: { sent: boolean; status: number } };

@@ -11,6 +11,8 @@ import {
 import type { DriverRegistry, ModelOption } from '@idx/protocol/driver';
 import { ENV_CONTROL_CALLER, ENV_CONTROL_TOKEN, PROJECT_MEMORY } from '@idx/protocol/config-control';
 import { CONTROL_TOOLS } from '@idx/protocol/control-tools';
+import { PHONE_FIND } from '@idx/protocol/config-phone-find';
+import { systemAdvertiser } from './phone/advertise.js';
 import { PHONE_LINK } from '@idx/protocol/config-phone-link';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { ProjectMemory } from './search/project-memory.js';
@@ -289,6 +291,10 @@ export interface StartHostOptions {
   phoneLan?: { addresses: () => string[]; localHostName: () => string | null } | undefined;
   /** IDX-624 S2 tests: a fake push service (no real Apple / Google call). */
   phonePushTransport?: PushTransport | undefined;
+  /** IDX-1356: false = never advertise the Mac with Bonjour (tests; test runs under vitest never do anyway). */
+  phoneAdvertise?: boolean | undefined;
+  /** IDX-1356 (tests): a stand-in advertiser, the Mac's name, the service type and a shorter request life for the find pairing. */
+  phoneFind?: { advertiser?: import('./phone/advertise.js').Advertiser; macName?: () => string | null; type?: string; requestMs?: number } | undefined;
   /** IDX-916 tests: a fake email sender (no real email ever leaves a test). Default: Resend over HTTPS. */
   bypassEmailTransport?: EmailTransport | undefined;
 }
@@ -1116,6 +1122,12 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const imageStore = join(paths.root, COMPOSER.imageStoreDir);
   const phonePictures = new PhoneAttachments({ storeDir: imageStore, now, log, hasSession: (id) => { try { return sessions.get(id) !== undefined; } catch { return false; } } });
   const phone = new PhoneService({
+    // IDX-1356: the Bonjour advert (the system's responder) and "is the Mac app open" for the find prompt. Test runs never advertise.
+    advertiser: options.phoneFind?.advertiser ?? (process.env.VITEST || options.phoneAdvertise === false ? null : systemAdvertiser((m) => log(m))),
+    macOpen: () => macPresence.appRunning(PHONE_FIND.macOpenMs),
+    ...(options.phoneFind?.macName ? { macName: options.phoneFind.macName } : {}),
+    ...(options.phoneFind?.type ? { findType: options.phoneFind.type } : {}),
+    ...(options.phoneFind?.requestMs ? { findRequestMs: options.phoneFind.requestMs } : {}),
     // IDX-1347: phones' sealed-path secrets are kept sealed with the same key as profile secrets (Keychain, or the headless key store).
     linkSealer: {
       seal: (plaintext, aad) => secrets.sealValue(plaintext, aad),
@@ -1210,6 +1222,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   server.handle('phone.startPairing', (p) => phone.startPairing(p.via));
   server.handle('phone.revoke', (p) => phone.revoke(p.deviceId));
   server.handle('phone.unpairAll', () => phone.unpairAll());
+  server.handle('phone.find.answer', (p) => phone.answerFind(p.id, p.allow));
+  server.handle('phone.find.clear', (p) => phone.clearFind(p.id));
   server.handle('phone.folders', () => phone.folders());
   // IDX-747 P6: the phone's Usage glance. Read-only, from what each CLI last reported; labels, never ids; empty and `enabled: false` while the Lab is Off.
   server.handle('phone.usage', () => {

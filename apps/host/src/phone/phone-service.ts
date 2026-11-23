@@ -22,6 +22,9 @@ import { PhoneStore, type LinkSealer, type StoredDevice } from './phone-store.js
 import { PhoneStepUp, validStepUpKey, type IssuedStepUp, type StepUpAction } from './step-up.js';
 import { PHONE_LINK, linkPairingUrl } from '@idx/protocol/config-phone-link';
 import { probeTailscale } from './tailscale.js';
+import { FindRequests } from './find-requests.js';
+import { macDisplayName, type Advertiser } from './advertise.js';
+import { PHONE_FIND, findServiceType, findTxt } from '@idx/protocol/config-phone-find';
 import { cleanAddress, wayOf } from '@idx/protocol/phone-ways';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -69,6 +72,14 @@ export interface PhoneServiceDeps {
   nightlyKeysDir?: string | undefined;
   /** IDX-1113: this Mac's Bonjour name (`scutil --get LocalHostName`), allowed as `<name>.local:<port>` in home Wi-Fi mode. */
   localHostName?: (() => string | null) | undefined;
+  /** IDX-1356: the Bonjour advert while phone access is on. Null or absent = none (tests). */
+  advertiser?: Advertiser | null | undefined;
+  /** IDX-1356: the Mac app is open (someone can see the find prompt). Absent = never: a find request is answered "Open IDX on the Mac". */
+  macOpen?: (() => boolean) | undefined;
+  /** IDX-1356 tests: the Mac's name in the advert, the service type, a shorter request life. */
+  macName?: (() => string | null) | undefined;
+  findType?: string | undefined;
+  findRequestMs?: number | undefined;
 }
 
 let bonjourName: string | null | undefined;
@@ -157,6 +168,9 @@ export class PhoneService {
   private applying: Promise<void> = Promise.resolve();
 
   private readonly nightlyDir: string | null;
+  /** IDX-1356: the find prompt (one at a time, throttled). */
+  readonly find: FindRequests;
+  private advertName: string | null = null;
 
   constructor(private readonly deps: PhoneServiceDeps) {
     this.nightlyDir = deps.nightlyDir !== undefined ? deps.nightlyDir : process.env[PHONE_UPDATES.env] || null;
@@ -164,6 +178,40 @@ export class PhoneService {
     this.pairing = new PairingCodes(deps.now);
     this.stepUp = new PhoneStepUp({ macId: () => this.store.stepUpMacId(), now: deps.now });
     this.push = new PhonePush({ ...deps.push, store: this.store, now: deps.now, log: deps.log });
+    this.find = new FindRequests({ store: this.store, now: deps.now, macOpen: () => deps.macOpen?.() === true, onChange: () => this.changed(), requestMs: deps.findRequestMs });
+  }
+
+  /** IDX-1356: this channel's Bonjour service type (the Nightly Mac app and the stable one never see each other's phones). */
+  findType(): string {
+    return this.deps.findType ?? findServiceType(this.nightlyDir ? 'nightly' : 'stable');
+  }
+
+  private stopAdvert(): void {
+    this.deps.advertiser?.stop();
+    this.advertName = null;
+  }
+
+  /** Advertise the sealed listener (only when it listens and phones' secrets can be kept sealed). */
+  private startAdvert(): void {
+    const port = this.gateway?.sealedPort ?? null;
+    const name = (this.deps.macName ?? macDisplayName)();
+    if (!this.deps.advertiser || port === null || !name) return;
+    this.deps.advertiser.start({ name, type: this.findType(), port, txt: findTxt(this.store.findId()) });
+    this.advertName = name;
+  }
+
+  async answerFind(id: string, allow: boolean): Promise<PhoneRemoteStatus> {
+    this.find.answer(id, allow);
+    const s = await this.status();
+    this.deps.broadcast('phone.changed', s);
+    return s;
+  }
+
+  async clearFind(id: string): Promise<PhoneRemoteStatus> {
+    this.store.clearFind(id);
+    const s = await this.status();
+    this.deps.broadcast('phone.changed', s);
+    return s;
   }
 
   /** IDX-1334: open phone sockets right now (direct and through the relay, which hands its phones to the gateway). */
@@ -181,6 +229,8 @@ export class PhoneService {
     if (this.changeTimer) clearTimeout(this.changeTimer);
     await this.applying;
     this.stopRelay();
+    this.stopAdvert();
+    this.find.close();
     const g = this.gateway;
     this.gateway = null;
     await g?.close();
@@ -189,6 +239,8 @@ export class PhoneService {
   private apply(): Promise<void> {
     this.applying = this.applying.then(async () => {
       this.stopRelay();
+      this.stopAdvert();
+      this.find.close();
       const old = this.gateway;
       this.gateway = null;
       await old?.close();
@@ -215,11 +267,21 @@ export class PhoneService {
           ...(this.nightlyDir ? { nightly: this.nightlyUpdates(this.nightlyDir) } : {}),
           stepUpMacId: () => this.store.stepUpMacId(),
           plainHome: () => this.store.config().plainHome !== false,
+          // IDX-1356: the sealed listener, on every network while phone access is on; only with the Mac's secrets key (phones' secrets are kept sealed).
+          ...(this.deps.linkSealer ? { sealed: {
+            host: PHONE_REMOTE.lanHost,
+            port: cfg.port + PHONE_FIND.sealedPortOffset,
+            scope: this.findType(),
+            requests: this.find,
+            sealingReady: async () => this.store.linkSealingReady() || await (this.deps.linkSealer?.wait(PHONE_LINK.sealerWaitMs) ?? Promise.resolve(false)),
+            addresses: (p: number) => this.lan().map((ip) => `http://${ip}:${p}`),
+          } } : {}),
           now: this.deps.now,
           log: this.deps.log,
           onChange: () => this.changed(),
         });
-        this.deps.log(`phone remote listening on ${host}:${this.gateway.port}`);
+        this.deps.log(`phone remote listening on ${host}:${this.gateway.port}${this.gateway.sealedPort !== null ? ` (sealed on ${this.gateway.sealedPort})` : ''}`);
+        this.startAdvert();
         this.syncRelay();
         void this.tailscale(this.gateway.port, true).catch(() => undefined); // learn the Tailscale name for the Host check
       } catch (err) {
@@ -333,6 +395,9 @@ export class PhoneService {
       plainHome: cfg.plainHome !== false,
       tailscale: await this.tailscale(port, fresh),
       ...(this.gateway && this.pairing.locked() ? { pairingLocked: true } : {}),
+      ...(this.find.status() ? { findRequest: this.find.status()! } : {}),
+      ...(this.store.findState().ignored.length ? { findIgnored: this.store.findState().ignored } : {}),
+      ...(this.advertName ? { findName: this.advertName } : {}),
       devices: this.store.devices().map((d) => ({
         id: d.id, name: d.name, pairedAt: d.pairedAt,
         ...(d.lastSeenAt !== undefined ? { lastSeenAt: d.lastSeenAt } : {}),

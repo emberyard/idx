@@ -864,7 +864,7 @@ Plan: `docs/design/phone-v2/compat-plan.md` (on branch `docs/IDX-746-747-design`
 
 Security review findings 2 and 5. Words and limits: `PHONE_LINK` in `packages/protocol/src/config-phone-link.ts`. Nothing new is shown on the phone except short status lines; Settings ▸ Phone gets the plain switch and a per-phone "Pair again" line.
 
-**Rule: a phone gets its device key and sealed secret only at QR pairing.** The secret is in the home QR, the key in the sealed pairing request. There is no call that sets or replaces either after pairing (an already paired phone cannot be told apart from anyone holding its token, on any transport, so every "upgrade later" path is a race). A phone paired without them stays as on dev until it is paired again.
+**Rule: a phone gets its device key and sealed secret only at pairing: from the QR, or (IDX-1356) found on the Wi-Fi and allowed by a click on the Mac.** The secret is in the home QR, the key in the sealed pairing request. There is no call that sets or replaces either after pairing (an already paired phone cannot be told apart from anyone holding its token, on any transport, so every "upgrade later" path is a race). A phone paired without them stays as on dev until it is paired again.
 
 | Part | Where | Rule |
 |---|---|---|
@@ -878,6 +878,19 @@ Security review findings 2 and 5. Words and limits: `PHONE_LINK` in `packages/pr
 | Addresses | gateway `host.hello` result | A sealed phone never gets the address list on a plain home socket; unsealed phones get it as before (#1301). |
 | iPhone app | `apps/mobile/src/secure/device.ts`, `modules/idx-device-key` (local Expo module), `expo-crypto`; logic in `@idx/phone-relay/link` | Detected at run time; a binary without them behaves as before. With them: a QR with the secret pairs only inside the seal (`noSeal` / `sealUsed`, nothing POSTed); sealed pairings live under `secureKeys.hostsSealed`, which builds without the native parts never read; a sealed phone never opens a plain socket and never falls back to plain (a Mac that no longer offers the seal shows `PHONE_LINK.copy.reconnect`); 403 at home shows `plainOffPhone`; the key goes in a plain-path pairing only over https; `PhoneConnection.call` signs Run without asking for a keyed phone. Needs a new native binary (the expo fingerprint changes). |
 | Tests | `apps/host/test/phone-sealed-home.test.ts`, `apps/host/test/phone-sealed-home-attacks.test.ts` (both review rounds' attacks, inverted), `apps/mobile/test/sealedHome.test.ts` | Real host on this Mac's home address. |
+
+## Phone finds the Mac on the same Wi-Fi (IDX-1356)
+
+Words, limits and service types: `PHONE_FIND` in `packages/protocol/src/config-phone-find.ts`. One tap on the phone ("<Mac> · Connect"), one click on the Mac (Allow). QR pairing stays the second way.
+
+| Part | Where | Rule |
+|---|---|---|
+| Advert | `apps/host/src/phone/advertise.ts` (`dns-sd -R` on macOS, `avahi-publish-service` on Linux, else none) | While phone access is on and the sealed listener listens. One type per channel (`_idx-phone._tcp`, `_idx-nightly._tcp`). Name = `scutil --get ComputerName`; port = the sealed listener; TXT `v=1`, `id=` (hash of the link id). Nothing secret. Test runs never advertise. |
+| Sealed listener | gateway `deps.sealed` (`0.0.0.0`, phone port + 2, else any free port) | Only `/v1/link` and `/v1/find` upgrades; every plain request is an empty 404. On whenever phone access is on (needs the Mac's secrets key); "Also allow home Wi-Fi" governs only the plain path. Sealed phones get its addresses first in their list. |
+| Exchange | `packages/phone-relay/src/find-session.ts` | X25519 with a commitment: phone sends A and C = H(A, Np); Mac sends B, Nm; phone reveals Np. Code = 6 digits of H(transcript); keys = HKDF(DH, H(transcript)); ChaCha20-Poly1305 frames with counters. Scope = the service type. A man in the middle gets different codes (1 in 10^6 per try). The owner must compare: a yes/no click cannot detect a mismatch by itself. |
+| Request | `apps/host/src/phone/find-leg.ts`, `find-requests.ts` | Before Allow the Mac learns the phone's name and public device key; it sends only its half of the exchange, `asked`, or why it ended. One prompt at a time (`busy`); 60 s life; throttled per address, per phone and in total (`limited`); none while the Mac app is not open (`macClosed`, presence older than `macOpenMs`); three "Not this phone" = ignored until cleared (`phone:find`, `phone.find.clear`). After Allow (`phone.find.answer`, desktop only): `pair` (optional `replaces`), `paired` + `rotate`, `rotated`, `ready`, exactly like the QR's sealed pairing. |
+| iPhone app | `apps/mobile/modules/idx-find` (local Expo module, NWBrowser), `@idx/phone-relay/find` | Info.plist `NSBonjourServices` = the channel's type only; denied local network = one line + Open Settings + QR. After pairing, the app browses for its Mac's `id` and puts a new address first (port or address change heals). |
+| Tests | `apps/host/test/phone-finds-mac.test.ts`, `packages/phone-relay/test/find-session.test.ts`, mobile and renderer tests | Real host on this Mac's home address; one test uses the system responder with test-only types. |
 
 ## Phone results and quiet alerts (IDX-674 P0)
 
