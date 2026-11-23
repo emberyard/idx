@@ -89,6 +89,8 @@ export const PhoneSearchNone: Story = shot('phone', 'search-none');
 /** IDX-1356: the Mac prompt when a phone on this Wi-Fi asks to pair, and Settings ▸ Phone with phones turned away. */
 export const PhoneFindRequest: Story = { render: () => <LabSettings page="phone" mode="filled" find="request" /> };
 export const PhoneFindIgnored: Story = { render: () => <LabSettings page="phone" mode="filled" find="ignored" /> };
+/** ticket 1356: Settings ▸ Phone as it first opens, with the Advanced fold closed. */
+export const PhoneFolded: Story = { render: () => <LabSettings page="phone" mode="filled" find="ignored" folded /> };
 
 export const RulesEmpty: Story = shot('rules', 'empty');
 export const RulesFilled: Story = shot('rules', 'filled');

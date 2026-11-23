@@ -29,6 +29,11 @@ export interface DialogProps {
   /** A labelled close control, focused first when `closeRef` is also `initialFocusRef`. */
   closeLabel?: string;
   closeRef?: RefObject<HTMLButtonElement | null>;
+  /**
+   * ticket 1356: a request from outside the app that only the owner can answer (a phone asking to pair). It stays in front of every other
+   * dialog, even one opened after it: those wait behind it (inert), and Escape never reaches them while it is open.
+   */
+  inFront?: boolean;
   children: ReactNode;
 }
 
@@ -39,8 +44,13 @@ const SHAPE: Record<string, string> = { rounded: 'rounded-dialog', square: 'roun
 /** A danger dialog without its own initial focus starts on the button marked `data-dialog-cancel`. */
 export const DIALOG_CANCEL_ATTR = 'data-dialog-cancel';
 
-/** Open dialogs, oldest first. Esc closes only the last one. Dialogs under it are inert. */
-const dialogStack: number[] = [];
+/** Open dialogs, oldest first. Esc closes only the front one. Dialogs under it are inert. */
+const dialogStack: { id: number; inFront: boolean }[] = [];
+/** The front dialog: the newest `inFront` one, else the newest. */
+function frontId(): number | undefined {
+  for (let i = dialogStack.length - 1; i >= 0; i -= 1) if (dialogStack[i]!.inFront) return dialogStack[i]!.id;
+  return dialogStack.at(-1)?.id;
+}
 let dialogSeq = 0;
 let frontRev = 0;
 const frontSubs = new Set<() => void>();
@@ -56,7 +66,7 @@ function subscribeFront(fn: () => void) {
 /** ticket 1164: the contract's variants and widths (`size.dialog` 480, `size.dialog-wide` 720). */
 export const DIALOG_VARIANTS = ['confirm', 'form', 'danger'] as const;
 export const DIALOG_SIZE_TOKENS = { md: 'dialog', wide: 'dialog-wide', settings: 'settings-dialog' } as const;
-export function Dialog({ open, onOpenChange, title, hideTitle = false, description, placement = 'center', dim = true, className, initialFocusRef, severity = DIALOG_SEVERITY.default, size = 'md', variant = 'form', closeLabel, closeRef, children }: DialogProps) {
+export function Dialog({ open, onOpenChange, title, hideTitle = false, description, placement = 'center', dim = true, className, initialFocusRef, severity = DIALOG_SEVERITY.default, size = 'md', variant = 'form', closeLabel, closeRef, inFront = false, children }: DialogProps) {
   const ref = useRef<HTMLDivElement>(null);
   const level = DIALOG_SEVERITY.levels[severity];
   const danger = severity === 'danger';
@@ -68,7 +78,7 @@ export function Dialog({ open, onOpenChange, title, hideTitle = false, descripti
     void frontRev;
     const id = stackId.current;
     if (!open || id === 0) return true;
-    return dialogStack.at(-1) === id;
+    return frontId() === id;
   }, () => true);
   useOverlayRegistration(open);
   useFocusTrap(ref, open && front, initialFocusRef ?? (danger ? cancelFocus : undefined));
@@ -76,22 +86,22 @@ export function Dialog({ open, onOpenChange, title, hideTitle = false, descripti
     if (!open) return;
     const id = ++dialogSeq;
     stackId.current = id;
-    dialogStack.push(id);
+    dialogStack.push({ id, inFront });
     pingFront();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || dialogStack.at(-1) !== id) return;
+      if (e.key !== 'Escape' || frontId() !== id) return;
       e.stopPropagation();
       onOpenChange(false);
     };
     window.addEventListener('keydown', onKey);
     return () => {
-      const at = dialogStack.lastIndexOf(id);
+      const at = dialogStack.findIndex((d) => d.id === id);
       if (at >= 0) dialogStack.splice(at, 1);
       if (stackId.current === id) stackId.current = 0;
       pingFront();
       window.removeEventListener('keydown', onKey);
     };
-  }, [open, onOpenChange]);
+  }, [open, onOpenChange, inFront]);
   const { mounted, closing } = usePresence(open);
   if (!mounted) return null;
   return (
@@ -103,7 +113,8 @@ export function Dialog({ open, onOpenChange, title, hideTitle = false, descripti
         // ticket 82: the dialog never runs past the window. The backdrop pads it below the top bar (window buttons) and off
         // the bottom edge; the dialog caps to what is left (max-h-full) and scrolls inside. ticket 1207: one definite row (grid-rows-1), or
         // max-h-full has no height to resolve against and the 805 px Settings dialog ran off any window shorter than that.
-        className={cn('app-no-drag fixed inset-0 layer-dialog grid grid-rows-1 px-4 pb-4 data-[closing]:pointer-events-none', dim ? '' : 'data-[behind]:invisible',
+        // An `inFront` dialog sits one layer up (the menu layer), so a dialog opened after it is still painted beneath it.
+        className={cn('app-no-drag fixed inset-0', inFront ? 'layer-menu' : 'layer-dialog', 'grid grid-rows-1 px-4 pb-4 data-[closing]:pointer-events-none', dim ? '' : 'data-[behind]:invisible',
           placement === 'top' ? 'place-items-start justify-items-center pt-palette-top' : 'place-items-center pt-topbar')}
         onMouseDown={(e) => {
           if (e.target === e.currentTarget) onOpenChange(false);

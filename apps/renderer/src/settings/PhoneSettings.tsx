@@ -22,11 +22,9 @@ const R = PHONE_RELAY.copy;
 const AL = PHONE_REMOTE.push.copy;
 const L = PHONE_LINK.copy;
 
-/** Ticket 1347: the plain home Wi-Fi line shows only in home Wi-Fi mode when every paired phone is sealed, or while plain is off. */
-export function showPlainHome(s: Pick<PhoneRemoteStatus, 'lan' | 'plainHome' | 'devices'>): boolean {
-  if (!s.lan) return false;
-  if (s.plainHome === false) return true;
-  return s.devices.length > 0 && s.devices.every((d) => d.sealed === true);
+/** ticket 1356: the one "Allow unencrypted home Wi-Fi" switch; a host without the field reads it from the two stored values. */
+export function unencryptedHomeOn(s: Pick<PhoneRemoteStatus, 'lan' | 'plainHome' | 'unencryptedHome'>): boolean {
+  return s.unencryptedHome ?? (s.lan && s.plainHome !== false);
 }
 
 /** Ticket 1347: the paired phones that cannot use (or would lose) home Wi-Fi while plain home Wi-Fi is off: every one not sealed. */
@@ -119,9 +117,10 @@ function tailscaleLine(s: PhoneRemoteStatus): string {
 }
 
 /**
- * ticket 624 Settings ▸ Phone: the switch (off by default), "Also allow home Wi-Fi", "Run without asking from the phone" (ticket 1335, on by default), the Tailscale steps (read-only facts and the
- * one command to run), and the paired phones with Remove (takes effect at once). Pair a phone (QR + code) is offered only
- * while none are paired; Remove the last one and it comes back.
+ * ticket 624 Settings ▸ Phone, ordered for someone who just wants it to work (ticket 1356): phone access on/off with the first QR while no phone
+ * is paired, the paired phones with Remove (takes effect at once), "Run without asking from the phone" (ticket 1335, on by default), the phones
+ * turned away, New chats and voice notes; then ONE Advanced fold: "Allow unencrypted home Wi-Fi", the away address, the relay, the QR for
+ * another phone and the Tailscale steps.
  */
 export function PhoneSettings() {
   const client = useClient();
@@ -150,11 +149,11 @@ export function PhoneSettings() {
   }, [pairing]);
   useEffect(() => { if (pairing && now > pairing.expiresAt) setPairing(null); }, [pairing, now]);
 
-  const configure = async (patch: { enabled?: boolean; lan?: boolean; bypassFromPhone?: boolean; plainHome?: boolean }) => {
+  const configure = async (patch: { enabled?: boolean; bypassFromPhone?: boolean; unencryptedHome?: boolean }) => {
     setBusy(true);
     try {
       setStatus(await client.call('phone.configure', patch));
-      if (patch.enabled === false || patch.lan === false) { setPairing(null); setPairVia(null); }
+      if (patch.enabled === false || patch.unencryptedHome === false) { setPairing(null); setPairVia(null); }
     } catch (e) {
       toast({ title: C.section, description: errorMessage(e), tone: 'error' });
     }
@@ -243,6 +242,50 @@ export function PhoneSettings() {
     setBusy(false);
   };
 
+  const unencrypted = unencryptedHomeOn(s);
+  const stops = plainOffStops(s);
+  // ticket 1356: the first QR stays at the top while no phone is paired (or one must pair again); after that, another phone finds the Mac
+  // on the Wi-Fi from its own Connect, so the QR ways move into Advanced.
+  const pairAtTop = s.devices.length === 0 || s.devices.some((d) => d.pairAgain === true);
+  const awayPairRow = offerPair && s.awayAddress && !canPair ? (
+    <SettingRow label={pairLabel} help={C.pairScan}
+      below={pairVia === 'away' && pairing ? (
+        <div className="flex flex-wrap items-center gap-4" data-testid="phone-pairing">
+          <PairingQr matrix={pairing.qr} label={C.pairTitle} />
+          <div className="flex min-w-0 flex-col gap-2">
+            <PairCode code={pairing.code} />
+            {pairing.url.startsWith(PHONE_RELAY.scheme) ? null : <p className="text-2xs break-all text-muted-foreground" title={pairing.url}>{pairing.url.replace(/^https?:\/\//, '')}</p>}
+            <p className="text-xs text-muted-foreground">{C.pairExpires(minutesLeft)}</p>
+          </div>
+        </div>
+      ) : undefined}>
+      <Button size="sm" variant="primary" data-testid="phone-pair-away" onClick={() => void pair('away')}>{C.pairViaAway}</Button>
+    </SettingRow>
+  ) : null;
+  const pairRow = offerPair ? (
+    <SettingRow label={pairLabel} help={canPair ? C.pairScan : C.pairNeedsAddress}
+      below={(s.pairingLocked && !pairing) || ((pairVia === 'lan' || pairVia === 'tailscale') && pairing) ? (
+        <>
+          {s.pairingLocked && !pairing ? <p role="alert" data-testid="phone-pair-locked" className="type-meta text-danger-text"><CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{C.pairLocked}</p> : null}
+          {(pairVia === 'lan' || pairVia === 'tailscale') && pairing ? (
+            <div className="flex flex-wrap items-center gap-4" data-testid="phone-pairing">
+              <PairingQr matrix={pairing.qr} label={C.pairTitle} />
+              <div className="flex min-w-0 flex-col gap-2">
+                <PairCode code={pairing.code} />
+                {pairing.url.startsWith('http://') ? <p className="text-xs text-muted-foreground" data-testid="phone-pair-plain"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{C.pairPlainHttp}</p> : null}
+                {pairing.url.startsWith(PHONE_RELAY.scheme) ? null : <p className="text-2xs break-all text-muted-foreground" title={pairing.url}>{pairing.url.replace(/^https?:\/\//, '')}</p>}
+                <p className="text-xs text-muted-foreground">{C.pairExpires(minutesLeft)}</p>
+              </div>
+            </div>
+          ) : null}
+        </>
+      ) : undefined}>
+      <Button size="sm" variant="primary" disabled={!canPair} data-testid={tailscaleReady ? 'phone-pair-tailscale' : 'phone-pair-lan'} onClick={() => void pair(tailscaleReady ? 'tailscale' : 'lan')}>{tailscaleReady ? C.pairViaTailscale : C.pairViaLan}</Button>
+    </SettingRow>
+  ) : null;
+  const tailscaleRows = s.tailscale.serving ? 1 : 2;
+  const advancedCount = 1 + 2 + 1 + (awayPairRow && !pairAtTop ? 1 : 0) + (pairRow && !pairAtTop ? 1 : 0) + tailscaleRows;
+
   return (
     <div className="flex flex-col gap-8" data-testid="phone-settings">
       <Section name="Phone access" title={C.enable}>
@@ -256,89 +299,7 @@ export function PhoneSettings() {
             <SettingRow label={C.onLabel} help={listeningLine}>
               <Button size="sm" variant="secondary" data-testid="phone-turn-off" disabled={busy} onClick={() => void configure({ enabled: false })}>Turn off phone access</Button>
             </SettingRow>
-            <SettingRow label={C.lan} help={C.lanHelp}>
-              <Switch aria-label={C.lan} checked={s.lan} disabled={busy} onChange={(e) => void configure({ lan: e.target.checked })} />
-            </SettingRow>
-            {/* Ticket 1347: one line, only when every paired phone talks sealed on home Wi-Fi (or plain is already off, so it can be turned back on). */}
-            {showPlainHome(s) ? (
-              <SettingRow label={L.plainOff} help={s.plainHome === false ? L.plainOffOnHelp : L.plainOffHelp}>
-                <Switch aria-label={L.plainOff} data-testid="phone-plain-home" checked={s.plainHome !== false} disabled={busy} onChange={(e) => void configure({ plainHome: e.target.checked })} />
-              </SettingRow>
-            ) : null}
-            {showPlainHome(s) && plainOffStops(s).length > 0 ? (
-              <p className="-mt-2 text-xs text-muted-foreground" data-testid="phone-plain-stops">{L.plainOffStops(plainOffStops(s).join(', '))}</p>
-            ) : null}
-            {/* ticket 1335 (finding 5): on by default (absent = on); off means only this Mac can turn on Run without asking. */}
-            <SettingRow label={C.bypassFromPhone} help={C.bypassFromPhoneHelp}>
-              <Switch aria-label={C.bypassFromPhone} data-testid="phone-bypass-from-phone" checked={s.bypassFromPhone !== false} disabled={busy} onChange={(e) => void configure({ bypassFromPhone: e.target.checked })} />
-            </SettingRow>
-            <SettingRow label={C.awayTitle} help={C.awayHelp}>
-              <div className="flex min-w-0 items-center gap-2">
-                <Input size="sm" data-testid="phone-away-input" aria-label={C.awayTitle} placeholder={C.awayPlaceholder} value={awayDraft ?? s.awayAddress ?? ''} disabled={busy}
-                  onChange={(e) => setAwayDraft(e.target.value)} />
-                <Button size="sm" variant="secondary" data-testid="phone-away-save" disabled={busy || awayDraft === null || awayDraft.trim() === (s.awayAddress ?? '')} onClick={() => void saveAway(awayDraft?.trim() || null)}>{C.awaySave}</Button>
-                {s.awayAddress ? <Button size="sm" variant="quiet" data-testid="phone-away-clear" disabled={busy} onClick={() => void saveAway(null)}>{C.awayClear}</Button> : null}
-              </div>
-            </SettingRow>
-            <SettingRow label={R.title} help={R.help}
-              below={<p data-testid="phone-relay-status" className="type-meta text-muted-foreground">{R.state[s.relayState ?? 'off']}</p>}>
-              <div className="flex min-w-0 items-center gap-2">
-                <Input size="sm" data-testid="phone-relay-input" aria-label={R.title} placeholder={R.placeholder} value={relayDraft ?? s.relayAddress ?? ''} disabled={busy}
-                  onChange={(e) => setRelayDraft(e.target.value)} />
-                <Button size="sm" variant="secondary" data-testid="phone-relay-save" disabled={busy || relayDraft === null || relayDraft.trim() === (s.relayAddress ?? '')} onClick={() => void saveRelay(relayDraft?.trim() || null)}>{R.save}</Button>
-                {s.relayAddress ? <Button size="sm" variant="quiet" data-testid="phone-relay-clear" disabled={busy} onClick={() => void saveRelay(null)}>{R.clear}</Button> : null}
-              </div>
-            </SettingRow>
-            <SettingRow label={R.pairButton} help={s.relayAddress ? R.pairHelp : R.needsAddress}
-              below={pairVia === 'relay' && pairing ? (
-                <div className="flex flex-wrap items-center gap-4" data-testid="phone-pairing">
-                  <PairingQr matrix={pairing.qr} label={R.pairButton} />
-                  <div className="flex min-w-0 flex-col gap-2">
-                    <PairCode code={pairing.code} />
-                    <p className="text-2xs text-muted-foreground">{s.relayAddress}</p>
-                    <p className="text-xs text-muted-foreground">{C.pairExpires(minutesLeft)}</p>
-                  </div>
-                </div>
-              ) : undefined}>
-              <Button size="sm" variant="primary" data-testid="phone-pair-relay" disabled={busy || !s.relayAddress || s.listening === 'off'} onClick={() => void pair('relay')}>{R.pairButton}</Button>
-              {s.relayAddress ? <Button size="sm" variant="secondary" data-testid="phone-unpair-all" disabled={busy} onClick={() => setUnpairAll(true)}>{R.unpairAll}</Button> : null}
-            </SettingRow>
-            {offerPair && s.awayAddress && !canPair ? (
-              <SettingRow label={pairLabel} help={C.pairScan}
-                below={pairVia === 'away' && pairing ? (
-                  <div className="flex flex-wrap items-center gap-4" data-testid="phone-pairing">
-                    <PairingQr matrix={pairing.qr} label={C.pairTitle} />
-                    <div className="flex min-w-0 flex-col gap-2">
-                      <PairCode code={pairing.code} />
-                      {pairing.url.startsWith(PHONE_RELAY.scheme) ? null : <p className="text-2xs break-all text-muted-foreground" title={pairing.url}>{pairing.url.replace(/^https?:\/\//, '')}</p>}
-                      <p className="text-xs text-muted-foreground">{C.pairExpires(minutesLeft)}</p>
-                    </div>
-                  </div>
-                ) : undefined}>
-                <Button size="sm" variant="primary" data-testid="phone-pair-away" onClick={() => void pair('away')}>{C.pairViaAway}</Button>
-              </SettingRow>
-            ) : null}
-            {offerPair ? (
-              <SettingRow label={pairLabel} help={canPair ? C.pairScan : C.pairNeedsAddress}
-                below={(s.pairingLocked && !pairing) || ((pairVia === 'lan' || pairVia === 'tailscale') && pairing) ? (
-                  <>
-                    {s.pairingLocked && !pairing ? <p role="alert" data-testid="phone-pair-locked" className="type-meta text-danger-text"><CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{C.pairLocked}</p> : null}
-                    {(pairVia === 'lan' || pairVia === 'tailscale') && pairing ? (
-                      <div className="flex flex-wrap items-center gap-4" data-testid="phone-pairing">
-                        <PairingQr matrix={pairing.qr} label={C.pairTitle} />
-                        <div className="flex min-w-0 flex-col gap-2">
-                          <PairCode code={pairing.code} />
-                          {pairing.url.startsWith('http://') ? <p className="text-xs text-muted-foreground" data-testid="phone-pair-plain"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{C.pairPlainHttp}</p> : null}
-                          {pairing.url.startsWith(PHONE_RELAY.scheme) ? null : <p className="text-2xs break-all text-muted-foreground" title={pairing.url}>{pairing.url.replace(/^https?:\/\//, '')}</p>}
-                          <p className="text-xs text-muted-foreground">{C.pairExpires(minutesLeft)}</p>
-                        </div>
-                      </div>
-                    ) : null}
-                  </>
-                ) : undefined}>
-                <Button size="sm" variant="primary" disabled={!canPair} data-testid={tailscaleReady ? 'phone-pair-tailscale' : 'phone-pair-lan'} onClick={() => void pair(tailscaleReady ? 'tailscale' : 'lan')}>{tailscaleReady ? C.pairViaTailscale : C.pairViaLan}</Button>
-              </SettingRow>
-            ) : null}
+            {pairAtTop ? <>{awayPairRow}{pairRow}</> : null}
           </>
         )}
       </Section>
@@ -379,6 +340,15 @@ export function PhoneSettings() {
         ))}
       </Section>
 
+      {s.enabled ? (
+        <Section name="Run without asking" heading={false}>
+          {/* ticket 1335 (finding 5): on by default (absent = on); off means only this Mac can turn on Run without asking. */}
+          <SettingRow label={C.bypassFromPhone} help={C.bypassFromPhoneHelp}>
+            <Switch aria-label={C.bypassFromPhone} data-testid="phone-bypass-from-phone" checked={s.bypassFromPhone !== false} disabled={busy} onChange={(e) => void configure({ bypassFromPhone: e.target.checked })} />
+          </SettingRow>
+        </Section>
+      ) : null}
+
       {/* ticket 1356: phones turned away three times from the Wi-Fi prompt; Clear lets one ask again. */}
       {s.findIgnored && s.findIgnored.length > 0 ? (
         <Section name="Turned away" title={PHONE_FIND.copy.ignoredTitle} more={PHONE_FIND.copy.ignoredHelp}>
@@ -401,7 +371,50 @@ export function PhoneSettings() {
       <PlacedLabs home="phone" name="From the phone" />
 
       {s.enabled ? (
-        <AdvancedFold count={2}>
+        <AdvancedFold count={advancedCount}>
+          {/* ticket 1356: ONE switch for the plain path (was "Also allow home Wi-Fi" and "Plain home Wi-Fi"). Sealed home Wi-Fi and finding the
+              Mac follow phone access and need no switch. */}
+          <Section name="Home Wi-Fi" title="Home Wi-Fi">
+            <SettingRow label={PHONE_FIND.copy.unencrypted} help={PHONE_FIND.copy.unencryptedHelp}
+              below={stops.length > 0 ? <p className="type-meta text-muted-foreground" data-testid="phone-plain-stops">{L.plainOffStops(stops.join(', '))}</p> : undefined}>
+              <Switch aria-label={PHONE_FIND.copy.unencrypted} data-testid="phone-unencrypted-home" checked={unencrypted} disabled={busy} onChange={(e) => void configure({ unencryptedHome: e.target.checked })} />
+            </SettingRow>
+          </Section>
+          <Section name="Away from home" title="Away from home">
+            <SettingRow label={C.awayTitle} help={C.awayHelp}>
+              <div className="flex min-w-0 items-center gap-2">
+                <Input size="sm" data-testid="phone-away-input" aria-label={C.awayTitle} placeholder={C.awayPlaceholder} value={awayDraft ?? s.awayAddress ?? ''} disabled={busy}
+                  onChange={(e) => setAwayDraft(e.target.value)} />
+                <Button size="sm" variant="secondary" data-testid="phone-away-save" disabled={busy || awayDraft === null || awayDraft.trim() === (s.awayAddress ?? '')} onClick={() => void saveAway(awayDraft?.trim() || null)}>{C.awaySave}</Button>
+                {s.awayAddress ? <Button size="sm" variant="quiet" data-testid="phone-away-clear" disabled={busy} onClick={() => void saveAway(null)}>{C.awayClear}</Button> : null}
+              </div>
+            </SettingRow>
+            {pairAtTop ? null : awayPairRow}
+            <SettingRow label={R.title} help={R.help}
+              below={<p data-testid="phone-relay-status" className="type-meta text-muted-foreground">{R.state[s.relayState ?? 'off']}</p>}>
+              <div className="flex min-w-0 items-center gap-2">
+                <Input size="sm" data-testid="phone-relay-input" aria-label={R.title} placeholder={R.placeholder} value={relayDraft ?? s.relayAddress ?? ''} disabled={busy}
+                  onChange={(e) => setRelayDraft(e.target.value)} />
+                <Button size="sm" variant="secondary" data-testid="phone-relay-save" disabled={busy || relayDraft === null || relayDraft.trim() === (s.relayAddress ?? '')} onClick={() => void saveRelay(relayDraft?.trim() || null)}>{R.save}</Button>
+                {s.relayAddress ? <Button size="sm" variant="quiet" data-testid="phone-relay-clear" disabled={busy} onClick={() => void saveRelay(null)}>{R.clear}</Button> : null}
+              </div>
+            </SettingRow>
+            <SettingRow label={R.pairButton} help={s.relayAddress ? R.pairHelp : R.needsAddress}
+              below={pairVia === 'relay' && pairing ? (
+                <div className="flex flex-wrap items-center gap-4" data-testid="phone-pairing">
+                  <PairingQr matrix={pairing.qr} label={R.pairButton} />
+                  <div className="flex min-w-0 flex-col gap-2">
+                    <PairCode code={pairing.code} />
+                    <p className="text-2xs text-muted-foreground">{s.relayAddress}</p>
+                    <p className="text-xs text-muted-foreground">{C.pairExpires(minutesLeft)}</p>
+                  </div>
+                </div>
+              ) : undefined}>
+              <Button size="sm" variant="primary" data-testid="phone-pair-relay" disabled={busy || !s.relayAddress || s.listening === 'off'} onClick={() => void pair('relay')}>{R.pairButton}</Button>
+              {s.relayAddress ? <Button size="sm" variant="secondary" data-testid="phone-unpair-all" disabled={busy} onClick={() => setUnpairAll(true)}>{R.unpairAll}</Button> : null}
+            </SettingRow>
+          </Section>
+          {pairAtTop || !pairRow ? null : <Section name="Another phone" heading={false}>{pairRow}</Section>}
           <Section name="Tailscale setup" title={C.tailscaleTitle}>
             <SettingRow label={C.tailscaleTitle} legacyHelp={`${C.tailscaleWhy} ${tailscaleLine(s)}`}>
               {!s.tailscale.installed ? <Tooltip label={PHONE_REMOTE.tailscale.downloadUrl}><Button size="sm" variant="secondary" onClick={() => void preload().openExternal(PHONE_REMOTE.tailscale.downloadUrl)}>Get Tailscale</Button></Tooltip> : null}

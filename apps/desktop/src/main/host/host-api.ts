@@ -109,6 +109,13 @@ export interface HostApi {
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+/** ticket 1356: who waits on the find prompt, read from a `phone.status` / `phone.changed` payload. */
+export interface PhoneFindAsk { id: string; name: string; expiresAt: number }
+export function toPhoneFindAsk(raw: unknown): PhoneFindAsk | null {
+  const r = isObj(raw) ? raw['findRequest'] : undefined;
+  if (!isObj(r) || typeof r['id'] !== 'string' || !r['id'] || typeof r['name'] !== 'string' || typeof r['expiresAt'] !== 'number') return null;
+  return { id: r['id'], name: r['name'], expiresAt: r['expiresAt'] };
+}
 const isStringArray = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
 const isRect = (v: unknown): v is SavedWindow['bounds'] =>
   isObj(v) && ['x', 'y', 'width', 'height'].every((k) => Number.isFinite(v[k]));
@@ -202,6 +209,7 @@ export class HostConnection implements HostApi {
   private readonly disconnectListeners = new Set<() => void>();
   private readonly openChatListeners = new Set<(p: { projectId: string; sessionId?: string | undefined }) => void>();
   private readonly browserDriveListeners = new Set<(req: BrowserDriveEvent) => void>();
+  private readonly phoneFindListeners = new Set<(r: PhoneFindAsk | null) => void>();
   readonly secrets: SecretsHost = {
     status: async () => SecretsStatus.parse(await this.call('secrets.status', {})),
     provide: async (p) => SecretsStatus.parse(await this.call('secrets.provide', p)),
@@ -240,6 +248,13 @@ export class HostConnection implements HostApi {
         try { cb(out); } catch { /* a listener must not break the others */ }
       }
     }));
+    // ticket 1356: a phone on this Wi-Fi waiting for the owner's click (main posts the one system notification for it).
+    this.unsubs.push(client.on('phone.changed', (raw) => {
+      const r = toPhoneFindAsk(raw);
+      for (const cb of this.phoneFindListeners) {
+        try { cb(r); } catch { /* a listener must not break the others */ }
+      }
+    }));
     this.unsubs.push(client.on('browser.drive', (raw) => {
       const parsed = BrowserDriveEvent.safeParse(raw);
       if (!parsed.success) return;
@@ -263,6 +278,17 @@ export class HostConnection implements HostApi {
   onOpenChat(cb: (p: { projectId: string; sessionId?: string | undefined }) => void): () => void {
     this.openChatListeners.add(cb);
     return () => { this.openChatListeners.delete(cb); };
+  }
+
+  /** ticket 1356: the pending find request on every `phone.changed` (null = none waits). */
+  onPhoneFind(cb: (r: PhoneFindAsk | null) => void): () => void {
+    this.phoneFindListeners.add(cb);
+    return () => { this.phoneFindListeners.delete(cb); };
+  }
+
+  /** ticket 1356: the pending find request now (after a reconnect); null when none waits or the host cannot say. */
+  async phoneFindNow(): Promise<PhoneFindAsk | null> {
+    return toPhoneFindAsk(await this.call('phone.status', {}));
   }
 
   onBrowserDrive(cb: (req: BrowserDriveEvent) => void): () => void {

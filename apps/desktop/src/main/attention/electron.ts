@@ -5,8 +5,9 @@ import type { NotifyAction } from './notifier';
 // Keep references until the user acts, or click handlers can be lost to GC.
 const live = new Set<Notification>();
 
-export function showNotification(copy: { title: string; body: string }, onClick: () => void, actions: NotifyAction[] = [], opts: { silent?: boolean } = {}): void {
-  if (!Notification.isSupported()) return;
+/** The handle withdraws the notification from Notification Center (ticket 1356: a find request answered in the window). */
+export function showNotification(copy: { title: string; body: string }, onClick: () => void, actions: NotifyAction[] = [], opts: { silent?: boolean } = {}): { close(): void } {
+  if (!Notification.isSupported()) return { close: () => undefined };
   const n = new Notification({ title: copy.title, body: copy.body, ...(opts.silent === undefined ? {} : { silent: opts.silent }), actions: actions.map((a) => ({ type: 'button' as const, text: a.label })) });
   live.add(n);
   const release = (): void => { live.delete(n); };
@@ -15,6 +16,7 @@ export function showNotification(copy: { title: string; body: string }, onClick:
   n.on('close', release);
   n.on('failed', release);
   n.show();
+  return { close: () => { release(); n.close(); } };
 }
 
 export function setDockBadge(text: string): void {

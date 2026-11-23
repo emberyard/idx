@@ -41,40 +41,46 @@ function useFindRequest(): [FindRequest | null, (s: PhoneRemoteStatus) => void] 
 }
 
 /**
- * ticket 1356: a phone on this Wi-Fi asks to pair. The Mac shows the same 6-digit code as the phone; only Allow here pairs it.
- * Escape and a click outside do nothing, and focus starts on the code (not a button), so a stray key never allows or refuses a phone.
+ * ticket 1356: a phone on this Wi-Fi asks to pair. The Mac shows three numbers (the exchange's code and two decoys, in random order; the
+ * window never learns which is real); the owner clicks the one his phone shows, or "None of these". Only the real one pairs; the host
+ * decides. The three are equal buttons (same look, none primary, none focused first): focus starts on the instruction, so a stray Enter or
+ * Space presses nothing. Escape and a click outside do nothing. The prompt stays in front of every other dialog (`inFront`).
  */
 export function PhoneFindPrompt() {
   const client = useClient();
   const [request, apply] = useFindRequest();
   const [busy, setBusy] = useState<string | null>(null);
-  const codeRef = useRef<HTMLParagraphElement>(null);
+  const bodyRef = useRef<HTMLParagraphElement>(null);
   // The last request stays on screen while the dialog animates out, so the title does not go blank.
   const lastRef = useRef<FindRequest | null>(null);
   if (request) lastRef.current = request;
   const shown = request ?? lastRef.current;
-  const answer = async (allow: boolean) => {
+  const answer = async (pick: string | null) => {
     if (!request) return;
     setBusy(request.id);
     try {
-      apply(await client.call('phone.find.answer', { id: request.id, allow }));
+      apply(await client.call('phone.find.answer', { id: request.id, pick }));
     } catch (e) {
       toast({ title: F.promptTitle(request.name), description: errorMessage(e), tone: 'error' });
     }
     setBusy(null);
   };
+  const off = busy !== null || !request;
   return (
-    <Dialog open={request !== null} onOpenChange={ignoreClose} title={shown ? F.promptTitle(shown.name) : ''} variant="confirm" initialFocusRef={codeRef}>
+    <Dialog open={request !== null} onOpenChange={ignoreClose} title={shown ? F.promptTitle(shown.name) : ''} variant="confirm" initialFocusRef={bodyRef} inFront>
       {shown ? (
-        <div className="flex flex-col items-center gap-3 px-4 pt-5" data-testid="phone-find-prompt" data-request={shown.id}>
-          <p ref={codeRef} tabIndex={-1} role="img" aria-label={spokenFindCode(shown.code)} data-testid="phone-find-code"
-            className="page-title font-mono tabular-nums whitespace-nowrap outline-none">{formatFindCode(shown.code)}</p>
-          <p className="type-ui text-center text-muted-foreground">{F.promptBody}</p>
+        <div className="flex flex-col gap-4 px-4 pt-2" data-testid="phone-find-prompt" data-request={shown.id}>
+          <p ref={bodyRef} tabIndex={-1} className="type-ui text-muted-foreground outline-none">{F.promptBody}</p>
+          <div role="group" aria-label={F.promptBody} className="grid grid-cols-3 gap-2" data-testid="phone-find-choices">
+            {shown.choices.map((c) => (
+              <Button key={c} variant="secondary" data-testid="phone-find-choice" data-choice={c} aria-label={spokenFindCode(c)} disabled={off}
+                className="w-full" onClick={() => void answer(c)}><span className="type-stat font-mono tabular-nums">{formatFindCode(c)}</span></Button>
+            ))}
+          </div>
         </div>
       ) : null}
       <DialogFooter>
-        <Button variant="secondary" data-testid="phone-find-deny" disabled={busy !== null || !request} onClick={() => void answer(false)}>{F.notThisPhone}</Button>
-        <Button variant="primary" data-testid="phone-find-allow" disabled={busy !== null || !request} onClick={() => void answer(true)}>{F.allow}</Button>
+        <Button variant="quiet" data-testid="phone-find-none" disabled={off} onClick={() => void answer(null)}>{F.noneOfThese}</Button>
       </DialogFooter>
     </Dialog>
   );

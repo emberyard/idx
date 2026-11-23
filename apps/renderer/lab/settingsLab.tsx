@@ -60,7 +60,7 @@ import { DEFAULT_PREFS, usePrefs } from '../src/theme/prefs';
 /** One Settings page, in one of the states a picture has to show. */
 export type SettingsLabPage = SettingsSection;
 export type SettingsLabMode = 'empty' | 'filled' | 'error' | 'long' | 'search' | 'search-none';
-/** IDX-1356: a phone on this Wi-Fi asking to pair (the Mac prompt over Settings), or phones turned away (Settings ▸ Phone). */
+/** IDX-1356: a phone on this Wi-Fi asking to pair (the Mac prompt over a chat), or phones turned away (Settings ▸ Phone). */
 export type SettingsLabFind = 'request' | 'ignored';
 
 const LONG_NAME = 'Northwind platform team shared account name that should stay on one line';
@@ -353,7 +353,7 @@ function build(page: SettingsLabPage, mode: SettingsLabMode, find?: SettingsLabF
     const rules = resolveRules({ enabled: settings.workingRulesEnabled, user: settings.workingRules });
     return { enabled: settings.workingRulesEnabled !== false, rules, pack: rules.filter((r) => r.on).map((r) => r.text).join('\n') };
   };
-  // The request arrives after Settings is open (as it would while the owner is on that page), so the prompt opens on top of it.
+  // The request arrives while the owner is in a chat (after the app is up), so the prompt opens on top of what he is looking at.
   let asking = false;
   const phone = () => {
     fail(page === 'phone' || page === 'notifications', 'Could not read the phones.');
@@ -368,11 +368,11 @@ function build(page: SettingsLabPage, mode: SettingsLabMode, find?: SettingsLabF
         installed: true, running: true, serving: true, dnsName: long ? LONG_HOST : 'mac.tail1234.ts.net', selfLogin: 'ada@example.com',
         serveCommand: PHONE_REMOTE.tailscale.serveCommand(PHONE_REMOTE.defaultPort),
       },
-      // IDX-1347: the phone talks sealed on home Wi-Fi, so the plain home Wi-Fi line shows.
+      // ticket 1347: the phone talks sealed on home Wi-Fi, so it is not named under the unencrypted home Wi-Fi switch.
       plainHome: true,
       devices: [{ id: 'd1', name: long ? LONG_NAME : 'iPhone', pairedAt: now - CAPTURE_FIXTURE.dayMs, lastSeenAt: now - CAPTURE_FIXTURE.minuteMs, lastVia: 'lan' as const, connected: 1, sealed: true, stepUp: true }],
       findName: 'Ada’s Mac Studio',
-      ...(find === 'request' && asking ? { findRequest: { id: 'lab-find', name: 'Ana’s iPhone', code: '482913', expiresAt: now + CAPTURE_FIXTURE.hourMs } } : {}),
+      ...(find === 'request' && asking ? { findRequest: { id: 'lab-find', name: 'Ana’s iPhone', choices: ['482913', '507264', '139856'], expiresAt: now + CAPTURE_FIXTURE.hourMs } } : {}),
       ...(find === 'ignored' ? {
         findIgnored: [
           { id: 'lab-x1', name: 'iPhone', at: now - 2 * CAPTURE_FIXTURE.hourMs },
@@ -583,7 +583,7 @@ function build(page: SettingsLabPage, mode: SettingsLabMode, find?: SettingsLabF
  * The real Settings dialog, on the capture harness, for one page and one state.
  * Search with results and with none uses the Settings search box, except Keyboard, whose own filter is the search.
  */
-export function LabSettings({ page, mode, find }: { page: SettingsLabPage; mode: SettingsLabMode; find?: SettingsLabFind }): ReactNode {
+export function LabSettings({ page, mode, find, folded = false }: { page: SettingsLabPage; mode: SettingsLabMode; find?: SettingsLabFind; /** Leave the Advanced fold closed (the page as it first opens). */ folded?: boolean }): ReactNode {
   const [boot] = useState(() => build(page, mode, find));
   useEffect(() => {
     let done = false;
@@ -591,16 +591,16 @@ export function LabSettings({ page, mode, find }: { page: SettingsLabPage; mode:
       if (done || boot.store.getState().boot.status !== 'ready') return;
       done = true;
       applyPrefs(page, mode);
-      boot.store.setState({ view: 'settings', settingsSection: page, settingsReturn: 'chat', activeProjectId: 'p1' });
+      boot.store.setState(find === 'request' ? { view: 'chat', activeProjectId: 'p1' } : { view: 'settings', settingsSection: page, settingsReturn: 'chat', activeProjectId: 'p1' });
     };
     put();
     return boot.store.subscribe(put);
-  }, [boot, page, mode]);
+  }, [boot, page, mode, find]);
   const [asked, setAsked] = useState(false);
   useEffect(() => {
     if (find !== 'request') return undefined;
     const id = window.setInterval(() => {
-      if (!document.querySelector('[data-settings-dialog]')) return;
+      if (boot.store.getState().boot.status !== 'ready' || !document.body.innerText.includes('The time stays on the row.')) return;
       window.clearInterval(id);
       boot.askToPair();
       setAsked(true);
@@ -621,7 +621,7 @@ export function LabSettings({ page, mode, find }: { page: SettingsLabPage; mode:
     return () => window.clearInterval(id);
   }, [page, mode]);
   useEffect(() => {
-    if (!rich(mode)) return undefined;
+    if (!rich(mode) || folded) return undefined;
     // The dialog is not in the document until boot finishes. Stopping on the first empty query leaves every fold closed.
     let left = 40;
     let calm = 0;
@@ -636,7 +636,7 @@ export function LabSettings({ page, mode, find }: { page: SettingsLabPage; mode:
       if (left <= 0 || calm >= 3) window.clearInterval(id);
     }, 200);
     return () => window.clearInterval(id);
-  }, [mode]);
+  }, [mode, folded]);
   return (
     <div className="h-full min-h-0 bg-background text-foreground" data-lab-scene={`settings-${page}-${mode}${find ? `-find-${find}` : ''}`}
       {...(find === 'request' ? { 'data-lab-ready': asked ? '1' : '0' } : {})}>

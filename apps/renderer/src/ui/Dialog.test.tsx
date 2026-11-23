@@ -91,3 +91,23 @@ it.each(['normal', 'important'] as const)('%s severity keeps the usual look', (s
   expect(dialog.querySelector('[data-dialog-bar]')).toBeNull();
   expect(dialog.querySelector('[data-dialog-icon]')).toBeNull();
 });
+
+it('an inFront dialog stays the front one when a later dialog opens (ticket 1356)', async () => {
+  const user = userEvent.setup();
+  const front: boolean[] = [];
+  const later: boolean[] = [];
+  render(
+    <>
+      <Dialog open inFront onOpenChange={(o) => front.push(o)} title="Phone"><Button>Pick</Button></Dialog>
+      <Dialog open onOpenChange={(o) => later.push(o)} title="Later"><Button>Other</Button></Dialog>
+    </>,
+  );
+  const phone = screen.getByRole('dialog', { name: 'Phone' });
+  const other = screen.getByRole('dialog', { name: 'Later', hidden: true });
+  expect(other.parentElement).toHaveAttribute('inert');
+  expect(phone.parentElement).not.toHaveAttribute('inert');
+  expect(phone.parentElement!.className).toContain('layer-menu');
+  await user.keyboard('{Escape}');
+  expect(front).toEqual([false]);
+  expect(later).toEqual([]);
+});
