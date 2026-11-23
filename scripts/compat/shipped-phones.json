@@ -2,13 +2,39 @@
   "_doc": "IDX-1365: iPhone app builds that are out, pinned by the commit their embedded JS came from. scripts/compat/shipped-phones.mjs pairs each with a Mac from this tree as a Wi-Fi caller. Add a row whenever a phone build ships (TestFlight log: 'Uploaded version X build Y'); drop one only when no phone can still run it.",
   "clients": [
     {
+      "id": "nightly-2611231459",
+      "what": "IDX Nightly iPhone app, TestFlight build 2611231459 (23 Nov 2026, embedded JS = dev 664980335: #1319 and #1321, not #1324/#1326)",
+      "commit": "664980335",
+      "deviceKey": true,
+      "channel": "nightly",
+      "cases": [
+        {
+          "plain": "off",
+          "expect": "pairs"
+        },
+        {
+          "plain": "on",
+          "expect": "pairs"
+        },
+        {
+          "plain": "on",
+          "via": "typed",
+          "expect": "pairs",
+          "why": "the workaround before this fix: the bare address carries no sealed secret, so the app pairs in the clear"
+        }
+      ]
+    },
+    {
       "id": "nightly-2611231200",
       "what": "IDX Nightly iPhone app, TestFlight build 2611231200 (23 Nov 2026, built from d371cac88 = dev 89fc76c48 + the TestFlight script)",
       "commit": "89fc76c48",
       "deviceKey": true,
       "channel": "nightly",
       "cases": [
-        { "plain": "off", "expect": "pairs" }
+        {
+          "plain": "off",
+          "expect": "pairs"
+        }
       ]
     },
     {
@@ -18,8 +44,17 @@
       "deviceKey": false,
       "channel": "stable",
       "cases": [
-        { "plain": "on", "expect": "pairs" },
-        { "plain": "off", "expect": "refused", "refusal": "appOld", "codeEnded": true, "why": "it can pair only in the clear, and a Mac with unencrypted home Wi-Fi off refuses that on the Wi-Fi (security rule); the Mac must say so and keep nothing" }
+        {
+          "plain": "on",
+          "expect": "pairs"
+        },
+        {
+          "plain": "off",
+          "expect": "refused",
+          "refusal": "appOld",
+          "codeEnded": true,
+          "why": "it can pair only in the clear, and a Mac with unencrypted home Wi-Fi off refuses that on the Wi-Fi (security rule); the Mac must say so and keep nothing"
+        }
       ]
     }
   ]

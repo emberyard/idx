@@ -493,7 +493,10 @@ describe('IDX-1347 sealed home Wi-Fi path', { timeout: 60_000 }, () => {
       const ws = new WebSocket(u, { headers });
       ws.on('unexpected-response', (_q, res) => ok(res.statusCode ?? 0)); ws.on('open', () => { ws.close(); ok(101); }); ws.on('error', () => ok(0));
     });
-    expect(await status({ origin })).toBe(403);
+    // IDX-1372: a page from another site is refused; the Mac's own address as Origin is what the iPhone's WebSocket always sends.
+    expect(await status({ origin: 'http://evil.example' })).toBe(403);
+    expect(await status({ origin: 'http://evil.example', host: 'evil.example' })).not.toBe(101);
+    expect(await status({ origin })).toBe(101);
     expect(await status({ authorization: `Bearer ${'a'.repeat(64)}` })).toBe(403);
     expect(await status({}, `${url}?token=x`)).toBe(403);
     expect(await status({})).toBe(101);

@@ -44,7 +44,15 @@ function nodeFetch(log: string[]) {
   (globalThis as { fetch: unknown }).fetch = nodeFetch(log);
   const WS = require(process.env.IDX_COMPAT_WS!).WebSocket;
   (globalThis as { WebSocket: unknown }).WebSocket = class extends WS {
-    constructor(url: string, p?: unknown, o?: unknown) { super(url, p as never, o as never); log.push(`phone socket ${new URL(url).port ? `:${new URL(url).port}` : ''}${new URL(url).pathname}`); }
+    // IDX-1372: as on a real iPhone. React Native's WebSocket there is SocketRocket, which ALWAYS sends `Origin: http://<host>[:port]` of
+    // the URL it dials (SRHTTPConnectMessage.m: Origin = SRURLOrigin(url)). Node's `ws` sends none, which hid a 403 on the sealed path.
+    constructor(url: string, p?: unknown, o?: { headers?: Record<string, string> }) {
+      const u = new URL(url);
+      const origin = `${u.protocol === 'wss:' ? 'https' : 'http'}://${u.host}`;
+      super(url, p as never, { ...(o ?? {}), headers: { ...(o?.headers ?? {}), Origin: origin } } as never);
+      log.push(`phone socket ${u.port ? `:${u.port}` : ''}${u.pathname}`);
+      this.on('unexpected-response', (_q: unknown, res: { statusCode?: number }) => log.push(`phone socket ${u.port ? `:${u.port}` : ''}${u.pathname} -> ${res.statusCode ?? '?'}`));
+    }
   };
   // A binary with the device key (Secure Enclave + random source): the app's own software stand-in, as its tests use. Older binaries
   // have no such module in their JS at all.
@@ -64,7 +72,9 @@ function nodeFetch(log: string[]) {
   try {
     const t0 = Date.now();
     while (!existsSync(join(OUT, 'qr.txt')) && Date.now() - t0 < 120_000) await new Promise((r) => setTimeout(r, 100));
-    const t = parsePairingUrl(readFileSync(join(OUT, 'qr.txt'), 'utf8'));
+    const scanned = parsePairingUrl(readFileSync(join(OUT, 'qr.txt'), 'utf8'));
+    // IDX-1372: "typed" = the owner types the bare address and the code (Other ways to pair), so no sealed secret comes with it.
+    const t = scanned && process.env.IDX_COMPAT_VIA === 'typed' ? require('@idx/phone-core').pairTargetFromTyped(scanned.origin, scanned.code) : scanned;
     result.parsed = t !== null;
     if (t) {
       const r = await pair(t, 'iPhone');
