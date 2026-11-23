@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
-import { dirname, extname, isAbsolute } from 'node:path'
+import { homedir } from 'node:os'
+import { dirname, extname, isAbsolute, join } from 'node:path'
 import { ACP_TURN, resolvedChangePath, takeFileMentions, unreadablePictures } from '@idx/protocol'
-import { GEMINI_CLI, GEMINI_ERRORS, GEMINI_TERMINAL, INTERRUPT, MODELS } from '@idx/protocol/config'
+import { CHAT_SYNC, GEMINI_CLI, GEMINI_ERRORS, GEMINI_TERMINAL, INTERRUPT, MODELS } from '@idx/protocol/config'
+import { agentPathInside } from '@idx/protocol/safe-path'
 import { AlwaysAllowMemory } from '@idx/protocol/command-steps'
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
 import type {
@@ -108,6 +110,8 @@ export class GeminiAcpDriver implements SessionDriver {
   #acpSessionId: string | undefined
   #providerSessionId: string | undefined
   #cwd = ''
+  /** IDX-1366: the folders Gemini's file writes may land in (the chat's folder, Gemini's own scratch folder). */
+  #writeRoots: string[] = []
   #model: string | undefined
   #mode: IdxPermissionMode = 'ask'
   #models: AcpModelInfo[] = []
@@ -320,6 +324,10 @@ export class GeminiAcpDriver implements SessionDriver {
     const args = [...GEMINI_CLI.acpArgs]
     const proc = (this.#d.spawn ?? realAcpSpawn)(file, args, { cwd: opts.cwd, env })
     this.#cwd = opts.cwd
+    // IDX-1366: the same folders Gemini itself lets its file tools use: the chat's folder (the project or its own working copy) and
+    // its project scratch folder `<GEMINI_CLI_HOME or HOME>/.gemini/tmp/<slug>`, where plan mode writes the plan (IDX-269).
+    const geminiHome = env.GEMINI_CLI_HOME?.trim() || env.HOME?.trim() || homedir()
+    this.#writeRoots = [opts.cwd, join(geminiHome, CHAT_SYNC.gemini.dir, CHAT_SYNC.gemini.tmpDir)]
     const conn = new AcpConnection(proc, {
       request: (m, p) => this.#onRequest(m, p),
       notification: (m, p) => this.#onNotification(m, p),
@@ -416,6 +424,8 @@ export class GeminiAcpDriver implements SessionDriver {
     if (method === 'fs/write_text_file') {
       const path = String(params.path ?? '')
       if (!isAbsolute(path)) throw new AcpRequestError(-32602, `Not an absolute path: ${path}`)
+      // IDX-1366: the real location (symlinks resolved, a dangling link refused) must be inside this chat's folders.
+      if (agentPathInside(this.#writeRoots, path) === null) throw new AcpRequestError(-32602, `Path is outside this chat's folder: ${path}`)
       // Contract: listeners snapshot the old content synchronously before the write.
       this.events.emit('fileWillChange', { path, toolUseId: this.#lastEditTool })
       await (this.#d.writeTextFile ?? defaultWrite)(path, String(params.content ?? ''))
