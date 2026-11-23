@@ -37,6 +37,14 @@ export const PHONE_NATIVE = {
     loading: 'Loading what needs you',
     /** One sentence, same ink as every other section. Not a tracked label. */
     needYou: (n: number): string => (n === 1 ? '1 needs you' : `${n} need you`),
+    /** Ticket 1375: the page the app opens on. Needs you, then what is running, then what finished; New chat is one tap away at the bottom. */
+    title: 'Inbox',
+    newChatHint: 'Opens a new chat with the keyboard up. Hold to pick a project.',
+    newChatIn: 'New chat in…',
+    welcomeTitle: 'Start your first chat',
+    welcomeHint: 'Chats you start here or on your Mac show up on this page: what needs you first, then what is running and what finished.',
+    /** Chats exist, but none moved in the last day (the Recent window). */
+    nothingRecent: 'Nothing new in the last day. Older chats are in Projects.',
   },
   /** A needs-you card in the Inbox. */
   needs: {

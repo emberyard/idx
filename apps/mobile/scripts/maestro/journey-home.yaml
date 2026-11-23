@@ -1,21 +1,13 @@
 appId: dev.emberyard.idx.phone
-# IDX-1113: the app opens on New chat (heading, box); the menu button slides the chat list in; a row closes it. Fixture scene: home.
+# Ticket 1375: the app opens on the Inbox, not New chat: the Mac line at the top, the New chat bar at the foot. Fixture scene: home.
 ---
 - extendedWaitUntil:
     visible:
-      id: drawer-open
+      id: screen-inbox
     timeout: 15000
-- assertVisible:
-    id: composer
-- tapOn:
-    id: drawer-open
-- extendedWaitUntil:
-    visible:
-      id: drawer
-    timeout: 8000
-- tapOn:
-    id: drawer-usage
 - assertNotVisible:
-    id: drawer
+    id: screen-new-chat
 - assertVisible:
-    id: drawer-open
+    id: mac-line-online
+- assertVisible:
+    id: new-chat

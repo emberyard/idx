@@ -30,7 +30,6 @@ import { ConnectionLine, Screen, s, statusWord, useKeyboardUp } from '../ui';
 import { BrandMark, isBrandIcon } from '../BrandMark';
 import { AttachSheet, AttachStrip } from '../chat/AttachParts';
 import { PictureCtx, ThreadPicture } from '../chat/ThreadPicture';
-import { DrawerButton } from '../Drawer';
 import { agentReadsImages, ATTACH, pickers, useAttachments } from '../chat/attach';
 import { BarIcon, Bubble, Icon, Button, ContextMenu, JumpButton, NavBar, Press, StepRow, T, TextButton, WorkLine, EnterFade } from '../kit';
 import { Prose, copyText } from './ChatParts';
@@ -328,8 +327,8 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   return (
     <Screen testID="screen-chat" edges={['top', 'left', 'right']}>
       <View>
-        {/* IDX-1113 look pass: back at the left, the title with the project under it, and at the right one glass capsule: the agent's mark and the ⋯ that opens "This chat". */}
-        <NavBar title={session?.title || GLOSSARY.newChat} subtitle={working ? liveSub : project?.name || undefined} left={<DrawerButton />} backLabel={A.back} scrolled={scrolled}
+        {/* IDX-1113 look pass, ticket 1375: Back (to the Inbox) at the left, the title with the project under it, and at the right one glass capsule: the agent's mark and the ⋯ that opens "This chat". */}
+        <NavBar title={session?.title || GLOSSARY.newChat} subtitle={working ? liveSub : project?.name || undefined} onBack={back} backLabel={A.back} scrolled={scrolled}
           right={<Press onPress={() => setSettings('root')} testID="chat-details" label={C.detailsOpen} hitSlop={0} style={[st.capsule, { backgroundColor: c.fill }]}>
             {session?.kind && isBrandIcon(session.kind) ? <BrandMark id={session.kind} size={16} /> : null}
             <Icon name="more" color={c['foreground-strong']} size={SPACE.lg + SPACE.xs} />
