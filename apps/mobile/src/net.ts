@@ -180,12 +180,36 @@ export const CONNECTION_OPTIONS = {
   keepaliveMs: PHONE_REMOTE.app.keepaliveMs,
 };
 
+/** IDX-1347 / IDX-1364: pairs inside the seal with the QR's one-time secret, on the QR's home address. */
+async function pairInSeal(t: PairTarget, name: string, sec: NonNullable<ReturnType<typeof deviceSecurity>>, linkInfo: { room: string }): Promise<{ ok: true; host: PairedHost; replaced?: string } | { ok: false; error: PairError | 'plain' | 'noSeal' | 'sealUsed' }> {
+  if (!t.link) return { ok: false, error: 'failed' };
+  // Pairing again: the earlier pairing with this Mac is named (inside the seal) so the Mac ends it, old token and key included.
+  // R5-9: chosen only by the exact stored origin, never by an unauthenticated /api/info id or a kept address (either can be rewritten
+  // on the way and would name, and send the token of, a pairing with another Mac).
+  const known = await loadHosts().catch(() => [] as PairedHost[]);
+  const before = known.find((h) => h.origin === t.origin);
+  const r = await pairSealed({ origin: t.origin, room: linkInfo.room, secret: t.link, code: t.code, name, appVersion: APP_VERSION, sec, replaces: before ? { deviceId: before.deviceId, token: before.token } : undefined });
+  if (!r.ok) return { ok: false, error: (['wrong', 'expired', 'limited', 'full'] as const).find((e) => e === r.error) ?? ('sealRefused' in r && r.sealRefused ? 'sealUsed' : 'failed') };
+  const addresses = keptAddresses(t.origin, r.addresses);
+  // R4-8: kept only as the Mac said it inside the seal (an /api/info answer on the Wi-Fi is unauthenticated).
+  const id = r.findId && FIND_ID_RE.test(r.findId) ? r.findId : null;
+  return { ok: true, host: {
+    origin: t.origin, deviceId: r.deviceId, token: r.token, label: new URL(t.origin).host, pairedAt: Date.now(),
+    ...(addresses.length ? { addresses } : {}), link: { psk: r.psk, room: linkInfo.room }, ...(r.stepUpMacId ? { stepUp: { macId: r.stepUpMacId } } : {}),
+    ...(id ? { find: { id } } : {}),
+  }, ...(before ? { replaced: before.deviceId } : {}) };
+}
+
 /** Pairs with the code from the QR (or typed). The reply's body carries the token; nothing is stored until it is in the Keychain. */
 export async function pair(t: PairTarget, name: string): Promise<{ ok: true; host: PairedHost; replaced?: string } | { ok: false; error: PairError | 'plain' | 'noSeal' | 'sealUsed' }> {
   // A relay QR needs a secure random source this app does not have. Nothing is sent.
   if (t.relay) return { ok: false, error: 'failed' };
   // IDX-1113: plain http is for the home network and Tailscale only. Nothing is sent (no code, no probe) to any other http address.
   if (addressProblem(t.origin) === 'plain') return { ok: false, error: 'plain' };
+  const sec = deviceSecurity();
+  // IDX-1364: a QR that carries the sealed path's room (and its secret) pairs inside the seal at once: nothing is asked in the clear first.
+  // That is the only way to pair on the Mac's encrypted listener (unencrypted home Wi-Fi off, no Tailscale), which answers nothing plain.
+  if (sec && t.link && t.room && t.origin.startsWith('http://') && wayOf(t.origin) === 'home') return pairInSeal(t, name, sec, { room: t.room });
   // IDX-746: ask the Mac what it is before the code is sent, so a wrong-try is never spent on a Mac that cannot pair. A Mac from before the
   // probe answers 401 (legacy): pairing goes the old way and `pairOutcome` catches a Mac that is too old.
   let infoBody: unknown = null;
@@ -200,28 +224,13 @@ export async function pair(t: PairTarget, name: string): Promise<{ ok: true; hos
     if (!probe.compatible) return { ok: false, error: probe.protocol.current < PHONE_COMPAT.protocol.min ? 'outdated' : 'appOutdated' };
     if (!probe.nativePairing) return { ok: false, error: 'outdated' };
   }
-  const sec = deviceSecurity();
   // IDX-1347: both sides can: pair inside the seal on home Wi-Fi. The code, the token and the key never travel in the clear.
   const linkInfo = probe.kind === 'info' ? linkInfoOf(infoBody) : null;
   if (sec && t.link && t.origin.startsWith('http://')) {
     // The QR itself proves this Mac has the seal, so an answer on the Wi-Fi that leaves it out (rewritten, or a different machine at that
     // address) never makes the phone send the code in the clear: nothing is sent.
     if (!linkInfo || wayOf(t.origin) !== 'home') return { ok: false, error: 'noSeal' };
-    // Pairing again: the earlier pairing with this Mac is named (inside the seal) so the Mac ends it, old token and key included.
-    // R5-9: chosen only by the exact stored origin, never by an unauthenticated /api/info id or a kept address (either can be rewritten
-    // on the way and would name, and send the token of, a pairing with another Mac).
-    const known = await loadHosts().catch(() => [] as PairedHost[]);
-    const before = known.find((h) => h.origin === t.origin);
-    const r = await pairSealed({ origin: t.origin, room: linkInfo.room, secret: t.link, code: t.code, name, appVersion: APP_VERSION, sec, replaces: before ? { deviceId: before.deviceId, token: before.token } : undefined });
-    if (!r.ok) return { ok: false, error: (['wrong', 'expired', 'limited', 'full'] as const).find((e) => e === r.error) ?? ('sealRefused' in r && r.sealRefused ? 'sealUsed' : 'failed') };
-    const addresses = keptAddresses(t.origin, r.addresses);
-    // R4-8: kept only as the Mac said it inside the seal (an /api/info answer on the Wi-Fi is unauthenticated).
-    const id = r.findId && FIND_ID_RE.test(r.findId) ? r.findId : null;
-    return { ok: true, host: {
-      origin: t.origin, deviceId: r.deviceId, token: r.token, label: new URL(t.origin).host, pairedAt: Date.now(),
-      ...(addresses.length ? { addresses } : {}), link: { psk: r.psk, room: linkInfo.room }, ...(r.stepUpMacId ? { stepUp: { macId: r.stepUpMacId } } : {}),
-      ...(id ? { find: { id } } : {}),
-    }, ...(before ? { replaced: before.deviceId } : {}) };
+    return pairInSeal(t, name, sec, linkInfo);
   }
   // IDX-1347: a device key goes only with a pairing that is encrypted end to end (https here; the seal above). Over plain http the
   // phone pairs as on dev, without a key.

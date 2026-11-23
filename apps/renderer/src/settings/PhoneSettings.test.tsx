@@ -515,3 +515,65 @@ describe('Settings > Phone (ticket 624)', () => {
     expect(screen.queryByTestId('phone-find-clear')).toBeNull();
   });
 });
+
+describe('ticket 1364: phone access that listens, and hints that name what is on screen', () => {
+  /** The owner's Nightly on 23 Nov: on, finding on, plain home Wi-Fi off, no Tailscale, its stored port taken by the regular app. */
+  const owners = () => on({ port: 47640, wantedPort: 47624, sealedPort: 47642, sealedUrls: ['http://192.168.1.5:47642'], findOn: true, plainHome: false, unencryptedHome: false });
+
+  it('the port taken by another app: listening on this Wi-Fi with the port in use, and Show QR code is enabled and pairs', async () => {
+    const client = createFakeHost({
+      'phone.status': () => owners(),
+      'phone.startPairing': () => ({ code: 'ABCD2345', url: 'http://192.168.1.5:47642/pair', expiresAt: Date.now() + 600_000, qr: [[true, false], [false, true]] }),
+    });
+    const { user } = renderWithIdx(ui, { ...phone, client });
+    const btn = await screen.findByTestId('phone-pair-lan');
+    expect(btn).toBeEnabled();
+    expect(btn).toHaveTextContent(/^Show QR code$/);
+    const top = screen.getByTestId('phone-settings').textContent ?? '';
+    expect(top).toContain(C.listeningWifi(47642));
+    expect(top).toContain(C.portMoved(47624, 47640));
+    expect(top).not.toContain('in use by another app.');
+    await user.click(btn);
+    expect(client.calls.find((c) => c.method === 'phone.startPairing')?.params).toEqual({ via: 'lan' });
+    expect(await screen.findByTestId('phone-qr')).toBeInTheDocument();
+  });
+
+  it('no free port at all: the line says so and what to do, and the QR button explains with that same line', async () => {
+    const client = createFakeHost({ 'phone.status': () => on({ listening: 'off', error: C.portBusy(47624), findOn: true }) });
+    renderWithIdx(ui, { ...phone, client });
+    await screen.findByTestId('phone-turn-off');
+    expect(screen.getAllByText(C.portBusy(47624)).length).toBeGreaterThan(0);
+    expect(screen.getByTestId('phone-pair-lan')).toBeDisabled();
+  });
+
+  // Every state the pair row can be in. In each one, a hint never points by position ("above"/"below"), and every control it names in
+  // quotes, or "under Advanced", is rendered in that same state.
+  const states: [string, PhoneRemoteStatus][] = [
+    ['off', base()],
+    ['on, nothing to open', on({ findOn: true })],
+    ['on, finding off', on({ findOn: false })],
+    ['the owner\'s Nightly', owners()],
+    ['home Wi-Fi allowed', on({ lan: true, listening: 'lan', lanUrls: ['http://192.168.1.5:47624'], findOn: true })],
+    ['port busy', on({ listening: 'off', error: C.portBusy(47624), findOn: true })],
+    ['Tailscale needs serve', on({ tailscale: { installed: true, running: true, dnsName: 'studio.tail1.ts.net', serving: false, serveCommand: PHONE_REMOTE.tailscale.serveCommand(47624) } })],
+  ];
+  it.each(states)('hints name a rendered control: %s', async (_n, st) => {
+    const client = createFakeHost({ 'phone.status': () => st });
+    const { user } = renderWithIdx(ui, { ...phone, client });
+    await screen.findByTestId(st.enabled ? 'phone-turn-off' : 'phone-pair-off');
+    const toggle = document.querySelector('[data-advanced-toggle]') as HTMLElement | null;
+    const check = () => {
+      const text = screen.getByTestId('phone-settings').textContent ?? '';
+      expect(text).not.toMatch(/\b(above|below)\b/i);
+      for (const m of text.matchAll(/“([^”]+)”/g)) {
+        const name = m[1]!;
+        const named = screen.queryAllByRole('switch', { name }).length + screen.queryAllByRole('button', { name }).length + screen.queryAllByText(name, { exact: true }).length;
+        expect(named, `“${name}” is named but not on screen`).toBeGreaterThan(0);
+      }
+      if (/under Advanced/.test(text)) expect(document.querySelector('[data-advanced-toggle]'), 'Advanced is named but not on screen').not.toBeNull();
+      if (/\(Copy command\)/.test(text)) expect(screen.getByRole('button', { name: C.copyCommand })).toBeInTheDocument();
+    };
+    check();
+    if (toggle) { await user.click(toggle); check(); }
+  });
+});

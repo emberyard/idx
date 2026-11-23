@@ -90,6 +90,8 @@ export const PhoneSearchNone: Story = shot('phone', 'search-none');
 export const PhoneFindRequest: Story = { render: () => <LabSettings page="phone" mode="filled" find="request" /> };
 export const PhoneFindIgnored: Story = { render: () => <LabSettings page="phone" mode="filled" find="ignored" /> };
 /** ticket 1356: Settings ▸ Phone as it first opens, with the Advanced fold closed. */
+/** ticket 1364: the owner's Nightly beside the regular app: listening on this Wi-Fi on another port, Show QR code enabled. */
+export const PhonePortMoved: Story = { render: () => <LabSettings page="phone" mode="filled" find="portMoved" folded /> };
 export const PhoneFolded: Story = { render: () => <LabSettings page="phone" mode="filled" find="ignored" folded /> };
 
 export const RulesEmpty: Story = shot('rules', 'empty');

@@ -293,6 +293,8 @@ export interface StartHostOptions {
   phonePushTransport?: PushTransport | undefined;
   /** IDX-1356: false = never advertise the Mac with Bonjour (tests; test runs under vitest never do anyway). */
   phoneAdvertise?: boolean | undefined;
+  /** IDX-1364 (tests): this host's channel for its default phone port, and a Nightly channel folder (serves the Nightly phone updates). */
+  phoneChannel?: { channel: 'stable' | 'nightly' | 'dev'; nightlyDir?: string | undefined } | undefined;
   /** IDX-1356 (tests): a stand-in advertiser, the Mac's name, the service type and a shorter request life for the find pairing. */
   phoneFind?: { advertiser?: import('./phone/advertise.js').Advertiser; macName?: () => string | null; type?: string; requestMs?: number; exchanges?: Partial<Record<keyof typeof PHONE_FIND.exchanges, number>> } | undefined;
   /** IDX-916 tests: a fake email sender (no real email ever leaves a test). Default: Resend over HTTPS. */
@@ -1125,6 +1127,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     // IDX-1356: the Bonjour advert (the system's responder) and "is the Mac app open" for the find prompt. Test runs never advertise.
     advertiser: options.phoneFind?.advertiser ?? (process.env.VITEST || options.phoneAdvertise === false ? null : systemAdvertiser((m) => log(m), { stateFile: join(paths.root, 'phone-advert.pid') })),
     macOpen: () => macPresence.appRunning(PHONE_FIND.macOpenMs),
+    ...(options.phoneChannel ? { channel: options.phoneChannel.channel, ...(options.phoneChannel.nightlyDir ? { nightlyDir: options.phoneChannel.nightlyDir } : {}) } : {}),
     ...(options.phoneFind?.macName ? { macName: options.phoneFind.macName } : {}),
     ...(options.phoneFind?.type ? { findType: options.phoneFind.type } : {}),
     ...(options.phoneFind?.requestMs ? { findRequestMs: options.phoneFind.requestMs } : {}),

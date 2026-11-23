@@ -205,6 +205,25 @@ describe('a binary with the native parts', () => {
     expect(opened.map((o) => o.url)).toEqual([`ws://192.168.1.4:47624${PHONE_LINK.path}`]);
   }, 20_000);
 
+  it('IDX-1364: a QR on the Mac\'s encrypted listener (with the room) pairs inside the seal with NO request in the clear first', async () => {
+    deviceSecurityOverride.current = softwareKey();
+    const urls: string[] = [];
+    globalThis.fetch = jest.fn(async (url: unknown) => { urls.push(String(url)); throw new Error('the encrypted listener answers nothing plain'); }) as typeof fetch;
+    const sealedHome = 'http://192.168.1.4:47627';
+    const t = parsePairingUrl(`${sealedHome}/pair?${PHONE_LINK.qrParam}=${'B'.repeat(43)}&${PHONE_LINK.qrRoomParam}=${LINK.room}#ABCD2345`)!;
+    expect(t).toMatchObject({ origin: sealedHome, link: 'B'.repeat(43), room: LINK.room });
+    const spy = jest.spyOn(linkClient, 'pairSealed').mockResolvedValue({ ok: true, token: TOKEN, deviceId: 'dev9', psk: LINK.psk, addresses: [] } as never);
+    const r = await pair(t, 'iPhone');
+    expect(urls).toEqual([]);
+    expect(spy.mock.calls[0]![0]).toMatchObject({ origin: sealedHome, room: LINK.room, secret: 'B'.repeat(43), code: 'ABCD2345' });
+    expect(r).toMatchObject({ ok: true, host: { origin: sealedHome, deviceId: 'dev9', link: { psk: LINK.psk, room: LINK.room } } });
+  });
+
+  it('IDX-1364: a room in a QR without the secret, or a malformed room, changes nothing (the probe path as before)', () => {
+    expect(parsePairingUrl(`${home}/pair?${PHONE_LINK.qrRoomParam}=${LINK.room}#ABCD2345`)).toEqual({ origin: home, code: 'ABCD2345' });
+    expect(parsePairingUrl(`${home}/pair?${PHONE_LINK.qrParam}=${'B'.repeat(43)}&${PHONE_LINK.qrRoomParam}=xyz#ABCD2345`)).toEqual({ origin: home, code: 'ABCD2345', link: 'B'.repeat(43) });
+  });
+
   it('against a Mac on the current release (no sealed path) pairs by the plain POST as before; the key goes only over https', async () => {
     const sec = softwareKey();
     deviceSecurityOverride.current = sec;

@@ -630,16 +630,19 @@ describe('IDX-1356 round 4 attacks, refused', { timeout: 120_000 }, () => {
     expect(show('Café')).toBe('Café');
   });
 
-  it('R6-3 cause: a phone port taken by someone else is reported by configure (no advert is ever made), so a boot must pick another port, not wait', async () => {
+  it('R6-3 cause, IDX-1364: a phone port taken by someone else no longer stops phone access: the host moves to a free port and advertises that one', async () => {
     const { desk } = await boot({ lan: true });
     const taken = createServer();
     await new Promise<void>((ok) => taken.listen(0, '0.0.0.0', () => ok()));
     const busy = (taken.address() as { port: number }).port;
     const before = ads.length;
     const st = await desk.call('phone.configure', { port: busy });
-    expect(st.error).toBe(PHONE_REMOTE.copy.portBusy(busy));
-    await new Promise((x) => setTimeout(x, 300));
-    expect(ads.length).toBe(before);
+    expect(st.error).toBeUndefined();
+    expect(st.listening).toBe('lan');
+    expect(st.port).not.toBe(busy);
+    expect(st.wantedPort).toBe(busy);
+    const ad = await until('advert after the move', async () => (ads.length > before ? ads.at(-1) : null), 20_000);
+    expect(ad.port).toBe(st.sealedPort);
     await new Promise<void>((ok) => taken.close(() => ok()));
   });
 });
