@@ -168,7 +168,8 @@ function NeedsRow({ r, p, online, first, onSwipeDeny, onDenyNote, onLater, onAll
   const risk = error ? null : riskKind(p);
   const title = r.why === 'checks' ? PHONE_WEB.copy.needs.checks : r.why === 'send' ? PHONE_WEB.copy.needs.sendFailed : (r.session.title || GLOSSARY.newChat);
   const asks = risk === 'question' || risk === 'plan';
-  const restart = r.why === 'restart' ? r.session.restartInterrupt : undefined;
+  // Review K-12: an open approval or question is the action; Continue is not offered then.
+  const restart = r.why === 'restart' && !p ? r.session.restartInterrupt : undefined;
   const what = restart ? (restart.held ? RESTART_RESUME.copy.held[restart.held] : RESTART_RESUME.copy.row)
     : error ? (r.item.summary ?? PHONE_WORDS.state.failed) : asks ? (risk === 'plan' ? ND.review : ND.answer) : p ? cardTitle(p) : (r.item.summary ?? A.waiting);
   const openChat = () => go({ name: 'chat', id });

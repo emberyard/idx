@@ -513,7 +513,8 @@ export class SessionStore {
     const ids = [...keep];
     this.db.prepare(`UPDATE outbox SET state = 'returned', reason = ? WHERE state = 'queued' AND session_id NOT IN (${ids.map(() => '?').join(',')})`).run(reason, ...ids);
     // Ticket 1382: what a chat that may carry on had queued stays queued. The agent's own queue died with it, so IDX holds those now (in order).
-    this.db.prepare(`UPDATE outbox SET held_by = 'host', delivery = 'queue' WHERE state = 'queued' AND session_id IN (${ids.map(() => '?').join(',')})`).run(...ids);
+    // Review K-6: one the agent held may already have been read by it; it is marked and checked against the agent's own transcript first.
+    this.db.prepare(`UPDATE outbox SET held_by = 'host', delivery = 'queue', reason = CASE WHEN held_by = 'cli' THEN ? ELSE reason END WHERE state = 'queued' AND session_id IN (${ids.map(() => '?').join(',')})`).run(RESTART_RESUME.agentQueueMark, ...ids);
   }
 
   /** Ticket 1382: chats with a message still queued. */

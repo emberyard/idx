@@ -128,7 +128,8 @@ export function needsYou(s: Pick<CoreState, 'attention' | 'sessions' | 'projects
   // A chat the Mac is still about to carry on (no `held` yet) stays under Working; it never shows here first.
   for (const session of Object.values(s.sessions)) {
     const mark = session.restartInterrupt;
-    if (!mark || (mark.was === 'working' && mark.held === undefined) || seen.has(session.id) || !liveSession(s, session.id)) continue;
+    // A chat held at its usage limit is the limit flow's (it carries on at the reset and the phone shows that wait); it is not listed here.
+    if (!mark || (mark.was === 'working' && (mark.held === undefined || mark.held === 'limit')) || seen.has(session.id) || !liveSession(s, session.id)) continue;
     push(session, { sessionId: session.id, projectId: session.projectId, kind: 'done', since: mark.at, summary: PHONE_WEB.copy.needs.restart }, 'restart');
   }
   return orderByProjectNewest(rows.map((row) => ({

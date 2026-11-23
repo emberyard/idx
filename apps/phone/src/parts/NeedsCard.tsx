@@ -51,7 +51,8 @@ export function NeedsCard({ row, now, quiet = false, current = false, result }: 
   // it is the only thing that says which chat this is. The chat's name is never printed beside a request that already says what it is (PH2).
   const identify = failed || !p;
   const chatName = row.session.title || GLOSSARY.newChat;
-  const restart = row.why === 'restart' ? row.session.restartInterrupt : undefined;
+  // Review K-12: an open approval or question on the chat is the action; Continue would only be refused, so it is not offered then.
+  const restart = row.why === 'restart' && !p ? row.session.restartInterrupt : undefined;
   const reasonLead = row.why === 'checks' ? N.checks : row.why === 'send' ? N.sendFailed : restart ? N.restart : null;
   const headline = reasonLead ?? (identify ? chatName : ask);
   const project = row.project && !row.project.quick ? row.project.name : null;

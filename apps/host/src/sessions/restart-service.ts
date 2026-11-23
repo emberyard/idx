@@ -34,6 +34,10 @@ export interface RestartPorts {
   returnKeptQueue?(carried: ReadonlySet<string>): void;
   /** Ticket 1382: after a launch, the chats that carried on by themselves (the window shows one notice). */
   carriedOn?(sessionIds: readonly string[]): void;
+  /** Review K-5: the chat's account is at its usage limit (the limit-reset flow carries it on at the reset). */
+  atLimit?(session: Session): boolean;
+  /** Review K-6: before the note, queued messages the agent itself held are checked against its own transcript (taken: dropped; unknown: back to the box). */
+  checkAgentQueue?(sessionId: string): Promise<void>;
   terminals(): RestartTerminals | undefined;
   /** Antigravity is terminal-only and IDX never types into it. */
   isAntigravity(session: Session): boolean;
@@ -206,7 +210,7 @@ export class RestartService {
     const s = this.p.store.getSession(sessionId);
     if (!s?.restartInterrupt || !s.handoff) return;
     if (s.kind !== 'claude' || this.p.isAntigravity(s)) return;
-    const held = this.p.meteredQuiet(s) ? 'metered' : this.heldFor(s);
+    const held = this.p.meteredQuiet(s) ? 'metered' : this.heldFor(s) ?? (this.p.atLimit?.(s) ? 'limit' : null);
     if (held) { this.hold(s, held); return; }
     if (!mayAutoContinue({ settings: this.p.settings(), session: s })) return;
     void this.continue(sessionId, { auto: true }).catch((err: unknown) => this.p.log(`auto-continue of terminal chat ${sessionId} failed`, err));
@@ -259,7 +263,7 @@ export class RestartService {
     const run = this.run(s.id);
     const messages = this.recent(s.id);
     return heldReason({
-      on: autoContinueOn(this.p.settings(), s.projectId), session: s, now: this.p.now(), stopped: stoppedByUser(messages),
+      on: autoContinueOn(this.p.settings(), s.projectId), session: s, now: this.p.now(), stopped: stoppedByUser(messages) || this.p.store.ledgerGet(`${RESTART_RESUME.ledger.stopPrefix}${s.id}`) !== undefined,
       appLoop: crashLoop(this.launches), run, progress: run ? progressSince(messages, run.since) : false,
     });
   }
@@ -310,7 +314,7 @@ export class RestartService {
       if (!s.restartInterrupt || s.restartInterrupt.was !== 'working' || s.kind === 'shell') continue;
       const ability = restartAbility(s, { antigravity: this.p.isAntigravity(s) });
       if (ability.held) { this.hold(s, ability.held); continue; }
-      const held = this.p.meteredQuiet(s) ? 'metered' : this.heldFor(s);
+      const held = this.p.meteredQuiet(s) ? 'metered' : this.heldFor(s) ?? (this.p.atLimit?.(s) ? 'limit' : null);
       if (held) { this.hold(s, held); continue; }
       if (s.handoff || !projectIds.has(s.projectId)) continue; // a Claude terminal waits for its tab; a closed project keeps Continue
       todo.push(s);
@@ -324,6 +328,7 @@ export class RestartService {
       while (next < todo.length) {
         const s = todo[next++]!;
         try {
+          await this.p.checkAgentQueue?.(s.id);
           const r = await this.continue(s.id, { auto: true });
           if (r.sent) sent.push(s.id);
         } catch (err) {

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PERF, RESTART_RESUME } from '@idx/protocol/config';
-import type { HostSettings } from '@idx/protocol/schemas';
+import type { HostSettings, Message } from '@idx/protocol/schemas';
 import { makeSessionEnv, type SessionEnv } from './session-env.js';
 
 // Ticket 1382: chats that were working when the app stopped carry on by themselves after it is back (on by default, every permission
@@ -24,6 +24,8 @@ const launch = async (projects = new Set([env.projectId]), first: string[] = [])
   (env.sessions.restart as unknown as { p: { sleep(ms: number): Promise<void> } }).p.sleep = async (ms) => { waits.push(ms); };
   return env.sessions.restart.autoContinue(projects, { first });
 };
+
+const userRow = (sessionId: string, text: string, ts: number): Message => ({ id: `t-${ts}-${text.length}`, sessionId, role: 'user', ts: env.deps.now() + ts, parts: [{ type: 'text', text }] });
 
 async function quitMidTurn(text = '!hold build it') {
   const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
@@ -199,9 +201,10 @@ describe('ticket 1382: limits', () => {
 });
 
 describe('ticket 1382: queued messages survive the restart', () => {
-  it('Claude: a message queued during the reply goes after the carried-on reply, in order', async () => {
+  it('Claude: a message queued during the reply goes after the carried-on reply, in order (its own transcript shows it was not read)', async () => {
     make({ autoReply: true });
     const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    vi.spyOn(env.sessions, 'transcriptMessages').mockResolvedValue({ available: true, messages: [userRow(s.id, '!hold build it', 0)] });
     await env.sessions.send(s.id, { text: '!hold build it' });
     await env.sessions.send(s.id, { text: 'then add tests' });
     await env.sessions.send(s.id, { text: 'and update the docs' });
@@ -251,6 +254,78 @@ describe('ticket 1382: queued messages survive the restart', () => {
     await env.sessions.stopAll();
     expect(await launch()).toEqual([]);
     expect(env.sessions.takeReturned(s.id)[0]?.messages.map((m) => m.text)).toEqual(['then add tests']);
+  });
+});
+
+describe('review K-6: a queued message the agent already read is never sent twice', () => {
+  async function queuedAtCrash() {
+    make({ autoReply: true });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.send(s.id, { text: '!hold build it' });
+    await env.sessions.send(s.id, { text: 'then add tests' });
+    await env.sessions.stopAll();
+    return s;
+  }
+
+  it('read by the agent (in its own transcript): dropped from the queue, not sent, not handed back', async () => {
+    const s = await queuedAtCrash();
+    vi.spyOn(env.sessions, 'transcriptMessages').mockResolvedValue({ available: true, messages: [userRow(s.id, '!hold build it', 0), userRow(s.id, 'then add tests', 60_000)] });
+    expect(await launch()).toEqual([s.id]);
+    expect(sends().filter((t) => t === 'then add tests')).toHaveLength(1); // the one send before the crash, never a second
+    expect(env.sessions.messages(s.id).messages.filter((m) => m.queued)).toHaveLength(0);
+    expect(env.sessions.takeReturned(s.id)).toEqual([]);
+  });
+
+  it('cannot tell (transcript not readable): that message goes back to the message box, not sent', async () => {
+    const s = await queuedAtCrash();
+    vi.spyOn(env.sessions, 'transcriptMessages').mockResolvedValue({ available: false, messages: [] });
+    expect(await launch()).toEqual([s.id]);
+    expect(sends().filter((t) => t === 'then add tests')).toHaveLength(1);
+    expect(env.sessions.takeReturned(s.id)[0]?.messages.map((m) => m.text)).toEqual(['then add tests']);
+  });
+});
+
+describe('review K-1, K-2, K-5', () => {
+  it('R1 (regression): Stop pressed, the agent has not answered it, the app quits: never carried on', async () => {
+    make({ autoReply: false });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.send(s.id, { text: '!hold deploy it' });
+    env.lastDriver().interrupt = async () => { /* the agent has not answered the Stop yet */ };
+    await env.sessions.interrupt(s.id);
+    expect(env.sessions.get(s.id).status).toBe('working');
+    env.sessions.snapshotRunState();
+    await env.sessions.stopAll();
+    expect(await launch()).toEqual([]);
+    expect(env.sessions.get(s.id).restartInterrupt).toMatchObject({ held: 'stopped' });
+    expect(notes()).toHaveLength(0);
+  });
+
+  it('a new reply after a Stop clears it: that chat carries on at the next restart', async () => {
+    make({ autoReply: false });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.send(s.id, { text: '!hold deploy it' });
+    await env.sessions.interrupt(s.id);
+    await env.sessions.send(s.id, { text: '!hold go on' });
+    await env.sessions.stopAll();
+    expect(await launch()).toEqual([s.id]);
+  });
+
+  it('the note says not to repeat a command that may already have run, and is sent once', async () => {
+    expect(RESTART_RESUME.note).toMatch(/Do not repeat a command that may already have run \(a push, deploy, migration, delete, reset or message sent\)/);
+    make({ autoReply: true });
+    await quitMidTurn();
+    await launch();
+    await launch();
+    expect(notes()).toHaveLength(1);
+  });
+
+  it('K-5: a chat whose account is at its usage limit is left to the limit-reset flow, and says why', async () => {
+    make({ autoReply: true });
+    const s = await quitMidTurn();
+    (env.sessions as unknown as { deps: { accountAtLimit(id: string): boolean } }).deps.accountAtLimit = () => true;
+    expect(await launch()).toEqual([]);
+    expect(env.sessions.get(s.id).restartInterrupt).toMatchObject({ held: 'limit' });
+    expect(notes()).toHaveLength(0);
   });
 });
 

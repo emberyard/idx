@@ -464,7 +464,7 @@ export const Session = z.object({
    */
   restartInterrupt: z.object({
     at: Timestamp, was: z.enum(['working', 'waiting']), last: Timestamp.optional(),
-    held: z.enum(['off', 'stale', 'app-loop', 'chat-loop', 'stopped', 'metered', 'antigravity', 'terminal', 'no-resume', 'failed']).optional(),
+    held: z.enum(['off', 'stale', 'app-loop', 'chat-loop', 'stopped', 'metered', 'antigravity', 'terminal', 'no-resume', 'failed', 'limit']).optional(),
   }).optional(),
   /** IDX-702: facts the host read from this chat by rules (no model). Absent = not read yet or nothing found. */
   labels: ChatLabels.optional(),

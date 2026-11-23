@@ -10709,7 +10709,7 @@ export const HOST_WINDOW = {
 
 export const RESTART_RESUME = {
   /** The note Continue sends (chat view: a user message; terminal: typed into the CLI). One short paragraph. */
-  note: 'IDX restarted while you were working. Check the transcript and the working tree, then continue what you were doing.',
+  note: 'IDX restarted while you were working, so your last step may have been cut off. First check the transcript and the working tree to see what already happened. Do not repeat a command that may already have run (a push, deploy, migration, delete, reset or message sent) unless you have checked that it did not. Then continue what you were doing.',
   /** A chat whose status was idle/done is also marked when its transcript ends in a user message or a tool call with no result, if it was active this recently. */
   transcriptWindowMs: 6 * 60 * 60 * 1000,
   /** How many of the latest stored rows decide where a transcript stands. */
@@ -10735,7 +10735,9 @@ export const RESTART_RESUME = {
   autoContinueWindowMs: 24 * 60 * 60 * 1000,
   loop: { launchWindowMs: 10 * 60 * 1000, maxLaunches: 3, maxAutoWithoutStep: 2 },
   /** Rows of the settings table (plain key/value) that keep the launch times and each chat's run of auto-continues. */
-  ledger: { launches: 'restart.launches', autoPrefix: 'restart.auto.' },
+  ledger: { launches: 'restart.launches', autoPrefix: 'restart.auto.', stopPrefix: 'restart.stop.' },
+  /** Ticket 1382 (review K-6): the outbox reason of a message the agent itself held when the app stopped; checked against its own transcript before it is sent again. */
+  agentQueueMark: 'restart:agent-queue',
   /** The Settings ▸ General row and the per-project choice. */
   setting: {
     label: 'Carry on working chats after a restart',
@@ -10780,6 +10782,7 @@ export const RESTART_RESUME = {
       antigravity: 'Antigravity is resumed only. Say "continue" in its terminal yourself.',
       terminal: 'Continue resumes the agent in its terminal. Nothing is typed for you.',
       'no-resume': 'DeepSeek Harness cannot reopen this chat. Start a new chat to carry on.',
+      limit: 'Not carried on by itself: its account is at its usage limit. It carries on at the reset.',
       failed: 'Could not carry on by itself. Press Continue to try again.',
     },
     /** The notice after a launch that carried chats on. */
