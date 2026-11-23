@@ -6,7 +6,7 @@ import { loadCards } from '../net';
 import { go, useApp } from '../store';
 import { SPACE, TYPE, useTheme } from '../theme';
 import { LargeHeader, Screen, ago, useCompactHeader } from '../ui';
-import { EmptyState, Row, SearchField, Section, T } from '../kit';
+import { EmptyState, MetaPath, Row, SearchField, Section, T } from '../kit';
 import { useProbe } from '../probe';
 
 const P = PHONE_V2.copy.projects;
@@ -48,7 +48,8 @@ export function ProjectsScreen({ conn }: { conn?: Connection | undefined }) {
   const pin = pinned.filter(keep);
   const all = rest.filter(keep);
   const list = (rows: ProjectRow[]) => rows.map((r, i) => {
-    const { needs, rest } = statusParts(r, cards[r.project.id]?.branch);
+    const branch = cards[r.project.id]?.branch;
+    const { needs, rest } = statusParts(r, null);
     return (
       <Row key={r.project.id} testID={`project-${r.project.id}`} first={i === 0} onPress={() => go({ name: 'project', id: r.project.id })}
         accessibilityLabel={`${r.project.name}, ${statusLine(r, cards[r.project.id]?.branch)}, ${ago(r.lastAt)}`}>
@@ -56,9 +57,7 @@ export function ProjectsScreen({ conn }: { conn?: Connection | undefined }) {
           <T style={[TYPE.rowTitle, st.grow, { color: c['foreground-strong'] }]} numberOfLines={1} cutOk>{r.project.name}</T>
           <T style={[TYPE.meta, TYPE.num, { color: c['ink-3'] }]}>{ago(r.lastAt)}</T>
         </View>
-        <T style={[TYPE.secondary, { color: c['ink-2'] }]} numberOfLines={1} cutOk>
-          {needs ? <T style={[TYPE.secondary, { color: c['attn-text'] }]}>{needs}</T> : null}{needs && rest ? ' \u00b7 ' : ''}{rest}
-        </T>
+        <MetaPath color={c['ink-2']} path={branch} lead={<>{needs ? <T style={[TYPE.secondary, { color: c['attn-text'] }]}>{needs}</T> : null}{needs && rest ? ' \u00b7 ' : ''}{rest}</>} />
       </Row>
     );
   });

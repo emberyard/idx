@@ -187,6 +187,19 @@ export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detail
 }
 
 /** A row that only informs (no press, no chevron). A branch name is one of these. */
+/**
+ * IDX-1354: one meta line that ends in a branch or a path. The words before it keep their place and the path gives way, cut in the middle so both
+ * its ends stay (a branch cut at its end read "feature/NW-4821-customer-onb…" on the iPhone SE).
+ */
+export function MetaPath({ lead, path, color, testID }: { lead: ReactNode; path?: string | null | undefined; color: string; testID?: string }) {
+  return (
+    <View style={st.metaPath} testID={testID}>
+      <T style={[TYPE.secondary, st.metaLead, { color }]} numberOfLines={1}>{lead}{lead && path ? ' \u00b7 ' : ''}</T>
+      {path ? <T style={[TYPE.secondary, st.metaTail, { color }]} numberOfLines={1} ellipsizeMode="middle" cutOk>{path}</T> : null}
+    </View>
+  );
+}
+
 export function InfoRow({ title, detail, first, testID }: { title: string; detail?: string | undefined; first?: boolean; testID: string }) {
   const { c } = useTheme();
   return (
@@ -208,6 +221,9 @@ function Check({ color }: { color: string }) {
 }
 
 const st = StyleSheet.create({
+  metaPath: { flexDirection: 'row', alignItems: 'baseline', minWidth: 0 },
+  metaLead: { flexShrink: 0, maxWidth: '70%' },
+  metaTail: { flexShrink: 1, minWidth: 0 },
   grow: { flex: 1 },
   shrink: { flexShrink: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: ROW_SIZES.md, paddingVertical: SPACE.md, paddingLeft: SPACE.lg, paddingRight: SPACE.md },
