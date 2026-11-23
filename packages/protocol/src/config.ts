@@ -1655,6 +1655,8 @@ export const PHONE_REMOTE = {
     'session.create', 'session.quickStart', 'session.send', 'session.interrupt', 'session.answerPermission', 'session.archive', 'attention.dismiss',
     // Taking back one's own still-queued message (Edit / Remove). It only withdraws a message this chat has not delivered; it sends and approves nothing.
     'session.cancelQueued',
+    // Ticket 1382: Continue on a chat a restart cut off. It sends the Mac's fixed restart note once; it approves nothing.
+    'session.continueAfterRestart',
     'project.create', 'project.createSandbox', 'phone.folders',
     // IDX-679: Bypass from a phone follows the desktop's rules. `safety.get` is read-only (the project defaults and which projects confirmed Bypass); `safety.set` stays Mac-only.
     'session.setMode', 'safety.get',
@@ -10716,13 +10718,24 @@ export const RESTART_RESUME = {
    */
   terminalQuietMs: 2_500,
   terminalReadyCapMs: 25_000,
-  /** Auto-continue waits this long after launch so windows and chats settle first, and sends at most this many at once. */
+  /** Auto-continue waits this long after launch so windows and chats settle first, then spaces each start on a worker by this much. */
   autoContinueDelayMs: 3_000,
   autoContinueSpacingMs: 1_500,
+  /**
+   * Ticket 1382: on by default. The safety limits, all invisible (no prompt, no extra step):
+   * - a chat whose last activity before the restart is older than `autoContinueWindowMs` is not carried on by itself;
+   * - when the app started more than `maxLaunches` times within `launchWindowMs` (a crash loop), nothing is carried on by itself;
+   * - a chat carried on `maxAutoWithoutStep` times in a row with no new reply in between is not carried on again by itself.
+   * Each of those keeps the "Interrupted by restart" line with Continue and says why in one line.
+   */
+  autoContinueWindowMs: 24 * 60 * 60 * 1000,
+  loop: { launchWindowMs: 10 * 60 * 1000, maxLaunches: 3, maxAutoWithoutStep: 2 },
+  /** Rows of the settings table (plain key/value) that keep the launch times and each chat's run of auto-continues. */
+  ledger: { launches: 'restart.launches', autoPrefix: 'restart.auto.' },
   /** The Settings ▸ General row and the per-project choice. */
   setting: {
-    label: 'Auto-continue interrupted work after restart',
-    description: 'Off: interrupted chats are marked and you press Continue. On: chats that were working when IDX closed carry on by themselves after a restart. Chats waiting for your approval or answer are never continued for you. A chat set to Run without asking only auto-continues when its project is set to On.',
+    label: 'Carry on working chats after a restart',
+    description: 'Chats that were working carry on by themselves. Chats waiting for you ask again.',
     perProject: 'Per project',
     perProjectHelp: 'Override the setting for one project. Follow Settings uses the switch above.',
     maxProjects: 20,
@@ -10748,8 +10761,29 @@ export const RESTART_RESUME = {
     terminalAgyLabel: 'Resume',
     sent: 'Sent the restart note',
     failed: "Couldn't continue",
+    /** Ticket 1382: the line a chat shows at the point it carried on. */
+    continuedRow: 'Continued after restart',
+    continuedAuto: 'It carried on by itself.',
+    continuedByYou: 'You pressed Continue.',
+    /** One line under "Interrupted by restart" when it was not carried on by itself. */
+    held: {
+      off: 'Carrying on after a restart is off for this chat. Press Continue when you are ready.',
+      stale: 'Not carried on by itself: its last activity was more than a day ago.',
+      'app-loop': 'Not carried on by itself: the app restarted more than 3 times in 10 minutes.',
+      'chat-loop': 'Not carried on by itself: it was carried on twice with no new reply.',
+      stopped: 'Not carried on by itself: you stopped it.',
+      metered: 'Not carried on by itself: this chat uses a paid key.',
+      antigravity: 'Antigravity is resumed only. Say "continue" in its terminal yourself.',
+      terminal: 'Continue resumes the agent in its terminal. Nothing is typed for you.',
+      'no-resume': 'DeepSeek Harness cannot reopen this chat. Start a new chat to carry on.',
+      failed: 'Could not carry on by itself. Press Continue to try again.',
+    },
+    /** The notice after a launch that carried chats on. */
+    summary: (n: number): string => `Carried on ${n} ${n === 1 ? 'chat' : 'chats'} after the restart`,
+    summaryAction: 'See them',
   },
 } as const;
+export type RestartHeld = keyof typeof RESTART_RESUME.copy.held;
 
 /**
  * IDX-227: Rewind. Go back to an earlier prompt: restore files, the conversation (a new chat forked there; the old chat

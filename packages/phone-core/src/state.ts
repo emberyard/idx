@@ -71,7 +71,7 @@ export function applySessionEvent(s: CoreState, sessionId: string, e: SessionEve
 const urgent = new Set<string>(URGENT_ATTENTION_KINDS);
 
 /** Why a chat is in Needs you. Approvals are not the only reason. */
-export type NeedsYouWhy = 'approval' | 'question' | 'error' | 'reply' | 'checks' | 'send';
+export type NeedsYouWhy = 'approval' | 'question' | 'error' | 'reply' | 'checks' | 'send' | 'restart';
 
 /** Extra facts the attention list does not carry: failing pull-request checks, a send that did not leave the phone, and a Mac that is offline. */
 export interface NeedsYouFacts {
@@ -124,6 +124,13 @@ export function needsYou(s: Pick<CoreState, 'attention' | 'sessions' | 'projects
   // A failing check upgrades a chat the host already marked done (above). It does not pull a calm chat out of Done:
   // the pull-request chip on that row is the signal, and the Done list keeps its place.
   extra(facts?.failedSends, 'send', PHONE_WEB.copy.needs.sendFailed);
+  // Ticket 1382: a chat a restart cut off that did not carry on by itself (the Mac says why in `held`), or one that waits for your answer.
+  // A chat the Mac is still about to carry on (no `held` yet) stays under Working; it never shows here first.
+  for (const session of Object.values(s.sessions)) {
+    const mark = session.restartInterrupt;
+    if (!mark || (mark.was === 'working' && mark.held === undefined) || seen.has(session.id) || !liveSession(s, session.id)) continue;
+    push(session, { sessionId: session.id, projectId: session.projectId, kind: 'done', since: mark.at, summary: PHONE_WEB.copy.needs.restart }, 'restart');
+  }
   return orderByProjectNewest(rows.map((row) => ({
     row, id: row.session.id, projectId: row.item.projectId || row.session.projectId, at: row.item.since,
   }))).map((x) => x.row);

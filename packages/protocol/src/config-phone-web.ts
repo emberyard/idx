@@ -101,6 +101,10 @@ export const PHONE_WEB = {
       checks: 'Checks failing',
       /** A message the phone could not hand to the Mac. */
       sendFailed: 'Message not sent',
+      /** Ticket 1382: a chat the Mac's restart cut off and did not carry on by itself (or one waiting for you). Continue sends the restart note. */
+      restart: 'Interrupted by restart',
+      restartContinue: 'Continue',
+      restartFailed: "Couldn't continue",
       /** Section title with the same number as the tab badge. */
       heading: (n: number): string => `Needs you · ${n}`,
     },

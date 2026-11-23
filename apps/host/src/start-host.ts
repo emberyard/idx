@@ -802,7 +802,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         return monthStopApplies(monthUsd, limits) ? SPEND_ALERTS.copy.stopped(formatUsd(monthUsd), formatUsd(limits.monthUsd)) : null;
       } catch { return null; }
     },
-    drivers, workChanged: () => keepAwake.refresh(), approvals, projects, profiles, attention, snooze, limitResume, limitContinue, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st), isChild: (id) => orchestrationRef?.isChild(id) ?? false }, memory, contextChanges, settings, rules, labs, answersOnly: (sessionId, tool, input) => answersOnlyGate?.(sessionId, tool, input) ?? null, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, opencodeCli, dshCli } : {}), ...(modelProbe ? { modelProbe } : {}),
+    drivers, workChanged: () => keepAwake.refresh(), restartCarriedOn: (ids) => deps.broadcast('restart.carriedOn', { sessionIds: [...ids], at: now() }), approvals, projects, profiles, attention, snooze, limitResume, limitContinue, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st), isChild: (id) => orchestrationRef?.isChild(id) ?? false }, memory, contextChanges, settings, rules, labs, answersOnly: (sessionId, tool, input) => answersOnlyGate?.(sessionId, tool, input) ?? null, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, opencodeCli, dshCli } : {}), ...(modelProbe ? { modelProbe } : {}),
     // IDX-63: real Claude settings only where a real CLI runs (tests and fake-driver runs pass their own or none).
     ...(options.claudeDefaults ? { claudeDefaults: options.claudeDefaults } : {}),
     ...(options.checkTranscripts ? { checkTranscripts: true } : {}),
@@ -1443,6 +1443,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   void sessions.refreshModelsIfStale();
   // IDX-98: every account's model + mode lists warm in the background, so a new chat's menus are ready before a send.
   void accounts.warm().catch((err: unknown) => { log('account model warm-up failed', err); });
+  // Ticket 1382: this start counts toward the crash-loop check (more than 3 starts in 10 minutes: nothing carries on by itself).
+  phase('restart ledger', () => { sessions.restart.noteLaunch(); }, undefined);
   const orphans = phase('settle orphans', () => sessions.settleOrphans(), [] as string[]);
   if (orphans.length > 0) log(`settled ${orphans.length} session(s) left working by the previous host`);
   const eagerCount = options.eagerResume ?? EAGER_RESUME_COUNT;
@@ -1455,9 +1457,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     ? reaped.then(() => undefined)
     : reaped.then(() => sessions.resumeRecent(eagerCount, undefined, onScreen)).then(() => undefined, (err: unknown) => { log('eager resume failed', err); });
 
-  // IDX-422: chats of the projects that reopen and were WORKING when IDX closed carry on, only when the setting (or the project) is on.
+  // IDX-422 / ticket 1382: chats of the projects that reopen and were WORKING when the app closed carry on (on unless turned off), the chats on screen first.
   const reopenedProjects = new Set(phase('reopened projects', () => windows.list().flatMap((w) => w.projectIds), [] as string[]));
-  void eagerResume.then(() => sessions.restart.autoContinue(reopenedProjects)).then(
+  void eagerResume.then(() => sessions.restart.autoContinue(reopenedProjects, { first: onScreen })).then(
     (ids) => { if (ids.length > 0) log(`auto-continued ${ids.length} chat(s) interrupted by the restart`); },
     (err: unknown) => { log('auto-continue after restart failed', err); });
 

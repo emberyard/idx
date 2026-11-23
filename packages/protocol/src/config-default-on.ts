@@ -7,7 +7,8 @@
 import { PRODUCT_NAME } from './config.js';
 
 /** Bump when an update should show the list once. A stored copy of this means it was shown. */
-export const CAPABILITIES_REVISION = '1';
+/** '2' (ticket 1382): Carry on after a restart joined the list as on. */
+export const CAPABILITIES_REVISION = '2';
 /** This window only. An existing install is not edited. */
 export const CAPABILITIES_SEEN_KEY = 'idx.capabilitiesSeen';
 
@@ -122,6 +123,8 @@ export const CAPABILITIES: readonly Capability[] = [
   { id: 'elsewhere', name: 'Chats started elsewhere', line: 'Lists chats each agent saved outside the app.', group: 'chats', control: { kind: 'lab', labId: 'chats.started-elsewhere' }, defaultOn: true, show: show('data') },
   { id: 'snapshots', name: 'Reply snapshots', line: 'Saves the project folder before and after each reply, so a reply can be undone.', group: 'chats', control: { kind: 'lab', labId: 'files.turn-snapshots' }, defaultOn: true, show: show('data') },
   { id: 'archive', name: 'Auto-archive old chats', line: 'Archives a chat after 7 idle days. Restore it from Archive.', group: 'needs', control: { kind: 'lab', labId: 'chats.auto-park' }, defaultOn: false, reason: 'Moving chats out of your lists needs your yes.', show: show('data') },
+  // Ticket 1382: on by default. Limits keep it safe without a prompt (a day-old chat, a crash loop, a chat stopped by you stay put).
+  { id: 'restart', name: 'Carry on after a restart', line: 'Chats that were working carry on by themselves. Chats waiting for you ask again.', group: 'chats', control: { kind: 'setting', key: 'autoContinueInterrupted' }, defaultOn: true, show: show('general', 'autoContinueInterrupted') },
   { id: 'tidy', name: 'Archive empty chats', line: 'A chat that never got a message is archived once it sits idle.', group: 'chats', control: { kind: 'setting', key: 'tidyEmptyChats' }, defaultOn: true, show: show('data', 'tidyEmptyChats') },
   { id: 'finished', name: 'Notify when a chat finishes', line: 'A notification when a reply finishes in a chat you are not looking at.', group: 'chats', control: { kind: 'setting', key: 'notifyFinished' }, defaultOn: true, show: show('notifications', 'notifyFinished') },
   { id: 'guide', name: 'Guide', line: 'A short guide from Help and the command palette.', group: 'chats', control: { kind: 'lab', labId: 'help.guide' }, defaultOn: true, show: show('general') },
@@ -129,7 +132,6 @@ export const CAPABILITIES: readonly Capability[] = [
   { id: 'run-chats', name: 'Run chats', line: 'An agent can start and message chats. That spends the account’s quota.', group: 'needs', control: { kind: 'setting', key: 'mcpControlChats' }, defaultOn: false, reason: 'Starting chats spends quota without you in the chat.', show: show('connections', 'mcpControlChats') },
   { id: 'autonomous', name: 'New chats run without asking', line: 'New chats would start in Run without asking.', group: 'needs', control: { kind: 'setting', key: 'autonomousStart' }, defaultOn: false, reason: 'Run without asking stays a choice on each chat.', show: show('permissions', 'autonomousStart') },
   { id: 'away-approvals', name: 'Allow requests while away', line: 'Caution requests could be allowed while no window is in front.', group: 'needs', control: { kind: 'setting', key: 'approvalCautionWhenAway' }, defaultOn: false, reason: 'Answering while you are away needs a yes.', show: show('permissions', 'approvalCautionWhenAway') },
-  { id: 'restart', name: 'Continue after a restart', line: 'Working chats would send again after a restart.', group: 'needs', control: { kind: 'setting', key: 'autoContinueInterrupted' }, defaultOn: false, reason: 'That spends quota while you are not here.', show: show('general', 'autoContinueInterrupted') },
   { id: 'daily', name: 'Daily check of each agent', line: 'Once a day, one small prompt would be sent to each installed agent.', group: 'needs', control: { kind: 'setting', key: 'dailyRealCliCheck' }, defaultOn: false, reason: 'That sends data off this Mac and uses quota.', show: show('diagnostics', 'dailyRealCliCheck') },
   { id: 'grok-claude', name: 'Grok loads Claude setup', line: 'Grok chats would also load Claude MCP servers, skills, and hooks.', group: 'needs', control: { kind: 'setting', key: 'grokUseClaudeSetup' }, defaultOn: false, reason: 'Those servers can send the chat off this Mac.', show: show('profiles', 'grokUseClaudeSetup') },
   { id: 'mac-apps', name: 'Control other Mac apps', line: 'Agents could script Mail and other apps.', group: 'needs', control: { kind: 'setting', key: 'agentsControlMacApps' }, defaultOn: false, reason: 'That can send data off this Mac.', show: show('permissions', 'agentsControlMacApps') },

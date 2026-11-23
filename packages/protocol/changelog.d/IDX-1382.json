@@ -1,0 +1,13 @@
+{
+  "headline": "Chats that were working carry on by themselves after a restart",
+  "new": [
+    "After an update, a quit, a crash or a Mac restart, chats that were working carry on by themselves. That includes chats in Run without asking and Auto.",
+    "Each one shows \"Continued after restart\" where it carried on, and one notice says how many carried on, with a link to the list.",
+    "Chats that were waiting for your approval or answer ask again. Nothing is answered for you.",
+    "A message you queued while a reply ran is sent after the carried-on reply, in order.",
+    "Settings ▸ General ▸ After a restart has the switch, on by default. A project can still be set to Off."
+  ],
+  "behind": [
+    "A chat is not carried on by itself when you stopped it, when it failed, when its last activity was over a day ago, when the app restarted more than 3 times in 10 minutes, or after 2 tries with no new reply. It keeps Continue and says why. The phone lists those under Needs you with Continue."
+  ]
+}

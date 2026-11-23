@@ -673,6 +673,8 @@ export const methods = {
    * restored and resumes first; `typed: 'no'` = Antigravity, which IDX never types into). `sent: false` = nothing was marked.
    */
   'session.continueAfterRestart': { params: ById, result: z.object({ sent: z.boolean(), typed: z.enum(['now', 'later', 'no']).optional() }) },
+  /** Ticket 1382: the chats that carried on by themselves after this launch (null = none, or the notice was already shown). */
+  'session.restartCarriedOn': { params: Empty, result: z.object({ sessionIds: z.array(Id), at: z.number() }).nullable() },
   /** IDX-422: drop the "Interrupted by restart" mark without sending anything. */
   'session.dismissRestart': { params: ById, result: Ok },
   /** IDX-422: write the run-state snapshot now (called before quit / restart-to-update): marks every working or waiting chat. Returns how many. */

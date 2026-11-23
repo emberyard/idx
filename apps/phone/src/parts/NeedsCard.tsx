@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { commandClippedOnCard, riskKind, swipeApprovable } from '@idx/phone-core';
-import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
+import { GLOSSARY, PHONE_REMOTE, RESTART_RESUME } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { ChatResult, Permission } from '@idx/protocol/schemas';
@@ -51,17 +51,19 @@ export function NeedsCard({ row, now, quiet = false, current = false, result }: 
   // it is the only thing that says which chat this is. The chat's name is never printed beside a request that already says what it is (PH2).
   const identify = failed || !p;
   const chatName = row.session.title || GLOSSARY.newChat;
-  const reasonLead = row.why === 'checks' ? N.checks : row.why === 'send' ? N.sendFailed : null;
+  const restart = row.why === 'restart' ? row.session.restartInterrupt : undefined;
+  const reasonLead = row.why === 'checks' ? N.checks : row.why === 'send' ? N.sendFailed : restart ? N.restart : null;
   const headline = reasonLead ?? (identify ? chatName : ask);
   const project = row.project && !row.project.quick ? row.project.name : null;
   const files = result ? filesLine(result) : null;
-  const summary = reasonLead
+  const summary = restart ? (restart.held ? RESTART_RESUME.copy.held[restart.held] : restart.was === 'waiting' ? RESTART_RESUME.copy.rowWaiting : null)
+    : reasonLead
     ? [result?.spokenSummary ?? row.session.preview ?? null, files].filter(Boolean).join(' · ') || null
     : failed ? (row.item.summary && row.item.summary !== PHONE_WORDS.state.failed && row.item.summary !== chatName ? row.item.summary : null) : null;
   const options = firstQuestion?.options ?? [];
   const shown = options.slice(0, QUESTION_OPTIONS_SHOWN);
   const lead = <p className="needs-ask needs-ask-lead" dir="auto" style={{ WebkitLineClamp: 2 }}>{headline}</p>;
-  const actions = quiet || reasonLead ? null : p && clipped && swipeApprovable(p) && kind !== 'high'
+  const actions = quiet ? null : restart ? <RestartContinue sessionId={row.session.id} online={online} /> : reasonLead ? null : p && clipped && swipeApprovable(p) && kind !== 'high'
     ? <div className="actions actions-row"><Button variant="primary" data-testid="review" disabled={!online} onClick={open}>{PHONE_WORDS.buttons.review}</Button></div>
     : p && (swipeApprovable(p) || (kind === 'high' && !p.isQuestion && !p.elicitation))
     ? <ToolActions p={p} sessionId={row.session.id} variant="inbox" onReview={open} />
@@ -97,6 +99,23 @@ export function NeedsCard({ row, now, quiet = false, current = false, result }: 
         {command ? <pre className="cmd-text cmd-compact" style={{ WebkitLineClamp: 3 }}><code>{command}</code></pre> : null}
         {actions}
     </SwipeLater>
+  );
+}
+
+/** Ticket 1382: Continue on a chat a restart cut off. It sends the Mac's one restart note (at most once); it answers nothing for you. */
+function RestartContinue({ sessionId, online }: { sessionId: string; online: boolean }) {
+  const conn = useConn();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const run = () => {
+    setBusy(true); setFailed(false);
+    void conn.call('session.continueAfterRestart', { id: sessionId }).then(() => undefined, () => setFailed(true)).finally(() => setBusy(false));
+  };
+  return (
+    <div className="actions actions-row">
+      {failed ? <Notice>{N.restartFailed}</Notice> : null}
+      <Button variant="primary" data-testid="restart-continue" disabled={!online || busy} onClick={run}>{N.restartContinue}</Button>
+    </div>
   );
 }
 

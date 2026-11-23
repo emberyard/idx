@@ -2,7 +2,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, LayoutAnimation, PanResponder, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { allowStep, APPROVAL_TEST_IDS, attentionLoad, commandClippedOnCard, commandCutByLayout, denyNoteMessage, elapsedText, has, INBOX_COMMAND_CHARS, INBOX_COMMAND_LINES, inboxV2Of, lowRiskBatch, needsSwipeLeft, needsSwipeRight, phoneShip, requestDetail, riskKind, swipeApprovable, swipeDecision, usageView, type Connection, type NeedsYouRow } from '@idx/phone-core';
-import { CHAT_ACTIONS, GLOSSARY, PHONE_REMOTE, PHONE_USAGE, SIDEBAR_NAV } from '@idx/protocol/config';
+import { CHAT_ACTIONS, GLOSSARY, PHONE_REMOTE, PHONE_USAGE, RESTART_RESUME, SIDEBAR_NAV } from '@idx/protocol/config';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import { PHONE_COMPAT, featureSince } from '@idx/protocol/config-compat';
@@ -160,7 +160,7 @@ export function rowAllow(p: Permission | undefined, measured: number | null | un
  * otherwise Allow says Review and opens the whole command first (High: the Review sheet). Deny is one tap. A swipe left still denies behind its
  * own Undo; a swipe right opens the chat. Long press: Open, Later, Deny with a note. "Allow all safe" in the section header still carries the batch.
  */
-function NeedsRow({ r, p, online, first, onSwipeDeny, onDenyNote, onLater, onAllow, onDeny }: { r: NeedsYouRow; p: Permission | undefined; online: boolean; first: boolean; onSwipeDeny: () => void; onDenyNote: () => void; onLater: () => void; onAllow: (step: Exclude<RowAllow, null>) => void; onDeny: () => void }) {
+function NeedsRow({ r, p, online, first, onSwipeDeny, onDenyNote, onLater, onAllow, onDeny, onContinue }: { r: NeedsYouRow; p: Permission | undefined; online: boolean; first: boolean; onSwipeDeny: () => void; onDenyNote: () => void; onLater: () => void; onAllow: (step: Exclude<RowAllow, null>) => void; onDeny: () => void; onContinue?: () => void }) {
   const { c } = useTheme();
   const [measured, setMeasured] = useState<number | null>(null);
   const id = r.session.id;
@@ -168,7 +168,9 @@ function NeedsRow({ r, p, online, first, onSwipeDeny, onDenyNote, onLater, onAll
   const risk = error ? null : riskKind(p);
   const title = r.why === 'checks' ? PHONE_WEB.copy.needs.checks : r.why === 'send' ? PHONE_WEB.copy.needs.sendFailed : (r.session.title || GLOSSARY.newChat);
   const asks = risk === 'question' || risk === 'plan';
-  const what = error ? (r.item.summary ?? PHONE_WORDS.state.failed) : asks ? (risk === 'plan' ? ND.review : ND.answer) : p ? cardTitle(p) : (r.item.summary ?? A.waiting);
+  const restart = r.why === 'restart' ? r.session.restartInterrupt : undefined;
+  const what = restart ? (restart.held ? RESTART_RESUME.copy.held[restart.held] : RESTART_RESUME.copy.row)
+    : error ? (r.item.summary ?? PHONE_WORDS.state.failed) : asks ? (risk === 'plan' ? ND.review : ND.answer) : p ? cardTitle(p) : (r.item.summary ?? A.waiting);
   const openChat = () => go({ name: 'chat', id });
   const left = needsSwipeLeft(p);
   const swipeLeft: SwipeAction | undefined = !online || left === null || error ? undefined : { word: PHONE_WORDS.buttons.deny, run: onSwipeDeny };
@@ -180,7 +182,13 @@ function NeedsRow({ r, p, online, first, onSwipeDeny, onDenyNote, onLater, onAll
   ];
   const command = !error && p ? requestDetail(p.input) ?? p.description ?? null : null;
   const step = error ? null : rowAllow(p, command ? measured : undefined);
-  const footer = step && p ? (
+  const footer = restart && onContinue ? (
+    <View style={st.rowAnswer} testID={`row-answer-${id}`}>
+      <View style={st.rowButtons}>
+        <Button variant="primary" label={PHONE_WEB.copy.needs.restartContinue} disabled={!online} onPress={onContinue} testID={`row-continue-${id}`} style={st.rowButton} accessibilityLabel={`${PHONE_WEB.copy.needs.restartContinue}: ${title}`} />
+      </View>
+    </View>
+  ) : step && p ? (
     <View style={st.rowAnswer} testID={`row-answer-${id}`}>
       {command ? (
         <View>
@@ -338,6 +346,12 @@ export function InboxV2({ conn }: { conn?: Connection }) {
     const ok = await laterFromInbox(conn, id);
     if (!ok) useApp.setState({ inboxNote: V.approveFailed });
   };
+  // Ticket 1382: Continue on a chat a restart cut off (the Mac sends its one restart note; nothing is answered for you).
+  const continueRestart = async (id: string) => {
+    if (!conn) return;
+    useApp.setState({ inboxNote: null });
+    try { await conn.call('session.continueAfterRestart', { id }); } catch { useApp.setState({ inboxNote: PHONE_WEB.copy.needs.restartFailed }); }
+  };
   const archive = async (id: string) => {
     if (!conn) return;
     useApp.setState({ inboxNote: null });
@@ -404,6 +418,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
                   // A swipe left is Deny, but nothing is sent until the Undo time is up.
                   onSwipeDeny={() => { if (p) { const pid = p.id; armed.arm(V.undoDeny, () => void deny(sid, pid)); } }}
                   onLater={() => armed.arm(V.undoLater, () => void later(sid))}
+                  onContinue={() => void continueRestart(sid)}
                   onDenyNote={() => { if (p) { setDenyText(''); setDenyNote({ id: sid, permissionId: p.id }); } }}
                   onDeny={() => { if (p) { pendingAllows.undo(p.id); void deny(sid, p.id); } }}
                   onAllow={(step) => {

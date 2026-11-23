@@ -316,7 +316,7 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   shellMode: { access: 'change', default: true, help: '! shell mode in the message box.' },
   composerVim: { access: 'change', default: false, help: 'Vim keys in the message box.' },
   shellModeExplained: { access: 'hidden', default: false, help: '' },
-  autoContinueInterrupted: { access: 'change', default: false, help: 'After a restart, chats that were working carry on by themselves.' },
+  autoContinueInterrupted: { access: 'change', default: true, help: 'After a restart, chats that were working carry on by themselves. Chats waiting for you ask again.' },
   autoContinueByProject: { access: 'change', default: null, help: 'Per project (id), override of autoContinueInterrupted.' },
   limitAutoContinue: { access: 'change', default: true, help: 'A chat that hits a usage limit continues once by itself at the reset (not in Run without asking or Auto).' },
   limitContinueMode: { access: 'change', default: 'ask', help: 'Ask me first, unless you choose automatic.' },

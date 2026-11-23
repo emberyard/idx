@@ -4,7 +4,7 @@ import type {
 } from '@idx/protocol/schemas';
 import { parseColumn } from '../util/tolerant.js';
 import { ChatLabels as ChatLabelsSchema, ChatOptions as ChatOptionsSchema, ChatSmart as ChatSmartSchema, Part } from '@idx/protocol/schemas';
-import { ACCOUNTS, LISTS, PROMPT_HISTORY, SCHEDULED_WORK, SMART_TITLES } from '@idx/protocol/config';
+import { ACCOUNTS, LISTS, PROMPT_HISTORY, RESTART_RESUME, SCHEDULED_WORK, SMART_TITLES, type RestartHeld } from '@idx/protocol/config';
 import type Database from 'better-sqlite3';
 import { skipLead } from '@idx/protocol/config-chatstd';
 import { titleFromPrompt } from '../projects/sandbox.js';
@@ -43,8 +43,10 @@ const parseHandoff = (raw: string | null | undefined): StoredHandoff | undefined
 const parseRestartInterrupt = (raw: string | null | undefined): Session['restartInterrupt'] => {
   if (!raw) return undefined;
   try {
-    const r = JSON.parse(raw) as { at?: unknown; was?: unknown };
-    return typeof r.at === 'number' && (r.was === 'working' || r.was === 'waiting') ? { at: r.at, was: r.was } : undefined;
+    const r = JSON.parse(raw) as { at?: unknown; was?: unknown; last?: unknown; held?: unknown };
+    if (typeof r.at !== 'number' || (r.was !== 'working' && r.was !== 'waiting')) return undefined;
+    const held = typeof r.held === 'string' && Object.hasOwn(RESTART_RESUME.copy.held, r.held) ? (r.held as RestartHeld) : undefined;
+    return { at: r.at, was: r.was, ...(typeof r.last === 'number' ? { last: r.last } : {}), ...(held ? { held } : {}) };
   } catch {
     return undefined;
   }
@@ -240,6 +242,16 @@ export class SessionStore {
     if (!mark) return undefined;
     const r = this.db.prepare('UPDATE sessions SET restart_interrupt = NULL WHERE id = ? AND restart_interrupt IS NOT NULL').run(id);
     return r.changes > 0 ? mark : undefined;
+  }
+
+  /** Ticket 1382: one plain row of the settings table (the restart ledger: launch times, each chat's run of auto-continues). */
+  ledgerGet(key: string): string | undefined {
+    return (this.db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined)?.value;
+  }
+
+  ledgerSet(key: string, value: string | undefined): void {
+    if (value === undefined) this.db.prepare('DELETE FROM settings WHERE key = ?').run(key);
+    else this.db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value);
   }
 
   /** IDX-77: set (or clear) the terminal handoff lock. */
@@ -496,8 +508,17 @@ export class SessionStore {
   }
 
   /** Startup: nothing runs yet, so whatever was waiting never arrived. Returns the chats that have something to hand back. */
-  outboxReturnAll(reason: string): void {
-    this.db.prepare("UPDATE outbox SET state = 'returned', reason = ? WHERE state = 'queued'").run(reason);
+  outboxReturnAll(reason: string, keep: ReadonlySet<string> = new Set()): void {
+    if (keep.size === 0) { this.db.prepare("UPDATE outbox SET state = 'returned', reason = ? WHERE state = 'queued'").run(reason); return; }
+    const ids = [...keep];
+    this.db.prepare(`UPDATE outbox SET state = 'returned', reason = ? WHERE state = 'queued' AND session_id NOT IN (${ids.map(() => '?').join(',')})`).run(reason, ...ids);
+    // Ticket 1382: what a chat that may carry on had queued stays queued. The agent's own queue died with it, so IDX holds those now (in order).
+    this.db.prepare(`UPDATE outbox SET held_by = 'host', delivery = 'queue' WHERE state = 'queued' AND session_id IN (${ids.map(() => '?').join(',')})`).run(...ids);
+  }
+
+  /** Ticket 1382: chats with a message still queued. */
+  outboxSessions(): string[] {
+    return (this.db.prepare("SELECT DISTINCT session_id FROM outbox WHERE state = 'queued'").all() as Array<{ session_id: string }>).map((r) => r.session_id);
   }
 
   /** Hands back (and forgets) the returned messages of one chat, or of all. */

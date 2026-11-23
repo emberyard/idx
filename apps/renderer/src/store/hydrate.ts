@@ -1,4 +1,5 @@
 import { showHealthNotice } from '../obs/healthNotice';
+import { showCarriedOn } from '../chat/restartNotice';
 import { startAccountMetaFeed } from '../accounts/meta';
 import { startSafetyFeed } from './safetyPrefs';
 import { startLabsFeed } from './labs';
@@ -268,6 +269,7 @@ const snoozeMap = (items: readonly Snooze[]): Record<string, Snooze> => Object.f
 
 export async function hydrate(client: HostClient, store: IdxStore): Promise<() => void> {
   const { setState: set, getState: get } = store;
+  const openActive = (): void => set((s) => ({ view: 'chats', chatsFor: null, chatsStartFilter: 'active', chatsOpened: s.chatsOpened + 1 }));
   foldMemory.sweep();
   detailsMemory.sweep();
   // Streaming deltas are applied once per frame; every other event applies at once, in order.
@@ -286,6 +288,8 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     client.on('attention.changed', ({ items }) => set({ attention: items })),
     client.on('snooze.changed', ({ items }) => set({ snoozes: snoozeMap(items) })),
     client.on('limitResume.changed', ({ items }) => set({ resumeAt: Object.fromEntries(items.map((x) => [x.sessionId, x])) })),
+    // Ticket 1382: chats that carried on by themselves after a launch: one notice, with the list of active chats behind it.
+    client.on('restart.carriedOn', (c) => { if (get().windowKind !== 'view') showCarriedOn(c, openActive); }),
     // Ticket 521: a warning that kept repeating (the host sends it only while Labs ▸ Health panel is on): one notice, in the window the person is using.
     client.on('health.notice', (n) => showHealthNotice(n, () => set({ view: 'settings', settingsSection: 'diagnostics' }))),
     client.on('project.changed', ({ project }) => {
@@ -449,6 +453,8 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     set({ boot: READY });
     // ticket 199: messages typed before a crash or quit that never reached an agent are back in their chat's message box.
     if (get().windowKind !== 'view') void takeReturned(client, store);
+    // Ticket 1382: a window that opened after the carry-on pass still gets its one notice.
+    if (get().windowKind !== 'view') void client.call('session.restartCarriedOn', {}).then((c) => showCarriedOn(c, openActive), () => undefined);
   } catch (e) {
     set({ boot: failed(e) });
   }
