@@ -36,7 +36,7 @@ export interface TabCloseOptions {
 }
 
 /**
- * IDX-1374: ONE set of closing actions for every tab strip.
+ * ticket 1374: ONE set of closing actions for every tab strip.
  * - Right-click a tab (or the context-menu key on it): Close, Close others, Close to the right, Close all.
  * - The "More tab actions" control at the strip's end (2+ tabs): Close others, Close all (from the tab in front).
  * - Middle click closes the tab.

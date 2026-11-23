@@ -45,7 +45,7 @@ export function tabDetail(t: TabLike, projectPath: string | null, home: string |
   return a.replace(/^https?:\/\//, '');
 }
 
-/** ticket 657 / IDX-1374: which tabs a "close many" closes is the shared rule (`ui/tabClose.ts`); kept here under its old names. */
+/** ticket 657 / ticket 1374: which tabs a "close many" closes is the shared rule (`ui/tabClose.ts`); kept here under its old names. */
 export { type CloseWhich as CloseMany, tabsToClose } from '../ui/tabClose';
 
 /**

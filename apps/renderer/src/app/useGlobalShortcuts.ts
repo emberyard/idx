@@ -225,7 +225,7 @@ export function useGlobalShortcuts() {
     // ticket 53 (D3): ⌘W closes what has focus (store/closeFocused.ts). An open dialog or menu keeps it (Esc closes those).
     'close.focused': () => { if (useOverlayStore.getState().count === 0) void actions.closeFocused(focusedPaneNow(), stripTabNow()); },
     'tab.reopen': () => void actions.reopenClosed(),
-    // IDX-1374: ⌥⌘W closes every tab of the strip that has focus (asking once only when a command would stop). No strip in focus: nothing.
+    // ticket 1374: ⌥⌘W closes every tab of the strip that has focus (asking once only when a command would stop). No strip in focus: nothing.
     'tabs.closeAll': () => { if (useOverlayStore.getState().count === 0) closeAllInFocusedStrip(document.activeElement); },
     'settings.open': () => actions.openSettings(),
     'project.open': () => void actions.addFolder(),

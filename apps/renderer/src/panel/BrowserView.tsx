@@ -168,7 +168,7 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
    */
   // ticket 658: the tab menu acts on the tab row it was opened from (Sites); All tabs acts on every tab (`from` = state.tabs).
   const closeMany = (which: CloseMany, pivot: string, from: readonly BrowserTab[] = state.tabs) => closeTabs(tabsToClose(from, pivot, which));
-  /** IDX-1374: the shared tab menu's close-many lands here too (each tab through `api.closeTab`, as its ×). */
+  /** ticket 1374: the shared tab menu's close-many lands here too (each tab through `api.closeTab`, as its ×). */
   const closeTabs = (gone: readonly BrowserTab[]) => {
     if (gone.length === 0) return;
     const before = state.tabs.find((t) => t.active)?.id ?? null;
@@ -218,7 +218,7 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
       if (st.panelMaximized !== prev.panelMaximized && st.rightPanel.open && prev.rightPanel.open && st.activeProjectId === projectId) useBrowserLayout.getState().set(projectId, { full: st.panelMaximized });
     });
   }, [projectId, onlyTab, store]);
-  // IDX-1374 (657): the shared tab closing actions on the Sites row (strip or side list): right-click, the ⋯ control, middle click, ⌥⌘W.
+  // ticket 1374 (657): the shared tab closing actions on the Sites row (strip or side list): right-click, the ⋯ control, middle click, ⌥⌘W.
   // Closing a page loses nothing (a half-filled form is not counted), so closing many never asks; one Undo brings them all back.
   const tabClose = useTabClose({
     tabs: rep.siteTabs, front: active?.id ?? null, noun: { one: 'tab', many: 'tabs' }, closeKeys: keysFor('close.focused'), moreTestId: 'browser-tabs-more',
@@ -395,7 +395,7 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
           {tabStrip.visible.map((t, i) => (
             <PaneTab key={t.id} draggable data-browser-tab={t.id} data-drop={dropAt?.id === t.id ? dropAt.side : undefined}
               title={readable(t.error?.url ?? t.url) || undefined}
-              // ticket 657 / IDX-1374: right-click and a middle click (⌘⇧T brings it back) go through the shared tab menu on the row.
+              // ticket 657 / ticket 1374: right-click and a middle click (⌘⇧T brings it back) go through the shared tab menu on the row.
               {...tabClose.tabAttrs(t.id)}
               onDragStart={(e) => {
                 dragSlop.begin(e); // ticket 603: a press that wobbled into a drag still selects the tab

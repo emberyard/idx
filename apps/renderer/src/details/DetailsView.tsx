@@ -113,7 +113,7 @@ function OpenedTabs({ chat, items, root, tail }: { chat: string; items: ReturnTy
   // ticket 1338: each shown tab gets its width: its whole name when there is room (up to the max); the front tab keeps its width longest.
   const font = useTabFont(stripEl, fit.visible.length);
   const widths = useTabWidths(fit.visible.map((t) => t.label), fit.visible.findIndex((t) => t.id === activeKey), strip.room, font);
-  // IDX-1374: the shared tab closing actions (right-click, the ⋯ control, middle click, ⌥⌘W). An open item is a view of the chat or a file
+  // ticket 1374: the shared tab closing actions (right-click, the ⋯ control, middle click, ⌥⌘W). An open item is a view of the chat or a file
   // (nothing here edits), so closing many never asks; there is no reopen for this pane.
   const closeById = (id: string) => { const t = tabs.find((x) => x.id === id); if (t) closeItem(t.ref); };
   const tabClose = useTabClose({

@@ -82,7 +82,7 @@ export function AgentsPane({ projectId }: { projectId: string }) {
   const tabs = view.tabs.filter((id) => runs.some((r) => r.id === id));
   const front = view.active !== 'all' && tabs.includes(view.active) ? view.active : 'all';
   const frontRun = front === 'all' ? undefined : runs.find((r) => r.id === front);
-  // IDX-1374: the shared tab closing actions on the run tabs. Closing a run's tab only takes it off this row (the run keeps going), so it never asks.
+  // ticket 1374: the shared tab closing actions on the run tabs. Closing a run's tab only takes it off this row (the run keeps going), so it never asks.
   const closeRun = (id: string) => { if (chat) useAgentsMemory.getState().close(chat, id); };
   const tabClose = useTabClose({
     tabs: useMemo(() => tabs.map((id) => ({ id })), [tabs.join('\u0000')]), // eslint-disable-line react-hooks/exhaustive-deps

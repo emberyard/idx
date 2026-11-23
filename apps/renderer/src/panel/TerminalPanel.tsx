@@ -32,7 +32,7 @@ let appliedSelect = 0;
 type OpenSpec = ComponentProps<typeof TerminalView>['open'];
 
 /**
- * IDX-1374: the ONE way a terminal tab closes (×, ⌘W, the tab menu, Close others / to the right / all, ⌥⌘W): the store drops the tab, the
+ * ticket 1374: the ONE way a terminal tab closes (×, ⌘W, the tab menu, Close others / to the right / all, ⌥⌘W): the store drops the tab, the
  * registry disposes its PTY (the shell ends), and ⌘⇧T can open a fresh one. Closing N tabs is N calls of this, never a stronger path.
  */
 export function closeTerminalTab(actions: Pick<Actions, 'closeTerminal' | 'noteClosed'>, registry: { dispose(id: string): void }, projectId: string, id: string): void {
@@ -109,7 +109,7 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
       </DialogFooter>
     </Dialog>
   );
-  // IDX-1374 (598): the shared tab closing actions: right-click, the ⋯ control, middle click, ⌥⌘W. Closing many asks once only when a command
+  // ticket 1374 (598): the shared tab closing actions: right-click, the ⋯ control, middle click, ⌥⌘W. Closing many asks once only when a command
   // would stop (the single close's rule, counted); otherwise it is immediate. Undo opens fresh shells in the same folder.
   const tabClose = useTabClose({
     tabs, front: current, noun: TAB_CLOSE.copy.terminalNoun, closeKeys: keysFor('close.focused'), moreTestId: 'terminal-tabs-more',

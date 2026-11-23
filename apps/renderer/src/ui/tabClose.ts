@@ -1,5 +1,5 @@
 /**
- * IDX-1374: the closing rules every tab strip shares (Terminal, Browser strip and side list, Opened, Agents). Pure, so the menu, the overflow
+ * ticket 1374: the closing rules every tab strip shares (Terminal, Browser strip and side list, Opened, Agents). Pure, so the menu, the overflow
  * control and the ⌥⌘W key all agree on which tabs go.
  */
 

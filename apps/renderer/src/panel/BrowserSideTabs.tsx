@@ -21,7 +21,7 @@ export function BrowserSideTabs({ tabs, onSelect, onClose, onMenu, onNew, tail }
   onClose(tab: BrowserTab): void;
   onMenu(e: MouseEvent<HTMLElement>, id: string): void;
   onNew(): void;
-  /** IDX-1374: the shared "More tab actions" control (Close others, Close all), beside New tab. */
+  /** ticket 1374: the shared "More tab actions" control (Close others, Close all), beside New tab. */
   tail?: ReactNode;
 }) {
   return (
