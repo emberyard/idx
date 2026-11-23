@@ -459,7 +459,7 @@ export function seed(id: string): void {
   waitingSeed = d.waiting;
   const loaded = sc.loaded ?? true;
   useApp.setState({
-    hosts: id === 'pair' ? [] : [{ origin: 'http://studio.tail1234.ts.net:7421', deviceId: 'd', token: 'ab'.repeat(32), label: L('Studio Mac', 'Rahul’s Mac Studio in the upstairs office (M4 Ultra)'), pairedAt: 1 }],
+    hosts: id === 'pair' ? [] : [{ origin: 'http://studio.tail1234.ts.net:7421', deviceId: 'd', token: 'ab'.repeat(32), label: L('Studio Mac', 'The studio desktop in the upstairs office (M4 Ultra)'), pairedAt: 1 }],
     conn: net, offlineSince: net === 'offline' ? now - 18 * min : null, homeLoaded: loaded, homeAt: loaded ? now - (net === 'online' ? 0 : 21 * min) : null, v2: true, labs: [],
     projects: loaded ? d.projects : [], profiles: [profile],
     sessions: loaded ? Object.fromEntries(d.sessions.map((x) => [x.id, x])) : {},
