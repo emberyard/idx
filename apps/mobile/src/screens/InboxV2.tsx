@@ -27,6 +27,7 @@ import { closeDrawer, go as goRoute, upsertSession, useApp, type Route } from '.
 import { HAIRLINE, HIT, MEDIUM, MOTION, RADIUS, SEMIBOLD, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
 import { ConnectionLine, LargeHeader, Screen, UsageGlance, ago, clock, s, statusWord, useCompactHeader } from '../ui';
 import { Button, buttonColors, CodeWell, EmptyState, GlassButton, Icon, Input, MacCard, MenuSheet, Press, Row, Section, Skeleton, T, Textarea, TextButton, type IconName, type MenuItem } from '../kit';
+import { useProbe } from '../probe';
 
 /** The list's title in the phone drawing. */
 const CHATS_TITLE = 'Chats';
@@ -262,6 +263,7 @@ function useNearLimit(): Readonly<Record<string, number>> {
  * they are from. New chat floats bottom right. The Mac card shows only when the connection is wrong (offline, or this phone was removed).
  */
 export function InboxV2({ conn }: { conn?: Connection }) {
+  const viewport = useProbe('viewport', 'inbox-list', 'inbox');
   const { c } = useTheme();
   const compact = useCompactHeader();
   const sessions = useApp((x) => x.sessions);
@@ -457,7 +459,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
           <InboxFilterButton />
         </View>
       ) : null}
-      <ScrollView ref={listRef} style={s.grow} contentContainerStyle={[st.list, { paddingBottom: SPACE.lg }]} testID="inbox-list" keyboardShouldPersistTaps="handled"
+      <ScrollView ref={(el) => { listRef.current = el; viewport?.(el); }} style={s.grow} contentContainerStyle={[st.list, { paddingBottom: SPACE.lg }]} testID="inbox-list" keyboardShouldPersistTaps="handled"
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['ink-2']} /> : undefined}>
         <DrawerRow icon="compose" label={I.compose} onPress={newChat} testID="new-chat" />
         {state === 'connecting' ? <ConnectionLine /> : null}

@@ -16,12 +16,22 @@ let truncated = [];
 // IDX-1343: layout numbers the app measured on the current scene (points), by name.
 let measures = {};
 let perf = [];
+// IDX-1354: the app's measured layout (boxes, safe-area insets, rule findings) for the current scene, asked for with /layout-req.
+let layoutReq = 0;
+let layout = null;
 const port = Number(process.env.EXPO_PUBLIC_SHOT_PORT ?? 8765);
 const server = createServer((req, res) => {
   const u = new URL(req.url ?? '/', 'http://x');
   const json = (body) => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(body)); };
-  if (u.pathname === '/scene') return json({ id, n });
-  if (u.pathname === '/set') { id = u.searchParams.get('id') ?? id; n += 1; acked = null; failed = null; truncated = []; measures = {}; return json({ id, n }); }
+  if (u.pathname === '/scene') return json({ id, n, layout: layoutReq });
+  if (u.pathname === '/layout-req') { layoutReq += 1; layout = null; return json({ layout: layoutReq }); }
+  if (u.pathname === '/layout' && req.method === 'POST') {
+    let body = '';
+    req.on('data', (d) => { body += d; });
+    req.on('end', () => { try { layout = { req: Number(u.searchParams.get('req')), ...JSON.parse(body) }; } catch { layout = { req: Number(u.searchParams.get('req')), error: 'bad json' }; } res.end('ok'); });
+    return undefined;
+  }
+  if (u.pathname === '/set') { id = u.searchParams.get('id') ?? id; n += 1; acked = null; failed = null; truncated = []; measures = {}; layout = null; return json({ id, n }); }
   // Frame samples from the pictures build's probe (one per second); /perf-read returns them and starts a new list.
   if (u.pathname === '/perf') { perf.push({ frames: Number(u.searchParams.get('frames')), ms: Number(u.searchParams.get('ms')), long: Number(u.searchParams.get('long')), max: Number(u.searchParams.get('max')), screen: Number(u.searchParams.get('screen') ?? 0), rows: Number(u.searchParams.get('rows') ?? 0), prose: Number(u.searchParams.get('prose') ?? 0) }); res.end('ok'); return undefined; }
   if (u.pathname === '/perf-read') { const out = perf; perf = []; return json(out); }
@@ -36,7 +46,7 @@ const server = createServer((req, res) => {
     return undefined;
   }
   if (u.pathname === '/measure') { const name = u.searchParams.get('name'); const pt = Number(u.searchParams.get('pt')); if (name && Number.isFinite(pt)) measures[name] = pt; res.end('ok'); return undefined; }
-  if (u.pathname === '/status') return json({ id, n, acked, failed, truncated, measures });
+  if (u.pathname === '/status') return json({ id, n, acked, failed, truncated, measures, layout });
   res.statusCode = 404; res.end();
   return undefined;
 });

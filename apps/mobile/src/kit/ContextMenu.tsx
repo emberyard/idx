@@ -4,6 +4,7 @@ import { tapHaptic } from '../haptic';
 import { HAIRLINE, MEDIUM, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Icon, T, type IconName } from './base';
 import { Sheet } from './Sheet';
+import { useProbe } from '../probe';
 
 export interface MenuItem {
   id: string; title: string; onPress: () => void;
@@ -24,8 +25,9 @@ export interface MenuItem {
 export function MenuRow({ item, first, onPick }: { item: MenuItem; first: boolean; onPick: (id: string) => void }) {
   const { c } = useTheme();
   const ink = item.destructive ? c['danger-text'] : c['foreground-strong'];
+  const probe = useProbe('target', item.testID ?? `menu-${item.id}`, item.title, { row: true, danger: !!item.destructive });
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={item.detail ? `${item.title}, ${item.detail}` : item.title}
+    <Pressable ref={probe} accessibilityRole="button" accessibilityLabel={item.detail ? `${item.title}, ${item.detail}` : item.title}
       accessibilityState={{ selected: !!item.selected, disabled: !!item.disabled }} disabled={item.disabled}
       onPress={() => onPick(item.id)} testID={item.testID ?? `menu-${item.id}`}
       style={({ pressed }) => [st.row, pressed ? { backgroundColor: c.hover } : null, item.disabled ? st.off : null]}>

@@ -6,6 +6,7 @@ import { HAIRLINE, MAX_SCALE, SPACE, TYPE, useTheme } from '../theme';
 import { updateKind } from '../links';
 import { Screen } from '../ui';
 import { Button, Grouped, Row, T } from '../kit';
+import { useProbe } from '../probe';
 
 export type UpdateKind = 'macPairing' | 'macOld' | 'appOld';
 
@@ -22,6 +23,7 @@ export function updateCopy(kind: UpdateKind, hostVersion: string | null, minVers
 export const openInSafari = (origin: string): Promise<unknown> => Linking.openURL(`${origin}/`);
 
 export function UpdateNeededScreen({ kind: asked, hostVersion, minVersion, origin, onTryAgain, onReadOnly }: { kind: UpdateKind; hostVersion: string | null; minVersion: string; origin: string; onTryAgain: () => void; onReadOnly?: () => void }) {
+  const viewport = useProbe('viewport', 'update-list', 'update');
   const { c } = useTheme();
   const C = PHONE_COMPAT.copy;
   // The older side is named from the two version numbers, so a Mac behind this app is never told to update the app.
@@ -29,7 +31,7 @@ export function UpdateNeededScreen({ kind: asked, hostVersion, minVersion, origi
   const { title, body } = updateCopy(kind, hostVersion, minVersion);
   return (
     <Screen testID="screen-update-needed">
-      <ScrollView contentContainerStyle={st.page}>
+      <ScrollView ref={viewport} contentContainerStyle={st.page}>
         <T style={[TYPE.largeTitle, { color: c['foreground-strong'] }]} accessibilityRole="header" testID="update-title" maxFontSizeMultiplier={MAX_SCALE}>{title}</T>
         <T style={[TYPE.rowTitle, { color: c['ink-2'] }]} testID="update-body">{body}</T>
         {kind === 'appOld' ? null : (

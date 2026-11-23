@@ -4,6 +4,7 @@ import { CHROME_SCALE, HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Chevron, Lift, Press, RoundButton, StopButton, T, Textarea } from '../kit';
 import { BrandMark, isBrandIcon } from '../BrandMark';
 import { PHONE_REMOTE } from '@idx/protocol/config';
+import { useProbe } from '../probe';
 
 export interface ComposerChip {
   label: string; a11y: string; testID: string; ink?: string | undefined;
@@ -41,9 +42,10 @@ export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled
   const { c } = useTheme();
   const showStop = working && value.trim() === '';
   const hasText = value.trim() !== '';
+  const probe = useProbe('chrome', 'composer', 'message box');
   if (compact) {
     return (
-      <View style={st.wrap} testID="composer-wrap">
+      <View ref={probe} style={st.wrap} testID="composer-wrap">
         <Lift level="lift" fill="lift" radius={RADIUS.composer} testID="composer-box" innerStyle={st.pillBox}>
           {notice ? <View style={st.notice}>{notice}</View> : null}
           {attachments}
@@ -66,7 +68,7 @@ export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled
     );
   }
   return (
-    <View style={st.wrap} testID="composer-wrap">
+    <View ref={probe} style={st.wrap} testID="composer-wrap">
       <Lift level="lift" fill="lift" radius={RADIUS.composer} testID="composer-box" innerStyle={st.box}>
         {notice ? <View style={st.notice}>{notice}</View> : null}
         {voice ? null : (

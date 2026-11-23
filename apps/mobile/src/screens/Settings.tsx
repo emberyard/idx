@@ -14,6 +14,7 @@ import { Grouped, NavBar, Row, Section, Segmented, SwitchRow, T, type IconName }
 import { VOICE_NOTES } from '@idx/protocol/config-voice';
 import { setSendStraightAway, useSendStraightAway } from '../chat/voice';
 import { NightlySection } from '../nightly/NightlySection';
+import { useProbe } from '../probe';
 
 const S = PHONE_REMOTE.v2.settings;
 const C = PHONE_REMOTE.copy;
@@ -26,6 +27,7 @@ const THEMES: readonly ThemeChoice[] = ['system', 'light', 'dark'];
  * The same groups as the phone page, plus Remove (the page leaves that on the Mac).
  */
 export function SettingsScreen({ conn, origin }: { conn: Connection; origin: string }) {
+  const viewport = useProbe('viewport', 'settings-list', 'settings');
   const { c } = useTheme();
   const state = useApp((x) => x.conn);
   const host = useApp((x) => x.hosts?.[0] ?? null);
@@ -73,7 +75,7 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
     <Screen testID="screen-settings">
       <NavBar title={S.title} onBack={back} backLabel={PHONE_REMOTE.app.back} />
       <ConnectionLine />
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: SPACE.xxl }}>
+      <ScrollView ref={viewport} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: SPACE.xxl }}>
         {/* The Mac: its name, whether it is reachable and which IDX it runs; then where it is and the one way to let it go. */}
         <Section first grouped title={SS.mac} testID="settings-mac" footer={NS.oneMac}>
           <Row variant="setting" first icon="desktop" testID="settings-mac-card" accessibilityLabel={`${host?.label ?? S.unknownValue}, ${status}`}>

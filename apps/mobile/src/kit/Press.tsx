@@ -2,6 +2,10 @@ import type { ReactNode } from 'react';
 import { Pressable, type AccessibilityState, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import { SPACE, TYPE, SEMIBOLD, useTheme } from '../theme';
 import { T } from './base';
+import { useProbe } from '../probe';
+
+/** Words of a control that removes, stops or refuses: the layout check keeps them apart from the safe ones. */
+export const DANGER_WORDS = /^(delete|remove|stop|deny|discard|forget|unpair|archive|reset|cancel run)\b/i;
 
 /**
  * IDX-1164 (wave 3, lane K5): the two small press targets the screens compose. `Press` is the headless one (a role, a pressed state at 60% ink, the same hit
@@ -11,8 +15,9 @@ import { T } from './base';
 export function Press({ onPress, testID, style, children, role = 'button', label, hint, state, disabled, hitSlop = SPACE.xs, ...rest }: Omit<PressableProps, 'style' | 'children' | 'accessibilityRole' | 'accessibilityLabel' | 'accessibilityHint' | 'accessibilityState'> & {
   onPress: () => void; testID: string; style?: StyleProp<ViewStyle>; children: ReactNode; role?: PressableProps['accessibilityRole']; label?: string | undefined; hint?: string | undefined; state?: AccessibilityState;
 }) {
+  const probe = useProbe('target', testID, label, { slop: hitSlop, danger: !!label && DANGER_WORDS.test(label) });
   return (
-    <Pressable {...rest} accessibilityRole={role} accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ ...state, disabled: !!disabled }} disabled={disabled} onPress={onPress} testID={testID} hitSlop={hitSlop}
+    <Pressable {...rest} ref={probe} accessibilityRole={role} accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ ...state, disabled: !!disabled }} disabled={disabled} onPress={onPress} testID={testID} hitSlop={hitSlop}
       style={({ pressed }) => [style, pressed ? { opacity: 0.6 } : null]}>
       {children}
     </Pressable>

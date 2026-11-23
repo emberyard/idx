@@ -6,6 +6,7 @@ import { back, go, useApp } from '../store';
 import { SPACE } from '../theme';
 import { ConnectionLine, Screen, ago } from '../ui';
 import { EmptyState, NavBar, Row, Section } from '../kit';
+import { useProbe } from '../probe';
 
 const A = PHONE_REMOTE.app;
 const N = PHONE_REMOTE.native.copy;
@@ -15,6 +16,7 @@ const RESULT_PAGE = 20;
 
 /** Results: the latest finished answer of each recent chat, as its one- or two-sentence summary and the files it changed. */
 export function ResultsScreen({ conn }: { conn: Connection }) {
+  const viewport = useProbe('viewport', 'results-list', 'results');
   const projects = useApp((x) => x.projects);
   const sessions = useApp((x) => x.sessions);
   const attention = useApp((x) => x.attention);
@@ -43,7 +45,7 @@ export function ResultsScreen({ conn }: { conn: Connection }) {
     <Screen testID="screen-results">
       <NavBar title={N.results} onBack={back} backLabel={A.back} />
       <ConnectionLine />
-      <ScrollView testID="results-list" contentContainerStyle={st.list}>
+      <ScrollView ref={viewport} testID="results-list" contentContainerStyle={st.list}>
         {shown.length === 0 ? <EmptyState title={N.noResults} hint={N.resultsEmpty} testID="results-empty" /> : (
           <Section first>
             {shown.map((x, i) => {

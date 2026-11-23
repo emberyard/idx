@@ -5,6 +5,7 @@ import { Chevron, Icon, T, type IconName } from './base';
 import { Press } from './Press';
 import { Lift, TopLight } from './Surfaces';
 import { BrandMark, isBrandIcon } from '../BrandMark';
+import { useProbe } from '../probe';
 
 /**
  * Phone v2 layout parts (spec MOBILE-V2-SPEC section 5). A screen is a stack of Sections; a Section is a header line and either plain rows on the page
@@ -47,8 +48,9 @@ export function NavBar({ title, subtitle, subtitleMark, onBack, backLabel, left,
 }) {
   const { c } = useTheme();
   // IDX-1113 look pass (phone drawing): round 44 pt glass buttons at the corners, the title centred between them, no divider line.
+  const probe = useProbe('chrome', testID, title);
   return (
-    <View style={st.bar} testID={testID}>
+    <View ref={probe} style={st.bar} testID={testID}>
       <View style={st.barTitle} pointerEvents="none">
         <T style={[TYPE.navTitle, { color: c['foreground-strong'] }]} numberOfLines={1} ellipsizeMode={truncate} cutOk accessibilityRole="header" accessibilityLabel={title} maxFontSizeMultiplier={CHROME_SCALE}>{title}</T>
         {subtitle ? (
@@ -89,13 +91,16 @@ export function BarIcon({ name, label, onPress, testID }: { name: IconName; labe
 /** The one floating action (New chat): an accent capsule in the thumb zone, bottom right, over the list. */
 export function FloatingAction({ label, icon, onPress, testID, bottom }: { label: string; icon: IconName; onPress: () => void; testID: string; bottom: number }) {
   const { c, name } = useTheme();
+  const probe = useProbe('chrome', `${testID}-float`, label);
   return (
     <View pointerEvents="box-none" style={[st.fabWrap, { bottom }]}>
+      <View ref={probe} pointerEvents="box-none">
       <Press onPress={onPress} testID={testID} label={label} hitSlop={0} style={[st.fab, shadowFor(name, 'lift'), { backgroundColor: c.accent, borderColor: c.rim, borderWidth: HAIRLINE }]}>
         <TopLight radius={HIT} />
         <Icon name={icon} color={c['on-accent']} size={SPACE.lg + SPACE.xs} />
         <T style={[TYPE.button, { color: c['on-accent'] }]} maxFontSizeMultiplier={CHROME_SCALE}>{label}</T>
       </Press>
+      </View>
     </View>
   );
 }

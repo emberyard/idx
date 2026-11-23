@@ -8,6 +8,7 @@ import { back, useApp } from '../store';
 import { HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { ConnectionLine, Screen } from '../ui';
 import { Button, EmptyState, NavBar, Press, Skeleton, T } from '../kit';
+import { useProbe } from '../probe';
 
 const A = PHONE_REMOTE.app;
 const W = PHONE_WEB.copy.changes;
@@ -17,6 +18,7 @@ const W = PHONE_WEB.copy.changes;
  * screen: files with their counts, numbered lines, no wrap, and "n more lines on your Mac". Revert, accept and comments stay on the Mac.
  */
 export function ChangesScreen({ conn, id, summaryId }: { conn: Connection; id: string; summaryId: string }) {
+  const viewport = useProbe('viewport', 'changes-list', 'changes');
   const { c } = useTheme();
   const session = useApp((x) => x.sessions[id]);
   const online = useApp((x) => x.conn === 'online');
@@ -45,7 +47,7 @@ export function ChangesScreen({ conn, id, summaryId }: { conn: Connection; id: s
         ) : files === null ? (online ? <Skeleton testID="changes-loading" /> : <EmptyState title={W.offline} testID="changes-offline" />)
           : files.length === 0 ? <EmptyState title={A.noChanges} testID="changes-empty" />
             : (
-              <ScrollView contentContainerStyle={st.page} testID="changes">
+              <ScrollView ref={viewport} contentContainerStyle={st.page} testID="changes">
                 {total ? <T style={[TYPE.secondary, TYPE.num, st.pad, { color: c['ink-2'] }]} testID="changes-total">{A.filesCount(files.length)} · +{total.add} −{total.del}</T> : null}
                 {files.map((f, i) => {
                   const shown = open[f.path] ?? i < 3;

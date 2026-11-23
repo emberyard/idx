@@ -6,19 +6,21 @@ import { Screen } from '../ui';
 import { Composer } from '../chat/Composer';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { PHONE_REMOTE } from '@idx/protocol/config';
+import { useProbe } from '../probe';
 
 /**
  * Pictures only (the `gallery` scene): every phone v2 primitive on one page, dark and light, so a change to the kit is judged in one picture.
  * Words are made up and never shipped in a normal build (src/shots.tsx is compiled in only for pictures).
  */
 export function Gallery() {
+  const viewport = useProbe('viewport', 'gallery-list', 'gallery');
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const noop = () => undefined;
   return (
     <Screen testID="screen-gallery" edges={['top', 'left', 'right']}>
       <NavBar title="Kit gallery" subtitle="Phone v2 primitives" onBack={noop} backLabel="Back" right={<BarIcon name="info" label="Details" onPress={noop} testID="g-info" />} />
-      <ScrollView contentContainerStyle={{ paddingBottom: FLOATING_CLEARANCE + insets.bottom }}>
+      <ScrollView ref={viewport} contentContainerStyle={{ paddingBottom: FLOATING_CLEARANCE + insets.bottom }}>
         <Section title="Plain rows" count={2} first>
           <Row testID="g-row-1" first kind="claude" title="Crop the hero image" eyebrow="marketing-site" detail="Reading Hero.tsx" detailTone="running" age="2m" onPress={noop} />
           <Row testID="g-row-2" kind="codex" title="Fix the flaky sidebar order test" eyebrow="idx" detail={PHONE_REMOTE.app.newReply} detailTone="new" age="14m" strong onPress={noop} />

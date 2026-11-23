@@ -7,6 +7,7 @@ import { go, useApp } from '../store';
 import { SPACE, TYPE, useTheme } from '../theme';
 import { LargeHeader, Screen, ago, useCompactHeader } from '../ui';
 import { EmptyState, Row, SearchField, Section, T } from '../kit';
+import { useProbe } from '../probe';
 
 const P = PHONE_V2.copy.projects;
 
@@ -26,6 +27,7 @@ export function statusParts(r: ProjectRow, branch: string | null | undefined): {
 
 /** IDX-746 P5 (lab screen 3, variant A): the project list with live status, a filter, pinned first. */
 export function ProjectsScreen({ conn }: { conn?: Connection | undefined }) {
+  const viewport = useProbe('viewport', 'projects-list', 'projects');
   const { c } = useTheme();
   const compact = useCompactHeader();
   const projects = useApp((x) => x.projects);
@@ -66,7 +68,7 @@ export function ProjectsScreen({ conn }: { conn?: Connection | undefined }) {
       <View style={st.filter}>
         <SearchField value={q} onChange={setQ} placeholder={P.filterPlaceholder} testID="projects-filter" />
       </View>
-      <ScrollView style={{ flex: 1 }} testID="projects-list" contentContainerStyle={st.list} keyboardShouldPersistTaps="handled" onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}
+      <ScrollView ref={viewport} style={{ flex: 1 }} testID="projects-list" contentContainerStyle={st.list} keyboardShouldPersistTaps="handled" onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['ink-2']} testID="projects-refresh" /> : undefined}>
         {pin.length + all.length === 0 ? <EmptyState icon="folder" title={q.trim() ? P.noMatch : P.empty} testID="projects-empty" /> : (
           <>
