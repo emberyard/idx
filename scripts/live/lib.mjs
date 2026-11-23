@@ -5,7 +5,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { createServer as createNetServer } from 'node:net';
-import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -91,6 +91,38 @@ export async function see(what, fn, ms = 8000, every = 100) {
     await sleep(Math.min(every, left));
   }
   return { ok: false, value: last };
+}
+
+/**
+ * Wait until what `fn` reads has not changed for `quietMs`, then return it. The condition is "it stopped moving"
+ * (a window resize, a chat painting in, a file being written), where a fixed pause only guessed how long that takes.
+ * Throws if it never goes quiet within `maxMs`.
+ */
+export async function quiet(what, fn, { quietMs = 400, every = 100, maxMs = 8000 } = {}) {
+  const end = Date.now() + maxMs;
+  let last; let since = Date.now(); let first = true;
+  while (Date.now() < end) {
+    let now;
+    try { now = JSON.stringify(await fn()); } catch (e) { if (e?.fatal) throw e; now = `error:${String(e)}`; }
+    if (first || now !== last) { last = now; since = Date.now(); first = false; }
+    else if (Date.now() - since >= quietMs) return last === undefined ? undefined : (last.startsWith('error:') ? undefined : JSON.parse(last));
+    await sleep(every);
+  }
+  throw new Error(`timeout waiting for ${what} to go quiet: ${String(last).slice(0, 300)}`);
+}
+
+/** The size of a directory tree: file count and newest mtime. Moves while the app is still writing into it. */
+export function dirStamp(dir) {
+  let files = 0; let newest = 0;
+  const walk = (d) => {
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      const p = join(d, e.name);
+      if (e.isDirectory()) { try { walk(p); } catch { /* gone */ } continue; }
+      try { files++; newest = Math.max(newest, statSync(p).mtimeMs); } catch { /* gone */ }
+    }
+  };
+  try { walk(dir); } catch { /* not there yet */ }
+  return { files, newest };
 }
 
 /** The first-run offer is not part of these checks. Wait until its button is there, then skip it. If it never comes, the click is a no-op. */

@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { mkdirSync, rmSync, symlinkSync } from 'node:fs';
-import { assertScratchDir, guardVerdict, hold, results, see, settled, sleep, until, untilGone, watchUntilEnds, whileLive } from './lib.mjs';
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { assertScratchDir, guardVerdict, dirStamp, hold, quiet, results, see, settled, sleep, until, untilGone, watchUntilEnds, whileLive } from './lib.mjs';
 
 test('a check rejects a string result and a missing result', () => {
   const { check, list } = results();
@@ -122,4 +122,24 @@ test('hold fails as soon as the value breaks and waits the window when it holds'
 
 test('untilGone times out while the value is still there', async () => {
   await assert.rejects(() => untilGone('stuck', () => 'still', 40, 10), /timeout waiting for stuck/);
+});
+
+test('quiet returns once the value stops changing, and throws if it never does', async () => {
+  let n = 0;
+  const v = await quiet('size', async () => (n++ < 3 ? n : 99), { quietMs: 60, every: 10, maxMs: 2000 });
+  assert.equal(v, 99);
+  let k = 0;
+  await assert.rejects(quiet('moving', async () => k++, { quietMs: 60, every: 10, maxMs: 150 }), /go quiet/);
+});
+
+test('dirStamp moves when a file is written and is empty for a missing dir', () => {
+  assert.deepEqual(dirStamp('/tmp/idx-1195-no-such-dir'), { files: 0, newest: 0 });
+  const d = join('/tmp', `idx-1195-stamp-${process.pid}`);
+  rmSync(d, { recursive: true, force: true });
+  mkdirSync(join(d, 'sub'), { recursive: true });
+  try {
+    assert.equal(dirStamp(d).files, 0);
+    writeFileSync(join(d, 'sub', 'a.json'), '{}');
+    assert.equal(dirStamp(d).files, 1);
+  } finally { rmSync(d, { recursive: true, force: true }); }
 });
