@@ -257,6 +257,20 @@ describe('Settings > Phone (ticket 624)', () => {
     await waitFor(() => expect(client.calls.some((c) => c.method === 'phone.startPairing')).toBe(true));
   });
 
+  it('ticket 1369: the QR on screen is replaced when the Mac ends its code (sent unencrypted)', async () => {
+    let n = 0;
+    const st = on({ sealedPort: 47626, sealedUrls: ['http://192.168.1.5:47626'], findOn: true, unencryptedHome: false });
+    const client = createFakeHost({
+      'phone.status': () => st,
+      'phone.startPairing': () => { n += 1; return { code: `ABCD234${n}`, url: 'http://192.168.1.5:47625/pair', scan: `http://192.168.1.5:47625/pair?s=${'B'.repeat(43)}&r=${'ab'.repeat(16)}#ABCD234${n}`, expiresAt: Date.now() + 60_000, qr: [[true]] } as never; },
+    });
+    renderWithIdx(ui, { ...phone, client });
+    await waitFor(() => expect(n).toBe(1));
+    act(() => { client.emit('phone.changed', { ...st, pairCodeEndedAt: Date.now(), pairRefusal: { at: Date.now(), reason: 'appOld', count: 1 } }); });
+    await waitFor(() => expect(n).toBe(2));
+    expect(await screen.findByText(PHONE_ENTRY.refused('appOld', 1))).toBeInTheDocument();
+  });
+
   it('IDX-1347: an iPhone app not paired with the seal gets one quiet line, Pair again, with the home Wi-Fi QR button', async () => {
     let calls = 0;
     const client = createFakeHost({

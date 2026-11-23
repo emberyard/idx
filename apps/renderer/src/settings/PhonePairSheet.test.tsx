@@ -66,6 +66,23 @@ describe('IDX-1362 Use IDX from your iPhone', () => {
     expect(screen.queryByTestId('phone-sheet-pair-another')).toBeNull();
   });
 
+  it('ticket 1369: a code the Mac ended (sent unencrypted by an old iPhone app) is replaced at once; repeats are one quiet line with a count', async () => {
+    let n = 0;
+    const client = createFakeHost({ 'phone.status': () => base(), 'phone.startPairing': () => { n += 1; return { ...code(), code: n === 1 ? 'ABCD2345' : 'EFGH6789' }; } });
+    const { user } = renderWithIdx(<Sidebar />, { client });
+    await user.click(within(screen.getByTestId('sidebar-footer')).getByRole('button', { name: PHONE_ENTRY.label }));
+    expect(await screen.findByTestId('phone-qr')).toBeInTheDocument();
+    expect(n).toBe(1);
+    act(() => { client.emit('phone.changed', base({ pairCodeEndedAt: Date.now(), pairRefusal: { at: Date.now(), reason: 'appOld', count: 3 } })); });
+    await waitFor(() => expect(n).toBe(2));
+    const line = await screen.findByTestId('phone-sheet-refused');
+    expect(line).toHaveTextContent(PHONE_ENTRY.refused('appOld', 3));
+    expect(line).toHaveTextContent('(3 times)');
+    expect(line).toHaveAttribute('role', 'status');
+    expect(line.textContent).not.toMatch(/unencrypted/i);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('a phone already paired: names it and offers "Pair another" (no code until asked)', async () => {
     const client = createFakeHost({ 'phone.status': () => base({ devices: [{ id: 'd1', name: 'Ada’s iPhone', pairedAt: 1, connected: 1, seenThisRun: true }] }), 'phone.startPairing': () => code() });
     const { user } = renderWithIdx(<Sidebar />, { client });

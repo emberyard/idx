@@ -68,6 +68,8 @@ export function PhonePairSheet({ open, onOpenChange }: { open: boolean; onOpenCh
         // A phone just paired and connected: its code is used up (the Mac dropped it). ticket 1365: a pairing still waiting for the phone's
         // first sealed session keeps the sheet as it is (if the phone never finishes, the Mac undoes it).
         if (prev && next.devices.filter((d) => d.seenThisRun).length > prev.devices.filter((d) => d.seenThisRun).length) { setPairing(null); setAnother(false); minted.current = false; }
+        // ticket 1369: the Mac ended the shown code (it travelled unencrypted): drop it; a new one is made at once while the sheet is open.
+        else if (next.pairCodeEndedAt !== undefined && next.pairCodeEndedAt !== prev?.pairCodeEndedAt) { setPairing(null); minted.current = false; }
         return next;
       });
     });
@@ -132,7 +134,8 @@ export function PhonePairSheet({ open, onOpenChange }: { open: boolean; onOpenCh
             <p className="type-body" data-testid="phone-sheet-scan">{PHONE_ENTRY.scan}</p>
           </>
         ) : null}
-        {s?.pairRefusal ? <p className="type-meta text-danger-text" role="alert" data-testid="phone-sheet-refused"><CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{PHONE_ENTRY.refused(s.pairRefusal.reason)}</p> : null}
+        {/* ticket 1369: one quiet line with a count, never an alert per attempt. */}
+        {s?.pairRefusal ? <p className="type-meta text-muted-foreground" role="status" data-testid="phone-sheet-refused">{PHONE_ENTRY.refused(s.pairRefusal.reason, s.pairRefusal.count)}</p> : null}
         {s && s.devices.length > 0 ? (
           <ul className="flex flex-col gap-1" data-testid="phone-sheet-paired">
             {s.devices.map((d) => (

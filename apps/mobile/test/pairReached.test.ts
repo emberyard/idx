@@ -43,6 +43,9 @@ describe('IDX-1365 pairing says what failed', () => {
       globalThis.fetch = jest.fn(async (url: unknown) => (String(url).endsWith('/api/info') ? json(200, info) : json(status, status === 403 ? { error: 'failed' } : null))) as typeof fetch;
       expect(await pair({ origin: home, code: 'ABCDEFGH', link: SECRET }, 'iPhone')).toEqual({ ok: false, error: 'tooOld' });
     }
+    // IDX-1369: the fix is updating the app, never turning encryption off on the Mac.
+    expect(PHONE_REMOTE.native.copy.pairReached.tooOld).toMatch(/update the IDX app on this iPhone/i);
+    expect(PHONE_REMOTE.native.copy.pairReached.tooOld).not.toMatch(/unencrypted/i);
   });
 
   it('the Mac answered inside the seal and refused: qrClosed; a wrong code stays "wrong"; a seal never opened stays "failed"', async () => {
