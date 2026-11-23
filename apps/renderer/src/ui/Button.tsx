@@ -63,11 +63,16 @@ export interface ButtonProps extends ComponentProps<'button'> {
   selectedTone?: 'neutral' | 'accent';
   /** `danger` only: the filled red of a confirm dialog's final action (the one place red is a fill). */
   solid?: boolean;
+  /**
+   * ticket 1355: `text` = a button that reads as a line of text, at regular weight (the composer's chips, the transcript's disclosure lines and
+   * folds). The one named exception to the button weight (500); its size still comes from `size` (and the transcript's meta scope).
+   */
+  look?: 'text';
 }
-export function Button({ variant = 'primary', size = 'md', loading = false, selectedTone = 'neutral', solid = false, className, type = 'button', children, ...rest }: ButtonProps) {
+export function Button({ variant = 'primary', size = 'md', loading = false, selectedTone = 'neutral', solid = false, look, className, type = 'button', children, ...rest }: ButtonProps) {
   const v = canonical(variant);
   return (
-    <button type={type} className={cn(base, variants[v], sizes[size], selectedTone === 'accent' && 'aria-pressed:bg-accent-surface aria-pressed:hover:bg-accent-surface', v === 'danger' && solid && DANGER_SOLID, className)} data-kit="button" data-variant={v} data-size={size} data-loading={loading || undefined} aria-busy={loading || undefined} {...rest}>
+    <button type={type} className={cn(base, variants[v], sizes[size], selectedTone === 'accent' && 'aria-pressed:bg-accent-surface aria-pressed:hover:bg-accent-surface', v === 'danger' && solid && DANGER_SOLID, look === 'text' && 'font-normal', className)} data-kit="button" data-look={look} data-variant={v} data-size={size} data-loading={loading || undefined} aria-busy={loading || undefined} {...rest}>
       {loading ? <span data-button-loader aria-hidden className="inline-grid size-icon shrink-0 place-items-center"><Loader className="size-icon-status! text-current!" /></span> : null}
       {loading ? <span data-button-label>{children}</span> : children}
     </button>
@@ -97,6 +102,7 @@ export function IconButton({ label, variant = 'ghost', size = 'md', shape = 'squ
       className={cn('px-0', iconSizes[size], shape === 'round' ? 'rounded-full' : 'rounded-md', isSubtle && subtle, className)}
       {...rest}
       data-kit="icon-button"
+      data-shape={shape}
       data-variant={isSubtle ? 'subtle' : canonical(variant)}
     />
   );

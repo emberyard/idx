@@ -74,7 +74,7 @@ export function ThreadMarker({ kind, label, from, to, detail, action, children, 
       <div role="separator" aria-label={name} className="type-meta flex min-w-0 items-center gap-3 text-subtle-foreground">
         <span aria-hidden className="h-hairline min-w-6 flex-1 bg-separator" />
         {foldable ? (
-          <Button variant="quiet" size="sm" {...fold.buttonProps} className="min-w-0 max-w-full gap-1.5 font-normal text-subtle-foreground">
+          <Button look="text" variant="quiet" size="sm" {...fold.buttonProps} className="min-w-0 max-w-full gap-1.5 text-subtle-foreground">
             {words}
           </Button>
         ) : (

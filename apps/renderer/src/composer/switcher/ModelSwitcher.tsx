@@ -110,9 +110,9 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
   const modelTitle = [`Model: ${shown}`, effort ? MODEL_MENU.copy.effort(effortWord(effort)) : null, agentTitle, said].filter(Boolean).join('. ');
   return (
     <Tooltip label={modelTitle} className="min-w-0 shrink">
-      <Button ref={anchorRef} variant="ghost" data-picker="model" data-cli={cli} data-locked={locked || undefined} aria-label={`Model: ${shown}`} {...(modelTitle !== `Model: ${shown}` ? { 'aria-description': modelTitle } : {})}
+      <Button look="text" ref={anchorRef} variant="ghost" data-picker="model" data-cli={cli} data-locked={locked || undefined} aria-label={`Model: ${shown}`} {...(modelTitle !== `Model: ${shown}` ? { 'aria-description': modelTitle } : {})}
         aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? trayId(scope) : undefined}
-        onClick={toggle} size="sm" className="min-w-0 max-w-full shrink gap-2 border-0 font-normal text-muted-foreground shadow-none">
+        onClick={toggle} size="sm" className="min-w-0 max-w-full shrink gap-2 border-0 text-muted-foreground shadow-none">
         <AgentMark agent={cli} mark={profile?.config?.acpMark} />
         <span data-picker-label className="min-w-14 max-w-56 shrink truncate font-medium text-foreground">{label}</span>
         {several && profile ? <span data-picker-account className="min-w-0 max-w-32 shrink-[2] truncate text-muted-foreground">{MODEL_SWITCHER.copy.chipAccount(profile.label)}</span> : null}

@@ -48,7 +48,7 @@ export function Entry({ entry, live = false, now = 0, foldId }: { entry: WorkEnt
   return (
     <div data-fold={foldId}>
       <div data-reveal-group="" className="group/step flex min-w-0 items-center rounded-md hover:bg-hover">
-        <Button variant="quiet" size="sm" {...fold.buttonProps} disabled={empty} className={cn('min-w-0 flex-1 justify-start font-normal disabled:opacity-100', STEP_GRID.row)}>
+        <Button look="text" variant="quiet" size="sm" {...fold.buttonProps} disabled={empty} className={cn('min-w-0 flex-1 justify-start disabled:opacity-100', STEP_GRID.row)}>
           <Brain aria-hidden className={cn(STEP_GRID.icon, 'text-muted-foreground')} />
           <span className="type-ui shrink-0 text-muted-foreground">{WORK_ROW.thoughtStep}</span>
           {empty || fold.open ? null : <span data-thought-line title={thinkingLabel(entry.text)} className="type-ui min-w-0 truncate text-foreground">{thoughtLine(entry.text)}</span>}
@@ -75,7 +75,7 @@ function LiveSteps({ item, now, level, thoughtOnly, panelProps }: {
   return (
     <div {...panelProps} data-steps className={cn('mt-1 pb-2', STEP_GRID.indent)}>
       {hidden > 0 ? (
-        <Button variant="quiet" size="sm" data-earlier-steps className={cn('justify-start self-start font-normal text-muted-foreground', STEP_GRID.row)} onClick={() => setAll(true)}>
+        <Button look="text" variant="quiet" size="sm" data-earlier-steps className={cn('justify-start self-start text-muted-foreground', STEP_GRID.row)} onClick={() => setAll(true)}>
           <Ellipsis aria-hidden className={STEP_GRID.icon} />
           <span className="type-ui">{WORK_ROW.earlierSteps(hidden)}</span>
         </Button>
@@ -134,8 +134,8 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
       </span>
     </p>
   ) : (
-    <Button variant="quiet" size="sm" {...fold.buttonProps} disabled={empty}
-      {...(usageTitle ? { 'aria-description': usageTitle } : {})} className={cn('type-meta -my-1 justify-start font-normal min-w-0 max-w-full text-subtle-foreground', STEP_GRID.button)}>
+    <Button look="text" variant="quiet" size="sm" {...fold.buttonProps} disabled={empty}
+      {...(usageTitle ? { 'aria-description': usageTitle } : {})} className={cn('type-meta -my-1 justify-start min-w-0 max-w-full text-subtle-foreground', STEP_GRID.button)}>
       {/* ticket 942: the label never pulses. The live line under the thread is its one moving mark; a pulsing label beside it was a second. */}
       <span data-work-label data-live={item.live || undefined} className="min-w-0 truncate">
         {/* A running block leads with the step it is on (present tense, replaced as it moves on); a finished one with "Worked for <time>". */}

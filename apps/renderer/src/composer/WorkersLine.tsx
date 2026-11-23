@@ -18,8 +18,8 @@ export function WorkersLine({ sessionId }: { sessionId: string }) {
   const label = parts.needs ? `${parts.text} · ${parts.needs}` : parts.text;
   const open = () => { useAgentsMemory.getState().showAll(sessionId); panes.open('agents'); };
   return (
-    <Button variant="quiet" size="sm" data-testid="workers-line" aria-label={label} onClick={open}
-      className="mb-1 w-full min-w-0 justify-start gap-1 text-left font-normal">
+    <Button look="text" variant="quiet" size="sm" data-testid="workers-line" aria-label={label} onClick={open}
+      className="mb-1 w-full min-w-0 justify-start gap-1 text-left">
       <span className="min-w-0 truncate">{parts.text}</span>
       {parts.needs ? <><span aria-hidden>{' · '}</span><span className="shrink-0 text-attn-text">{parts.needs}</span></> : null}
       <ChevronRight aria-hidden className="size-icon-sm shrink-0" />

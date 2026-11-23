@@ -86,3 +86,15 @@ it('IconButton has the four contract variants, needs a label, and offers a Toolt
   await user.tab();
   expect(await screen.findByRole('tooltip')).toHaveTextContent('Close');
 });
+
+it('ticket 1355: look="text" is the one named regular-weight look, marked for the consistency check; round and transcript shapes are marked too', () => {
+  render(<><Button look="text" variant="quiet" size="sm">Read 1 file</Button><Button variant="quiet" size="sm">Show all</Button><IconButton label="Send" shape="round">+</IconButton></>);
+  const text = screen.getByRole('button', { name: 'Read 1 file' });
+  expect(text).toHaveAttribute('data-look', 'text');
+  expect(text.className).toContain('font-normal');
+  expect(text.className).not.toContain('font-medium');
+  const plain = screen.getByRole('button', { name: 'Show all' });
+  expect(plain).not.toHaveAttribute('data-look');
+  expect(plain.className).toContain('font-medium');
+  expect(screen.getByRole('button', { name: 'Send' })).toHaveAttribute('data-shape', 'round');
+});

@@ -109,7 +109,7 @@ export function AgentsPane({ projectId }: { projectId: string }) {
         {frontRun ? (
           <span className="ml-auto flex shrink-0 items-center gap-0.5">
             <Tooltip label={AGENT_RUNS.pane.followHint}>
-              <Button size="sm" variant="quiet" aria-pressed={view.follow} data-follow={view.follow || undefined} className="font-normal text-muted-foreground" onClick={() => mem.setFollow(chat, !view.follow)}>{AGENT_RUNS.pane.follow}</Button>
+              <Button look="text" size="sm" variant="quiet" aria-pressed={view.follow} data-follow={view.follow || undefined} className="text-muted-foreground" onClick={() => mem.setFollow(chat, !view.follow)}>{AGENT_RUNS.pane.follow}</Button>
             </Tooltip>
             <span ref={menuAnchor}><IconButton label={AGENT_RUNS.pane.more} size="sm" variant="quiet" aria-haspopup="menu" aria-expanded={menu} data-agents-more onClick={() => setMenu(true)}><Ellipsis /></IconButton></span>
           </span>

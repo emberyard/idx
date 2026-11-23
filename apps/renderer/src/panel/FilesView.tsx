@@ -238,7 +238,7 @@ export function FilesView({ projectId }: { projectId: string }) {
         <div className="flex shrink-0 items-center gap-1 px-3 py-2">
           <div className="relative min-w-0 flex-1">
             <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-icon -translate-y-1/2 text-muted-foreground" />
-            <Input type="search" aria-label="Filter files" placeholder="Filter files" value={query} className="h-control-sm pl-8 text-sm"
+            <Input type="search" size="sm" aria-label="Filter files" placeholder="Filter files" value={query} className="pl-8 text-sm"
               onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); e.stopPropagation(); setQuery(''); } }} />
           </div>
           {!filtering && folders.any ? (

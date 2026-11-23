@@ -78,7 +78,7 @@ export function EffortPicker({ compact = false, className, hideDimmed = false }:
     <DropdownMenu label={CHAT_OPTIONS.effortTitle} side="top" entries={entries}
       trigger={(p) => (
         <Tooltip label={name} className="min-w-0 max-w-full shrink-1000000!">
-        <Button {...p} aria-label={name} variant="ghost" data-picker="effort" className={`h-control-sm shrink-1000000! gap-1 px-2 text-muted-foreground min-w-(--picker-min) ${className ?? ''}`}>
+        <Button {...p} aria-label={name} variant="ghost" size="sm" look="text" data-picker="effort" className={`shrink-1000000! gap-1 px-2 text-muted-foreground min-w-(--picker-min) ${className ?? ''}`}>
           <Brain />{compact ? null : <span data-picker-label className="truncate">{effortLabel(shown)}</span>}<ChevronDown />
         </Button>
         </Tooltip>

@@ -21,7 +21,7 @@ export function ApprovalRow({ part, id, repeat }: { part: NoticePart & { approva
   const Icon = ran ? ShieldAlert : ShieldCheck;
   return (
     <div data-approval-row data-level={a.level} data-bypass-ran={ran ? ran.kinds.join(' ') : undefined} className="text-xs text-muted-foreground">
-      <Button variant="quiet" size="sm" {...fold.buttonProps} aria-expanded={more ? fold.open : undefined} disabled={!more} className="w-full justify-start gap-1.5 font-normal disabled:opacity-100">
+      <Button look="text" variant="quiet" size="sm" {...fold.buttonProps} aria-expanded={more ? fold.open : undefined} disabled={!more} className="w-full justify-start gap-1.5 disabled:opacity-100">
         {more ? <FoldChevron open={fold.open} /> : <span aria-hidden className="size-icon shrink-0" />}
         <Icon aria-hidden className={cn('size-icon-sm shrink-0', ran && 'text-error-foreground')} />
         <span className={cn('shrink-0', ran && 'font-medium text-foreground')}>{part.title}</span>
