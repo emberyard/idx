@@ -158,10 +158,28 @@ export interface PhoneDeviceInfo {
 }
 
 const DEVICE_TEXT_MAX = 40;
+/**
+ * Invisible or direction-changing characters a label could hide: C0/C1 controls and DEL, soft hyphen (U+00AD), Arabic letter mark
+ * (U+061C), Mongolian vowel separator (U+180E), zero-width and direction marks (U+200B-200F), embeddings and overrides (U+202A-202E),
+ * isolates (U+2066-2069), deprecated format characters (U+206A-206F), variation selectors (U+FE00-FE0F) and tag characters (U+E0000-E007F).
+ */
+const INVISIBLE = /[\u{0}-\u{1f}\u{7f}-\u{9f}\u{ad}\u{61c}\u{180e}\u{200b}-\u{200f}\u{202a}-\u{202e}\u{2066}-\u{206f}\u{fe00}-\u{fe0f}\u{e0000}-\u{e007f}]/gu;
+/**
+ * The longest start of `s` that fits in `max` UTF-16 units (the stored schema's limit) and ends between user-perceived characters, so an
+ * emoji or accented letter is never cut in two.
+ */
+function fitGraphemes(s: string, max: number): string {
+  if (s.length <= max) return s;
+  const Seg = (Intl as { Segmenter?: typeof Intl.Segmenter }).Segmenter;
+  const parts = Seg ? Array.from(new Seg(undefined, { granularity: 'grapheme' }).segment(s), (x) => x.segment) : Array.from(s);
+  let out = '';
+  for (const p of parts) { if (out.length + p.length > max) break; out += p; }
+  return out;
+}
 const cleanText = (v: unknown): string | undefined => {
   if (typeof v !== 'string') return undefined;
-  // Printable only (no control or bidi characters), one line, short.
-  const s = v.replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩]/g, '').replace(/\s+/g, ' ').trim().slice(0, DEVICE_TEXT_MAX);
+  // Printable only (no control, bidi or other invisible characters), one line, short. Ticket 1376 (review 5, H-2, H-4).
+  const s = fitGraphemes(v.replace(INVISIBLE, '').replace(/\s+/g, ' ').trim(), DEVICE_TEXT_MAX).trim();
   return s === '' ? undefined : s;
 };
 

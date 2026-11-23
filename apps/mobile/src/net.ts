@@ -193,16 +193,26 @@ export type PairFailed = { ok: false; error: PairFailure; detail?: string };
  */
 export function pairDetail(step: string, what: string, origin: string | null, key: boolean): string {
   let where = '';
-  try { if (origin) where = new URL(origin).host; } catch { where = ''; }
+  // Ticket 1376 (H-1): an IPv4 address shows only its first two parts ("192.168.x.x:47625"), enough to tell one network from another.
+  try { if (origin) where = new URL(origin).host.replace(/^(\d+\.\d+)\.\d+\.\d+(?=:|$)/, '$1.x.x'); } catch { where = ''; }
   return ['step: ' + step, what, where, key ? 'key on' : 'key off'].filter((x) => x !== '').join(' · ');
 }
 
-/** IDX-1373: what a socket's error event says, cut to a status code when it names one (React Native: "...bad response code ... 403"). */
+/** Ticket 1376 (H-3): text the Mac sent, as it may appear in the Details line: plain characters only, short. */
+export function macText(v: unknown): string {
+  return String(v).replace(/[^A-Za-z0-9 .:-]/g, '').slice(0, 32).trim();
+}
+
+/**
+ * IDX-1373: what a socket's error event says. Ticket 1376 (H-5): "http <n>" only from a status the event carries as a number (never a
+ * number found in its text, which may be part of an address); otherwise the text, plain characters only, short.
+ */
 export function socketWhy(event: unknown): string {
-  const m = typeof event === 'object' && event !== null && typeof (event as { message?: unknown }).message === 'string' ? (event as { message: string }).message : '';
-  const code = /\b([1-5]\d\d)\b/.exec(m)?.[1];
-  if (code) return `http ${code}`;
-  return m ? m.replace(/[^\w .:-]/g, '').slice(0, 48) : 'closed';
+  if (typeof event !== 'object' || event === null) return 'closed';
+  const status = (event as { status?: unknown }).status;
+  if (typeof status === 'number' && Number.isInteger(status) && status >= 100 && status <= 599) return `http ${status}`;
+  const m = (event as { message?: unknown }).message;
+  return typeof m === 'string' && m !== '' ? m.replace(/[^\w .:-]/g, '').replace(/\b(\d+\.\d+)\.\d+\.\d+\b/g, '$1.x.x').slice(0, 48) : 'closed';
 }
 
 type RawWs = new (url: string) => { readyState: number; send(d: Uint8Array): void; close(): void; addEventListener(t: 'open' | 'close' | 'error' | 'message', l: (e: unknown) => void): void; binaryType?: string };
@@ -230,7 +240,7 @@ async function pairInSeal(t: PairTarget, name: string, sec: NonNullable<ReturnTy
   // Mac, a newer one shown, or ten minutes passed). Never "check that your Mac is on": it was reached.
   if (!r.ok) {
     const detail = !seen.opened ? pairDetail('open link', seen.why ?? 'no answer', t.origin, true)
-      : pairDetail('sealed pairing', `${r.error}${'sealRefused' in r && r.sealRefused ? ' refused' : ''}${'macRefused' in r && r.macRefused ? ' closed' : ''}`, t.origin, true);
+      : pairDetail('sealed pairing', `${macText(r.error)}${'sealRefused' in r && r.sealRefused ? ' refused' : ''}${'macRefused' in r && r.macRefused ? ' closed' : ''}`, t.origin, true);
     return { ok: false, error: (['wrong', 'expired', 'limited', 'full'] as const).find((e) => e === r.error) ?? ('sealRefused' in r && r.sealRefused ? 'sealUsed' : 'macRefused' in r && r.macRefused ? 'qrClosed' : 'failed'), detail };
   }
   const addresses = keptAddresses(t.origin, r.addresses);
