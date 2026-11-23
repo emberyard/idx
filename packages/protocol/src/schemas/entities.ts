@@ -564,6 +564,15 @@ export const PhoneDevice = z.object({
   pairAgain: z.boolean().optional(),
   /** IDX-1347: when this pairing replaced an earlier pairing of the same phone (Settings shows one dated line). */
   replacedAt: z.number().optional(),
+  /** IDX-1365: this phone connected (or paired) since this Mac app started. The sheet keeps the QR up until one has. */
+  seenThisRun: z.boolean().optional(),
+  /** IDX-1365: paired inside the seal, but the phone has not opened its first sealed session yet (undone if it never does). */
+  pending: z.boolean().optional(),
+  /**
+   * IDX-1365: this pairing cannot connect as things are: it was made without encryption (for example copied from the regular IDX app,
+   * or a phone paired before encrypted home Wi-Fi), unencrypted home Wi-Fi is off and Tailscale does not run. Nothing is removed.
+   */
+  cannotConnect: z.literal('plainOff').optional(),
 });
 export type PhoneDevice = z.infer<typeof PhoneDevice>;
 
@@ -629,6 +638,11 @@ export const PhoneRemoteStatus = z.object({
   findIgnored: z.array(z.object({ id: z.string().min(1), name: z.string(), at: z.number() })).optional(),
   /** IDX-1356: this Mac's name in its Bonjour advert, while it advertises. */
   findName: z.string().optional(),
+  /**
+   * IDX-1365: the last pairing attempt that reached this Mac and was refused, in the last 15 minutes, and why. `appOld` = it tried to
+   * pair without encryption on the Wi-Fi while unencrypted home Wi-Fi is off (an iPhone app older than this Mac expects, or a browser).
+   */
+  pairRefusal: z.object({ at: z.number(), reason: z.enum(['appOld', 'wrong', 'expired', 'limited', 'full', 'failed']) }).optional(),
   devices: z.array(PhoneDevice),
 });
 export type PhoneRemoteStatus = z.infer<typeof PhoneRemoteStatus>;

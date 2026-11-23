@@ -1,0 +1,26 @@
+{
+  "_doc": "IDX-1365: iPhone app builds that are out, pinned by the commit their embedded JS came from. scripts/compat/shipped-phones.mjs pairs each with a Mac from this tree as a Wi-Fi caller. Add a row whenever a phone build ships (TestFlight log: 'Uploaded version X build Y'); drop one only when no phone can still run it.",
+  "clients": [
+    {
+      "id": "nightly-2611231200",
+      "what": "IDX Nightly iPhone app, TestFlight build 2611231200 (23 Nov 2026, built from d371cac88 = dev 89fc76c48 + the TestFlight script)",
+      "commit": "89fc76c48",
+      "deviceKey": true,
+      "channel": "nightly",
+      "cases": [
+        { "plain": "off", "expect": "pairs" }
+      ]
+    },
+    {
+      "id": "stable-0.1.87-2611202001",
+      "what": "IDX Remote (stable) 0.1.87, TestFlight build 2611202001 (20 Nov 2026, release v0.1.87 = b32d57607); no device key, no sealed path",
+      "commit": "b32d576073c7c9d747c97853a06ee06959c80245",
+      "deviceKey": false,
+      "channel": "stable",
+      "cases": [
+        { "plain": "on", "expect": "pairs" },
+        { "plain": "off", "expect": "refused", "refusal": "appOld", "why": "it can pair only in the clear, and a Mac with unencrypted home Wi-Fi off refuses that on the Wi-Fi (security rule); the Mac must say so and keep nothing" }
+      ]
+    }
+  ]
+}

@@ -37,8 +37,37 @@ describe('IDX-1362 Use IDX from your iPhone', () => {
     expect(screen.getByRole('dialog', { name: PHONE_ENTRY.label })).toBeInTheDocument();
   });
 
+  it('IDX-1365: old pairings (none connected since this Mac app started) keep the QR up, each named with its age, and the Mac says why an attempt was refused', async () => {
+    const day = 86_400_000;
+    const now = Date.now();
+    const client = createFakeHost({
+      'phone.status': () => base({
+        pairRefusal: { at: now - 60_000, reason: 'appOld' },
+        devices: [
+          { id: 'd1', name: 'iPhone', pairedAt: now - 26 * day, lastSeenAt: now - 3 * day, connected: 0, cannotConnect: 'plainOff' },
+          { id: 'd2', name: 'iPhone', pairedAt: now - 22 * day, connected: 0, pending: true },
+        ],
+      }),
+      'phone.startPairing': () => code(),
+    });
+    const { user } = renderWithIdx(<Sidebar />, { client });
+    await user.click(within(screen.getByTestId('sidebar-footer')).getByRole('button', { name: PHONE_ENTRY.label }));
+    const sheet = await screen.findByTestId('phone-pair-sheet');
+    // The QR is up at once, labelled "Pair another"; nothing reads as if the phone in the owner's hand were paired.
+    expect(await within(sheet).findByTestId('phone-qr')).toBeInTheDocument();
+    expect(within(sheet).getByTestId('phone-sheet-pair-another-label')).toHaveTextContent(PHONE_ENTRY.pairAnother);
+    expect(within(sheet).queryByText(/^Paired:/)).toBeNull();
+    const rows = within(sheet).getAllByTestId('phone-sheet-device');
+    expect(rows[0]).toHaveTextContent('iPhone · paired 26d ago · last seen 3d ago');
+    expect(within(rows[0]!).getByTestId('phone-sheet-cannot-connect')).toHaveTextContent(PHONE_ENTRY.cannotConnect);
+    expect(rows[1]).toHaveTextContent(`iPhone · paired 22d ago · not connected yet · ${PHONE_ENTRY.pending}`);
+    expect(within(sheet).getByTestId('phone-sheet-refused')).toHaveTextContent(PHONE_ENTRY.refused('appOld'));
+    // No separate "Pair another" button while the QR is already up.
+    expect(screen.queryByTestId('phone-sheet-pair-another')).toBeNull();
+  });
+
   it('a phone already paired: names it and offers "Pair another" (no code until asked)', async () => {
-    const client = createFakeHost({ 'phone.status': () => base({ devices: [{ id: 'd1', name: 'Ada’s iPhone', pairedAt: 1, connected: 1 }] }), 'phone.startPairing': () => code() });
+    const client = createFakeHost({ 'phone.status': () => base({ devices: [{ id: 'd1', name: 'Ada’s iPhone', pairedAt: 1, connected: 1, seenThisRun: true }] }), 'phone.startPairing': () => code() });
     const { user } = renderWithIdx(<Sidebar />, { client });
     await user.click(within(screen.getByTestId('sidebar-footer')).getByRole('button', { name: PHONE_ENTRY.label }));
     expect(await screen.findByTestId('phone-sheet-paired')).toHaveTextContent('Ada’s iPhone');
@@ -76,7 +105,7 @@ describe('IDX-1362 Use IDX from your iPhone', () => {
     const { user } = renderWithIdx(<Sidebar />, { client });
     await user.click(within(screen.getByTestId('sidebar-footer')).getByRole('button', { name: PHONE_ENTRY.label }));
     await screen.findByTestId('phone-qr');
-    act(() => { client.emit('phone.changed', base({ devices: [{ id: 'd1', name: 'iPhone', pairedAt: Date.now(), connected: 1 }] })); });
+    act(() => { client.emit('phone.changed', base({ devices: [{ id: 'd1', name: 'iPhone', pairedAt: Date.now(), connected: 1, seenThisRun: true }] })); });
     expect(await screen.findByTestId('phone-sheet-paired')).toHaveTextContent('iPhone');
     expect(screen.queryByTestId('phone-qr')).toBeNull();
   });
@@ -121,7 +150,7 @@ describe('IDX-1362 Use IDX from your iPhone', () => {
     const { user } = renderWithIdx(<Sidebar />, { client });
     await user.click(within(screen.getByTestId('sidebar-footer')).getByRole('button', { name: PHONE_ENTRY.label }));
     await screen.findByTestId('phone-qr');
-    act(() => { client.emit('phone.changed', base({ devices: [{ id: 'd1', name: 'iPhone', pairedAt: Date.now(), connected: 1 }] })); });
+    act(() => { client.emit('phone.changed', base({ devices: [{ id: 'd1', name: 'iPhone', pairedAt: Date.now(), connected: 1, seenThisRun: true }] })); });
     await waitFor(() => expect(screen.queryByTestId('phone-qr')).toBeNull());
     await user.click(screen.getByTestId('phone-sheet-done'));
     expect(cancels(client)).toBe(0);

@@ -185,7 +185,7 @@ describe('Settings > Phone (ticket 624)', () => {
   });
 
   it('ticket 1362: with unencrypted home Wi-Fi allowed, the top row says so', async () => {
-    const client = createFakeHost({ 'phone.status': () => on({ lan: true, listening: 'lan', lanUrls: ['http://192.168.1.5:47624'], plainHome: true, unencryptedHome: true, devices: [{ id: 'd1', name: 'iPhone', pairedAt: 1, connected: 0 }] }) });
+    const client = createFakeHost({ 'phone.status': () => on({ lan: true, listening: 'lan', lanUrls: ['http://192.168.1.5:47624'], plainHome: true, unencryptedHome: true, devices: [{ id: 'd1', name: 'iPhone', pairedAt: 1, connected: 0, seenThisRun: true }] }) });
     renderWithIdx(ui, { ...phone, client });
     expect(await screen.findByText(C.onPlain)).toBeInTheDocument();
   });
@@ -242,12 +242,27 @@ describe('Settings > Phone (ticket 624)', () => {
     expect((await screen.findByTestId('phone-plain-stops')).textContent).toBe(PHONE_LINK.copy.plainOffStops('Web phone, Old iPhone'));
   });
 
+  it('IDX-1365: a refused attempt is named; a pairing that cannot connect, or still waits for the phone, says so; the QR shows while none connected', async () => {
+    const client = createFakeHost({
+      'phone.status': () => on({ sealedPort: 47626, sealedUrls: ['http://192.168.1.5:47626'], findOn: true, unencryptedHome: false, pairRefusal: { at: Date.now(), reason: 'expired' }, devices: [
+        { id: 'a', name: 'Copied iPhone', pairedAt: 1, connected: 0, cannotConnect: 'plainOff' },
+        { id: 'b', name: 'New iPhone', pairedAt: Date.now(), connected: 0, pending: true },
+      ] }),
+      'phone.startPairing': () => ({ code: 'ABCD2345', url: 'http://192.168.1.5:47626/pair', scan: `http://192.168.1.5:47626/pair?s=${'B'.repeat(43)}&r=${'ab'.repeat(16)}#ABCD2345`, expiresAt: Date.now() + 60_000, qr: [[true]] }) as never,
+    });
+    renderWithIdx(ui, { ...phone, client });
+    expect(await screen.findByText(PHONE_ENTRY.refused('expired'))).toBeInTheDocument();
+    expect(await screen.findByTestId('phone-cannot-connect')).toHaveTextContent(PHONE_ENTRY.cannotConnect);
+    expect(screen.getByTestId('phone-pending')).toHaveTextContent(PHONE_ENTRY.pending);
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'phone.startPairing')).toBe(true));
+  });
+
   it('IDX-1347: an iPhone app not paired with the seal gets one quiet line, Pair again, with the home Wi-Fi QR button', async () => {
     let calls = 0;
     const client = createFakeHost({
       'phone.status': () => on({ lan: true, listening: 'lan', lanUrls: ['http://192.168.1.5:47624'], devices: [
         { id: 'a', name: 'Phone a', pairedAt: 1, connected: 0, pairAgain: true },
-        { id: 'b', name: 'Phone b', pairedAt: 1, connected: 0, sealed: true },
+        { id: 'b', name: 'Phone b', pairedAt: 1, connected: 0, sealed: true, seenThisRun: true },
         { id: 'c', name: 'Web phone', pairedAt: 1, connected: 0 },
       ] }),
       'phone.startPairing': (p) => { calls += 1; expect(p).toEqual({ via: 'lan' }); return { code: 'ABCD2345', url: 'http://192.168.1.5:47624/pair', expiresAt: Date.now() + 60_000, qr: [[true]] } as never; },
@@ -288,7 +303,7 @@ describe('Settings > Phone (ticket 624)', () => {
     expect(screen.queryByTestId('phone-pair-code')).toBeNull();
     await user.click(screen.getByTestId('phone-cant-scan'));
     expect(await screen.findByTestId('phone-pair-code')).toHaveTextContent('ABCD 2345');
-    act(() => { client.emit('phone.changed', { ...lanOn, devices: [{ id: 'd1', name: 'iPhone', pairedAt: Date.now(), connected: 1 }] }); });
+    act(() => { client.emit('phone.changed', { ...lanOn, devices: [{ id: 'd1', name: 'iPhone', pairedAt: Date.now(), connected: 1, seenThisRun: true }] }); });
     await waitFor(() => expect(screen.queryByTestId('phone-pairing')).toBeNull());
     expect(screen.getByText('iPhone')).toBeInTheDocument();
     // IDX-1344: the code is used up, but another phone can still be paired (ticket 1356: from Advanced).
@@ -300,7 +315,7 @@ describe('Settings > Phone (ticket 624)', () => {
   });
 
   it('IDX-1344: offers Pair another phone while a phone is listed, shows a second code, and Pair a phone again once none are', async () => {
-    const listed = on({ lan: true, listening: 'lan', lanUrls: ['http://192.168.1.5:47624'], devices: [{ id: 'd1', name: 'Audit phone', pairedAt: Date.now(), connected: 0 }] });
+    const listed = on({ lan: true, listening: 'lan', lanUrls: ['http://192.168.1.5:47624'], devices: [{ id: 'd1', name: 'Audit phone', pairedAt: Date.now(), connected: 0, seenThisRun: true }] });
     const client = createFakeHost({
       'phone.status': () => listed,
       'phone.revoke': () => on(),
@@ -317,7 +332,7 @@ describe('Settings > Phone (ticket 624)', () => {
     expect(await screen.findByTestId('phone-pair-code')).toHaveTextContent('WXYZ 6789');
     expect(screen.getByTestId('phone-qr')).toBeInTheDocument();
     // The second phone pairs: its code is used up and the QR goes, the row stays for a third.
-    act(() => { client.emit('phone.changed', { ...listed, devices: [...listed.devices, { id: 'd2', name: 'Second iPhone', pairedAt: Date.now(), connected: 1 }] }); });
+    act(() => { client.emit('phone.changed', { ...listed, devices: [...listed.devices, { id: 'd2', name: 'Second iPhone', pairedAt: Date.now(), connected: 1, seenThisRun: true }] }); });
     await waitFor(() => expect(screen.queryByTestId('phone-qr')).toBeNull());
     expect(screen.getByText('Second iPhone')).toBeInTheDocument();
     expect(screen.getByTestId('phone-pair-lan')).toBeInTheDocument();
@@ -329,7 +344,7 @@ describe('Settings > Phone (ticket 624)', () => {
   });
 
   it('says when pairing is locked by wrong codes, until a new code is shown', async () => {
-    const locked = on({ lan: true, listening: 'lan', lanUrls: ['http://192.168.1.5:47624'], pairingLocked: true, devices: [{ id: 'd1', name: 'iPhone', pairedAt: 1, connected: 0 }] });
+    const locked = on({ lan: true, listening: 'lan', lanUrls: ['http://192.168.1.5:47624'], pairingLocked: true, devices: [{ id: 'd1', name: 'iPhone', pairedAt: 1, connected: 0, seenThisRun: true }] });
     const client = createFakeHost({
       'phone.status': () => locked,
       'phone.startPairing': () => ({ code: 'ABCD2345', url: 'http://192.168.1.5:47624/pair', expiresAt: Date.now() + 600_000, qr: [[true]] }),

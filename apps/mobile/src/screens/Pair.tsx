@@ -8,7 +8,7 @@ import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_COMPAT, featureSince } from '@idx/protocol/config-compat';
 import { addHost, loadHosts, type PairedHost } from '../hosts';
-import { pair } from '../net';
+import { pair, type PairFailure } from '../net';
 import { useApp } from '../store';
 import { HAIRLINE, HIT, MAX_SCALE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { Screen, s } from '../ui';
@@ -24,7 +24,7 @@ import { useShotFind } from '../shotFixture';
 const N = PHONE_REMOTE.native.copy;
 const NS = PHONE_NATIVE.settings;
 const P = PHONE_REMOTE.pairPage;
-const ERRORS: Record<PairError | 'plain' | 'noSeal' | 'sealUsed', string> = { noSeal: PHONE_LINK.copy.noSeal, sealUsed: PHONE_LINK.copy.sealUsed, plain: WAY_COPY.plain, wrong: P.wrong, expired: P.expired, limited: P.limited, full: P.full, failed: P.failed, outdated: PHONE_COMPAT.copy.macPairing.body(featureSince('pair.native')), appOutdated: PHONE_COMPAT.copy.appOld.body(null) };
+const ERRORS: Record<PairFailure, string> = { qrClosed: N.pairReached.qrClosed, refused: N.pairReached.refused, tooOld: N.pairReached.tooOld, noSeal: PHONE_LINK.copy.noSeal, sealUsed: PHONE_LINK.copy.sealUsed, plain: WAY_COPY.plain, wrong: P.wrong, expired: P.expired, limited: P.limited, full: P.full, failed: P.failed, outdated: PHONE_COMPAT.copy.macPairing.body(featureSince('pair.native')), appOutdated: PHONE_COMPAT.copy.appOld.body(null) };
 type Problem = { title: string; text: string; /** IDX-746: the Mac or the app needs an update: offers Try again and Use in Safari. */ update?: PairTarget };
 const problem = (k: keyof typeof N.pairErrorTitle, text: string, update?: PairTarget): Problem => ({ title: N.pairErrorTitle[k], text, ...(update ? { update } : {}) });
 

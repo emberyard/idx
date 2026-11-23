@@ -261,7 +261,8 @@ describe('D-9 /api/info to an unpaired Wi-Fi caller', () => {
       const live = await get();
       const parsed = JSON.parse(idle);
       log('D9 keys', { top: Object.keys(parsed), body: idle.replace(/"room":"[0-9a-f]+"/, '"room":"<hex>"'), sameWhenQrLive: idle === live });
-      expect(parsed.features).toBeUndefined(); expect(parsed.find).toBeUndefined();
+      // IDX-1365: only the one feature id the 23 Nov Nightly iPhone app checks before it pairs inside the seal.
+      expect(parsed.features).toEqual(['link.v1']); expect(parsed.find).toBeUndefined();
       expect(idle).toBe(live);
     } finally { un(); await gw.close(); }
   }, 30_000);
