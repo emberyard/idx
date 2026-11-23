@@ -60,6 +60,10 @@ export const PHONE_FIND = {
     sectionTitle: 'On this Wi-Fi',
     connect: 'Connect',
     searching: 'Looking for your Mac on this Wi-Fi…',
+    /** Phone: one line under `searching` once nothing was found for a few seconds. */
+    searchingHelp: 'Open IDX on the Mac, on the same Wi-Fi as this iPhone.',
+    /** Phone: the quiet row that opens the QR and typed ways. */
+    otherWays: 'Other ways to pair',
     /** Phone: nothing found (no Mac on this Wi-Fi, or a Mac without this). */
     noneFound: 'No Mac found on this Wi-Fi. Open IDX on the Mac, or scan its QR code.',
     /** Phone: local network access was turned off for this app in iOS Settings. */
@@ -67,12 +71,12 @@ export const PHONE_FIND = {
     openSettings: 'Open Settings',
     /** Phone: the code screen. */
     codeTitle: 'Check the number',
-    codeBody: (mac: string): string => `${mac} shows the same number. Click Allow there if it matches.`,
+    codeBody: (mac: string): string => `On ${mac}, click this number.`,
     codeWaiting: 'Waiting for your Mac…',
     cancel: 'Cancel',
     /** Phone: answers that end a request. */
     macClosed: 'Open IDX on the Mac, then tap Connect again.',
-    denied2: 'Your Mac said no.',
+    denied2: 'Not confirmed on your Mac. Tap Connect to try again.',
     ignored: 'Your Mac turned this phone away. Clear it in Settings ▸ Phone on the Mac, then try again.',
     busy: 'Your Mac is answering another phone. Try again in a minute.',
     limited: 'Too many tries. Wait a few minutes, or scan the QR code.',
@@ -81,12 +85,17 @@ export const PHONE_FIND = {
     full: 'Your Mac has the most phones it can pair. Remove one in Settings ▸ Phone.',
     /** Mac: the prompt. */
     promptTitle: (phone: string): string => `${phone} wants to connect`,
-    promptBody: 'Allow only if your phone shows this number.',
-    allow: 'Allow',
-    notThisPhone: 'Not this phone',
+    promptBody: 'Click the number your phone shows.',
+    noneOfThese: 'None of these',
+    /** Mac: the system notification while the IDX window is not in front (once per request). */
+    notifyTitle: (phone: string): string => `${phone} wants to connect`,
+    notifyBody: 'Click to choose the number your phone shows.',
     /** Mac: Settings ▸ Phone. */
     ignoredTitle: 'Turned away',
-    ignoredHelp: 'These phones asked to connect and you said no three times. They are not shown again until you clear them.',
+    ignoredHelp: 'These phones asked to connect and were turned away three times. They are not shown again until you clear them.',
+    /** Mac: Settings ▸ Phone ▸ Advanced, the one switch for the plain path (`unencryptedHome`). */
+    unencrypted: 'Allow unencrypted home Wi-Fi',
+    unencryptedHelp: 'Needed only for older phone apps and the web phone. The current iPhone app is always encrypted.',
     clear: 'Clear',
   },
 } as const;

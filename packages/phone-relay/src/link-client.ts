@@ -36,6 +36,12 @@ export function sealedSocket(origin: string, link: { psk: string; room: string }
   return sealPhoneSocket(raw, { psk, roomId: link.room, token, timeoutMs: PHONE_LINK.handshakeMs, onUnpaired, random: (n) => sec.random(n), ...(onRefused ? { onRefused } : {}) });
 }
 
+/** IDX-1356: the Mac's public id from `/api/info` (the same one its Bonjour advert carries), or null (a Mac before it). */
+export function findIdOf(info: unknown): string | null {
+  const id = (info as { find?: { id?: unknown } } | null)?.find?.id;
+  return typeof id === 'string' && /^[0-9a-f]{16}$/.test(id) ? id : null;
+}
+
 /** What `/api/info` says about the sealed path (a Mac before it says nothing). */
 export function linkInfoOf(info: unknown): { room: string } | null {
   const i = info as { features?: unknown; link?: { path?: unknown; room?: unknown } } | null;

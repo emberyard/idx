@@ -34,7 +34,7 @@ export interface PairRelayOptions {
 }
 
 export type PairRelayResult =
-  | { ok: true; token: string; deviceId: string; addresses: string[]; psk: string; stepUpMacId?: string; features?: string[] }
+  | { ok: true; token: string; deviceId: string; addresses: string[]; psk: string; stepUpMacId?: string; features?: string[]; /** IDX-1356: the Mac's public id (its Bonjour advert's). */ findId?: string }
   | { ok: false; error: string; /** IDX-1347: the secret was refused (no handshake): the other side does not hold it (any more). */ sealRefused?: true };
 
 class Frames {
@@ -180,7 +180,8 @@ async function runPair(opts: PairRelayOptions, frames: Frames, progress: { opene
   session.wipe();
   const macId = row.stepUp && typeof row.stepUp === 'object' ? (row.stepUp as { macId?: unknown }).macId : undefined;
   const features = Array.isArray(row.features) ? row.features.filter((f): f is string => typeof f === 'string') : undefined;
-  return { ok: true, token: row.token, deviceId: row.deviceId, addresses, psk: next.psk, ...(typeof macId === 'string' ? { stepUpMacId: macId } : {}), ...(features ? { features } : {}) };
+  const findId = typeof (row as { findId?: unknown }).findId === 'string' && /^[0-9a-f]{16}$/.test((row as { findId: string }).findId) ? (row as { findId: string }).findId : undefined;
+  return { ok: true, token: row.token, deviceId: row.deviceId, addresses, psk: next.psk, ...(typeof macId === 'string' ? { stepUpMacId: macId } : {}), ...(features ? { features } : {}), ...(findId ? { findId } : {}) };
 }
 
 export interface SealOptions {

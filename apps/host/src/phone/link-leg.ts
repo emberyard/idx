@@ -125,7 +125,7 @@ export function startLinkLeg(ws: WebSocket, deps: LinkLegDeps): void {
     const protocol = protocolOf(body.protocol);
     if (version || protocol) deps.store.setApp(added.device.id, { ...(version ? { version } : {}), ...(protocol ? { protocol } : {}) });
     deps.store.touch(added.device.id, deps.now(), 'lan');
-    reply({ t: 'paired', ok: true, token: added.token, deviceId: added.device.id, addresses: deps.addresses(), ...(stepUpKey ? { stepUp: { macId: deps.stepUpMacId() } } : {}), ...deps.capabilities() });
+    reply({ t: 'paired', ok: true, token: added.token, deviceId: added.device.id, addresses: deps.addresses(), findId: deps.store.findId(), ...(stepUpKey ? { stepUp: { macId: deps.stepUpMacId() } } : {}), ...deps.capabilities() });
     const secret = randomBytes(PHONE_RELAY.pskBytes);
     rotated = b64urlEncode(secret);
     secret.fill(0);

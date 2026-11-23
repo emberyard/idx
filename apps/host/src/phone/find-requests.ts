@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import { PHONE_FIND } from '@idx/protocol/config-phone-find';
 import type { PhoneStore } from './phone-store.js';
 
@@ -19,6 +19,8 @@ interface Prompt {
   id: string;
   name: string;
   code: string;
+  /** The code and two decoys, in random order: what the Mac shows. */
+  choices: string[];
   phoneId: string;
   expiresAt: number;
   timer: ReturnType<typeof setTimeout>;
@@ -61,7 +63,7 @@ export class FindRequests {
     let settle!: (a: FindAnswer) => void;
     const answer = new Promise<FindAnswer>((resolve) => { settle = resolve; });
     const prompt: Prompt = {
-      id, name: r.name, code: r.code, phoneId: r.phoneId, expiresAt: t + ms, settle,
+      id, name: r.name, code: r.code, choices: findChoices(r.code), phoneId: r.phoneId, expiresAt: t + ms, settle,
       timer: setTimeout(() => this.end(id, 'expired'), ms),
     };
     prompt.timer.unref?.();
@@ -82,9 +84,14 @@ export class FindRequests {
     return true;
   }
 
-  /** The owner's click on the Mac. False when that request is no longer on screen. */
-  answer(id: string, allow: boolean): boolean {
-    return this.end(id, allow ? 'allow' : 'deny');
+  /**
+   * The owner's click on the Mac: the number he picked, or null ("None of these"). Only the exchange's own code allows; a decoy or null
+   * ends the request as a refusal. False when that request is no longer on screen.
+   */
+  answer(id: string, pick: string | null): boolean {
+    const p = this.current;
+    if (!p || p.id !== id) return false;
+    return this.end(id, pick !== null && pick === p.code ? 'allow' : 'deny');
   }
 
   /** The phone left (socket closed, Cancel): its prompt goes away. */
@@ -92,13 +99,25 @@ export class FindRequests {
     this.end(id, 'gone');
   }
 
-  /** What Settings and the prompt show. Never the phone's key or address. */
-  status(): { id: string; name: string; code: string; expiresAt: number } | undefined {
+  /** What the prompt shows: three numbers, never which one is real, never the phone's key or address. */
+  status(): { id: string; name: string; choices: string[]; expiresAt: number } | undefined {
     const p = this.current;
-    return p ? { id: p.id, name: p.name, code: p.code, expiresAt: p.expiresAt } : undefined;
+    return p ? { id: p.id, name: p.name, choices: [...p.choices], expiresAt: p.expiresAt } : undefined;
   }
 
   close(): void {
     if (this.current) this.end(this.current.id, 'gone');
   }
+}
+
+/** The code and two different random 6-digit decoys, shuffled (all from the system's secure random source). */
+export function findChoices(code: string): string[] {
+  const out = new Set<string>([code]);
+  while (out.size < 3) out.add(String(randomInt(0, 1_000_000)).padStart(6, '0'));
+  const list = [...out];
+  for (let i = list.length - 1; i > 0; i -= 1) {
+    const j = randomInt(0, i + 1);
+    [list[i], list[j]] = [list[j]!, list[i]!];
+  }
+  return list;
 }

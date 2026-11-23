@@ -16,6 +16,7 @@ import type { DeviceSecurity } from '@idx/phone-relay/link';
 import { startHost, type RunningHost } from '../src/index.js';
 import { FakeDriver } from '../src/testing.js';
 import { systemAdvertiser, type Advert } from '../src/phone/advertise.js';
+import { findChoices } from '../src/phone/find-requests.js';
 
 /**
  * IDX-1356: the phone finds the Mac on the same Wi-Fi and pairs with one tap and one click, on a REAL host (fake CLI, throwaway data
@@ -115,7 +116,7 @@ describe('IDX-1356 phone finds the Mac on the same Wi-Fi', { timeout: 60_000 }, 
     clients.push(desk);
     await desk.ready;
     // The Mac app is open: desktop main reports presence (every 15 s in the app).
-    if (opts.open !== false) await desk.call('time.presence', { idleMs: 0, locked: false, asleep: false, appFocused: true });
+    if (opts.open !== false) await desk.call('time.presence', { idleMs: 0, locked: false, asleep: false, appFocused: false });
     const port = await freePort();
     await desk.call('phone.configure', { enabled: true, lan: opts.lan ?? false, port });
     const ad = await until('advert', async () => ads.at(-1));
@@ -124,11 +125,16 @@ describe('IDX-1356 phone finds the Mac on the same Wi-Fi', { timeout: 60_000 }, 
     return { desk, port, ad, origin: `http://${ADDR}:${ad.port}`, chat };
   }
 
-  /** The owner looks at the prompt and clicks. Returns the code the Mac showed. */
-  async function click(desk: RpcClient, allow: boolean): Promise<string> {
+  /**
+   * The owner looks at the prompt's three numbers and clicks the one his phone shows (`phone`), or "None of these" when it is not
+   * there (or `phone` is null). Returns the three numbers the Mac showed.
+   */
+  async function click(desk: RpcClient, phone: string | null): Promise<string[]> {
     const req = await until('prompt', async () => (await desk.call('phone.status', {})).findRequest);
-    await desk.call('phone.find.answer', { id: req.id, allow });
-    return req.code;
+    expect(req.choices).toHaveLength(3);
+    expect(new Set(req.choices).size).toBe(3);
+    await desk.call('phone.find.answer', { id: req.id, pick: phone !== null && req.choices.includes(phone) ? phone : null });
+    return req.choices;
   }
 
   it('(a) found by Bonjour, one tap, one Allow: paired, then the first sealed chat call works; plain home Wi-Fi stays off', async () => {
@@ -147,13 +153,15 @@ describe('IDX-1356 phone finds the Mac on the same Wi-Fi', { timeout: 60_000 }, 
     const sec = security();
     let phoneCode = '';
     const pairing = findPair({ origin, scope: TYPE, name: 'Ana’s iPhone', appVersion: '0.1.93', sec, onCode: (c) => { phoneCode = c; }, Ws: tapped(tape) });
-    const macCode = await click(desk, true);
+    await until('phone code', async () => phoneCode);
+    const shown = await click(desk, phoneCode);
     const r = await pairing;
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(phoneCode).toMatch(/^\d{6}$/);
-    expect(macCode).toBe(phoneCode);
-    expect(formatFindCode(macCode)).toMatch(/^\d{3} \d{3}$/);
+    // The phone's number is one of the three the Mac showed; the owner's click on it is what paired.
+    expect(shown).toContain(phoneCode);
+    expect(formatFindCode(phoneCode)).toMatch(/^\d{3} \d{3}$/);
     expect(r.findId).toBe(found!.id);
     expect(r.addresses[0]).toBe(origin);
     let st = await desk.call('phone.status', {});
@@ -181,7 +189,7 @@ describe('IDX-1356 phone finds the Mac on the same Wi-Fi', { timeout: 60_000 }, 
     expect(st.devices[0]).toMatchObject({ sealed: true });
   });
 
-  it('(b) a man in the middle gets different codes on the two sides; he cannot steer them; Allow on a mismatch pairs only his leg', async () => {
+  it('(b) a man in the middle gets different codes on the two sides; he cannot steer them; the number on the phone is never the right pick for his session, so nothing pairs', async () => {
     const { desk, ad } = await boot();
     // The attacker answers the phone as a fake Mac and talks to the real Mac as a fake phone, forwarding nothing honest.
     const mitm = new WebSocketServer({ port: 0, host: '127.0.0.1' });
@@ -216,13 +224,17 @@ describe('IDX-1356 phone finds the Mac on the same Wi-Fi', { timeout: 60_000 }, 
     const pairing = findPair({ origin: `http://127.0.0.1:${mitmPort}`, scope: TYPE, name: 'Ana’s iPhone', appVersion: '0.1.93', sec: security(), onCode: (c) => { phoneCode = c; }, cancel });
     const shown = await until('prompt', async () => (await desk.call('phone.status', {})).findRequest);
     await until('phone code', async () => phoneCode);
-    // What protects the owner: the two numbers differ (equal only by a one-in-a-million chance per try), and he must compare them.
-    expect(shown.code).toBe(macSideCode);
-    expect(phoneCode).not.toBe(shown.code);
-    // If he clicks Allow anyway, the Mac pairs the attacker's leg (that is exactly why he must compare); the real phone gets nothing.
-    await desk.call('phone.find.answer', { id: shown.id, allow: true });
-    await until('attacker paired', async () => attackerToken);
-    await until('attacker row', async () => (await desk.call('phone.status', {})).devices.length === 1);
+    // The Mac shows its own session's code among two decoys; the phone shows the code of ITS session with the attacker. They differ
+    // (equal only by a one-in-a-million chance per try: the commitment fixes the phone's nonce before the attacker sees it).
+    expect(shown.choices).toContain(macSideCode);
+    expect(phoneCode).not.toBe(macSideCode);
+    // The owner clicks the number his phone shows. It is not the attacker's session code: if it is on screen it is a decoy, so the
+    // click refuses; if it is not, he clicks "None of these". Either way the request ends refused and nothing pairs.
+    await desk.call('phone.find.answer', { id: shown.id, pick: shown.choices.includes(phoneCode) ? phoneCode : null });
+    await until('prompt gone', async () => (await desk.call('phone.status', {})).findRequest === undefined);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(attackerToken).toBe('');
+    expect((await desk.call('phone.status', {})).devices).toHaveLength(0);
     cancel.current = true;
     cancel.close?.();
     const r = await pairing;
@@ -249,6 +261,35 @@ describe('IDX-1356 phone finds the Mac on the same Wi-Fi', { timeout: 60_000 }, 
       codes.add(h.code()!);
     }
     expect(codes.size).toBeGreaterThan(190);
+  });
+
+  it('(b) the three numbers: the real code once, two different decoys, its place random', () => {
+    const at = [0, 0, 0];
+    for (let i = 0; i < 3000; i += 1) {
+      const c = findChoices('123456');
+      expect(c).toHaveLength(3);
+      expect(new Set(c).size).toBe(3);
+      expect(c.every((x) => /^\d{6}$/.test(x))).toBe(true);
+      at[c.indexOf('123456')]! += 1;
+    }
+    // Each place within a wide margin of a third (a fixed place would let a careless click be right every time).
+    for (const n of at) expect(n).toBeGreaterThan(850);
+  });
+
+  it('one switch for unencrypted home Wi-Fi: reads today\'s stored values, writes only when flipped, sealed and find need no switch', async () => {
+    const { desk, ad } = await boot({ lan: true });
+    let st = await desk.call('phone.status', {});
+    expect(st.unencryptedHome).toBe(true);
+    st = await desk.call('phone.configure', { unencryptedHome: false });
+    // Off: the plain path is refused, the home listener stays (a sealed QR pairing at home still works).
+    expect(st).toMatchObject({ unencryptedHome: false, plainHome: false, lan: true });
+    st = await desk.call('phone.configure', { unencryptedHome: true });
+    expect(st).toMatchObject({ unencryptedHome: true, plainHome: true, lan: true });
+    // A Mac that never turned on home Wi-Fi: the switch reads off, and the sealed listener and the advert are there anyway.
+    st = await desk.call('phone.configure', { lan: false });
+    expect(st.unencryptedHome).toBe(false);
+    expect(ads.at(-1)!.port).toBeGreaterThan(0);
+    expect(ad.type).toBe(TYPE);
   });
 
   it('(c) a stranger without the click never pairs and learns nothing; asking for the pairing before Allow ends the socket', async () => {
@@ -286,21 +327,30 @@ describe('IDX-1356 phone finds the Mac on the same Wi-Fi', { timeout: 60_000 }, 
     expect(fromPage).toBe(403);
   });
 
-  /** One find request with this phone; resolves with its result. `answer` = what the owner clicks (undefined = nothing). */
-  async function ask(desk: RpcClient, origin: string, sec: DeviceSecurity, answer?: boolean) {
-    const r = findPair({ origin, scope: TYPE, name: 'Pocket', appVersion: '0.1.93', sec, onCode: () => undefined });
+  /**
+   * One find request with this phone; resolves with its result. `answer` = what the owner clicks: the phone's number, a decoy, "None of
+   * these" (undefined = nothing).
+   */
+  async function ask(desk: RpcClient, origin: string, sec: DeviceSecurity, answer?: 'phone' | 'decoy' | 'none') {
+    let code = '';
+    const r = findPair({ origin, scope: TYPE, name: 'Pocket', appVersion: '0.1.93', sec, onCode: (c) => { code = c; } });
     if (answer !== undefined) {
       const first = await Promise.race([r.then(() => null), until('prompt', async () => (await desk.call('phone.status', {})).findRequest)]);
-      if (first) await desk.call('phone.find.answer', { id: first.id, allow: answer });
+      if (first) {
+        const pick = answer === 'phone' ? code : answer === 'decoy' ? first.choices.find((c) => c !== code)! : null;
+        await desk.call('phone.find.answer', { id: first.id, pick });
+      }
     }
     return r;
   }
 
-  it('(d) throttling, one prompt at a time, Mac app closed, and three "Not this phone" answers ignore that phone until cleared', async () => {
+  it('(d) throttling, one prompt at a time, Mac app closed, and three refusals (wrong pick or None of these) ignore that phone until cleared', async () => {
     const { desk, origin } = await boot();
     const sec = security();
-    for (let i = 0; i < 2; i += 1) expect(await ask(desk, origin, sec, false)).toEqual({ ok: false, error: 'denied' });
-    expect(await ask(desk, origin, sec, false)).toEqual({ ok: false, error: 'denied' });
+    // A wrong pick (a decoy) and "None of these" both count as a refusal.
+    expect(await ask(desk, origin, sec, 'decoy')).toEqual({ ok: false, error: 'denied' });
+    expect(await ask(desk, origin, sec, 'none')).toEqual({ ok: false, error: 'denied' });
+    expect(await ask(desk, origin, sec, 'decoy')).toEqual({ ok: false, error: 'denied' });
     // The third refusal: ignored, no prompt.
     let st = await desk.call('phone.status', {});
     expect(st.findIgnored?.map((p) => p.name)).toEqual(['Pocket']);
@@ -309,7 +359,7 @@ describe('IDX-1356 phone finds the Mac on the same Wi-Fi', { timeout: 60_000 }, 
     // The owner clears it in Settings ▸ Phone: it may ask again (and is now limited: four asks from this phone in ten minutes).
     st = await desk.call('phone.find.clear', { id: st.findIgnored![0]!.id });
     expect(st.findIgnored).toBeUndefined();
-    expect(await ask(desk, origin, sec, false)).toEqual({ ok: false, error: 'denied' });
+    expect(await ask(desk, origin, sec, 'none')).toEqual({ ok: false, error: 'denied' });
     expect(await ask(desk, origin, sec)).toEqual({ ok: false, error: 'limited' });
 
   });
@@ -322,11 +372,11 @@ describe('IDX-1356 phone finds the Mac on the same Wi-Fi', { timeout: 60_000 }, 
     const first = findPair({ origin, scope: TYPE, name: 'One', appVersion: '0.1.93', sec: security(), onCode: () => undefined });
     await until('prompt', async () => (await desk.call('phone.status', {})).findRequest);
     expect(await ask(desk, origin, security())).toEqual({ ok: false, error: 'busy' });
-    await click(desk, false);
+    await click(desk, null);
     await first;
     // New keys from the same address: past the per-address budget, refused before any prompt.
     const results: string[] = [];
-    for (let i = 0; i < PHONE_FIND.limits.perAddress; i += 1) { const r = await ask(desk, origin, security(), false); results.push(r.ok ? 'ok' : r.error); }
+    for (let i = 0; i < PHONE_FIND.limits.perAddress; i += 1) { const r = await ask(desk, origin, security(), 'none'); results.push(r.ok ? 'ok' : r.error); }
     expect(results.at(-1)).toBe('limited');
     expect(results.filter((x) => x === 'limited').length).toBeGreaterThan(0);
   });
@@ -351,8 +401,10 @@ describe('IDX-1356 phone finds the Mac on the same Wi-Fi', { timeout: 60_000 }, 
 
   it('(f) the Mac moves to another port: the advert follows, and the same pairing connects there without pairing again', async () => {
     const { desk, ad, origin } = await boot();
-    const pairing = findPair({ origin, scope: TYPE, name: 'Mover', appVersion: '0.1.93', sec: security(), onCode: () => undefined });
-    await click(desk, true);
+    let moverCode = '';
+    const pairing = findPair({ origin, scope: TYPE, name: 'Mover', appVersion: '0.1.93', sec: security(), onCode: (c) => { moverCode = c; } });
+    await until('code', async () => moverCode);
+    await click(desk, moverCode);
     const r = await pairing;
     expect(r.ok).toBe(true);
     if (!r.ok) return;

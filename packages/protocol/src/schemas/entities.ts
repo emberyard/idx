@@ -605,10 +605,16 @@ export const PhoneRemoteStatus = z.object({
   /** IDX-1347: false = unsealed home Wi-Fi connections are refused (Settings ▸ Phone). Absent = allowed, as before. */
   plainHome: z.boolean().optional(),
   /**
-   * IDX-1356: a phone on the same Wi-Fi asks to pair (found by Bonjour, one tap on the phone). At most one at a time. The Mac shows a
-   * prompt with the 6-digit code (Allow / Not this phone); the phone shows its own code. Present only while it waits for the click.
+   * IDX-1356: the one Settings switch "Allow unencrypted home Wi-Fi" = `lan && plainHome !== false` (today's stored values; nothing is
+   * rewritten until the owner flips it). Sealed home Wi-Fi and finding the Mac need no switch: they follow phone access.
    */
-  findRequest: z.object({ id: z.string().min(1), name: z.string(), code: z.string().regex(/^\d{6}$/), expiresAt: z.number() }).optional(),
+  unencryptedHome: z.boolean().optional(),
+  /**
+   * IDX-1356: a phone on the same Wi-Fi asks to pair (found by Bonjour, one tap on the phone). At most one at a time. The Mac shows three
+   * 6-digit numbers in random order (the exchange's code and two decoys; which one is real is never sent here); the phone shows its code;
+   * the owner clicks the one his phone shows. Present only while it waits for the click.
+   */
+  findRequest: z.object({ id: z.string().min(1), name: z.string(), choices: z.array(z.string().regex(/^\d{6}$/)).length(3), expiresAt: z.number() }).optional(),
   /** IDX-1356: phones turned away three times ("Not this phone"); ignored until cleared in Settings ▸ Phone. */
   findIgnored: z.array(z.object({ id: z.string().min(1), name: z.string(), at: z.number() })).optional(),
   /** IDX-1356: this Mac's name in its Bonjour advert, while it advertises. */

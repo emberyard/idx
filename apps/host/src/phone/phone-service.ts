@@ -200,8 +200,8 @@ export class PhoneService {
     this.advertName = name;
   }
 
-  async answerFind(id: string, allow: boolean): Promise<PhoneRemoteStatus> {
-    this.find.answer(id, allow);
+  async answerFind(id: string, pick: string | null): Promise<PhoneRemoteStatus> {
+    this.find.answer(id, pick);
     const s = await this.status();
     this.deps.broadcast('phone.changed', s);
     return s;
@@ -393,6 +393,7 @@ export class PhoneService {
       lanUrls: listening === 'lan' ? this.lan().map((ip) => `http://${ip}:${port}`) : [],
       bypassFromPhone: cfg.bypassFromPhone !== false,
       plainHome: cfg.plainHome !== false,
+      unencryptedHome: cfg.lan && cfg.plainHome !== false,
       tailscale: await this.tailscale(port, fresh),
       ...(this.gateway && this.pairing.locked() ? { pairingLocked: true } : {}),
       ...(this.find.status() ? { findRequest: this.find.status()! } : {}),
@@ -418,8 +419,14 @@ export class PhoneService {
     };
   }
 
-  async configure(patch: { enabled?: boolean | undefined; lan?: boolean | undefined; port?: number | undefined; away?: string | null | undefined; relay?: string | null | undefined; bypassFromPhone?: boolean | undefined; plainHome?: boolean | undefined }): Promise<PhoneRemoteStatus> {
+  async configure(patch: { enabled?: boolean | undefined; lan?: boolean | undefined; port?: number | undefined; away?: string | null | undefined; relay?: string | null | undefined; bypassFromPhone?: boolean | undefined; plainHome?: boolean | undefined; unencryptedHome?: boolean | undefined }): Promise<PhoneRemoteStatus> {
     const before = this.store.config();
+    // IDX-1356: the one switch "Allow unencrypted home Wi-Fi". On = listen on the home network with the plain path allowed. Off = the
+    // plain path refused (the home listener stays as it was, so a sealed QR pairing at home keeps working). Stored keys are unchanged.
+    const { unencryptedHome, ...rest } = patch;
+    if (unencryptedHome === true) patch = { ...rest, lan: true, plainHome: true };
+    else if (unencryptedHome === false) patch = { ...rest, plainHome: false };
+    else patch = rest;
     let away: string | null | undefined;
     if (patch.away !== undefined) {
       if (patch.away === null || patch.away.trim() === '') away = null;

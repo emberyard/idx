@@ -450,7 +450,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     // IDX-746: the probe works without a paired device (the Host check above still applies): the phone asks before it sends a code.
     if (pathname === PHONE_COMPAT.infoPath) {
       securityHeaders(res, "default-src 'none'; frame-ancestors 'none'");
-      return send(res, S.ok, JSON.stringify({ app: 'idx', ...capabilities(), pairing: { native: true }, phone: { min: PHONE_COMPAT.phoneMin }, link: { path: PHONE_LINK.path, room: deps.store.linkRoom() } }), 'application/json');
+      return send(res, S.ok, JSON.stringify({ app: 'idx', ...capabilities(), pairing: { native: true }, phone: { min: PHONE_COMPAT.phoneMin }, link: { path: PHONE_LINK.path, room: deps.store.linkRoom() }, find: { id: deps.store.findId() } }), 'application/json');
     }
     // IDX-1347: the pairing QR's sealed-path secret rides in the query, which a browser sends in the clear: once seen here it is dropped.
     if (pathname === '/pair') {
