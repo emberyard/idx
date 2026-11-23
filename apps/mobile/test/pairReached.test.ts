@@ -12,7 +12,7 @@ import { PHONE_REMOTE } from '@idx/protocol/config';
 // eslint-disable-next-line import/first
 import * as linkClient from '@idx/phone-relay/link';
 // eslint-disable-next-line import/first
-import { pair } from '../src/net';
+import { macText, pair, pairDetail, socketWhy } from '../src/net';
 // eslint-disable-next-line import/first
 import { deviceSecurityOverride, type DeviceSecurity } from '../src/secure/device';
 
@@ -62,7 +62,7 @@ describe('IDX-1365 pairing says what failed', () => {
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 
-  it('IDX-1373: the error card names the failed step: a sealed link refused at the upgrade (as an iPhone saw it) reads "open link · http 403"', async () => {
+  it('IDX-1373: the error card names the failed step: a sealed link refused at the upgrade (as an iPhone saw it) says what the socket said (ticket 1376: no status read from text, address masked)', async () => {
     deviceSecurityOverride.current = key();
     globalThis.fetch = jest.fn(async () => { throw new Error('nothing is asked in the clear'); }) as typeof fetch;
     const orig = globalThis.WebSocket;
@@ -77,7 +77,7 @@ describe('IDX-1365 pairing says what failed', () => {
     };
     try {
       const r = await pair({ origin: home, code: 'ABCDEFGH', link: SECRET, room: ROOM }, 'iPhone');
-      expect(r).toEqual({ ok: false, error: 'failed', detail: 'step: open link · http 403 · 192.168.1.4:47627 · key on' });
+      expect(r).toEqual({ ok: false, error: 'failed', detail: 'step: open link · Received bad response code from server: 403. · 192.168.x.x:47627 · key on' });
     } finally {
       (globalThis as { WebSocket: unknown }).WebSocket = orig;
     }
@@ -87,7 +87,21 @@ describe('IDX-1365 pairing says what failed', () => {
     deviceSecurityOverride.current = null;
     globalThis.fetch = jest.fn(async () => { throw new Error('offline'); }) as typeof fetch;
     const r = await pair({ origin: home, code: 'ABCDEFGH' }, 'iPhone');
-    expect(r).toEqual({ ok: false, error: 'failed', detail: 'step: ask Mac · no answer · 192.168.1.4:47627 · key off' });
+    expect(r).toEqual({ ok: false, error: 'failed', detail: 'step: ask Mac · no answer · 192.168.x.x:47627 · key off' });
     expect(JSON.stringify(r)).not.toContain('ABCDEFGH');
+  });
+
+  it('ticket 1376 (H-1, H-3, H-5): the Details line masks the address, cleans and caps Mac text, and reads a status only from a status', () => {
+    expect(pairDetail('send code', 'http 403', 'http://192.168.1.4:47625', true)).toBe('step: send code · http 403 · 192.168.x.x:47625 · key on');
+    expect(pairDetail('ask Mac', 'no answer', 'http://10.0.0.7', false)).toBe('step: ask Mac · no answer · 10.0.x.x · key off');
+    expect(pairDetail('ask Mac', 'no answer', 'https://studio.tail1.ts.net', false)).toBe('step: ask Mac · no answer · studio.tail1.ts.net · key off');
+    expect(macText('<b>wrong</b>\u202e é_{}')).toBe('bwrongb');
+    expect(macText('x'.repeat(100))).toHaveLength(32);
+    expect(macText('limited: 1.2.3.4 - ok')).toBe('limited: 1.2.3.4 - ok');
+    expect(socketWhy({ status: 403 })).toBe('http 403');
+    expect(socketWhy({ status: 42 })).toBe('closed');
+    expect(socketWhy({ message: 'could not connect to 192.168.1.5' })).toBe('could not connect to 192.168.x.x');
+    expect(socketWhy({ message: 'timeout 192' })).toBe('timeout 192');
+    expect(socketWhy(null)).toBe('closed');
   });
 });

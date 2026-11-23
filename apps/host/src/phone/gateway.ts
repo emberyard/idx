@@ -110,6 +110,11 @@ export interface GatewayDeps {
     pairAllowed?: () => boolean;
     /** This Mac's home addresses on the sealed listener's port (`http://<ip>:<port>`), first in a sealed phone's list. */
     addresses: (port: number) => string[];
+    /**
+     * Ticket 1376: the IPv4 addresses this listener answers on now (Wi-Fi, Tailscale when it listens there, loopback), read on every
+     * upgrade for the Origin rule. Absent = every IPv4 address of this Mac's interfaces.
+     */
+    ownAddresses?: (() => readonly string[]) | undefined;
   } | undefined;
 }
 
@@ -285,6 +290,24 @@ export function linkOriginOk(req: IncomingMessage, allowed: ReadonlySet<string>)
   // named by an IP address. A name (DNS, or a `.local` name anyone on the Wi-Fi can answer for over mDNS) can be rebound by a page: never.
   const bare = u.hostname.replace(/^\[|\]$/g, '');
   return (header(req, 'host') ?? '').toLowerCase() === host && isIP(bare) !== 0;
+}
+
+/**
+ * Ticket 1376 (review 4, G-2/G-3): the Origin rule on the SEALED listener. No Origin (Node, Android) passes. Otherwise only the iPhone's
+ * own shape passes: `http://<IPv4>:<sealed port>` with path `/` and no credentials, equal to the Host header, and that IPv4 address is
+ * one of the addresses this listener answers on right now (`own`, read per request: Wi-Fi and DHCP changes count at once). A name of
+ * any kind (DNS, `.local`) never passes, nor does the main listener's list (`localhost:<main port>` is the Mac's phone web app, not a
+ * phone on this listener).
+ */
+export function sealedOriginOk(req: IncomingMessage, sealedPort: number, own: ReadonlySet<string>): boolean {
+  const origin = header(req, 'origin');
+  if (origin === undefined) return true;
+  let u: URL;
+  try { u = new URL(origin); } catch { return false; }
+  if (u.protocol !== 'http:' || u.pathname !== '/' || u.username !== '' || u.password !== '' || u.search !== '' || u.hash !== '') return false;
+  if (isIP(u.hostname) !== 4 || !own.has(u.hostname)) return false;
+  if ((u.port === '' ? 80 : Number(u.port)) !== sealedPort) return false;
+  return (header(req, 'host') ?? '').toLowerCase() === u.host.toLowerCase();
 }
 
 export function originOk(req: IncomingMessage, allowed: ReadonlySet<string>, native: boolean): boolean {
@@ -647,17 +670,25 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     if (why === 'origin') { try { const u = new URL(header(req, 'origin') ?? ''); origin = ` origin=${u.protocol}//${u.host}`; } catch { origin = ' origin=(not a URL)'; } }
     deps.log(`phone ${path} upgrade refused (403): ${why}${origin} from ${addr} on :${req.socket.localPort ?? '?'}`);
   };
-  /** IDX-1372: why the sealed or find path refuses this upgrade, or null to go on. */
-  const linkRefusal = (req: IncomingMessage, url: URL): 'origin' | 'credential' | 'query' | null =>
-    !linkOriginOk(req, allowed()) ? 'origin' : readBearer(req) !== null ? 'credential' : url.search !== '' ? 'query' : null;
+  /** Ticket 1376: the addresses the sealed listener answers on, read now (never a set kept from start). Loopback always. */
+  const sealedOwn = (): ReadonlySet<string> => {
+    const out = new Set<string>(['127.0.0.1']);
+    const list = deps.sealed?.ownAddresses ? deps.sealed.ownAddresses() : Object.values(networkInterfaces()).flatMap((l) => (l ?? []).filter((a) => a.family === 'IPv4').map((a) => a.address));
+    for (const ip of list) if (isIP(ip) === 4) out.add(ip);
+    return out;
+  };
+  /** IDX-1372: why the sealed or find path refuses this upgrade, or null to go on. Ticket 1376: the sealed listener has its own Origin rule. */
+  const linkRefusal = (req: IncomingMessage, url: URL, onSealed: boolean): 'origin' | 'credential' | 'query' | null =>
+    !(onSealed && sealedPort !== null ? sealedOriginOk(req, sealedPort, sealedOwn()) : linkOriginOk(req, allowed())) ? 'origin'
+      : readBearer(req) !== null ? 'credential' : url.search !== '' ? 'query' : null;
 
   /** IDX-1347: the sealed path (on the main listener and the sealed listener alike). */
-  const linkUpgrade = (req: IncomingMessage, socket: Duplex, head: Buffer, url: URL): void => {
+  const linkUpgrade = (req: IncomingMessage, socket: Duplex, head: Buffer, url: URL, onSealed: boolean): void => {
     // IDX-1347: the sealed path. Only the native app uses it: a page from another site is refused, and so is any credential outside
     // the seal. Who the phone is gets proven inside the seal, then the gateway serves it like any other socket.
     // IDX-1372: the iPhone's WebSocket (SocketRocket under React Native) always sends `Origin: http://<the address it dialled>`, so an
     // Origin is accepted when its host is one of this Mac's own (the same rule as `/ws`); any other Origin is still refused.
-    const refusal = linkRefusal(req, url);
+    const refusal = linkRefusal(req, url, onSealed);
     if (refusal) { logRefused(req, PHONE_LINK.path, refusal); return reject(socket, '403 Forbidden'); }
     const addr = clientAddress(req);
     if (linkLimited(addr) || pendingFrom(addr) >= PHONE_LINK.pendingPerAddress) return reject(socket, '429 Too Many Requests');
@@ -691,7 +722,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
   const findUpgrade = (req: IncomingMessage, socket: Duplex, head: Buffer, url: URL): void => {
     const sealed = deps.sealed;
     if (!sealed) return reject(socket, '403 Forbidden');
-    const refusal = linkRefusal(req, url);
+    const refusal = linkRefusal(req, url, true);
     if (refusal) { logRefused(req, PHONE_FIND.path, refusal); return reject(socket, '403 Forbidden'); }
     const addr = clientAddress(req);
     let open = 0;
@@ -717,7 +748,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
       const desktopSocket = pathname === DESKTOP_BROWSER.wsPath;
       if (isFunnelRequest(req) || !serveLoginOk(req, deps.macLogin?.())) return reject(socket, '403 Forbidden');
       if (misdirected(req)) return reject(socket, '421 Misdirected Request');
-      if (pathname === PHONE_LINK.path) return linkUpgrade(req, socket, head, url);
+      if (pathname === PHONE_LINK.path) return linkUpgrade(req, socket, head, url, false);
       if (plainRefused(req)) return reject(socket, '403 Forbidden');
       if (pathname !== '/ws' && !desktopSocket) return reject(socket, '404 Not Found');
       // Browser chat is a separate socket. It stays closed until its Labs switch is on.
@@ -904,7 +935,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
       try {
         const url = new URL(req.url ?? '/', 'http://phone');
         if (isFunnelRequest(req)) return reject(socket, '403 Forbidden');
-        if (url.pathname === PHONE_LINK.path) return linkUpgrade(req, socket, head, url);
+        if (url.pathname === PHONE_LINK.path) return linkUpgrade(req, socket, head, url, true);
         if (url.pathname === PHONE_FIND.path) return findUpgrade(req, socket, head, url);
         return reject(socket, '404 Not Found');
       } catch {

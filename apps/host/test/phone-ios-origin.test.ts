@@ -11,7 +11,11 @@ import { createRpcClient, type RpcClient } from '@idx/protocol/rpc';
 import { pairThroughRelay, pskFromB64, sealPhoneSocket, type RawSocket } from '@idx/phone-relay';
 import type { IncomingMessage } from 'node:http';
 import { startHost, type RunningHost } from '../src/index.js';
-import { linkOriginOk } from '../src/phone/gateway.js';
+import { linkOriginOk, sealedOriginOk, startGateway } from '../src/phone/gateway.js';
+import { openDatabase } from '../src/db/database.js';
+import { FindRequests } from '../src/phone/find-requests.js';
+import { PairingCodes } from '../src/phone/pairing.js';
+import { PhoneStore } from '../src/phone/phone-store.js';
 import { FakeDriver } from '../src/testing.js';
 
 /**
@@ -135,5 +139,88 @@ describe('IDX-1372 review G-1: the Origin rule never trusts a name a page can re
   });
   it('still accepts the Mac\'s own `.local` name when it is in the listener\'s own list', () => {
     expect(linkOriginOk(req('http://studio.local:50001', 'studio.local:50001'), new Set(['studio.local:50001']))).toBe(true);
+  });
+});
+
+describe('ticket 1376 (review 4, G-2/G-3): the sealed listener accepts only its own address and port as Origin', () => {
+  const req = (origin: string | undefined, hostHeader: string) =>
+    ({ headers: { ...(origin === undefined ? {} : { origin }), host: hostHeader } }) as unknown as IncomingMessage;
+  const own = new Set(['127.0.0.1', '192.168.1.20', '100.101.102.103']);
+  it('passes no Origin, and the iPhone shape on its own IPv4 addresses (Wi-Fi, Tailscale, loopback) with the sealed port', () => {
+    expect(sealedOriginOk(req(undefined, '192.168.1.20:50123'), 50123, own)).toBe(true);
+    for (const h of ['192.168.1.20:50123', '100.101.102.103:50123', '127.0.0.1:50123']) expect(sealedOriginOk(req(`http://${h}`, h), 50123, own)).toBe(true);
+  });
+  it('refuses the wrong port, a foreign IP equal to Host, the main port\'s names, `.local` and DNS names, and odd shapes', () => {
+    const no = (origin: string, hostHeader: string): void => expect(sealedOriginOk(req(origin, hostHeader), 50123, own)).toBe(false);
+    no('http://192.168.1.20:50124', '192.168.1.20:50124');
+    no('http://192.168.1.20:50124', '192.168.1.20:50123');
+    no('http://192.168.1.99:50123', '192.168.1.99:50123');
+    no('http://192.168.1.20:50123', '192.168.1.99:50123');
+    no('http://localhost:50001', 'localhost:50001');
+    no('http://127.0.0.1:50001', '127.0.0.1:50001');
+    no('http://localhost:50123', 'localhost:50123');
+    no('http://studio.local:50123', 'studio.local:50123');
+    no('http://evil.local:50123', 'evil.local:50123');
+    no('http://mac.example.com:50123', 'mac.example.com:50123');
+    no('http://studio.tail1.ts.net', 'studio.tail1.ts.net');
+    no('https://192.168.1.20:50123', '192.168.1.20:50123');
+    no('http://a:b@192.168.1.20:50123', '192.168.1.20:50123');
+    no('http://192.168.1.20:50123/x', '192.168.1.20:50123');
+    no('http://3232235796:50123', '3232235796:50123');
+    no('null', '192.168.1.20:50123');
+    no('http://192.168.1.20:50123', '');
+  });
+  it('the main listener keeps its rule (its own names, and an IP equal to Host)', () => {
+    expect(linkOriginOk(req('http://localhost:50001', '127.0.0.1:50001'), new Set(['localhost:50001']))).toBe(true);
+    expect(linkOriginOk(req('http://192.168.1.99:50001', '192.168.1.99:50001'), new Set())).toBe(true);
+  });
+});
+
+describe('ticket 1376: on a running sealed listener the Origin rule reads its addresses per request', { timeout: 30_000 }, () => {
+  const dirs: string[] = [];
+  afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+  it('an iPhone Origin passes on /v1/link and /v1/find, a spoofed Host or main-port name gets 403, an address added after start passes', async () => {
+    const d = realpathSync(mkdtempSync(join(tmpdir(), 'idx-1376-')));
+    dirs.push(d);
+    const store = new PhoneStore(openDatabase(join(d, 'db.sqlite')), 47624, null);
+    const own: string[] = [];
+    const gw = await startGateway('127.0.0.1', 0, {
+      store, pairing: new PairingCodes(Date.now), staticDir: null, now: Date.now, log: () => undefined, onChange: () => undefined,
+      upstreamUrl: () => 'ws://127.0.0.1:1', guard: async (_m, params) => ({ ok: true, params }),
+      allowedHosts: (p) => new Set([`127.0.0.1:${p}`, `localhost:${p}`]),
+      sealed: {
+        host: '127.0.0.1', port: 0, scope: '_idx-test._tcp', requests: new FindRequests({ store, now: Date.now, macOpen: () => true, onChange: () => undefined }),
+        sealingReady: async () => false, addresses: (p) => own.map((ip) => `http://${ip}:${p}`), ownAddresses: () => own,
+      },
+    });
+    try {
+      const sp = gw.sealedPort!;
+      expect(sp).toBeGreaterThan(0);
+      const at = (path: string, hostPort: string, origin: string): Promise<number> =>
+        upgradeStatus(`ws://127.0.0.1:${sp}${path}`, { Host: hostPort, Origin: origin });
+      // The iPhone dialled the Mac's loopback address on the sealed port (always one of its own).
+      expect(await at('/v1/link', `127.0.0.1:${sp}`, `http://127.0.0.1:${sp}`)).toBe(101);
+      expect(await at('/v1/find', `127.0.0.1:${sp}`, `http://127.0.0.1:${sp}`)).toBe(101);
+      expect(await upgradeStatus(`ws://127.0.0.1:${sp}/v1/link`, {})).toBe(101);
+      // Same IP, wrong port; the main port's names; a foreign IP equal to a spoofed Host; `.local` and DNS names.
+      expect(await at('/v1/link', `127.0.0.1:${sp}`, `http://127.0.0.1:${sp + 1}`)).toBe(403);
+      expect(await at('/v1/link', `localhost:${gw.port}`, `http://localhost:${gw.port}`)).toBe(403);
+      expect(await at('/v1/link', `127.0.0.1:${gw.port}`, `http://127.0.0.1:${gw.port}`)).toBe(403);
+      expect(await at('/v1/link', `10.99.0.7:${sp}`, `http://10.99.0.7:${sp}`)).toBe(403);
+      expect(await at('/v1/find', `10.99.0.7:${sp}`, `http://10.99.0.7:${sp}`)).toBe(403);
+      expect(await at('/v1/link', `studio.local:${sp}`, `http://studio.local:${sp}`)).toBe(403);
+      expect(await at('/v1/link', `mac.example.com:${sp}`, `http://mac.example.com:${sp}`)).toBe(403);
+      // The Wi-Fi gives the Mac a new address while it runs: the next upgrade naming it passes (no set kept from start).
+      own.push('10.99.0.7');
+      expect(await at('/v1/link', `10.99.0.7:${sp}`, `http://10.99.0.7:${sp}`)).toBe(101);
+      expect(await at('/v1/find', `10.99.0.7:${sp}`, `http://10.99.0.7:${sp}`)).toBe(101);
+      // And the one it lost no longer does.
+      own.splice(0);
+      expect(await at('/v1/link', `10.99.0.7:${sp}`, `http://10.99.0.7:${sp}`)).toBe(403);
+      // The main listener keeps its rule: its own name passes there.
+      expect(await upgradeStatus(`ws://127.0.0.1:${gw.port}/v1/link`, { Host: `localhost:${gw.port}`, Origin: `http://localhost:${gw.port}` })).toBe(101);
+    } finally {
+      await gw.close();
+    }
   });
 });

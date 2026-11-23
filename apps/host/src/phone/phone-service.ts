@@ -408,6 +408,12 @@ export class PhoneService {
         pairAllowed: () => findPairingOn() && this.store.config().findPair === true,
         sealingReady: async () => this.store.linkSealingReady() || await (this.deps.linkSealer?.wait(PHONE_LINK.sealerWaitMs) ?? Promise.resolve(false)),
         addresses: (p: number) => this.lan().map((ip) => `http://${ip}:${p}`),
+        // Ticket 1376: the addresses this listener answers on, read per upgrade for its Origin rule: the Wi-Fi ones (as in the QR) and
+        // Tailscale's when it listens on every interface, or only its own address when bound to one.
+        ownAddresses: () => PHONE_REMOTE.lanHost !== '0.0.0.0' ? [PHONE_REMOTE.lanHost] : [
+          ...this.lan(),
+          ...Object.values(networkInterfaces()).flatMap((l) => (l ?? []).filter((a) => a.family === 'IPv4' && isTailscaleIPv4(a.address)).map((a) => a.address)),
+        ],
       } } : {}),
       now: this.deps.now,
       log: this.deps.log,

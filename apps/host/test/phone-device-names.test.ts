@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
-import { phoneDeviceLabel } from '@idx/protocol/config-phone-native';
+import { cleanDeviceInfo, phoneDeviceLabel } from '@idx/protocol/config-phone-native';
 import { createRpcClient, type RpcClient } from '@idx/protocol/rpc';
 import { startHost, type RunningHost } from '../src/index.js';
 import { FakeDriver } from '../src/testing.js';
@@ -70,5 +70,23 @@ describe('IDX-1373 paired phones say which device they are', { timeout: 60_000 }
     await phone.call('host.hello', { client: 'native', appVersion: '0.1.60', protocol: { ...PHONE_COMPAT.protocol }, features: [], device: { kind: 'iPhone', os: '26.1', channel: 'stable', build: '2611202001' } } as never);
     const c = (await devs()).find((d) => d.id === older.deviceId)!;
     expect(phoneDeviceLabel(c.device)).toBe('iPhone · IDX app build 2611202001');
+  });
+});
+
+describe('ticket 1376 (review 5, H-2, H-4): labels drop every invisible character and are never cut inside a character', () => {
+  it('strips U+00AD, U+061C, U+180E, U+206A-206F, variation selectors and tag characters', () => {
+    const hidden = '\u00ad\u061c\u180e\u206a\u206f\ufe00\ufe0f\u{e0001}\u{e0041}\u{e007f}';
+    expect(cleanDeviceInfo({ name: `Ra${hidden}hul\u202e` })).toEqual({ name: 'Rahul' });
+    expect(cleanDeviceInfo({ name: hidden })).toBeNull();
+  });
+  it('cuts by whole characters within 40 UTF-16 units: an emoji at the edge is dropped whole, never halved', () => {
+    const name = cleanDeviceInfo({ name: `${'a'.repeat(39)}\u{1f600}tail` })!.name!;
+    expect(name).toBe('a'.repeat(39));
+    expect(/[\ud800-\udbff]$/.test(name)).toBe(false);
+    const family = '\u{1f468}\u200d\u{1f469}\u200d\u{1f467}';
+    const flags = cleanDeviceInfo({ name: `${'b'.repeat(35)}\u{1f1ee}\u{1f1f3}\u{1f1ee}\u{1f1f3}` })!.name!;
+    expect(flags).toBe(`${'b'.repeat(35)}\u{1f1ee}\u{1f1f3}`);
+    expect(cleanDeviceInfo({ name: `x${family}` })!.name).toBe('x\u{1f468}\u{1f469}\u{1f467}');
+    for (const v of Object.values(cleanDeviceInfo({ name: '\u{1f600}'.repeat(30), model: 'é'.repeat(50) })!)) expect(String(v).length).toBeLessThanOrEqual(40);
   });
 });
