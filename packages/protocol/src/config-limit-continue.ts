@@ -3,23 +3,23 @@
  * (stored transcripts on this Mac, with private text removed, and the vendors' own wording). A bare
  * "rate limit" or HTTP 429 is not a plan limit. Nothing here imports the giant config module.
  *
- * Ask me first is the default. Switching a person's own subscription accounts on its own may be read
- * as against that agent's terms, so automatic is a choice, and a pay per use account is never chosen
- * without a yes.
+ * Ticket 1383: Automatic is the default. With no fallback order it only waits for the reset on the same
+ * account and carries on (his plan's quota). Switching a person's own subscription accounts happens only from
+ * an order he set; a pay per use account is never chosen without a yes. A stored Ask me first stays.
  */
 
 export const LIMIT_CONTINUE = {
-  /** Absent, or anything other than `auto`, means ask. */
-  defaultMode: 'ask' as const,
+  /** Absent means this; a stored 'ask' or 'auto' wins. */
+  defaultMode: 'auto' as 'ask' | 'auto',
   modes: ['ask', 'auto'] as const,
   maxSteps: 8,
   /** A claim with no reset time lasts this long, so two chats do not take the same account together. */
   claimTtlMs: 15 * 60 * 1000,
   /** Same window as the resume-at-reset wait: a reset further out than this is not armed. */
   maxAheadMs: 8 * 24 * 60 * 60 * 1000,
-  help: 'Ask me first, unless you choose automatic.',
+  help: 'Automatic waits for the reset and carries on. Ask me first is a choice.',
   terms:
-    "Switching your own subscription accounts on its own may be against that agent's terms. Ask me first is the default. A pay per use account is never chosen unless you say yes.",
+    "Switching your own subscription accounts on its own may be against that agent's terms. Automatic only switches account from an order you set. A pay per use account is never chosen unless you say yes.",
   label: 'When a limit hits',
   ask: 'Ask me first',
   auto: 'Automatic',

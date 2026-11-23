@@ -1,5 +1,6 @@
 import { screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import { sanitizePrefs, usePrefs } from '../../theme/prefs';
 import { LABS, type LabFeature } from '#config';
 import type { LabRow } from '@idx/protocol/schemas';
 import { startLabsFeed, useLabsStore } from '../../store/labs';
@@ -15,7 +16,7 @@ const fromFeature = (f: LabFeature, state: LabRow['state']): LabRow => ({
 });
 
 let stop: (() => void) | undefined;
-afterEach(() => { stop?.(); stop = undefined; useLabsStore.setState({ snapshot: null, load: 'loading' }); });
+afterEach(() => { stop?.(); stop = undefined; useLabsStore.setState({ snapshot: null, load: 'loading' }); localStorage.clear(); usePrefs.setState(sanitizePrefs({})); });
 
 function host(settings: Record<string, unknown> = {}) {
   const features = LABS.features.map((f) => fromFeature(f, f.id === 'settings.cli-bridge' && settings.bridgeOff === true ? 'off' : f.ships));
@@ -43,14 +44,14 @@ describe('What IDX can do', () => {
     expect(row('try')).toHaveAttribute('data-capability-state', 'always');
     expect(row('toolbox')).toHaveAttribute('data-capability-state', 'on');
     expect(row('subagents')).toHaveAttribute('data-capability-state', 'always');
-    expect(row('phone')).toHaveAttribute('data-capability-state', 'off');
     expect(row('lan')).toHaveAttribute('data-capability-state', 'off');
     expect(row('away-address')).toHaveAttribute('data-capability-state', 'off');
     expect(row('run-chats')).toHaveAttribute('data-capability-state', 'off');
+    // Ticket 1383: on when nothing is stored.
+    for (const id of ['codex', 'smart-titles', 'rules-extra', 'limit-continue', 'shortcut-hints']) expect(row(id), id).toHaveAttribute('data-capability-state', 'on');
     // IDX-1334: "Act for me" and "Change settings" do nothing for an agent, so they are not listed as switches.
     expect(document.querySelector('[data-capability="act"]')).toBeNull();
     expect(document.querySelector('[data-capability="change-settings"]')).toBeNull();
-    expect(document.querySelector('[data-capability="codex"]')).toBeNull(); // ticket 1327: a held agent has no switch
     expect(row('deepseek')).toHaveAttribute('data-capability-state', 'needs');
     expect(row('browser-chat')).toHaveAttribute('data-capability-state', 'off');
   });
@@ -65,6 +66,25 @@ describe('What IDX can do', () => {
     await waitFor(() => expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ mcpReadTools: false }));
   });
 
+  it('ticket 1383: a stored Off of a named-value setting stays off; the switch writes the safe value and the off value', async () => {
+    const client = host({ smartTitles: 'off', limitContinueMode: 'ask' });
+    const { user } = renderWithIdx(<HostSettingsProvider><Capabilities /></HostSettingsProvider>, { client, state: { view: 'settings', settingsSection: 'capabilities' } });
+    await waitFor(() => expect(row('smart-titles')).toHaveAttribute('data-capability-state', 'off'));
+    expect(row('limit-continue')).toHaveAttribute('data-capability-state', 'off');
+    await user.click(screen.getByRole('switch', { name: 'Smart titles' }));
+    await waitFor(() => expect(client.calls.filter((c) => c.method === 'settings.set').map((c) => c.params)).toContainEqual({ smartTitles: 'local' }));
+    await user.click(screen.getByRole('switch', { name: 'Carry on after a usage limit' }));
+    await waitFor(() => expect(client.calls.filter((c) => c.method === 'settings.set').map((c) => c.params)).toContainEqual({ limitContinueMode: 'auto' }));
+  });
+
+  it('ticket 1383: Shortcut hints is a window pref: on when fresh, and its switch turns it off here', async () => {
+    const client = host();
+    const { user } = renderWithIdx(<HostSettingsProvider><Capabilities /></HostSettingsProvider>, { client, state: { view: 'settings', settingsSection: 'capabilities' } });
+    await waitFor(() => expect(row('shortcut-hints')).toHaveAttribute('data-capability-state', 'on'));
+    await user.click(screen.getByRole('switch', { name: 'Shortcut hints' }));
+    await waitFor(() => expect(row('shortcut-hints')).toHaveAttribute('data-capability-state', 'off'));
+  });
+
   it('Show me opens the place the feature is used', async () => {
     const client = host();
     const { user, store } = renderWithIdx(<HostSettingsProvider><Capabilities /></HostSettingsProvider>, { client, state: { view: 'settings', settingsSection: 'capabilities', activeProjectId: null } });
@@ -77,8 +97,7 @@ describe('What IDX can do', () => {
     const client = host();
     renderWithIdx(<CapabilityCatalogue />, { client });
     expect(row('agents-talk')).toHaveAttribute('data-capability-state', 'on');
-    expect(row('phone')).toHaveAttribute('data-capability-state', 'off');
-    expect(document.querySelector('[data-capability="codex"]')).toBeNull(); // ticket 1327: a held agent has no switch
+    expect(row('codex')).toHaveAttribute('data-capability-state', 'on'); // ticket 1383: Codex has its switch
     expect(client.calls.map((c) => c.method).filter((m) => m !== 'labs.get')).toEqual([]);
   });
 });

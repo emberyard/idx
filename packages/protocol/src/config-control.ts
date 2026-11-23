@@ -319,7 +319,7 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   autoContinueInterrupted: { access: 'change', default: false, help: 'After a restart, chats that were working carry on by themselves.' },
   autoContinueByProject: { access: 'change', default: null, help: 'Per project (id), override of autoContinueInterrupted.' },
   limitAutoContinue: { access: 'change', default: true, help: 'A chat that hits a usage limit continues once by itself at the reset (not in Run without asking or Auto).' },
-  limitContinueMode: { access: 'change', default: 'ask', help: 'Ask me first, unless you choose automatic.' },
+  limitContinueMode: { access: 'change', default: 'auto', help: 'Automatic: waits for the reset and carries on (the fallback order, if you set one, comes first). Ask me first is a choice.' },
   limitOnHitByProject: { access: 'change', default: null, help: 'Per project, ask or automatic when a usage limit hits. Absent follows the setting.' },
   limitFallbackByProject: { access: 'change', default: null, help: 'Per project, the order of waits, accounts and agents after a usage limit.' },
   workingRulesEnabled: { access: 'change', default: true, help: 'Send the working rules pack to chats.' },

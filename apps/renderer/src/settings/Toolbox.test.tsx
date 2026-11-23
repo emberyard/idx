@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { TOOLBOX } from '@idx/protocol/config-toolbox';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
-import { TOOLBOX_COMPAT, toolboxCompatRows, worksWith } from '@idx/protocol/config-toolbox-compat';
+import { TOOLBOX_COMPAT, toolboxCompatRows } from '@idx/protocol/config-toolbox-compat';
 import { ToolboxCard, toolboxItemRisk, toolboxItemState } from './Toolbox';
 
 const empty = { intro: TOOLBOX.copy.intro, nextChat: TOOLBOX.copy.nextChat, servers: [], skills: [], commands: [], plugins: [], found: [], problems: [], agents: [] };
@@ -60,14 +60,13 @@ describe('Toolbox on Connections', () => {
     expect(screen.getAllByText(/Confirm this tool server once/)[0]!.className).not.toContain('text-attn-text');
   });
 
-  it('ticket 1327: an agent that is held (Codex) has no Point button and no line under What each agent can use', async () => {
+  it('ticket 1383: Codex is not held any more: it has a Point button and a line under What each agent can use', async () => {
     const compat = toolboxCompatRows().map((r) => ({ id: r.id, label: r.label, cells: r.cells.map((c) => ({ agent: c.agent, name: c.name, how: c.how, why: c.why, here: false })) }));
-    expect(compat.flatMap((r) => r.cells.map((c) => c.agent))).not.toContain('codex');
-    expect(worksWith('toolServers')).not.toContain('Codex');
+    expect(compat.flatMap((r) => r.cells.map((c) => c.agent))).toContain('codex');
     const client = createFakeHost({ 'toolbox.status': () => ({ ...empty, compat }) });
     const { user } = renderWithIdx(<ToolboxCard />, { client });
     expect(await screen.findByRole('button', { name: TOOLBOX.copy.previewTitle('Claude') })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: TOOLBOX.copy.previewTitle('Codex') })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: TOOLBOX.copy.previewTitle('Codex') })).toBeInTheDocument();
     // The table is one closed row; opened, one row per kind, closed; a kind opened, one line per agent.
     expect(document.querySelector('[data-toolbox-compat]')).toBeNull();
     await user.click(document.querySelector('[data-toolbox-compat-all] button')!);
@@ -76,7 +75,7 @@ describe('Toolbox on Connections', () => {
     expect(first.querySelectorAll('[data-compat-agent]')).toHaveLength(0);
     await user.click(first.querySelector('button')!);
     expect(first.querySelectorAll('[data-compat-agent]')).toHaveLength(compat[0]!.cells.length);
-    expect(first.querySelector('[data-compat-agent="codex"]')).toBeNull();
+    expect(first.querySelector('[data-compat-agent="codex"]')).not.toBeNull();
   });
 
   it('ticket 1327: a long list shows six rows and opens the rest in place; Plugins with nothing is not drawn; Look sits beside Add when it has nothing to list', async () => {

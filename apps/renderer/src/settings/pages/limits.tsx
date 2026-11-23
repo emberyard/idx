@@ -2,7 +2,7 @@ import { LIMIT_CONTINUE } from '#config';
 import { SpendRows } from '../SpendSettings';
 import { type Choice, Section, Sections, SegmentedRow } from '../row';
 
-const LIMIT_MODE = { read: (raw: unknown): 'ask' | 'auto' => (raw === 'auto' ? 'auto' : 'ask'), write: (v: 'ask' | 'auto') => v, default: 'ask' as const };
+const LIMIT_MODE = { read: (raw: unknown): 'ask' | 'auto' => (raw === 'ask' || raw === 'auto' ? raw : LIMIT_CONTINUE.defaultMode), write: (v: 'ask' | 'auto') => v, default: LIMIT_CONTINUE.defaultMode };
 const LIMIT_CHOICES: readonly Choice<'ask' | 'auto'>[] = [{ value: 'ask', label: LIMIT_CONTINUE.ask }, { value: 'auto', label: LIMIT_CONTINUE.auto }];
 
 /** Spend alerts and what happens when a usage limit hits. They live on two stored pages. */

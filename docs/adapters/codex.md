@@ -115,7 +115,7 @@ This is the only thing that writes `codexVerified`. It is host method `codex.ver
 
 1. Switch on Settings > Labs > Codex as an agent. Make sure `codex --version` is at least 0.167.1 and `codex login status` says signed in (sign in yourself in a terminal).
 2. In a scratch folder start a Codex chat in **Ask first**. Ask it to create a file. Allow the card IDX shows (a write must come to IDX as an approval; if the file appears with no card the chat stops with `unapproved_write`: stop here, report it, change nothing).
-3. Call `codex.verify` with that chat's id. It records `{version, at, sessionId, approvals}` only when: the installed version is known and at or above the minimum, the chat is a Codex chat in Ask first, at least one Edit or Write request in it was allowed, and no allow rule or MCP server was found. Otherwise it records nothing and returns the reasons.
+3. Call `codex.verify` with that chat's id. It records `{version, at, sessionId, approvals}` only when: the installed version is known and at or above the minimum, the chat is a Codex chat in Ask first, at least one approval in it (a file change, a command or an access request) was allowed, and no allow rule or MCP server was found. Otherwise it records nothing and returns the reasons.
 4. The record belongs to that exact build. After a Codex update the modes are dimmed again until the step is repeated.
 
 ## Needs a signed-in Codex (owner, about 15 minutes)

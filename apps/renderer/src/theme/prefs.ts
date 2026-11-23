@@ -49,7 +49,7 @@ export interface Prefs {
   sessionHeader: boolean;
   /** ticket 632: the token line under each answer ("1.8k out"). Off by default. */
   showTurnUsage: boolean;
-  /** ticket 926: a reply from background work (a task summary) starts open, as normal text. On by default. */
+  /** ticket 926: a reply from background work (a task summary) starts open, as normal text. Off by default since ticket 1247 (owner issue 6: it starts folded). */
   openBackgroundReplies: boolean;
   /** ticket 940: an answer (and a background reply) shows all of its text, tables and code; only a very large one folds. On by default. */
   showLongAnswersInFull: boolean;
@@ -136,8 +136,10 @@ export interface Prefs {
   lastSurfaceByProject: Record<string, ChatSurface>;
   /** ticket 117: a Claude terminal restored after a relaunch resumes its conversation when it is first shown (off = offer Resume). */
   autoResumeClaude: boolean;
-  /** ticket 167: Settings ▸ General ▸ Show shortcut hints (a quiet once-a-day tip when a button or menu has a key). */
+  /** ticket 167: Settings ▸ General ▸ Show shortcut hints (a quiet once-a-day tip when a button or menu has a key). On by default since ticket 1383. */
   showShortcutHints: boolean;
+  /** ticket 1383: the keys of `FLIPPED_PREFS` the person set in this window (any value). A key not listed still follows the new default. */
+  prefsChosen: string[];
   /** The notice above the message box was closed. Kept so an older install still loads. */
   bypassNoticeDismissed: boolean;
   /** The in-menu confirm for Run without asking has been accepted once on this install. */
@@ -269,7 +271,7 @@ const parseGrokStart = (v: unknown): GrokStart => { const p = parseGrokPin(v); r
 export const DEFAULT_PREFS: Prefs = {
 defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, detailLevel: DETAIL_LEVEL.default, sessionHeader: true, showTurnUsage: false, openBackgroundReplies: false, showLongAnswersInFull: true, latestModelsFirst: true, modelListSort: 'recent', pinnedModels: [], recentModelIds: [], pickerInclude: [], pickerHidden: [], pickerOnlyModels: {}, profileByProject: {}, defaultAccountByProject: {}, accentByProject: {}, modeByProject: {}, bypassConfirmed: {}, billedModelsConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
   lastModel: null, lastMode: null, lastGeminiMode: null, lastGrokMode: null, lastCursorMode: null, lastKimiMode: null, lastOpenCodeMode: null, lastDshMode: null, lastAcpMode: null, newChatCli: NEW_CHAT_CLI.default, newChatCliByProject: {}, grokStart: { model: null, effort: null }, grokContextWindow: grokContextWindow(undefined), grokStartByProject: {}, lastProfileId: null, lastProfileByCli: {}, lastTerminalProfileId: null, lastWorking: null, editor: null, geminiSignIn: {},
-  chatSurface: OPEN_MODE.default, chatSurfaceChosen: false, chatSurfaceByProject: {}, lastSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: false, bypassNoticeDismissed: false, runWithoutAskingSeen: false, shortcutHintMode: SHORTCUT_LEARNING.hints.defaultMode, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, firstRunSeen: false, tuning: {}, permissionsSeenGranted: {}, permissionsDriftHidden: {},
+  chatSurface: OPEN_MODE.default, chatSurfaceChosen: false, chatSurfaceByProject: {}, lastSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: true, prefsChosen: [], bypassNoticeDismissed: false, runWithoutAskingSeen: false, shortcutHintMode: SHORTCUT_LEARNING.hints.defaultMode, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, firstRunSeen: false, tuning: {}, permissionsSeenGranted: {}, permissionsDriftHidden: {},
   displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, linkModeChosen: false, fileOpen: FILE_OPEN.default, openPins: {}, linkSites: {}, runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [], browserSearch: null, browserStart: null, browserAttachErrors: null, chatListPerProject: null, chatOrder: null, chatAboutLine: null, chatHeaderLabels: null, chatAboutChars: null, endOfTurnSeconds: null, endOfTurnSteps: null, stuckJobMinutes: null, recapOn: true, recapMinutes: null, newChatSuggest: true, autoParkStamps: {}, cliMarkColour: null, showRowModel: null, autoParkConfirmed: false, turnMarks: {}, observerOff: [], observerOn: [], parked: {}, sidebarItems: {}, sidebarFolds: {}, nestFolds: {}, chatSections: [], observerLimits: {}, observerSnooze: {}, observerExpect: {}, putAwayMigrated: null, putAwayArchived: null, simplerSeenAt: null, rowLine: null, usageStrip: USAGE_STRIP.default, usageCredit: {},
 };
 const isTrust = (v: unknown): v is TrustLevelId => typeof v === 'string' && (TRUST_LEVEL_IDS as readonly string[]).includes(v);
@@ -339,9 +341,20 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
  */
 /** Settings that were removed from the app: an old saved value is read without a crash and dropped, so the next save no longer carries it. */
 const RETIRED_PREF_KEYS = ['showProjectTabs', 'projectTabsChosen', 'sidebarOrder'] as const;
+/**
+ * ticket 1383: window prefs whose default was flipped on. This window stores every key, so an older build's stored copy of the OLD
+ * default cannot be told from a choice. Rule: a key the person set from this build on is in `prefsChosen` and keeps its value; a key
+ * not listed keeps a stored value that differs from the old default (he changed it, so it stays), and only a stored value equal to
+ * the old default follows the new one.
+ */
+export const FLIPPED_PREFS = { showShortcutHints: { was: false } } as const satisfies Partial<Record<keyof Prefs, { was: unknown }>>;
 export function sanitizePrefs(raw: unknown): Prefs {
   const out: Record<string, unknown> = { ...sanitizeKnown(raw) };
   for (const k of RETIRED_PREF_KEYS) delete out[k];
+  const chosen = new Set(out.prefsChosen as string[]);
+  for (const [k, f] of Object.entries(FLIPPED_PREFS)) {
+    if (!chosen.has(k) && out[k] === f.was) out[k] = (DEFAULT_PREFS as unknown as Record<string, unknown>)[k];
+  }
   return out as unknown as Prefs;
 }
 function sanitizeKnown(raw: unknown): Prefs {
@@ -403,7 +416,8 @@ function sanitizeKnown(raw: unknown): Prefs {
     chatSurfaceByProject: isRecord(r.chatSurfaceByProject) ? Object.fromEntries(Object.entries(r.chatSurfaceByProject).filter((e): e is [string, OpenMode] => isOpenMode(e[1]))) : {},
     lastSurfaceByProject: isRecord(r.lastSurfaceByProject) ? Object.fromEntries(Object.entries(r.lastSurfaceByProject).filter((e): e is [string, ChatSurface] => isSurface(e[1]))) : {},
     autoResumeClaude: r.autoResumeClaude !== false,
-    showShortcutHints: r.showShortcutHints === true,
+    showShortcutHints: typeof r.showShortcutHints === 'boolean' ? r.showShortcutHints : DEFAULT_PREFS.showShortcutHints,
+    prefsChosen: Array.isArray(r.prefsChosen) ? [...new Set(r.prefsChosen.filter((k): k is string => typeof k === 'string' && Object.hasOwn(FLIPPED_PREFS, k)))] : [],
     bypassNoticeDismissed: r.bypassNoticeDismissed === true,
     runWithoutAskingSeen: r.runWithoutAskingSeen === true,
     shortcutHintMode: (SHORTCUT_LEARNING.hints.modeIds as readonly unknown[]).includes(r.shortcutHintMode) ? (r.shortcutHintMode as 'normal' | 'relentless') : SHORTCUT_LEARNING.hints.defaultMode,
@@ -633,7 +647,10 @@ export const usePrefs = create<Prefs & { update(p: Partial<Prefs>): void }>((set
   ...load(),
   update(asked) {
     // ticket 1331: setting where links open is a choice, whoever sets it; only a reset (which passes the flag itself) takes the choice back.
-    const p = asked.linkMode !== undefined && asked.linkModeChosen === undefined ? { ...asked, linkModeChosen: true } : asked;
+    const linked = asked.linkMode !== undefined && asked.linkModeChosen === undefined ? { ...asked, linkModeChosen: true } : asked;
+    // ticket 1383: setting a flipped pref is a choice, whatever the value; a caller that passes `prefsChosen` itself (a reset) decides.
+    const picked = Object.keys(FLIPPED_PREFS).filter((k) => (linked as Record<string, unknown>)[k] !== undefined);
+    const p = picked.length > 0 && linked.prefsChosen === undefined ? { ...linked, prefsChosen: [...new Set([...get().prefsChosen, ...picked])] } : linked;
     const cur = get();
     const base = sanitizePrefs(cur);
     const safety: SafetyPrefs = { ...pickSafety(cur), ...pickDefined(p) };

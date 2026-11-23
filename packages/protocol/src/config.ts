@@ -4858,12 +4858,13 @@ export function labelsMatch(l: { ticket?: string | undefined; branch?: string | 
 
 /**
  * IDX-1132: a short title, a few lines on where the chat is, and topic tags, for a chat that is being worked in.
- * Off until Settings > Chats chooses a local model or Gemini Flash. Idle chats are never read. A title the person
- * wrote is never replaced. Numbers here are the only copy of the caps.
+ * Ticket 1383: the local engine is the default (a model already in Ollama on this Mac; nothing leaves the Mac and nothing
+ * is downloaded; with no local model it does nothing). Gemini Flash stays a choice. A stored Off stays off. Idle chats are
+ * never read. A title the person wrote is never replaced. Numbers here are the only copy of the caps.
  */
 export const SMART_TITLES = {
   engines: ['off', 'local', 'gemini'] as const,
-  defaultEngine: 'off' as const,
+  defaultEngine: 'local' as 'off' | 'local' | 'gemini',
   /** A chat counts as active when it is in front, working, waiting, or had a turn inside this window. */
   activeWindowMs: 15 * 60 * 1000,
   /** Automatic update after this many new assistant replies since the last summary. */
@@ -7761,12 +7762,12 @@ export const CODEX_CLI = {
   },
   /**
    * IDX-1167 (safety follow-up): the adapter was built from documentation and source and has never run against a real Codex. Everything
-   * here keeps unproven behaviour away from the owner. The Labs switch ships Off; Ask first and Plan only are the only modes before a live
+   * here keeps unproven behaviour away from the owner. The Labs switch ships On since ticket 1383 (real run #1200); Ask first and Plan only are the only modes before a live
    * check is recorded; a Codex setup that could act with no IDX approval refuses every mode that writes.
    */
   labId: 'agents.codex',
   /** The one line of help under the switch (Settings > Labs). */
-  labHelp: 'Codex as an agent. Not yet verified on this Mac.',
+  labHelp: 'Codex as an agent. Ask first and Plan only until you record a live check.',
   /** Offered with no recorded live check. Everything else that Codex can do in IDX waits for `codexVerified`. */
   baselineModes: ['plan', 'ask'] as readonly PermissionModeId[],
   /** Modes that let IDX (or nobody) answer a Codex write request: they need the live check first. */
@@ -7790,8 +7791,11 @@ export const CODEX_CLI = {
   verify: {
     needsMode: 'ask' as PermissionModeId,
     minApprovals: 1,
-    /** The permission kinds that count as "a write raised an IDX approval". */
-    writeKinds: ['Edit', 'Write'] as readonly string[],
+    /**
+     * The approval cards that count as "a change raised an IDX approval". Ticket 1383: codex-cli 0.171.0 writes through commands
+     * (the #1200 real run), so a command card (`Bash`) and an access request (`Permissions`) count as well as a file change.
+     */
+    writeKinds: ['Edit', 'Write', 'Bash', 'Permissions'] as readonly string[],
   },
   /**
    * IDX mode -> who answers Codex's requests. All offered modes run `sandbox: read-only` (see `safe`). `approve`: 'none' = the person
@@ -14202,7 +14206,7 @@ export const WORKING_RULES = {
       id: 'wall-clock-first',
       title: 'Save waiting time',
       summary: 'Choose the way that finishes sooner for the person waiting.',
-      defaultOn: false,
+      defaultOn: true,
       text: [
         'Optimise the person\'s waiting time, not your effort.',
         '- Pick the approach that finishes soonest when the extra cost is small, and say the cost.',
@@ -14214,7 +14218,7 @@ export const WORKING_RULES = {
       id: 'capture-real-behaviour',
       title: 'Capture real behaviour before building',
       summary: 'Look at one real response and the current docs before building against a tool, API or CLI.',
-      defaultOn: false,
+      defaultOn: true,
       text: [
         'Before building against a tool, API or CLI, look at one real response (with its version) and the current docs. Do not rely on memory.',
         '- Test fakes must reject wrong shapes.',
@@ -15738,11 +15742,11 @@ export const LABS = {
       since: '0.1.57', ships: 'off', limited: { kind: 'projects' },
     },
 {
-      // IDX-1167: the Codex adapter has never run against a real Codex, so the whole agent ships Off (CODEX_CLI.labId).
+      // IDX-1167 shipped it Off before any real run. Ticket 1383: it ran against a real Codex 0.171.0 (#1200), so it ships On; a stored Off stays off.
       id: 'agents.codex', name: 'Codex as an agent',
-      what: 'Chat with Codex in a project folder. Still being checked on this Mac. You approve each file change and each command.',
+      what: 'Chat with Codex in a project folder. You approve each file change and each command.',
       writes: 'Starts your own signed-in codex command as a chat in the project folder; every file change and command comes to you as a request. Never signs in for you.',
-      since: '0.1.82', ships: 'off', limited: { kind: 'projects' },
+      since: '0.1.82', ships: 'on', limited: { kind: 'projects' },
     },
 {
       // Commands still wait for the usual approval. On when unset.
@@ -15848,7 +15852,7 @@ export const LABS = {
     /** ticket 1165: the one line under each row's name (80 characters at most); the long words sit behind More. */
     lines: {
       'chats.auto-park': 'Archives a chat on its own after 7 idle days.',
-      'agents.codex': 'Chat with Codex here. Still being checked on this Mac.',
+      'agents.codex': 'Chat with Codex here. You approve each change.',
       'chats.gemini-terminal': 'Lets the app run the shell commands Gemini asks for.',
       'chats.started-elsewhere': 'Lists chats each agent saved outside the app.',
       'chats.context-changes': 'Remembers what the chat was using after each reply.',
