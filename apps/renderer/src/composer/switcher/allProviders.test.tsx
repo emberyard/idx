@@ -48,7 +48,7 @@ describe('search every model, from every agent', () => {
     const { tray, search, user } = await open();
     expect(search).toHaveFocus();
     expect(search).toHaveAttribute('placeholder', C.searchPlaceholder);
-    expect(C.searchPlaceholder).toBe('Search every model, from every agent');
+    expect(C.searchPlaceholder).toBe('Search models');
     await user.type(search, '5');
     await waitFor(() => expect(groupsOf(tray)).toEqual(expect.arrayContaining(['Claude:2', 'Codex:2', 'Grok:2', 'Cursor:1'])));
   });
@@ -65,29 +65,39 @@ describe('search every model, from every agent', () => {
   it('choosing a result from another agent switches agent, account and model in one step', async () => {
     const { tray, search, user, store } = await open();
     await user.type(search, 'gemini 3 pro');
-    await user.click(await within(tray).findByRole('option', { name: /gemini-3-pro/ }));
+    await user.click(await within(tray).findByRole('option', { name: /^gemini-3-pro|^Gemini 3 Pro/i }));
     await waitFor(() => expect(store.getState().draft.profileId).toBe('gm'));
     await waitFor(() => expect(store.getState().draft.model).toBe('gemini-3-pro'));
   });
 
-  it('provider chips: click shows only that agent; Option-click hides it (remembered), the footer counts what is hidden and Show brings it back', async () => {
+  it('agent chips: a click shows only that agent; Option-click hides it (remembered); the footer counts what is hidden and Show brings it back; the filter menu shows hidden agents again and resets', async () => {
     const { tray, search, user } = await open();
     await user.type(search, '5');
     const chips = await within(tray).findByRole('group', { name: C.scopeLabel });
     await user.click(within(chips).getByRole('button', { name: 'Codex' }));
     await waitFor(() => expect(groupsOf(tray)).toEqual(['Codex:2']));
-    expect(usePrefs.getState().pickerInclude).toEqual(['codex']);
+    expect(within(tray).getByText(C.scopeMore(5))).toBeInTheDocument();
     await user.click(within(chips).getByRole('button', { name: C.scopeAll }));
     fireEvent.click(within(chips).getByRole('button', { name: 'Grok' }), { altKey: true });
     expect(usePrefs.getState().pickerHidden).toEqual(['grok']);
     await waitFor(() => expect(groupsOf(tray).some((g) => g.startsWith('Grok'))).toBe(false));
     expect(within(tray).getByText(C.scopeMore(2))).toBeInTheDocument();
-    expect(within(chips).getByRole('button', { name: C.scopeHidden(1) })).toBeInTheDocument();
-    expect(within(tray).queryByRole('button', { name: 'Grok' })).toBeNull(); // hidden from the agent column too
+    expect(within(chips).queryByRole('button', { name: 'Grok' })).toBeNull();
     await user.click(within(tray).getByRole('button', { name: C.scopeShow }));
     await waitFor(() => expect(groupsOf(tray)).toEqual(expect.arrayContaining(['Grok:2'])));
-    await user.click(within(tray).getByRole('button', { name: C.scopeReset }));
+    await user.click(within(tray).getByRole('button', { name: C.filterLabel }));
+    const menu = within(tray).getByRole('listbox', { name: C.filterLabel });
+    expect(within(menu).getByRole('option', { name: new RegExp(`^${C.hiddenShow(1)}`) })).toBeInTheDocument();
+    await user.click(within(menu).getByRole('option', { name: C.scopeReset }));
     expect(usePrefs.getState()).toMatchObject({ pickerHidden: [], pickerInclude: [] });
+  });
+
+  it('a chip\'s own menu (right-click) offers Show only and Hide', async () => {
+    const { tray, user } = await open();
+    fireEvent.contextMenu(within(tray).getByRole('button', { name: 'Gemini' }));
+    const menu = within(tray).getByRole('listbox', { name: C.chipMenu('Gemini') });
+    await user.click(within(menu).getByRole('option', { name: C.scopeHide('Gemini') }));
+    expect(usePrefs.getState().pickerHidden).toEqual(['gemini']);
   });
 
   it('typed: -gemini hides Gemini for this search only; an empty result shows the typed-filter tip once', async () => {
@@ -100,14 +110,30 @@ describe('search every model, from every agent', () => {
     expect(await within(tray).findByText(new RegExp(C.scopeTyped.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))).toBeInTheDocument();
   });
 
-  it('an empty search opens on Starred and Recent from every agent, then the chat\'s own models', async () => {
-    usePrefs.getState().update({ pinnedModels: ['grok-5-heavy'], recentModelIds: ['gemini-3-flash', 'opus'] });
+  it('an empty search opens on Starred and Recent (3 at most each, from any agent) above the chat\'s own models; other agents wait for a search or their chip', async () => {
+    usePrefs.getState().update({ pinnedModels: ['grok-5-heavy'], recentModelIds: ['gemini-3-flash', 'gpt-5.5-mini', 'cursor-fast', 'gpt-5.5-codex'] });
     const { tray } = await open();
     await waitFor(() => expect(within(tray).getByText(C.starredHeading)).toBeInTheDocument());
+    const heads = within(within(tray).getByRole('listbox')).getAllByRole('group').map((g) => g.getAttribute('aria-label'));
+    expect(heads.slice(0, 2)).toEqual([C.starredHeading, C.recentHeading]);
+    const recent = within(within(tray).getByRole('group', { name: C.recentHeading })).getAllByRole('option');
+    expect(recent).toHaveLength(MODEL_SWITCHER.recentAcross);
     const names = within(tray).getAllByRole('option').map((o) => o.textContent ?? '');
     expect(names[0]).toContain('grok-5-heavy');
-    expect(names.slice(1, 3).join(' ')).toMatch(/gemini-3-flash.*Fam A 5\.5|Fam A 5\.5.*gemini-3-flash/);
-    expect(within(tray).getByText(C.recentHeading)).toBeInTheDocument();
+    expect(names.some((n) => n.includes('Fam A 5.5'))).toBe(true); // the chat's own agent
+    expect(names.some((n) => n.includes('gemini-3-pro'))).toBe(false); // not every agent's whole list
+  });
+
+  it('a long row the keyboard is on opens to two lines with its whole name', async () => {
+    LISTS.personal = [m('opus', 'Fam A 5.5'), m('hf.co/acme-labs/orchid-coder-32b-instruct-abliterated-i1-GGUF:Q5_K_M')];
+    try {
+      const { tray, search, user } = await open();
+      await user.type(search, 'orchid');
+      await user.keyboard('{ArrowDown}{ArrowUp}');
+      const row = await within(tray).findByRole('option', { selected: true });
+      expect(row.getAttribute('data-two-line')).toBe('true');
+      expect(row.querySelector('[data-option-second]')?.textContent).toBe('hf.co/acme-labs/orchid-coder-32b-instruct-abliterated-i1-GGUF:Q5_K_M');
+    } finally { LISTS.personal = [m('opus', 'Fam A 5.5'), m('haiku', 'Fam H 5.5')]; }
   });
 
   it('Option+P opens the picker from anywhere in the chat window; the chip tooltip names the key', async () => {

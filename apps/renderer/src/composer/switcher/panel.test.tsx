@@ -1,6 +1,6 @@
 import { MODEL_SWITCHER } from '#config';
-import { screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, fireEvent, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import type { ModelInfo } from '../../host/rpc';
 import { createFakeHost } from '../../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../../test/fixtures';
@@ -39,17 +39,42 @@ describe('the model panel floats', () => {
     });
   }
 
-  it('is 760 to 1100 px wide (IDX-1370: grows with the window) with a 232 px column of agents, each with its mark, name and limit', async () => {
+  it('ticket 1379: a menu, not a panel: 440 to 640 px wide, at most 440 px tall and half the window, one column with agent chips', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: draft() });
     const tray = await openModelTray(user);
-    // IDX-1370: grows with the window between 760 and 1100 px, never past its edges.
-    expect(MODEL_SWITCHER.popoverMaxUnits * 4).toBe(1100);
-    expect((tray.querySelector('[data-model-tray]') as HTMLElement).getAttribute('style')).toContain(`${MODEL_SWITCHER.popoverVw}vw`);
-    expect(MODEL_SWITCHER.popoverUnits * 4).toBe(760);
-    expect(MODEL_SWITCHER.agentsUnits * 4).toBe(232);
-    const agents = within(tray).getByRole('navigation', { name: MODEL_SWITCHER.copy.agents });
-    expect(Array.from(agents.querySelectorAll('[data-switch-account]')).map((b) => b.getAttribute('data-switch-account'))).toEqual(['personal', 'gem']);
-    expect(agents.querySelectorAll('svg').length).toBeGreaterThanOrEqual(2);
+    const box = tray.querySelector('[data-model-tray]') as HTMLElement;
+    const w = Number(box.getAttribute('data-menu-width'));
+    expect(w).toBeGreaterThanOrEqual(MODEL_SWITCHER.menuMinPx);
+    expect(w).toBeLessThanOrEqual(MODEL_SWITCHER.menuMaxPx);
+    expect(box.getAttribute('style')).toContain(`${w}px`);
+    expect([MODEL_SWITCHER.menuMinPx, MODEL_SWITCHER.menuMaxPx, MODEL_SWITCHER.menuMaxHeightPx, MODEL_SWITCHER.menuMaxVh]).toEqual([440, 640, 440, 50]);
+    const scroller = box.querySelector('.overflow-y-auto') as HTMLElement;
+    expect(scroller.getAttribute('style')).toContain(`${MODEL_SWITCHER.menuMaxVh}vh`);
+    // One column: no account rail; the agents are a row of marks under the search.
+    expect(within(tray).queryByRole('navigation')).toBeNull();
+    const chips = within(tray).getByRole('group', { name: MODEL_SWITCHER.copy.scopeLabel });
+    expect(Array.from(chips.querySelectorAll('[data-switch-agent]')).map((b) => b.getAttribute('aria-label'))).toEqual(['Claude', 'Gemini']);
+    expect(chips.querySelectorAll('svg').length).toBeGreaterThanOrEqual(2);
+    // The same family as the other menus: radius, border and shadow tokens.
+    const pop = tray.closest('[data-kit="popover"]') as HTMLElement;
+    for (const cls of ['rounded-lg', 'border-popover-border', 'bg-popover', 'shadow-menu']) expect(pop.className).toContain(cls);
+  });
+
+  it('ticket 1379: rows are one line; ⌘1–⌘9 hints show only while ⌘ is held; the model in use has a tick', async () => {
+    const { user } = renderWithIdx(<Composer />, { client: host(), state: draft() });
+    const tray = await openModelTray(user);
+    const rows = within(tray).getAllByRole('option');
+    expect(rows.every((r) => !r.hasAttribute('data-two-line'))).toBe(true);
+    expect(tray.querySelector('kbd, [data-kit="kbd"]')).toBeNull();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fireEvent.keyDown(window, { key: 'Meta', metaKey: true });
+    await act(async () => { vi.advanceTimersByTime(2000); });
+    expect(tray.querySelector('kbd, [data-kit="kbd"]')).not.toBeNull();
+    fireEvent.keyUp(window, { key: 'Meta' });
+    await act(async () => { vi.advanceTimersByTime(10); });
+    expect(tray.querySelector('kbd, [data-kit="kbd"]')).toBeNull();
+    vi.useRealTimers();
+    expect(within(tray).getByRole('option', { name: /^Fam A 5\.5/ }).querySelector(`[aria-label="${MODEL_SWITCHER.copy.current}"]`)).not.toBeNull();
   });
 
   it('shows the effort row with the levels the highlighted model has, and no row when it has none', async () => {

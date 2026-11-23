@@ -47,7 +47,7 @@ function setup(account: Profile) {
 const keyAccount = makeProfile({ id: 'gk', label: 'AI Studio key', provider: 'gemini', kind: 'gemini-api-key', metered: true });
 
 describe('Gemini model menu (IDX-92 names, IDX-97 custom ids)', () => {
-  it('lists friendly names in tier order with the raw id as secondary text', async () => {
+  it('lists friendly names in tier order with the raw id in the row tooltip', async () => {
     const { user } = setup(keyAccount);
     const rows = trayRows(await openModelTray(user, 'Model: Gemini')).map((e) => e.textContent ?? '');
     expect(rows.slice(1)).toEqual([
@@ -57,7 +57,11 @@ describe('Gemini model menu (IDX-92 names, IDX-97 custom ids)', () => {
     const none = MODELS.noCliDescription(MODELS.providerLabel.gemini);
     expect(screen.getByRole('option', { name: /Gemini 3\.1 Pro · Preview/ })).not.toHaveTextContent(none);
     expect(screen.getByRole('option', { name: /Gemini 3\.1 Pro · Preview/ })).not.toHaveTextContent(MODELS.gemini.topHint);
-    expect(screen.getByRole('option', { name: /Gemini 2\.5 Pro/ })).toHaveTextContent(`${B}-2.5-pro`);
+    // Ticket 1379: rows are one line; the raw id is in the tooltip.
+    const pro = screen.getByRole('option', { name: /Gemini 2\.5 Pro/ });
+    expect(pro).not.toHaveTextContent(`${B}-2.5-pro`);
+    await user.hover(pro.querySelector('[data-option-title]')!);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(`${B}-2.5-pro`);
   });
 
   it('a typed id is checked, saved on the account and picked exactly like a listed model', async () => {

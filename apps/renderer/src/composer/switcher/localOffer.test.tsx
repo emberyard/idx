@@ -44,8 +44,9 @@ describe('IDX-1371 local models with zero setup', () => {
     const { client, profiles } = host(LOCAL);
     const { user, store } = renderWithIdx(<Composer />, { client, state: state([...profiles]) });
     const tray = await openModelTray(user);
-    const rail = await within(tray).findByRole('button', { name: new RegExp(ACCOUNTS.custom.localOffer.label.replace(/[()]/g, '\\$&')) });
-    await user.click(rail);
+    // Ticket 1379: the Claude chip lists its accounts as headings, the offer among them.
+    await user.click(within(tray).getByRole('button', { name: 'Claude' }));
+    expect(await within(tray).findByRole('group', { name: new RegExp(ACCOUNTS.custom.localOffer.label.replace(/[()]/g, '\\$&')) })).toBeInTheDocument();
     expect(client.calls.some((c) => c.method === 'account.create')).toBe(false); // nothing created by looking
     const row = trayRows(tray).find((r) => r.textContent?.includes('lumen-chat:70b'))!;
     await user.click(row);

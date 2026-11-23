@@ -70,15 +70,19 @@ describe('C: a row never shows room the limit bar denies', () => {
     const models: ModelInfo[] = [{ value: 'opus', displayName: 'Opus', description: '' } as ModelInfo];
     const { user } = renderWithIdx(<Composer />, { client: createFakeHost({ 'account.models': () => ({ models, source: 'cli' }), 'session.models': () => models } as never), state });
     const tray = await openModelTray(user);
-    const row = tray.querySelector('[data-switch-account="personal"]')!;
-    expect(row.getAttribute('data-limit')).toBe('limited');
-    expect(row.hasAttribute('data-in-use')).toBe(true);
-    const short = row.querySelector('[data-limit-short]')!;
-    expect(short.textContent).toBe('Limit reached');
-    expect(short.className).toContain('text-attn-text');
-    expect(short.className).not.toMatch(/danger/);
-    expect(within(row as HTMLElement).getByLabelText(C.inUse)).toBeTruthy();
-    expect(tray.querySelector('[data-switch-account="work"]')!.getAttribute('data-limit')).not.toBe('limited');
+    // Ticket 1379: one column. The agent chip carries the amber dot; the account in use is the quiet heading over its models, with its limit.
+    const chip = tray.querySelector('[data-switch-agent="claude"]')!;
+    const dot = chip.querySelector('[data-limit-mark]')!;
+    expect(dot.getAttribute('data-limit-mark')).toBe('limited');
+    expect(dot.className).toContain('bg-attn');
+    expect(dot.className).not.toMatch(/danger/);
+    const groups = within(tray).getAllByRole('group').map((g) => g.getAttribute('aria-label'));
+    expect(groups).toContain('Claude \u00b7 Personal \u00b7 Limit reached');
+    expect(within(tray).getByRole('option', { name: /^Opus/ }).querySelector(`[aria-label="${C.inUse}"], [aria-label="${C.current}"]`)).toBeTruthy();
+    // The agent's chip lists both accounts as headings; the other one is not at its limit.
+    await user.click(chip);
+    const heads = within(tray).getAllByRole('group').map((g) => g.getAttribute('aria-label') ?? '');
+    expect(heads.find((h) => h.includes('Work'))).not.toMatch(/Limit reached/);
   });
 });
 
@@ -129,11 +133,10 @@ describe('D: Switch agent offers another account of the same agent first', () =>
     expect(btn.getAttribute('data-suggest')).toBe('work');
     await user.click(btn);
     const tray = await screen.findByRole('dialog', { name: C.label });
-    const nav = within(tray).getByRole('navigation', { name: C.agents });
-    const first = nav.querySelector('[data-switch-suggest], [data-switch-account], [data-switch-rail]')!;
-    expect(first.getAttribute('data-switch-suggest')).toBe('work');
-    expect(first.textContent).toContain('Claude · Work · 61% left');
-    expect(first.getAttribute('aria-selected') ?? first.getAttribute('aria-current') ?? first.getAttribute('data-selected')).toBeTruthy();
+    // Ticket 1379: the suggested account is the first heading in the list, and its first model is highlighted.
+    const first = within(within(tray).getByRole('listbox')).getAllByRole('group')[0]!;
+    expect(first.getAttribute('aria-label')).toContain('Claude \u00b7 Work \u00b7 61% left');
+    expect(within(first).getAllByRole('option')[0]!.getAttribute('aria-selected')).toBe('true');
   });
 
   it('the Run without asking note says what to press, and keeps the rule', () => {

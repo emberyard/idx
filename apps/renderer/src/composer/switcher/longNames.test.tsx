@@ -1,6 +1,6 @@
 import { MODEL_SWITCHER, MODELS } from '#config';
 import { act, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ModelInfo } from '../../host/rpc';
 import { createFakeHost } from '../../test/fakeHost';
 import { makeProfile, makeProject } from '../../test/fixtures';
@@ -49,12 +49,14 @@ describe('IDX-1370 long model names', () => {
     expect(shortModelName('Sonnet 5.5')).toBe('Sonnet 5.5');
   });
 
-  it('every row keeps its whole name (accessible) with the facts on a quiet second line', async () => {
+  it('every row keeps its whole name (accessible) on one line, with the facts that tell local models apart at its end', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(LONG), state: state() });
     const tray = await openModelTray(user);
     const row = trayRows(tray).find((r) => r.textContent?.includes('Q5_K_M'))!;
     expect(row.querySelector('[data-option-title]')?.textContent).toBe('hf.co/acme-labs/orchid-coder-32b-instruct-GGUF:Q5_K_M');
-    expect(row.querySelector('[data-option-second]')?.textContent).toContain(`Local${MODELS.facts.separator}32B${MODELS.facts.separator}Q5_K_M`);
+    expect(row.hasAttribute('data-two-line')).toBe(false);
+    expect(row.querySelector('[data-option-meta]')?.textContent).toContain(`32B${MODELS.facts.separator}Q5_K_M`);
+    expect(row.querySelector('[data-option-meta]')?.textContent).not.toContain(MODELS.facts.local);
   });
 
   it('search ignores case and separators, forgives a typo, marks the letters and counts each group', async () => {
@@ -79,13 +81,14 @@ describe('IDX-1370 long model names', () => {
     expect(within(tray).getByRole('status')).toHaveTextContent(MODEL_SWITCHER.copy.noMatchTry('zzzz'));
   });
 
-  it('the keyboard shows the whole name in the app tooltip', async () => {
+  it('ticket 1379: the keyboard opens a long row to two lines with the whole name (no tooltip over the rows above)', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(LONG), state: state() });
     const tray = await openModelTray(user);
     await user.type(box(tray), 'orchid');
     await user.keyboard('{ArrowDown}');
-    const tip = await screen.findByRole('tooltip');
-    expect(tip.textContent).toContain('hf.co/acme-labs/orchid-coder-32b-instruct-GGUF:Q4_K_M');
+    const row = await within(tray).findByRole('option', { selected: true });
+    await vi.waitFor(() => expect(row.querySelector('[data-option-second]')?.textContent).toContain('hf.co/acme-labs/orchid-coder-32b-instruct-GGUF:Q4_K_M'));
+    expect(screen.queryByRole('tooltip')).toBeNull();
   });
 
   it('600 long names: a search keystroke filters and draws in one pass', async () => {

@@ -86,10 +86,13 @@ describe('composer menus', () => {
     const { user } = renderWithIdx(<Composer />, { client, state: state() });
     const tray = await openModelTray(user, 'Model: Fam A 5.5 · Personal');
     // ticket 76 / 1266: the agent in the rail, Default first and explained (now in front, ticked), then Latest; search is always there.
-    expect(within(tray).getByRole('navigation', { name: MODEL_SWITCHER.copy.agents })).toHaveTextContent(/Claude/);
+    expect(within(tray).getByRole('group', { name: MODEL_SWITCHER.copy.scopeLabel }).querySelector('[data-switch-agent="claude"]')).not.toBeNull();
     expect(within(tray).getByRole('combobox', { name: MODEL_SWITCHER.copy.searchLabel })).toHaveFocus();
     const def = trayRow(tray, /^Default model/);
-    expect(def).toHaveTextContent(/Claude Code chooses \(now Fam A 5\.5\)/);
+    // Ticket 1379: one line; what the Default row means is its tooltip.
+    expect(def).not.toHaveTextContent(/Claude Code chooses/);
+    await user.hover(def.querySelector('[data-option-title]')!);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(/Claude Code chooses \(now Fam A 5\.5\)/);
     // IDX-1259: the tick sits on the model the default runs, with "(default)" after its name, not on the Default row.
     expect(within(def).queryByLabelText(MODEL_SWITCHER.copy.current)).toBeNull();
     expect(within(trayRow(tray, /^Fam A 5\.5 \(default\)/)).getByLabelText(MODEL_SWITCHER.copy.current)).toBeInTheDocument();
