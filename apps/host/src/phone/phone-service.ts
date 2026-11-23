@@ -34,29 +34,42 @@ import { ENV_SHIPPED_BUILD } from '@idx/protocol/config';
 
 export type PhoneChannel = keyof typeof PHONE_REMOTE.channelPorts;
 
-/** IDX-1364: nobody holds this port on any address (a quick bind on 0.0.0.0, closed at once). */
-function wildcardFree(port: number): Promise<boolean> {
+/** A quick bind on `host:port`, closed at once: true when it bound. */
+function bindable(port: number, host: string): Promise<boolean> {
   return new Promise((ok) => {
     const probe = createNetServer();
     probe.once('error', () => ok(false));
-    probe.listen(port, PHONE_REMOTE.lanHost, () => probe.close(() => ok(true)));
+    probe.listen(port, host, () => probe.close(() => ok(true)));
   });
 }
 
 /**
+ * IDX-1364: nobody else holds `port` in a way the listener on `host` would share. macOS lets a loopback bind succeed beside another
+ * app's wildcard listener (and then takes that app's loopback traffic, e.g. its Tailscale Serve), and (D-7) lets a wildcard bind
+ * succeed beside another app's loopback-only listener (whose loopback traffic then splits). So a loopback listener checks the
+ * wildcard, and a wildcard listener checks loopback, before binding.
+ */
+export function portFree(port: number, host: string): Promise<boolean> {
+  return bindable(port, host === PHONE_REMOTE.loopbackHost ? PHONE_REMOTE.lanHost : PHONE_REMOTE.loopbackHost);
+}
+
+/** IDX-1364 D-6: another channel's default port (main or sealed): never this channel's to keep, even when stored. */
+export function otherChannelPort(port: number, channel: PhoneChannel): boolean {
+  for (const [c, p] of Object.entries(PHONE_REMOTE.channelPorts)) {
+    if (c !== channel && (port === p || port === p + PHONE_FIND.sealedPortOffset)) return true;
+  }
+  return false;
+}
+
+/**
  * IDX-1364: the ports to try, in order: the stored one, this channel's default, then the shared fallback range. Never a port another
- * channel uses by default, so one IDX never takes the next one's port.
+ * channel uses by default, the stored one included (D-6: a Nightly that saved 47624 must not take the regular app's port when it
+ * happens to start first), so one IDX never takes the next one's port.
  */
 export function phonePortCandidates(stored: number, channel: PhoneChannel): number[] {
-  const others = new Set<number>();
-  for (const [c, p] of Object.entries(PHONE_REMOTE.channelPorts)) {
-    if (c === channel) continue;
-    others.add(p);
-    others.add(p + PHONE_FIND.sealedPortOffset);
-  }
   const out = [stored, PHONE_REMOTE.channelPorts[channel]];
   for (let i = 0; i < PHONE_REMOTE.portFallback.count; i += 1) out.push(PHONE_REMOTE.portFallback.from + i);
-  return [...new Set(out)].filter((p, i) => i === 0 || !others.has(p));
+  return [...new Set(out)].filter((p) => !otherChannelPort(p, channel));
 }
 
 export interface PhoneServiceDeps {
@@ -293,6 +306,9 @@ export class PhoneService {
       this.gateway = null;
       await old?.close();
       this.error = undefined;
+      // IDX-1364 D-6: a saved port that is another channel's default (the 23 Nov Nightly saved 47624) moves to this channel's own
+      // default, once and for good. A custom port that is no channel's default is kept.
+      if (otherChannelPort(this.store.config().port, this.channel)) this.store.setConfig({ port: PHONE_REMOTE.channelPorts[this.channel] });
       const cfg = this.store.config();
       if (!cfg.enabled) return;
       const host = this.lanBound(cfg) ? PHONE_REMOTE.lanHost : PHONE_REMOTE.loopbackHost;
@@ -302,9 +318,8 @@ export class PhoneService {
       for (let i = 0; i < candidates.length; i += 1) {
         const port = candidates[i]!;
         try {
-          // macOS lets 127.0.0.1:P bind while another app holds *:P, and then takes that app's loopback traffic (its Tailscale Serve
-          // forwards to 127.0.0.1:P). A port another app holds on any address counts as taken.
-          if (host === PHONE_REMOTE.loopbackHost && !(await wildcardFree(port))) throw Object.assign(new Error('port in use'), { code: 'EADDRINUSE' });
+          // A port another app holds on any address that would share traffic with this listener counts as taken (see portFree).
+          if (!(await portFree(port, host))) throw Object.assign(new Error('port in use'), { code: 'EADDRINUSE' });
           this.gateway = await this.listen(cfg, host, port);
           break;
         } catch (err) {

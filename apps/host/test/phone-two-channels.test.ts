@@ -1,11 +1,14 @@
 import { createSign, generateKeyPairSync, randomBytes as nodeRandom } from 'node:crypto';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
-import { networkInterfaces, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import type { IncomingMessage } from 'node:http';
+import { openDatabase } from '../src/db/database.js';
+import { viaOf } from '../src/phone/gateway.js';
 import { WebSocket } from 'ws';
-import { PHONE_REMOTE, isTailscaleIPv4 } from '@idx/protocol/config';
+import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { PHONE_LINK, linkRoomOf, linkSecretOf } from '@idx/protocol/config-phone-link';
 import { PHONE_FIND, findServiceType } from '@idx/protocol/config-phone-find';
@@ -16,7 +19,7 @@ import { pairSealed, sealedSocket, type DeviceSecurity } from '@idx/phone-relay/
 import { startHost, type RunningHost } from '../src/index.js';
 import { FakeDriver } from '../src/testing.js';
 import type { Advert } from '../src/phone/advertise.js';
-import { phonePortCandidates } from '../src/phone/phone-service.js';
+import { otherChannelPort, phonePortCandidates, portFree } from '../src/phone/phone-service.js';
 
 /**
  * IDX-1364: the owner's Mac on 23 Nov. The regular IDX held *:47624; IDX Nightly had the same phone port stored, so it could not listen
@@ -25,17 +28,26 @@ import { phonePortCandidates } from '../src/phone/phone-service.js';
  * service type, and a phone must pair with each by QR and make a sealed chat call, with unencrypted home Wi-Fi off on the Nightly one and
  * no Tailscale. Adverts go to stand-ins (tests never advertise).
  */
-function lanAddress(): string {
-  for (const list of Object.values(networkInterfaces())) {
-    for (const a of list ?? []) if (a.family === 'IPv4' && !a.internal && !isTailscaleIPv4(a.address)) return a.address;
-  }
-  return '127.0.0.1';
+// Loopback only (review 23 Nov): every listener these hosts open, the "every network" one included, is pointed at 127.0.0.1, and every
+// channel's default port and the fallback range at random high ports, so a test never binds this Mac's Wi-Fi or the owner's 47624–47630.
+const ADDR = '127.0.0.1';
+type Mutable = { lanHost: string; loopbackHost: string; channelPorts: Record<string, number>; portFallback: { from: number; count: number } };
+const R = PHONE_REMOTE as unknown as Mutable;
+const saved = { lanHost: R.lanHost, loopbackHost: R.loopbackHost, channelPorts: { ...R.channelPorts }, portFallback: { ...R.portFallback } };
+function loopbackOnly(): void {
+  const base = 52000 + Math.floor(Math.random() * 8000);
+  R.lanHost = ADDR;
+  R.channelPorts.stable = base; R.channelPorts.nightly = base + 1; R.channelPorts.dev = base + 4;
+  R.portFallback = { from: base + 20, count: 4 };
 }
-const ADDR = lanAddress();
+function restore(): void {
+  R.lanHost = saved.lanHost; R.loopbackHost = saved.loopbackHost;
+  Object.assign(R.channelPorts, saved.channelPorts); R.portFallback = { ...saved.portFallback };
+}
 const freePort = (): Promise<number> => new Promise((ok, fail) => {
   const s = createServer();
   s.once('error', fail);
-  s.listen(0, '0.0.0.0', () => { const p = (s.address() as { port: number }).port; s.close(() => ok(p)); });
+  s.listen(0, ADDR, () => { const p = (s.address() as { port: number }).port; s.close(() => ok(p)); });
 });
 function security(): DeviceSecurity {
   const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
@@ -45,10 +57,15 @@ function security(): DeviceSecurity {
 
 describe('IDX-1364 phone ports', () => {
   it('candidates: the stored port, the channel default, then the fallback range, never another channel\'s port', () => {
+    // D-6: a Nightly with the regular app's port saved (the owner's 23 Nov state) never tries it; its own default comes first.
     const n = phonePortCandidates(47624, 'nightly');
-    expect(n.slice(0, 2)).toEqual([47624, 47625]);
+    expect(n[0]).toBe(47625);
     expect(n).toContain(PHONE_REMOTE.portFallback.from);
-    for (const other of [47626, 47628, 47630]) expect(n).not.toContain(other);
+    for (const other of [47624, 47626, 47628, 47630]) expect(n).not.toContain(other);
+    expect(otherChannelPort(47624, 'nightly')).toBe(true);
+    expect(otherChannelPort(47625, 'nightly')).toBe(false);
+    // A custom port that is no channel's default is still tried first.
+    expect(phonePortCandidates(51234, 'nightly').slice(0, 2)).toEqual([51234, 47625]);
     const s = phonePortCandidates(47624, 'stable');
     expect(s[0]).toBe(47624);
     for (const other of [47625, 47627, 47628, 47630]) expect(s).not.toContain(other);
@@ -60,6 +77,8 @@ describe('IDX-1364 phone ports', () => {
 });
 
 describe('IDX-1364 two IDX hosts on one Mac', { timeout: 120_000 }, () => {
+  beforeAll(loopbackOnly);
+  afterAll(restore);
   const dirs: string[] = [];
   const hosts: RunningHost[] = [];
   const clients: RpcClient[] = [];
@@ -69,9 +88,14 @@ describe('IDX-1364 two IDX hosts on one Mac', { timeout: 120_000 }, () => {
     for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
   });
 
-  async function boot(channel: 'stable' | 'nightly', ads: Advert[]) {
+  async function boot(channel: 'stable' | 'nightly', ads: Advert[], storedRow?: object) {
     const dataDir = realpathSync(mkdtempSync(join(tmpdir(), `idx-1364-${channel}-`)));
     dirs.push(dataDir);
+    if (storedRow) {
+      const db = openDatabase(join(dataDir, 'idx.db'));
+      db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').run('phone:config', JSON.stringify(storedRow));
+      db.close();
+    }
     const phoneDir = join(dataDir, 'phone-dist');
     mkdirSync(join(phoneDir, 'assets'), { recursive: true });
     writeFileSync(join(phoneDir, 'index.html'), '<!doctype html><title>phone</title>');
@@ -172,10 +196,36 @@ describe('IDX-1364 two IDX hosts on one Mac', { timeout: 120_000 }, () => {
     void PHONE_LINK;
   });
 
+  for (const order of ['stable first', 'nightly first'] as const) {
+    it(`D-6: Nightly with the regular app's port saved never takes it (${order}); the saved port moves to Nightly's own, once`, async () => {
+      const stable = PHONE_REMOTE.channelPorts.stable;
+      const nightly = PHONE_REMOTE.channelPorts.nightly;
+      const row = { enabled: true, lan: false, find: true, port: stable };
+      let s: Awaited<ReturnType<typeof boot>>;
+      let n: Awaited<ReturnType<typeof boot>>;
+      let stS: PhoneRemoteStatus;
+      if (order === 'stable first') {
+        s = await boot('stable', []);
+        stS = await s.desk.call('phone.configure', { enabled: true });
+        n = await boot('nightly', [], row);
+      } else {
+        n = await boot('nightly', [], row);
+        s = await boot('stable', []);
+        stS = await s.desk.call('phone.configure', { enabled: true });
+      }
+      let stN = await n.desk.call('phone.status', {});
+      for (let i = 0; i < 100 && stN.listening === 'off'; i += 1) { await new Promise((r) => setTimeout(r, 50)); stN = await n.desk.call('phone.status', {}); }
+      expect(stN.port).toBe(nightly);
+      expect(stN.wantedPort).toBeUndefined(); // the stored port is Nightly's own now, not a moved one
+      expect(stS.port).toBe(stable);
+      expect(stS.error).toBeUndefined();
+    });
+  }
+
   it('a stored port that is free again is used again (the moved port is never written over it)', async () => {
     const port = await freePort();
     const blocker = createServer();
-    await new Promise<void>((ok) => blocker.listen(port, '0.0.0.0', ok));
+    await new Promise<void>((ok) => blocker.listen(port, ADDR, ok));
     const n = await boot('nightly', []);
     const moved = await n.desk.call('phone.configure', { enabled: true, find: true, port });
     expect(moved.port).not.toBe(port);
@@ -188,30 +238,43 @@ describe('IDX-1364 two IDX hosts on one Mac', { timeout: 120_000 }, () => {
   });
 });
 
-describe('IDX-1364 loopback beside another app\'s wildcard listener', { timeout: 60_000 }, () => {
-  it('a port another app holds on 0.0.0.0 counts as taken even for a 127.0.0.1-only listener (it would steal that app\'s loopback traffic)', async () => {
+describe('IDX-1364 one port, two kinds of listener (macOS shares a port between a wildcard and a loopback bind)', { timeout: 60_000 }, () => {
+  // Both directions, loopback only: the "wildcard" side is named by PHONE_REMOTE.lanHost, pointed here at 127.0.0.1 while the
+  // listener being placed is named by a different loopback name, so the cross-check is exercised without binding any real network.
+  afterEach(restore);
+  it('a loopback-only listener checks the wildcard side: a port another app holds there counts as taken', async () => {
     const port = await freePort();
     const other = createServer((c) => c.end());
-    await new Promise<void>((ok) => other.listen(port, '0.0.0.0', ok));
-    const dataDir = realpathSync(mkdtempSync(join(tmpdir(), 'idx-1364-loop-')));
-    const host = await startHost({
-      dataDir, eagerResume: 0, log: () => undefined, phoneDir: null,
-      phoneTailscale: async (p) => ({ installed: false, running: false, serveCommand: PHONE_REMOTE.tailscale.serveCommand(p) }),
-      phoneLan: { addresses: () => [ADDR], localHostName: () => null },
-      drivers: { claude: (id) => new FakeDriver(id, { autoReply: true }) }, insecureSecrets: true, phoneChannel: { channel: 'stable' },
-    });
+    await new Promise<void>((ok) => other.listen(port, ADDR, ok));
     try {
-      const desk = createRpcClient(new WebSocket(host.url));
-      await desk.ready;
-      const st = await desk.call('phone.configure', { enabled: true, port });
-      expect(st.listening).toBe('loopback');
-      expect(st.port).not.toBe(port);
-      expect(st.wantedPort).toBe(port);
-      desk.close();
-    } finally {
-      await host.close();
-      await new Promise<void>((ok) => other.close(() => ok()));
-      rmSync(dataDir, { recursive: true, force: true });
-    }
+      R.lanHost = ADDR; R.loopbackHost = 'localhost';
+      expect(await portFree(port, 'localhost')).toBe(false);
+    } finally { await new Promise<void>((ok) => other.close(() => ok())); }
+    expect(await portFree(port, 'localhost')).toBe(true);
+  });
+
+  it('D-7: a wildcard listener checks loopback: another app\'s 127.0.0.1-only listener on the port counts as taken', async () => {
+    const port = await freePort();
+    const other = createServer((c) => c.end());
+    await new Promise<void>((ok) => other.listen(port, ADDR, ok));
+    try {
+      // The listener being placed is a wildcard one (not the loopback host): portFree probes 127.0.0.1, never the wildcard itself.
+      expect(R.loopbackHost).toBe(ADDR);
+      expect(await portFree(port, '0.0.0.0')).toBe(false);
+    } finally { await new Promise<void>((ok) => other.close(() => ok())); }
+    expect(await portFree(port, '0.0.0.0')).toBe(true);
+  });
+});
+
+describe('IDX-1364 D-5: "came over Tailscale" is decided by where the connection arrived', () => {
+  const req = (remote: string, local: string) => ({ headers: { host: 'x' }, socket: { remoteAddress: remote, localAddress: local } }) as unknown as IncomingMessage;
+  it('a 100.x caller is Tailscale only when it reached one of this Mac\'s own Tailscale addresses', () => {
+    const own = (l: string) => l === '100.90.1.2';
+    expect(viaOf(req('100.101.102.103', '100.90.1.2'), undefined, own)).toBe('tailscale');
+    expect(viaOf(req('100.101.102.103', '192.168.1.10'), undefined, own)).toBe('lan'); // forged source on the Wi-Fi
+    expect(viaOf(req('192.168.1.66', '192.168.1.10'), undefined, own)).toBe('lan');
+    expect(viaOf(req('127.0.0.1', '127.0.0.1'), undefined, own)).toBe('tailscale'); // Serve (loopback proxy)
+    // The real check reads the interfaces: a 100.x address that is not on a tunnel interface of this machine never counts.
+    expect(viaOf(req('100.101.102.103', '100.90.1.2'))).toBe('lan');
   });
 });
