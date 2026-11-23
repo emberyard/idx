@@ -9,7 +9,9 @@ import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { linkSecretOf, linkSocketOf } from '@idx/protocol/config-phone-link';
 import { createRpcClient, type RpcClient } from '@idx/protocol/rpc';
 import { pairThroughRelay, pskFromB64, sealPhoneSocket, type RawSocket } from '@idx/phone-relay';
+import type { IncomingMessage } from 'node:http';
 import { startHost, type RunningHost } from '../src/index.js';
+import { linkOriginOk } from '../src/phone/gateway.js';
 import { FakeDriver } from '../src/testing.js';
 
 /**
@@ -117,5 +119,21 @@ describe('IDX-1372 an iPhone-shaped WebSocket pairs and connects on the sealed p
     clients.push(inSeal);
     await inSeal.ready;
     expect(Array.isArray(await inSeal.call('project.list', {}))).toBe(true);
+  });
+});
+
+describe('IDX-1372 review G-1: the Origin rule never trusts a name a page can rebind', () => {
+  const req = (origin: string, hostHeader: string) => ({ headers: { origin, host: hostHeader } }) as unknown as IncomingMessage;
+  const none = new Set<string>();
+  it('accepts the very IP address the phone dialled, and refuses a `.local` or DNS name equal to Host', () => {
+    expect(linkOriginOk(req('http://192.168.1.20:50123', '192.168.1.20:50123'), none)).toBe(true);
+    expect(linkOriginOk(req('http://evil.local:50123', 'evil.local:50123'), none)).toBe(false);
+    expect(linkOriginOk(req('http://EVIL.LOCAL:50123', 'evil.local:50123'), none)).toBe(false);
+    expect(linkOriginOk(req('http://evil.local', 'evil.local'), none)).toBe(false);
+    expect(linkOriginOk(req('http://evil.example:50123', 'evil.example:50123'), none)).toBe(false);
+    expect(linkOriginOk(req('http://192.168.1.20:50124', '192.168.1.20:50123'), none)).toBe(false);
+  });
+  it('still accepts the Mac\'s own `.local` name when it is in the listener\'s own list', () => {
+    expect(linkOriginOk(req('http://studio.local:50001', 'studio.local:50001'), new Set(['studio.local:50001']))).toBe(true);
   });
 });

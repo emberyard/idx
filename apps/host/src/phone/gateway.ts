@@ -281,9 +281,9 @@ export function linkOriginOk(req: IncomingMessage, allowed: ReadonlySet<string>)
   const host = u.host.toLowerCase();
   if (allowed.has(host)) return true;
   // The sealed listener answers on any address of this Mac: there the Origin must be the very address the phone dialled (its Host),
-  // named by an IP address or a Bonjour `.local` name. A name a page can rebind to this Mac (DNS) never passes.
+  // named by an IP address. A name (DNS, or a `.local` name anyone on the Wi-Fi can answer for over mDNS) can be rebound by a page: never.
   const bare = u.hostname.replace(/^\[|\]$/g, '');
-  return (header(req, 'host') ?? '').toLowerCase() === host && (isIP(bare) !== 0 || bare.endsWith('.local'));
+  return (header(req, 'host') ?? '').toLowerCase() === host && isIP(bare) !== 0;
 }
 
 export function originOk(req: IncomingMessage, allowed: ReadonlySet<string>, native: boolean): boolean {
