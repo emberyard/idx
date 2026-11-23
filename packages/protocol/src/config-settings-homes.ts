@@ -179,6 +179,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   chatSurface: set('general', 'New chats', 'New chats open as', 'Chat or Terminal. A project can choose its own.'),
   chatSurfaceChosen: state('Set with chatSurface once the person picks, so the old default can change.'),
   linkModeChosen: state('Set with linkMode once the person picks, so the old default (the default browser) can change to the built-in browser.'),
+  prefsChosen: state('Ticket 1383: the flipped window prefs the person set, so a stored copy of an old default can follow the new one.'),
   chatSurfaceByProject: place('project-menu', 'Project ⋯ Chat or Terminal'),
   lastSurfaceByProject: state(REMEMBERED),
   autoResumeClaude: set('general', 'After a restart', 'Claude terminals after a restart', 'Resume each chat when shown, or offer Resume.'),

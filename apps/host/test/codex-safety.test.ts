@@ -32,12 +32,12 @@ const addCodexChat = (db: TestEnv['deps']['db'], id: string, mode: string, write
 };
 
 describe('the Labs switch: Codex is off by default', () => {
-  it('is registered, ships Off, and carries the one line of help', () => {
+  it('is registered, ships On since its real run (ticket 1383), and carries the one line of help', () => {
     const f = LABS.features.find((x) => x.id === CODEX_CLI.labId)!;
-    expect(f.ships).toBe('off');
+    expect(f.ships).toBe('on');
     expect(f.name).toBe('Codex as an agent');
     // Verified against the driver: sandbox read-only, approvals on request, the person is the reviewer (codex-config safeParams).
-    expect(f.what).toBe('Chat with Codex in a project folder. Still being checked on this Mac. You approve each file change and each command.');
+    expect(f.what).toBe('Chat with Codex in a project folder. You approve each file change and each command.');
   });
 
   it('entry point 1 and 2 (new chat CLI chip, Accounts & CLIs, phone start): the Codex account is not listed while Off, and is listed when on', () => {
@@ -116,10 +116,18 @@ describe('write modes need a recorded live check', () => {
     expect(svc.recordVerified('missing').problems).toContain('That chat does not exist.');
     addCodexChat(tenv!.deps.db, 'c2', 'accept-edits', [['Write', 'allow']]);
     expect(svc.recordVerified('c2').problems).toContain('The check needs a Codex chat in Ask first.');
-    addCodexChat(tenv!.deps.db, 'c3', 'ask', [['Bash', 'allow'], ['Write', 'deny'], ['Edit', null]]);
-    expect(svc.recordVerified('c3').problems?.join(' ')).toContain('No file change');
+    addCodexChat(tenv!.deps.db, 'c3', 'ask', [['Bash', 'deny'], ['Write', 'deny'], ['Edit', null]]);
+    expect(svc.recordVerified('c3').problems?.join(' ')).toContain('No change in that chat');
     expect(svc.isVerified()).toBe(false);
     expect(tenv!.deps.db.prepare("SELECT COUNT(*) AS n FROM settings WHERE key = 'codexVerified'").get()).toEqual({ n: 0 });
+  });
+
+  it('ticket 1383: a command approval alone counts (codex 0.171.0 writes through commands)', () => {
+    const svc = safety({ codexHome: home() });
+    addCodexChat(tenv!.deps.db, 'cmd', 'ask', [['Bash', 'allow']]);
+    const r = svc.recordVerified('cmd');
+    expect(r.problems).toBeUndefined();
+    expect(r.verified).toBe(true);
   });
 
   it('records the live check when an Ask first Codex chat had a write come to IDX and the person allowed it; the gate then offers Accept edits and Bypass for that build only', () => {

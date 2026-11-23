@@ -60,12 +60,13 @@ describe('IDX-1165 L1: Data, Labs, About', () => {
     });
   }
 
-  it('Labs has no row for an agent that is held (ticket 1327: Codex), and no row for the Connections master switch', async () => {
+  it('Labs has no row for Codex (its switch is on Accounts and agents since ticket 1383), and no row for the Connections master switch', async () => {
     await page('labs');
     const rows = document.querySelectorAll('[data-lab]');
     expect([...rows].map((li) => li.getAttribute('data-lab'))).toEqual([]);
     expect(labStaysInLabs('agents.codex')).toBe(false);
-    expect(labEntries([{ id: 'agents.codex', name: 'Codex as an agent', state: 'off' }])).toEqual([]);
+    // Ticket 1383: Codex is not held any more, so Settings search finds its switch on Accounts and agents.
+    expect(labEntries([{ id: 'agents.codex', name: 'Codex as an agent', state: 'off' }]).map((e) => e.page)).toEqual(['profiles']);
     expect(document.querySelector(`[data-lab="${CLI_BRIDGE.labId}"]`)).toBeNull();
     for (const li of rows) {
       expect(within(li as HTMLElement).getByRole('switch')).toBeInTheDocument();

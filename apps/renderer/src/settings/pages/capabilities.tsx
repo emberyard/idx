@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { openCompare } from '../../compare/CompareDialog';
 import { useActions, useClient, useIdx } from '../../store/context';
 import { setLab, useLabsStore } from '../../store/labs';
+import { usePrefs } from '../../theme/prefs';
 import { useSubagentBoard } from '../../subagents/boardStore';
 import { Switch, TextLink, toast } from '../../ui';
 import { useSettingReveal } from '../reveal';
@@ -17,6 +18,8 @@ interface Read {
   labsLoad: 'loading' | 'ready' | 'unreachable';
   labs: ReadonlyArray<{ id: string; state: string }>;
   phone: PhoneSnap | null;
+  /** ticket 1383: this window's own prefs (a `pref` row). */
+  prefs: Record<string, unknown>;
 }
 
 const GROUPS: readonly CapGroup[] = ['agents', 'chats', 'needs'];
@@ -40,6 +43,13 @@ function capState(cap: Capability, read: Read): CapState {
     if (!read.settingsReady || !read.settings) return cap.defaultOn ? 'on' : 'off';
     return unsetMeans(read.settings[cap.control.key], cap.defaultOn) ? 'on' : 'off';
   }
+  if (cap.control.kind === 'choice') {
+    if (!read.settingsReady || !read.settings) return cap.defaultOn ? 'on' : 'off';
+    const v = read.settings[cap.control.key];
+    if (v === undefined || v === null) return cap.defaultOn ? 'on' : 'off';
+    return v === cap.control.on ? 'on' : 'off';
+  }
+  if (cap.control.kind === 'pref') return read.prefs[cap.control.key] === true ? 'on' : 'off';
   return 'off';
 }
 
@@ -101,7 +111,8 @@ function Rows({ read, onToggle }: { read: Read; onToggle(cap: Capability, next: 
 export function CapabilityCatalogue() {
   const client = useClient();
   const actions = useActions();
-  const read: Read = { settings: null, settingsReady: false, labsLoad: 'loading', labs: [], phone: null };
+  const prefs = { showShortcutHints: usePrefs((p) => p.showShortcutHints) };
+  const read: Read = { settings: null, settingsReady: false, labsLoad: 'loading', labs: [], phone: null, prefs };
   const onToggle = (cap: Capability, next: boolean): void => {
     if (cap.control.kind === 'phone' && cap.control.field === 'away' && next) { actions.openSettings('phone'); return; }
     void writeCapability(client, cap, next);
@@ -128,6 +139,16 @@ async function writeCapability(client: ReturnType<typeof useClient>, cap: Capabi
     await setLab({ id: control.labId, state: next ? 'on' : 'off' });
     return;
   }
+  if (control.kind === 'choice') {
+    const body = { [control.key]: next ? control.on : control.off };
+    if (patch) patch(body);
+    else await client.call('settings.set', body);
+    return;
+  }
+  if (control.kind === 'pref') {
+    usePrefs.getState().update({ [control.key]: next });
+    return;
+  }
   if (control.field === 'away') {
     if (next) return;
     const status = await client.call('phone.configure', { away: null });
@@ -146,6 +167,7 @@ export function Capabilities() {
   const client = useClient();
   const actions = useActions();
   const [phone, setPhone] = useState<PhoneSnap | null>(null);
+  const hints = usePrefs((p) => p.showShortcutHints);
   useEffect(() => {
     let stop = false;
     void client.call('phone.status', {}).then((s) => {
@@ -160,6 +182,7 @@ export function Capabilities() {
     labsLoad: load,
     labs: snap?.features ?? [],
     phone,
+    prefs: { showShortcutHints: hints },
   };
   const onToggle = (cap: Capability, next: boolean): void => {
     if (cap.control.kind === 'phone' && cap.control.field === 'away' && next) { actions.openSettings('phone'); return; }

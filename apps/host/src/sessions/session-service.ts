@@ -107,7 +107,7 @@ import type { UsageLedger } from '../usage/usage-ledger.js';
 import { scheduledJobs } from '@idx/protocol/scheduled';
 import type { MemoryDelivery } from '@idx/protocol/app-memory';
 import { copyWanted } from '@idx/protocol/config-worktree';
-import { APPROVALS, CLI_BRIDGE, BACKGROUND_JOBS, TASK_ENDS, SCHEDULED_WORK, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
+import { SMART_TITLES, ENV_PHONE_DEFAULT_OFF, APPROVALS, CLI_BRIDGE, BACKGROUND_JOBS, TASK_ENDS, SCHEDULED_WORK, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 
 /** IDX-625: where a chat works. `host` is a value now so a later remote host is data, not a rewrite. */
@@ -482,6 +482,14 @@ export function isActivityMessage(m: Pick<Message, 'role' | 'parts'>): boolean {
   return (m.role === 'user' || m.role === 'assistant') && m.parts.some((p) => p.type === 'text' && p.text.trim() !== '');
 }
 
+/**
+ * Ticket 1383: an unset Smart titles engine means the local one. Test runs (VITEST) and the hidden live scripts (they set
+ * IDX_PHONE_DEFAULT_OFF=1 for the same reason) keep it off, so no test ever talks to the owner's own Ollama.
+ */
+export function smartTitleDefault(env: NodeJS.ProcessEnv): 'off' | 'local' | 'gemini' {
+  return env.VITEST || env[ENV_PHONE_DEFAULT_OFF] === '1' ? 'off' : SMART_TITLES.defaultEngine;
+}
+
 export class SessionService {
   /** IDX-920: the two read-only past-chat tools for one chat (Claude chats get them built in), and whether they are on (Settings > Connections). Set by the host. */
   pastChats: ((sessionId: string) => PastChatTools) | undefined;
@@ -626,8 +634,8 @@ export class SessionService {
     });
     this.smartTitles = new SmartTitles({
       now: () => this.deps.now(),
-      engine: () => this.deps.settings?.get().smartTitles ?? 'off',
-      complete: (input) => completeFor(this.deps.settings?.get().smartTitles ?? 'off', input),
+      engine: () => this.deps.settings?.get().smartTitles ?? smartTitleDefault(process.env),
+      complete: (input) => completeFor(this.deps.settings?.get().smartTitles ?? smartTitleDefault(process.env), input),
       getSession: (id) => this.store.getSession(id),
       messagesSince: (id, after) => this.store.messagesSince(id, after),
       save: (id, smart) => {

@@ -7,8 +7,9 @@
 import { PRODUCT_NAME } from './config.js';
 
 /** Bump when an update should show the list once. A stored copy of this means it was shown. */
-/** '2' (ticket 1382): Carry on after a restart joined the list as on. */
-export const CAPABILITIES_REVISION = '2';
+/** '2' (ticket 1383): Codex, smart titles, working rules, carrying on after a limit, shortcut hints and phone access are new on the list. */
+/** '3' (ticket 1382): Carry on after a restart is new on the list, after '2' may already have been seen on Nightly. */
+export const CAPABILITIES_REVISION = '3';
 /** This window only. An existing install is not edited. */
 export const CAPABILITIES_SEEN_KEY = 'idx.capabilitiesSeen';
 
@@ -33,7 +34,7 @@ export const CAPABILITIES_PAGE = {
 
 /** Where a still-switchable lab is edited. An id that is missing stays on Labs (including a test row). */
 export const LAB_HOMES = {
-  'agents.codex': 'labs',
+  'agents.codex': 'profiles',
   'chats.auto-park': 'data',
   'chats.gemini-terminal': 'profiles',
   'chats.started-elsewhere': 'data',
@@ -59,10 +60,11 @@ export const labHome = (id: string): LabHome | 'labs' => (id in LAB_HOMES ? LAB_
  * IDX-1327: agents the app does not offer yet, because its driver has not carried real work on this Mac. A held agent has no card on Agents and accounts,
  * no row on Labs, no switch on the capabilities page and no line in the Toolbox lists. Its lab ships Off and has no switch on screen while it is held.
  * To offer an agent again, take it out of this list: its switch comes back on the capabilities page and its card follows that switch.
+ * Ticket 1383: Codex left the list after its real run (#1200); it is offered with its own switch.
  */
-export const HELD_AGENTS = { codex: 'agents.codex' } as const satisfies Record<string, string>;
-export const agentHeld = (agentId: string): boolean => agentId in HELD_AGENTS;
-export const heldAgentLab = (agentId: string): string | null => (agentId in HELD_AGENTS ? HELD_AGENTS[agentId as keyof typeof HELD_AGENTS] : null);
+export const HELD_AGENTS: Readonly<Record<string, string>> = {};
+export const agentHeld = (agentId: string): boolean => Object.hasOwn(HELD_AGENTS, agentId);
+export const heldAgentLab = (agentId: string): string | null => (Object.hasOwn(HELD_AGENTS, agentId) ? HELD_AGENTS[agentId]! : null);
 export const labHeld = (labId: string): boolean => (Object.values(HELD_AGENTS) as string[]).includes(labId);
 export const labStaysInLabs = (id: string): boolean => labHome(id) === 'labs' && !labHeld(id);
 export const labAlreadyDrawn = (id: string): boolean => (LAB_ALREADY_DRAWN as readonly string[]).includes(id);
@@ -77,6 +79,10 @@ export type CapShow =
 export type CapControl =
   | { kind: 'lab'; labId: string }
   | { kind: 'setting'; key: string }
+  /** A setting with named values: `on` is the safe value shown as On, `off` is Off. Unset means the catalogue default. */
+  | { kind: 'choice'; key: string; on: string; off: string }
+  /** A setting of this window (not the host): the window's own prefs. */
+  | { kind: 'pref'; key: 'showShortcutHints' }
   | { kind: 'always' }
   | { kind: 'note' }
   | { kind: 'phone'; field: 'enabled' | 'lan' | 'away' };
@@ -113,7 +119,7 @@ export const CAPABILITIES: readonly Capability[] = [
   { id: 'gemini-terminal', name: 'Gemini runs commands here', line: 'Gemini’s shell commands run here, after the usual approval.', group: 'agents', control: { kind: 'lab', labId: 'chats.gemini-terminal' }, defaultOn: true, show: show('profiles') },
   { id: 'past-chats', name: 'Chats can look up past chats', line: 'A chat can search and read past chats on this Mac.', group: 'chats', control: { kind: 'setting', key: 'recallTools' }, defaultOn: true, show: show('connections', 'recallTools') },
   { id: 'search', name: 'Search all past chats', line: 'Past chats are indexed on this Mac so search can find them.', group: 'chats', control: { kind: 'setting', key: 'recallIndex' }, defaultOn: true, show: { kind: 'past' } },
-  { id: 'copy', name: 'A copy per chat', line: 'A new chat in a git project works in its own copy.', group: 'chats', control: { kind: 'lab', labId: 'chats.worktree-per-task' }, defaultOn: true, show: show('general') },
+  { id: 'copy', name: 'A copy per chat', line: 'Workers get their own copy; tick Work in a copy on the branch chip for yours.', group: 'chats', control: { kind: 'lab', labId: 'chats.worktree-per-task' }, defaultOn: true, show: show('general') },
   { id: 'try', name: 'Try several ways', line: 'Run the same task a few ways and compare them.', group: 'chats', control: { kind: 'always' }, defaultOn: true, show: { kind: 'compare' } },
   { id: 'schedule', name: 'Scheduling', line: 'See work that is scheduled, and cancel it.', group: 'chats', control: { kind: 'always' }, defaultOn: true, show: { kind: 'activity' } },
   { id: 'subagents', name: 'Sub-agents', line: 'The workers a chat started, in one list.', group: 'chats', control: { kind: 'always' }, defaultOn: true, show: { kind: 'subagents' } },
@@ -127,6 +133,10 @@ export const CAPABILITIES: readonly Capability[] = [
   { id: 'restart', name: 'Carry on after a restart', line: 'Chats that were working carry on by themselves. Chats waiting for you ask again.', group: 'chats', control: { kind: 'setting', key: 'autoContinueInterrupted' }, defaultOn: true, show: show('general', 'autoContinueInterrupted') },
   { id: 'tidy', name: 'Archive empty chats', line: 'A chat that never got a message is archived once it sits idle.', group: 'chats', control: { kind: 'setting', key: 'tidyEmptyChats' }, defaultOn: true, show: show('data', 'tidyEmptyChats') },
   { id: 'finished', name: 'Notify when a chat finishes', line: 'A notification when a reply finishes in a chat you are not looking at.', group: 'chats', control: { kind: 'setting', key: 'notifyFinished' }, defaultOn: true, show: show('notifications', 'notifyFinished') },
+  { id: 'smart-titles', name: 'Smart titles', line: 'Busy chats get a short title and summary from a local model on this Mac.', group: 'chats', control: { kind: 'choice', key: 'smartTitles', on: 'local', off: 'off' }, defaultOn: true, show: show('general', 'smartTitles') },
+  { id: 'rules-extra', name: 'Working rules for every chat', line: 'Chats are told to save your waiting time and check real behaviour first.', group: 'chats', control: { kind: 'setting', key: 'workingRulesEnabled' }, defaultOn: true, show: show('rules') },
+  { id: 'limit-continue', name: 'Carry on after a usage limit', line: 'At a limit reset the chat carries on by itself, using your plan’s quota.', group: 'chats', control: { kind: 'choice', key: 'limitContinueMode', on: 'auto', off: 'ask' }, defaultOn: true, show: show('general', 'limitContinueMode') },
+  { id: 'shortcut-hints', name: 'Shortcut hints', line: 'A quiet tip, at most once a day, when a button you click has a key.', group: 'chats', control: { kind: 'pref', key: 'showShortcutHints' }, defaultOn: true, show: show('shortcuts', 'showShortcutHints') },
   { id: 'guide', name: 'Guide', line: 'A short guide from Help and the command palette.', group: 'chats', control: { kind: 'lab', labId: 'help.guide' }, defaultOn: true, show: show('general') },
   { id: 'voice', name: 'Voice notes from the phone', line: 'A voice note on the phone comes back as text.', group: 'chats', control: { kind: 'lab', labId: 'phone.voice-notes' }, defaultOn: true, show: show('phone') },
   { id: 'run-chats', name: 'Run chats', line: 'An agent can start and message chats. That spends the account’s quota.', group: 'needs', control: { kind: 'setting', key: 'mcpControlChats' }, defaultOn: false, reason: 'Starting chats spends quota without you in the chat.', show: show('connections', 'mcpControlChats') },
@@ -136,11 +146,11 @@ export const CAPABILITIES: readonly Capability[] = [
   { id: 'grok-claude', name: 'Grok loads Claude setup', line: 'Grok chats would also load Claude MCP servers, skills, and hooks.', group: 'needs', control: { kind: 'setting', key: 'grokUseClaudeSetup' }, defaultOn: false, reason: 'Those servers can send the chat off this Mac.', show: show('profiles', 'grokUseClaudeSetup') },
   { id: 'mac-apps', name: 'Control other Mac apps', line: 'Agents could script Mail and other apps.', group: 'needs', control: { kind: 'setting', key: 'agentsControlMacApps' }, defaultOn: false, reason: 'That can send data off this Mac.', show: show('permissions', 'agentsControlMacApps') },
   { id: 'intel', name: 'Write pointers into the project', line: 'A short block would be written into the project folder.', group: 'needs', control: { kind: 'setting', key: 'intelFilesEnabled' }, defaultOn: false, reason: 'That changes files you might commit. You see the text first.', show: show('rules', 'intelFilesEnabled') },
-  { id: 'phone', name: 'Phone access', line: 'Nothing listens for a phone until you turn this on.', group: 'needs', control: { kind: 'phone', field: 'enabled' }, defaultOn: false, reason: 'Listening opens this Mac on the network.', show: show('phone') },
+  { id: 'phone', name: 'Phone access', line: 'Your phone reaches this Mac over an encrypted link; pair it from Phone.', group: 'chats', control: { kind: 'phone', field: 'enabled' }, defaultOn: true, show: show('phone') },
   { id: 'lan', name: 'Home Wi-Fi for the phone', line: 'The phone page would also be reachable on your home network.', group: 'needs', control: { kind: 'phone', field: 'lan' }, defaultOn: false, reason: 'That exposes this Mac on the local network.', show: show('phone') },
   { id: 'away-address', name: 'Away address', line: 'A saved address lets you reach this Mac from elsewhere. You type it yourself.', group: 'needs', control: { kind: 'phone', field: 'away' }, defaultOn: false, reason: 'An address off this Mac needs one explicit yes.', show: show('phone') },
   { id: 'browser-chat', name: 'Browser chat', line: 'A chat page on the phone address. It stays off until you turn it on.', group: 'needs', control: { kind: 'lab', labId: 'desktop.browser' }, defaultOn: false, reason: 'The page is served on the phone address.', show: show('phone') },
-  { id: 'codex', name: 'Codex as an agent', line: 'Still being checked on this Mac. It stays off until that is done.', group: 'needs', control: { kind: 'lab', labId: 'agents.codex' }, defaultOn: false, broken: true, reason: 'The adapter has not been run against a real Codex.', show: show('profiles') },
+  { id: 'codex', name: 'Codex as an agent', line: 'Codex is in the agent picker, and you approve each change it makes.', group: 'agents', control: { kind: 'lab', labId: 'agents.codex' }, defaultOn: true, show: show('profiles') },
 ];
 
 /** A stored boolean wins. Anything else means the catalogue default. */

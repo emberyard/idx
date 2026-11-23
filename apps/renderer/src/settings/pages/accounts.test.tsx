@@ -40,7 +40,9 @@ function setup(extra: Record<string, (p: never) => unknown> = {}, accounts: Prof
 const openMenu = async (user: ReturnType<typeof setup>['user'], name: string) => { await user.click(await screen.findByRole('button', { name })); };
 const calls = (client: ReturnType<typeof setup>['client'], method: string) => client.calls.filter((c) => c.method === method);
 
-afterEach(() => { localStorage.clear(); usePrefs.setState(sanitizePrefs({})); });
+afterEach(() => { localStorage.clear(); usePrefs.setState(sanitizePrefs({})); useLabsStore.setState({ snapshot: null }); });
+/** A whole Labs row, as the host sends it. */
+const codexLab = (state: 'on' | 'off') => ({ id: 'agents.codex', name: 'Codex as an agent', what: 'Chat with Codex.', writes: 'Starts codex.', since: '0.1.82', ships: 'on', limited: { kind: 'projects' }, state, projects: [], cap: null });
 
 describe('IDX-1165 Accounts & agents: every key once', () => {
   it('each key of the page renders exactly one data-setting-key (the DeepSeek Harness path after Advanced opens)', async () => {
@@ -82,16 +84,16 @@ describe('IDX-1165 Accounts & agents: every key once', () => {
 });
 
 describe('added agents on the accounts page', () => {
-  it('ticket 1327: Codex has no card while it is held (its switch on What IDX can do is off)', async () => {
-    useLabsStore.setState({ snapshot: { features: [{ id: 'agents.codex', name: 'Codex as an agent', state: 'off' }] } as never });
+  it('ticket 1383: Codex is no longer held: it has a card, and its switch sits on this page', async () => {
+    useLabsStore.setState({ snapshot: { features: [codexLab('on')] } as never });
     setup({});
     expect(await screen.findByRole('region', { name: 'Claude' })).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Codex' })).toBeNull();
-    useLabsStore.setState({ snapshot: null });
+    expect(await screen.findByRole('region', { name: 'Codex' })).toBeInTheDocument();
+    expect(screen.getAllByText('Codex as an agent').length).toBeGreaterThan(0);
   });
   it('Codex takes another account by name, Add agent opens, and DeepSeek says why it stays one account', async () => {
     // ticket 1327: the Codex card is there only once its switch is on.
-    useLabsStore.setState({ snapshot: { features: [{ id: 'agents.codex', name: 'Codex as an agent', state: 'on' }] } as never });
+    useLabsStore.setState({ snapshot: { features: [codexLab('on')] } as never });
     const { user, client } = setup({
       'account.create': ((p: { kind: string; label: string }) => makeProfile({ id: 'new', label: p.label, provider: 'codex', kind: 'codex-home' })) as never,
     });

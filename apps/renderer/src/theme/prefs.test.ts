@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PREFS, SAFETY_KEYS, cautiousSafety, clearLegacySafety, mergePrefs, readLegacySafety, safetyPatch, rememberSurface, resolveSurface, sanitizePrefs, setProjectSurface, surfaceForProject, usePrefs } from './prefs';
+import { DEFAULT_PREFS, FLIPPED_PREFS, SAFETY_KEYS, cautiousSafety, clearLegacySafety, mergePrefs, readLegacySafety, safetyPatch, rememberSurface, resolveSurface, sanitizePrefs, setProjectSurface, surfaceForProject, usePrefs } from './prefs';
 
 it('updates and persists prefs', () => {
   expect(usePrefs.getState().chatWidth).toBe(DEFAULT_PREFS.chatWidth);
@@ -166,5 +166,32 @@ describe('retired sidebar and tab settings', () => {
     expect(old).not.toHaveProperty('projectTabsChosen');
     expect(old).not.toHaveProperty('sidebarOrder');
     expect(old.sidebarItems).toEqual({ cliMark: true });
+  });
+});
+
+describe('ticket 1383: a flipped default reaches an existing install, a choice stays', () => {
+  it('fresh prefs: shortcut hints are on', () => {
+    expect(DEFAULT_PREFS.showShortcutHints).toBe(true);
+    expect(sanitizePrefs({}).showShortcutHints).toBe(true);
+    expect(FLIPPED_PREFS.showShortcutHints.was).toBe(false);
+  });
+  it('an older build stored every key: its copy of the old default (false, no marker) follows the new default', () => {
+    expect(sanitizePrefs({ ...DEFAULT_PREFS, showShortcutHints: false, prefsChosen: undefined }).showShortcutHints).toBe(true);
+  });
+  it('a stored value that differs from the old default stays, with or without a marker', () => {
+    expect(sanitizePrefs({ showShortcutHints: true }).showShortcutHints).toBe(true);
+  });
+  it('an Off the person set from this build on stays off, also after a reload', () => {
+    localStorage.clear();
+    usePrefs.setState({ ...DEFAULT_PREFS });
+    usePrefs.getState().update({ showShortcutHints: false });
+    expect(usePrefs.getState().showShortcutHints).toBe(false);
+    expect(usePrefs.getState().prefsChosen).toEqual(['showShortcutHints']);
+    const stored = JSON.parse(localStorage.getItem('idx.prefs') ?? '{}');
+    expect(stored.prefsChosen).toEqual(['showShortcutHints']);
+    expect(sanitizePrefs(stored).showShortcutHints).toBe(false);
+  });
+  it('a marker for an unknown key is dropped', () => {
+    expect(sanitizePrefs({ prefsChosen: ['nope', 'showShortcutHints', 3] }).prefsChosen).toEqual(['showShortcutHints']);
   });
 });

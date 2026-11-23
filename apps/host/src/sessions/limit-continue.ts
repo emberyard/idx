@@ -98,12 +98,13 @@ function handoffBody(messages: readonly Message[], now: number): string {
 function modeOf(settings: LimitContinueDeps['settings'] extends () => infer R ? R : never, projectId: string): 'ask' | 'auto' {
   const project = settings.limitOnHitByProject?.[projectId];
   if (project === 'ask' || project === 'auto') return project;
-  return settings.limitContinueMode === 'auto' ? 'auto' : 'ask';
+  const mode = settings.limitContinueMode;
+  return mode === 'ask' || mode === 'auto' ? mode : LIMIT_CONTINUE.defaultMode;
 }
 
 /**
  * When a chat hits a usage limit: ask, wait for the reset, continue on another account of the same agent,
- * or hand the work to another agent. Ask is the default. A pay per use account is never chosen here.
+ * or hand the work to another agent. Automatic (wait for the reset) is the default; a stored Ask stays. A pay per use account is never chosen here.
  * One chat at a time, so two chats cannot take the same account together.
  */
 export class LimitContinueService {

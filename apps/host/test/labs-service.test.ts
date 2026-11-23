@@ -46,7 +46,7 @@ describe('LABS registry (IDX-708)', () => {
       // Ticket 831: the CLI server lets another program change settings, so it stays Off.
       // Project memory vectors only reorders search and stays off. Browser chat opens a page on this Mac, so it stays off until the person turns it on.
       // Auto-archive moves chats out of the lists on its own (22 Nov 2026: it archived 114 chats at the first start after it shipped on).
-      const stayOff = new Set(['agents.codex', 'desktop.browser', 'chats.auto-park']);
+      const stayOff = new Set(['desktop.browser', 'chats.auto-park']); // ticket 1383: Codex ships on after its real run
       if (!f.retired && !stayOff.has(f.id)) expect(f.ships).toBe('on');
       if (stayOff.has(f.id) || f.retired) expect(f.ships).toBe('off');
       expect(f.id.startsWith('test.')).toBe(false);

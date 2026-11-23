@@ -509,7 +509,9 @@ export class CodexDriver implements SessionDriver {
         this.#lastTotal = turn.usage.total
         if (turn.baseline !== undefined) {
           const d = tokensBetween(turn.usage.total, turn.baseline)
-          if (d) this.events.emit('turnUsage', { inputTokens: d.inputTokens, outputTokens: d.outputTokens })
+          // Ticket 1383 (#1200 open point 2): an update that still equals the baseline (nothing counted for this turn yet) is unknown,
+          // not 0 in / 0 out, so no line is stamped until Codex reports a real figure.
+          if (d && d.inputTokens + d.outputTokens > 0) this.events.emit('turnUsage', { inputTokens: d.inputTokens, outputTokens: d.outputTokens })
         }
         return
       }

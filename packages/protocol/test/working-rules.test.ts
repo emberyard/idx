@@ -8,19 +8,20 @@ const mdPath = fileURLToPath(new URL('../rules/working-rules.default.md', import
 const byId = (id: string, input = {}) => resolveRules(input).find((r) => r.id === id)!;
 
 describe('IDX-547 working rules: resolution layers', () => {
-  it('built-in: parallel thinking, verify before done, no unverified claims, expected vs actual, answer every question, short and answer-first and bounded waits are on; the two suggestions are off', () => {
+  it('built-in: every rule is on (ticket 1383 turned on Save waiting time and Capture real behaviour)', () => {
     const on = resolveRules().filter((r) => r.on).map((r) => r.id);
-    expect(on).toEqual(['parallel-thinking', 'verify-before-done', 'no-unverified-claims', 'expected-vs-actual', 'answer-every-question', 'short-answer-first', 'project-memory', 'bounded-waits']);
+    expect(on).toEqual(['parallel-thinking', 'wall-clock-first', 'capture-real-behaviour', 'verify-before-done', 'no-unverified-claims', 'expected-vs-actual', 'answer-every-question', 'short-answer-first', 'project-memory', 'bounded-waits']);
     expect(resolveRules()).toHaveLength(10);
     expect(resolveRules().every((r) => r.source === 'built-in' && !r.edited)).toBe(true);
   });
   it('user layer beats built-in, project layer beats user, per rule', () => {
-    const user = { 'capture-real-behaviour': { on: true }, 'parallel-thinking': { on: false, text: 'user text' } };
+    const user = { 'capture-real-behaviour': { on: false }, 'parallel-thinking': { on: false, text: 'user text' } };
     const project = { 'parallel-thinking': { on: true } };
-    expect(byId('capture-real-behaviour', { user, project })).toMatchObject({ on: true, source: 'user' });
+    // A stored Off stays off although the built-in default is now On.
+    expect(byId('capture-real-behaviour', { user, project })).toMatchObject({ on: false, source: 'user' });
     // project says on, user's text still applies (a layer only overrides what it says)
     expect(byId('parallel-thinking', { user, project })).toMatchObject({ on: true, text: 'user text', source: 'project', edited: true });
-    expect(byId('wall-clock-first', { user, project })).toMatchObject({ on: false, source: 'built-in' });
+    expect(byId('wall-clock-first', { user, project })).toMatchObject({ on: true, source: 'built-in' });
   });
   it('a blank edited text means no edit; an over-long one is cut to the limit; unknown ids are ignored', () => {
     expect(byId('parallel-thinking', { user: { 'parallel-thinking': { text: '   ' } } })).toMatchObject({ edited: false, source: 'built-in' });
@@ -37,7 +38,7 @@ describe('IDX-547 working rules: resolution layers', () => {
 
 describe('IDX-547 working rules: the pack', () => {
   it('contains the header and only enabled rules, in table order, with their exact text', () => {
-    const { text, ruleIds } = composePack({ user: { 'capture-real-behaviour': { on: true } } });
+    const { text, ruleIds } = composePack({ user: { 'wall-clock-first': { on: false } } });
     expect(ruleIds).toEqual(['parallel-thinking', 'capture-real-behaviour', 'verify-before-done', 'no-unverified-claims', 'expected-vs-actual', 'answer-every-question', 'short-answer-first', 'project-memory', 'bounded-waits']);
     expect(text.startsWith(WORKING_RULES.packHeader)).toBe(true);
     expect(text).toContain(`## ${WORKING_RULES.rules[0]!.title}\n${WORKING_RULES.rules[0]!.text}`);
