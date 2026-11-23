@@ -755,31 +755,31 @@ function groupLayouts(scene: LabScene): Record<string, PaneLayout> {
 const isAgentsScene = (scene: LabScene): boolean => scene === 'panes-agents' || scene === 'panes-agents-run';
 
 /** What a request from one of the agents looks like: its step waits on the person. */
-const agentsAsk = (now: number): Permission => makePermission({ id: 'ag-ask', sessionId: 's1', tool: 'Bash', title: 'Run the Unipile check with your saved key?', toolUseId: 'ag-n-step', input: { command: 'unipile check' }, ts: now - 30_000 });
+const agentsAsk = (now: number): Permission => makePermission({ id: 'ag-ask', sessionId: 's1', tool: 'Bash', title: 'Run the docs link check?', toolUseId: 'ag-n-step', input: { command: 'pnpm docs:links' }, ts: now - 30_000 });
 
 /** One reply that started six agents: two working, one waiting on the person, one stopped by the person's own rule, two done. */
 function agentsWork(now: number): Message[] {
   const use = (id: string, description: string, prompt: string): Part => ({ type: 'tool_use', id, name: 'Agent', input: { description, subagent_type: 'general-purpose', prompt } }) as Part;
   const task = (id: string, o: Record<string, unknown>): Message => makeMessage({ id: `task:${id}`, sessionId: 's1', role: 'system', ts: now - 60_000,
     parts: [{ type: 'task', taskId: `k-${id}`, toolUseId: id, taskType: 'local_agent', status: 'running', background: true, startedAt: now - 60_000, ...o }] as never });
-  const ASK = 'Run one sync of the outreach console now and report its summary and any errors. Check channel health for Maya\'s LinkedIn, WhatsApp and Gmail, which were disconnected on 18 Nov. Build three lists per workspace, Sam and Maya separately: accepted connections never messaged, replies not answered, follow-ups due today. Read only: never send, invite or message anyone.';
-  const RULE = 'PreToolUse:Agent hook error: [/Users/r/.claude/require_subtask.sh]: Create the Jira sub-task first: ~/.config/claude-jira/job.py start PARENT "summary" EST ETA, then put the key in the agent prompt.';
+  const ASK = 'Run the full test suite on the release branch and report each failure with its file and line. Keep the dev server running while you work.';
+  const RULE = 'PreToolUse:Agent hook error: [/Users/r/.claude/require_ticket.sh]: Create a ticket first, then put its key in the agent prompt.';
   return [
-    makeMessage({ id: 'ag-u', sessionId: 's1', role: 'user', parts: [textPart('Check new replies, the open items and today\'s reach-outs. Update the console first, in the background.')], ts: now - 120_000 }),
+    makeMessage({ id: 'ag-u', sessionId: 's1', role: 'user', parts: [textPart('Get the 2.4 release ready: tests, open bugs, release notes and the docs. Start the test run first, in the background.')], ts: now - 120_000 }),
     makeMessage({ id: 'ag-a', sessionId: 's1', role: 'assistant', ts: now - 100_000, parts: [
-      textPart('The console synced 10 minutes ago. I\'ve split the rest across six agents; two are done.'),
-      use('ag-s', 'Console refresh + due lists', ASK), use('ag-w', 'Unanswered replies, last 7 days', 'Read console.db and list threads with no answer in the last 7 days.'),
-      use('ag-w2', 'Follow-up drafts for Maya\'s leads', 'Draft follow-ups for the accepted connections never messaged.'), use('ag-n', 'LinkedIn channel health', 'Check the LinkedIn channel with the saved key.'),
-      use('ag-f', 'Statements from email', 'Find this month\'s statements in email.'), use('ag-d', 'Jira open items', 'List the open Jira items.'),
+      textPart('The test run started 10 minutes ago. I\'ve split the rest across six agents; two are done.'),
+      use('ag-s', 'Release branch tests', ASK), use('ag-w', 'Open bugs, last 7 days', 'List bugs opened in the last 7 days that have no fix yet.'),
+      use('ag-w2', 'Release notes draft', 'Draft release notes from the merged pull requests.'), use('ag-n', 'Docs link check', 'Check every link in the docs.'),
+      use('ag-f', 'Changelog screenshots', 'Take the changelog screenshots, dark and light.'), use('ag-d', 'Open items for 2.4', 'List the open items for the 2.4 release.'),
     ] as never }),
-    makeMessage({ id: 'ag-sub-n', sessionId: 's1', role: 'assistant', parentToolUseId: 'ag-n', ts: now - 95_000, parts: [{ type: 'tool_use', id: 'ag-n-step', name: 'Bash', input: { command: 'unipile check' } }] as never }),
+    makeMessage({ id: 'ag-sub-n', sessionId: 's1', role: 'assistant', parentToolUseId: 'ag-n', ts: now - 95_000, parts: [{ type: 'tool_use', id: 'ag-n-step', name: 'Bash', input: { command: 'pnpm docs:links' } }] as never }),
     makeMessage({ id: 'tool:ag-s', sessionId: 's1', role: 'tool', ts: now - 98_000, parts: [{ type: 'tool_result', id: 'ag-s', output: RULE, isError: true }] as never }),
-    task('ag-w', { description: 'Unanswered replies, last 7 days', summary: 'Reading console.db \u00b7 14 threads so far', tokens: 88_000, toolUses: 6, startedAt: now - 48_000 }),
-    task('ag-w2', { description: 'Follow-up drafts for Maya\'s leads', summary: 'Writing draft 3 of 9', tokens: 52_000, toolUses: 4, startedAt: now - 72_000 }),
-    task('ag-n', { description: 'LinkedIn channel health', tokens: 19_000, toolUses: 1, startedAt: now - 125_000 }),
-    task('ag-f', { description: 'Statements from email', status: 'completed', summary: 'Done \u00b7 6 files found', tokens: 140_000, durationMs: 220_000, endedAt: now - 30_000, startedAt: now - 250_000 }),
-    task('ag-d', { description: 'Jira open items', status: 'completed', summary: 'Done \u00b7 12 open, 3 overdue', tokens: 64_000, durationMs: 242_000, endedAt: now - 20_000, startedAt: now - 262_000 }),
-    makeMessage({ id: 'tool:ag-f', sessionId: 's1', role: 'tool', ts: now - 30_000, parts: [{ type: 'tool_result', id: 'ag-f', output: 'Done \u00b7 6 files found', isError: false }] as never }),
+    task('ag-w', { description: 'Open bugs, last 7 days', summary: 'Reading the bug list \u00b7 14 so far', tokens: 88_000, toolUses: 6, startedAt: now - 48_000 }),
+    task('ag-w2', { description: 'Release notes draft', summary: 'Writing section 3 of 9', tokens: 52_000, toolUses: 4, startedAt: now - 72_000 }),
+    task('ag-n', { description: 'Docs link check', tokens: 19_000, toolUses: 1, startedAt: now - 125_000 }),
+    task('ag-f', { description: 'Changelog screenshots', status: 'completed', summary: 'Done \u00b7 6 pictures saved', tokens: 140_000, durationMs: 220_000, endedAt: now - 30_000, startedAt: now - 250_000 }),
+    task('ag-d', { description: 'Open items for 2.4', status: 'completed', summary: 'Done \u00b7 12 open, 3 overdue', tokens: 64_000, durationMs: 242_000, endedAt: now - 20_000, startedAt: now - 262_000 }),
+    makeMessage({ id: 'tool:ag-f', sessionId: 's1', role: 'tool', ts: now - 30_000, parts: [{ type: 'tool_result', id: 'ag-f', output: 'Done \u00b7 6 pictures saved', isError: false }] as never }),
     makeMessage({ id: 'tool:ag-d', sessionId: 's1', role: 'tool', ts: now - 20_000, parts: [{ type: 'tool_result', id: 'ag-d', output: 'Done \u00b7 12 open, 3 overdue', isError: false }] as never }),
   ];
 }
