@@ -2,6 +2,23 @@
   "_doc": "IDX-1365: iPhone app builds that are out, pinned by the commit their embedded JS came from. scripts/compat/shipped-phones.mjs pairs each with a Mac from this tree as a Wi-Fi caller. Add a row whenever a phone build ships (TestFlight log: 'Uploaded version X build Y'); drop one only when no phone can still run it.",
   "clients": [
     {
+      "id": "nightly-2611231856",
+      "what": "IDX Nightly iPhone app, TestFlight build 2611231856 (23 Nov 2026, embedded JS = dev 2f4a561ff: #1329, #1331, #1333)",
+      "commit": "2f4a561ff",
+      "deviceKey": true,
+      "channel": "nightly",
+      "cases": [
+        {
+          "plain": "off",
+          "expect": "pairs"
+        },
+        {
+          "plain": "on",
+          "expect": "pairs"
+        }
+      ]
+    },
+    {
       "id": "nightly-2611231459",
       "what": "IDX Nightly iPhone app, TestFlight build 2611231459 (23 Nov 2026, embedded JS = dev 664980335: #1319 and #1321, not #1324/#1326)",
       "commit": "664980335",
