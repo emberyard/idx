@@ -54,4 +54,17 @@ describe('appPids', () => {
     assert.deepEqual(appPids({ comm: '', args: '', binary }), []);
     assert.deepEqual(appPids({ comm: undefined, args: undefined, binary }), []);
   });
+  it('U-4: matches by file identity, so a symlinked or other-case launch path counts and a lookalike file does not', () => {
+    const ids = { [binary]: '1:42', '/Users/x/Apps-link/IDX Nightly.app/Contents/MacOS/IDX Nightly': '1:42', [binary.toUpperCase().replace('IDX NIGHTLY', 'IDX Nightly')]: '1:42', '/tmp/copy/IDX Nightly.app/Contents/MacOS/IDX Nightly': '1:99' };
+    const stat = (p) => { if (!ids[p]) throw new Error('ENOENT'); const [dev, ino] = ids[p].split(':'); return { dev: Number(dev), ino: Number(ino) }; };
+    const paths = Object.keys(ids);
+    const comm = ps(paths.map((p, i) => [1000 + i, p]));
+    const args = ps(paths.map((p, i) => [1000 + i, p]));
+    assert.deepEqual(appPids({ comm, args, binary, stat }), [1000, 1001, 1002]);
+  });
+  it('U-4: with the binary unreadable (mid-swap), paths are compared ignoring case', () => {
+    const stat = () => { throw new Error('ENOENT'); };
+    const upper = binary.replace('/Applications/', '/APPLICATIONS/');
+    assert.deepEqual(appPids({ comm: ps([[1, upper]]), args: ps([[1, upper]]), binary, stat }), [1]);
+  });
 });
