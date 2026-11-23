@@ -99,7 +99,7 @@ function Body({ tick, onChanged }: { tick: number; onChanged(): void }) {
   // A saved path that does not run stays on the page, so the reason is visible. Only a CLI with no path and no install is folded away.
   const gone = (c: { value: string; check?: { found: boolean } | null }): boolean => Boolean(c.check && !c.check.found && c.value.trim() === '');
   const main = [
-    { id: 'claude', gone: gone(claude), node: <CliCard id="claude" title="Claude" brand="claude" cli={claude} forget="claude" rows={ver('claude')}><AccountList provider="claude" /></CliCard> },
+    { id: 'claude', gone: gone(claude), node: <CliCard id="claude" title="Claude" brand="claude" cli={claude} forget="claude" rows={<><>{ver('claude')}</><SwitchRow k="showLocalModels" /></>}><AccountList provider="claude" /></CliCard> },
     { id: 'codex', gone: false, node: <CliCard id="codex" title="Codex" brand="codex" rows={ver('codex')} foot={homeFoot('codex-home')}><AccountList provider="codex" /></CliCard> },
     { id: 'gemini', gone: gone(gemini), node: <CliCard id="gemini" title="Gemini" brand="gemini" cli={gemini} forget="gemini" rows={ver('gemini')}><AccountList provider="gemini" /></CliCard> },
     { id: 'grok', gone: gone(grok), node: <CliCard id="grok" title="Grok" brand="grok" cli={grok} forget="grok" rows={<><>{ver('grok')}</><SwitchRow k="readGrokUsage" /></>} foot={homeFoot('grok-home')} {...(grokGone ? {} : { more: <><GrokClaudeSetupRow /><GrokStartRows /></>, moreKeys: ['grokUseClaudeSetup', 'grokStart.model', 'grokStart.effort', 'grokContextWindow'] })}><AccountList provider="grok" /></CliCard> },

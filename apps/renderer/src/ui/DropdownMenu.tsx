@@ -1,4 +1,4 @@
-import { MENUS, MODEL_MENU } from '#config';
+import { MENUS, MODEL_MENU, MODEL_SWITCHER } from '#config';
 import type { LucideIcon } from 'lucide-react';
 import { modelQueryRank } from '@idx/protocol/model-search';
 import { Check, ChevronLeft, ChevronRight, ShieldAlert, Star, X } from 'lucide-react';
@@ -304,7 +304,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
             // ticket 587: focus stays on this container; the screen reader follows the active row (same model as the listboxes).
             aria-activedescendant={items[active] ? optionDomId(menuId, items[active].id) : undefined}
             onKeyDown={onKeyDown}
-            style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, maxHeight: pos?.maxHeight, maxWidth: pos ? `min(var(${shape === 'model' ? '--idx-size-model-menu-max' : '--idx-size-menu-max'}), ${pos.maxWidth}px)` : undefined, visibility: pos ? 'visible' : 'hidden' }}
+            style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, maxHeight: shape === 'model' && pos?.maxHeight !== undefined ? `min(${MODEL_SWITCHER.listVh}vh, ${pos.maxHeight}px)` : pos?.maxHeight, maxWidth: pos ? `min(var(${shape === 'model' ? '--idx-size-model-menu-max' : '--idx-size-menu-max'}), ${pos.maxWidth}px)` : undefined, visibility: pos ? 'visible' : 'hidden' }}
             className={cn('app-no-drag fixed layer-menu min-w-menu-min animate-popup-in overscroll-contain overflow-x-hidden border border-popover-border bg-popover p-1 text-sm shadow-menu outline-none data-[closing]:pointer-events-none data-[closing]:animate-popup-out', shape === 'model' ? 'w-max min-w-model-menu max-w-model-menu-max rounded-xl' : 'rounded-lg', filtering ? 'flex flex-col overflow-y-hidden' : 'overflow-y-auto', filtering && shape !== 'model' && 'min-w-80')}
           >
             {filtering && search ? (

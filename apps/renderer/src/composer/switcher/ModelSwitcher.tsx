@@ -1,4 +1,4 @@
-import { AGENT_CHOICE_LABEL, CAPABILITY_COPY, CLI_CHIP, MODEL_MENU, MODEL_SWITCHER, MODELS, permissionModeInfo, type AgentChoice } from '#config';
+import { ACCOUNTS, AGENT_CHOICE_LABEL, CAPABILITY_COPY, CLI_CHIP, MODEL_MENU, MODEL_SWITCHER, MODELS, permissionModeInfo, type AgentChoice } from '#config';
 import { relativeAge } from '../../lib/format';
 import { useUsedModelEntries } from '../../chat/usedModels';
 import { CustomModelDialog, nextCustomList } from '../CustomModelDialog';
@@ -46,6 +46,14 @@ function AgentMark({ agent, mark }: { agent: AgentChoice; mark?: string | undefi
   }
   return <BrandIcon id={agent} size="icon" />;
 }
+/** IDX-1371: the id of the not-yet-created Ollama account the picker offers (never a real profile id). */
+export const LOCAL_OFFER_ID = 'local-offer:ollama';
+/** IDX-1371: the offer drawn as the account it will become (a Claude custom endpoint, Local, not metered). */
+export const localOfferProfile = (baseUrl: string): Profile => ({
+  id: LOCAL_OFFER_ID, label: ACCOUNTS.custom.localOffer.label, provider: 'claude', kind: 'claude-custom', env: {}, metered: false,
+  config: { endpointMode: 'local', baseUrl },
+} as Profile);
+
 /** An agent with more rows than this opens its panel on its newest models. */
 const COMPACT_MAX = 6;
 type Start = 'search' | 'rail';
@@ -102,6 +110,10 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
   const projectId = useIdx((s) => s.activeProjectId);
   useEffect(() => {
     if (locked || status !== 'ready' || models.length === 0 || isAutoChoice(current, menu)) return;
+    // IDX-1371: judge only the list of THIS account: right after a pick moves the draft to another account (a just-added Ollama account),
+    // the previous account's list is still in the store for a render and would drop the model just picked.
+    const held = store.getState();
+    if (held.modelsAccount !== (profile?.id ?? null) || (held.models ?? []).length === 0) return;
     if (!menu.rows.some((r) => r.value === current) || needsBilledConfirm(menu, current, projectId)) store.setState((s) => ({ draft: { ...s.draft, model: null } }));
   }, [locked, status, models, current, menu, store, projectId]);
   // The hover says the model, its effort and the agent's own words about it (quoted from its list, never ours).
@@ -171,7 +183,17 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const sessionsAll = useIdx((s) => s.sessions);
   const messagesAll = useIdx((s) => s.messages);
   const reaches = useMemo(() => accountReaches(profiles, usage, chatsForReach(sessionsAll, messagesAll), now, chatId), [profiles, usage, sessionsAll, messagesAll, now, chatId]);
-  const groups = useMemo(() => agentGroups(profiles, usage, notReady, now, (at) => whenText(at, now), reaches), [profiles, usage, notReady, now, reaches]);
+  // IDX-1371 zero setup: Ollama running on this Mac with no account for it yet shows as one more account ("Ollama (local)") with its live
+  // models. Nothing is created until a model is picked; nothing shows when no server answers or the setting is off (the host decides).
+  const [offer, setOffer] = useState<{ models: ModelInfo[]; baseUrl: string } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    client.call('account.localOffer', {}).then((r) => { if (alive && r && Array.isArray(r.models) && r.models.length > 0 && r.baseUrl) setOffer({ models: r.models, baseUrl: r.baseUrl }); }, () => undefined);
+    return () => { alive = false; };
+  }, [client]);
+  const offerProfile = useMemo(() => (offer && !profiles.some((p) => p.id === LOCAL_OFFER_ID) ? localOfferProfile(offer.baseUrl) : null), [offer, profiles]);
+  const railProfiles = useMemo(() => (offerProfile ? [...profiles, offerProfile] : profiles), [profiles, offerProfile]);
+  const groups = useMemo(() => agentGroups(railProfiles, usage, notReady, now, (at) => whenText(at, now), reaches), [railProfiles, usage, notReady, now, reaches]);
   const accounts = useMemo(() => groups.flatMap((g) => g.accounts), [groups]);
   const multi = (agent: string) => (groups.find((g) => g.agent === agent)?.accounts.length ?? 0) > 1;
 
@@ -181,7 +203,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   useEffect(() => {
     let alive = true;
     for (const a of accounts) {
-      if (a.id === currentId || asked.current.has(a.id)) continue;
+      if (a.id === currentId || a.id === LOCAL_OFFER_ID || asked.current.has(a.id)) continue;
       asked.current.add(a.id);
       client.call('account.models', { id: a.id }).then(
         (r) => { if (alive) setLists((l) => ({ ...l, [a.id]: { models: r.models, loaded: true, at: r.at, stale: r.stale === true, refreshing: r.refreshing === true, detail: r.detail } })); },
@@ -191,8 +213,8 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     return () => { alive = false; };
   }, [client, accounts.map((a) => a.id).join('|'), currentId]); // eslint-disable-line react-hooks/exhaustive-deps
   // The chat's own account reads the composer's list (it refreshes itself); the others read what the tray asked for.
-  const modelsOf = (id: string): readonly ModelInfo[] => (id === currentId && (live.models.length > 0 || live.status !== 'loading') ? live.models : lists[id]?.models ?? []);
-  const loadedOf = (id: string): boolean => (id === currentId ? live.status !== 'loading' : lists[id]?.loaded === true);
+  const modelsOf = (id: string): readonly ModelInfo[] => (id === LOCAL_OFFER_ID ? offer?.models ?? [] : id === currentId && (live.models.length > 0 || live.status !== 'loading') ? live.models : lists[id]?.models ?? []);
+  const loadedOf = (id: string): boolean => (id === LOCAL_OFFER_ID ? true : id === currentId ? live.status !== 'loading' : lists[id]?.loaded === true);
   /** The one quiet line under a list: loading, refreshing, an old list with its age, or why there is none (never a guess). */
   const statusLine = (id: string): { text: string; busy: boolean } | null => {
     const own = id === currentId;
@@ -208,7 +230,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     return null;
   };
   const menus = useMemo(() => new Map(accounts.map((a) => [a.id, menuFor(a, modelsOf(a.id), savedCustomModels(a.profile))] as const)),
-    [accounts, lists, storeModels, seen, currentId]); // eslint-disable-line react-hooks/exhaustive-deps
+    [accounts, lists, storeModels, seen, currentId, offer]); // eslint-disable-line react-hooks/exhaustive-deps
   const answeredModel = useIdx((st) => (chatId ? latestUsage(st.messages[chatId] ?? [])?.model ?? null : null));
   const currentMenu = currentId ? menus.get(currentId) : undefined;
   const resolved = useMemo(() => (currentMenu && isAutoChoice(current, currentMenu) ? autoResolvedValue(currentMenu, modelsOf(currentId ?? ''), answeredModel) : null),
@@ -278,7 +300,32 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     void actions.setModel(value).then(() => { if (effort !== null) void actions.setChatOptions({ effort: effort === 'default' ? null : effort as never }); });
     done();
   };
+  // IDX-1371: a model of the local offer creates the Ollama account (the preset, Local, nothing downloaded), then the pick finishes the usual
+  // way once that account is in the list (a new chat uses it; a started chat moves or continues there after the usual question).
+  const [pending, setPending] = useState<{ accountId: string; value: string | null; effort: string | null } | null>(null);
+  const adoptOffer = async (row: PickRow, effort: string | null) => {
+    if (!offer) return;
+    const O = ACCOUNTS.custom.localOffer;
+    const first = row.auto ? offer.models[0]?.value : row.value;
+    try {
+      const created = await client.call('account.create', { kind: 'claude-custom', label: O.label, config: { baseUrl: offer.baseUrl, authToken: O.authToken, endpointMode: 'local', authHeader: 'bearer', models: first ?? '' } });
+      setPending({ accountId: created.id, value: row.auto ? null : row.value, effort });
+      await actions.refreshProfiles();
+    } catch (e) {
+      toast({ title: C.localAddFailed, description: errorMessage(e), tone: 'error' });
+    }
+  };
+  useEffect(() => {
+    if (!pending) return;
+    const rows = rowsBy.get(pending.accountId);
+    if (!rows || !loadedOf(pending.accountId)) return;
+    const row = (pending.value !== null ? rows.find((r) => !r.auto && r.value === pending.value) : undefined) ?? rows.find((r) => r.auto);
+    if (!row) return;
+    setPending(null);
+    choose(row, pending.effort);
+  }); // eslint-disable-line react-hooks/exhaustive-deps
   const choose = (row: PickRow, effort: string | null = null) => {
+    if (row.accountId === LOCAL_OFFER_ID) { void adoptOffer(row, effort); return; }
     const a = accounts.find((x) => x.id === row.accountId);
     if (!a) return;
     const p = plan(a);
@@ -298,6 +345,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   /** A rail row: in a new chat it picks that account at once (as the old agent menu did); in a chat it only shows that agent's models. */
   const pickRail = (a: SwitchAccount) => {
     setRail(a.id); setQuery(''); setExpanded(false); search.current?.focus();
+    if (a.id === LOCAL_OFFER_ID) return; // nothing is created until a model is picked
     // In a started chat, another account of the same agent moves the chat (whole history, after the warning), as the agent menu did.
     const sameAdded = a.agent !== 'acp' || (a.profile.config?.acpAgentId ?? null) === (currentProfile?.config?.acpAgentId ?? null);
     if (chatId !== null && a.id !== currentId && a.agent === currentAgent && sameAdded) { close(); askAccount(a.profile); return; }
@@ -393,9 +441,16 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     };
   });
   const dialogOpen = askBilled !== null || askMetered !== null || carry !== null || customOpen;
-  const panelW = `calc(var(--idx-size-spacing) * ${MODEL_SWITCHER.popoverUnits})`;
+  const S = MODEL_SWITCHER;
+  const u = (n: number): string => `calc(var(--idx-size-spacing) * ${n})`;
+  // IDX-1370: grows with the window (floor 760, cap 1100, never past the window's edges); the lists scroll inside up to 60% of its height.
+  const panelW = `min(calc(100vw - ${u(S.edgeUnits * 2)}), max(${u(S.popoverUnits)}, min(${u(S.popoverMaxUnits)}, ${S.popoverVw}vw)))`;
   const colsW = `calc(var(--idx-size-spacing) * ${MODEL_SWITCHER.agentsUnits}) minmax(0, 1fr)`;
-  const scrollMax = `calc(var(--idx-size-spacing) * ${MODEL_SWITCHER.listMaxUnits})`;
+  // …and never taller than the room on the side it opens (above the chip in a chat, below it on a new chat), so nothing is cut off.
+  const anchorBox = anchorRef.current?.getBoundingClientRect();
+  const room = anchorBox && typeof window !== 'undefined' ? Math.max(0, chatId === null ? window.innerHeight - anchorBox.bottom : anchorBox.top) : null;
+  const tall = `max(${u(S.listMaxUnits)}, calc(${S.listVh}vh - ${u(S.listChromeUnits)}))`;
+  const scrollMax = room !== null && room > 0 ? `min(${tall}, calc(${room}px - ${u(S.listChromeUnits)}))` : tall;
   const levels = activeOptions.kind === 'effort' ? activeOptions.levels : [];
   return (
     <>

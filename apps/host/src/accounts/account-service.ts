@@ -92,6 +92,10 @@ export interface AccountServiceDeps {
   probe?: AccountProbe | undefined;
   /** IDX-78: the endpoint "Check" (tests pass a fake). */
   fetch?: FetchFn | undefined;
+  /** IDX-1371: the "Show local models when Ollama is running" setting. Absent = on. */
+  showLocalModels?: (() => boolean) | undefined;
+  /** IDX-1371: where the zero-setup offer looks (tests point it at a loopback stub). Default `ACCOUNTS.custom.localOffer.baseUrl`. */
+  localOfferBase?: string | undefined;
   /**
    * IDX-98: a Gemini account's catalog with no chat (`initialize` + `session/new`, no prompt, no tokens) under its env.
    * Absent = Gemini lists are only learnt from running chats.
@@ -832,6 +836,31 @@ export class AccountService {
     cached = read();
     if (cached) return { models: cached.list, source: gemini ? 'acp' : 'cli', ...(cached.modes ? { modes: cached.modes } : {}) };
     return { models: [], source: 'none', detail: gemini ? 'Gemini CLI did not list its models (is it signed in?)' : 'The CLI did not list its models' };
+  }
+
+  /**
+   * IDX-1371: zero setup. With the setting on and no Ollama account yet, the installed chat models of an Ollama on its default LOOPBACK
+   * address (one quick GET, cached like `#localModels`); else none. Never a pull or a download; never a non-loopback address.
+   */
+  async localOffer(): Promise<{ models: ModelInfo[]; baseUrl?: string }> {
+    const O = ACCOUNTS.custom.localOffer;
+    if (this.d.showLocalModels && !this.d.showLocalModels()) return { models: [] };
+    const base = normalizeBaseUrl(this.d.localOfferBase ?? O.baseUrl);
+    if (base === undefined) return { models: [] };
+    const target = new URL(base);
+    if (!O.loopbackHosts.includes(target.hostname)) return { models: [] };
+    const portOf = (u: URL): string => u.port || (u.protocol === 'https:' ? '443' : '80');
+    // An account already pointing at a local Ollama (any loopback name, same port) means the offer is not needed.
+    const have = this.d.profiles.listPublic().some((p) => {
+      if (this.d.profiles.kind(p.id) !== 'claude-custom') return false;
+      const u = normalizeBaseUrl(this.d.profiles.get(p.id).config?.baseUrl);
+      if (u === undefined) return false;
+      const url = new URL(u);
+      return O.loopbackHosts.includes(url.hostname) && portOf(url) === portOf(target);
+    });
+    if (have) return { models: [] };
+    const list = await this.#localModels('__local-offer__', { baseUrl: base });
+    return list && list.length > 0 ? { models: list, baseUrl: base } : { models: [] };
   }
 
   /** IDX-1371: the last live list per local account, so opening the picker twice in a row asks the server once. */

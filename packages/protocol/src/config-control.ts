@@ -266,6 +266,7 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   smartTitles: { access: 'change', default: SMART_TITLES.defaultEngine, help: SMART_TITLES.copy.settingsHelp },
   grokUseClaudeSetup: { access: 'change', default: false, help: 'Grok chats also load your Claude Code MCP servers, skills and hooks.' },
   readAgyUsage: { access: 'change', default: true, help: 'Read Antigravity plan usage.' },
+  showLocalModels: { access: 'change', default: true, help: 'When Ollama is running on this Mac, list its installed models in the model picker.' },
   readGrokUsage: { access: 'change', default: true, help: 'Read Grok plan usage from its saved sign-in.' },
   readCursorUsage: { access: 'change', default: true, help: 'Read Cursor plan usage from its saved sign-in.' },
   readKimiUsage: { access: 'change', default: true, help: 'Read Kimi plan usage, or the API key balance, from what kimi saved.' },

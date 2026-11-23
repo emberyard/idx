@@ -25,6 +25,7 @@ const DEFAULTS: Partial<Record<keyof RpcMap, unknown>> = {
   'settings.get': { sandboxCleanupDays: 0 }, 'session.search': [], 'search.status': { enabled: true, state: 'ready', indexed: 0, total: 0 }, 'prompt.history': [], 'secrets.status': { state: 'keychain', sealed: false, keyRequested: false },
   'output.list': [], 'output.preview': { id: 'out', kind: 'markdown', name: 'note.md', sourceGone: false, text: '' }, 'output.reveal': { ok: true }, 'output.open': { ok: true }, 'output.continue': { projectId: '00000000-0000-4000-8000-000000000001', text: '', name: 'note.md' },
   'claude.defaults': { permissionMode: null, remoteControlAtStartup: false, showThinkingSummaries: true },
+  'account.localOffer': { models: [] },
   'shellEnv.status': null, 'session.terminalChats': [], 'session.phoneState': { status: 'off' }, 'session.cancelQueued': { cancelled: true }, 'session.promoteQueued': { state: 'now', messageId: 'promoted' }, 'session.reorderQueued': { order: [], read: [] }, 'session.takeReturned': [], 'session.transcript': { available: false, messages: [] },
   'account.models': { models: [], source: 'none' }, 'account.usage': [], 'account.details': [],
   'compare.canCopy': { copies: false }, 'compare.list': { enabled: false, runs: [] },

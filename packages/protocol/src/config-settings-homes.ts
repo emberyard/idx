@@ -68,6 +68,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   opencodeEnabled: set('profiles', 'More agents', 'Offer OpenCode in the agent picker', 'OpenCode is listed. Turn this off to hide it.'),
   dshEnabled: retired('No control: DeepSeek Harness leaves in wave 6. The stored value is honoured.'),
   readAgyUsage: set('profiles', 'Antigravity', 'Read plan usage', 'Shows plan limits on Activity. Usage unknown until a check succeeds.'),
+  showLocalModels: set('profiles', 'Claude', 'Show local models when Ollama is running', 'Lists Ollama’s installed models in the model picker. Nothing is downloaded.'),
   readGrokUsage: set('profiles', 'Grok', 'Read plan usage', 'Reads Grok plan usage from your saved sign-in.'),
   readCursorUsage: set('profiles', 'Cursor', 'Read plan usage', 'Reads Cursor plan usage from your saved sign-in.'),
   readKimiUsage: set('profiles', 'Kimi', 'Read plan usage', 'Reads Kimi plan usage, or the API key balance, from what kimi saved.'),

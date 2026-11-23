@@ -399,6 +399,40 @@ describe('IDX-78 AccountService: names, auto label, usage, per-account models, C
     expect(asked).toHaveLength(2);
   });
 
+  it('IDX-1371 zero setup: a loopback Ollama is offered only while no Ollama account exists and the setting is on; nothing when none answers', async () => {
+    const asked: string[] = [];
+    server = createServer((req, res) => {
+      asked.push(`${req.method} ${req.url}`);
+      if (req.url === '/api/tags') { res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ models: [{ name: 'lumen-chat:8b-instruct-q8_0', size: 8e9, details: { parameter_size: '8.0B' } }, { name: 'saffron-embed:0.6b', capabilities: ['embedding'] }] })); return; }
+      res.writeHead(404).end();
+    });
+    await new Promise<void>((r) => server!.listen(0, '127.0.0.1', () => r()));
+    const port = (server.address() as AddressInfo).port;
+    t = makeTestEnv();
+    const profiles = new ProfileService(t.deps, unlockedSecrets(t.deps));
+    let on = true;
+    let clock = 1_000;
+    const mk = (base: string) => new AccountService({ profiles, now: () => clock, claudePath: async () => '', geminiPath: async () => '', localOfferBase: base, showLocalModels: () => on });
+    const accounts = mk(`http://127.0.0.1:${port}`);
+    const offer = await accounts.localOffer();
+    expect(offer.baseUrl).toBe(`http://127.0.0.1:${port}`);
+    expect(offer.models.map((m) => m.value)).toEqual(['lumen-chat:8b-instruct-q8_0']);
+    expect(offer.models[0]!.facts).toMatchObject({ local: true, parameterSize: '8.0B' });
+    await accounts.localOffer();
+    expect(asked).toEqual(['GET /api/tags']); // one quick check, cached
+    on = false;
+    clock += ACCOUNTS.custom.discover.cacheMs + 1;
+    expect(await accounts.localOffer()).toEqual({ models: [] });
+    expect(asked).toHaveLength(1); // off: not even asked
+    on = true;
+    await profiles.create('claude-custom', 'Ollama (local)', { baseUrl: `http://localhost:${port}`, authToken: 'ollama', models: 'lumen-chat:8b-instruct-q8_0', endpointMode: 'local' });
+    expect(await accounts.localOffer()).toEqual({ models: [] }); // an Ollama account exists (any loopback name, same port)
+    expect(asked).toHaveLength(1);
+    // Nothing listening: nothing offered. A non-loopback address is never asked.
+    expect(await mk('http://127.0.0.1:9').localOffer()).toEqual({ models: [] });
+    expect(await mk('http://192.168.1.20:11434').localOffer()).toEqual({ models: [] });
+  });
+
   it('IDX-1371: an OpenAI-style /v1/models list works too; a body that is neither is ignored', () => {
     expect(localModelList(JSON.stringify({ data: [{ id: 'x:1b' }, { id: 'x:1b' }] }), 1e6, 10)).toEqual([{ value: 'x:1b', displayName: 'x:1b', facts: { local: true } }]);
     expect(localModelList('<html>', 1e6, 10)).toBeNull();

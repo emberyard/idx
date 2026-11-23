@@ -594,6 +594,8 @@ export interface RpcMap {
   'account.usage': { params: Record<string, never>; result: AccountUsage[] };
   'account.details': { params: Record<string, never>; result: Array<{ accountId: string; details: AccountDetails }> };
   'account.models': { params: { id: string }; result: { models: ModelInfo[]; source: 'cli' | 'configured' | 'acp' | 'cache' | 'none'; detail?: string; modes?: string[]; at?: number; stale?: boolean; refreshing?: boolean } };
+  /** IDX-1371: a loopback Ollama's installed chat models, offered while no Ollama account exists (empty when off or nothing answers). */
+  'account.localOffer': { params: Record<string, never>; result: { models: ModelInfo[]; baseUrl?: string } };
   'account.checkEndpoint': {
     params: { id?: string; baseUrl?: string; authToken?: string; authHeader?: string };
     result: { ok: boolean; url: string; status?: number; models: string[]; detail: string };

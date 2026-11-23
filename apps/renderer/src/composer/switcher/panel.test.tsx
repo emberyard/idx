@@ -39,10 +39,12 @@ describe('the model panel floats', () => {
     });
   }
 
-  it('is 760 px wide (IDX-1370: long local names) with a 232 px column of agents, each with its mark, name and limit', async () => {
+  it('is 760 to 1100 px wide (IDX-1370: grows with the window) with a 232 px column of agents, each with its mark, name and limit', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: draft() });
     const tray = await openModelTray(user);
-    expect((tray.querySelector('[data-model-tray]') as HTMLElement).style.width).toBe(`calc(var(--idx-size-spacing) * ${MODEL_SWITCHER.popoverUnits})`);
+    // IDX-1370: grows with the window between 760 and 1100 px, never past its edges.
+    expect(MODEL_SWITCHER.popoverMaxUnits * 4).toBe(1100);
+    expect((tray.querySelector('[data-model-tray]') as HTMLElement).getAttribute('style')).toContain(`${MODEL_SWITCHER.popoverVw}vw`);
     expect(MODEL_SWITCHER.popoverUnits * 4).toBe(760);
     expect(MODEL_SWITCHER.agentsUnits * 4).toBe(232);
     const agents = within(tray).getByRole('navigation', { name: MODEL_SWITCHER.copy.agents });

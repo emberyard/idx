@@ -11682,6 +11682,12 @@ export const ACCOUNTS = {
      * Only the saved base URL is asked, with a short timeout; nothing is pulled or downloaded. Saved ids stay listed after the live ones.
      */
     discover: { paths: ['/api/tags', '/v1/models'] as readonly string[], timeoutMs: 1500, cacheMs: 10_000, maxModels: 500, maxBytes: 2 * 1024 * 1024 },
+    /**
+     * IDX-1371: zero setup. When no Ollama account exists and Ollama answers on its default LOOPBACK address, the model picker shows its
+     * installed chat models in an "Ollama (local)" group; picking one creates this account (the Ollama preset) and uses it. One quick GET when
+     * the picker opens (`discover` timeout and cache), never a pull or download. Settings › Agents and accounts › `showLocalModels` turns it off.
+     */
+    localOffer: { baseUrl: 'http://127.0.0.1:11434', label: 'Ollama (local)', authToken: 'ollama', defaultPort: '11434', loopbackHosts: ['127.0.0.1', 'localhost', '[::1]'] as readonly string[] },
     discoverCopy: {
       notRunning: (host: string) => `Nothing answered at ${host}; showing the models saved on this account. Start the local server to see all of them.`,
       savedOnly: 'Saved on this account; the local server does not list it now',
@@ -14624,6 +14630,16 @@ export const MODEL_SWITCHER = {
   /** v5: the picker is one floating panel (was 620 px wide; IDX-1370 below) (4 px units) with a 232 px column of agents; its lists scroll past `listMaxUnits`. */
   /** IDX-1370: 760 px, so a long local model name (`org/name-GGUF:Q5_K_M`) reads whole on most rows. */
   popoverUnits: 190,
+  /**
+   * IDX-1370 (lead review): on a big screen the picker uses the room. Its width is `popoverVw` of the window, between `popoverUnits` (760 px)
+   * and `popoverMaxUnits` (1100 px), and never wider than the window less `edgeUnits` each side. The lists scroll inside up to `listVh` of
+   * the window height, less the search and sort rows (`listChromeUnits`), and never less than `listMaxUnits`.
+   */
+  popoverMaxUnits: 275,
+  popoverVw: 60,
+  edgeUnits: 4,
+  listVh: 60,
+  listChromeUnits: 30,
   agentsUnits: 58,
   listMaxUnits: 84,
   /** v5: an agent's limit in the short form is amber when less than this much is left. */
@@ -14651,6 +14667,8 @@ export const MODEL_SWITCHER = {
     searchPlaceholder: 'Search every model…',
     searchLabel: 'Search models',
     noMatch: 'No matching model',
+    /** IDX-1371: picking a local Ollama model could not add its account. */
+    localAddFailed: 'Could not add the local Ollama account',
     /** IDX-1370: the empty search says what to try. */
     noMatchTry: (q: string): string => `No model matches \u201c${q.trim()}\u201d. Try part of the name, a size such as 70b, a tag such as q4, or an agent name.`,
     noFavourites: 'Star a model to keep it here.',
