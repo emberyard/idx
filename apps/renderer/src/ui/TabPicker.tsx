@@ -3,6 +3,7 @@ import { type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useRef, 
 import { cn } from '../lib/cn';
 import { Button, IconButton } from './Button';
 import { Chip } from './Chip';
+import { Tooltip } from './Tooltip';
 import { Input } from './Input';
 import { Kbd } from './Kbd';
 import { MiddleText } from './MiddleText';
@@ -22,7 +23,7 @@ export interface PickerCopy {
  * are listed in `groups` order (a group with no rows is left out; a lone group has no heading). ↑↓ move, Enter goes to the tab, ⌘⌫ closes the
  * highlighted one; the footer closes many. The Browser pane and the Opened pane both use it.
  */
-export function TabPicker({ tabs, groups, copy, keys, open, onOpenChange, onSelect, onClose, onCloseMany, showButton, testId = 'all-tabs', listTestId = 'tab-picker' }: {
+export function TabPicker({ tabs, groups, copy, keys, open, onOpenChange, onSelect, onClose, onCloseMany, showButton, compact = false, testId = 'all-tabs', listTestId = 'tab-picker' }: {
   tabs: readonly PickerTab[];
   groups: readonly string[];
   copy: PickerCopy;
@@ -35,6 +36,8 @@ export function TabPicker({ tabs, groups, copy, keys, open, onOpenChange, onSele
   onCloseMany(which: 'others' | 'all', pivot: string): void;
   /** The strip shows the chip only when some tabs do not fit; a key can open the list either way. */
   showButton: boolean;
+  /** ticket 1352: the chip shows only its count (its words in the tooltip), to give its room to a lone tab in front. */
+  compact?: boolean;
   testId?: string;
   listTestId?: string;
 }) {
@@ -69,7 +72,11 @@ export function TabPicker({ tabs, groups, copy, keys, open, onOpenChange, onSele
     <>
       {showButton ? (
         <span ref={(el) => { trigger.current = el; }} data-strip-tail className="flex shrink-0">
-          <Chip variant="value" size="sm" label={copy.allTabs(tabs.length)} haspopup="dialog" expanded={open} ariaLabel={copy.allTabsLabel} onClick={() => onOpenChange(!open)} testId={testId} />
+          {compact ? (
+            <Tooltip label={copy.allTabs(tabs.length)} side="bottom">
+              <Chip variant="value" size="sm" label={String(tabs.length)} haspopup="dialog" expanded={open} ariaLabel={copy.allTabsLabel} onClick={() => onOpenChange(!open)} testId={testId} />
+            </Tooltip>
+          ) : <Chip variant="value" size="sm" label={copy.allTabs(tabs.length)} haspopup="dialog" expanded={open} ariaLabel={copy.allTabsLabel} onClick={() => onOpenChange(!open)} testId={testId} />}
         </span>
       ) : <span ref={(el) => { trigger.current = el; }} aria-hidden data-all-tabs-anchor className="ml-auto block size-px shrink-0" />}
       <Popover open={open} onOpenChange={onOpenChange} anchorRef={trigger} label={copy.allTabsLabel} side="bottom" align="end" initialFocusRef={input} className="flex w-tab-picker flex-col overflow-hidden text-sm">

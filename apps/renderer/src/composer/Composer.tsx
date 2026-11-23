@@ -659,6 +659,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    // ticket 1353: Esc Esc is two presses in a row. Any other key between them (typing, opening the / menu) starts the count again.
+    if (e.key !== 'Escape') lastEsc.current = 0;
     // Ticket 352: Ctrl+R opens the history search; while it is open the box holds the query and these keys belong to it.
     if (e.key === 'r' && e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
@@ -678,7 +680,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       if ((e.key === 'Enter' || e.key === 'Tab') && activeOpt) { e.preventDefault(); const opt = menuOptions.find((o) => o.id === activeOpt); if (opt) complete(trigger.kind === '@' ? `@${opt.id}` : `/${opt.id}`); return; }
       // Nothing to pick ("No matching …"): the menu closes and Enter does what it does without one (send).
       if (e.key === 'Enter' && !activeOpt) setTrigger(null);
-      if (e.key === 'Escape') { e.preventDefault(); setTrigger(null); return; }
+      // ticket 1353: the Esc that closes the / or @ menu is never the first of an Esc Esc (the next one must not clear the text).
+      if (e.key === 'Escape') { e.preventDefault(); setTrigger(null); lastEsc.current = 0; layerClosedAt.current = Date.now(); return; }
     }
     // Ticket 358: the CLI's Ctrl+S (stash / bring back), Ctrl+G (edit in the editor) and Option+P (switch model).
     if (!search && !e.nativeEvent.isComposing && !e.metaKey && !e.shiftKey) {
@@ -775,6 +778,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     // Ticket 351: Esc Esc with text in the box clears it and keeps it in history (↑ brings it back), like the CLI. Esc while a turn runs still asks to stop (above).
     if (e.key === 'Escape' && !e.nativeEvent.isComposing && !working && text.length > 0 && useOverlayStore.getState().count === 0) {
       const now = Date.now();
+      // ticket 1353: an Esc right after one that closed a layer (a menu, the / menu) only starts the count; it never clears by surprise.
+      if (layerJustClosed()) { lastEsc.current = now; layerClosedAt.current = 0; return; }
       const twice = now - lastEsc.current <= REWIND.doubleEscMs;
       lastEsc.current = twice ? 0 : now;
       if (twice) {

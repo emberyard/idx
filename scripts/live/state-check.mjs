@@ -42,8 +42,6 @@ const ALLOW = [
   ['voice', 'models-status', 'No models listed', 'the model rail\'s one status line (it also says "Reading models…" with a spinner); a whole EmptyState would not fit the 1-line rail'],
   ['filler', 'settings-column', 'Checking…', 'each account card is checked on its own; the line is true per card while its own check runs'],
   ['filler', 'settings-column', 'Check failed · checked', 'each account card\'s own check result and time (the host failed every check on purpose in this condition); Retry sits beside each'],
-  ['jump', 'activity-time', 'Time', 'LEFT (IDX-1350): the Limits skeleton is two card-high placeholders; when every account then fails, the one-line "Couldn\'t check the limits" is shorter and Time moves up 100 px at 1440. A skeleton cannot know the result; reserving card height for a one-line failure would leave a gap'],
-  ['jump', 'chat-browser > segmented', 'Show', 'LEFT (IDX-1350): Projects › All chats behind the Settings sheet: its filter row (flex-wrap) moves 50 px when the list arrives (cause not pinned: most likely a re-wrap); not on a screen a person looks at while Settings is open'],
   ['filler', 'settings-column', "Couldn't check this path.", 'each agent card\'s own path check (the host failed every call on purpose in this condition)'],
 ];
 const { list, check } = results();
@@ -373,7 +371,8 @@ try {
               await M.eval(PROBE); const before = await M.eval('__statesLayout()');
               await M.eval(FAULT('off')); await settle();
               const after = await M.eval('__statesLayout()');
-              for (const b of before) { const a = after.find((x) => x.key === b.key); if (a && Math.abs(a.top - b.top) > 2) { const row = { key: `jump|${b.where}|${b.key}`, width: w, condition: 'loading', screen, screens: [screen], kind: 'jump', where: b.where, text: b.key.split('|')[1], nums: { before: b.top, after: a.top }, box: [a.left, a.top, a.left + 200, a.top + 24] }; if (!FINDINGS.some((x) => x.key === row.key && x.width === w)) FINDINGS.push(row); } }
+              const nth = (xs) => { const seen = new Map(); return xs.map((x) => { const n = seen.get(x.key) ?? 0; seen.set(x.key, n + 1); return { ...x, nth: n }; }); }; // IDX-1352: two "Show" controls were paired with each other
+              const afterN = nth(after); for (const b of nth(before)) { const a = afterN.find((x) => x.key === b.key && x.nth === b.nth); if (a && Math.abs(a.top - b.top) > 2) { const row = { key: `jump|${b.where}|${b.key}`, width: w, condition: 'loading', screen, screens: [screen], kind: 'jump', where: b.where, text: b.key.split('|')[1], nums: { before: b.top, after: a.top }, box: [a.left, a.top, a.left + 200, a.top + 24] }; if (!FINDINGS.some((x) => x.key === row.key && x.width === w)) FINDINGS.push(row); } }
             } else {
               await measure(w, cond, screen);
             }

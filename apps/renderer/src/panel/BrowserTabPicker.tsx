@@ -23,7 +23,7 @@ const COPY: PickerCopy = { allTabs: T.allTabs, allTabsLabel: T.allTabsLabel, sea
  * ticket 657: every Browser tab of the project in one searchable list (the "All tabs N" button and ⌘⇧A). Files (reports) and sites are listed
  * apart. Ticket 1338: the list itself is the kit's `TabPicker`, shared with the Opened pane.
  */
-export function BrowserTabPicker({ tabs, open, onOpenChange, onSelect, onClose, onCloseMany, projectPath, showButton }: {
+export function BrowserTabPicker({ tabs, open, onOpenChange, onSelect, onClose, onCloseMany, projectPath, showButton, compact = false }: {
   tabs: readonly BrowserTab[];
   open: boolean;
   onOpenChange(open: boolean): void;
@@ -33,10 +33,12 @@ export function BrowserTabPicker({ tabs, open, onOpenChange, onSelect, onClose, 
   projectPath: string | null;
   /** The strip shows the button only when some tabs do not fit; the key opens the list either way. */
   showButton: boolean;
+  /** ticket 1352: the chip shows only its count, so a lone tab in front keeps a readable name. */
+  compact?: boolean;
 }) {
   const rows = useMemo(() => tabs.map((t): PickerTab => ({ id: t.id, label: tabLabel(t, NEW_TAB), detail: tabDetail(t, projectPath), icon: <TabIcon tab={t} />, group: isFileTab(t) ? T.reports : T.sites, current: t.active })), [tabs, projectPath]);
   return (
     <TabPicker tabs={rows} groups={[T.reports, T.sites]} copy={COPY} keys={keysFor('browser.allTabs')} open={open} onOpenChange={onOpenChange} onSelect={onSelect} onClose={onClose}
-      onCloseMany={onCloseMany} showButton={showButton} listTestId="browser-tab-picker" />
+      onCloseMany={onCloseMany} showButton={showButton} compact={compact} listTestId="browser-tab-picker" />
   );
 }

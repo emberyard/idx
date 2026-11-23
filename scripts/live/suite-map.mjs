@@ -95,6 +95,8 @@ export const ROWS = [
     globs: ['scripts/live/speed-sweep-check.mjs', 'scripts/live/speed-sweep-seed.mjs', 'scripts/live/speed-sweep-page.mjs'] },
   { id: 'states', suites: ['states'], note: 'IDX-1350 empty, loading and error states: no raw error text, no wordless pane or bare spinner, no error without a next step, no filler line, no alarm colour on "nothing yet", one empty-state voice, no jump when a list loads',
     globs: ['scripts/live/state-check.mjs'] },
+  { id: 'focus', suites: ['focus'], note: 'IDX-1353 keyboard and focus: focus back on the opener when a layer closes (never the body), Esc one layer per press, focus lands in the message box, Tab order, a visible ring and a name on every stop, menu and list keys, shortcut hints, no shared shortcut',
+    globs: ['scripts/live/focus-check.mjs'] },
   { id: 'agent-token-scope', suites: ['token-scope'], note: 'IDX-1334 agents hold only a scoped chat token; the full host token never on disk',
     globs: ['packages/protocol/src/rpc/server.ts', 'packages/mcp/src/**', 'apps/host/src/lockfile.ts', 'apps/desktop/src/main/host/host-token.ts', 'scripts/live/agent-token-scope-check.mjs'] },
   { id: 'orchestration', suites: ['orchestration', 'subagents', 'layout'], note: 'IDX-729 child chats under a main chat: queue, quota gate, board, summary card',
@@ -223,7 +225,7 @@ export const ROWS = [
   { id: 'r-terminal', suites: TERMINAL, globs: ['apps/renderer/src/terminal/**'] },
   // IDX-556: anything that floats over the app decides whether the native browser page is frozen.
   { id: 'r-overlay', suites: ['browseroverlay'], globs: ['apps/renderer/src/ui/overlay.ts', 'apps/renderer/src/ui/DropdownMenu.tsx', 'apps/renderer/src/ui/Dialog.tsx', 'apps/renderer/src/ui/Tooltip.tsx', 'apps/renderer/src/ui/Toast.tsx', 'apps/renderer/src/ui/Portal.tsx'] },
-  { id: 'r-visual', suites: VISUAL_D, note: 'theme, shared UI primitives, global CSS', globs: ['apps/renderer/src/theme/**', 'apps/renderer/src/ui/**', 'apps/renderer/src/styles.css'] },
+  { id: 'r-visual', suites: [...VISUAL_D, 'focus'], note: 'theme, shared UI primitives (IDX-1353: menus, dialogs and popovers own focus, so live:focus too), global CSS', globs: ['apps/renderer/src/theme/**', 'apps/renderer/src/ui/**', 'apps/renderer/src/styles.css'] },
   { id: 'r-config', suites: VISUAL, note: 'renderer constants', globs: ['apps/renderer/src/config.ts'] },
   { id: 'r-views', suites: ['switch', 'layout', 'menus'], globs: ['apps/renderer/src/views/**'] },
   { id: 'r-yantra', suites: ['consistency', 'menus'], globs: ['apps/renderer/src/yantra-import/**'] },

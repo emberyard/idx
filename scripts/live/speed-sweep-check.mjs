@@ -38,7 +38,8 @@ const PORTS = await livePorts(['cdp', 'inspector', 'renderer']);
  */
 export const BUDGET = {
   'cold.usable': 3500, 'cold.chatList': 3500,
-  'switch.short': 160, 'switch.longFirst': 400, 'switch.long': 350,
+  // IDX-1352: kept markdown, strip room from the observer: a 400-turn chat switch 196 -> ~145 ms (median); a return to the old cost fails.
+  'switch.short': 160, 'switch.longFirst': 200, 'switch.long': 185,
   'settings.open': 120, 'settings.close': 120, 'menu.model': 120, 'search.open': 120, 'search.type': 150,
   'allchats.open': 150, 'panel.close': 150, 'panel.open': 200, 'panel.changes': 220, 'panel.terminal': 200, 'project.switch': 150,
   // Typing and frames: IDX-1349 measured 34 ms a key and 34-50 ms frames (p95) before the :has() fix, 3-18 ms after.

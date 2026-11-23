@@ -225,11 +225,12 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   // ticket 1328: a chat stopped at a usage limit says "Limit reached · resets Mon 15:30" once (its own reset time), in place of the state word, the account tip and the raw sentence.
   const limitHover = limitLine(session, now);
   const hoverText = [fullName, place ?? '', limitHover || stateWord, limitHover ? '' : limitTip ?? '', modeWord, smartHover, cliName, modelBit ?? '', ...meta.filter((m) => m !== limitHover), chipText, stoppedHint, fullAsk].filter(Boolean).join(' \u00b7 ');
+  // ticket 1353: opening a chat from its row (a click or Enter) puts the caret in its message box, so the next key types.
   return (
     // ticket 1164 (K2): the row is the kit `Row` (list, 28): its outer element carries the reorder target, the yield measure and the data hooks; the meta sits on the Row's right edge and the hover actions overlay it.
     <>
       <Row
-        variant="list" size="md" selected={active || onScreen} onClick={onSelect}
+        variant="list" size="md" selected={active || onScreen} onClick={() => { onSelect(); actions.focusComposer(); }}
         rootRef={rowBtn}
         rootProps={{ 'data-menu-open': menuOpen || undefined, 'data-chat-row': session.id, 'data-limit-wait': limitWaitAt, 'data-chips-yielded': yieldLevel >= 2 || undefined, 'data-yield': yieldLevel || undefined, title: yieldLevel >= 2 && chipText ? chipText : undefined, ...target } as never}
         leading={<RowAgentMark session={session} />}

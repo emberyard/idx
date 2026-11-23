@@ -155,7 +155,7 @@ export function TopBar() {
       {/* ticket 1273: with chats side by side each chat has its own pane buttons in its header. */}
       {chatView && !groupsOn ? <PanelToggles /> : null}
       {/* The chat's ⋯ menu draws here (SessionHeader portals into this slot), so ⋯ is always the last control. */}
-      <HostChip />
+      <HostChip compact={compact} />
       <span ref={useHeaderSlot.getState().setMoreEl} data-testid="topbar-more-slot" className="flex shrink-0 items-center empty:hidden" />
       {claimed ? null : (
         <DropdownMenu label="More" align="end" entries={menuOpen ? buildEntries() : []} anchorRef={menuAnchor} open={menuOpen}

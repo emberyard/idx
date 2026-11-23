@@ -8,6 +8,7 @@ import { RightPanel } from '../panel/RightPanel';
 import { SettingsView } from '../settings/SettingsView';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { usePaneStore } from '../panes/paneStore';
+import { EMPTY_LAYOUT, openPane } from '../panes/paneLayout';
 import { mockMatchMedia } from '../test/media';
 import { renderWithIdx } from '../test/render';
 import { installResizeObserver } from '../test/resizeObserver';
@@ -115,6 +116,26 @@ describe('shell: panel docks or floats by window width', () => {
     setWindow(LAYOUT.window.minWidth);
     expect(store.getState().rightPanel.open).toBe(false);
     expect(screen.getByText('chat').closest('main')).not.toHaveAttribute('hidden');
+  });
+
+  it('ticket 1352: asking for Details beside three panes on a 1280 window opens it (in the chat\'s place) instead of putting every pane away', () => {
+    mockMatchMedia(() => true);
+    setWindow(1280);
+    const lim = { cols: 4, rows: 4 };
+    usePaneStore.getState().set('chat:s1', openPane(openPane(openPane(EMPTY_LAYOUT, 'browser', lim), 'diff', lim), 'files', lim));
+    const withDetails = <AppShell topBar={<div>top</div>} sidebar={<nav aria-label="Sessions">side</nav>} main={<div>chat</div>} panel={<div>panel</div>} details={<div>details</div>} />;
+    const { store } = renderWithIdx(withDetails, { state: { ...ready, ...chat, rightPanel: { open: true, tab: 'browser' as const } } });
+    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveAttribute('data-placement', 'dock');
+    act(() => { usePaneStore.getState().set('chat:s1', openPane(usePaneStore.getState().get('chat:s1'), 'info', lim)); store.setState({ rightPanel: { open: true, tab: 'info' } }); });
+    // The ask is kept: the panel is open (so the Details button is pressed) and it is on screen, in the chat's place with its way back.
+    expect(store.getState().rightPanel.open).toBe(true);
+    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveAttribute('data-placement', 'replace');
+    // Widening the window gives Details its column beside the chat again, with every pane still open.
+    setWindow(1920);
+    expect(store.getState().rightPanel.open).toBe(true);
+    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveAttribute('data-placement', 'dock');
+    expect(screen.getByText('details')).toBeInTheDocument();
+    usePaneStore.getState().set('chat:s1', EMPTY_LAYOUT);
   });
 
   it('a dragged width is kept; the window-scaled default applies only to an undragged panel', () => {

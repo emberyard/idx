@@ -175,7 +175,7 @@ export function Sidebar() {
               <Settings />
             </IconButton>
           </Tooltip>
-          <Tooltip label={low ? SIDEBAR_FOOTER.lowest(low.label, low.left) : SIDEBAR_FOOTER.insights} keys={keysFor('activity.go')}>
+          <Tooltip label={low ? SIDEBAR_FOOTER.lowest(low.label, low.window, low.left) : SIDEBAR_FOOTER.insights} keys={keysFor('activity.go')}>
             <IconButton label={SIDEBAR_FOOTER.insights} size="md" variant="quiet" data-testid="activity-button" aria-pressed={onActivity} className="relative" onClick={() => actions.openActivity()}>
               <ChartNoAxesColumn />
               {low ? <LimitDot /> : null}
