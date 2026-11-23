@@ -376,7 +376,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
                   ) : null}
                   <span data-menu-label className={cn('flex min-w-0 max-w-full flex-col', shape === 'model' ? 'w-full' : 'flex-1')}>
                     <span id={`${domId}-label`} className="flex min-w-0 items-center gap-1.5">
-                      {/* IDX-1370: a model name is cut in the middle with its tag kept, the search's letters marked, the whole name in the app tooltip. */}
+                      {/* ticket 1370: a model name is cut in the middle with its tag kept, the search's letters marked, the whole name in the app tooltip. */}
                       {shape === 'model' && !e.wrap
                         ? <Tooltip label={[e.label, e.code && e.code !== e.label ? e.code : null].filter(Boolean).join('\n')} show={keyNav && idx === active} className="min-w-0 flex-1"><span className={cn('flex min-w-0 flex-1', dim)}><ModelName text={e.label} query={search?.rank === 'model' ? query : undefined} className="min-w-0 flex-1" /></span></Tooltip>
                         : <span className={cn(e.wrap ? 'whitespace-normal text-pretty' : 'truncate', dim)}>{e.label}</span>}

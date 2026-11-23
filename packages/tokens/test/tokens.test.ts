@@ -165,7 +165,7 @@ describe('scales', () => {
     expect(size.sidebar).toBe('268px');
     expect(size.toast).toBe('400px');
     expect(size['model-menu']).toBe('200px');
-    expect(size['model-menu-max']).toBe('320px');
+    expect(size['model-menu-max']).toBe('720px');
     expect(size['page-gutter']).toBe('clamp(20px, 2.2cqw, 48px)');
     expect(size['page-wide']).toBe('100%');
     expect(size['page-side']).toBe('480px');

@@ -5,7 +5,7 @@ import { Marked } from './Listbox';
 import { fitModelName, fontOf, measureText, useFontsVersion } from './tabFit';
 
 /**
- * IDX-1370: one line of a model name that is never unreadable. When it does not fit, the MIDDLE goes and the end stays whole (the tag, size
+ * ticket 1370: one line of a model name that is never unreadable. When it does not fit, the MIDDLE goes and the end stays whole (the tag, size
  * and quantisation are what tell two long names apart: `hf.co/acme…instruct-GGUF:Q5_K_M`). The letters a search matched are marked in what
  * is shown. The accessible name, and a copy, are always the whole name. Same measuring as `MiddleText` (ticket 1338).
  */

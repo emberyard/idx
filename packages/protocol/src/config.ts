@@ -14621,6 +14621,9 @@ export const CHAT_FORK = {
 export const MODEL_SWITCHER = {
   /** Number shortcuts on the first visible model rows. */
   shortcutsMax: 9,
+  /** Ticket 1370: the most provider filters kept (shown only, hidden), and recent models shown across agents when the search is empty. */
+  scopeMaxKeys: 64,
+  recentAcross: 5,
   /** Rows drawn per agent before "Show all" (search always looks through every row). */
   rowsShown: 12,
   /** The tray's column widths and height, in 4 px grid units (rail, options; the list takes the rest). */
@@ -14664,7 +14667,29 @@ export const MODEL_SWITCHER = {
     favourites: 'Favourites',
     agents: 'Agents',
     notReady: 'Not set up',
-    searchPlaceholder: 'Search every model…',
+    searchPlaceholder: 'Search every model, from every agent',
+    /** Ticket 1370: the search's empty view, across every agent. */
+    starredHeading: 'Starred',
+    recentHeading: 'Recent',
+    /** Ticket 1370: the provider filter row (owner: "include/exclude… to cut noise"). */
+    scopeLabel: 'Show models from',
+    scopeAll: 'All',
+    scopeLocal: 'Local only',
+    scopeQuota: 'Has quota left',
+    scopeChipTip: (name: string) => `Show only ${name}. Option-click or press Delete to hide ${name}.`,
+    scopeHide: (name: string) => `Hide ${name}`,
+    scopeHidden: (n: number) => `${n} hidden`,
+    scopeHiddenTip: (names: string) => `Hidden: ${names}. Click to show them again.`,
+    scopeReset: 'Reset',
+    scopeMore: (n: number) => `${n} more in hidden providers`,
+    scopeShow: 'Show',
+    scopeTyped: 'Tip: -gemini hides an agent, @codex or codex: shows only it.',
+    settingsTitle: 'Model picker',
+    settingsHelp: 'Choose which agents and accounts the model picker lists. Hide in the picker changes the same switches.',
+    settingsShow: 'Show in model picker',
+    settingsOnly: 'Only these models',
+    settingsOnlyHint: 'Model ids, comma separated. Blank lists every model.',
+    settingsOnlyHelp: 'Only these models: for a big catalogue, list the model ids an account shows; blank shows them all.',
     searchLabel: 'Search models',
     noMatch: 'No matching model',
     /** IDX-1371: picking a local Ollama model could not add its account. */

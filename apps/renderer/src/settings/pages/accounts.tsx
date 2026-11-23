@@ -20,6 +20,7 @@ import { GROK_SPEC, GrokClaudeSetupRow, GrokStartRows } from '../GrokCliPath';
 import { KIMI_SPEC, KimiSettingsRows } from '../KimiSettings';
 import { OPENCODE_SPEC, OpenCodeCustomForm, OpenCodeSettingsRows } from '../OpenCodeSettings';
 import { PlacedLabs } from '../LabsSettings';
+import { PickerScopeSettings } from '../PickerScopeSettings';
 import { AdvancedFold, Section, Sections, SwitchRow, useHostSettings } from '../row';
 import { advancedCount } from './count';
 import { PageActions } from './headSlot';
@@ -125,6 +126,7 @@ function Body({ tick, onChanged }: { tick: number; onChanged(): void }) {
           </Fold>
         ) : null}
       </div>
+      <PickerScopeSettings />
       <Fold id="what-works-with-each-agent" label={AGENT_FEATURES.title}><div className="pt-2"><CapabilityTable /></div></Fold>
       <RetiredAccountFolders />
       <PlacedLabs home="profiles" name="Gemini" />

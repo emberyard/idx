@@ -107,7 +107,7 @@ export interface PickRow {
   key: string; accountId: string; agent: AgentChoice; cliName: string; accountLabel: string;
   value: string; label: string; description?: string; tags: string[]; auto: boolean; custom: boolean; billed: boolean;
   mark?: string;
-  /** IDX-1370: the quiet second line (size, quantisation, context, local), from the agent's own list. */
+  /** ticket 1370: the quiet second line (size, quantisation, context, local), from the agent's own list. */
   facts?: string;
 }
 export interface RowSection { id: string; label: string; rows: PickRow[] }
@@ -158,7 +158,7 @@ export const searchInput = (r: PickRow): ModelRankInput => (r.auto
   : { id: r.value, name: r.label, extra: [r.cliName, r.accountLabel, r.description ?? '', r.facts ?? '', ...r.tags].join(' ') });
 
 /**
- * IDX-1370: search across every agent with the one model matcher (`@idx/protocol/model-search`): case and separators do not matter, a
+ * ticket 1370: search across every agent with the one model matcher (`@idx/protocol/model-search`): case and separators do not matter, a
  * typo is forgiven, and the order is exact, prefix, word start, substring, fuzzy, typo. `prefer` lifts pinned (2) and recent (1) models
  * inside their tier; within a rank the agents keep their rail order.
  */

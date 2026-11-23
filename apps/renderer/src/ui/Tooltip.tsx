@@ -33,7 +33,7 @@ export function resetTooltipWarmth(): void { lastClosedAt = -Infinity; }
  *
  * `className` styles the anchor wrapper, e.g. `min-w-0` so a truncating trigger can shrink inside a flex row. */
 export const TOOLTIP_VARIANTS = ['label', 'label-key'] as const;
-export function Tooltip({ label, keys, side = 'top', className, gap, show: keep, children }: { label: string; keys?: string; side?: 'top' | 'bottom'; className?: string; /** Extra offset above the anchor, so a tip can clear a bar that already sits there. */ gap?: number; /** IDX-1370: shown while true, at once (a list row the keyboard is on: the row itself never takes focus). */ show?: boolean; children: ReactElement<Record<string, unknown>> }) {
+export function Tooltip({ label, keys, side = 'top', className, gap, show: keep, children }: { label: string; keys?: string; side?: 'top' | 'bottom'; className?: string; /** Extra offset above the anchor, so a tip can clear a bar that already sits there. */ gap?: number; /** ticket 1370: shown while true, at once (a list row the keyboard is on: the row itself never takes focus). */ show?: boolean; children: ReactElement<Record<string, unknown>> }) {
   const [hovered, setOpen] = useState(false);
   const open = hovered || keep === true;
   const timer = useRef<number | undefined>(undefined);

@@ -61,7 +61,7 @@ export const isDefaultModel = (m: ModelInfo): boolean => m.isDefault === true ||
 
 export type ModelProvider = keyof typeof MODELS.providerLabel;
 
-export interface ModelRow { value: string; label: string; description?: string; /** Ticket 812: the CLI list gave no description, so `description` is the muted "no description from …" line. */ unsourced?: boolean; /** ticket 710: the id its family and version are read from (the resolved model when the CLI gives one). */ familyId?: string; /** ticket 97: typed by the user, saved on the account. */ custom?: boolean; /** ticket 153: built-in early model (shows the Early tag). */ early?: boolean; /** ticket 470, Cursor: the model draws on the plan (`included`) or bills per token (`billed`); unset on other CLIs. */ billing?: 'included' | 'billed'; /** IDX-1370: the quiet facts line (Local · 32B · Q5_K_M · 18 GB · 128k context), when the server reported them. */ facts?: string }
+export interface ModelRow { value: string; label: string; description?: string; /** Ticket 812: the CLI list gave no description, so `description` is the muted "no description from …" line. */ unsourced?: boolean; /** ticket 710: the id its family and version are read from (the resolved model when the CLI gives one). */ familyId?: string; /** ticket 97: typed by the user, saved on the account. */ custom?: boolean; /** ticket 153: built-in early model (shows the Early tag). */ early?: boolean; /** ticket 470, Cursor: the model draws on the plan (`included`) or bills per token (`billed`); unset on other CLIs. */ billing?: 'included' | 'billed'; /** ticket 1370: the quiet facts line (Local · 32B · Q5_K_M · 18 GB · 128k context), when the server reported them. */ facts?: string }
 
 /** Ticket 812: the CLI's own words, cut to the cap, or the muted line. Never a hint invented from the id. */
 function cliDescription(provider: ModelProvider, text: string | null | undefined): { description: string; unsourced?: boolean } {
@@ -190,7 +190,7 @@ export function buildModelMenu(models: readonly ModelInfo[], provider: ModelProv
     }
     return { value: m.value, label: effortParenToDot(m.displayName), ...fam(m), description: said.description, ...(said.unsourced ? { unsourced: true } : {}) };
   });
-  // IDX-1370: facts the model's own server reported (a local list) ride on the row's quiet second line.
+  // ticket 1370: facts the model's own server reported (a local list) ride on the row's quiet second line.
   const byValue = new Map(models.map((m) => [m.value, m] as const));
   for (const r of rows) {
     const line = modelFactsLine(byValue.get(r.value)?.facts);
@@ -215,7 +215,7 @@ export function buildModelMenu(models: readonly ModelInfo[], provider: ModelProv
 }
 
 /**
- * IDX-1370: the short form a chip shows: a path-like name (`hf.co/acme-labs/orchid-coder-32b-GGUF:Q5_K_M`) without its org path
+ * ticket 1370: the short form a chip shows: a path-like name (`hf.co/acme-labs/orchid-coder-32b-GGUF:Q5_K_M`) without its org path
  * (`orchid-coder-32b-GGUF:Q5_K_M`); any other name as it is. The chip's hover always has the whole name.
  */
 export function shortModelName(name: string): string {
@@ -223,7 +223,7 @@ export function shortModelName(name: string): string {
   return slash > 0 && slash < name.length - 1 && !/\s/.test(name) ? name.slice(slash + 1) : name;
 }
 
-/** IDX-1370: "Local · 32B · Q5_K_M · 18 GB · 128k context" from what the server reported; null when it reported nothing. */
+/** ticket 1370: "Local · 32B · Q5_K_M · 18 GB · 128k context" from what the server reported; null when it reported nothing. */
 export function modelFactsLine(f: ModelInfo['facts']): string | null {
   if (!f) return null;
   const F = MODELS.facts;

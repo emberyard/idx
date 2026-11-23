@@ -7,11 +7,13 @@ import { makeProfile } from '../src/test/fixtures';
  * an agent that reports no limits (Gemini), a long list (Cursor), a model with no options (Haiku-style row), and a carried chat.
  * Names here are fixture strings for pictures, not a product list: the app reads every name from the agent's own model list.
  */
-export const SWITCH_SCENES = ['model', 'model-search', 'model-carry', 'model-new', 'carried', 'carry-draft', 'model-local', 'model-local-search', 'model-local-typo', 'model-local-empty'] as const;
+export const SWITCH_SCENES = ['model', 'model-search', 'model-carry', 'model-new', 'carried', 'carry-draft', 'model-local', 'model-local-search', 'model-local-typo', 'model-local-empty', 'model-across', 'model-across-empty', 'model-scope', 'picker-settings'] as const;
 /** IDX-1370: the long-name scenes: a local server account (Ollama-style) with many long model names. */
-export const LOCAL_SCENES: readonly string[] = ['model-local', 'model-local-search', 'model-local-typo', 'model-local-empty'];
+export const LOCAL_SCENES: readonly string[] = ['model-local', 'model-local-search', 'model-local-typo', 'model-local-empty', 'model-across', 'model-across-empty', 'model-scope', 'picker-settings'];
+/** Ticket 1370 (owner): search across every agent, its empty view, the provider filter row, and the Settings switches. */
+export const ACROSS_SCENES: readonly string[] = ['model-across', 'model-across-empty', 'model-scope', 'picker-settings'];
 /** IDX-1370: what each long-name scene types into the search. */
-export const LOCAL_QUERY: Readonly<Record<string, string>> = { 'model-local-search': 'q4 k m', 'model-local-typo': 'ocrhid 32b', 'model-local-empty': 'mistrall-large' };
+export const LOCAL_QUERY: Readonly<Record<string, string>> = { 'model-local-search': 'q4 k m', 'model-local-typo': 'ocrhid 32b', 'model-local-empty': 'mistrall-large', 'model-across': 'co', 'model-scope': 'co' };
 /** IDX-1370: the model the long-name chat runs (the chip shows its short form). */
 export const LOCAL_CURRENT = 'hf.co/acme-labs/orchid-coder-32b-instruct-abliterated-i1-GGUF:Q5_K_M';
 export type SwitchScene = (typeof SWITCH_SCENES)[number];

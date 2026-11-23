@@ -66,7 +66,7 @@ export function fitMiddle(text: string, avail: number, measure: (s: string) => n
 }
 
 /**
- * IDX-1370: how many end letters of a model name are never cut: its tag after the last `:` (`:70b-instruct-q4_K_M`), else its last
+ * Ticket 1370: how many end letters of a model name are never cut: its tag after the last `:` (`:70b-instruct-q4_K_M`), else its last
  * two `-` parts (`32b-Q5`). Between long names it is the end that differs (size, quantisation), so the end stays and the middle goes.
  */
 export function modelTailLength(name: string): number {
@@ -77,7 +77,7 @@ export function modelTailLength(name: string): number {
   return Math.min(name.length - 1, Math.max(6, Math.min(tail.length, 20)));
 }
 
-/** IDX-1370: `fitMiddle` for a model name: its tail (`modelTailLength`) always stays whole; the start fills what is left, then the tail grows. */
+/** Ticket 1370: `fitMiddle` for a model name: its tail (`modelTailLength`) always stays whole; the start fills what is left, then the tail grows. */
 export function fitModelName(text: string, avail: number, measure: (s: string) => number): string {
   if (measure(text) <= avail) return text;
   const tailMin = modelTailLength(text);

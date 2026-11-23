@@ -4,6 +4,7 @@
     "In the model picker a long name (for example a local model ending in a size and quantisation tag) gets the whole first line; when it is still too long the middle is shortened and the end, which tells similar models apart, stays. The whole name is in the tooltip on hover and when the keyboard is on the row.",
     "Model search ignores case and treats spaces, dashes, colons, slashes, underscores and dots alike, forgives a small typo, puts exact and starting matches first, highlights the letters it matched, and keeps starred and recent models ahead within each kind of match.",
     "Search results stay grouped by agent and account with a count; an empty search says what to try. On a big screen the picker grows with the window (up to about 1100 px wide and 60% of its height), so long names show in full and ten or more rows fit.",
-    "The model chip, the model name above each reply and the iPhone pickers show a long name's short form with its tag kept, never cut at the end."
+    "The model chip, the model name above each reply and the iPhone pickers show a long name's short form with its tag kept, never cut at the end.",
+    "The model picker's search covers every agent and account at once, and choosing a result from another agent switches agent, account and model in one step. Chips under the search show only the agents you pick; Option-click or Delete hides an agent, and the picker remembers it. Settings › Agents and accounts › Model picker has the same switches, plus an optional \"Only these models\" list per account. Typing -gemini hides an agent and @codex shows only one. With nothing typed, the picker opens on your starred and recent models from every agent. ⌥P opens it from anywhere in the chat window."
   ]
 }
