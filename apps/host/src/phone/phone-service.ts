@@ -17,6 +17,8 @@ import { type Gateway, type PairRefusal, startGateway } from './gateway.js';
 
 /** IDX-1365: how long the Mac shows a refused pairing attempt. */
 const PAIR_REFUSAL_SHOWN_MS = 15 * 60_000;
+/** IDX-1369: repeated refusals are announced at most this often. */
+const REFUSAL_BROADCAST_MS = 5_000;
 import { RelayBridge } from './relay-bridge.js';
 import type { NightlyUpdateDeps } from './nightly-updates.js';
 import { type GuardAccount, type GuardContext, guardCall } from './guard.js';
@@ -238,7 +240,11 @@ export class PhoneService {
   private advertName: string | null = null;
 
   /** IDX-1365: the last refused pairing attempt (kept in memory only; shown for PAIR_REFUSAL_SHOWN_MS). */
-  private refusal: { at: number; reason: PairRefusal } | null = null;
+  private refusal: { at: number; reason: PairRefusal; count: number } | null = null;
+  /** IDX-1369: when refusals were last broadcast (repeats within REFUSAL_BROADCAST_MS are counted, not each sent). */
+  private refusalSentAt = 0;
+  /** IDX-1369 (review 3, F-1): when the live code was last ended because it came in the clear on the Wi-Fi. */
+  private codeEndedAt: number | null = null;
   /** IDX-1365: when this Mac app started (a phone seen since then counts as connected in this session). */
   private readonly startedAt: number;
 
@@ -389,7 +395,8 @@ export class PhoneService {
       ...(this.nightlyDir ? { nightly: this.nightlyUpdates(this.nightlyDir) } : {}),
       stepUpMacId: () => this.store.stepUpMacId(),
       plainHome: () => { const c = this.store.config(); return c.lan && c.plainHome !== false; },
-      onPairRefused: (reason) => { this.refusal = { at: this.deps.now(), reason }; this.changed(); },
+      onPairRefused: (reason) => this.noteRefusal(reason),
+      onCodeExposed: () => { this.dropCode(); this.codeEndedAt = this.deps.now(); this.changed(); },
       // IDX-1356: the sealed listener and advert, on every network, only where the owner already let phones on his Wi-Fi in, paired one
       // by finding, or turned "Let phones on this Wi-Fi find this Mac" on (R4-6); only with the Mac's secrets key.
       ...(this.deps.linkSealer && findOnFor(cfg, this.store.enabledChosen()) ? { sealed: {
@@ -523,6 +530,7 @@ export class PhoneService {
       ...(this.store.findState().ignored.length ? { findIgnored: this.store.findState().ignored } : {}),
       ...(this.advertName ? { findName: this.advertName } : {}),
       ...(refusal ? { pairRefusal: refusal } : {}),
+      ...(this.codeEndedAt !== null ? { pairCodeEndedAt: this.codeEndedAt } : {}),
       devices: this.store.devices().map((d) => ({
         id: d.id, name: d.name, pairedAt: d.pairedAt,
         ...(d.lastSeenAt !== undefined ? { lastSeenAt: d.lastSeenAt } : {}),
@@ -608,6 +616,19 @@ export class PhoneService {
     // Review E-9: a window cancels only the code it asked for; another window's code on screen stays.
     if (owner !== undefined && this.codeOwner !== undefined && this.codeOwner !== owner) return;
     this.dropCode();
+  }
+
+  /**
+   * IDX-1369 (review 3, F-2): one notice, coalesced. The same reason again within the shown window adds to its count; a broadcast goes
+   * out for the first one and then at most once per REFUSAL_BROADCAST_MS (the count catches up then, or on the next status read).
+   */
+  private noteRefusal(reason: PairRefusal): void {
+    const now = this.deps.now();
+    const live = this.refusal && now - this.refusal.at < PAIR_REFUSAL_SHOWN_MS ? this.refusal : null;
+    // A real phone's reason (it held the live code or the QR's secret) is never replaced by a wrong-code guess, which anyone can send.
+    if (live && live.reason !== 'wrong' && reason === 'wrong') return;
+    this.refusal = live && live.reason === reason ? { at: now, reason, count: live.count + 1 } : { at: now, reason, count: 1 };
+    if (this.refusal.count === 1 || now - this.refusalSentAt >= REFUSAL_BROADCAST_MS) { this.refusalSentAt = now; this.changed(); }
   }
 
   /** The current code and its QR secrets (sealed link and relay, review E-8) stop working. */

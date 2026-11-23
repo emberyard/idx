@@ -118,18 +118,66 @@ describe('IDX-1365 an iPhone app from before the QR carried the room', { timeout
     for (const req of ['GET / HTTP/1.1', 'GET /ws HTTP/1.1']) expect(await raw(st.port, `${req}\r\nHost: ${ADDR}:${st.port}\r\nConnection: close\r\n\r\n`), req).toMatch(/^HTTP\/1\.1 403/);
   });
 
-  it('a code posted in the clear (an app without the sealed path) is refused, nothing is kept, and the Mac says why', async () => {
+  const post = (port: number, body: string): Promise<string> =>
+    raw(port, `POST /api/pair HTTP/1.1\r\nHost: ${ADDR}:${port}\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`);
+  /** `POST /api/pair` from a path that is not plain Wi-Fi (loopback counts as Tailscale/Serve): where a stolen code would be redeemed. */
+  const offWifi = async (st: PhoneRemoteStatus, code: string): Promise<number> => {
+    wifi.delete(st.port);
+    try {
+      const r = await fetch(`http://${ADDR}:${st.port}/api/pair`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, name: 'iPhone', client: 'native' }) });
+      return r.status;
+    } finally { wifi.add(st.port); }
+  };
+
+  it('IDX-1369 F-1: the live code posted in the clear on the Wi-Fi (stable 0.1.87 style) is refused AND ended: it no longer pairs from any other path', async () => {
+    const { desk, st } = await nightly();
+    // On either listener the stable app could reach: the encrypted one (the stable QR's address) and the Nightly main one.
+    for (const port of [st.sealedPort!, st.port]) {
+      const pairing = await desk.call('phone.startPairing', { via: 'lan' });
+      const r = await post(port, JSON.stringify({ code: pairing.code, name: 'iPhone', client: 'native', appVersion: '0.1.87' }));
+      expect(r).toMatch(port === st.sealedPort ? /^HTTP\/1\.1 404/ : /^HTTP\/1\.1 403/);
+      expect(r).not.toMatch(/token/);
+      const after = await desk.call('phone.status', {});
+      expect(after.devices).toHaveLength(0);
+      expect(after.pairRefusal?.reason).toBe('appOld');
+      expect(after.pairCodeEndedAt).toBeDefined();
+      // Seen in the clear, so it is gone: a sniffer redeeming it over Tailscale / Serve / the away address gets nothing.
+      expect(await offWifi(st, pairing.code)).not.toBe(200);
+      expect((await desk.call('phone.status', {})).devices).toHaveLength(0);
+    }
+    // The off-Wi-Fi tries in between were wrong-code guesses: they never replace the real phone's reason.
+    expect((await desk.call('phone.status', {})).pairRefusal?.reason).toBe('appOld');
+    // Two in a row with the same reason: one line with a count.
+    for (let i = 0; i < 2; i += 1) {
+      const p = await desk.call('phone.startPairing', { via: 'lan' });
+      await post(st.port, JSON.stringify({ code: p.code, client: 'native' }));
+    }
+    expect((await desk.call('phone.status', {})).pairRefusal).toMatchObject({ reason: 'appOld', count: 4 });
+  });
+
+  it('IDX-1369 F-2: 60 junk posts on the Wi-Fi cancel nothing and raise no notice; the live code still pairs', async () => {
     const { desk, st } = await nightly();
     const pairing = await desk.call('phone.startPairing', { via: 'lan' });
-    const body = JSON.stringify({ code: pairing.code, name: 'iPhone', client: 'native' });
-    for (const port of [st.sealedPort!, st.port]) {
-      const r = await raw(port, `POST /api/pair HTTP/1.1\r\nHost: ${ADDR}:${port}\r\nContent-Type: application/json\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n${body}`);
-      expect(r).toMatch(/^HTTP\/1\.1 (403|404)/);
-      expect(r).not.toMatch(/token/);
+    const junk = ['', 'x', '{}', '{"code":1}', '{"code":"ZZZZZZZZ"}', '{"code":"AAAA-BBBB","client":"native"}', 'not json', `{"code":"${'A'.repeat(5000)}"}`];
+    for (let i = 0; i < 60; i += 1) {
+      const port = i % 2 ? st.port : st.sealedPort!;
+      expect(await post(port, junk[i % junk.length]!)).toMatch(/^HTTP\/1\.1 (403|404|413)/);
     }
-    const after = await desk.call('phone.status', {});
-    expect(after.devices).toHaveLength(0);
-    expect(after.pairRefusal?.reason).toBe('appOld');
+    const mid = await desk.call('phone.status', {});
+    expect(mid.pairRefusal).toBeUndefined();
+    expect(mid.pairCodeEndedAt).toBeUndefined();
+    expect(mid.pairingLocked).toBeUndefined();
+    expect(await offWifi(st, pairing.code)).toBe(200);
+    expect((await desk.call('phone.status', {})).devices).toHaveLength(1);
+  });
+
+  it('IDX-1369 F-2: a real phone\'s reason is kept: junk after a real refusal neither replaces it nor adds to its count', async () => {
+    const { desk, st } = await nightly();
+    const pairing = await desk.call('phone.startPairing', { via: 'lan' });
+    await post(st.port, JSON.stringify({ code: pairing.code, client: 'native' }));
+    for (let i = 0; i < 20; i += 1) await post(st.sealedPort!, '{"code":"ZZZZZZZZ"}');
+    const s = await desk.call('phone.status', {});
+    expect(s.pairRefusal).toMatchObject({ reason: 'appOld', count: 1 });
   });
 
   it('a sealed pairing is pending until the phone opens its first sealed session; a wrong code is named', async () => {

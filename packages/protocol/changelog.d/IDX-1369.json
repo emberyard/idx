@@ -1,0 +1,7 @@
+{
+  "headline": "A pairing code sent without encryption stops working at once",
+  "fixed": [
+    "If an older iPhone app sends the pairing code unencrypted on the Wi-Fi, the Mac refuses it, ends that code at once and shows a new one, so nobody who saw it can use it.",
+    "The Mac's note about a refused iPhone is one quiet line with a count, appears only when the real code was used, and no longer suggests turning encryption off; the iPhone says to update the IDX app."
+  ]
+}

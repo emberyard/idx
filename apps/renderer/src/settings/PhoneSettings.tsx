@@ -226,6 +226,18 @@ export function PhoneSettings() {
     void pair(ts ? 'tailscale' : 'lan');
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per visit, when the status first allows it
   }, [s, autoShown, pairing]);
+  // ticket 1369: the Mac ended the code on screen (an iPhone app sent it unencrypted): while that QR is shown, a new one replaces it.
+  const endedSeen = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    const ended = s?.pairCodeEndedAt;
+    if (ended === undefined || ended === endedSeen.current) return;
+    const first = endedSeen.current === undefined && !pairing;
+    endedSeen.current = ended;
+    if (first || !pairing || !pairVia || pairVia === 'relay' || document.visibilityState === 'hidden') return;
+    setPairing(null);
+    void pair(pairVia);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reacts to the Mac's code-ended stamp only
+  }, [s?.pairCodeEndedAt]);
   const confirmUnpair = async () => {
     try {
       setStatus(await client.call('phone.unpairAll', {}));
@@ -362,7 +374,7 @@ export function PhoneSettings() {
       </Section>
 
       <Section name="Paired phones" title={C.devicesTitle} {...(s.devices.length > 0 ? { more: AL.help } : {})}>
-        {s.pairRefusal ? <SettingRow label={PHONE_ENTRY.refused(s.pairRefusal.reason)} data-testid="phone-refused" /> : null}
+        {s.pairRefusal ? <SettingRow label={PHONE_ENTRY.refused(s.pairRefusal.reason, s.pairRefusal.count)} data-testid="phone-refused" /> : null}
         {s.devices.length === 0 ? <SettingRow label={C.noDevices} /> : s.devices.map((d) => (
           <div key={d.id} data-device-row={d.id} className="border-b border-border/70 last:border-b-0">
             <SettingRow label={plainPhoneName(d.name)}

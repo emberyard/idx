@@ -34,6 +34,20 @@ export class PairingCodes {
     this.current = null;
   }
 
+  /**
+   * IDX-1369 (review 3, F-1): a code that reached this Mac in the clear on the Wi-Fi (an iPhone app without the sealed path) is exposed:
+   * when it is the live code, it ends now, so nobody who saw it can redeem it on another path. Anything else (junk, an old code) ends
+   * nothing and counts as no try, so a neighbour cannot cancel the owner's QR. True = the live code was ended.
+   */
+  burnIfLive(raw: string): boolean {
+    const current = this.current;
+    if (!current || this.now() > current.expiresAt) return false;
+    const digest = (v: string): Buffer => createHash('sha256').update(v, 'utf8').digest();
+    if (!timingSafeEqual(digest(normalizeCode(raw)), digest(current.code))) return false;
+    this.current = null;
+    return true;
+  }
+
   consume(raw: string, address: string): PairResult {
     if (this.limited(address)) return 'limited';
     const code = normalizeCode(raw);

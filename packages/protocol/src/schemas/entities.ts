@@ -642,7 +642,12 @@ export const PhoneRemoteStatus = z.object({
    * IDX-1365: the last pairing attempt that reached this Mac and was refused, in the last 15 minutes, and why. `appOld` = it tried to
    * pair without encryption on the Wi-Fi while unencrypted home Wi-Fi is off (an iPhone app older than this Mac expects, or a browser).
    */
-  pairRefusal: z.object({ at: z.number(), reason: z.enum(['appOld', 'wrong', 'expired', 'limited', 'full', 'failed']) }).optional(),
+  pairRefusal: z.object({ at: z.number(), reason: z.enum(['appOld', 'wrong', 'expired', 'limited', 'full', 'failed']), /** IDX-1369: attempts with this reason in the window. */ count: z.number().int().positive().optional() }).optional(),
+  /**
+   * IDX-1369 (review 3, F-1): when the live pairing code was last ended because an iPhone app sent it in the clear on the Wi-Fi. A sheet or
+   * Settings page that shows that QR drops it and makes a new one.
+   */
+  pairCodeEndedAt: z.number().optional(),
   devices: z.array(PhoneDevice),
 });
 export type PhoneRemoteStatus = z.infer<typeof PhoneRemoteStatus>;
