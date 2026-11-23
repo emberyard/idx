@@ -35,6 +35,8 @@ function branch(path: string): unknown {
       const leaf = path.split('.').pop() ?? '';
       if (leaf.startsWith('on')) return () => {};
       if (leaf === 'getStatus') return Promise.resolve({ state: 'idle' });
+      // IDX-1374: no still of a native page in the lab (a dialog over the Browser read `{ state }` as one and crashed the panel).
+      if (leaf === 'snapshot') return Promise.resolve(null);
       if (leaf === 'info' && path.includes('rollback')) return Promise.resolve({ state: 'unavailable', message: 'Not in this preview' });
       if (/list|reports|console|devServers/i.test(leaf)) return Promise.resolve([]);
       return Promise.resolve({ state: 'idle', ok: true });

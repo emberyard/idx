@@ -1,5 +1,5 @@
-import { act, screen, waitFor } from '@testing-library/react';
-import { expect, it } from 'vitest';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
 import { untypedClient } from '../host/client';
 import { createFakeHost } from '../test/fakeHost';
 import { PANEL_EMPTY } from '#config';
@@ -104,20 +104,85 @@ it('IDX-53: closing a tab whose shell runs a command asks first (Cancel keeps it
   await waitFor(() => expect(store.getState().terminals.p1).toEqual([]));
 });
 
-it('ticket 598: right-click a terminal tab → Close other terminals asks with the count, then closes the rest', async () => {
-  const { user, store, client } = setup();
-  await user.click(screen.getByRole('button', { name: 'New terminal' }));
-  await act(async () => { store.setState((s) => ({ terminals: { p1: [...(s.terminals.p1 ?? []), { id: 'x2' }, { id: 'x3' }] } })); });
-  const first = screen.getAllByRole('tab')[0]!;
-  const { fireEvent } = await import('@testing-library/react');
-  fireEvent.contextMenu(first);
-  await user.click(await screen.findByRole('menuitem', { name: 'Close other terminals' }));
-  const { useCloseMany } = await import('../openNow/state');
-  await waitFor(() => expect(useCloseMany.getState().ask).toMatchObject({ kind: 'terminals', projectId: 'p1' }));
-  expect(useCloseMany.getState().ask?.ids).toHaveLength(2);
-  expect(useCloseMany.getState().ask?.ids).not.toContain(first.getAttribute('data-tab-id'));
-  expect(client.calls.filter((c) => (c.method as string) === 'terminal.foreground').length).toBe(2);
-  useCloseMany.getState().set(null);
+function setupWithRegistry() {
+  const client = createFakeHost();
+  const registry = createLazyRegistry(untypedClient(client));
+  const dispose = vi.spyOn(registry, 'dispose');
+  const utils = renderWithIdx(
+    <TerminalRegistryProvider registry={registry}><TerminalPanel projectId="p1" /></TerminalRegistryProvider>,
+    { client, state: { activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1', name: 'idx', path: '/work/idx' }) } } },
+  );
+  return { ...utils, dispose };
+}
+
+it('IDX-1374: right-click a terminal tab → Close / Close others / Close to the right / Close all (with its key)', async () => {
+  const { store } = setup();
+  await act(async () => { store.setState({ terminals: { p1: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] } }); });
+  fireEvent.contextMenu(screen.getByRole('tab', { name: 'idx 2' }));
+  const menu = await screen.findByRole('menu', { name: 'Tab actions' });
+  const rows = within(menu).getAllByRole('menuitem');
+  expect(rows.map((m) => m.textContent?.startsWith('Close all') ? 'Close all' : m.textContent)).toEqual(['Close', 'Close others', 'Close to the right', 'Close all']);
+  expect(rows.at(-1)?.textContent).not.toBe('Close all'); // the row shows its key (⌥⌘W)
+});
+
+it('IDX-1374: Close others with nothing running closes at once, through the single close path (dispose once per tab)', async () => {
+  const { user, store, client, dispose } = setupWithRegistry();
+  await act(async () => { store.setState({ terminals: { p1: [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }] } }); });
+  client.handlers['terminal.foreground' as never] = (() => ({ command: null })) as never;
+  fireEvent.contextMenu(screen.getByRole('tab', { name: 'idx 2' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Close others' }));
+  await waitFor(() => expect(store.getState().terminals.p1?.map((t) => t.id)).toEqual(['b']));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(dispose.mock.calls.map(([id]) => id)).toEqual(['a', 'c', 'd']);
+  expect(store.getState().closedTabs.filter((e) => e.kind === 'terminal')).toHaveLength(3);
+  // N single closes call the same disposal N times: the last tab's × is the same path.
+  await user.click(screen.getByRole('button', { name: 'Close idx' }));
+  await waitFor(() => expect(dispose).toHaveBeenCalledTimes(4));
+});
+
+it('IDX-1374: Close to the right closes only the tabs after the one right-clicked', async () => {
+  const { user, store } = setup();
+  await act(async () => { store.setState({ terminals: { p1: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] } }); });
+  fireEvent.contextMenu(screen.getByRole('tab', { name: 'idx' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Close to the right' }));
+  await waitFor(() => expect(store.getState().terminals.p1?.map((t) => t.id)).toEqual(['a']));
+});
+
+it('IDX-1374: Close all with a command running asks once with the count; "Close all" is the default; Cancel keeps every tab', async () => {
+  const { user, store, client, dispose } = setupWithRegistry();
+  await act(async () => { store.setState({ terminals: { p1: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] } }); });
+  client.handlers['terminal.foreground' as never] = ((p: { terminalId: string }) => ({ command: p.terminalId === 'b' ? 'npm' : null })) as never;
+  await user.click(screen.getByTestId('terminal-tabs-more'));
+  await user.click(await screen.findByRole('menuitem', { name: /Close all/ }));
+  const dialog = await screen.findByRole('dialog', { name: 'Close 3 terminals?' });
+  expect(dialog).toHaveTextContent('1 is still running a command');
+  await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Close all' })).toHaveFocus());
+  await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  expect(store.getState().terminals.p1?.map((t) => t.id)).toEqual(['a', 'b', 'c']);
+  expect(dispose).not.toHaveBeenCalled();
+  await user.click(screen.getByTestId('terminal-tabs-more'));
+  await user.click(await screen.findByRole('menuitem', { name: /Close all/ }));
+  await user.click(within(await screen.findByRole('dialog', { name: 'Close 3 terminals?' })).getByRole('button', { name: 'Close all' }));
+  await waitFor(() => expect(store.getState().terminals.p1 ?? []).toEqual([]));
+  expect(dispose).toHaveBeenCalledTimes(3);
+});
+
+it('IDX-1374: the ⋯ control shows only with 2+ tabs; a middle click closes a tab', async () => {
+  const { store } = setup();
+  await act(async () => { store.setState({ terminals: { p1: [{ id: 'a' }] } }); });
+  expect(screen.queryByTestId('terminal-tabs-more')).toBeNull();
+  await act(async () => { store.setState({ terminals: { p1: [{ id: 'a' }, { id: 'b' }] } }); });
+  expect(screen.getByTestId('terminal-tabs-more')).toBeInTheDocument();
+  fireEvent(screen.getByRole('tab', { name: 'idx' }), new MouseEvent('auxclick', { bubbles: true, button: 1 }));
+  await waitFor(() => expect(store.getState().terminals.p1?.map((t) => t.id)).toEqual(['b']));
+});
+
+it('IDX-1374: ⌥⌘W in a terminal tab closes every terminal of the strip', async () => {
+  const { store } = setup();
+  await act(async () => { store.setState({ terminals: { p1: [{ id: 'a' }, { id: 'b' }] } }); });
+  const { closeAllInFocusedStrip } = await import('../ui/tabClose');
+  expect(closeAllInFocusedStrip(screen.getByRole('tab', { name: 'idx' }))).toBe(true);
+  await waitFor(() => expect(store.getState().terminals.p1 ?? []).toEqual([]));
 });
 
 it('IDX-1207: an empty Terminal panel still starts a Claude chat in a terminal in one click (a session made to start in its terminal)', async () => {

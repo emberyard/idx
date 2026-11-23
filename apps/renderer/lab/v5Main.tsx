@@ -101,7 +101,7 @@ const PAGES = [
   { id: 'b3', url: 'https://www.google.com/', title: 'Google', active: false },
 ].map((t) => ({ ...t, isLoading: false, canGoBack: true, canGoForward: false, favicon: null, zoom: 1, device: null, throttle: 'none', devtools: null, errors: 0, warnings: 0, find: null, poppedWindowId: null, error: null, loadedAt: Date.now() }));
 
-function build(groups: readonly PanelTab[], details: boolean) {
+function build(groups: readonly PanelTab[], details: boolean, terminals = 1, running: readonly string[] = []) {
   installCapturePreload();
   usePrefs.getState().update({ firstRunSeen: true, detailLevel: 'summary', bypassNoticeDismissed: true, permissionsIntroSeen: true });
   const now = Date.now();
@@ -145,7 +145,8 @@ function build(groups: readonly PanelTab[], details: boolean) {
   // The shell is not in the typed method list (the terminal speaks through its own transport); answer it by name.
   Object.assign(host.handlers as Record<string, unknown>, {
     'terminal.open': (p: { terminalId: string }) => ({ terminalId: p.terminalId, replay: '\x1b[2moutreach-console %\x1b[0m pnpm dev\r\n\x1b[32mready\x1b[0m in 412 ms\r\nLocal: http://localhost:3000\r\nGET /compare/prismor 200 in 38 ms\r\n\x1b[2moutreach-console %\x1b[0m ', replayEnd: 160, cols: 80, rows: 24, reattached: false }),
-    'terminal.foreground': () => ({ command: null }),
+    // IDX-1374: a lab scene can mark shells as still running a command (the close-all confirm counts them).
+    'terminal.foreground': (p: { terminalId: string }) => ({ command: running.includes(p.terminalId) ? 'pnpm dev' : null }),
   });
   const store = createIdxStore('w1', {
     connection: 'open', projects: { p1: project }, profiles: [claude, gemini, grok], windowProjectIds: ['p1'], activeProjectId: 'p1',
@@ -153,15 +154,15 @@ function build(groups: readonly PanelTab[], details: boolean) {
     nav: { ...DEFAULT_NAV, expanded: ['p1'] },
     messages: { s0: m.s0, s1: m.s1 }, messagesLoad: { s0: { status: 'ready', error: null }, s1: { status: 'ready', error: null } },
     permissions: {}, attention: [], sidebarOpen: true, view: 'chat', rightPanel: kinds.length > 0 ? { open: true, tab: kinds[0]! } : { open: false, tab: 'info' },
-    terminals: groups.includes('terminal') ? { p1: [{ id: 't1' }] } : {},
+    terminals: groups.includes('terminal') ? { p1: Array.from({ length: terminals }, (_, i) => ({ id: `t${i + 1}` })) } : {},
     draft: { model: 'fable', mode: 'ask', profileId: 'personal' },
   });
   return { host, store };
 }
 
 /** The chat window of design v5: the thread, the message box and Details, on the real app. */
-export function V5Main({ groups = [], details = true }: { groups?: readonly PanelTab[]; details?: boolean } = {}): ReactNode {
-  const [boot] = useState(() => build(groups, details));
+export function V5Main({ groups = [], details = true, terminals = 1, running = [] }: { groups?: readonly PanelTab[]; details?: boolean; terminals?: number; running?: readonly string[] } = {}): ReactNode {
+  const [boot] = useState(() => build(groups, details, terminals, running));
   const [ready, setReady] = useState(false);
   useEffect(() => {
     let done = false;

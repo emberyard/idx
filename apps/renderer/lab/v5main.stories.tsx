@@ -15,3 +15,6 @@ export const v5Panes2: Story = { name: 'v5-panes-2', parameters: { __id: 'chat--
 export const v5Panes3: Story = { name: 'v5-panes-3', parameters: { __id: 'chat--v5-panes-3' }, render: () => <V5Main groups={['browser', 'terminal', 'diff']} /> };
 export const v5Panes4: Story = { name: 'v5-panes-4', parameters: { __id: 'chat--v5-panes-4' }, render: () => <V5Main groups={['browser', 'terminal', 'diff', 'files']} /> };
 export const v5DetailsOnly: Story = { name: 'v5-details-only', parameters: { __id: 'chat--v5-details-only' }, render: () => <V5Main /> };
+
+/** IDX-1374: the shared tab closing actions on the Browser and Terminal strips (three pages, four shells, two still running a command). */
+export const v5CloseAllTabs: Story = { name: 'v5-close-all-tabs', parameters: { __id: 'chat--v5-close-all-tabs' }, render: () => <V5Main groups={['browser', 'terminal']} details={false} terminals={4} running={['t2', 't3']} /> };

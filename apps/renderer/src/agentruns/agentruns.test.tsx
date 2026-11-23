@@ -166,6 +166,22 @@ describe('IDX-1259 the Agents list', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close Console refresh' }));
     expect(useAgentsMemory.getState().get('s1')).toMatchObject({ active: 'all', tabs: [] });
   });
+
+  it('IDX-1374: run tabs share the tab menu: right-click → Close to the right; the ⋯ control (2+ tabs) → Close all; the runs keep going', async () => {
+    const { user } = renderWithIdx(<AgentsPane projectId="p1" />, { state: stateWith(reply()) });
+    act(() => { for (const id of ['s', 'f', 'd']) useAgentsMemory.getState().open('s1', id); });
+    expect(useAgentsMemory.getState().get('s1').tabs).toEqual(['s', 'f', 'd']);
+    fireEvent.contextMenu(document.querySelector('[data-agents-tab="s"]')!);
+    const menu = await screen.findByRole('menu', { name: 'Tab actions' });
+    await user.click(within(menu).getByRole('menuitem', { name: 'Close to the right' }));
+    expect(useAgentsMemory.getState().get('s1').tabs).toEqual(['s']);
+    expect(screen.queryByTestId('agents-tabs-more')).toBeNull(); // one tab: no ⋯
+    act(() => { useAgentsMemory.getState().open('s1', 'f'); });
+    await user.click(screen.getByTestId('agents-tabs-more'));
+    await user.click(await screen.findByRole('menuitem', { name: /Close all/ }));
+    expect(useAgentsMemory.getState().get('s1')).toMatchObject({ active: 'all', tabs: [] });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
 });
 
 describe('IDX-1259 one opened run', () => {

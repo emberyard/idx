@@ -579,8 +579,8 @@ describe('ticket 76: many browser tabs', () => {
       act(() => push(state([tab({ id: 'a', url: 'http://a.test/', title: 'A', active: false }), tab({ id: 'b', url: 'http://b.test/', title: 'B', active: true }), tab({ id: 'c', url: 'http://c.test/', title: 'C', active: false })])));
       fireEvent.contextMenu(document.querySelector('[data-browser-tab="b"]')!);
       const menu = await screen.findByRole('menu');
-      expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent?.replace(/⌘.*$/, ''))).toEqual(expect.arrayContaining(['Close tab', 'Close other tabs', 'Close tabs to the right', 'Close all tabs']));
-      await userEvent.click(within(menu).getByRole('menuitem', { name: 'Close other tabs' }));
+      expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent?.replace(/[⌥⇧⌃]*⌘.*$/, ''))).toEqual(expect.arrayContaining(['Close', 'Close others', 'Close to the right', 'Close all']));
+      await userEvent.click(within(menu).getByRole('menuitem', { name: 'Close others' }));
       expect(vi.mocked(pm().browser.closeTab).mock.calls).toEqual([['p1', 'a'], ['p1', 'c']]);
       const { useToasts } = await import('../ui/Toast');
       const t = useToasts.getState().items.at(-1)!;
@@ -638,6 +638,29 @@ describe('ticket 76: many browser tabs', () => {
       expect(c.store.getState().panelMaximized).toBe(false); // nothing remembered for p2
     });
 
+    it('IDX-1374: the ⋯ control at the strip end (2+ tabs) closes all tabs at once (no confirm) with one Undo; side list has it too', async () => {
+      const { useBrowserLayout } = await import('./browserLayout');
+      act(() => useBrowserLayout.setState({ byProject: {} }));
+      renderWithIdx(<BrowserView projectId="p1" />);
+      act(() => push(state([tab({ id: 'a', url: 'http://a.test/', title: 'A', active: true })])));
+      expect(screen.queryByTestId('browser-tabs-more')).toBeNull();
+      act(() => push(state([tab({ id: 'a', url: 'http://a.test/', title: 'A', active: true }), tab({ id: 'b', url: 'http://b.test/', title: 'B', active: false }), tab({ id: 'c', url: 'http://c.test/', title: 'C', active: false })])));
+      await userEvent.click(screen.getByTestId('browser-tabs-more'));
+      const menu = await screen.findByRole('menu', { name: 'More tab actions' });
+      expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent?.replace(/[⌥⇧⌃]*⌘.*$/, ''))).toEqual(['Close others', 'Close all']);
+      await userEvent.click(within(menu).getByRole('menuitem', { name: 'Close others' }));
+      expect(vi.mocked(pm().browser.closeTab).mock.calls).toEqual([['p1', 'b'], ['p1', 'c']]); // from the tab in front
+      expect(screen.queryByRole('dialog')).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'Show tabs on the side' }));
+      await userEvent.click(within(screen.getByTestId('browser-side-tabs')).getByTestId('browser-tabs-more'));
+      await userEvent.click(await screen.findByRole('menuitem', { name: /Close all/ }));
+      expect(vi.mocked(pm().browser.closeTab).mock.calls.slice(2)).toEqual([['p1', 'a'], ['p1', 'b'], ['p1', 'c']]);
+      const { useToasts } = await import('../ui/Toast');
+      expect(useToasts.getState().items.at(-1)?.title).toBe('Closed 3 tabs');
+      act(() => useBrowserLayout.setState({ byProject: {} }));
+      localStorage.removeItem('idx.browser.layout.v1');
+    });
+
     it('a middle click closes a tab and puts it on the reopen stack', () => {
       renderWithIdx(<BrowserView projectId="p1" />);
       act(() => push(state([tab({ id: 'a', url: 'http://a.test/', title: 'A', active: true }), tab({ id: 'b', url: 'http://b.test/', title: 'B', active: false })])));
@@ -645,13 +668,13 @@ describe('ticket 76: many browser tabs', () => {
       expect(pm().browser.closeTab).toHaveBeenLastCalledWith('p1', 'b');
     });
 
-    it('Close tabs to the right is off on the last tab; Reopen closed tab brings back the newest closed one of this project', async () => {
+    it('Close to the right is off on the last tab; Reopen closed tab brings back the newest closed one of this project', async () => {
       renderWithIdx(<BrowserView projectId="p1" />);
       act(() => push(state([tab({ id: 'a', url: 'http://a.test/', title: 'A', active: true }), tab({ id: 'b', url: 'http://b.test/', title: 'B', active: false })])));
       fireEvent.contextMenu(document.querySelector('[data-browser-tab="b"]')!);
       let menu = await screen.findByRole('menu');
-      expect(within(menu).queryByRole('menuitem', { name: 'Close tabs to the right' })).toBeNull(); // the menu model leaves out a row that cannot work
-      await userEvent.click(within(menu).getByRole('menuitem', { name: 'Close tab' }));
+      expect(within(menu).queryByRole('menuitem', { name: 'Close to the right' })).toBeNull(); // the menu model leaves out a row that cannot work
+      await userEvent.click(within(menu).getByRole('menuitem', { name: 'Close' }));
       expect(pm().browser.closeTab).toHaveBeenLastCalledWith('p1', 'b');
       fireEvent.contextMenu(document.querySelector('[data-browser-tab="a"]')!);
       menu = await screen.findByRole('menu');

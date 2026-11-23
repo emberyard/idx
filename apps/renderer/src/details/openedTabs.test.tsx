@@ -170,3 +170,25 @@ describe('ticket 1338 item 9: Follow', () => {
     expect(screen.getAllByRole('tab')[1]).toHaveAttribute('aria-selected', 'true');
   });
 });
+
+describe('IDX-1374: the shared tab closing actions', () => {
+  it('right-click → Close others keeps the clicked tab; the ⋯ control (2+ tabs) → Close all empties the row at once; a middle click closes one', async () => {
+    for (const r of detailsMemory.tabs('s1')) detailsMemory.close('s1', r);
+    detailsMemory.open('s1', CODE); detailsMemory.open('s1', HASH1); detailsMemory.open('s1', HASH2);
+    const { user } = renderWithIdx(<DetailsView projectId="p1" />, { state: state() });
+    expect(screen.getAllByRole('tab')).toHaveLength(3);
+    fireEvent.contextMenu(screen.getAllByRole('tab')[1]!);
+    const menu = await screen.findByRole('menu', { name: 'Tab actions' });
+    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent?.replace(/[⌥⇧⌃]*⌘.*$/, ''))).toEqual(['Close', 'Close others', 'Close to the right', 'Close all']);
+    await user.click(within(menu).getByRole('menuitem', { name: 'Close others' }));
+    expect(detailsMemory.tabs('s1')).toEqual([HASH1]);
+    expect(screen.queryByTestId('opened-tabs-more')).toBeNull();
+    act(() => { detailsMemory.open('s1', CODE); detailsMemory.open('s1', HASH2); });
+    fireEvent(document.querySelector(`[data-details-tab="${screen.getAllByRole('tab')[0]!.getAttribute('data-tab-id')}"]`)!, new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }));
+    expect(detailsMemory.tabs('s1')).toEqual([CODE, HASH2]);
+    await user.click(screen.getByTestId('opened-tabs-more'));
+    await user.click(await screen.findByRole('menuitem', { name: /Close all/ }));
+    expect(detailsMemory.tabs('s1')).toEqual([]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});

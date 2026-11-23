@@ -20,6 +20,7 @@ import { Button, EmptyState, IconButton, StatusGlyph, Tooltip } from '../ui';
 import { splitTabs, tabsToShow, useStripRoom } from '../ui/TabOverflow';
 import { GroupTabs } from '../panel/GroupSlot';
 import { PaneTab, PaneTabList } from '../ui/PaneTab';
+import { useTabClose } from '../ui/TabCloseMenu';
 import { TAB, useTabFont, useTabWidths } from '../ui/tabFit';
 import { type PickerCopy, type PickerTab, TabPicker } from '../ui/TabPicker';
 import { registerPanelCloser } from '../store/closeFocused';
@@ -112,14 +113,19 @@ function OpenedTabs({ chat, items, root, tail }: { chat: string; items: ReturnTy
   // ticket 1338: each shown tab gets its width: its whole name when there is room (up to the max); the front tab keeps its width longest.
   const font = useTabFont(stripEl, fit.visible.length);
   const widths = useTabWidths(fit.visible.map((t) => t.label), fit.visible.findIndex((t) => t.id === activeKey), strip.room, font);
+  // IDX-1374: the shared tab closing actions (right-click, the ⋯ control, middle click, ⌥⌘W). An open item is a view of the chat or a file
+  // (nothing here edits), so closing many never asks; there is no reopen for this pane.
+  const closeById = (id: string) => { const t = tabs.find((x) => x.id === id); if (t) closeItem(t.ref); };
+  const tabClose = useTabClose({
+    tabs, front: activeKey, noun: { one: 'item', many: 'items' }, closeKeys: keysFor('close.focused'), moreTestId: 'opened-tabs-more',
+    closeOne: closeById, closeMany: (ids) => { for (const id of ids) closeById(id); },
+  });
   return (
     <GroupTabs>
-      <div ref={setStripEl} data-testid="opened-tabrow" className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
+      <div ref={setStripEl} data-testid="opened-tabrow" className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto" {...tabClose.stripProps}>
         <PaneTabList label={DETAILS.copy.tabs} onActivate={(id) => { const t = tabs.find((x) => x.id === id); if (t) select(t.ref); }}>
           {fit.visible.map((t, i) => (
-            <PaneTab key={t.id} data-details-tab={t.id}
-              // A middle click closes the tab, as in the Browser pane.
-              onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); closeItem(t.ref); } }}
+            <PaneTab key={t.id} data-details-tab={t.id} {...tabClose.tabAttrs(t.id)}
               domId={`opened-tab-${t.i}`} tabId={t.id} selected={t.id === activeKey} icon={<t.Icon aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />}
               label={t.label} {...(t.ref.kind === 'file' ? { cut: 'middle' as const } : {})} tip={t.tip} onSelect={() => select(t.ref)}
               closeLabel={`${DETAILS.copy.closeItem}: ${t.label}`} closeKeys={keysFor('close.focused')} onClose={() => closeItem(t.ref)}
@@ -133,9 +139,11 @@ function OpenedTabs({ chat, items, root, tail }: { chat: string; items: ReturnTy
           groups={[DETAILS.copy.tab]} copy={PICKER_COPY} open={allOpen} onOpenChange={setAllOpen} showButton={fit.overflow.length > 0} testId="opened-all-tabs" listTestId="opened-tab-picker"
           onSelect={(id) => { const t = tabs.find((x) => x.id === id); if (t) select(t.ref); }}
           onClose={(id) => { const t = tabs.find((x) => x.id === id); if (t) closeItem(t.ref); }}
-          onCloseMany={(which, pivot) => { for (const t of tabs) if (which === 'all' || t.id !== pivot) closeItem(t.ref); }} />
+          onCloseMany={(which, pivot) => void tabClose.request(which, pivot)} />
+        {tabClose.more}
         {tail}
       </div>
+      {tabClose.overlay}
     </GroupTabs>
   );
 }
