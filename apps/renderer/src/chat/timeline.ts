@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, APPROVALS, CHAT_LINKS, COMPACT_ROW, INTERRUPT, LIMIT_CONTINUE_COPY, TRANSCRIPT_REPAIR } from '#config';
+import { AGENT_ACTIVITY, APPROVALS, CHAT_LINKS, COMPACT_ROW, INTERRUPT, LIMIT_CONTINUE_COPY, MODELS, TRANSCRIPT_REPAIR } from '#config';
 import { isRunningWork } from './runningWork';
 import { formatTokens } from '../lib/format';
 import { isHookBlockNotice, sameBlock } from './hookBlock';
@@ -56,7 +56,19 @@ export type TimelineItem =
 export interface TurnExpected { label: string; actualMs: number; over: boolean; /** ticket 739: the turn still runs; there is no measured time to set against it yet. */ live?: true }
 
 /** ticket 823: the first agent row of a turn names who wrote it: the usage of the turn (its model), and `self` when no prompt began the turn. */
-export interface Lead { usage?: Usage; self?: true }
+export interface Lead {
+  usage?: Usage; self?: true;
+  /**
+   * ticket 1380: the model that wrote this turn, from its own record (usage, else its Worked row), or derived from the chat's
+   * "Model changed to …" lines for an older turn with no record (`derived`). `id` is a model id; `name` is a display name read from
+   * an older notice. Absent = not known: the label then names no model (never the chat's current one).
+   */
+  model?: ReplyModel;
+  /** ticket 1380: the turn is still running (no record yet): only this turn may show the chat's current model. */
+  live?: true;
+}
+export interface ReplyModel { id?: string; name?: string; derived?: true }
+interface Switch { to: ReplyModel; from?: ReplyModel }
 
 /** Set on the last prose of a finished turn: the whole answer as markdown and the prompt it answers. */
 /** ticket 187: `usage` on every finished answer (with or without a work row): its footer is always visible. `sameModel`: the previous footer named the same model, so this one leaves the name out. */
@@ -557,10 +569,14 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
   const side: Side = { children, tasks };
   let lastTurn = -1;
   groups.forEach((grp, i) => { if (!('synced' in grp)) lastTurn = i; });
+  const replyModels = turnModels(groups);
   const out: TimelineItem[] = [];
   groups.forEach((grp, i) => {
     if ('synced' in grp) out.push(grp.synced);
-    else out.push(...withLead(groupItems(grp, i === lastTurn && working, working, side, taskMsgs, names, summaryLimits), grp.prompt === null));
+    else {
+      const live = i === lastTurn && working;
+      out.push(...withLead(groupItems(grp, live, working, side, taskMsgs, names, summaryLimits), grp.prompt === null, replyModels[i], live));
+    }
   });
   foldCompactions(out);
   foldAgentReplies(out);
@@ -619,18 +635,86 @@ function foldAgentReplies(out: TimelineItem[]): void {
  * Copied once per source row and lead (the turn memo hands back the same rows), so an unchanged turn stays the same objects.
  */
 const leadCache = new WeakMap<TimelineItem, Map<string, TimelineItem>>();
-function withLead(items: TimelineItem[], self: boolean): TimelineItem[] {
+function withLead(items: TimelineItem[], self: boolean, model?: ReplyModel, live = false): TimelineItem[] {
   const at = items.findIndex((i) => i.kind === 'work' || i.kind === 'text');
   if (at < 0) return items;
   const usage = items.map(footerUsage).find((u): u is Usage => u !== undefined);
   const src = items[at]!;
-  const key = `${self}|${usage?.model ?? ''}|${usage?.requestedModel ?? ''}|${usage?.profileId ?? ''}`;
+  const key = `${self}|${usage?.model ?? ''}|${usage?.requestedModel ?? ''}|${usage?.profileId ?? ''}|${model?.id ?? ''}|${model?.name ?? ''}|${model?.derived ? 1 : 0}|${live}`;
   let per = leadCache.get(src);
   if (!per) { per = new Map(); leadCache.set(src, per); }
   let lead = per.get(key);
-  if (!lead) { lead = { ...src, lead: { ...(usage ? { usage } : {}), ...(self ? { self: true as const } : {}) } } as TimelineItem; per.set(key, lead); }
+  if (!lead) { lead = { ...src, lead: { ...(usage ? { usage } : {}), ...(self ? { self: true as const } : {}), ...(model ? { model } : {}), ...(live ? { live: true as const } : {}) } } as TimelineItem; per.set(key, lead); }
   const out = items.slice();
   out[at] = lead;
+  return out;
+}
+
+/** ticket 1380: the model a turn's own record names: its usage (the agent's report, else what the turn was sent with), else its Worked row. */
+function ownModel(msgs: readonly Message[]): string | undefined {
+  for (const m of msgs) for (const p of m.parts) if (p.type === 'usage' && p.model) return p.model;
+  for (const m of msgs) for (const p of m.parts) if (p.type === 'worked' && p.model) return p.model;
+  return undefined;
+}
+
+/** ticket 1380: the model a "Model changed to …" line moved the chat to: its stored id, else (an older line) the name in its title. */
+const [SWITCH_HEAD, SWITCH_TAIL] = MODELS.switched.title('\u0000', '\u0001').split('\u0000') as [string, string];
+const SWITCH_SEP = SWITCH_TAIL.slice(0, SWITCH_TAIL.indexOf('\u0001'));
+function switchOf(m: Message): Switch | undefined {
+  if (m.role !== 'system' || !m.id.startsWith(MODELS.switched.idPrefix)) return undefined;
+  const n = m.parts.find((p) => p.type === 'notice');
+  if (n?.type !== 'notice') return undefined;
+  const from = n.switchedFrom ? { from: { id: n.switchedFrom } } : {};
+  if (n.switchedModel) return { to: { id: n.switchedModel }, ...from };
+  if (!n.title.startsWith(SWITCH_HEAD)) return undefined;
+  const rest = n.title.slice(SWITCH_HEAD.length);
+  const cut = rest.lastIndexOf(SWITCH_SEP);
+  const name = (cut < 0 ? rest : rest.slice(0, cut)).trim();
+  return name === '' ? undefined : { to: { name }, ...from };
+}
+
+/**
+ * ticket 1380: the model that wrote each turn, read from the stored history only (never the chat's model now). A turn with its own
+ * record names that. An older turn with none is named from the chat's "Model changed to …" lines: the model in force at that point (the
+ * last line or record before it, else the next record before any change). A chat with no such lines leaves older turns unnamed, since
+ * nothing says which model they ran on. Nothing stored is rewritten: this is read each time the chat is shown.
+ */
+function turnModels(groups: readonly (Group | { synced: TimelineItem })[]): (ReplyModel | undefined)[] {
+  const info = groups.map((grp) => {
+    if ('synced' in grp) return { own: undefined, before: undefined as Switch | undefined, after: undefined as Switch | undefined, turn: false };
+    const msgs = grp.prompt ? [grp.prompt, ...grp.msgs] : grp.msgs;
+    const firstReply = msgs.findIndex((m) => m.role === 'assistant');
+    let before: Switch | undefined;
+    let after: Switch | undefined;
+    msgs.forEach((m, k) => { const sw = switchOf(m); if (!sw) return; if (firstReply < 0 || k < firstReply) before = sw; after = sw; });
+    const own = ownModel(grp.msgs);
+    return { own: own === undefined ? undefined : { id: own }, before, after, turn: true };
+  });
+  const switches = info.some((t) => t.after !== undefined);
+  const out: (ReplyModel | undefined)[] = [];
+  let cur: ReplyModel | undefined;
+  info.forEach((t, i) => {
+    if (t.before) cur = t.before.to;
+    if (t.own) { out[i] = t.own; cur = t.own; }
+    else if (t.turn && switches) {
+      let found = cur;
+      // Before any record or line: the next record names it, or the next change line's "from", while no change came in between.
+      if (!found) {
+        const own = t.after && t.after !== t.before ? t.after : undefined;
+        if (own) found = own.from;
+        else {
+          for (let j = i + 1; j < info.length; j++) {
+            const n = info[j]!;
+            if (n.before) { found = n.before.from; break; }
+            if (n.own) { found = n.own; break; }
+            if (n.after) { found = n.after.from; break; }
+          }
+        }
+      }
+      out[i] = found ? { ...found, derived: true } : undefined;
+    }
+    if (t.after) cur = t.after.to;
+  });
   return out;
 }
 

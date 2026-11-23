@@ -709,6 +709,11 @@ export const WorkedPart = z.object({
   type: z.literal('worked'),
   durationMs: z.number().int().nonnegative(),
   toolCount: z.number().int().nonnegative(),
+  /**
+   * ticket 1380: the model that ran this turn, stamped by the host when the turn ends (the agent's own report, else the model the
+   * turn was sent with). It names the reply's model for agents that report no usage (Cursor, a zero-token turn). Absent on older turns.
+   */
+  model: z.string().min(1).optional(),
 });
 /**
  * IDX-30: a turn's usage, from the CLI's result message. `inputTokens` / `outputTokens` are this turn's (cache reads
@@ -896,6 +901,10 @@ export const NoticePart = z.object({
   /** limit: allowed | allowed_warning | rejected, and when the window resets (epoch ms). */
   limitStatus: z.string().optional(),
   resetsAt: Timestamp.optional(),
+  /** ticket 1380: on a "Model changed to …" notice, the model id the chat changed to, so replies after it can be named. Absent on older notices. */
+  switchedModel: z.string().min(1).optional(),
+  /** ticket 1380: on that notice, the model the last reply before it ran on (so older replies before the change can be named). */
+  switchedFrom: z.string().min(1).optional(),
 });
 export type NoticePart = z.infer<typeof NoticePart>;
 /** IDX-62: context-window use after a turn or a compaction (SDK getContextUsage, summary detail). Not rendered as a row. */

@@ -21,7 +21,7 @@ import { setUsagePanelOpen } from '../src/usage/usagePanel';
 import { usePrefs } from '../src/theme/prefs';
 import { buildPage, isPageScene, placeFor, prepLabStorage, type PageScene } from './seed';
 import { threadMessages } from './threadFixture';
-import { ACROSS_SCENES, carriedPack, isSwitchScene, LOCAL_CURRENT, LOCAL_QUERY, LOCAL_SCENES, switchModels, switchProfiles, switchUsage } from './switchFixture';
+import { ACROSS_SCENES, carriedPack, isSwitchScene, LOCAL_CURRENT, LOCAL_QUERY, LOCAL_SCENES, replyModelMessages, switchModels, switchProfiles, switchUsage } from './switchFixture';
 import { usePaneStore } from '../src/panes/paneStore';
 import { useAgentsMemory } from '../src/agentruns/agentsMemory';
 import type { PaneLayout } from '../src/panes/paneLayout';
@@ -67,6 +67,7 @@ export type LabScene =
   | 'model-scope'
   | 'picker-settings'
   | 'carried'
+  | 'reply-model'
   | 'carry-draft'
   | 'usage'
   | 'bypass'
@@ -330,7 +331,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   const session = makeSession({
     id: 's1', projectId: 'p1', profileId: 'personal', title: thread ? 'Step pictures jump and overlap in the running chat' : 'Composer',
     kind: agy || carried ? 'gemini' : codex ? 'codex' : 'claude',
-    ...(carried ? { profileId: 'gemini', model: 'gemini-argon', title: 'Fix the flaky upload test (continued)' } : localNames ? { profileId: 'ollama', model: LOCAL_CURRENT, title: 'Try the local coder on the upload test' } : sw ? { profileId: 'work', model: 'sonnet', chatOptions: { effort: 'high' as never }, title: 'Fix the flaky upload test' } : {}),
+    ...(carried ? { profileId: 'gemini', model: 'gemini-argon', title: 'Fix the flaky upload test (continued)' } : localNames ? { profileId: 'ollama', model: LOCAL_CURRENT, title: 'Try the local coder on the upload test' } : sw ? { profileId: 'work', model: scene === 'reply-model' ? 'fable' : 'sonnet', chatOptions: { effort: 'high' as never }, title: 'Fix the flaky upload test' } : {}),
     permissionMode: scene === 'bypass' ? 'bypass' : 'accept-edits',
     status: running ? 'working' : 'idle',
     createdAt: now - CAPTURE_FIXTURE.hourMs,
@@ -387,7 +388,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart(`${carriedPack('s0')}\nAdd a test for the 30 second cap.`)], ts: now - CAPTURE_FIXTURE.twoMinMs }),
     makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('Added a test that drives five failed tries and checks the waits: 1, 2, 4, 8 and then 16 seconds, never above 30.')], ts: now - CAPTURE_FIXTURE.minuteMs }),
   ] : null;
-  const messages = scene === 'carry-draft' ? [] : carriedMessages ?? (fresh ? [] : isAgentsScene(scene) ? agentsWork(now) : thread ? [...threadMessages(now, scene === 'thread-running'), ...(panes ? paneWork(now, codex) : []), ...(scene === 'thread-bgjob' ? [makeMessage({ id: 'task-done:b1:', sessionId: 's1', role: 'system', parts: [{ type: 'notice', kind: 'task_done', taskId: 'b1', title: 'Background job ended: python serve.py', detail: 'Its exit code is not known: it ran in the background, so only its end can be seen.', tone: 'info' }] as never, ts: now - 1000 })] : [])] : limitWait ? [user, assistant, limitNote] : [user, assistant]);
+  const messages = scene === 'carry-draft' ? [] : scene === 'reply-model' ? replyModelMessages(now) : carriedMessages ?? (fresh ? [] : isAgentsScene(scene) ? agentsWork(now) : thread ? [...threadMessages(now, scene === 'thread-running'), ...(panes ? paneWork(now, codex) : []), ...(scene === 'thread-bgjob' ? [makeMessage({ id: 'task-done:b1:', sessionId: 's1', role: 'system', parts: [{ type: 'notice', kind: 'task_done', taskId: 'b1', title: 'Background job ended: python serve.py', detail: 'Its exit code is not known: it ran in the background, so only its end can be seen.', tone: 'info' }] as never, ts: now - 1000 })] : [])] : limitWait ? [user, assistant, limitNote] : [user, assistant]);
   if (panes) seedPanes(scene, now);
   const approval = scene in COMMAND ? scene as keyof typeof COMMAND : null;
   const command = approval ? COMMAND[approval] : null;

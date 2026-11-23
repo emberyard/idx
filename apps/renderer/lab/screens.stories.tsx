@@ -40,6 +40,8 @@ export const ModelAcross: Story = scene('model-across');
 export const ModelAcrossEmpty: Story = scene('model-across-empty');
 export const ModelScope: Story = scene('model-scope');
 export const PickerSettings: Story = scene('picker-settings');
+/** Ticket 1380: two replies on different models (Opus, then Fable): each keeps the model that wrote it. */
+export const ReplyModel: Story = scene('reply-model');
 export const ContinuedChat: Story = scene('carried');
 export const ContinuingDraft: Story = scene('carry-draft');
 export const UsagePopover: Story = scene('usage');

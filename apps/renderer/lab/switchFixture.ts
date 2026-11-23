@@ -1,13 +1,13 @@
-import { CHAT_FORK } from '#config';
-import type { AccountUsage, ModelInfo, Profile } from '../src/host/rpc';
-import { makeProfile } from '../src/test/fixtures';
+import { CHAT_FORK, MODELS } from '#config';
+import type { AccountUsage, Message, ModelInfo, Profile } from '../src/host/rpc';
+import { makeMessage, makeProfile, textPart } from '../src/test/fixtures';
 
 /**
  * ticket 1266: the model picker's lab world. Six agents, two Claude accounts (one limited until later today, one near its weekly limit),
  * an agent that reports no limits (Gemini), a long list (Cursor), a model with no options (Haiku-style row), and a carried chat.
  * Names here are fixture strings for pictures, not a product list: the app reads every name from the agent's own model list.
  */
-export const SWITCH_SCENES = ['model', 'model-search', 'model-carry', 'model-new', 'carried', 'carry-draft', 'model-local', 'model-local-search', 'model-local-typo', 'model-local-empty', 'model-across', 'model-across-empty', 'model-scope', 'picker-settings'] as const;
+export const SWITCH_SCENES = ['model', 'model-search', 'model-carry', 'model-new', 'carried', 'carry-draft', 'model-local', 'model-local-search', 'model-local-typo', 'model-local-empty', 'model-across', 'model-across-empty', 'model-scope', 'picker-settings', 'reply-model'] as const;
 /** IDX-1370: the long-name scenes: a local server account (Ollama-style) with many long model names. */
 export const LOCAL_SCENES: readonly string[] = ['model-local', 'model-local-search', 'model-local-typo', 'model-local-empty', 'model-across', 'model-across-empty', 'model-scope', 'picker-settings'];
 /** Ticket 1370 (owner): search across every agent, its empty view, the provider filter row, and the Settings switches. */
@@ -114,3 +114,21 @@ export const carriedPack = (parentId: string): string => [
   '',
   P.next,
 ].join('\n');
+
+/**
+ * Ticket 1380: a chat that ran on Opus at low effort, then changed to Fable. The first reply has no record of its own (a stopped turn, or one
+ * read back from the agent's file), so before the fix it borrowed the chat's current model; the second ran on Fable. Invented text.
+ */
+export function replyModelMessages(now: number): Message[] {
+  const t = (min: number) => now - min * 60_000;
+  const msg = (id: string, role: Message['role'], parts: Message['parts'], ts: number) => makeMessage({ id, sessionId: 's1', role, parts, ts });
+  const usage = (model: string, requested: string, effort?: 'low'): Message['parts'][number] => ({ type: 'usage', inputTokens: 18_400, outputTokens: 640, durationMs: 7_400, costUsd: 0, totalCostUsd: 0, totalTokens: 19_040, model, requestedModel: requested, profileId: 'work', ...(effort ? { effort } : {}) } as never);
+  return [
+    msg('u1', 'user', [textPart('Why does the upload test time out only on the slow runner?')], t(9)),
+    msg('a1', 'assistant', [textPart('The retry waits a fixed 2 s, and the slow runner needs about 3 s to answer the first request, so every try gives up early. Waiting for the answer before retrying fixes it.')], t(8.8)),
+    msg(`${MODELS.switched.idPrefix}1`, 'system', [{ type: 'notice', kind: 'info', title: MODELS.switched.title('Fable 5.2', 'Work'), switchedModel: 'fable', switchedFrom: 'opus' } as never], t(6.1)),
+    msg('u2', 'user', [textPart('Make the retry wait for the answer, and cap the whole wait at 30 s.')], t(6)),
+    msg('a2', 'assistant', [textPart('Done. The retry now waits for the server to answer, then backs off 1, 2, 4 and 8 s, and never waits longer than 30 s in total. The upload test passes on the slow runner in 4.1 s.')], t(5.2)),
+    msg('turn:2', 'system', [usage('fable', 'fable')], t(5.1)),
+  ];
+}

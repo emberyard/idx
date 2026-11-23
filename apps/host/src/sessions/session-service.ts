@@ -500,6 +500,11 @@ export class SessionService {
   private readonly liveSince = new Map<string, number>();
   /** IDX-67: send time per session until its first streamed token (first-token latency). */
   private readonly sentAt = new Map<string, number>();
+  /**
+   * ticket 1380: what the chat's turn was started with (its model chip and Claude options), recorded when the turn begins. The turn's
+   * record is stamped from this, so a model picked while the turn ran (or after it) never names the reply that was already being written.
+   */
+  private readonly turnRanWith = new Map<string, { model: string | undefined; chatOptions: Session['chatOptions'] }>();
   /** IDX-67: completed message ids already counted (a re-delivered message is never counted twice). */
   private readonly counted = new Set<string>();
   /** IDX-46: why the last launch of a session failed, so `send` can rethrow a typed error (e.g. ClaudeNotFound). */
@@ -2048,7 +2053,7 @@ export class SessionService {
       const title = MODELS.switched.title(model, this.deps.profiles.get(session.profileId).label);
       const message: Message = {
         id: `${MODELS.switched.idPrefix}${newId()}`, sessionId: id, role: 'system', ts: this.deps.now(),
-        parts: [{ type: 'notice', kind: 'info', title }],
+        parts: [{ type: 'notice', kind: 'info', title, ...(session.model !== undefined && !isAgentDefault(session.model) ? { switchedModel: session.model } : {}), ...(last.model ? { switchedFrom: last.model } : {}) }],
       };
       this.emit(id, { type: 'message', message: this.store.upsertMessage(message) });
     } catch (err) {
@@ -3754,18 +3759,25 @@ export class SessionService {
    * explicit model at that turn (an "agent picks" alias is not a model and is left out).
    */
   private stampUsage(sessionId: string, parts: DriverMessage['parts']): DriverMessage['parts'] {
-    if (!parts.some((p) => p.type === 'usage')) return parts;
+    if (!parts.some((p) => p.type === 'usage' || p.type === 'worked')) return parts;
     const session = this.store.getSession(sessionId);
     if (!session) return parts;
-    const chatModel = session.model !== undefined && !isAgentDefault(session.model) ? session.model : undefined;
+    // ticket 1380: the turn's own start (its chip then), never the chip now: a model picked later must not name this reply.
+    const ran = this.turnRanWith.get(sessionId);
+    const sentModel = ran ? ran.model : session.model;
+    const chatModel = sentModel !== undefined && !isAgentDefault(sentModel) ? sentModel : undefined;
+    const up = parts.find((p) => p.type === 'usage');
+    const reported = up?.type === 'usage' ? up.model : undefined;
     return parts.map((p) => {
+      // ticket 1380: the turn's Worked record names its model too (agents that report no usage, like Cursor, still name the reply).
+      if (p.type === 'worked') { const model = p.model ?? reported ?? chatModel; return model === undefined ? p : { ...p, model }; }
       if (p.type !== 'usage') return p;
       const model = p.model ?? chatModel;
       // ticket 166: the request stays beside the real model (the chip's value, an agent-picks alias included).
-      const requestedModel = p.requestedModel ?? session.model ?? (session.kind === 'gemini' ? MODELS.autoAlias : session.kind === 'grok' ? undefined : MODELS.defaultAlias);
+      const requestedModel = p.requestedModel ?? sentModel ?? (session.kind === 'gemini' ? MODELS.autoAlias : session.kind === 'grok' ? undefined : MODELS.defaultAlias);
       // ticket 202: the turn records the effort / fast mode / output style the chat had (Claude), only when one was chosen.
       // Ticket 499: a Grok turn already carries the effort its driver read back from Grok (own default included), so only Claude is filled in here.
-      const co = session.kind === 'claude' ? session.chatOptions : undefined;
+      const co = session.kind === 'claude' ? (ran ? ran.chatOptions : session.chatOptions) : undefined;
       return { ...p, profileId: p.profileId ?? session.profileId, ...(model === undefined ? {} : { model }), ...(requestedModel === undefined ? {} : { requestedModel }),
         ...(co?.effort === undefined || p.effort !== undefined ? {} : { effort: co.effort }),
         ...(co?.fastMode !== true || p.fastMode !== undefined ? {} : { fastMode: true }),
@@ -4748,6 +4760,7 @@ export class SessionService {
     if (status === 'working' && before.status !== 'working') this.restart.clear(id);
     // IDX-897: a turn running again ends a wait the person did not start (they took over); the host's own continue is kept.
     if (status === 'working' && before.status !== 'working') { try { this.deps.limitResume?.turnStarted(id); } catch (e) { this.deps.log(`limit resume hook failed: ${(e as Error).message}`); } }
+    if (status === 'working' && before.status !== 'working') this.turnRanWith.set(id, { model: before.model, chatOptions: before.chatOptions });
     if (status === 'working') { if (before.status !== 'working') this.workingSince.set(id, now); } else { this.workingSince.delete(id); this.stepNow.delete(id); }
     if (before.status !== status) this.deps.workChanged?.();
     return this.withTurnStart(this.store.getSession(id) ?? session);

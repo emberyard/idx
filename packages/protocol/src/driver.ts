@@ -27,7 +27,8 @@ export type Part =
   | { type: 'tool_use'; id: string; name: string; input: unknown }
   | { type: 'tool_result'; id: string; output: string; isError: boolean; /** ticket 243 */ data?: unknown; /** ticket 271: pictures the tool returned (a Read of a PNG, a screenshot), saved as files in IDX's image folder. */ images?: ToolImage[] }
   | { type: 'thinking'; text: string }
-  | { type: 'worked'; durationMs: number; toolCount: number }
+  /** ticket 1380: `model` = the model that ran the turn (stamped by the host; see schemas WorkedPart). */
+  | { type: 'worked'; durationMs: number; toolCount: number; model?: string }
   /** IDX-30: tokens, time and cost of the turn (see schemas UsagePart). */
   | { type: 'usage'; inputTokens: number; outputTokens: number; durationMs: number; costUsd: number | null; totalCostUsd: number | null; totalTokens: number;
       /** IDX-505: model calls in the turn, and the prompt size of the last one (see schemas UsagePart). */ calls?: number; lastInputTokens?: number; /** IDX-662 */ cliDurationMs?: number;
@@ -85,6 +86,10 @@ export interface NoticePartShape {
   postTokens?: number | undefined;
   limitStatus?: string | undefined;
   resetsAt?: number | undefined;
+  /** ticket 1380: on a "Model changed to …" notice, the model id the chat changed to (see schemas NoticePart). */
+  switchedModel?: string | undefined;
+  /** ticket 1380: the model the chat's last reply ran on before that change. */
+  switchedFrom?: string | undefined;
 }
 /** IDX-62: transient activity (schemas Activity). */
 export type ActivityShape =
