@@ -30,18 +30,26 @@ export class RateLimiter {
  * Failed calls are forgotten, so a retry after a refusal really retries.
  */
 export class Idempotency<T> {
-  private readonly seen = new Map<string, { at: number; p: Promise<T> }>();
+  // IDX-1366: `at` is when the call finished (undefined while it runs). A running call is never dropped, by age or by the cap:
+  // a retry of its key would otherwise run the change a second time. Only finished calls age out or make room.
+  private readonly seen = new Map<string, { at: number | undefined; p: Promise<T> }>();
   constructor(private readonly now: () => number, private readonly ttlMs: number, private readonly max: number) {}
 
   run(key: string, fn: () => Promise<T>): { p: Promise<T>; replayed: boolean } {
     const t = this.now();
-    for (const [k, v] of this.seen) if (t - v.at > this.ttlMs) this.seen.delete(k);
+    for (const [k, v] of this.seen) if (v.at !== undefined && t - v.at > this.ttlMs) this.seen.delete(k);
     const hit = this.seen.get(key);
     if (hit) return { p: hit.p, replayed: true };
     const p = fn();
-    this.seen.set(key, { at: t, p });
-    p.catch(() => { if (this.seen.get(key)?.p === p) this.seen.delete(key); });
-    while (this.seen.size > this.max) this.seen.delete(this.seen.keys().next().value as string);
+    const slot: { at: number | undefined; p: Promise<T> } = { at: undefined, p };
+    this.seen.set(key, slot);
+    p.then(() => { slot.at = this.now(); }, () => { if (this.seen.get(key) === slot) this.seen.delete(key); });
+    if (this.seen.size > this.max) {
+      for (const [k, v] of this.seen) {
+        if (this.seen.size <= this.max) break;
+        if (v.at !== undefined) this.seen.delete(k); // oldest finished first; running calls stay (they are few: the rate limit bounds them)
+      }
+    }
     return { p, replayed: false };
   }
 }

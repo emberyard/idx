@@ -1,3 +1,4 @@
+import { GEMINI_CLI } from '@idx/protocol/config'
 import { EventEmitter } from 'node:events'
 import type {
   CommandInfo, DriverEvents, EffortId, IdxPermissionMode, ModelOption, PermissionAnswer, ResumeOptions, SendInput, SessionDriver,
@@ -41,6 +42,8 @@ export class GeminiSession implements SessionDriver {
   #inner: GeminiAcpDriver | AcpHarnessDriver | GeminiDriver | null = null
   #model: string | undefined
   #modelSet = false
+  /** IDX-1366: the start or resume in progress; the next one waits for it (two at once each spawned gemini and dropped the first). */
+  #launching: Promise<void> = Promise.resolve()
 
   constructor(sessionId: string, deps: GeminiSessionDeps) {
     this.sessionId = sessionId
@@ -58,8 +61,8 @@ export class GeminiSession implements SessionDriver {
   /** The PTY id when the terminal transport runs (any window can attach a TerminalView to it). */
   get terminalId(): string | undefined { return this.#inner instanceof GeminiDriver ? this.#inner.terminalId : undefined }
 
-  async start(opts: StartOptions): Promise<void> { await (await this.#pick(opts, undefined)).start(opts) }
-  async resume(opts: ResumeOptions): Promise<void> { await (await this.#pick(opts, opts.providerSessionId)).resume(opts) }
+  async start(opts: StartOptions): Promise<void> { return this.#oneAtATime(async () => { await (await this.#pick(opts, undefined)).start(opts) }) }
+  async resume(opts: ResumeOptions): Promise<void> { return this.#oneAtATime(async () => { await (await this.#pick(opts, opts.providerSessionId)).resume(opts) }) }
   send(input: SendInput): Promise<{ messageId: string }> { return this.#require().send(input) }
   interrupt(): Promise<void> { return this.#require().interrupt() }
   answerPermission(id: string, a: PermissionAnswer): void { this.#inner?.answerPermission(id, a) }
@@ -98,6 +101,20 @@ export class GeminiSession implements SessionDriver {
     if (this.#modelSet) await inner.setModel(this.#model)
     this.#inner = inner
     return inner
+  }
+
+  /** One launch at a time: the second runs after the first settles, and finds the live process (the driver's own "already running" path). */
+  #oneAtATime(work: () => Promise<void>): Promise<void> {
+    // Review P-8: the wait is capped, so a start that hangs before its own timeout (a stuck `choose()`) cannot block every later one.
+    // Twice the start timeout: at exactly one timeout the next start raced the first one's own timeout, joined the dying process
+    // and reported success with no process left (measured in gemini-session-lock.test.ts).
+    const limit = 2 * (this.#d.acp.handshakeTimeoutMs ?? GEMINI_CLI.handshakeTimeoutMs)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const capped = Promise.race([this.#launching, new Promise<void>((r) => { timer = setTimeout(r, limit); timer.unref?.() })])
+      .finally(() => { if (timer) clearTimeout(timer) })
+    const run = capped.then(work, work)
+    this.#launching = run.catch(() => undefined)
+    return run
   }
 
   #require(): SessionDriver {
