@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { createServer as createNetServer } from 'node:net';
 import { networkInterfaces, type NetworkInterfaceInfo } from 'node:os';
 import { encode } from 'uqr';
 import { PHONE_REMOTE, isTailscaleIPv4 } from '@idx/protocol/config';
@@ -32,6 +33,15 @@ import { PHONE_UPDATES } from '@idx/protocol/config-phone-updates';
 import { ENV_SHIPPED_BUILD } from '@idx/protocol/config';
 
 export type PhoneChannel = keyof typeof PHONE_REMOTE.channelPorts;
+
+/** IDX-1364: nobody holds this port on any address (a quick bind on 0.0.0.0, closed at once). */
+function wildcardFree(port: number): Promise<boolean> {
+  return new Promise((ok) => {
+    const probe = createNetServer();
+    probe.once('error', () => ok(false));
+    probe.listen(port, PHONE_REMOTE.lanHost, () => probe.close(() => ok(true)));
+  });
+}
 
 /**
  * IDX-1364: the ports to try, in order: the stored one, this channel's default, then the shared fallback range. Never a port another
@@ -292,6 +302,9 @@ export class PhoneService {
       for (let i = 0; i < candidates.length; i += 1) {
         const port = candidates[i]!;
         try {
+          // macOS lets 127.0.0.1:P bind while another app holds *:P, and then takes that app's loopback traffic (its Tailscale Serve
+          // forwards to 127.0.0.1:P). A port another app holds on any address counts as taken.
+          if (host === PHONE_REMOTE.loopbackHost && !(await wildcardFree(port))) throw Object.assign(new Error('port in use'), { code: 'EADDRINUSE' });
           this.gateway = await this.listen(cfg, host, port);
           break;
         } catch (err) {

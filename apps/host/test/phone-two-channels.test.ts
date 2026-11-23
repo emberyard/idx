@@ -187,3 +187,31 @@ describe('IDX-1364 two IDX hosts on one Mac', { timeout: 120_000 }, () => {
     expect(back.wantedPort).toBeUndefined();
   });
 });
+
+describe('IDX-1364 loopback beside another app\'s wildcard listener', { timeout: 60_000 }, () => {
+  it('a port another app holds on 0.0.0.0 counts as taken even for a 127.0.0.1-only listener (it would steal that app\'s loopback traffic)', async () => {
+    const port = await freePort();
+    const other = createServer((c) => c.end());
+    await new Promise<void>((ok) => other.listen(port, '0.0.0.0', ok));
+    const dataDir = realpathSync(mkdtempSync(join(tmpdir(), 'idx-1364-loop-')));
+    const host = await startHost({
+      dataDir, eagerResume: 0, log: () => undefined, phoneDir: null,
+      phoneTailscale: async (p) => ({ installed: false, running: false, serveCommand: PHONE_REMOTE.tailscale.serveCommand(p) }),
+      phoneLan: { addresses: () => [ADDR], localHostName: () => null },
+      drivers: { claude: (id) => new FakeDriver(id, { autoReply: true }) }, insecureSecrets: true, phoneChannel: { channel: 'stable' },
+    });
+    try {
+      const desk = createRpcClient(new WebSocket(host.url));
+      await desk.ready;
+      const st = await desk.call('phone.configure', { enabled: true, port });
+      expect(st.listening).toBe('loopback');
+      expect(st.port).not.toBe(port);
+      expect(st.wantedPort).toBe(port);
+      desk.close();
+    } finally {
+      await host.close();
+      await new Promise<void>((ok) => other.close(() => ok()));
+      rmSync(dataDir, { recursive: true, force: true });
+    }
+  });
+});
