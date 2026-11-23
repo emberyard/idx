@@ -11,13 +11,23 @@
  * IDX-1360: it now also reports real clicks on links (ipc, one channel, the link's address only) and maps addresses in the main world.
  */
 import { contextBridge, ipcRenderer } from 'electron';
-import { ADDRESS_ATTRIBUTES, PAGE_CLICK_CHANNEL, PAGE_ROUTER, mapAttribute, mapCss } from '../shared/page-addresses';
+import { ADDRESS_ATTRIBUTES, PAGE_CLICK_CHANNEL, PAGE_ROUTER, PAGE_STRIP_CHANNEL, mapAttribute, mapCss } from '../shared/page-addresses';
 import { patchMainWorld } from './page-main-world';
 
 /** A local page, or a frame that inherits a local page's origin (srcdoc, about:blank built by script). */
 const isLocal = location.protocol === 'idx-page:' || (location.protocol === 'about:' && String(self.origin).startsWith('idx-page://'));
 
 if (isLocal) {
+  // IDX-1360 (the rule; L3-1, L3-3): a page of another folder caused this load (the view knows; it asks nothing of the page). Before any of
+  // this page's own script runs, nothing that page chose is left: the address loses its query and hash, and window.name is emptied.
+  if (location.protocol === 'idx-page:') {
+    let crossFolder = false;
+    try { crossFolder = ipcRenderer.sendSync(PAGE_STRIP_CHANNEL, location.href) === true; } catch { /* the view is gone */ }
+    if (crossFolder) {
+      try { if (location.search !== '' || location.hash !== '') history.replaceState(history.state, '', location.pathname); } catch { /* keep going */ }
+      try { window.name = ''; } catch { /* keep going */ }
+    }
+  }
   // IDX-1360 (L2-3): images and frames a script builds before (or without) adding them, and open shadow roots: mapped in the main world.
   try { contextBridge.executeInMainWorld({ func: patchMainWorld, args: [PAGE_ROUTER] }); } catch { /* the observer below still maps the document */ }
   // IDX-1360 (L2-1): Electron reports no user gesture on will-navigate. A real click (isTrusted: a page cannot make one) on a link is

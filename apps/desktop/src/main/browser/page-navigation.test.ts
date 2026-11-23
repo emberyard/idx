@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import { PageRoots, gateRequest, isOwnSender, localTargetOf, planPageNavigation, toPageUrl, type PageRoot } from './page-scheme';
+import { CrossFolderMarks, PageRoots, crossesFolder, gateRequest, isOwnSender, localTargetOf, planPageNavigation, toPageUrl, type PageRoot } from './page-scheme';
 import { realpath, stat } from 'node:fs/promises';
 
 // IDX-1360 (review 2 of #1316): a local page's own navigation to another folder, and the opaque own-sender (L2-4).
@@ -38,10 +38,27 @@ describe('IDX-1360 L2-1: a page cannot drive another folder\'s page without a cl
   it('clicked, into another top-level tree: it loads, but the query and hash are dropped', () => {
     expect(planPageNavigation(page(ATT), router(ECHO, `?q=1${PAY}`), true, roots, homes)).toEqual({ kind: 'load', path: ECHO, fileUrl: href(ECHO) });
   });
-  it('clicked, inside the same top-level tree: query and hash kept', () => {
-    expect(planPageNavigation(page(ATT), router(SIB, '?q=1#h'), true, roots, homes)).toEqual({ kind: 'load', path: SIB, fileUrl: `${href(SIB)}?q=1#h` });
+  it('clicked, inside the same top-level tree: query and hash dropped too (L3-2: one clickjacked click must not carry a payload)', () => {
+    expect(planPageNavigation(page(ATT), router(SIB, '?q=1#h'), true, roots, homes)).toEqual({ kind: 'load', path: SIB, fileUrl: href(SIB) });
     // the owner's layout: a report under ~/Library/Caches/rahul-reset links a build in another folder of the same tree
-    expect(planPageNavigation(page(REPORT), router(BUILD, '#x'), true, roots, homes)).toEqual({ kind: 'load', path: BUILD, fileUrl: `${href(BUILD)}#x` });
+    expect(planPageNavigation(page(REPORT), router(BUILD, '#x'), true, roots, homes)).toEqual({ kind: 'load', path: BUILD, fileUrl: href(BUILD) });
+  });
+  it('crossesFolder: own tree no, another folder yes, not local null (frames are judged with it)', () => {
+    expect(crossesFolder(page(ATT), router(OWN, PAY), roots)).toBe(false);
+    expect(crossesFolder(page(ATT), router(SIB), roots)).toBe(true);
+    expect(crossesFolder(router(ATT), router(ATT), roots)).toBe(true); // the router host owns no folder
+    expect(crossesFolder('https://x.test/', router(SIB), roots)).toBeNull();
+    expect(crossesFolder(page(ATT), 'https://x.test/', roots)).toBeNull();
+  });
+  it('CrossFolderMarks: per pane, keyed without the hash, used once, expire', () => {
+    let now = 0;
+    const m = new CrossFolderMarks(1000, () => now);
+    m.mark(1, 'idx-page://t/a.html');
+    expect(m.take(2, 'idx-page://t/a.html')).toBe(false);
+    expect(m.take(1, 'idx-page://t/a.html#x')).toBe(true);
+    expect(m.take(1, 'idx-page://t/a.html')).toBe(false);
+    m.mark(1, 'idx-page://t/b.html'); now = 1001;
+    expect(m.take(1, 'idx-page://t/b.html')).toBe(false);
   });
   it('never into a system path, never to a non-page, even clicked', () => {
     expect(planPageNavigation(page(ATT), router(LIB, PAY), true, roots, homes)).toEqual({ kind: 'refuse' });
@@ -67,10 +84,25 @@ describe('IDX-1360 L2-1: a page cannot drive another folder\'s page without a cl
   });
 });
 
+describe('IDX-1360 the rule: the gate notes every cross-folder page load a page caused', () => {
+  it('a frame of another folder\'s page from a page is noted; the page\'s own folder, IDX\'s own loads and subresources are not', async () => {
+    const fs = { realpath: (p: string) => realpath(p), stat: async (p: string) => { try { return { isFile: (await stat(p)).isFile() }; } catch { return null; } } };
+    const noted: string[] = [];
+    const allow = { homes, projects: () => [], opened: () => [] };
+    const att = `idx-page://${new URL(page(ATT)).host}`;
+    const base = { roots, rootOf, allow, crossFolderPage: (u: string) => noted.push(u), ...fs };
+    await gateRequest({ ...base, url: router(SIB), resourceType: 'subFrame', initiator: att }); // same tree (rule c): passes, noted
+    await gateRequest({ ...base, url: router(OWN), resourceType: 'subFrame', initiator: att }); // own tree: not noted
+    await gateRequest({ ...base, url: page(SIB), resourceType: 'mainFrame', initiator: undefined }); // IDX itself: not noted
+    expect(noted).toEqual([router(SIB)]);
+  });
+});
+
 describe('IDX-1360 L2-4: an opaque sender is its folder\'s own only for subresources', () => {
   const self = 'idx-page://' + 'c'.repeat(32);
   it('subresources keep the own-sender case; frames and main frames do not', () => {
     expect(isOwnSender('c'.repeat(32), 'null', self, 'image')).toBe(true);
+    expect(isOwnSender('c'.repeat(32), 'null', self, 'xhr')).toBe(false); // L3-5: a sandboxed document's fetch of its folder is not its own
     expect(isOwnSender('c'.repeat(32), 'null', self, 'subFrame')).toBe(false);
     expect(isOwnSender('c'.repeat(32), 'null', self, 'mainFrame')).toBe(false);
     expect(isOwnSender('c'.repeat(32), self, null, 'subFrame')).toBe(true); // a real origin is unchanged

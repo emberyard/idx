@@ -5,9 +5,10 @@ import { dirname } from 'node:path';
 import { Readable } from 'node:stream';
 import type { Session, WebFrameMain } from 'electron';
 import { HTTP_STATUS, LOCAL_PAGE } from '@idx/protocol/config-desktop';
+import { fileUrlOfPath } from './url';
 import {
-  PageApprovals, PageRoots, RedirectGuard, isSystemPath, isWideFolder, gateRequest, pageFilePath, planPageNavigation, planPageResponse, rewriteFileUrls,
-  toPageUrl, toShownUrl, type AllowContext, type PageRoot,
+  CrossFolderMarks, PageApprovals, PageRoots, RedirectGuard, crossesFolder, isEmbedAllowed, isSystemPath, isWideFolder, gateRequest, pageFilePath, planPageNavigation, planPageResponse, rewriteFileUrls,
+  localTargetOf, toPageUrl, toShownUrl, type AllowContext, type PageRoot,
 } from './page-scheme';
 
 /** IDX-1333: one table of page folders for the whole app (tokens are per folder, valid for this launch). */
@@ -16,6 +17,10 @@ const roots = new PageRoots();
 const approvals = new PageApprovals();
 /** IDX-1359: requests a web redirect brought into the scheme. */
 const redirects = new RedirectGuard();
+/** IDX-1360 (the rule): cross-folder page loads, for the pane preload to strip (query, hash, window.name) before the page's script runs. */
+const marks = new CrossFolderMarks();
+export const markCrossFolderLoad = (wcId: number, url: string): void => marks.mark(wcId, url);
+export const takeCrossFolderLoad = (wcId: number, url: string): boolean => marks.take(wcId, url);
 
 const realOr = (p: string): string => { try { return realpathSync(p); } catch { return p; } };
 const rootOf = (folder: string): PageRoot => {
@@ -48,6 +53,15 @@ export function ownerLoadUrlFor(url: string): string {
   if (p !== null) { openedFolders.add(dirname(p)); openedFolders.add(realOr(dirname(p))); }
   return loadUrlFor(asFile);
 }
+/**
+ * IDX-1360 (L3-4): a restored tab that a page (not the owner) navigated to: a local page loads without its query and hash, through its own
+ * folder, and its folder is NOT added to the folders the owner opened. Any other address is loaded as the owner's (web pages keep theirs).
+ */
+export function restoredLoadUrlFor(url: string): string {
+  const p = isLocalPageUrl(url) ? null : pageFilePath(url);
+  if (p === null) return isLocalPageUrl(url) ? 'about:blank' : ownerLoadUrlFor(url);
+  return loadUrlFor(fileUrlOfPath(p));
+}
 /** The address the person sees (and the tab keeps) for what the view has loaded. */
 export const shownUrlOf = (url: string): string => toShownUrl(url, roots);
 export const isLocalPageUrl = (url: string): boolean => url.startsWith(`${LOCAL_PAGE.scheme}:`);
@@ -58,6 +72,24 @@ export const isLocalPageUrl = (url: string): boolean => url.startsWith(`${LOCAL_
  * tree). The target is checked as the gate would check it (resolved path not a system path, and its own folder serves it), because a load
  * the view starts has no initiator and the gate takes it as the owner's.
  */
+/**
+ * IDX-1360 (the rule; L3-1): a frame (not the main frame) about to navigate. `parentUrl` is the page that holds the frame, `initiatorUrl`
+ * the page that asked (a named target can be another frame). Judged from both: a load into another folder than either is refused when it
+ * carries a query or hash (will-frame-navigate cannot rewrite it) or when the embed rule refuses it from the holding page's folder.
+ * Anything else goes on (the gate then checks it again and notes it, so the preload clears window.name).
+ */
+export function frameNavigationRefused(parentUrl: string | null, initiatorUrl: string | null, toUrl: string): boolean {
+  const target = localTargetOf(toUrl);
+  if (target === null) return false;
+  const crosses = [parentUrl, initiatorUrl].map((u) => (u ? crossesFolder(u, toUrl, roots) : null));
+  if (!crosses.some((c) => c === true)) return false;
+  if (target.search !== '' || target.hash !== '') return true;
+  const holder = parentUrl ? roots.get(hostOf(parentUrl)) : undefined;
+  if (crosses[0] === true && !holder) return true; // held by a page that owns no folder (the router host, an unknown token)
+  return !!holder && !isEmbedAllowed([target.path, realOr(target.path)], [holder.shown, holder.real], allow);
+}
+const hostOf = (u: string): string => { try { return new URL(u).host; } catch { return ''; } };
+
 /** True when a local page's main-frame navigation to `toUrl` leaves its own folder tree (pageNavigationFor then decides). */
 export const isCrossFolderNavigation = (fromUrl: string, toUrl: string): boolean => {
   const plan = planPageNavigation(fromUrl, toUrl, false, roots, allow.homes);
@@ -117,7 +149,7 @@ export function installPageProtocol(s: Session): void {
     try { frameOrigin = details.initiatorOrigin === 'null' ? nearestOrigin(navigation ? (details.frame?.parent ?? details.frame) : details.frame) : null; } catch { frameOrigin = null; }
     gateRequest({
       url: details.url, resourceType: details.resourceType, initiator: details.initiatorOrigin, nearestOrigin: frameOrigin,
-      roots, rootOf, allow, approve: (u) => approvals.approve(u), ...fsDeps,
+      roots, rootOf, allow, approve: (u) => approvals.approve(u), crossFolderPage: (u) => { if (details.webContentsId !== undefined) marks.mark(details.webContentsId, u); }, ...fsDeps,
     }).then((plan) => callback(plan), () => callback({ cancel: true }));
   });
   s.protocol.handle(LOCAL_PAGE.scheme, async (request) => {

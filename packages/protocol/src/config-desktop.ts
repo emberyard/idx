@@ -476,6 +476,8 @@ export const LOCAL_PAGE = {
   clickPollMs: 20,
   clickKeep: 8,
   clickUrlMaxChars: 8192,
+  /** IDX-1360: a cross-folder page load the gate noted waits this long for its document's preload to ask (it asks at document start). */
+  markTtlMs: 30_000,
   /** Script stays on (reports need it); the page can still load web css, fonts and images, but cannot fetch, post or open sockets to another origin. */
   csp: "connect-src 'self'; form-action 'self'; base-uri 'self'; object-src 'none'",
 } as const;

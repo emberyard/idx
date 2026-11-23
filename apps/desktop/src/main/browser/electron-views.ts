@@ -10,8 +10,11 @@ import { presentedFrameAvailable } from './presented-frame';
 import { BLANK_PAGE_SCRIPT } from './load-error';
 import { isPageNavigationAllowed, isPageOpenableUrl } from './url';
 import { join } from 'node:path';
-import { installPageProtocol, isCrossFolderNavigation, isLocalPageUrl, loadUrlFor, ownerLoadUrlFor, pageNavigationFor, shownUrlOf } from './page-protocol';
-import { PAGE_CLICK_CHANNEL } from '../../shared/page-addresses';
+import {
+  frameNavigationRefused, installPageProtocol, isCrossFolderNavigation, isLocalPageUrl, loadUrlFor, markCrossFolderLoad, ownerLoadUrlFor, pageNavigationFor, restoredLoadUrlFor,
+  shownUrlOf, takeCrossFolderLoad,
+} from './page-protocol';
+import { PAGE_CLICK_CHANNEL, PAGE_STRIP_CHANNEL } from '../../shared/page-addresses';
 import { isRefusedRedirect, localTargetOf } from './page-scheme';
 
 /**
@@ -209,7 +212,7 @@ export function createElectronView(partition: string, cb: ViewCallbacks): ViewHa
       const to = event.url;
       void clickedFor(to)
         .then((clicked) => pageNavigationFor(from, to, clicked))
-        .then((r) => { if (r !== 'refuse' && r !== 'same' && !wc.isDestroyed() && wc.getURL() === from) wc.loadURL(r).catch(fail); })
+        .then((r) => { if (r !== 'refuse' && r !== 'same' && !wc.isDestroyed() && wc.getURL() === from) { markCrossFolderLoad(wc.id, r); wc.loadURL(r).catch(fail); } })
         .catch(fail);
       return;
     }
@@ -219,6 +222,23 @@ export function createElectronView(partition: string, cb: ViewCallbacks): ViewHa
     // IDX-1333: a link to another local page loads it through the scheme too (scoped to that page's folder), never as file://.
     const via = loadUrlFor(event.url);
     if (via !== event.url) { event.preventDefault(); wc.loadURL(via).catch(fail); }
+  });
+  // IDX-1360 (the rule; L3-1): a frame is judged from the page that holds it and the page that asked. Another folder's page never gets a
+  // query or hash a page chose (this hook cannot rewrite one, so such a load is refused), and the embed rule applies from the holder.
+  wc.on('will-frame-navigate', (e) => {
+    if (e.isMainFrame) return;
+    let parentUrl: string | null = null;
+    let initiatorUrl: string | null = null;
+    try { parentUrl = e.frame?.parent?.url ?? null; } catch { /* frame gone */ }
+    try { initiatorUrl = e.initiator?.url ?? null; } catch { /* frame gone */ }
+    if (frameNavigationRefused(parentUrl, initiatorUrl, e.url)) e.preventDefault();
+  });
+  // IDX-1360 (the rule; L3-3): each local document's preload asks, before the page's own script, whether a page of another folder caused
+  // this load; if so it drops the address's query and hash and clears window.name.
+  wc.ipc.on(PAGE_STRIP_CHANNEL, (e, url: unknown) => {
+    let local = false;
+    try { local = isLocalPageUrl(e.senderFrame?.url ?? ''); } catch { /* frame gone */ }
+    e.returnValue = local && typeof url === 'string' && url.length <= LOCAL_PAGE.clickUrlMaxChars && takeCrossFolderLoad(wc.id, url);
   });
   wc.setWindowOpenHandler(({ url }) => {
     if (isPageOpenableUrl(url)) cb.onOpenUrl(url);
@@ -230,6 +250,7 @@ export function createElectronView(partition: string, cb: ViewCallbacks): ViewHa
         .then((clicked) => (clicked ? pageNavigationFor(from, url, true) : 'refuse'))
         .then((r) => {
           if (r === 'refuse' || wc.isDestroyed() || wc.getURL() !== from) return;
+          if (r !== 'same') markCrossFolderLoad(wc.id, r);
           wc.loadURL(r === 'same' ? loadUrlFor(url) : r).catch(fail);
         })
         .catch(fail);
@@ -271,7 +292,12 @@ export function createElectronView(partition: string, cb: ViewCallbacks): ViewHa
   wc.on('did-finish-load', () => { if (device) void applyDevice(lastScale); });
 
   const handle: ViewHandle = {
-    load: (url) => { wc.loadURL(ownerLoadUrlFor(url)).catch(fail); },
+    // IDX-1360 (L3-4): a restored tab a page navigated to loads as the page left it, never as the owner's own load: no query or hash, and
+    // its folder does not become one the owner opened (rule b).
+    load: (url, opts) => {
+      if (opts?.byPage) { const via = restoredLoadUrlFor(url); markCrossFolderLoad(wc.id, via); wc.loadURL(via).catch(fail); return; }
+      wc.loadURL(ownerLoadUrlFor(url)).catch(fail);
+    },
     url: () => shownUrlOf(wc.getURL()),
     title: () => wc.getTitle(),
     loading: () => wc.isLoading(),

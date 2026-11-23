@@ -13,7 +13,8 @@ import { clampViewRect } from './view-bounds';
 import { clickPageScript, parsePageAnswer, readPageScript, typePageScript } from './drive-page';
 
 export interface ViewHandle {
-  load(url: string): void;
+  /** IDX-1360 (L3-4): `byPage` = a restored tab a page navigated to (not the owner): loaded without the owner's rights. */
+  load(url: string, opts?: { byPage?: boolean }): void;
   url(): string;
   title(): string;
   loading(): boolean;
@@ -77,7 +78,7 @@ export interface ViewHost {
   zoomFactor(): number;
 }
 /** What persists per project (IDX-65): tabs (url, title, zoom, device, throttle), the active tab, recent URLs. */
-export interface SavedTab { id: string; url: string; title: string; zoom: number; device: DeviceMode | null; throttle: ThrottleId }
+export interface SavedTab { id: string; url: string; title: string; zoom: number; device: DeviceMode | null; throttle: ThrottleId; /** IDX-1360: a page, not the owner, navigated the tab here. */ byPage?: boolean | undefined }
 export interface SavedProject { tabs: SavedTab[]; activeId: string | null; recent: string[] }
 export type SavedBrowser = Record<string, SavedProject>;
 
@@ -130,6 +131,9 @@ interface Tab {
   loadedAt: number | null;
   /** IDX-556: where the view was last placed (window DIP) and the window's zoom then; null = not on screen. */
   shown: { page: Rect; devtools: Rect | null; zoom: number } | null;
+  /** IDX-1360 (L3-4): the address the owner last loaded in this tab ('' = none), and whether a page has since moved the tab elsewhere. */
+  ownerUrl: string;
+  byPage: boolean;
 }
 interface Placement { windowId: string; rect: Rect }
 
@@ -152,7 +156,7 @@ export class BrowserManager {
       const ids: string[] = [];
       for (const s of p.tabs) {
         if (this.tabs.has(s.id)) continue;
-        this.tabs.set(s.id, this.blank(s.id, projectId, { url: s.url, title: s.title, zoom: s.zoom, device: s.device, throttle: s.throttle }));
+        this.tabs.set(s.id, this.blank(s.id, projectId, { url: s.url, title: s.title, zoom: s.zoom, device: s.device, throttle: s.throttle, byPage: s.byPage === true, ownerUrl: s.byPage === true ? '' : s.url }));
         ids.push(s.id);
       }
       this.order.set(projectId, ids);
@@ -169,7 +173,7 @@ export class BrowserManager {
   private blank(id: string, projectId: string, s: Partial<Tab> = {}): Tab {
     return {
       id, projectId, view: null, url: '', title: '', favicon: null, zoom: 1, device: null, throttle: 'none', devtools: null,
-      console: [], errors: 0, warnings: 0, find: null, scale: 1, loaded: false, error: null, loadedAt: null, shown: null, ...s,
+      console: [], errors: 0, warnings: 0, find: null, scale: 1, loaded: false, error: null, loadedAt: null, shown: null, ownerUrl: '', byPage: false, ...s,
     };
   }
 
@@ -274,6 +278,8 @@ export class BrowserManager {
     if (!isNavigableInPanel(url)) { this.setError(t, { kind: 'unsupported', url: url.slice(0, BROWSER_LOAD.urlMaxChars), code: null, detail: '' }); return; }
     t.error = null;
     t.url = url;
+    t.ownerUrl = url;
+    t.byPage = false;
     t.loaded = true;
     this.ensureView(t).load(url);
     this.sync(t.projectId);
@@ -586,7 +592,7 @@ export class BrowserManager {
     for (const [projectId, ids] of this.order) {
       const tabs = ids.flatMap((id) => {
         const t = this.tabs.get(id);
-        return t ? [{ id, url: this.urlOf(t), title: t.view?.title() || t.title, zoom: t.zoom, device: t.device, throttle: t.throttle }] : [];
+        return t ? [{ id, url: this.urlOf(t), title: t.view?.title() || t.title, zoom: t.zoom, device: t.device, throttle: t.throttle, ...(t.byPage ? { byPage: true } : {}) }] : [];
       });
       const recent = this.recent.get(projectId) ?? [];
       if (tabs.length === 0 && recent.length === 0) continue;
@@ -668,6 +674,7 @@ export class BrowserManager {
 
   private noteVisit(t: Tab, url: string): void {
     t.url = url;
+    t.byPage = url !== t.ownerUrl; // IDX-1360 (L3-4): anything but the owner's own address was reached by the page
     t.loadedAt = Date.now();
     // IDX-527: local files are remembered too (the start page offers the last one).
     // IDX-631: never a sign-in page, never a query string or fragment (tokens, codes, tracking); a search keeps only its text.
@@ -696,7 +703,7 @@ export class BrowserManager {
       const r = host ? clampViewRect(where.rect, host.contentSize(), this.d.topInset, host.zoomFactor()) : null;
       if (!host || !r) { this.detachTab(tabId); continue; }
       const view = this.ensureView(t);
-      if (!t.loaded && t.url !== '') { t.loaded = true; view.load(t.url); } // a restored tab loads on first show
+      if (!t.loaded && t.url !== '') { t.loaded = true; view.load(t.url, t.byPage ? { byPage: true } : undefined); } // a restored tab loads on first show
       const lay = tabLayout(r, t.device, t.devtools);
       if (t.scale !== lay.scale) { view.setDevice(t.device, lay.scale); t.scale = lay.scale; }
       if (this.attached.get(tabId) !== where.windowId) {

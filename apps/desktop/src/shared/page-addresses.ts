@@ -9,6 +9,8 @@
 export const PAGE_ROUTER = 'idx-page://file';
 /** IDX-1360: the pane preload tells the view of a real (isTrusted) click on a link, with the link's address. */
 export const PAGE_CLICK_CHANNEL = 'idx-page:link-click';
+/** IDX-1360: the pane preload asks (sync, at document start) whether a page of another folder caused this load. */
+export const PAGE_STRIP_CHANNEL = 'idx-page:cross-folder-load';
 /** Attributes that carry addresses (style: only its url() values). xlink:href is SVG's older href. */
 export const ADDRESS_ATTRIBUTES: readonly string[] = ['src', 'href', 'srcset', 'imagesrcset', 'poster', 'data', 'action', 'xlink:href', 'style'];
 
