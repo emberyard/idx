@@ -112,7 +112,7 @@ export function roomOf(el: Element, reserve = 0): number {
   const cs = getComputedStyle(el);
   const w = parseFloat(cs.width);
   if (Number.isFinite(w) && w > 0) {
-    const edge = cs.boxSizing === 'border-box' ? ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth'].reduce((sum, k) => sum + (parseFloat(cs[k as 'paddingLeft']) || 0), 0) : 0;
+    const edge = cs.boxSizing !== 'content-box' ? ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth'].reduce((sum, k) => sum + (parseFloat(cs[k as 'paddingLeft']) || 0), 0) : 0;
     return w - edge - reserve + ROOM_SLACK_PX;
   }
   // No computed width (a test DOM): the drawn width, else the rounded one.
