@@ -48,6 +48,7 @@ export const LAB_HOMES = {
   'settings.cli-bridge': 'connections',
   'desktop.browser': 'phone',
   'phone.voice-notes': 'phone',
+  'phone.keep-awake': 'phone',
 } as const;
 export type LabHomeId = keyof typeof LAB_HOMES;
 export type LabHome = (typeof LAB_HOMES)[LabHomeId];
@@ -152,6 +153,7 @@ export const CAPABILITIES: readonly Capability[] = [
   { id: 'lan', name: 'Home Wi-Fi for the phone', line: 'The phone page would also be reachable on your home network.', group: 'needs', control: { kind: 'phone', field: 'lan' }, defaultOn: false, reason: 'That exposes this Mac on the local network.', show: show('phone') },
   { id: 'away-address', name: 'Away address', line: 'A saved address lets you reach this Mac from elsewhere. You type it yourself.', group: 'needs', control: { kind: 'phone', field: 'away' }, defaultOn: false, reason: 'An address off this Mac needs one explicit yes.', show: show('phone') },
   { id: 'browser-chat', name: 'Browser chat', line: 'A chat page on the phone address. It stays off until you turn it on.', group: 'needs', control: { kind: 'lab', labId: 'desktop.browser' }, defaultOn: false, reason: 'The page is served on the phone address.', show: show('phone') },
+  { id: 'phone-keep-awake', name: 'Keep the Mac awake for the phone', line: 'On the power adapter the Mac stays awake so the phone can reach it.', group: 'needs', control: { kind: 'lab', labId: 'phone.keep-awake' }, defaultOn: false, reason: 'It keeps the Mac awake while nothing is working.', show: show('phone') },
   { id: 'codex', agent: 'codex', name: 'Codex as an agent', line: 'Codex is in the agent picker, and you approve each change it makes.', group: 'agents', control: { kind: 'lab', labId: 'agents.codex' }, defaultOn: true, show: show('profiles') },
 ];
 

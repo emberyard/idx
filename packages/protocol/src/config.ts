@@ -15542,6 +15542,8 @@ export const KEEP_AWAKE = {
   modes: ['always', 'ac', 'never'] as const,
   defaultMode: 'ac' as 'always' | 'ac' | 'never',
   blockerType: 'prevent-app-suspension' as const,
+  /** IDX-1185: Labs switch (ships Off). On, with phone access on and a phone paired, the Mac stays awake on the power adapter so the phone can reach it. */
+  phoneLabId: 'phone.keep-awake',
   /** Main lets go this long after the host says all work is idle (a turn goes idle for a moment between steps). */
   graceMs: 5_000,
   /** The host re-checks this often, and repeats "still working" at the same pace while work runs. */
@@ -15567,7 +15569,8 @@ export const KEEP_AWAKE = {
 export type KeepAwakeMode = (typeof KEEP_AWAKE.modes)[number];
 /** What the host tells main (event `power.keepAwake`, method `power.keepAwake`), and what main tells the windows. */
 /** `held` (IDX-1265): chats the person asked to keep the Mac awake for, counted even while idle and whatever the mode (their explicit choice). */
-export interface KeepAwakeWork { chats: number; jobs: number; mode: KeepAwakeMode; held?: number | undefined }
+/** `phone` (IDX-1185): the Labs switch `phone.keep-awake` is on and a phone can reach this Mac; main holds only on the power adapter, never with Never. */
+export interface KeepAwakeWork { chats: number; jobs: number; mode: KeepAwakeMode; held?: number | undefined; phone?: boolean | undefined }
 export interface KeepAwakeNote { holding: boolean; chats: number; jobs: number }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -15943,6 +15946,13 @@ export const LABS = {
       writes: 'Keeps the audio in memory and in one temporary file while it is turned into text, then deletes both. Sends the audio to AssemblyAI only when a key is saved in Settings ▸ Phone, and deletes the transcript there after. Nothing is stored.',
       since: '0.1.89', ships: 'on', limited: { kind: 'projects' },
     },
+    {
+      // IDX-1185 (port of #962): acts on its own (holds a power assertion while nothing works), so it is a Labs switch and ships Off.
+      id: 'phone.keep-awake', name: 'Keep the Mac awake for the phone',
+      what: 'While phone access is on and a phone is paired, this Mac does not go to sleep on its own while it is on the power adapter, so the phone can still reach it. The screen may still turn off. On battery, or with Keep the Mac awake set to Never, it lets the Mac sleep as usual.',
+      writes: 'Nothing. It only stops the Mac from going to sleep on its own while on the power adapter.',
+      since: '0.1.93', ships: 'off', limited: { kind: 'projects' },
+    },
   ] as readonly LabFeature[],
   states: LAB_STATES,
   /** The host keeps each switch as one row of the `settings` table, key `lab:<id>` (no migration, so an older build can still open the file). */
@@ -15970,6 +15980,7 @@ export const LABS = {
       'chats.worktree-per-task': 'A new chat in a git project works in its own copy.',
       'chats.memory-vectors': 'Re-ranks project-memory search with a small local hash.',
       'desktop.browser': 'Opens a chat page in a browser on the phone address.',
+      'phone.keep-awake': 'Keeps the Mac awake on the power adapter so the phone can reach it.',
     } as Readonly<Record<string, string>>,
     empty: 'No Labs features yet. A feature that needs a switch appears here in the release that adds it.',
     /** IDX-1183: the section's own heading (the page is already titled Labs). */
