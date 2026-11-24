@@ -63,7 +63,7 @@ export class SyncCheckService {
     if (this.inFlight && this.inFlight.scope === scope) return this.inFlight.p;
     const job = this.compute(p.projectId).catch((err: unknown) => { this.d.log('sync check failed', err); throw err; })
       .then((result) => { this.cache = { at: this.d.now(), scope, result }; return result; })
-      .finally(() => { this.inFlight = null; });
+      .finally(() => { if (this.inFlight?.p === job) this.inFlight = null; });
     this.inFlight = { scope, p: job };
     return job;
   }
