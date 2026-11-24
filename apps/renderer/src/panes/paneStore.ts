@@ -48,7 +48,7 @@ function readSizes(): Record<string, PaneSizes> {
   }
 }
 
-/** IDX-1403: the Details width the person dragged (one for the whole Mac), or null for the default. */
+/** ticket 1403: the Details width the person dragged (one for the whole Mac), or null for the default. */
 function readDetailsWidth(): number | null {
   try {
     const n = Number(localStorage.getItem(PANES.detailsWidthKey));
@@ -65,7 +65,7 @@ export const detailsWidthOf = (px: number | null): number => (px === null ? PANE
 export const useDetailsWidth = (): number => usePaneStore((s) => detailsWidthOf(s.detailsWidth));
 
 interface PaneStore {
-  /** IDX-1403: the Details column's dragged width (null = the default), on this Mac. */
+  /** ticket 1403: the Details column's dragged width (null = the default), on this Mac. */
   detailsWidth: number | null;
   setDetailsWidth(px: number | null): void;
   /** Sizes the person dragged, per chat (the same key as the layout). */

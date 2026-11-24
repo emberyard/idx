@@ -41,7 +41,7 @@ export function AppShell({ topBar, sidebar, main, panel, details }: { topBar: Re
   const docked = sidebarWanted ? sidebarWidth : 0;
   const wantsGroups = groupKinds(layoutHere).length > 0 || askedTab !== 'info';
   const wantsDetails = hasPane(layoutHere, 'info') || askedTab === 'info';
-  const detailsW = useDetailsWidth(); // IDX-1403: the width the person dragged Details to
+  const detailsW = useDetailsWidth(); // ticket 1403: the width the person dragged Details to
   const placement = panePlacement(windowWidth, docked, rightOpen && wantsDetails && !!details, rightOpen && wantsGroups, detailsW);
   const maximizedNow = useIdx((s) => s.panelMaximized);
   const detailsOn = rightOpen && wantsDetails && !!details && placement === 'dock' && !maximizedNow;

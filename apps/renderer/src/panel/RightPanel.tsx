@@ -103,7 +103,7 @@ function PanelBack() {
 export interface PaneGroup { focused: boolean; maxCols: number; idBase: string }
 
 /**
- * Details: a column beside the chat (a hairline at its left), never a tab among the panes. It scrolls on its own. IDX-1403: its left edge drags
+ * Details: a column beside the chat (a hairline at its left), never a tab among the panes. It scrolls on its own. ticket 1403: its left edge drags
  * (arrow keys too) between `PANES.detailsMin` and `detailsMax`; the width is remembered on this Mac and a double-click puts the default back.
  */
 export function DetailsColumn({ views, alone = false }: { views: Partial<Record<PanelTab, ReactNode>>; alone?: boolean }) {

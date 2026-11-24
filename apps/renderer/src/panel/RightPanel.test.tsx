@@ -181,7 +181,7 @@ it('the Details column is its own region with its own scroll, and the panel show
   expect(within(col).getByText('details view')).toBeInTheDocument();
 });
 
-it('IDX-1403: the Details column resizes from its left edge, stays in bounds, is remembered on this Mac, and a double-click puts the default back', () => {
+it('ticket 1403: the Details column resizes from its left edge, stays in bounds, is remembered on this Mac, and a double-click puts the default back', () => {
   renderWithIdx(<DetailsColumn views={views} />, { state: inProject });
   const col = screen.getByRole('region', { name: 'Details' });
   const edge = within(col).getByRole('separator', { name: 'Resize Details' });
@@ -198,7 +198,7 @@ it('IDX-1403: the Details column resizes from its left edge, stays in bounds, is
   expect(localStorage.getItem(PANES.detailsWidthKey)).toBeNull();
 });
 
-it('IDX-1403: Details alone (no chat beside it) fills its place and has no resize edge', () => {
+it('ticket 1403: Details alone (no chat beside it) fills its place and has no resize edge', () => {
   renderWithIdx(<DetailsColumn views={views} alone />, { state: inProject });
   const col = screen.getByRole('region', { name: 'Details' });
   expect(within(col).queryByRole('separator')).toBeNull();
