@@ -119,7 +119,9 @@ describe('reading a folder (IDX-706)', () => {
     git(dir, 'init', '-q', '-b', 'main'); write(join(dir, 'a.txt')); git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', 'one');
     git(dir, 'remote', 'add', 'origin', bare); git(dir, 'push', '-q', '-u', 'origin', 'main');
     const clean = await read(dir);
-    expect(clean).toMatchObject({ dirty: 0, unpushed: 0, remote: bare });
+    // A local-path remote longer than PROJECT_CARDS.remoteMaxChars is shown clipped; a long temp folder (macOS) makes it long.
+    const shown = bare.length > PROJECT_CARDS.remoteMaxChars ? `${bare.slice(0, PROJECT_CARDS.remoteMaxChars - 1)}…` : bare;
+    expect(clean).toMatchObject({ dirty: 0, unpushed: 0, remote: shown });
     expect(composeCard({ id: 'p' }, clean, { chats: 0, lastChatAt: null }, 1, Date.now()).unsaved).toBe(false);
     write(join(dir, 'b.txt')); git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', 'two');
     const ahead = await read(dir);

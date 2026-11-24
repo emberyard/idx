@@ -504,6 +504,11 @@ export class PhoneService {
     return issued;
   }
 
+  /** IDX-1185: phone access is on and at least one phone is paired (what "Keep the Mac awake for the phone" waits for). */
+  reachable(): boolean {
+    return this.store.config().enabled && this.store.devices().length > 0;
+  }
+
   async status(fresh = false): Promise<PhoneRemoteStatus> {
     await this.applying;
     const cfg = this.store.config();

@@ -2,7 +2,7 @@ import { getPreloadMock as pm } from '../test/preloadMock';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { COMPOSER } from '#config';
-import { makeSession } from '../test/fixtures';
+import { makeProject, makeSession } from '../test/fixtures';
 import { fakeDrop } from '../test/fakeDrop';
 import { renderWithIdx } from '../test/render';
 import { ToastViewport } from '../ui';
@@ -141,6 +141,40 @@ describe('smart paste', () => {
     expect(await screen.findByText('spec.pdf')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'My Shot.png' })).toBeInTheDocument();
     expect(box).toHaveValue('');
+  });
+  it('a path paste that finishes after the chat changes does not replace the other chat’s draft', async () => {
+    let release: (rows: { path: string; ok: false; reason: 'missing' }[]) => void = () => undefined;
+    vi.mocked(pm().prepareAttachments).mockImplementationOnce(() => new Promise((resolve) => { release = resolve; }));
+    const { store } = renderWithIdx(<Composer />, {
+      state: {
+        activeProjectId: 'p1',
+        projects: { p1: makeProject({ id: 'p1', path: '/work/idx' }) },
+        activeSessionByProject: { p1: 's2' },
+        sessions: {
+          s1: makeSession({ id: 's1', projectId: 'p1', title: 'One' }),
+          s2: makeSession({ id: 's2', projectId: 'p1', title: 'Two' }),
+        },
+      },
+    });
+    const box = () => screen.getByRole('textbox', { name: 'Message' });
+    fireEvent.change(box(), { target: { value: 'keep this' } });
+    act(() => store.setState({ activeSessionByProject: { p1: 's1' } }));
+    expect(box()).toHaveValue('');
+    fireEvent.paste(box(), textPaste('/usr/bin/nothing-here'));
+    act(() => store.setState({ activeSessionByProject: { p1: 's2' } }));
+    expect(box()).toHaveValue('keep this');
+    await act(async () => { release([{ path: '/usr/bin/nothing-here', ok: false, reason: 'missing' }]); });
+    expect(box()).toHaveValue('keep this');
+  });
+  it('typing while a missing path paste is still resolving keeps what was typed', async () => {
+    let release: (rows: { path: string; ok: false; reason: 'missing' }[]) => void = () => undefined;
+    vi.mocked(pm().prepareAttachments).mockImplementationOnce(() => new Promise((resolve) => { release = resolve; }));
+    renderWithIdx(<Composer />, { state });
+    const box = screen.getByRole('textbox', { name: 'Message' });
+    fireEvent.paste(box, textPaste('/usr/bin/nothing-here'));
+    fireEvent.change(box, { target: { value: 'typed now' } });
+    await act(async () => { release([{ path: '/usr/bin/nothing-here', ok: false, reason: 'missing' }]); });
+    expect(box).toHaveValue('typed now');
   });
   it('a pasted path that does not exist is just text', async () => {
     vi.mocked(pm().prepareAttachments).mockResolvedValueOnce([{ path: '/usr/bin/nothing-here', ok: false, reason: 'missing' }]);

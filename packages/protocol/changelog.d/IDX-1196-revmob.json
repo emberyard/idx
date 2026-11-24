@@ -1,0 +1,10 @@
+{
+  "headline": "The iPhone app keeps a queued message, a reconnect, and a saved list from stepping on each other.",
+  "behind": [
+    "A dropped socket no longer marks the phone offline after a newer socket is already up, and a listener removed after reconnect stops receiving.",
+    "A message queued while the Mac is away stays at the front of the queue until the send finishes, and it is read back after a relaunch.",
+    "A diff line that starts with dashes is kept once the hunk begins, and a no-newline marker does not shift the line numbers.",
+    "A web address that includes parentheses, such as a Wikipedia title, is kept whole.",
+    "Lists saved for one Mac no longer overwrite another Mac's file, and an in-flight home load is dropped when that Mac is forgotten."
+  ]
+}

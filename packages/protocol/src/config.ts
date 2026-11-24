@@ -1649,6 +1649,8 @@ export const PHONE_REMOTE = {
   http: { ok: 200, found: 302, badRequest: 400, unauthorized: 401, forbidden: 403, notFound: 404, methodNotAllowed: 405, conflict: 409, gone: 410, tooMany: 429, error: 500, unavailable: 503 },
   /** WebSocket close code when the host side of a phone socket went away. */
   wsCloseHostGone: 1011,
+  /** WebSocket close code when frames queued past the burst while the host socket was still connecting (RFC 6455 policy violation). */
+  wsCloseOverflow: 1008,
   /** Host methods a phone may call. Everything else is refused before it reaches the host. */
   methods: [
     'host.ping', 'host.version', 'host.hello', 'profile.list', 'project.list', 'session.list', 'session.messages', 'attention.list',
@@ -3485,6 +3487,7 @@ export const MODELS = {
       chars: 'Use letters, digits and . _ - : / @ only',
       long: 'That id is too long',
       listed: 'That model is already in the list',
+      save: "The model id wasn't saved",
     },
   },
 } as const;
@@ -5052,7 +5055,9 @@ export const NEEDS_YOU = {
   openChat: 'Open chat',
   dockAll: 'All that need you…',
   nextChat: 'Next chat that needs you',
+  prevChat: 'Previous chat that needs you',
   jumpToNext: 'Jump to the next chat that needs you',
+  jumpToPrev: 'Jump to the previous chat that needs you',
   /**
    * IDX-426: a rail row is the question on line 1 (never shortened for a status word); on wide windows (LAYOUT.wide, like a chat row's
    * second line, ticket 217) line 2 holds "Stopped · project". Narrower, line 2 is left out and the same words stay in the hover text
@@ -5618,6 +5623,9 @@ export const LIVE_STATUS = {
      * it says how long, what the CLI last said about it, and offers the three ways on.
      */
     stalled: (ago: string): string => `No activity for ${ago}`,
+    /** IDX-1196: the stalled clock as a screen reader hears it before a whole minute has passed (never a second count that would be re-read each tick). */
+    stalledUnderMinute: 'under a minute',
+    stalledMinutes: (minutes: number): string => `${minutes} min`,
     stalledWhy: (cli: string): string => `${cli} has reported nothing since then. It may be thinking, retrying or stuck; nothing has been stopped.`,
     keepWaiting: 'Keep waiting',
     keepWaitingTitle: 'Hide these choices until the agent says something again',
@@ -8945,6 +8953,8 @@ export const SHORTCUTS = [
   // IDX-1264: All chats, the full list of every chat (search, filters, select many). ⌘⇧K was free (checked by the conflict test); ⌘K searches everything.
   { id: 'chats.go', keys: ['mod+shift+k'], label: 'All chats', scope: 'app', menu: 'go', menuLabel: 'All Chats', command: 'go-all-chats' },
   { id: 'attention.next', keys: ['mod+shift+u'], label: NEEDS_YOU.nextChat, scope: 'app', menu: 'go', menuLabel: 'Next Needs You', command: 'next-needs-you' },
+  // IDX-1194: the other direction. ⌥⌘U is free in the app. Inside a focused Browser page Chrome keeps ⌥⌘U (view source); that surface does not forward this chord.
+  { id: 'attention.prev', keys: ['mod+alt+u'], label: NEEDS_YOU.prevChat, scope: 'app', menu: 'go', menuLabel: 'Previous Needs You', command: 'prev-needs-you' },
   { id: 'project.prev', keys: ['mod+shift+['], label: 'Previous project tab', scope: 'app', menu: 'go', menuLabel: 'Previous Project', command: 'prev-project' },
   // IDX-182: the quick switcher (VS Code / Cursor / Linear habit): fuzzy projects and chats, open ones marked. ⌘P was free.
   { id: 'project.quickSwitch', keys: ['mod+p'], label: 'Switch project or chat', scope: 'app', menu: 'go', menuLabel: 'Switch Project…', command: 'quick-switch' },
@@ -8979,7 +8989,9 @@ export const SHORTCUTS = [
   { id: 'sidebar.moveDown', keys: ['mod+alt+shift+down'], label: 'Move the project or chat down in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Move Down in Sidebar', command: 'sidebar-move-down' },
   { id: 'tab.moveLeft', keys: ['mod+alt+shift+left'], label: 'Move the column or tab one place left', scope: 'app', menu: 'go', menuLabel: 'Move Tab Left', command: 'move-tab-left' },
   { id: 'tab.moveRight', keys: ['mod+alt+shift+right'], label: 'Move the column or tab one place right', scope: 'app', menu: 'go', menuLabel: 'Move Tab Right', command: 'move-tab-right' },
-  { id: 'project.switch', keys: ['mod+1…9'], label: 'Switch to project 1–9', scope: 'app', menu: 'go' },
+  { id: 'project.switch', keys: ['mod+1…9'], label: 'Switch to project 1–9', scope: 'app', menu: 'go', menuLabel: 'Project' },
+  // IDX-1194: ⌘1–9 stay projects (what this app already promised). Chats are ⌥⌘1–9, so Linux (where mod is Ctrl) does not collide with project.switch.
+  { id: 'session.switch', keys: ['mod+alt+1…9'], label: 'Switch to chat 1–9', scope: 'app', menu: 'go', menuLabel: 'Chat' },
   // IDX-66: ⌘0 went to Home; Actual size moved to ⌘⇧0 (still View ▸ Actual Size).
   // IDX-211: these three drive Settings > Appearance > Display size for the focused window (not Electron's own zoom).
   // IDX-320: the terminal's own text size, on top of Display size (⌘+ / ⌘−, which scale the whole window). ⌃⌘= / ⌃⌘− / ⌃⌘0 are free in the app and in macOS.
@@ -9102,8 +9114,8 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'chat.back': G('chat'), 'chat.showTerminal': G('chat'), 'terminal.copyOutput': G('terminal'), 'terminal.fontBigger': G('terminal'), 'terminal.fontSmaller': G('terminal'), 'terminal.fontReset': G('terminal'), 'terminal.clear': G('terminal'), 'session.copyMarkdown': G('chat'), 'drawer.toggle': G('terminal'), 'view.popOut': G('windows'), 'view.dockBack': G('windows'), 'turn.stop': G('chat', true), 'turn.stopAsk': G('chat'),
   'composer.focus': G('chat'), 'chat.width': G('chat'), 'folds.expandAll': G('chat'), 'folds.collapseAll': G('chat'), 'detail.cycle': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
   'answer.copy': G('chat'), 'shell.runLast': G('chat'), 'session.copyTranscript': G('chat'), 'transcript.find': G('chat', true), 'transcript.jumpLatest': G('chat'), 'transcript.prevPrompt': G('chat'), 'transcript.nextPrompt': G('chat'),
-  'attention.next': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'project.quickSwitch': G('project'), 'project.recent': G('project'), 'project.recentBack': G('project'), 'session.prev': G('project'),
-  'history.back': G('project'), 'history.forward': G('project'), 'session.next': G('project'), 'session.pin': G('project'), 'archive.go': G('project'), 'sidebar.wider': G('windows'), 'sidebar.narrower': G('windows'), 'panel.wider': G('windows'), 'panel.narrower': G('windows'), 'region.next': G('everywhere'), 'region.prev': G('everywhere'), 'column.new': G('chat'), 'column.prev': G('project'), 'column.next': G('project'), 'sidebar.moveUp': G('project'), 'sidebar.moveDown': G('project'), 'tab.moveLeft': G('project'), 'tab.moveRight': G('project'), 'project.switch': G('project', true), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
+  'attention.next': G('project'), 'attention.prev': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'project.quickSwitch': G('project'), 'project.recent': G('project'), 'project.recentBack': G('project'), 'session.prev': G('project'),
+  'history.back': G('project'), 'history.forward': G('project'), 'session.next': G('project'), 'session.pin': G('project'), 'archive.go': G('project'), 'sidebar.wider': G('windows'), 'sidebar.narrower': G('windows'), 'panel.wider': G('windows'), 'panel.narrower': G('windows'), 'region.next': G('everywhere'), 'region.prev': G('everywhere'), 'column.new': G('chat'), 'column.prev': G('project'), 'column.next': G('project'), 'sidebar.moveUp': G('project'), 'sidebar.moveDown': G('project'), 'tab.moveLeft': G('project'), 'tab.moveRight': G('project'), 'project.switch': G('project', true), 'session.switch': G('project'), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
   'view.zoomOut': G('windows', true), 'view.fullscreen': G('windows', true),
   'composer.send': G('chat'), 'composer.sendNow': G('chat'), 'composer.redirect': G('chat'), 'composer.newline': G('chat'), 'composer.history': G('chat'), 'composer.cycleMode': G('chat'), 'composer.acceptNextStep': G('chat'), 'composer.clearDraft': G('chat'), 'composer.clearCtrlC': G('chat'), 'composer.historySearch': G('chat'),
   'composer.mention': G('chat'), 'composer.shellMode': G('chat'), 'composer.stash': G('chat'), 'composer.dictate': G('chat'), 'composer.editor': G('chat'), 'composer.model': G('chat'), 'composer.command': G('chat'), 'composer.menu': G('chat'), 'rewind.open': G('chat'),
@@ -9253,6 +9265,17 @@ export function keysFor(id: ShortcutId): string {
 /** `project.switch` is one row for ⌘1…⌘9 ("mod+1…9"); this is the combo for slot `n` (1-9). */
 export function projectSlotKeys(n: number): string {
   return keysFor('project.switch').replace('1…9', String(n));
+}
+
+/** `session.switch` is one row for ⌥⌘1…⌥⌘9 ("mod+alt+1…9"); this is the combo for slot `n` (1-9). */
+export function sessionSlotKeys(n: number): string {
+  return keysFor('session.switch').replace('1…9', String(n));
+}
+
+/** Menu label for a numbered slot, from that row's `menuLabel` (Project 3, Chat 3). */
+export function slotMenuLabel(id: 'project.switch' | 'session.switch', n: number): string {
+  const s = shortcutInfo(id);
+  return `${s.menuLabel ?? s.label} ${n}`;
 }
 
 /**
@@ -11876,6 +11899,12 @@ export const ACCOUNTS = {
    */
   usage: {
     warnAtPercent: 80,
+    /** IDX-1196: risk in words, not colour alone. The short mark beside a near or reached meter, and the clause its spoken value gets (skipped when the caller's own text already says it). */
+    meterWords: {
+      mark: { near: 'Near', reached: 'Limit' },
+      spoken: { near: 'near the limit', reached: 'limit reached', notReported: 'Not reported' },
+      alreadySays: { near: /near/i, reached: /limit/i },
+    },
     /** IDX-82: from here the meter turns red (nearly out), so 81% and 96% no longer share one amber. */
     criticalAtPercent: 95,
     /**
@@ -15540,6 +15569,8 @@ export const KEEP_AWAKE = {
   modes: ['always', 'ac', 'never'] as const,
   defaultMode: 'ac' as 'always' | 'ac' | 'never',
   blockerType: 'prevent-app-suspension' as const,
+  /** IDX-1185: Labs switch (ships Off). On, with phone access on and a phone paired, the Mac stays awake on the power adapter so the phone can reach it. */
+  phoneLabId: 'phone.keep-awake',
   /** Main lets go this long after the host says all work is idle (a turn goes idle for a moment between steps). */
   graceMs: 5_000,
   /** The host re-checks this often, and repeats "still working" at the same pace while work runs. */
@@ -15565,7 +15596,8 @@ export const KEEP_AWAKE = {
 export type KeepAwakeMode = (typeof KEEP_AWAKE.modes)[number];
 /** What the host tells main (event `power.keepAwake`, method `power.keepAwake`), and what main tells the windows. */
 /** `held` (IDX-1265): chats the person asked to keep the Mac awake for, counted even while idle and whatever the mode (their explicit choice). */
-export interface KeepAwakeWork { chats: number; jobs: number; mode: KeepAwakeMode; held?: number | undefined }
+/** `phone` (IDX-1185): the Labs switch `phone.keep-awake` is on and a phone can reach this Mac; main holds only on the power adapter, never with Never. */
+export interface KeepAwakeWork { chats: number; jobs: number; mode: KeepAwakeMode; held?: number | undefined; phone?: boolean | undefined }
 export interface KeepAwakeNote { holding: boolean; chats: number; jobs: number }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -15941,6 +15973,13 @@ export const LABS = {
       writes: 'Keeps the audio in memory and in one temporary file while it is turned into text, then deletes both. Sends the audio to AssemblyAI only when a key is saved in Settings ▸ Phone, and deletes the transcript there after. Nothing is stored.',
       since: '0.1.89', ships: 'on', limited: { kind: 'projects' },
     },
+    {
+      // IDX-1185 (port of #962): acts on its own (holds a power assertion while nothing works), so it is a Labs switch and ships Off.
+      id: 'phone.keep-awake', name: 'Keep the Mac awake for the phone',
+      what: 'While phone access is on and a phone is paired, this Mac does not go to sleep on its own while it is on the power adapter, so the phone can still reach it. The screen may still turn off. On battery, or with Keep the Mac awake set to Never, it lets the Mac sleep as usual.',
+      writes: 'Nothing. It only stops the Mac from going to sleep on its own while on the power adapter.',
+      since: '0.1.93', ships: 'off', limited: { kind: 'projects' },
+    },
   ] as readonly LabFeature[],
   states: LAB_STATES,
   /** The host keeps each switch as one row of the `settings` table, key `lab:<id>` (no migration, so an older build can still open the file). */
@@ -15968,6 +16007,7 @@ export const LABS = {
       'chats.worktree-per-task': 'A new chat in a git project works in its own copy.',
       'chats.memory-vectors': 'Re-ranks project-memory search with a small local hash.',
       'desktop.browser': 'Opens a chat page in a browser on the phone address.',
+      'phone.keep-awake': 'Keeps the Mac awake on the power adapter so the phone can reach it.',
     } as Readonly<Record<string, string>>,
     empty: 'No Labs features yet. A feature that needs a switch appears here in the release that adds it.',
     /** IDX-1183: the section's own heading (the page is already titled Labs). */

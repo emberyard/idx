@@ -715,7 +715,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
           onSave={async (list, use) => {
             const saved = savedCustomModels(customAccount);
             const same = list.length === saved.length && list.every((id, i) => id === saved[i]);
-            if (!same && !(await actions.saveCustomModels(customAccount.id, list))) return;
+            if (!same && !(await actions.saveCustomModels(customAccount.id, list))) throw new Error(MODELS.custom.errors.save);
             if (use !== undefined) { const row = (rowsBy.get(customAccount.id) ?? []).find((r) => r.value === use); if (row) choose(row); else void actions.setModel(use); }
           }} />
       ) : null}

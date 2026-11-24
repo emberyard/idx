@@ -29,7 +29,10 @@ it('a removable chip carries an x button named Remove <name>', async () => {
   const user = userEvent.setup();
   const onRemove = vi.fn();
   render(<Chip variant="removable" label="src/app" onRemove={onRemove} />);
-  await user.click(screen.getByRole('button', { name: 'Remove src/app' }));
+  const remove = screen.getByRole('button', { name: 'Remove src/app' });
+  expect(remove.className).toMatch(/\bsize-6\b/);
+  expect(remove.className).toMatch(/\bfocus-ring-inset\b/);
+  await user.click(remove);
   expect(onRemove).toHaveBeenCalled();
 });
 it('status and risk chips are read-only words in their tone, sm is 20 and md is 28', () => {
@@ -37,10 +40,10 @@ it('status and risk chips are read-only words in their tone, sm is 20 and md is 
   const el = container.querySelector('[data-kit="chip"]')!;
   expect(el.tagName).toBe('SPAN');
   expect(el.className).toMatch(/bg-danger-surface/);
-  expect(el.className).toMatch(/\bh-chip\b/);
+  expect(el.className).toMatch(/\bmin-h-chip\b/);
   expect(screen.queryByRole('button')).toBeNull();
   rerender(<Chip variant="status" tone="attn" label="Needs you" />);
-  expect(container.querySelector('[data-kit="chip"]')!.className).toMatch(/\bh-control-sm\b/);
+  expect(container.querySelector('[data-kit="chip"]')!.className).toMatch(/\bmin-h-control-sm\b/);
 });
 it('disabled is out of reach and at the disabled opacity', () => {
   render(<Chip label="Later" disabled />);

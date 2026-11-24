@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SCRUBBED_EXACT, scrubAgentEnv } from '../../../scripts/test/scrub-agent-env';
+import { SCRUBBED_EXACT, scrubAgentEnv } from '../../../scripts/test/scrub-agent-env.js';
 
 describe('IDX-1390 test env scrub', () => {
   it('this test process already runs without the inherited agent and IDX variables', () => {
