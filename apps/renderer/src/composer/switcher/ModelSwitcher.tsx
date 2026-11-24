@@ -694,13 +694,13 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
             </div>
             {stripGroup && stripAccounts.length > 1 ? (
               <div role="group" aria-label={C.accountRow(stripGroup.name)} aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight" data-account-row className="flex flex-wrap items-center gap-1 pb-1.5">
-                <Tooltip label={C.accountKeys}><span className="px-1.5 type-meta text-subtle-foreground">{C.accountLead}</span></Tooltip>
+                <Tooltip label={C.accountKeys}><span aria-hidden className="px-1.5 type-meta text-subtle-foreground">{C.accountLead}</span></Tooltip>
                 {stripAccounts.map((a) => {
                   const lim = limitShort(a.limit);
                   const inUse = a.id === currentId;
                   const act = inUse ? 'inUse' as const : !stripGroup.accounts.some((x) => x.id === currentId) ? 'show' as const : chatId === null ? 'use' as const : 'move' as const;
                   return (
-                    <Tooltip key={a.id} label={C.accountTip(a.label, a.limit.text, act)}>
+                    <Tooltip key={a.id} label={`${C.accountTip(a.label, a.limit.text, act)}\n${C.accountKeys}`}>
                       {/* The kit marks the account in view (aria-pressed: the selected fill and strong text); no colour of our own. */}
                       <Button variant="quiet" size="sm" aria-pressed={a.id === stripView?.id} data-account-pick={a.id} data-account-act={act} data-in-use={inUse || undefined}
                         aria-label={C.accountName(a.short ?? a.label, lim.text, inUse)}

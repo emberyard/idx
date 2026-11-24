@@ -134,6 +134,17 @@ describe('ticket 1402 three accounts of one agent', () => {
     expect(await screen.findByTestId('switch-warning')).toBeInTheDocument();
   });
 
+  it('keys: while a search is typed the account row is gone and ⌥← is left to the text field (word jump)', async () => {
+    const { user } = renderWithIdx(<Composer />, { client: host(), state: started() });
+    const tray = await openModelTray(user);
+    await user.keyboard('opus');
+    expect(tray.querySelector('[data-account-row]')).toBeNull();
+    const field = within(tray).getByRole('combobox');
+    const ev = new KeyboardEvent('keydown', { key: 'ArrowLeft', altKey: true, bubbles: true, cancelable: true });
+    field.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(false);
+  });
+
   it('keys: in a new chat, ⌥→ then Enter takes that account with the highlighted model', async () => {
     const { user, store } = renderWithIdx(<Composer />, { client: host(), state: draft() });
     await openModelTray(user);
