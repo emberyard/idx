@@ -50,6 +50,8 @@ export interface TaskPartShape {
   taskType: string;
   subagentType?: string | undefined;
   description: string;
+  /** IDX-1404: see TaskPart.purpose. */
+  purpose?: string | undefined;
   status: TaskStatusShape;
   background: boolean;
   startedAt: number;

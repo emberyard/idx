@@ -76,7 +76,7 @@ function TaskRow({ task, sessionId, messages, now, nested = false, onOpened }: {
     <li data-task={task.taskId} data-status={task.status} className={cn('flex min-w-0 items-start gap-2 rounded-md px-2 py-1.5 hover:bg-hover', nested && 'ml-4')}>
       <Icon aria-hidden className="mt-0.5 size-icon shrink-0 text-muted-foreground" />
       <div className="flex min-w-0 flex-1 flex-col">
-        <Truncate text={task.description || taskKind(task)} className="text-foreground" />
+        <Truncate text={task.purpose || task.description || taskKind(task)} className="text-foreground" />
         <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
           <StatusGlyph kind={state.glyph} label={state.label} />
           <span>{state.label}</span>
