@@ -84,7 +84,7 @@ export function useRevealOnPage(root: RefObject<HTMLElement | null>, scroller: R
 }
 
 /** The control the person can change, not the reset button or the help mark that sit earlier in the row. */
-function focusRevealed(el: HTMLElement): void {
+export function focusRevealed(el: HTMLElement): void {
   const selectors = ['[role=switch]', '[role=tab][aria-selected=true]', '[role=radio][aria-checked=true]', 'input:checked', 'input', 'button'];
   for (const sel of selectors) {
     for (const n of el.querySelectorAll<HTMLElement>(sel)) {

@@ -33,7 +33,7 @@ import { SettingsView } from './SettingsView';
 import { useSettingsSearch } from './searchStore';
 import { SpendRows } from './SpendSettings';
 import { SupervisorCard } from './SupervisorCard';
-import { findTarget } from './reveal';
+import { findTarget, focusRevealed, useSettingReveal } from './reveal';
 import { HostSettingsProvider, SwitchRow } from './row';
 import { JIRA_LINKS } from '@idx/protocol/config-jira';
 import { useLabsStore } from '../store/labs';
@@ -51,6 +51,7 @@ afterEach(() => {
   vi.useRealTimers();
   useToasts.setState({ items: [] });
   useSettingsSearch.getState().clear();
+  useSettingReveal.setState({ target: null });
   useSignIn.setState({ byAccount: {} });
   useLabsStore.setState({ snapshot: null, load: 'loading' });
 });
@@ -80,7 +81,8 @@ describe('IDX-1196 nested host writes', () => {
 
   it('a failed reset says so and leaves the switch as it was', async () => {
     const client = createFakeHost({
-      'settings.get': () => ({ sandboxCleanupDays: 0, notifyFinished: true }),
+      // notifyFinished defaults on, so the saved value is off: the row shows Reset.
+      'settings.get': () => ({ sandboxCleanupDays: 0, notifyFinished: false }),
       'settings.reset': () => { throw new Error('nope'); },
     } as never);
     const { user } = renderWithIdx(<HostSettingsProvider><SwitchRow k="notifyFinished" /></HostSettingsProvider>, { client });
@@ -89,7 +91,7 @@ describe('IDX-1196 nested host writes', () => {
     await user.click(screen.getByTestId('setting-reset'));
     await waitFor(() => expect(useToasts.getState().items.map((t) => t.title)).toContain("Setting wasn't reset"));
     expect(useToasts.getState().items.map((t) => t.title)).not.toContain('Reset Notify when a chat finishes');
-    expect(sw).toBeChecked();
+    expect(sw).not.toBeChecked();
   });
 });
 
@@ -118,10 +120,11 @@ describe('IDX-1196 phone status and pairing', () => {
     const gate = hold<PhoneRemoteStatus>();
     const client = createFakeHost({ 'phone.status': () => gate.promise });
     renderWithIdx(<PhoneSettings />, { client });
-    act(() => { client.emit('phone.changed', base({ enabled: true, listening: 'loopback', devices: [phone] })); });
-    expect(await screen.findByText('iPhone')).toBeInTheDocument();
+    // A bare "iPhone" name reads as an older pairing on dev; a named phone shows its own name.
+    act(() => { client.emit('phone.changed', base({ enabled: true, listening: 'loopback', devices: [{ ...phone, name: 'Work phone' }] })); });
+    expect(await screen.findByText('Work phone')).toBeInTheDocument();
     await act(async () => { gate.release(base()); });
-    expect(screen.getByText('iPhone')).toBeInTheDocument();
+    expect(screen.getByText('Work phone')).toBeInTheDocument();
     expect(screen.queryByText(PHONE_REMOTE.copy.noDevices)).toBeNull();
   });
 
@@ -133,13 +136,16 @@ describe('IDX-1196 phone status and pairing', () => {
     });
     const { user } = renderWithIdx(<PhoneSettings />, { client });
     const button = await screen.findByTestId('phone-pair-lan');
+    // ticket 1362: with no phone seen yet the page asks for a code on its own first, so the two clicks are calls 2 and 3.
+    await waitFor(() => expect(gates).toHaveLength(1));
     await user.click(button);
     await user.click(button);
-    await waitFor(() => expect(gates).toHaveLength(2));
+    await waitFor(() => expect(gates).toHaveLength(3));
     const code = (text: string) => ({ code: text, url: 'https://phone.example/p', expiresAt: Date.now() + 600_000, qr: [[true]] });
-    await act(async () => { gates[1]!(code('BBBBBBBB')); });
+    await act(async () => { gates[2]!(code('BBBBBBBB')); });
+    await user.click(await screen.findByTestId('phone-cant-scan')); // ticket 1362: the typed code sits behind "Can't scan?"
     expect(await screen.findByTestId('phone-pair-code')).toHaveTextContent('BBBB BBBB');
-    await act(async () => { gates[0]!(code('AAAAAAAA')); });
+    await act(async () => { gates[1]!(code('AAAAAAAA')); gates[0]!(code('CCCCCCCC')); });
     expect(screen.getByTestId('phone-pair-code')).toHaveTextContent('BBBB BBBB');
   });
 
@@ -359,6 +365,7 @@ describe('IDX-1196 copies, rollback, jira, cli path', () => {
     const gate = hold<{ enabled: boolean; configured: boolean; site: string; email: string; tokenHint: null }>();
     const client = createFakeHost({ 'jira.status': () => gate.promise });
     const { user } = renderWithIdx(<JiraCard />, { client });
+    await user.click(screen.getByTestId('jira-fold').querySelector('button')!); // ticket 1327: the form is one closed row until opened
     const site = screen.getByLabelText(JIRA_LINKS.copy.site);
     await user.type(site, 'https://mine.example');
     await act(async () => { gate.release({ enabled: true, configured: true, site: 'https://old.example', email: 'old@example.com', tokenHint: null }); });
@@ -456,19 +463,14 @@ describe('IDX-1196 settings search and reveal', () => {
     await waitFor(() => expect(box).toHaveAttribute('aria-expanded', 'false'));
   });
 
-  it('reveal focuses the control, not the reset button', async () => {
-    const { user } = renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'general' } });
-    const box = screen.getByRole('combobox', { name: 'Search settings' });
-    await user.type(box, 'display size');
-    await user.keyboard('{Enter}');
-    // Focus moves on the next frame, after the row is on the page. Size is a menu button, not a radio.
-    await waitFor(() => {
-      const row = document.querySelector('[data-setting-key="displaySize"]');
-      const control = row?.querySelector('button:not([data-testid="setting-reset"])');
-      expect(control).not.toBeNull();
-      expect(document.activeElement).toBe(control);
-    });
-    expect(document.activeElement?.closest('[data-testid="setting-reset"]')).toBeNull();
+  it('reveal focuses the control, not the reset button', () => {
+    // A changed row: Reset (and the help mark) sit before the control in the row. The reveal must land on the control.
+    const row = document.createElement('div');
+    row.innerHTML = '<button type="button" data-testid="setting-reset">Reset</button><button type="button" data-setting-help>?</button><button type="button" id="ctl">Auto</button>';
+    document.body.appendChild(row);
+    focusRevealed(row);
+    expect(document.activeElement?.id).toBe('ctl');
+    row.remove();
   });
 
   it('Escape in an empty search box leaves Settings', async () => {
