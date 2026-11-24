@@ -1,0 +1,10 @@
+{
+  "headline": "Shortcut hints you switched off stay off after the update",
+  "fixed": [
+    "If you had switched shortcut hints off, the update no longer turns them back on. Only a setting you never chose follows the new default."
+  ],
+  "behind": [
+    "A test now upgrades a database in the exact format of the 0.1.86 release, with its settings, Labs switches and paired phones, and checks that nothing is lost and that every Off you stored stays off.",
+    "The live checks read the compact model picker through one shared helper, which a fast test runs against the real picker."
+  ]
+}

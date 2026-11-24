@@ -5,7 +5,7 @@
 //
 // The scratch HOME holds two invented Keychain slot folders (~/.claude-studio, ~/.claude-work), a spare one and a Claude folder of its own.
 // Proves: the names-only scan lists them; both are added as "Claude sign-in on this Mac" accounts; with Studio limited (the fake agent's
-// `!limit claude`) while its last usage reading still says 61% left, the picker shows one row per account, Studio "Limit reached", Work
+// `!limit claude`) while its last usage reading still says 61% left, the picker shows one heading per account, Studio "Limit reached", Work
 // its own percent; Switch agent opens with Work first and pre-selected ("Claude · Work · 80% left"); picking it moves the open chat to
 // Work with its history and a new reply arrives; the model chip then names the account and is not cut at 1440x900; the Run without
 // asking line says what to press; a chat with no reset time says "reset time not reported" once. Pictures go to outDir.
@@ -14,6 +14,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { hostRpc, killLeftovers, launch, livePorts, log, openProject, quiet, rendererFor, results, sleep, until } from './lib.mjs';
 import { LIMIT_CONTINUE_COPY } from '../../packages/protocol/src/config-limit-continue.ts';
+import { MODEL_SWITCHER } from '../../packages/protocol/src/config.ts';
+import { agentMark, pickInTray, showAgent, trayGroups } from './picker-dom.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-claudeaccts-'));
 mkdirSync(OUT, { recursive: true });
@@ -50,7 +52,11 @@ const boot = async () => {
   M = await rendererFor(PORTS, first.id);
   await until('renderer ready', () => M.eval(`!!window.__idxTest`), 60000);
 };
-const rail = () => M.eval(`[...document.querySelectorAll('[data-switch-account], [data-switch-suggest]')].map((e) => ({ id: e.getAttribute('data-switch-account') ?? null, suggest: e.getAttribute('data-switch-suggest'), limit: e.getAttribute('data-limit'), inUse: e.hasAttribute('data-in-use'), selected: e.getAttribute('aria-pressed') === 'true' || e.getAttribute('data-selected') === 'true' || e.getAttribute('aria-selected') === 'true', text: e.innerText.replace(/\\s+/g, ' ').trim() }))`);
+// Ticket 1379 (#1335): one column. The Claude mark narrows the list; each Claude account is then a heading ("Claude · Work · 80% left") over its
+// models, and the chat's current row carries the "In use" check. Read through picker-dom.mjs (also run on the real picker by a renderer test).
+const groups = () => M.eval(`(${trayGroups})(${q(MODEL_SWITCHER.copy.current)})`);
+const accountGroup = (gs, account) => gs.find((g) => g.accounts.includes(account.id) || g.label.split(' \u00b7 ')[1] === account.label);
+const claudeGroups = async () => { await until('Claude mark', () => M.eval(`(${showAgent})('claude')`), 5000); return until('Claude accounts as headings', async () => { const gs = await groups(); return gs.filter((g) => /^Claude \u00b7 /.test(g.label)).length >= 2 ? gs : null; }, 5000); };
 
 try {
   // 1. First launch: the scan, then the two accounts.
@@ -99,27 +105,28 @@ try {
     await shot(`after-limit-chat-${z.n}.png`);
     // The picker from the model chip: one row per Claude account, each with its own state.
     await closeTray(); await M.eval(`document.querySelector('[data-picker=model]')?.click(); 0`); await until('tray', trayOpen, 5000);
-    const rows = await rail();
-    const st = rows.find((r) => r.id === studio.id);
-    const wk = rows.find((r) => r.id === work.id);
-    check(`${z.n}: the picker lists Studio and Work as their own rows`, !!st && !!wk, rows);
-    check(`${z.n}: Studio's row says Limit reached (never its old 61% left) and is marked in use`, st?.limit === 'limited' && /Limit reached/.test(st?.text ?? '') && !/61%/.test(st?.text ?? '') && st?.inUse === true, st);
-    check(`${z.n}: Work's row shows Work's own percent`, /80% left/.test(wk?.text ?? '') && wk?.limit !== 'limited', wk);
+    const rows = await claudeGroups();
+    const mark = await M.eval(`(${agentMark})('claude')`);
+    const st = accountGroup(rows, studio);
+    const wk = accountGroup(rows, work);
+    check(`${z.n}: the picker lists Studio and Work as their own headings`, !!st && !!wk, rows.map((g) => g.label));
+    check(`${z.n}: Studio's heading says Limit reached (never its old 61% left), holds the row in use, and the Claude mark has the limit dot`, /Limit reached/.test(st?.label ?? '') && !/61%/.test(st?.label ?? '') && st?.inUse === true && mark?.limit === 'limited', { st, mark });
+    check(`${z.n}: Work's heading shows Work's own percent`, /80% left/.test(wk?.label ?? '') && !/Limit reached/.test(wk?.label ?? ''), wk);
     await shot(`after-picker-${z.n}.png`);
     await closeTray();
     // Switch agent: Work first, pre-selected, labelled with its agent, name and room.
     const suggest = await M.eval(`document.querySelector('[data-testid=limit-handoff]')?.getAttribute('data-suggest') ?? null`);
     check(`${z.n}: Switch agent suggests Work`, suggest === work.id, suggest);
     await M.eval(`document.querySelector('[data-testid=limit-handoff]')?.click(); 0`); await until('tray from the bar', trayOpen, 5000);
-    const fromBar = await rail();
-    check(`${z.n}: Work is the first row, pre-selected, "Claude · Work · 80% left"`, fromBar[0]?.suggest === work.id && fromBar[0]?.selected === true && fromBar[0]?.text.includes('Claude · Work · 80% left'), fromBar.slice(0, 3));
+    const fromBar = await groups();
+    check(`${z.n}: Work is the first heading, its first model pre-selected, "Claude · Work · 80% left"`, fromBar[0]?.label.includes('Claude · Work · 80% left') && fromBar[0]?.accounts.includes(work.id) && fromBar[0]?.firstSelected === true, fromBar.slice(0, 3).map((g) => ({ label: g.label, firstSelected: g.firstSelected })));
     await shot(`after-switch-agent-${z.n}.png`);
     await closeTray();
   }
 
   // 3. Move the open chat to Work from the Switch agent picker, with the same confirmation, then ask again on Work.
   await M.eval(`document.querySelector('[data-testid=limit-handoff]')?.click(); 0`); await until('tray', trayOpen, 5000);
-  await M.eval(`document.querySelector('[data-switch-suggest]')?.click(); 0`);
+  await until('Work row', () => M.eval(`(${pickInTray})(null, ${q({ id: work.id, agent: 'claude' })})`), 5000);
   const confirm = await until('switch confirmation', () => M.eval(`(() => { const d = [...document.querySelectorAll('[role=dialog]')].find((x) => x.querySelector('[data-testid=switch-warning]')); return d ? d.innerText.replace(/\\s+/g, ' ') : null; })()`), 8000);
   check('the move asks the same confirmation as an account switch', /Studio/.test(confirm) && /Work/.test(confirm), confirm.slice(0, 200));
   await shot('after-switch-confirm-1440x900.png');
