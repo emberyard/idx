@@ -77,7 +77,7 @@ export function PastChatViewer() {
 
   const openHere = data?.heldBy
     ? () => { closePastChat(); void actions.openChat(data.heldBy!.projectId, data.heldBy!.sessionId); }
-    : data?.projectId && OUTSIDE_OPENABLE.has(data.cli)
+    : data?.projectId && OUTSIDE_OPENABLE.has(data.cli) && !data.account
       ? () => { closePastChat(); void continueHere(actions, data.projectId!, data.cli, data.nativeId); }
       : null;
   const first = data?.messages[0]?.seq ?? 0;

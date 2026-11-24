@@ -98,9 +98,10 @@ function verdictOf(rawTool: string, rawInput: unknown, ctx: WalkContext): Bypass
   }
   if (tool === 'Bash' && typeof input.command === 'string') return bashVerdict(input.command, ctx, 0);
   const j = judgeTool(rawTool, rawInput, ctx);
+  // The person's own "Always ask for this kind" comes first (IDX-1406 review: it must also cover app data).
+  if ((ctx.alwaysAsk ?? []).includes(j.ruleId)) return held('always-ask', j.ruleId, 'You asked to always be asked for this kind', j);
   // IDX-1334 / IDX-1406: IDX's own data (its connection file, secrets key, database) is its own kind, held only when the person chose it.
   if (j.ruleId === 'app.data') return held('app-data', `${tool} app data`, j.reason, j);
-  if ((ctx.alwaysAsk ?? []).includes(j.ruleId)) return held('always-ask', j.ruleId, 'You asked to always be asked for this kind', j);
   const path = typeof input.file_path === 'string' ? input.file_path : typeof input.path === 'string' ? input.path : typeof input.notebook_path === 'string' ? input.notebook_path : '';
   if (j.ruleId === 'write.safeguard' || j.ruleId === 'write.dotfile') return held('guardrail', `${tool} ${shortPath(path, ctx)}`, j.reason, j);
   if (j.ruleId === 'write.outside') return held('write-outside', `${tool} ${shortPath(path, ctx)}`, j.reason, j);
@@ -132,6 +133,7 @@ function bashVerdict(raw: string, outer: WalkContext, depth: number): BypassVerd
   // IDX-1334 / IDX-1406: a line that acts on IDX's own data (a substitution or quoted path included; never here-doc text, echo words or
   // comments) is the app-data kind: held only when the person chose it, otherwise it runs and is reported like any risky kind.
   if (namesAppData(command)) {
+    if ((ctx.alwaysAsk ?? []).includes('app.data')) return held('always-ask', 'app.data', 'You asked to always be asked for this kind', { ruleId: 'app.data', level: 'serious' });
     const v = held('app-data', 'app data', APP_DATA_REASON(command), { ruleId: 'app.data', level: 'serious' });
     if (stopAt(v, ctx)) return v;
   }
@@ -312,9 +314,10 @@ function pipesIntoInterpreter(cmd: string): boolean {
 }
 
 /** IDX-916: the here-docs of a line: the program reading each one and its body. */
-function heredocs(cmd: string): { head: string; interpreter: string | null; body: string; start: number; end: number; quoted: boolean }[] {
-  const out: { head: string; interpreter: string | null; body: string; start: number; end: number; quoted: boolean }[] = [];
-  const re = /<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1/g;
+function heredocs(cmd: string): { head: string; interpreter: string | null; body: string; start: number; end: number; quoted: boolean; closed: boolean }[] {
+  const out: { head: string; interpreter: string | null; body: string; start: number; end: number; quoted: boolean; closed: boolean }[] = [];
+  // IDX-1406 review: never a here-string `<<<` or a shift `a<<b` inside `$(( ))`.
+  const re = /(?<![<\w$])<<(?!<)-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1/g;
   for (let m = re.exec(cmd); m; m = re.exec(cmd)) {
     const lineStart = cmd.lastIndexOf('\n', m.index) + 1;
     const nl = cmd.indexOf('\n', m.index);
@@ -325,7 +328,7 @@ function heredocs(cmd: string): { head: string; interpreter: string | null; body
     const head = cmd.slice(lineStart, nl);
     const before = head.slice(0, head.indexOf(m[0]));
     const prog = base(headWords(before.split(/[;&|]/).pop() ?? '')[0] ?? '');
-    out.push({ head, interpreter: /^(python[\d.]*|node|perl|ruby)$/.test(prog) ? prog : null, body: close ? rest.slice(0, close.index) : rest, start: nl + 1, end, quoted: m[1] !== '' });
+    out.push({ head, interpreter: /^(python[\d.]*|node|perl|ruby)$/.test(prog) ? prog : null, body: close ? rest.slice(0, close.index) : rest, start: nl + 1, end, quoted: m[1] !== '', closed: close !== null });
     re.lastIndex = end;
   }
   return out;
@@ -336,7 +339,7 @@ function withoutTextHeredocs(cmd: string): string {
   let out = cmd;
   for (const h of heredocs(cmd).reverse()) {
     const shell = /(^|[;&|(]\s*)(sudo\s+)?((ba|z|da|k)?sh|eval|source)\b/.test(h.head) || /\|\s*(sudo\s+)?(ba|z|da|k)?sh\b/.test(h.head);
-    if (!shell) out = out.slice(0, h.start) + out.slice(h.end);
+    if (!shell && h.closed) out = out.slice(0, h.start) + out.slice(h.end);
   }
   return out;
 }
@@ -346,7 +349,7 @@ function withoutQuotedTextHeredocs(cmd: string): string {
   let out = cmd;
   for (const h of heredocs(cmd).reverse()) {
     const shell = /(^|[;&|(]\s*)(sudo\s+)?((ba|z|da|k)?sh|eval|source)\b/.test(h.head) || /\|\s*(sudo\s+)?(ba|z|da|k)?sh\b/.test(h.head);
-    if (h.quoted && !shell && h.interpreter === null) out = out.slice(0, h.start) + out.slice(h.end);
+    if (h.quoted && h.closed && !shell && h.interpreter === null && !/\|/.test(h.head.slice(h.head.indexOf('<<')))) out = out.slice(0, h.start) + out.slice(h.end);
   }
   return out;
 }
