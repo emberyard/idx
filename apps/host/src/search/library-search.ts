@@ -1,3 +1,4 @@
+import { RECALL_CLIS as RECALL_CLI_LIST } from '@idx/protocol/config-recall';
 import { SEARCH, matchExpression } from '@idx/protocol/config';
 import { LIBRARY, LIBRARY_MIN_CHARS, parseLibraryQuery } from '@idx/protocol/config-search';
 import type { SessionSearchHit } from '@idx/protocol/schemas';
@@ -13,7 +14,7 @@ import type { ChatSearchIndex } from './chat-search-index.js';
  */
 
 const HIT_CLIS = new Set(['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh', 'shell', 'antigravity']);
-const RECALL_CLIS = new Set(['claude', 'codex', 'gemini', 'grok', 'cursor', 'antigravity']);
+const RECALL_CLIS: ReadonlySet<string> = new Set<string>(RECALL_CLI_LIST); // IDX-1405: one list (Kimi and OpenCode are in Past chats too)
 
 export interface LibrarySearchParams {
   query: string;

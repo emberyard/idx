@@ -1,0 +1,9 @@
+{
+  "headline": "Past chats include Kimi and OpenCode",
+  "new": [
+    "Kimi and OpenCode chats saved on this Mac now show in Past chats, in their folders, with their own tool filter. Search finds their text, Read opens them, and Resume continues them here."
+  ],
+  "behind": [
+    "Both are read with the same read-only readers as Chats started elsewhere, capped, and a chat is read again only when it changes."
+  ]
+}
