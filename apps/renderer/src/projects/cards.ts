@@ -93,7 +93,7 @@ export const unsavedWhy = (c: ProjectCard): string[] => c.unsavedReasons.map((r)
 /** "last activity 3d ago" / "no activity found". */
 export const sinceLine = (c: ProjectCard, now: number): string => (c.lastActivityAt === null ? COPY.never : COPY.since(formatAge(now - c.lastActivityAt)));
 
-/** The multi-line hover text: what it is, the stack and remote, the state and age, what is unsaved. Plain text (a native title). */
+/** The multi-line hover text: what it is, the stack and remote, the state and age, what is unsaved. Plain text (the kit tooltip, one line per row). */
 export function hoverText(c: ProjectCard | undefined, now: number): string {
   if (!c || c.computedAt === null) return '';
   const lines = [aboutLine(c)];

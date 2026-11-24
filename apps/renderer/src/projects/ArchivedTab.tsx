@@ -9,7 +9,7 @@ import { useNow } from '../lib/useNow';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { useActions, useIdxStore } from '../store/context';
 import { isSandbox, projectLabel } from '../store/selectors';
-import { AsyncBoundary, Button, Card, Check, Dialog, DialogFooter, EmptyState, IconButton, SearchField, SkeletonList, TextLink, TruncatePath } from '../ui';
+import { AsyncBoundary, Button, Card, Check, Dialog, DialogFooter, EmptyState, IconButton, SearchField, SkeletonList, TextLink, Tooltip, TruncatePath } from '../ui';
 import { DropdownMenu, type MenuEntry } from '../ui/DropdownMenu';
 import { ShowAllButton, useCappedList } from '../ui/ListControls';
 import { type ArchiveEntry, type ArchiveSort, type ArchiveSortKey, DEFAULT_ARCHIVE_SORT, canDelete, matchesArchive, reasonText, sortArchive } from '../archive/entries';
@@ -137,11 +137,11 @@ function Row({ e, picked, toggle, now, idleDays, busy, onRestore, onDelete }: {
       </span>
       <span role="cell" className="flex min-w-0 items-center gap-2">
         {e.project ? <PlaceIcon project={e.project} className="size-icon shrink-0 text-muted-foreground" /> : <MessageSquare aria-hidden className="size-icon shrink-0 text-muted-foreground" />}
-        <span className="truncate text-sm font-medium" title={e.title}>{e.title}</span>
+        <Tooltip bare label={e.title}><span className="truncate text-sm font-medium">{e.title}</span></Tooltip>
       </span>
       <span role="cell" className={cn('text-xs text-muted-foreground', HIDE_BELOW.kind)}>{ARCHIVE_PAGE.kind[e.group]}</span>
-      <span role="cell" className={cn('truncate text-xs text-muted-foreground', HIDE_BELOW.project)} title={e.where}>{e.where}</span>
-      <span role="cell" className={cn('whitespace-nowrap text-xs text-muted-foreground tabular-nums', HIDE_BELOW.archived)} title={dateOf(e)}>{compactTime(e.archivedAt ?? e.lastAt, now)}</span>
+      <Tooltip bare label={e.where}><span role="cell" className={cn('truncate text-xs text-muted-foreground', HIDE_BELOW.project)}>{e.where}</span></Tooltip>
+      <Tooltip bare label={dateOf(e)}><span role="cell" aria-description={dateOf(e)} className={cn('whitespace-nowrap text-xs text-muted-foreground tabular-nums', HIDE_BELOW.archived)}>{compactTime(e.archivedAt ?? e.lastAt, now)}</span></Tooltip>
       <span role="cell" className={cn('whitespace-nowrap text-xs text-muted-foreground', HIDE_BELOW.by)}>{reasonText(e, idleDays)}</span>
       <span role="cell" className="flex items-center justify-end gap-1">
         <Button size="sm" variant="secondary" disabled={busy} aria-label={`Restore ${e.title}`} onClick={onRestore}>Restore</Button>

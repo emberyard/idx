@@ -45,6 +45,7 @@ const RULE_HELP: Record<string, string> = {
   'hand-meter': 'use Meter',
   'own-floating': 'use Popover (or DropdownMenu, Tooltip)',
   'title-on-control': 'use IconButton tooltip (a Tooltip) instead of title=',
+  'native-title': 'use the kit Tooltip (or Truncate for cut-off text) instead of title=; keep aria-label / aria-description for what it named',
   'kit-override': 'the kit size and variant cover it: drop the class that restyles the box (h-, px-, py-, rounded, bg-, text size)',
   'deprecated-variant': 'use primary, secondary, ghost, quiet or danger (Badge: ok, attn, danger)',
   'xs-outside-row': 'a text Button is md or sm; xs belongs in a Row trailing slot or a Chip',
@@ -70,13 +71,14 @@ describe('kit guard: desktop', () => {
         <div role="dialog" /><div role={x ? 'menu' : undefined} /><div role="progressbar" />
         <span className="rounded-full px-2 text-caption">c</span>
         <div className={\`rounded-lg border bg-card p-3\`} />
+        <span title="t">s</span><td title={x}>c</td><iframe title="page" />
       </div>
     );
     const r = useRef<HTMLButtonElement>(null); const a = b < c; const m = new Map<string, Array<button>>();
     // <button> in a line comment
     const re = /<button>/;`;
     expect(scan.scanDesktop(multi)).toEqual({
-      'raw-button': 1, 'kit-override': 1, 'deprecated-variant': 3, 'xs-outside-row': 2, 'title-on-control': 1, 'raw-check': 1, 'raw-input': 1,
+      'raw-button': 1, 'kit-override': 1, 'deprecated-variant': 3, 'xs-outside-row': 2, 'title-on-control': 1, 'native-title': 2, 'raw-check': 1, 'raw-input': 1,
       'raw-select': 1, 'raw-textarea': 1, 'raw-table': 1, 'hand-dialog': 1, 'hand-menu': 1, 'hand-meter': 1, 'hand-chip': 1, 'hand-card': 1,
     });
   });

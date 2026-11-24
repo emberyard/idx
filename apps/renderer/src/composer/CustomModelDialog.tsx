@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { Profile } from '../host/rpc';
 import { errorMessage } from '../lib/useAsync';
 import { accountKind } from '../accounts/parts';
-import { Button, Dialog, IconButton, Input } from '../ui';
+import { Button, Dialog, IconButton, Input, Truncate } from '../ui';
 
 /** ticket 97: the plain billing line under the input, by how the account pays for messages. */
 export function customModelNote(account: Pick<Profile, 'kind' | 'provider'>): string {
@@ -80,7 +80,7 @@ export function CustomModelDialog({ open, account, saved, listed, onClose, onSav
             <ul className="flex flex-col gap-0.5" data-testid="custom-model-saved">
               {saved.map((id) => (
                 <li key={id} className="flex items-center gap-1 text-sm">
-                  <span className="min-w-0 flex-1 truncate type-code" title={id}>{id}</span>
+                  <Truncate text={id} className="flex-1 type-code" />
                   <IconButton label={`${C.remove} ${id}`} size="xs" variant="quiet" onClick={() => void run(nextCustomList(saved, { remove: id }), undefined, false)}><X /></IconButton>
                 </li>
               ))}

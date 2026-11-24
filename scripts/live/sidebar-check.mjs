@@ -18,7 +18,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { GLOSSARY } from '../../packages/protocol/src/config.ts';
-import { hold, hostRpc, launch, log, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
+import { TIP_OF, hold, hostRpc, launch, log, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const OUT = args.find((a) => !a.startsWith('--')) ?? join(tmpdir(), 'idx-sidebar-shots');
@@ -124,7 +124,7 @@ const SIDEBAR_AUDIT = `(() => {
     const hasText = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
     if (hasText && /(hidden|clip)/.test(s.overflowX) && e.scrollWidth > e.clientWidth + 1) {
       if (s.textOverflow !== 'ellipsis') out.push('clipped ' + name(e));
-      else if (!e.closest('[title]') && !e.querySelector('[title]') && !e.getAttribute('aria-label')) out.push('no hover text ' + name(e));
+      else if (!e.closest('[title], [data-kit=truncate], [data-middle-cut], [data-path]') && !e.querySelector('[title]') && !e.getAttribute('aria-description') /* ticket 1191: a kit Truncate / MiddleText / path shows the cut text in the kit tooltip */ && !e.getAttribute('aria-label')) out.push('no hover text ' + name(e));
     }
   }
   const sc = nav.querySelector('.overflow-y-auto'); if (sc && sc.scrollWidth > sc.clientWidth + 1) out.push('sideways scroll ' + sc.scrollWidth + '>' + sc.clientWidth);
@@ -182,7 +182,7 @@ try {
     const others = await C.eval(`[...document.querySelectorAll('[data-sidebar-section=other-projects] [data-project-row]')].map((e) => e.getAttribute('data-project-row'))`);
     check('Open projects: the open projects but the one in front, the pinned one first, all collapsed', others.length >= 3 && others[0] === ids.gamma && !others.includes(ids.alpha) && (await C.eval(`!document.querySelector('[data-project-row][data-expanded]')`)), others);
     // IDX-382: a closed line is the project's icon (identity) + name + time; a status glyph (labelled, with hover text) only while something happens.
-    const line = await C.eval(`(() => { const e = document.querySelector('[data-project-row="${ids.beta}"]'); const g = e.querySelector('[data-glyph]'); const age = e.querySelector('[data-age]'); const wrap = age?.parentElement; wrap?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })); wrap?.dispatchEvent(new PointerEvent('pointerenter', { bubbles: false })); return { icon: !!e.querySelector('[data-project-open] svg[data-kind]'), glyph: g ? { label: g.getAttribute('aria-label'), title: g.title } : null, age: age?.getAttribute('aria-label') ?? '' }; })()`);
+    const line = await C.eval(`(async () => { ${TIP_OF} const e = document.querySelector('[data-project-row="${ids.beta}"]'); const g = e.querySelector('[data-glyph]'); const age = e.querySelector('[data-age]'); const wrap = age?.parentElement; wrap?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })); wrap?.dispatchEvent(new PointerEvent('pointerenter', { bubbles: false })); return { icon: !!e.querySelector('[data-project-open] svg[data-kind]'), glyph: g ? { label: g.getAttribute('aria-label'), title: await __tipOf(g) } : null, age: age?.getAttribute('aria-label') ?? '' }; })()`);
     await sleep(800);
     const ageTip = await C.eval(`[...document.querySelectorAll('[role=tooltip][data-kit=tooltip]')].map((t) => t.innerText.trim())`);
     // IDX-1259 (#1137, DESIGN-V3 §2): a project is a 12 px caption header with its fold; the icon left the row on purpose (line.icon is reported, not required).

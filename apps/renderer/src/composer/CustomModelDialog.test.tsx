@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { MODELS } from '#config';
 import { makeProfile } from '../test/fixtures';
 import { CustomModelDialog } from './CustomModelDialog';
+import { clipEverything, tipOf } from '../test/tooltip';
 
 const account = makeProfile({ id: 'gk', label: 'Key', provider: 'gemini', kind: 'gemini-api-key' });
 
@@ -23,7 +24,11 @@ describe('CustomModelDialog', () => {
 
   it('a saved id that the row clips keeps the full id on hover', () => {
     const id = 'custom-model-with-a-very-long-identifier';
-    render(<CustomModelDialog open account={account} saved={[id]} listed={[]} onClose={() => undefined} onSave={async () => undefined} />);
-    expect(screen.getByText(id)).toHaveAttribute('title', id);
+    const undo = clipEverything();
+    try {
+      render(<CustomModelDialog open account={account} saved={[id]} listed={[]} onClose={() => undefined} onSave={async () => undefined} />);
+      expect(screen.getByText(id)).not.toHaveAttribute('title');
+      expect(tipOf(screen.getByText(id))).toBe(id);
+    } finally { undo(); }
   });
 });

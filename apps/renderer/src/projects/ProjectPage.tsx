@@ -65,7 +65,7 @@ export function ProjectPage({ projectId, onBack, onAllChats }: { projectId: stri
         </h2>
         {card?.description ? <p data-project-description className="max-w-prose text-pretty type-ui text-muted-foreground">{card.description}</p> : null}
         <p className="flex min-w-0 items-center gap-1.5 type-meta text-subtle-foreground">
-          <span title={project.path} className="flex min-w-0"><TruncatePath path={shortPath(project.path)} className="type-meta text-subtle-foreground" /></span>
+          <Tooltip bare label={project.path}><span aria-description={project.path} className="flex min-w-0"><TruncatePath path={shortPath(project.path)} className="pointer-events-none type-meta text-subtle-foreground" /></span></Tooltip>
           {branch ? <><span aria-hidden>·</span><GitBranch aria-hidden className="size-icon-sm shrink-0" /><MiddleText text={branch} className="min-w-0 shrink" /></> : null}
         </p>
       </header>
@@ -113,7 +113,7 @@ export function ProjectPage({ projectId, onBack, onAllChats }: { projectId: stri
           <CopyInclude projectId={projectId} />
           <Fact icon={Clock} label={PROJECTS_PAGE.detailScheduled} note={jobs.length > 0 ? P.scheduledCount(jobs.length) : P.scheduledNone} action={P.open} onAction={() => actions.openActivity()} />
           {jobs.slice(0, 3).map((j) => (
-            <p key={j.job.key} className="truncate pb-2 pl-7 type-meta text-muted-foreground" title={j.job.prompt}>{j.job.prompt}</p>
+            <Tooltip key={j.job.key} bare label={j.job.prompt}><p className="truncate pb-2 pl-7 type-meta text-muted-foreground">{j.job.prompt}</p></Tooltip>
           ))}
           <div className="flex flex-col gap-1 border-t border-border pt-3">
             <h3 className="card-title text-foreground">{P.results}</h3>

@@ -650,6 +650,39 @@ export async function hostRpc(dir) {
   };
 }
 
+/**
+ * ticket 1191: hover text is the kit tooltip, not a browser `title`. In-page source (splice it into an eval) that defines
+ * `__tipOf(el)`: it hovers `el` the way React hears a pointer (pointerover/pointerout bubble; React derives enter/leave from them),
+ * waits for the `[role=tooltip]` the element (or the anchor around it) is described by, reads its words, and un-hovers.
+ * Resolves '' when no tooltip opens within `ms` (a line that fits owes none). Falls back to a native `title` (the few left).
+ */
+export const TIP_OF = `const __tipOf = (el, ms = 1500) => new Promise((done) => {
+  if (!el) return done('');
+  const native = el.closest('[title]')?.getAttribute('title') || '';
+  const opts = { bubbles: true, composed: true, pointerType: 'mouse' };
+  el.dispatchEvent(new PointerEvent('pointerover', { ...opts, relatedTarget: null }));
+  el.dispatchEvent(new PointerEvent('pointerenter', { ...opts, bubbles: false }));
+  const t0 = Date.now();
+  const find = () => {
+    for (let n = el; n && n !== document.body; n = n.parentElement) {
+      const id = (n.getAttribute('aria-describedby') || '').split(' ').find((x) => document.getElementById(x)?.getAttribute('role') === 'tooltip');
+      if (id) return document.getElementById(id);
+    }
+    return null;
+  };
+  const tick = () => {
+    const tip = find();
+    if (tip || Date.now() - t0 > ms) {
+      const text = (tip?.textContent || '').trim();
+      el.dispatchEvent(new PointerEvent('pointerout', { ...opts, relatedTarget: document.body }));
+      el.dispatchEvent(new PointerEvent('pointerleave', { ...opts, bubbles: false }));
+      return setTimeout(() => done(text || native), 30);
+    }
+    setTimeout(tick, 50);
+  };
+  tick();
+});`;
+
 /** What a window shows: pop-out (view) window? Home? the "open in its own window" stub? a composer? */
 export const STATE = `(() => ({
   view: !!document.querySelector('[data-testid=view-window]'),

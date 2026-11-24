@@ -8,6 +8,7 @@ import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { aboutLine, hoverText, metaLine, sinceLine, unsavedWhy } from './cards';
 import { ProjectsPage } from './ProjectsPage';
+import { tipOf } from '../test/tooltip';
 
 const now = Date.now();
 const DAY = 86_400_000;
@@ -68,14 +69,16 @@ describe('Projects page cards (IDX-706)', () => {
     renderWithIdx(<ProjectsPage />, { client, state: { ...ready, projects, sessions: { s: makeSession({ id: 's', projectId: 'p1' }) } } });
     const row = (id: string) => document.querySelector(`[data-projects-row="${id}"]`) as HTMLElement;
     // ticket 1259 round 2: what a project is is the row's hover text (and leads its page); the row's quiet line is path · branch.
-    await waitFor(() => expect(row('p1').querySelector('[data-project-about]')?.getAttribute('title')).toContain('Idx: a cockpit for coding CLIs'));
+    await waitFor(() => expect(row('p1').querySelector('[data-project-about]')?.getAttribute('aria-description')).toContain('Idx: a cockpit for coding CLIs'));
+    expect(tipOf(row('p1').querySelector('[data-project-about]')!)).toContain('Idx: a cockpit for coding CLIs');
     expect(row('p1')).toHaveTextContent('main');
     expect(row('p1').querySelector('[data-project-state]')).toBeNull(); // IDX-1183 r2: only another state is written
     expect(row('p2').querySelector('[data-project-state]')).toHaveTextContent('Dormant');
     expect(within(row('p2')).getByRole('button', { name: 'Suggest archive: old-site' })).toBeInTheDocument();
     expect(within(row('p3')).queryByRole('button', { name: /Suggest archive/ })).toBeNull();
     expect(row('p3').querySelector('[data-project-unsaved]')).toHaveTextContent('Unsaved work');
-    expect(row('p3').querySelector('[data-project-unsaved]')).toHaveAttribute('title', '4 changed files not committed');
+    expect(row('p3').querySelector('[data-project-unsaved]')).toHaveAttribute('aria-description', '4 changed files not committed');
+    expect(tipOf(row('p3').querySelector('[data-project-unsaved]')!)).toBe('4 changed files not committed');
     expect(row('p3')).not.toHaveTextContent(PROJECT_CARDS.copy.noDescription); // IDX-1183 r2: no filler line
     // N10-81-01: the host is done (refreshing 0) and never described p4: an empty cell, never a skeleton that stays forever.
     await waitFor(() => expect(row('p4').querySelector('[data-project-about="empty"]')).not.toBeNull());
@@ -96,7 +99,8 @@ describe('Projects page cards (IDX-706)', () => {
     const client = createFakeHost({ 'project.cards': () => { n++; return n === 1 ? { cards: [card({ computedAt: null, description: null })], refreshing: 1 } : { cards: [card()], refreshing: 0 }; } });
     renderWithIdx(<ProjectsPage />, { client, state: { ...ready, projects: { p1: projects.p1 }, sessions: {} } });
     await waitFor(() => expect(document.querySelector('[data-projects-row="p1"] [data-project-about="loading"]')).not.toBeNull());
-    await waitFor(() => expect(document.querySelector('[data-projects-row="p1"] [data-project-about]')?.getAttribute('title')).toContain('Idx: a cockpit'), { timeout: PROJECT_CARDS.renderer.pollMs + 3000 });
+    await waitFor(() => expect(document.querySelector('[data-projects-row="p1"] [data-project-about]')?.getAttribute('aria-description')).toContain('Idx: a cockpit'), { timeout: PROJECT_CARDS.renderer.pollMs + 3000 });
+    expect(tipOf(document.querySelector('[data-projects-row="p1"] [data-project-about]')!)).toContain('Idx: a cockpit');
     await new Promise((r) => setTimeout(r, 50));
     expect(n).toBe(2);
   });

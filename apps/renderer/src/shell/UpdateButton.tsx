@@ -59,7 +59,7 @@ const cut = (v: string, max = 12): string => (v.length <= max ? v : `${v.slice(0
 /** "installed → available" in the mono tabular figure style; "newer version" when either one is not known. */
 function Versions({ item }: { item: UpdateItem }) {
   if (!item.installed || !item.available) return <span className="type-meta text-muted-foreground">{P.newerVersion}</span>;
-  return <span title={`${item.installed} → ${item.available}`} className="type-code whitespace-nowrap tabular-nums text-muted-foreground">{cut(item.installed)} → {cut(item.available)}</span>;
+  return <Tooltip bare label={`${item.installed} → ${item.available}`}><span aria-description={`${item.installed} → ${item.available}`} className="type-code whitespace-nowrap tabular-nums text-muted-foreground">{cut(item.installed)} → {cut(item.available)}</span></Tooltip>;
 }
 
 function Lead({ item, ticked, onTick, running }: { item: UpdateItem; ticked: boolean; onTick: () => void; running: boolean }) {
@@ -74,10 +74,12 @@ function Lead({ item, ticked, onTick, running }: { item: UpdateItem; ticked: boo
 function Right({ item, onRetry }: { item: UpdateItem; onRetry: () => void }) {
   if (item.state === 'failed') {
     return (
-      <span className="flex items-center gap-1" title={item.error}>
-        <span className="type-meta text-danger-text">{P.failed}</span>
+      <Tooltip bare label={item.error ?? ''}>
+      <span className="flex items-center gap-1">
+        <span className="type-meta text-danger-text" aria-description={item.error}>{P.failed}</span>
         <Button size="sm" variant="quiet" onClick={onRetry} data-update-focus="">{item.kind === 'app' ? P.tryAgain : P.retry}</Button>
       </span>
+      </Tooltip>
     );
   }
   if (item.state === 'waiting') return <span className="type-meta text-muted-foreground">{P.waiting}</span>;
@@ -136,7 +138,7 @@ export function UpdatePopover({ view, anchor, open }: { view: CentreView; anchor
               <div className={cn('flex h-control items-center gap-2', item.manual && 'text-foreground')}>
                 <span className="grid size-control-xs shrink-0 place-items-center"><Lead item={item} ticked={!s.unticked.includes(item.id)} onTick={() => toggleTick(item.id)} running={running} /></span>
                 <span className="grid size-icon shrink-0 place-items-center"><Mark item={item} /></span>
-                <span className="min-w-0 flex-1 truncate type-ui text-foreground" title={item.name}>{item.name}</span>
+                <Tooltip bare label={item.name}><span className="min-w-0 flex-1 truncate type-ui text-foreground">{item.name}</span></Tooltip>
                 <span className="shrink-0"><Right item={item} onRetry={() => (item.kind === 'app' ? retryApp() : void startUpdate(client, [item.id], false))} /></span>
               </div>
               {item.kind === 'app' && item.state === 'failed' && item.error ? (

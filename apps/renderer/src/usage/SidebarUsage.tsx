@@ -11,7 +11,7 @@ import { useNow } from '../lib/useNow';
 import { useActions, useIdx } from '../store/context';
 import { profileForProject } from '../store/profiles';
 import { selectActiveSessionId } from '../store/selectors';
-import { IconButton, Meter, Row, TextLink } from '../ui';
+import { IconButton, Meter, Row, TextLink, Tooltip, Truncate } from '../ui';
 import { CliMark } from '../ui/CliMark';
 import { Loader } from '../ui/Loader';
 import { Popover } from '../chat/ChatStatus';
@@ -92,7 +92,7 @@ export function SidebarUsage() {
         className="flex w-full min-w-0 flex-col gap-1 rounded-md px-2 py-1 text-left state-fill focus-ring">
         <span className="flex w-full min-w-0 items-center gap-2">
           {agent ? <CliMark agent={agent} always surface="sidebar" bare /> : null}
-          <span data-testid="usage-who" className="min-w-0 flex-1 truncate type-meta text-sidebar-foreground" title={plan ? `${who} · ${plan}` : who}>{who}</span>
+          <Truncate data-testid="usage-who" text={who} full={plan ? `${who} · ${plan}` : who} className="flex-1 type-meta text-sidebar-foreground" />
           {figure ? <span data-testid="usage-figure" className={cn('shrink-0 type-meta tabular-nums', hasFigure ? 'font-medium text-sidebar-foreground' : 'text-sidebar-muted-foreground')}>{figure}</span> : null}
         </span>
         {hasFigure ? <Meter value={pctOf(w)} label={w ? `${w.label} usage` : C.barAria} valueText={figure} testId="usage-preview-meter" /> : null}
@@ -148,11 +148,13 @@ export function UsageDetail({ accounts, profiles, focusId, plan, now, busy, onRe
               {others.map((w) => {
                 const r = resetParts(w.resetsAt, now);
                 return (
-                  <li key={w.id} data-usage-window={w.id} className="grid grid-cols-[minmax(0,1fr)_4rem_2.5rem] items-center gap-2 type-meta" title={r ? C.resetsBoth(r.relative, r.absolute) : w.label}>
+                  <Tooltip key={w.id} bare label={r ? C.resetsBoth(r.relative, r.absolute) : w.label}>
+                  <li data-usage-window={w.id} aria-description={r ? C.resetsBoth(r.relative, r.absolute) : undefined} className="grid grid-cols-[minmax(0,1fr)_4rem_2.5rem] items-center gap-2 type-meta">
                     <span className="truncate text-muted-foreground">{w.label}</span>
                     <Meter value={pctOf(w)} label={`${w.label} usage`} />
                     <span className="text-right tabular-nums">{w.reached ? C.limitShort : `${w.percent}%`}</span>
                   </li>
+                  </Tooltip>
                 );
               })}
             </ul>
@@ -173,12 +175,14 @@ export function UsageDetail({ accounts, profiles, focusId, plan, now, busy, onRe
             const mark = agentOf(p);
             const r = w ? resetParts(w.resetsAt, now) : undefined;
             return (
-              <div key={a.id} data-bar-detail={a.id} className="grid h-control-sm grid-cols-[1rem_minmax(0,1fr)_4rem_2.5rem] items-center gap-2 type-meta" title={r ? C.resetsBoth(r.relative, r.absolute) : undefined}>
+              <Tooltip key={a.id} bare label={r ? C.resetsBoth(r.relative, r.absolute) : ''}>
+              <div data-bar-detail={a.id} aria-description={r ? C.resetsBoth(r.relative, r.absolute) : undefined} className="grid h-control-sm grid-cols-[1rem_minmax(0,1fr)_4rem_2.5rem] items-center gap-2 type-meta">
                 {mark ? <CliMark agent={mark} always surface="panel" bare /> : <span aria-hidden />}
                 <span className="truncate">{a.label}</span>
                 {w ? <Meter value={pctOf(w)} label={`${a.label} ${w.label} usage`} /> : <span className="truncate text-muted-foreground">{C.unavailableShort}</span>}
                 <span className="text-right tabular-nums">{w ? (w.reached ? C.limitShort : `${w.percent}%`) : ''}</span>
               </div>
+              </Tooltip>
             );
           })}
         </section>

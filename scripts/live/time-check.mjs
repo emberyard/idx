@@ -24,7 +24,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathS
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AUDIT, CATS } from './layout-audit.mjs';
-import { ROOT, hold, hostRpc, launch, log, rendererFor, results, skipIntro, sleep, until, openProject, livePorts } from './lib.mjs';
+import { ROOT, TIP_OF, hold, hostRpc, launch, log, rendererFor, results, skipIntro, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-time-'));
 mkdirSync(OUT, { recursive: true });
@@ -134,7 +134,7 @@ try {
   const tiles = await M.eval(`Object.fromEntries([...document.querySelectorAll('[data-time-tile]')].map((t) => [t.dataset.timeTile, Number(t.dataset.ms)]))`);
   // IDX-1235: a tile under a second is not drawn (never "0s") and not-measured is hatched bands with a titled cause (the legend chip needs a minute of it); agent time is read from the host's own totals.
   const agentMs = (await summary()).totals.agent;
-  check('5 the view opens from Settings ▸ Diagnostics and shows your time, agent time and the wait; not-measured is the hatched bands (the legend chip appears from a minute of it)', tiles.focus > 0 && tiles.wait > 0 && (tiles.agent === undefined ? agentMs < 1000 : tiles.agent > 0) && agentMs > 0 && await M.eval(`!document.querySelector('[data-time-tile=notMeasured]') && [...document.querySelectorAll('[data-time-gap]')].every((g) => /\\d/.test(g.getAttribute('title') || ''))`), { ...tiles, agentMs });
+  check('5 the view opens from Settings ▸ Diagnostics and shows your time, agent time and the wait; not-measured is the hatched bands (the legend chip appears from a minute of it)', tiles.focus > 0 && tiles.wait > 0 && (tiles.agent === undefined ? agentMs < 1000 : tiles.agent > 0) && agentMs > 0 && await M.eval(`(async () => { ${TIP_OF} if (document.querySelector('[data-time-tile=notMeasured]')) return false; for (const g of document.querySelectorAll('[data-time-gap]')) if (!/\\d/.test(await __tipOf(g))) return false; return true; })()`), { ...tiles, agentMs });
   const gaps = await M.eval(`[...new Set([...document.querySelectorAll('[data-time-gap]')].map((g) => g.dataset.timeGap))]`);
   check('5 not-measured bands carry their cause (before / idle / locked / asleep)', ['idle', 'locked', 'asleep'].every((c) => gaps.includes(c)), gaps);
   const auditAt = async (w, h) => {

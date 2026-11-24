@@ -107,7 +107,7 @@ const ROW_AUDIT = `(() => {
       if (cells[i].scrollHeight > cells[i].clientHeight + 1 && cells[i].dataset.projectAbout !== undefined) out.push({ id, why: 'about cell clipped vertically' });
     }
     const about = row.querySelector('[data-project-about]');
-    if (about) for (const t of about.children) if (t.scrollWidth > t.clientWidth + 1 && !(t.getAttribute('title') || about.getAttribute('title'))) out.push({ id, why: 'ellipsis without hover text' });
+    if (about) for (const t of about.children) if (t.scrollWidth > t.clientWidth + 1 && !(t.getAttribute('title') || about.getAttribute('title') || t.closest('[data-kit=truncate], [data-middle-cut], [data-path]') || t.querySelector('[data-kit=truncate], [data-middle-cut], [data-path]') || about.getAttribute('aria-description') || t.getAttribute('aria-description'))) out.push({ id, why: 'ellipsis without hover text' });
   }
   const d = document.documentElement; if (d.scrollWidth > d.clientWidth + 1) out.push({ why: 'page scrolls sideways' });
   return out;
@@ -115,7 +115,7 @@ const ROW_AUDIT = `(() => {
 const ROWS = `(() => Object.fromEntries([...document.querySelectorAll('[data-projects-row]')].map((row) => [row.querySelector('[data-projects-open]')?.innerText.trim().split('\\n')[0], {
   id: row.dataset.projectsRow,
   about: row.querySelector('[data-project-about]')?.innerText.replace(/\\s+/g, ' ').trim() ?? null,
-  aboutHover: row.querySelector('[data-project-about]')?.getAttribute('title') ?? null,
+  aboutHover: (row.querySelector('[data-project-about]')?.getAttribute('aria-description') || row.querySelector('[data-project-about]')?.getAttribute('title')) ?? null,
   aboutShown: !!row.querySelector('[data-project-about]') && row.querySelector('[data-project-about]').getBoundingClientRect().width > 0,
   state: row.querySelector('[data-project-state]')?.getAttribute('data-project-state') ?? null,
   stateText: row.querySelector('[data-project-state]')?.innerText.replace(/\\s+/g, ' ').trim() ?? '',

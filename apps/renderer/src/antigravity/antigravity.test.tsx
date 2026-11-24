@@ -10,6 +10,7 @@ import { createActions } from '../store/actions';
 import { createIdxStore } from '../store/store';
 import { AntigravityNote } from '../settings/Accounts';
 import { AntigravityChat, AntigravityStart } from './AntigravityChat';
+import { tipOf } from '../test/tooltip';
 
 const PROJECT = '11111111-1111-4111-8111-111111111111';
 const personal = makeProfile({ id: 'personal', label: 'Personal', kind: 'claude-default' });
@@ -33,7 +34,8 @@ describe('ticket 275: Antigravity is a first-class agent in the account picker',
     for (const head of ['Claude', 'Gemini', 'Antigravity']) expect(within(menu).getAllByText(head).length).toBeGreaterThan(0);
     const row = within(menu).getByRole('menuitemcheckbox', { name: /^Pro one/ });
     expect(row).toHaveTextContent('Opens in a terminal');
-    expect(row.getAttribute('title')).toContain(ANTIGRAVITY.copy.explain);
+    expect(row).not.toHaveAttribute('title');
+    expect(tipOf(row)).toContain(ANTIGRAVITY.copy.explain);
   });
 });
 

@@ -175,7 +175,7 @@ try {
     await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
     await until('chat menu', () => M.eval(`[...document.querySelectorAll('[role=menuitem]')].some((x) => x.innerText.trim().startsWith('More'))`), 2000).catch(() => false);
     await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`);
-    return until('worked row', () => M.eval(`(() => { const e = [...document.querySelectorAll('[role=menuitem]')].find((x) => /^Worked /.test((x.querySelector('[id$="-label"]')?.innerText || x.innerText).trim())); return e ? { text: (e.querySelector('[id$="-label"]')?.innerText || e.innerText).trim(), title: e.title || '' } : null; })()`), 2000).catch(() => null);
+    return until('worked row', () => M.eval(`(() => { const e = [...document.querySelectorAll('[role=menuitem]')].find((x) => /^Worked /.test((x.querySelector('[id$="-label"]')?.innerText || x.innerText).trim())); return e ? { text: (e.querySelector('[id$="-label"]')?.innerText || e.innerText).trim(), title: e.title || document.getElementById(e.id + '-desc')?.textContent || '' } : null; })()`), 2000).catch(() => null);
   }, 20000).catch(() => null);
   check('662 header menu "Worked Ns" with the per-chat total and last turn in its hover text', !!chipNow && /^Worked \d+s$/.test(chipNow.text) && /This chat, measured by IDX: \d+s, \d+ steps, .* over 2 replies\./.test(chipNow.title) && /Last reply: \d+s, \d+ step/.test(chipNow.title) && !/not measured/.test(chipNow.title.split('\n').slice(0, -1).join(' ')), chipNow);
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);

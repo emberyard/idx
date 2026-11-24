@@ -126,7 +126,7 @@ try {
     // "Continue by itself" option is picked while a continue is armed (its hint names when), pressing it again cancels, pressing it arms again.
     // IDX-1348: every step waits until the host's list AND the choice on screen agree, then holds, so a choice that shows armed while the
     // host has nothing (or the other way round) fails instead of being read mid-flight.
-    const when = () => M.eval(`(() => { const w = document.querySelector('[data-testid=limit-when]'); if (!w) return null; const o = w.querySelector('[role=radio]'); return { value: w.dataset.value ?? '', checked: o?.getAttribute('aria-checked') === 'true', disabled: o?.getAttribute('aria-disabled') === 'true', hint: o?.title ?? '' }; })()`);
+    const when = () => M.eval(`(() => { const w = document.querySelector('[data-testid=limit-when]'); if (!w) return null; const o = w.querySelector('[role=radio]'); return { value: w.dataset.value ?? '', checked: o?.getAttribute('aria-checked') === 'true', disabled: o?.getAttribute('aria-disabled') === 'true', hint: o?.getAttribute('aria-description') || o?.title || '' }; })()`);
     const pressContinue = () => M.eval(`document.querySelector('[data-testid=limit-when] [role=radio]')?.click()`);
     const agree = async (want) => {
       const read = async () => ({ ui: await when(), host: (await host.call('limitResume.list', {})).filter((r) => r.sessionId === a.id) });

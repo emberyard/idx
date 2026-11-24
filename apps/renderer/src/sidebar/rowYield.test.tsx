@@ -1,4 +1,4 @@
-import { act, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LAYOUT } from '#config';
 import { createFakeHost } from '../test/fakeHost';
@@ -57,7 +57,9 @@ describe('IDX-1183: a sidebar row title is never covered by chips', () => {
     expect(r.querySelector('[data-state-word]')).toBeNull();
     expect(screen.queryByTestId('row-pr')).toBeNull();
     expect(r).toHaveAttribute('data-chips-yielded');
-    expect(r).toHaveAttribute('title', expect.stringContaining('PR #894'));
+    expect(r).not.toHaveAttribute('title');
+    fireEvent.focus(r.querySelector('[data-row-title]')!);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('PR #894');
   });
   it('a title that fits keeps everything however narrow the row', () => {
     widths.titleBox = 60; widths.titleText = 50;

@@ -7,7 +7,7 @@ import { useAsync } from '../lib/useAsync';
 import { useActions, useClient, useIdx } from '../store/context';
 import { BrandIcon } from '../ui/BrandIcon';
 import { CircleAlert } from 'lucide-react';
-import { Button, Chip, Segmented, TextLink, toast, Tooltip } from '../ui';
+import { Button, Chip, Segmented, TextLink, toast, Tooltip, Truncate } from '../ui';
 import { changePercent, cliLabel, hasFilters, rowName, type ActivityFilters } from '../usage/activityModel';
 import { activityDay, axisLabels } from './dates';
 import { cliMarkId, cliOrder, cliSeriesClass, dayBars, filterChips, footerOf, isComplete, sharePercent, type DayBar } from './costModel';
@@ -131,7 +131,7 @@ function nameCell(group: ActivityGroupBy, r: ActivityRow, onOpen: (r: ActivityRo
     return (
       <span className="flex min-w-0 flex-col">
         <Tooltip label={name}><TextLink tone="inherit" disabled={!r.projectId || (r.label === null && r.status === null)} aria-label={C.openChat(name)} onClick={() => onOpen(r)} className="truncate no-underline hover:underline disabled:no-underline">{name}</TextLink></Tooltip>
-        <span className="truncate type-meta text-muted-foreground" title={where}>{where}</span>
+        <Truncate text={where} className="type-meta text-muted-foreground" />
       </span>
     );
   }
@@ -152,7 +152,7 @@ function Breakdown({ res, group, filters, now, onRow, onOpen }: { res: ActivityR
     { id: 'name', label: A.copy.colName[group], width: 'minmax(0,1fr)', sort: (r) => rowName(group, r).toLowerCase(), cell: (r) => nameCell(group, r, onOpen, onRow) },
     { id: 'turns', label: C.turnsCol, width: '5rem', right: true, sort: (r) => r.turns, cell: (r) => <span className="tabular-nums">{r.turns.toLocaleString('en-US')}</span> },
     { id: 'time', label: C.time, hint: C.timeNote, width: '8.5rem', right: true, sort: (r) => r.durationMs, cell: (r) => <Cell text={r.durationMs === null ? null : formatDuration(r.durationMs)} /> },
-    { id: 'cost', label: C.cost, width: '7rem', right: true, sort: (r) => r.costCliUsd, cell: (r) => (r.costCliUsd === null ? <NotReported dash /> : <span className="tabular-nums" title={r.unpricedTurns > 0 ? A.copy.costNote(r.unpricedTurns) : undefined}>{formatUsd(r.costCliUsd)}{r.unpricedTurns > 0 ? '*' : ''}</span>) },
+    { id: 'cost', label: C.cost, width: '7rem', right: true, sort: (r) => r.costCliUsd, cell: (r) => (r.costCliUsd === null ? <NotReported dash /> : <Tooltip bare label={r.unpricedTurns > 0 ? A.copy.costNote(r.unpricedTurns) : ''}><span className="tabular-nums" aria-description={r.unpricedTurns > 0 ? A.copy.costNote(r.unpricedTurns) : undefined}>{formatUsd(r.costCliUsd)}{r.unpricedTurns > 0 ? '*' : ''}</span></Tooltip>) },
     { id: 'last', label: C.last, width: '6rem', right: true, sort: (r) => r.lastTs, cell: (r) => <span className="text-muted-foreground tabular-nums">{relativeAge(now - r.lastTs)}</span> },
   ];
   const col = cols.find((c) => c.id === sort?.id);

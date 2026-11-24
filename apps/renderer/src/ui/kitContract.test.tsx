@@ -47,6 +47,7 @@ import { Tooltip } from './Tooltip';
 import { TextLink } from './TextLink';
 import { Truncate } from './Truncate';
 import { VirtualList } from './VirtualList';
+import { tipOf } from '../test/tooltip';
 
 // ticket 1164 (wave 3, lane K0): the desktop kit equals the shared contract in @idx/tokens (`KIT`), and every component draws what the contract says:
 // its `data-kit` / `data-variant` / `data-size` marks, the height token of each size, and the shared 2 px focus ring.
@@ -231,7 +232,7 @@ describe('the contract props (IDX-1164 K6): every prop the contract names is exp
     expect(root.querySelector('button [data-row-below]')).toBeNull();
     const title = root.querySelector<HTMLElement>('[data-row-title]')!;
     expect(title).toHaveAttribute('data-chat-title', 'x');
-    expect(title).toHaveAttribute('title', 'Release notes for November');
+    expect(tipOf(title)).toBe('Release notes for November');
   });
   it('Chip: ariaLabel names the chip, removeLabel names its x button', () => {
     render(<><Chip variant="value" label="All tabs 5" ariaLabel="All browser tabs" /><Chip variant="removable" label="src/app" removeLabel="Remove folder src/app" onRemove={noop} /></>);

@@ -3,7 +3,7 @@ import { Check, ClipboardList, Copy, FileText, Folder, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { preload } from '../host/preload';
 import { formatBytes } from '../lib/format';
-import { Button, IconButton, Tooltip } from '../ui';
+import { Button, IconButton, Tooltip, Truncate } from '../ui';
 import { ImageChip } from '../chat/ImageChip';
 import { attachmentFromPath, type Attachment, type TextAttachment } from './attachments';
 import { plural } from '../lib/format';
@@ -67,7 +67,7 @@ export function AttachmentStrip({ items, onRemove, onReplace, onInline }: {
               >
                 <ClipboardList aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
                 <span className="shrink-0 font-medium">{PASTE_CHIP.label(a.lines)}</span>
-                <span className="min-w-0 truncate font-mono text-muted-foreground" title={a.preview || undefined}>{a.preview}</span>
+                <Truncate text={a.preview ?? ''} className="font-mono text-muted-foreground" />
               </button>
             ) : a.kind === 'image' ? (
               <ImageChip path={a.path} name={a.name} source={a.source} failed={a.error} onRemove={() => onRemove(a.id)}

@@ -9,7 +9,7 @@ import { useAsync } from '../lib/useAsync';
 import { cn } from '../lib/cn';
 import { useClient, useIdx } from '../store/context';
 import { selectActiveSessionId } from '../store/selectors';
-import { Button, Check, Fold, FoldToggle, Input, Notice, Switch, Textarea } from '../ui';
+import { Button, Check, Fold, FoldToggle, Input, Notice, Switch, Textarea, Truncate } from '../ui';
 import { Section } from './row';
 
 const KINDS = ['server', 'skill', 'command', 'plugin'] as const;
@@ -198,7 +198,7 @@ function Item({ item, sessionId, onSet, onRemove, onCheck, onTrust }: {
   return (
     <div data-toolbox-item={item.id} data-toolbox-risk={risk || undefined} className="border-b border-border px-3 last:border-b-0">
       <Fold headerClassName="min-h-10 gap-2" panelClassName="flex flex-col gap-2 pb-2 pl-6"
-        label={<><span className="shrink-0 text-foreground">{item.name}</span>{item.about ? <span className="min-w-0 truncate" title={item.about}>{item.about}</span> : null}</>}
+        label={<><span className="shrink-0 text-foreground">{item.name}</span>{item.about ? <Truncate text={item.about} /> : null}</>}
         actions={(
           <>
             <span data-toolbox-state className={cn('flex max-w-2/5 shrink-0 items-center gap-1 type-meta', TONE[state.tone])}>
@@ -374,10 +374,10 @@ function Compat({ row }: { row: NonNullable<ToolboxStatus['compat']>[number] }) 
         actions={<span className="shrink-0 type-meta tabular-nums text-muted-foreground">{TOOLBOX_COMPAT.copy.compatSummary(ok, row.cells.length)}</span>}>
         <ul className="flex flex-col gap-1">
           {row.cells.map((cell) => (
-            <li key={cell.agent} data-compat-agent={cell.agent} title={cell.why} className="flex min-w-0 items-baseline gap-2 type-meta text-muted-foreground">
+            <li key={cell.agent} data-compat-agent={cell.agent} className="flex min-w-0 items-baseline gap-2 type-meta text-muted-foreground">
               <span className="w-24 shrink-0 truncate text-foreground">{cell.name}</span>
               <span className="shrink-0">{cell.how}{cell.here ? ` · ${TOOLBOX_COMPAT.copy.here}` : ''}</span>
-              <span className="min-w-0 flex-1 truncate">{cell.why}</span>
+              <Truncate text={cell.why} className="flex-1" />
             </li>
           ))}
         </ul>

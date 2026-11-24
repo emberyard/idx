@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { TIME_LEDGER, USAGE_ACTIVITY } from '#config';
 import { rangeOf, summarizeSpans, type TimeSpanRow } from '@idx/protocol/time-ledger';
@@ -10,6 +10,7 @@ import { formatDuration } from '../lib/format';
 import { timeLine } from '../chat/MeasuredChip';
 import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
 import { setSimplerForTest } from '../store/labs';
+import { tipOf } from '../test/tooltip';
 
 // ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests.
 beforeEachLayout(() => setSimplerForTest(false));
@@ -51,11 +52,17 @@ describe('Where did my time go (ticket 732)', () => {
     expect(document.body.textContent).toContain('Agent hours (all chats added up): 1h 30m');
     expect(document.querySelectorAll('[data-time-tile=agent]').length).toBe(1);
     expect((await tile('wait')).textContent).toContain('18m');
-    expect((await tile('wait')).getAttribute('title')).toContain('1 wait · median 18m');
+    expect((await tile('wait')).getAttribute('aria-description')).toContain('1 wait · median 18m');
+    expect(tipOf(await tile('wait'))).toContain('1 wait · median 18m');
     expect(document.querySelector('[data-time-tile=notMeasured]')).toBeNull();
     const unmeasured = document.querySelector('[data-time-legend=gaps]') as HTMLElement;
-    expect(unmeasured.getAttribute('title')).toContain('Mac asleep 8h 0m');
-    expect(unmeasured.getAttribute('title')).toContain(`${TIME_LEDGER.copy.gapCause.idle} 20m`);
+    // ticket 1191: the reason is the kit tooltip on hover, not a browser title.
+    expect(unmeasured.hasAttribute('title')).toBe(false);
+    fireEvent.pointerEnter(unmeasured);
+    const gapTip = await screen.findByRole('tooltip', {}, { timeout: 2000 });
+    expect(gapTip.textContent).toContain('Mac asleep 8h 0m');
+    expect(gapTip.textContent).toContain(`${TIME_LEDGER.copy.gapCause.idle} 20m`);
+    fireEvent.pointerLeave(unmeasured);
     // hatched bands carry their reason
     expect([...document.querySelectorAll('[data-time-gap]')].map((g) => g.getAttribute('data-time-gap'))).toEqual(['asleep', 'idle']);
     expect(screen.getByText(/20m 0s of agent time is judged from terminal output/)).toBeInTheDocument();

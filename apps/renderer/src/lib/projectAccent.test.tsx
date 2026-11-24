@@ -6,6 +6,7 @@ import { placeMenu } from '../shell/placeMenu';
 import { sanitizePrefs, usePrefs } from '../theme/prefs';
 import { DEFAULT_ICON_COLOR, chosenSlot, projectAccent, setProjectAccent, useProjectAccent } from './projectAccent';
 import * as accent from './projectAccent';
+import { tipOf } from '../test/tooltip';
 
 describe('one calm folder colour (ticket 424)', () => {
   beforeEach(() => { localStorage.clear(); usePrefs.setState({ accentByProject: {} }); });
@@ -59,7 +60,8 @@ describe('optional project colour, the person\'s choice only (ticket 379, ticket
     const { result } = renderHook(() => useProjectAccent('p9'));
     expect(result.current).toMatchObject({ slot: 5, name: 'Blue', chosen: true });
     const { container } = render(<PlaceIcon project={{ id: 'p9', kind: 'folder' } as never} />);
-    expect(container.querySelector('[title]')?.getAttribute('title')).toMatch(/^Project colour: Blue\. .*not a status/);
+    expect(container.querySelector('[title]')).toBeNull();
+    expect(tipOf(container.querySelector('svg')!)).toMatch(/^Project colour: Blue\. .*not a status/);
     expect(container.querySelector('svg')?.getAttribute('style')).toContain('--idx-project-5');
     expect(container.querySelector('svg')?.getAttribute('data-project-colour')).toBe('5');
   });

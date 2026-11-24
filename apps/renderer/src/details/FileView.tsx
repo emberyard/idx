@@ -95,7 +95,7 @@ export function FileView({ path, root, timeline = NO_EDITS, showPath = true, tit
     <div className="flex min-w-0 flex-col gap-2">
       <div className="flex min-w-0 items-center gap-2">
         {/* ticket 1345: a file name is cut in the middle so its end (the extension) stays. */}
-        <h2 data-testid="item-title" title={title ?? name} className="min-w-0 flex-1 card-title"><MiddleText text={title ?? name} /></h2>
+        <h2 data-testid="item-title" className="min-w-0 flex-1 card-title"><MiddleText text={title ?? name} /></h2>
         <div data-testid="file-toolbar" className="flex shrink-0 items-center gap-1.5">
           {codeShown ? (
             <Tooltip label={C.wrap}>
