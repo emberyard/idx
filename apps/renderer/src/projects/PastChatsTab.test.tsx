@@ -30,7 +30,7 @@ const rowOf = (title: string) => screen.getByText(title).closest('[data-testid="
 const host = (rows: RecallHit[], extra: Record<string, unknown> = {}) => createFakeHost({ 'recall.status': () => status(), 'recall.recent': () => rows, ...extra } as never);
 
 describe('Projects > Past chats (ticket 1165)', () => {
-  // IDX-1405: By folder is the default view now; these tests are about the one list (Newest).
+  // ticket 1405: By folder is the default view now; these tests are about the one list (Newest).
   beforeEach(() => { localStorage.setItem(RECALL.page.viewKey, 'newest'); });
   afterEach(() => { localStorage.removeItem(RECALL.page.viewKey); });
   it('lists chats of every CLI newest first, asking the host for 50 of your own chats, with no query', async () => {
@@ -53,7 +53,7 @@ describe('Projects > Past chats (ticket 1165)', () => {
     await waitFor(() => expect(store.getState().activeProjectId).toBe('p1'));
   });
 
-  it('IDX-1405 Resume: a Claude chat in a project opens in one click (outside.open), no dialog in between', async () => {
+  it('ticket 1405 Resume: a Claude chat in a project opens in one click (outside.open), no dialog in between', async () => {
     const client = host([hit('1')], { 'outside.open': () => makeSession({ id: 's-new', projectId: 'p1' }) });
     const { user, store } = renderWithIdx(<PastChatsTab />, { state: ready, client });
     await user.click(await screen.findByTestId('past-chat-resume'));
@@ -62,7 +62,7 @@ describe('Projects > Past chats (ticket 1165)', () => {
     expect(store.getState().importFor).toBeNull();
   });
 
-  it('IDX-1405 Resume: when the host cannot open it, the Started elsewhere dialog opens on that chat (it says why)', async () => {
+  it('ticket 1405 Resume: when the host cannot open it, the Started elsewhere dialog opens on that chat (it says why)', async () => {
     const client = host([hit('1')], { 'outside.open': () => { throw new Error('switch off'); } });
     const { user, store } = renderWithIdx(<PastChatsTab />, { state: ready, client });
     await user.click(await screen.findByTestId('past-chat-resume'));
@@ -82,7 +82,7 @@ describe('Projects > Past chats (ticket 1165)', () => {
     expect(store.getState().projects.p9).toBeDefined();
   });
 
-  it('IDX-1405: a Codex chat resumes here too (IDX-1167 adopts Codex threads); Read and Copy resume command stay', async () => {
+  it('ticket 1405: a Codex chat resumes here too (IDX-1167 adopts Codex threads); Read and Copy resume command stay', async () => {
     const client = host([hit('2', { cli: 'codex', nativeId: 'cx-1', title: 'Codex chat' })], { 'outside.open': () => makeSession({ id: 's-cx', projectId: 'p1', kind: 'codex' }) });
     const { user } = renderWithIdx(<PastChatsTab />, { state: ready, client });
     const row = await screen.findByTestId('past-chat-row');
@@ -163,7 +163,7 @@ describe('Projects > Past chats (ticket 1165)', () => {
   });
 });
 
-describe('IDX-1405 Past chats by folder (the default view)', () => {
+describe('ticket 1405 Past chats by folder (the default view)', () => {
   afterEach(() => { localStorage.removeItem(RECALL.page.viewKey); });
   const group = (folder: string, chats: RecallHit[], over: Partial<RecallFolder> = {}): RecallFolder => ({
     folder, count: chats.length, updatedAt: chats[0]?.updatedAt ?? 0, clis: [...new Set(chats.map((c) => c.cli))], chats, ...over,

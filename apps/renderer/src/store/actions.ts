@@ -223,7 +223,7 @@ export interface Actions {
   /** ticket 63 / ticket 113: the Import from terminal… dialog for this project (null closes it). */
   openImport(projectId: string | null, focus?: { cli: OutsideCli; nativeId: string }): void;
   /** ticket 716: a chat started elsewhere: open the chat that holds it, else adopt it (the next send resumes it), then open it. */
-  /** IDX-1405: `quiet` = no error toast (the caller falls back to the Started elsewhere dialog, which says why). */
+  /** ticket 1405: `quiet` = no error toast (the caller falls back to the Started elsewhere dialog, which says why). */
   openOutsideChat(chat: Pick<OutsideChat, 'projectId' | 'cli' | 'nativeId'>, opts?: { quiet?: boolean }): Promise<boolean>;
   /**
    * ticket 112 long lists, never a modal: a project's (or quick chats') All chats page in this window's main area; All

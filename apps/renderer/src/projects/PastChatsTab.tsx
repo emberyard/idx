@@ -33,7 +33,7 @@ function MoreRow({ onVisible }: { onVisible(): void }) {
 function Row({ hit, now, projects, projectByFolder, onResume, onRead, inFolder = false }: {
   hit: RecallHit; now: number; projects: Readonly<Record<string, { id: string; name: string; path: string }>>; projectByFolder: ReadonlyMap<string, string>;
   onResume(hit: RecallHit): void; onRead(hit: RecallHit): void;
-  /** IDX-1405: under its folder's header the second line is the opening message (the folder is already said above). */
+  /** ticket 1405: under its folder's header the second line is the opening message (the folder is already said above). */
   inFolder?: boolean;
 }) {
   const plan = resumePlan(hit, projectByFolder);
@@ -79,7 +79,7 @@ type View = 'folder' | 'newest';
 const readView = (): View => { try { return localStorage.getItem(P.viewKey) === 'newest' ? 'newest' : 'folder'; } catch { return 'folder'; } };
 
 /**
- * IDX-1405: one folder of the By folder view: its name and path, the project it is (or Add as project, the ordinary `project.create`), how many
+ * ticket 1405: one folder of the By folder view: its name and path, the project it is (or Add as project, the ordinary `project.create`), how many
  * chats each tool saved there, and its newest chats with the same Resume / Read as the list. "Show all" narrows the list to this folder.
  */
 function FolderGroup({ group, now, projects, projectByFolder, onResume, onRead, onShowAll, onAdd }: {
@@ -110,7 +110,7 @@ function FolderGroup({ group, now, projects, projectByFolder, onResume, onRead, 
       </header>
       <div role="list" aria-label={name} className="flex flex-col px-1">
         {group.chats.map((hit) => (
-          <div key={hit.id} style={{ height: RECALL.page.rowPx }}>
+          <div key={hit.id} className="py-1">
             <Row hit={hit} now={now} projects={projects} projectByFolder={projectByFolder} onResume={onResume} onRead={onRead} inFolder />
           </div>
         ))}
@@ -160,7 +160,7 @@ export function PastChatsTab() {
   }, [state, refreshStatus]);
 
   const filters = useMemo(() => ({ ...(cli !== 'all' ? { cli } : {}), ...(folder ? { folder: folder.path } : {}), ...(ownOnly ? { ownOnly: true } : {}) }), [cli, folder, ownOnly]);
-  // IDX-1405: By folder shows folders when there are no words and no folder chosen; words or a folder show the one list.
+  // ticket 1405: By folder shows folders when there are no words and no folder chosen; words or a folder show the one list.
   const grouped = view === 'folder' && !query && folder === null;
   const recentExtra = folder?.exact ? { exact: true } : {};
   const load = useCallback(async (more: boolean, current: readonly RecallHit[]) => {
@@ -188,7 +188,7 @@ export function PastChatsTab() {
   useEffect(() => { if (grouped) return; loading.current = false; setPhase('loading'); setDone(false); void load(false, []); }, [load, grouped, state === 'ready' || state === undefined]); // eslint-disable-line react-hooks/exhaustive-deps
   const loadMore = useCallback(() => { void load(true, rowsRef.current); }, [load]);
 
-  // IDX-1405: the By folder pages (folders with the newest chat first, RECALL.folders.defaultLimit at a time).
+  // ticket 1405: the By folder pages (folders with the newest chat first, RECALL.folders.defaultLimit at a time).
   const groupFilters = useMemo(() => ({ ...(cli !== 'all' ? { cli } : {}), ...(ownOnly ? { ownOnly: true } : {}) }), [cli, ownOnly]);
   const groupGen = useRef(0);
   const loadGroups = useCallback(async (offset: number) => {
@@ -215,7 +215,7 @@ export function PastChatsTab() {
   const resume = async (hit: RecallHit) => {
     const plan = resumePlan(hit, byFolder);
     if (plan.kind === 'open-held') { void actions.openChat(plan.projectId, plan.sessionId); return; }
-    // IDX-1405: one click into the chat (the host adopts it); the Started elsewhere dialog only when it cannot.
+    // ticket 1405: one click into the chat (the host adopts it); the Started elsewhere dialog only when it cannot.
     if (plan.kind === 'import') { await continueHere(actions, plan.projectId, hit.cli, hit.nativeId); return; }
     if (plan.kind === 'add-and-import') {
       let p;

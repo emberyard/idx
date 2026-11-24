@@ -49,7 +49,7 @@ export function wordMarks(text: string, words: readonly string[], perWord: numbe
 }
 
 /**
- * The CLIs whose past chats can be opened as a chat here. Shared by the reader and the Projects page. IDX-1405: Codex too (IDX-1167 gave the host
+ * The CLIs whose past chats can be opened as a chat here. Shared by the reader and the Projects page. ticket 1405: Codex too (ticket 1167 gave the host
  * `outside.open` for Codex: the chat resumes the thread by its id with `thread/resume`).
  */
 export const OUTSIDE_OPENABLE: ReadonlySet<string> = new Set(['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'antigravity']);
@@ -93,7 +93,7 @@ export const whereText = (projectName: string | undefined, folder: string, short
   projectName ?? (folder ? short(folder) : RECALL.page.folderNone);
 
 /**
- * IDX-1405: Resume / Open as a chat here in one click: the host adopts the chat (`outside.open`: the next send resumes it by the CLI's own id in its
+ * ticket 1405: Resume / Open as a chat here in one click: the host adopts the chat (`outside.open`: the next send resumes it by the CLI's own id in its
  * folder) and it opens in front. When the host cannot (the Labs switch is off for that project, the store changed), the Started elsewhere
  * dialog opens on that chat instead, and says why.
  */
