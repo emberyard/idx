@@ -109,8 +109,8 @@ describe('every mode in every place (ticket 1171)', () => {
     it(`${id}: its row in the mode menu`, async () => {
       const { user } = renderWithIdx(<ModePicker />, { state: chat(id) });
       await user.click(await screen.findByRole('button', { name: `Mode: ${info(id).label}` }));
-      const inMore = (MODE_MENU.extra as readonly string[]).includes(id);
-      if (inMore) await user.click(screen.getByRole('menuitem', { name: MODE_MENU.more }));
+      // ticket 1406: a chat on Auto or Don't ask shows its row in the main list (checked, with where it is set); no More modes by default.
+      expect(screen.queryByRole('menuitem', { name: MODE_MENU.more })).toBeNull();
       const item = screen.getAllByRole('menuitemcheckbox').find((i) => i.textContent?.startsWith(info(id).label))!;
       expect(item).toBeDefined();
       // IDX-1183 R3-34: the mode menu is one line. Bars and the red Bypass label left this menu; the icon and the word stay.

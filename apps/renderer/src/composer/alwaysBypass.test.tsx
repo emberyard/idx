@@ -103,7 +103,7 @@ describe('Always use Run without asking (IDX-26)', () => {
     store.setState((s) => ({ draft: { ...s.draft, mode: modeForProject(s.activeProjectId) } }));
     expect(store.getState().draft.mode).toBe('bypass');
 
-    await user.click(within(group).getByRole('tab', { name: 'Accept edits' }));
+    await user.click(within(group).getByRole('tab', { name: 'Edits only' }));
     expect(usePrefs.getState()).toMatchObject({ alwaysBypass: false, defaultMode: 'accept-edits' });
     await user.click(within(group).getByRole('tab', { name: 'Run without asking' }));
     expect(screen.queryByRole('dialog')).toBeNull();

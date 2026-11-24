@@ -1,4 +1,4 @@
-import { CURSOR_CLI, GEMINI_MODE_COPY, GROK_CLI, MODELS, permissionModeDescription, PERMISSION_MODES } from '#config';
+import { CURSOR_CLI, GEMINI_MODE_COPY, GROK_CLI, MODE_MENU, MODELS, permissionModeDescription, PERMISSION_MODES } from '#config';
 import { screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { ModelInfo } from '../host/rpc';
@@ -111,7 +111,7 @@ describe('IDX-470: mode copy per agent', () => {
     expect(permissionModeDescription('auto', 'grok')).toBe(GROK_CLI.modeCopy.auto);
     for (const id of ['ask', 'accept-edits', 'plan', 'bypass'] as const) expect(permissionModeDescription(id, 'cursor')).toBe(CURSOR_CLI.modeCopy[id]);
   });
-  it('Cursor Accept edits and Run without asking, and Grok Accept edits, say the product does it', () => {
+  it('Cursor Edits only and Run without asking, and Grok Edits only, say the product does it', () => {
     expect(permissionModeDescription('accept-edits', 'cursor')).toMatch(/^Done by /);
     expect(permissionModeDescription('bypass', 'cursor')).toMatch(/^This chat runs every command without asking first/);
     expect(permissionModeDescription('accept-edits', 'grok')).toMatch(/^Done by /);
@@ -122,17 +122,20 @@ describe('IDX-470: mode copy per agent', () => {
     expect(permissionModeDescription('bypass', 'gemini')).toMatch(/^This chat runs every command without asking first/);
   });
   it('the Grok mode menu shows Grok\'s Auto line', async () => {
+    usePrefs.setState({ moreModesInMenu: true }); // ticket 1406: Auto is listed only with Settings ▸ Trust ▸ Advanced on
     const { user } = render('grok', 'draft');
     await user.click(await screen.findByRole('button', { name: /Mode: Ask first/ }));
     await user.click(screen.getByRole('menuitem', { name: 'More modes' }));
+    usePrefs.setState({ moreModesInMenu: false });
     const auto = screen.getByRole('menuitemcheckbox', { name: /^Auto/ });
     expect(auto).toHaveTextContent(GROK_CLI.modeCopy.auto!);
     expect(auto).not.toHaveTextContent(/classifier/i);
   });
-  it('the Cursor mode menu says IDX handles Accept edits and Run without asking', async () => {
+  it('the Cursor mode menu says IDX handles Edits only and Run without asking', async () => {
     const { user } = render('cursor', 'draft');
     await user.click(await screen.findByRole('button', { name: /Mode: Ask first/ }));
-    expect(screen.getByRole('menuitemcheckbox', { name: /^Accept edits/ })).toHaveTextContent(CURSOR_CLI.modeCopy['accept-edits']!);
-    expect(screen.getByRole('menuitemcheckbox', { name: /^Run without asking/ })).toHaveTextContent(CURSOR_CLI.modeCopy.bypass!);
+    expect(screen.getByRole('menuitemcheckbox', { name: /^Edits only/ })).toHaveTextContent(CURSOR_CLI.modeCopy['accept-edits']!);
+    // ticket 1406: Run without asking reads the one short line for every CLI.
+    expect(screen.getByRole('menuitemcheckbox', { name: /^Run without asking/ })).toHaveTextContent(MODE_MENU.lines.bypass);
   });
 });

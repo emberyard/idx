@@ -146,6 +146,8 @@ export interface Prefs {
   bypassNoticeDismissed: boolean;
   /** The in-menu confirm for Run without asking has been accepted once on this install. */
   runWithoutAskingSeen: boolean;
+  /** ticket 1406: Auto and Don't ask are listed in the mode menu (under More modes). Off (default) keeps the menu to four modes. */
+  moreModesInMenu: boolean;
   /** ticket 602: Relentless (default) or Normal pacing of the shortcut hints. */
   shortcutHintMode: 'normal' | 'relentless';
   /** ticket 169: a project's own Trust level (project menu ▸ Trust). Beats Always use Bypass and the remembered mode; absent = follow Settings. */
@@ -273,7 +275,7 @@ const parseGrokStart = (v: unknown): GrokStart => { const p = parseGrokPin(v); r
 export const DEFAULT_PREFS: Prefs = {
 defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, detailLevel: DETAIL_LEVEL.default, sessionHeader: true, showTurnUsage: false, openBackgroundReplies: false, showLongAnswersInFull: true, latestModelsFirst: true, modelListSort: 'recent', pinnedModels: [], recentModelIds: [], pickerInclude: [], pickerHidden: [], pickerOnlyModels: {}, profileByProject: {}, defaultAccountByProject: {}, accentByProject: {}, modeByProject: {}, bypassConfirmed: {}, billedModelsConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
   lastModel: null, lastMode: null, lastGeminiMode: null, lastGrokMode: null, lastCursorMode: null, lastKimiMode: null, lastOpenCodeMode: null, lastDshMode: null, lastAcpMode: null, newChatCli: NEW_CHAT_CLI.default, newChatCliByProject: {}, grokStart: { model: null, effort: null }, grokContextWindow: grokContextWindow(undefined), grokStartByProject: {}, lastProfileId: null, lastProfileByCli: {}, lastTerminalProfileId: null, lastWorking: null, editor: null, geminiSignIn: {},
-  chatSurface: OPEN_MODE.default, chatSurfaceChosen: false, chatSurfaceByProject: {}, lastSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: true, prefsChosen: [], bypassNoticeDismissed: false, runWithoutAskingSeen: false, shortcutHintMode: SHORTCUT_LEARNING.hints.defaultMode, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, firstRunSeen: false, tuning: {}, permissionsSeenGranted: {}, permissionsDriftHidden: {},
+  chatSurface: OPEN_MODE.default, chatSurfaceChosen: false, chatSurfaceByProject: {}, lastSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: true, prefsChosen: [], bypassNoticeDismissed: false, runWithoutAskingSeen: false, moreModesInMenu: false, shortcutHintMode: SHORTCUT_LEARNING.hints.defaultMode, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, firstRunSeen: false, tuning: {}, permissionsSeenGranted: {}, permissionsDriftHidden: {},
   displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: false, terminalFontStep: 0, linkMode: OPEN_LINKS.default, linkModeChosen: false, fileOpen: FILE_OPEN.default, openPins: {}, linkSites: {}, runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [], browserSearch: null, browserStart: null, browserAttachErrors: null, chatListPerProject: null, chatOrder: null, chatAboutLine: null, chatHeaderLabels: null, chatAboutChars: null, endOfTurnSeconds: null, endOfTurnSteps: null, stuckJobMinutes: null, recapOn: true, recapMinutes: null, newChatSuggest: true, autoParkStamps: {}, cliMarkColour: null, showRowModel: null, autoParkConfirmed: false, turnMarks: {}, observerOff: [], observerOn: [], parked: {}, sidebarItems: {}, sidebarFolds: {}, nestFolds: {}, chatSections: [], observerLimits: {}, observerSnooze: {}, observerExpect: {}, putAwayMigrated: null, putAwayArchived: null, simplerSeenAt: null, rowLine: null, usageStrip: USAGE_STRIP.default, usageCredit: {},
 };
 const isTrust = (v: unknown): v is TrustLevelId => typeof v === 'string' && (TRUST_LEVEL_IDS as readonly string[]).includes(v);
@@ -430,6 +432,7 @@ function sanitizeKnown(raw: unknown): Prefs {
     prefsChosen: Array.isArray(r.prefsChosen) ? [...new Set(r.prefsChosen.filter((k): k is string => typeof k === 'string' && Object.hasOwn(FLIPPED_PREFS, k)))] : [],
     bypassNoticeDismissed: r.bypassNoticeDismissed === true,
     runWithoutAskingSeen: r.runWithoutAskingSeen === true,
+    moreModesInMenu: r.moreModesInMenu === true,
     shortcutHintMode: (SHORTCUT_LEARNING.hints.modeIds as readonly unknown[]).includes(r.shortcutHintMode) ? (r.shortcutHintMode as 'normal' | 'relentless') : SHORTCUT_LEARNING.hints.defaultMode,
     trustByProject: isRecord(r.trustByProject) ? Object.fromEntries(Object.entries(r.trustByProject).filter((e): e is [string, TrustLevelId] => isTrust(e[1]))) : {},
     rememberModeChoice: r.rememberModeChoice !== false,

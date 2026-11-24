@@ -138,7 +138,7 @@ export function modeRefusal(mode: IdxPermissionMode, gate: CodexGate): string | 
   if (CODEX_CLI.verifiedModes.includes(eff) && !gate.verified) return CODEX_CLI.gate.modeRefused(modeLabel(mode), CODEX_CLI.gate.notVerified)
   return undefined
 }
-const modeLabel = (mode: string): string => (mode === 'accept-edits' ? 'Accept edits' : mode === 'bypass' ? 'Bypass' : mode === 'ask' ? 'Ask first' : mode === 'plan' ? 'Plan only' : mode)
+const modeLabel = (mode: string): string => (mode === 'accept-edits' ? 'Edits only' : mode === 'bypass' ? 'Bypass' : mode === 'ask' ? 'Ask first' : mode === 'plan' ? 'Plan only' : mode)
 
 /** The mode ids the Mode menu may offer now, plus a `blocked:<kind>` marker per refusal so the menu can say why. */
 export function offeredModes(gate: CodexGate): string[] {

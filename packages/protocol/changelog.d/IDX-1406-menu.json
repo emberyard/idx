@@ -1,0 +1,7 @@
+{
+  "headline": "A simpler permission menu",
+  "new": [
+    "The permission menu has four choices, each with one short line: Ask first, Edits only (was Accept edits), Plan only and Run without asking. The More modes submenu, the Choose what to hold link and the allow-rules footer are gone from it.",
+    "Auto and Don't ask moved to Settings > Trust & permissions > Advanced. A chat already on one keeps it, and the menu shows it with where it is set. The Claude allow-rules count is there too, and as one quiet line in Ask first and Edits only."
+  ]
+}

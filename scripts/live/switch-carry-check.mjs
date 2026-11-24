@@ -115,8 +115,8 @@ try {
   check('2. Cursor does not inherit Auto', !lc(await chip(M, 'mode')).includes('Auto'), await chip(M, 'mode'));
   check('2. typed text stays', (await boxText(M)) === 'keep this draft', await boxText(M));
   await pick(M, 'profile', `^${L.claude}`);
-  await pick(M, 'mode', 'Accept edits');
-  check('2. Claude can leave Auto for Accept edits', lc(await chip(M, 'mode')).includes('Accept edits'), await chip(M, 'mode'));
+  await pick(M, 'mode', 'Edits only');
+  check('2. Claude can leave Auto for Edits only', lc(await chip(M, 'mode')).includes('Edits only'), await chip(M, 'mode'));
 
   // 3. Antigravity keeps the draft visible
   await pick(M, 'profile', `^${L.agy}`);
@@ -126,7 +126,7 @@ try {
   await pick(M, 'profile', `^${L.claude}`);
   await until('composer back', async () => (await boxText(M)) !== null, 6000);
   check('3. back on Claude the text is in the box again', (await boxText(M)) === 'keep this draft', await boxText(M));
-  check('3. the mode went through Antigravity unchanged (Accept edits)', lc(await chip(M, 'mode')).includes('Accept edits'), await chip(M, 'mode'));
+  check('3. the mode went through Antigravity unchanged (Edits only)', lc(await chip(M, 'mode')).includes('Edits only'), await chip(M, 'mode'));
 
   // 4. a Grok chat's model stays Grok's
   await M.eval(`(() => { const t = document.querySelector('textarea[aria-label=Message]'); t.focus(); t.select(); })()`);

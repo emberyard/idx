@@ -41,7 +41,7 @@ const ENV = {
   GEMINI_API_KEY: 'fake-key-never-sent', GROK_HOME, FAKE_CLAUDE_LOG: LOG, FAKE_GEMINI_LOG: LOG, FAKE_GROK_LOG: LOG, FAKE_CURSOR_LOG: LOG, FAKE_CURSOR_HOME: join(DIR, 'cursor-home'),
   IDX_EMPTY_CHAT_IDLE_MS: '60000',
 };
-const MODE_LABEL = { ask: 'Ask first', 'accept-edits': 'Accept edits', auto: 'Auto', plan: 'Plan only', bypass: 'Bypass', 'dont-ask': "Don't ask" };
+const MODE_LABEL = { ask: 'Ask first', 'accept-edits': 'Edits only', auto: 'Auto', plan: 'Plan only', bypass: 'Bypass', 'dont-ask': "Don't ask" };
 const CLI_NAME = { claude: 'Claude', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor' };
 const lc = (s) => String(s ?? '');
 
@@ -165,7 +165,7 @@ try {
 
   // B. Same door: mode first, then CLI (each CLI keeps its own mode: the chip after the switch is the truth).
   await clickProjectNewChat(M, alpha.id); await composer();
-  await pick('profile', '^Claude'); await pick('mode', 'Accept edits'); await pick('profile', '^Gemini');
+  await pick('profile', '^Claude'); await pick('mode', 'Edits only'); await pick('profile', '^Gemini');
   await type('B: mode then cli');
   report.push(await sendAndCompare('B project row +, mode then CLI', { text: 'B: mode then cli', cli: 'Gemini', project: 'alpha' }));
 

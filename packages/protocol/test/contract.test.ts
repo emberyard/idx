@@ -249,9 +249,9 @@ describe('rpc contract', () => {
     }
     expect(PermissionMode.options).toEqual(['ask', 'accept-edits', 'plan', 'auto', 'dont-ask', 'bypass']);
     expect(methods['session.setMode'].params.safeParse({ id: 's', mode: 'bypassPermissions' }).success).toBe(false);
-    expect(PERMISSION_MODES.map((m) => m.label)).toEqual(['Ask first', 'Accept edits', 'Auto', "Don't ask", 'Plan only', 'Run without asking']);
+    expect(PERMISSION_MODES.map((m) => m.label)).toEqual(['Ask first', 'Edits only', 'Auto', "Don't ask", 'Plan only', 'Run without asking']);
     // ticket 755: trust tabs use those same words. Bypass is not also named on the row or the project tab.
-    expect([TRUST_LEVELS.careful.label, TRUST_LEVELS.balanced.label, TRUST_LEVELS.full.label]).toEqual(['Ask first', 'Accept edits', 'Run without asking']);
+    expect([TRUST_LEVELS.careful.label, TRUST_LEVELS.balanced.label, TRUST_LEVELS.full.label]).toEqual(['Ask first', 'Edits only', 'Run without asking']);
     expect(AWAY_ANSWER.copy.autonomousLabel).toBe('Run without asking');
     expect(AWAY_ANSWER.copy.offerTitle).toBe('Start new chats in Run without asking?');
     expect(AWAY_ANSWER.copy.offerBody.startsWith('Run without asking ')).toBe(true);
