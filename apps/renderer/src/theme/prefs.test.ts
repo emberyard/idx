@@ -175,8 +175,12 @@ describe('ticket 1383: a flipped default reaches an existing install, a choice s
     expect(sanitizePrefs({}).showShortcutHints).toBe(true);
     expect(FLIPPED_PREFS.showShortcutHints.was).toBe(false);
   });
-  it('an older build stored every key: its copy of the old default (false, no marker) follows the new default', () => {
-    expect(sanitizePrefs({ ...DEFAULT_PREFS, showShortcutHints: false, prefsChosen: undefined }).showShortcutHints).toBe(true);
+  it('an older build stored every key: on Nightly and dev, which shipped the old default, its copy (false, no marker) follows the new default', () => {
+    for (const flavor of ['nightly', 'dev'] as const) expect(sanitizePrefs({ ...DEFAULT_PREFS, showShortcutHints: false, prefsChosen: undefined }, flavor).showShortcutHints).toBe(true);
+  });
+  it('ticket 1385: on the stable app no release had the old default, so a stored Off (no marker) was a choice and stays off', () => {
+    expect(sanitizePrefs({ ...DEFAULT_PREFS, showShortcutHints: false, prefsChosen: undefined }, 'prod').showShortcutHints).toBe(false);
+    expect(sanitizePrefs({ ...DEFAULT_PREFS, showShortcutHints: false, prefsChosen: undefined }).showShortcutHints).toBe(false); // the test window is the stable app
   });
   it('a stored value that differs from the old default stays, with or without a marker', () => {
     expect(sanitizePrefs({ showShortcutHints: true }).showShortcutHints).toBe(true);

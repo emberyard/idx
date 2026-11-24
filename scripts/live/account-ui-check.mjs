@@ -15,6 +15,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CLI_CHIP } from '../../packages/protocol/src/config.ts';
+import { pickInTray, showAgent } from './picker-dom.mjs';
 import { ROOT, hold, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-acctui-'));
@@ -77,26 +78,29 @@ try {
   await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
   await until('chat row after reload', () => M.eval(`!!document.querySelector('[data-chat-row="${chat.id}"] button')`), 8000);
   await openChat(chat.id);
-  // ticket 1266: the account button is gone from the message box row; the model chip opens the tray whose rail lists the accounts (a started chat moves to another account of its agent through the same warning).
+  // ticket 1266: the account button is gone from the message box row; the model chip opens the tray (a started chat moves to another account of its agent through the same warning).
+  // Ticket 1379 (#1335): no account rail. The Claude mark narrows the list; each Claude account is a heading over its models, and a row of B's picks B.
   const btn = `button[data-picker="model"]`;
-  const railB = `[data-model-tray] [data-switch-account="${accB.id}"]`;
+  const showClaude = () => until('Claude accounts as headings', async () => (await M.eval(`(${showAgent})('claude')`)) && M.eval(`[...document.querySelectorAll('[data-model-tray] [role=listbox] [role=group]')].some((g) => (g.getAttribute('aria-label') ?? '').includes('Switch B'))`), 5000);
   await until('account button', () => M.eval(`!!document.querySelector('${btn}')`), 8000).catch(async (e) => { throw new Error(e.message + ' :: ' + JSON.stringify(await M.eval(`({ labels: [...document.querySelectorAll('button[aria-label]')].map((b) => b.getAttribute('aria-label')).filter((l) => /ccount|Claude/.test(l)), picker: [...document.querySelectorAll('[data-picker]')].map((b) => b.dataset.picker + ':' + b.getAttribute('aria-label')), hasComposer: !!document.querySelector('textarea[aria-label=Message]'), url: location.href })`))); });
   check('the account button of a started chat is a menu (not disabled)', (await M.eval(`document.querySelector('${btn}')?.disabled === false`)) === true);
   await M.eval(`document.querySelector('${btn}').click()`);
-  await until('switch menu', () => M.eval(`!!document.querySelector('${railB}')`), 5000);
+  await until('switch menu', () => M.eval(`!!document.querySelector('[data-model-tray]')`), 5000);
+  await showClaude();
   const menu = await M.eval(`document.querySelector('[data-model-tray]')?.innerText.replace(/\\s+/g, ' ') ?? ''`);
-  check('the model tray rail lists Switch B (the heading "Switch this chat to" is gone)', /Switch B/.test(menu), menu);
-  check('the Claude group in the rail does not list a Gemini account', !(await M.eval(`document.querySelector('[data-model-tray] [data-switch-agent=claude]')?.innerText.includes('Gem Key')`)), menu);
-  const pickItem = () => M.eval(`(() => { const e = document.querySelector('${railB}'); if (e) e.click(); return !!e; })()`);
-  await pickItem('Switch B');
+  check('the model tray lists Switch B under Claude (the heading "Switch this chat to" is gone)', /Switch B/.test(menu), menu);
+  check('Claude\'s accounts do not include a Gemini account', !menu.includes('Gem Key'), menu);
+  const pickItem = () => until('a Switch B row', () => M.eval(`(${pickInTray})(null, ${JSON.stringify({ id: accB.id, agent: 'claude' })})`), 5000);
+  await pickItem();
   const warn = await until('warning', () => M.eval(`document.querySelector('[data-testid=switch-warning]')?.innerText.replace(/\\s+/g, ' ') ?? null`), 5000).catch(() => null);
   check('a warning comes first, naming the move, and nothing moved yet', !!warn && (await sessOf(chat.id)).profileId === accA.id && /Continue this chat with Switch B instead of Switch A/.test(await M.eval(`document.querySelector('[role=dialog]')?.innerText ?? ''`)), warn);
   const dlgBtn = (re) => M.eval(`(() => { const b = [...document.querySelectorAll('[role=dialog] button')].find((b) => new RegExp(${JSON.stringify(re)}).test(b.innerText.trim())); if (b) b.click(); return !!b; })()`);
   await dlgBtn('^Stay$');
   check('Stay closes it and the chat is still on Switch A', await hold('dialog stays closed', async () => !(await M.eval(`!!document.querySelector('[role=dialog]')`)) && (await sessOf(chat.id)).profileId === accA.id, 500));
   await M.eval(`document.querySelector('${btn}').click()`);
-  await until('switch menu again', () => M.eval(`!!document.querySelector('${railB}')`), 5000);
-  await pickItem('Switch B');
+  await until('switch menu again', () => M.eval(`!!document.querySelector('[data-model-tray]')`), 5000);
+  await showClaude();
+  await pickItem();
   await until('warning again', () => M.eval(`!!document.querySelector('[data-testid=switch-warning]')`), 5000);
   await dlgBtn('^Continue with it$');
   check('Continue moves the chat to Switch B (by hand)', await until('moved', async () => (await sessOf(chat.id)).profileId === accB.id, 15000).catch(() => false));

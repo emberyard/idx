@@ -1,0 +1,72 @@
+// Ticket 1379 (#1335): the model picker is one compact column. The agent rail is gone, and with it one row per account
+// (`[data-switch-account]`, `[data-switch-suggest]`, `[data-in-use]`, `[data-limit]`). What the suites read instead:
+//   - a slim row of agent marks, `[data-model-tray] [data-switch-agent=<agent>]` (aria-label = the agent's name, aria-pressed when it
+//     narrows the list), with a `[data-limit-mark=<tone>]` dot when one of its accounts is limited or low;
+//   - an account with siblings is a quiet group heading over its models ("Claude · Work · 80% left"); Switch agent opens with the suggested
+//     account as the first heading and its first model highlighted (aria-selected);
+//   - a model row's DOM id ends in `-opt-<accountId>:<model>`, and the chat's current row carries the "In use" check.
+// Each export is a plain page function: suites pass it to M.eval as `(${fn})(args)`, and the renderer test runs the same function on the
+// real picker (apps/renderer/src/composer/switcher/livePickerDom.test.tsx), so a later markup change fails a fast test, not only a live run.
+
+/** The open tray's groups in order: heading, account ids of its rows, whether it holds the "In use" row, whether its first row is highlighted. */
+export function trayGroups(inUseLabel) {
+  const tray = document.querySelector('[data-model-tray]');
+  const list = tray && tray.querySelector('[role=listbox]');
+  if (!list) return [];
+  const text = (e) => String(e.innerText ?? e.textContent ?? '').replace(/\s+/g, ' ').trim();
+  return [...list.querySelectorAll('[role=group]')].map((g) => {
+    const rows = [...g.querySelectorAll('[role=option]')];
+    const ids = [...new Set(rows.map((o) => { const m = /-opt-([^:]+):/.exec(o.id || ''); return m ? m[1] : null; }).filter(Boolean))];
+    return {
+      label: g.getAttribute('aria-label') ?? '',
+      accounts: ids,
+      inUse: rows.some((o) => !!o.querySelector(`[aria-label="${inUseLabel}"]`)),
+      firstSelected: rows[0]?.getAttribute('aria-selected') === 'true',
+      rows: rows.map(text),
+    };
+  });
+}
+
+/** An agent's mark in the open tray: pressed (it narrows the list) and its limit dot, or null when the tray has no mark for it. */
+export function agentMark(agent) {
+  const m = document.querySelector(`[data-model-tray] [data-switch-agent="${agent}"]`);
+  return m ? { pressed: m.getAttribute('aria-pressed') === 'true', limit: m.querySelector('[data-limit-mark]')?.getAttribute('data-limit-mark') ?? null, label: m.getAttribute('aria-label') ?? '' } : null;
+}
+
+/** Narrow the open tray to one agent (its accounts become headings). True once it is narrowed. */
+export function showAgent(agent) {
+  const m = document.querySelector(`[data-model-tray] [data-switch-agent="${agent}"]`);
+  if (!m) return false;
+  if (m.getAttribute('aria-pressed') !== 'true') m.click();
+  return true;
+}
+
+/**
+ * One poll of "pick this row" in an open menu or the model tray. Returns true once a row was clicked; call it again (inside `until`) when it
+ * returns false: a click on an agent mark narrows the list first, and the row is picked on the next poll.
+ * - `account` ({ id, agent }): the first enabled model row of that account (an account switch, or the account of a draft).
+ * - else `re`: a menu row or model row whose text matches; else the agent mark whose name matches, then that agent's first enabled row.
+ */
+export function pickInTray(re, account) {
+  const tray = document.querySelector('[data-model-tray]');
+  const enabled = (o) => o.getAttribute('aria-disabled') !== 'true';
+  const text = (e) => String(e.innerText ?? e.textContent ?? '').trim();
+  if (account) {
+    if (!tray) return false;
+    const mine = [...tray.querySelectorAll('[role=option]')].find((o) => enabled(o) && (o.id || '').includes(`-opt-${account.id}:`));
+    if (mine) { mine.click(); return true; }
+    const mark = tray.querySelector(`[data-switch-agent="${account.agent}"]`);
+    if (mark && mark.getAttribute('aria-pressed') !== 'true') mark.click();
+    return false;
+  }
+  const rx = new RegExp(re);
+  const hit = [...document.querySelectorAll('[role^=menuitem], [role=option]')].find((e) => enabled(e) && rx.test(text(e)));
+  if (hit) { hit.click(); return true; }
+  if (!tray) return false;
+  const mark = [...tray.querySelectorAll('[data-switch-agent]')].find((m) => rx.test(m.getAttribute('aria-label') ?? ''));
+  if (!mark) return false;
+  if (mark.getAttribute('aria-pressed') !== 'true') { mark.click(); return false; }
+  const first = [...tray.querySelectorAll('[role=listbox] [role=option]')].find(enabled);
+  if (first) { first.click(); return true; }
+  return false;
+}
