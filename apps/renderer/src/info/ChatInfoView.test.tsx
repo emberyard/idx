@@ -241,6 +241,8 @@ describe('Details column (v5)', () => {
     expect(within(row('main')).getByText('Main')).toBeInTheDocument();
     expect(within(row('second')).getByText('Second')).toBeInTheDocument();
     expect(within(row('dub')).getByText('Dubmate')).toBeInTheDocument();
+    // The mark is decorative: the agent and the full account name stay on hover and for a screen reader.
+    expect(within(row('dub')).getByText('Dubmate')).toHaveAttribute('aria-description', 'Claude \u00b7 Claude Dubmate');
     // One account of an agent: the agent's name.
     expect(within(row('grok')).getByText('Grok')).toBeInTheDocument();
     // What is left is the whole figure; the window and its reset are the line under it, on every account, not only the one in use.

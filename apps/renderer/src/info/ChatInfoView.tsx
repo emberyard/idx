@@ -496,7 +496,7 @@ function LimitsBlock({ sessionId }: { sessionId: string }) {
             <li key={p.id} data-limits-account={p.id} data-active={own || undefined} className="flex flex-col gap-1">
               <div className="flex min-w-0 items-center gap-2.5 type-meta">
                 <span aria-hidden className="inline-grid size-icon-sm shrink-0 place-items-center [&_svg]:size-icon-sm">{agent === 'acp' ? <span className="type-caption">{(p.config?.acpMark || 'Aa').slice(0, 2)}</span> : <BrandIcon id={agent} size="icon" />}</span>
-                <Truncate text={name} className={cn('min-w-0 flex-1', own ? 'font-medium text-foreground' : 'text-foreground')} />
+                <Truncate text={name} full={`${agentNameOf(p)} \u00b7 ${p.label}`} className={cn('min-w-0 flex-1', own ? 'font-medium text-foreground' : 'text-foreground')} />
                 {value ? <span data-limit-value data-low={low || undefined} className={cn('shrink-0 text-caption tabular-nums', left !== null ? 'font-medium' : 'font-normal', low ? 'text-attn-text' : left !== null ? 'text-foreground' : 'text-muted-foreground')}>{value}</span> : null}
               </div>
               {win ? (
