@@ -32,6 +32,16 @@ describe('ticket 1402 a name that fits exactly is never cut', () => {
     expect(container.querySelector('[data-middle-text]')?.textContent).toBe('Claude');
     expect(container.querySelector('[data-middle-cut]')).toBeNull();
   });
+  it('ModelName: a text half a pixel past its box is cut (no letter is ever clipped)', () => {
+    boxW = 46.55;
+    const { container } = render(<ModelName text="Claude" />);
+    expect(container.querySelector('[data-middle-cut]')).not.toBeNull();
+  });
+  it('MiddleText: a text half a pixel past its box is cut', () => {
+    boxW = 46.55;
+    const { container } = render(<MiddleText text="Claude" />);
+    expect(container.querySelector('[data-middle-cut]')).not.toBeNull();
+  });
   it('ModelName: a box really too narrow still cuts', () => {
     boxW = 30.4;
     const { container } = render(<ModelName text="Claude" />);

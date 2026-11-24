@@ -44,7 +44,9 @@ export function MiddleText({ text, reserve = 0, className, tip: withTip = true }
     const el = box.current; const t = shownRef.current;
     if (!el || !t || el.clientWidth <= 0) return;
     // Fractional widths on both sides (ticket 1402): a rounded offsetWidth against a rounded-down clientWidth read 1 px of overflow that was not there.
-    const excess = t.getBoundingClientRect().width - (el.getBoundingClientRect().width - reserve);
+    const boxW = el.getBoundingClientRect().width;
+    const scale = el.offsetWidth > 0 ? boxW / el.offsetWidth : 1; // a scaled container: `reserve` is in layout pixels
+    const excess = t.getBoundingClientRect().width - (boxW - reserve * scale);
     if (excess > 0.25 && shown.length > 3) {
       const font = fontOf(el);
       avail.current -= Math.ceil(excess);

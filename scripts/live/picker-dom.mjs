@@ -93,9 +93,9 @@ export function pickInTray(re, account) {
     if (mine) { mine.click(); closeTray(); return true; }
     // Ticket 1402: the account row switches in one click (a started chat: the account-move warning takes the tray's place).
     const pick = tray.querySelector(`[data-account-row] [data-account-pick="${account.id}"]`);
-    // The click either asks the account-move warning (a started chat), takes the account (a new chat) or shows its models (another agent);
-    // only the last needs a row pick on the next poll.
-    if (pick && pick.getAttribute('aria-pressed') !== 'true') { const act = pick.getAttribute('data-account-act'); pick.click(); return act !== 'show'; }
+    // A started chat's move asks the account-move warning at once: that is the pick. Anything else (a new chat takes the account, another
+    // agent's account or the chat's own only comes into view) is followed by a row pick on the next poll, which closes the tray.
+    if (pick && pick.getAttribute('aria-pressed') !== 'true') { const act = pick.getAttribute('data-account-act'); pick.click(); return act === 'move'; }
     if (pick) return false;
     const mark = tray.querySelector(`[data-switch-agent="${account.agent}"]`);
     if (mark && mark.getAttribute('aria-pressed') !== 'true') mark.click();
