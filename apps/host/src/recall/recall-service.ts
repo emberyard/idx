@@ -26,6 +26,8 @@ export interface RecallDeps {
   homes?: (() => RecallHomes) | undefined;
   /** The IDX chat that holds a CLI conversation, if any. */
   heldBy?: ((cli: RecallCli, nativeId: string) => { sessionId: string; projectId: string } | undefined) | undefined;
+  /** IDX-1405: the config folders of the Claude accounts set up in the app (their chats are not in ~/.claude). Read-only, like every store. */
+  claudeFolders?: (() => Array<{ folder: string; label: string }>) | undefined;
   /** The IDX project whose folder is this one, if any. */
   projectOf?: ((folder: string) => string | undefined) | undefined;
   /** The IDX message of a held chat nearest a time (so ⌘K lands on it). */
@@ -55,7 +57,25 @@ export class RecallService {
   get file(): string { return join(this.d.dataDir, RECALL.dbFile); }
   enabled(): boolean { return this.d.settings.get().recallIndex ?? RECALL.defaults.index; }
   toolsOn(): boolean { return this.d.settings.get().recallTools ?? RECALL.defaults.tools; }
-  private homes(): RecallHomes { return (this.d.homes ?? (() => recallHomes(homedir(), process.env)))(); }
+  private homes(): RecallHomes {
+    const h = (this.d.homes ?? (() => recallHomes(homedir(), process.env)))();
+    const more = this.accountFolders().map((a) => a.folder);
+    return more.length ? { ...h, claudeMore: [...new Set([...(h.claudeMore ?? []), ...more])].filter((f) => f !== h.claude) } : h;
+  }
+
+  private accountFolders(): Array<{ folder: string; label: string }> {
+    try { return this.d.claudeFolders?.() ?? []; } catch (err) { this.d.log('past chats: listing Claude account folders failed', err); return []; }
+  }
+
+  /** IDX-1405: the account whose own folder holds this file (the longest folder that contains it), for the row's label. */
+  private accountOf = (path: string): string | undefined => {
+    let best: { folder: string; label: string } | undefined;
+    for (const a of this.accountFolders()) {
+      const f = a.folder.endsWith('/') ? a.folder : `${a.folder}/`;
+      if (path.startsWith(f) && (!best || a.folder.length > best.folder.length)) best = a;
+    }
+    return best?.label;
+  };
 
   /** The open index, or null while the switch is off (an index left from before is removed then). */
   private index(): RecallIndex | null {
@@ -63,7 +83,7 @@ export class RecallService {
       if (this.idx || existsSync(this.file)) this.drop();
       return null;
     }
-    if (!this.idx) this.idx = new RecallIndex(this.file);
+    if (!this.idx) { this.idx = new RecallIndex(this.file); this.idx.accountOf = this.accountOf; }
     return this.idx;
   }
 

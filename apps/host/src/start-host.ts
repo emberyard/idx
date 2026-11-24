@@ -1056,6 +1056,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       return held ? { sessionId: held.id, projectId: held.projectId } : undefined;
     },
     projectOf: (folder) => projects.list().find((p) => !p.archived && p.path === folder)?.id,
+    // IDX-1405: chats run on a second or third Claude account live in that account's own folder; Past chats lists them too.
+    claudeFolders: () => profiles.list().filter((p) => profiles.kind(p.id) === 'claude-subscription').flatMap((p) => { const f = profiles.folder(p.id); return f ? [{ folder: f, label: p.label }] : []; }),
     noteRead: (sessionId, line) => { sessions.notePastChatRead(sessionId, line); },
     nearestMessage: (sessionId, role, ts) => (db.prepare('SELECT id FROM messages WHERE session_id = ? AND role = ? ORDER BY abs(ts - ?) LIMIT 1').get(sessionId, role, ts) as { id: string } | undefined)?.id,
   });

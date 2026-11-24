@@ -247,3 +247,22 @@ describe('ticket 1405 Past chats by folder (the default view)', () => {
     expect(screen.queryByTestId('past-folders-more')).toBeNull();
   });
 });
+
+describe('ticket 1405: chats under another Claude account', () => {
+  beforeEach(() => { localStorage.setItem(RECALL.page.viewKey, 'newest'); });
+  afterEach(() => { localStorage.removeItem(RECALL.page.viewKey); });
+  it("names the account on the row; one IDX does not hold is read here and says why it is not resumed; one IDX holds opens", async () => {
+    const client = createFakeHost({ 'recall.status': () => status(), 'recall.recent': () => [
+      hit('1', { title: 'On second', account: 'Second Claude Sub' }),
+      hit('2', { title: 'Held on second', account: 'Second Claude Sub', held: { sessionId: 's2', projectId: 'p1' } }),
+    ] } as never);
+    const { user } = renderWithIdx(<PastChatsTab />, { state: ready, client });
+    const row = (await screen.findByText('On second')).closest('[data-testid="past-chat-row"]') as HTMLElement;
+    expect(within(row).getByTestId('past-chat-account')).toHaveTextContent('Second Claude Sub');
+    expect(within(row).queryByTestId('past-chat-resume')).toBeNull();
+    await user.hover(within(row).getByTestId('past-chat-readonly'));
+    expect(await screen.findByText(RECALL.page.otherAccountWhy('Second Claude Sub'))).toBeInTheDocument();
+    const held = screen.getByText('Held on second').closest('[data-testid="past-chat-row"]') as HTMLElement;
+    expect(within(held).getByTestId('past-chat-resume')).toHaveTextContent(RECALL.page.open);
+  });
+});

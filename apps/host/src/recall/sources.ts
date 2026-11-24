@@ -1,4 +1,4 @@
-import { readdir, readFile, stat } from 'node:fs/promises';
+import { readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
@@ -16,6 +16,8 @@ import { RECALL, type RecallCliId as RecallCli } from '@idx/protocol/config-reca
 export interface RecallHomes {
   home: string;
   claude: string;
+  /** IDX-1405: the other Claude accounts' own config folders (each account's CLAUDE_CONFIG_DIR), read like `claude`. A folder that is the same place as another is read once. */
+  claudeMore?: readonly string[] | undefined;
   codex: string;
   /** The folder that holds `.gemini` (Gemini CLI's `GEMINI_CLI_HOME`, else the home folder). */
   gemini: string;
@@ -89,7 +91,12 @@ export async function listChatFiles(h: RecallHomes): Promise<{ files: ChatFile[]
   const S = RECALL.stores;
   await Promise.all([
     guard('claude', async () => {
-      const root = join(h.claude, S.claude.projects);
+      const seen = new Set<string>();
+      for (const base of [h.claude, ...(h.claudeMore ?? [])]) {
+      const root = join(base, S.claude.projects);
+      const real = await realpath(root).catch(() => undefined);
+      if (!real || seen.has(real)) continue;
+      seen.add(real);
       for (const dir of await names(root)) {
         const d = join(root, dir);
         for (const n of await names(d)) {
@@ -106,6 +113,7 @@ export async function listChatFiles(h: RecallHomes): Promise<{ files: ChatFile[]
             }
           }
         }
+      }
       }
     }),
     guard('codex', async () => {

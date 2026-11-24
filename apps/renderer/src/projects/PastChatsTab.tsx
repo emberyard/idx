@@ -51,13 +51,14 @@ function Row({ hit, now, projects, projectByFolder, onResume, onRead, inFolder =
         <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
           {where ? <Truncate text={where} full={inFolder ? undefined : hit.folder || undefined} className="min-w-0" /> : null}
           {hit.agent ? <span>{RECALL.copy.agentTag}</span> : null}
+          {hit.account ? <span data-testid="past-chat-account" className="shrink-0">{hit.account}</span> : null}
         </span>
       </span>
       <span className="hidden w-52 shrink-0 text-xs tabular-nums text-muted-foreground @xl:block" data-testid="past-chat-when">{whenText(hit, now, formatAge)}</span>
       {hit.held ? <span className="flex shrink-0 justify-start"><Badge tone="neutral">{P.inIdx}</Badge></span> : null}
       <div className="flex shrink-0 items-center justify-end gap-1">
         {plan.kind === 'read-only' ? (
-          <Tooltip label={P.readOnlyWhy(cliName)}>
+          <Tooltip label={plan.why ?? P.readOnlyWhy(cliName)}>
             <span data-testid="past-chat-readonly" className="px-1 text-xs text-muted-foreground">{P.readOnly}</span>
           </Tooltip>
         ) : plan.kind === 'none' ? null : (
