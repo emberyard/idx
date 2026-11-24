@@ -3191,7 +3191,7 @@ export const MODE_MENU = {
     'dont-ask': 'Runs only what you allowed ahead',
   } as Readonly<Record<PermissionModeId, string>>,
   /** IDX-1406: the line under a mode the menu no longer lists, when a chat is on it. */
-  advancedNote: 'Set in Settings ▸ Trust & permissions ▸ Advanced',
+  advancedNote: 'Set in Settings ▸ Data and privacy ▸ Advanced',
   /** IDX-1406: Settings ▸ Trust & permissions ▸ Advanced (the switch's own words are its home in config-settings-homes, `moreModesInMenu`). */
   advancedSection: 'Advanced',
 } as const;
