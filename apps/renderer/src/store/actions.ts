@@ -451,7 +451,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   const announcedGone = new Set<string>();
   const draftDefaults = (s: ReturnType<typeof get>, projectId: string | null, wantedId?: string): Pick<Draft, 'profileId' | 'model' | 'mode' | 'chatOptions' | 'surface' | 'modelAgent' | 'switchNote'> => {
     // Ticket 1384: never an account whose agent is missing on this Mac; the first time that happens for an account, one line says so.
-    const pick = wantedId === undefined ? newChatAccount(s.profiles, projectId) : null;
+    const recent = Object.values(s.sessions).sort((a, b) => (b.lastActivityAt ?? b.lastEventAt) - (a.lastActivityAt ?? a.lastEventAt)).map((x) => x.profileId);
+    const pick = wantedId === undefined ? newChatAccount(s.profiles, projectId, recent) : null;
     const wanted = wantedId ?? pick?.id ?? s.draft.profileId;
     // ticket 531: never reopen the account whose start just failed: the last WORKING account and mode (else the default), with one calm line saying why.
     const rec = recoverDraft(s.profiles, wanted);
@@ -463,7 +464,15 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     const accountGone = rememberedId !== undefined && !s.profiles.some((p) => p.id === rememberedId);
     const fellBack = pick?.gone && profile && !announcedGone.has(pick.gone.id) ? AGENT_PRESENCE.fellBack(AGENT_CHOICE_LABEL[agentChoiceOf(pick.gone)], AGENT_CHOICE_LABEL[agentChoiceOf(profile)]) : undefined;
     if (fellBack && pick?.gone) announcedGone.add(pick.gone.id);
-    const switchNote = rec?.note ?? fellBack ?? (settled.dropped || accountGone ? LAST_USED.gone : undefined);
+    // Ticket 1389: a vanished account or model is explained once, by name, and then forgotten; it is not repeated on every open.
+    const goneKey = accountGone ? `account:${rememberedId}` : settled.dropped ? `model:${preferredModel(projectId, profile?.provider)}` : undefined;
+    const usedNow = profile?.label ?? 'the default';
+    const goneNote = goneKey === undefined || announcedGone.has(goneKey) || !profile ? undefined
+      : accountGone ? LAST_USED.goneAccount(AGENT_CHOICE_LABEL[agentChoiceOf(profile)], usedNow)
+        : LAST_USED.goneModel(preferredModel(projectId, profile.provider) ?? 'That model', usedNow);
+    if (goneKey !== undefined) announcedGone.add(goneKey);
+    if (accountGone && profile) { const { [agentChoiceOf(profile)]: _forgotten, ...rest } = usePrefs.getState().lastProfileByCli; usePrefs.getState().update({ lastProfileByCli: rest }); }
+    const switchNote = rec?.note ?? fellBack ?? goneNote;
     return { surface: undefined, profileId, chatOptions: chatOptionsForProject(projectId, profile?.provider), model: settled.model, mode, modelAgent: undefined, switchNote };
   };
 
@@ -2373,7 +2382,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
           const resolved = resolveMode(projectId, agent);
           const settled = modelStillListed(preferredModel(projectId, next.provider), st.models);
           const quiet = resolved.source === 'project' || resolved.source === 'last' ? LAST_USED.fromLastTime : undefined;
-          const gone = settled.dropped ? LAST_USED.gone : undefined;
+          const gone = settled.dropped ? LAST_USED.goneModel(preferredModel(projectId, next.provider) ?? 'That model', next.label) : undefined;
           set((s) => ({
             draft: {
               ...s.draft, profileId, ...consent, mode: resolved.mode, model: settled.model, modelAgent: to,

@@ -7,6 +7,7 @@ import { sanitizePrefs, usePrefs } from '../theme/prefs';
 import { hydrate } from './hydrate';
 import { newChatAccount, profileForProject } from './profiles';
 import { createIdxStore } from './store';
+import { createActions } from './actions';
 
 /**
  * Ticket 1384: the agent a new chat starts on is never one that is missing on this Mac. The last one used was Codex, then Codex was
@@ -60,5 +61,34 @@ describe('a new chat in front when its agent goes missing', () => {
     expect(store.getState().draft.profileId).toBe('personal');
     expect(store.getState().draft.switchNote).toBeUndefined();
     off();
+  });
+});
+
+/** Ticket 1389: a remembered account that vanished is explained once, by name; the fallback is the account last used and still available. */
+describe('the one line when a remembered choice is gone', () => {
+  const setup = async (list: Profile[]) => {
+    const host = createFakeHost({ 'profile.list': () => list, 'project.list': () => [], 'window.list': () => [] } as never);
+    const store = createIdxStore('w1');
+    const off = await hydrate(host, store);
+    return { store, actions: createActions(host, store), off };
+  };
+  it('names what is gone and what is used now, once, and does not come back on the next open', async () => {
+    usePrefs.getState().update({ lastProfileByCli: { claude: 'cx-old' } as never, lastProfileId: 'personal' });
+    const { store, actions, off } = await setup([claude, codex()]);
+    // The remembered Claude account `cx-old` is not in the list; the draft opens on the one that is.
+    await actions.newSession();
+    const first = store.getState().draft.switchNote;
+    await actions.newSession();
+    const second = store.getState().draft.switchNote;
+    expect(first).toContain('is gone');
+    expect(first).toContain('Personal');
+    expect(second).toBeUndefined();
+    expect(usePrefs.getState().lastProfileByCli.claude).toBeUndefined();
+    off();
+  });
+  it('falls back to the account of the most recent chat that is still available, not an arbitrary one', () => {
+    const list = [claude, gemini, codex({ available: false })];
+    expect(newChatAccount(list, 'p1', ['cx', 'gm', 'personal']).id).toBe('gm');
+    expect(newChatAccount(list, 'p1').id).toBe('personal');
   });
 });

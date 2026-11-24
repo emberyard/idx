@@ -23,6 +23,23 @@ export interface AccountEnvInput {
   dataRoot: string;
 }
 
+/**
+ * Ticket 1389: kinds that may start a list or status process with their own HOME on macOS, each with the reason. Empty on purpose:
+ * a command-line program started under a HOME with no login keychain makes macOS show "Keychain Not Found" on the person's screen.
+ */
+export const PROBE_HOME_ALLOWED: Readonly<Partial<Record<AccountKindId, string>>> = {};
+
+/**
+ * Ticket 1389: why a list or status process must NOT be started with this launch env (never started, so nothing can ask for the keychain),
+ * or undefined when it is safe. macOS only: a HOME other than the host's own hides the login keychain from the child.
+ */
+export function probeHomeBlock(base: Readonly<Record<string, string | undefined>>, launch: Pick<LaunchEnv, 'env'>, platform: string, kind: AccountKindId): string | undefined {
+  if (platform !== 'darwin') return undefined;
+  const home = launch.env.HOME;
+  if (home === undefined || home === base.HOME || PROBE_HOME_ALLOWED[kind] !== undefined) return undefined;
+  return 'This account keeps its own home folder, so its list is read from a chat, not a background check.';
+}
+
 const has = (v: string | undefined): v is string => typeof v === 'string' && v.trim() !== '';
 const without = (list: readonly string[], keep: Record<string, string>): string[] => list.filter((k) => !(k in keep));
 

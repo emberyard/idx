@@ -595,7 +595,7 @@ export interface RpcMap {
   'account.consent': { params: { id: string; projectId: string }; result: Profile };
   'account.usage': { params: Record<string, never>; result: AccountUsage[] };
   'account.details': { params: Record<string, never>; result: Array<{ accountId: string; details: AccountDetails }> };
-  'account.models': { params: { id: string }; result: { models: ModelInfo[]; source: 'cli' | 'configured' | 'acp' | 'cache' | 'none'; detail?: string; modes?: string[]; at?: number; stale?: boolean; refreshing?: boolean } };
+  'account.models': { params: { id: string; refresh?: boolean }; result: { models: ModelInfo[]; source: 'cli' | 'configured' | 'acp' | 'cache' | 'none'; detail?: string; modes?: string[]; at?: number; stale?: boolean; refreshing?: boolean } };
   /** ticket 1371: a loopback Ollama's installed chat models, offered while no Ollama account exists (empty when off or nothing answers). */
   'account.localOffer': { params: Record<string, never>; result: { models: ModelInfo[]; baseUrl?: string } };
   'account.checkEndpoint': {

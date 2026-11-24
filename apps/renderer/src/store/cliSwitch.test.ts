@@ -184,7 +184,7 @@ describe('IDX-471: switching CLI in a blank chat (actions)', () => {
     rememberModel('p1', 'gone-model', 'cursor');
     actions.setDraftProfile('cur');
     expect(store.getState().draft.model).toBeNull();
-    expect(store.getState().draft.switchNote).toContain('no longer available');
+    expect(store.getState().draft.switchNote).toContain('gone-model is not offered any more');
     await actions.setMode('plan');
     expect(store.getState().draft.switchNote).toBeUndefined();
   });

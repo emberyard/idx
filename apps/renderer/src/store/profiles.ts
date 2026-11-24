@@ -63,15 +63,16 @@ export const isUnavailable = (p: Pick<Profile, 'available'> | undefined): boolea
  * Ticket 1384: the account a new chat starts on (as `profileForProject`), never one whose agent cannot run here; `gone` is the account the
  * person's own choice pointed at when that agent is missing now, so the composer can say once why it starts elsewhere.
  */
-export function newChatAccount(profiles: readonly Profile[], projectId: string | null): { id: string | null; gone?: Profile } {
+export function newChatAccount(profiles: readonly Profile[], projectId: string | null, recent: readonly string[] = []): { id: string | null; gone?: Profile } {
   const usable = profiles.filter((p) => !isUnavailable(p));
-  const id = pickAccount(usable, projectId);
+  const id = pickAccount(usable, projectId, recent);
   const wanted = pickAccount(profiles, projectId);
   const gone = wanted !== null && wanted !== id ? profiles.find((p) => p.id === wanted && isUnavailable(p)) : undefined;
   return { id, ...(gone ? { gone } : {}) };
 }
 
-function pickAccount(profiles: readonly Profile[], projectId: string | null): string | null {
+/** `recent`: account ids of the chats used most recently, newest first. When the remembered choices are gone, the newest one still available wins over an arbitrary account. */
+function pickAccount(profiles: readonly Profile[], projectId: string | null, recent: readonly string[] = []): string | null {
   const ids = new Set(profiles.filter((p) => !isMetered(p)).map((p) => p.id));
   const prefs = usePrefs.getState();
   const cli = startCliFor(projectId);
@@ -81,6 +82,7 @@ function pickAccount(profiles: readonly Profile[], projectId: string | null): st
     projectId ? prefs.profileByProject[projectId] : undefined,
     prefs.lastProfileId ?? undefined,
     prefs.defaultProfileId ?? undefined,
+    ...recent,
     DEFAULT_PROFILE_ID,
     profiles.find((p) => p.provider === 'claude' && !isMetered(p))?.id,
     profiles.find((p) => !isMetered(p))?.id,

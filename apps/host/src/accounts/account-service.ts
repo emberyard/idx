@@ -14,7 +14,7 @@ import { diagnoseFindings, type DiagnoseFacts, type DiagnoseLinkFact } from '@id
 import type { AccountConfig, AccountDetails, AccountDiagnosis, AccountFolderState, AccountStatus, AccountUsage, ModelInfo, UsageCheck } from '@idx/protocol/schemas';
 import type { Log } from '../context.js';
 import type { ProfileService } from '../profiles/profile-service.js';
-import { customModels, geminiAuthTypeFor, hostOf, isLocalUrl, normalizeBaseUrl, type LaunchEnv } from './account-env.js';
+import { customModels, geminiAuthTypeFor, hostOf, isLocalUrl, normalizeBaseUrl, probeHomeBlock, type LaunchEnv } from './account-env.js';
 import { clearAnswered, freshUsage, mergeRateLimit, type AccountMetaStore } from './account-meta.js';
 
 /** IDX-78: what one model probe under an account's env reports (models + the SDK's accountInfo()). */
@@ -82,6 +82,8 @@ export interface AccountServiceDeps {
   env?: Readonly<Record<string, string | undefined>> | undefined;
   home?: string | undefined;
   run?: EnvRun | undefined;
+  /** Ticket 1389: tests pass 'darwin'; absent = this machine. */
+  platform?: string | undefined;
   now(): number;
   log?: Log | undefined;
   /** Reads only Gemini's settings file (the chosen auth type), never a token file. */
@@ -583,6 +585,14 @@ export class AccountService {
   /** IDX-98: one probe per account at a time (a second caller shares it). */
   readonly #probing = new Map<string, Promise<void>>();
 
+  /** Ticket 1389: the launch env for a list or status process; refuses (nothing started) when the account's own HOME would hide the login keychain on macOS. */
+  async #probeLaunch(id: string, opts?: { prepare?: boolean }): Promise<LaunchEnv> {
+    const launch = await this.d.profiles.resolveLaunch(id, opts);
+    const why = probeHomeBlock(this.env, launch, this.d.platform ?? process.platform, this.d.profiles.kind(id));
+    if (why !== undefined) throw new Error(why);
+    return launch;
+  }
+
   /** Runs `fn` once per account at a time; failures are logged, never thrown. */
   #refresh(id: string, fn: () => Promise<void>): Promise<void> {
     const running = this.#probing.get(id);
@@ -600,7 +610,7 @@ export class AccountService {
 
   /** IDX-532: can this Grok / Cursor account be probed now? Found and signed in (checked with the CLI's own `--version` / status, never a login). */
   async #cliState(id: string, agent: 'grok' | 'cursor' | 'kimi' | 'opencode' | 'codex'): Promise<{ ok: boolean; version?: string | undefined; reason?: string | undefined }> {
-    const launch = await this.d.profiles.resolveLaunch(id);
+    const launch = await this.#probeLaunch(id);
     if (agent === 'grok') {
       const g = await this.d.grokCheck?.(launch.env).catch(() => undefined);
       if (!g) return { ok: true };
@@ -648,7 +658,7 @@ export class AccountService {
       try {
         const state = await this.#cliState(id, agent);
         if (!state.ok) { this.#lastProbe.set(id, { at: this.d.now(), error: state.reason }); return; }
-        const r = await probe(await this.d.profiles.resolveLaunch(id));
+        const r = await probe(await this.#probeLaunch(id));
         const modes = (r as { modes?: string[] }).modes;
         if (r.models.length === 0) { this.#lastProbe.set(id, { at: this.d.now(), empty: true }); return; }
         this.recordModels(id, r.models, 'acp', modes, state.version);
@@ -674,7 +684,7 @@ export class AccountService {
    * time-to-live or came from another CLI version, with a refresh started in the background and `refreshing` set); with nothing
    * remembered this waits for the promptless probe (the menu shows "Loading models…"), and says why when it fails.
    */
-  async #agentModels(id: string, agent: 'grok' | 'cursor' | 'kimi' | 'opencode' | 'codex' | 'dsh'): Promise<AccountModels> {
+  async #agentModels(id: string, agent: 'grok' | 'cursor' | 'kimi' | 'opencode' | 'codex' | 'dsh', probing = true): Promise<AccountModels> {
     const probed = agent === 'dsh' ? undefined : agent;
     const probe = probed === undefined ? undefined : this.#probeOf(probed);
     const name = agent === 'grok' ? 'Grok' : agent === 'codex' ? 'Codex' : agent === 'kimi' ? 'Kimi' : agent === 'opencode' ? 'OpenCode' : agent === 'dsh' ? 'DeepSeek Harness' : 'Cursor';
@@ -682,7 +692,7 @@ export class AccountService {
     const read = () => { const m = this.d.meta?.get(id).models; return m?.source === 'acp' ? m : undefined; };
     const answer = (c: NonNullable<ReturnType<typeof read>>): AccountModels => {
       const fresh = c.v === ACCOUNTS.usage.modelsSchema && this.d.now() - c.at < ACCOUNTS.usage.modelsTtlMs && !this.#versionStale.has(id);
-      if (!fresh && probe && probed && !this.#probing.has(id) && this.#probeDue(id)) void this.#probeAgent(id, probed);
+      if (probing && !fresh && probe && probed && !this.#probing.has(id) && this.#probeDue(id)) void this.#probeAgent(id, probed);
       const refreshing = this.#probing.has(id);
       const error = this.#lastProbe.get(id)?.error;
       return {
@@ -693,6 +703,8 @@ export class AccountService {
     };
     const cached = read();
     if (cached) return answer(cached);
+    // Ticket 1389: opening a menu never starts the CLI; the list comes from the background refresh or an explicit Refresh.
+    if (!probing) return { models: [], source: 'none', ...(this.#probing.has(id) ? { refreshing: true } : {}), detail: this.#lastProbe.get(id)?.error ?? `${name} lists its models in the background` };
     if (!probe || !probed) return { models: [], source: 'none', detail: agent === 'grok' ? `${name} lists its models when a chat starts` : `${name} lists its models once a chat is open` };
     await this.#probeAgent(id, probed).catch(() => undefined);
     const after = read();
@@ -709,7 +721,7 @@ export class AccountService {
     return this.#refresh(id, async () => {
       const probe = this.d.geminiProbe;
       if (!probe) return;
-      const r = await probe(await this.d.profiles.resolveLaunch(id));
+      const r = await probe(await this.#probeLaunch(id));
       this.recordModels(id, r.models, 'acp', r.modes);
     });
   }
@@ -718,7 +730,7 @@ export class AccountService {
     return this.#refresh(id, async () => {
       const probe = this.d.probe;
       if (!probe) return;
-      const r = await probe(await this.d.profiles.resolveLaunch(id));
+      const r = await probe(await this.#probeLaunch(id));
       this.recordModels(id, r.models.map(toInfo), 'cli');
       if (r.account) this.recordAccountInfo(id, r.account);
     });
@@ -762,7 +774,7 @@ export class AccountService {
   async #agyModels(id: string): Promise<ModelInfo[]> {
     if (!this.d.agyPath) return [];
     try {
-      const launch = await this.d.profiles.resolveLaunch(id, { prepare: false });
+      const launch = await this.#probeLaunch(id, { prepare: false });
       const file = await this.d.agyPath();
       const r = await (this.d.run ?? realEnvRun)(file, AGY_CHAT.modelsArgs, { ...childEnv(this.env, launch), NO_COLOR: '1' }, AGY_CHAT.probeTimeoutMs);
       if (r.code !== 0) return [];
@@ -777,8 +789,22 @@ export class AccountService {
    * Vertex accounts list the ids saved on them; a custom endpoint its typed ids; Gemini its CLI's last ACP list.
    * Subscription / API-key accounts: the SDK's supportedModels() under the account's own env (cached).
    */
-  async models(id: string): Promise<AccountModels> {
+  async models(id: string, opts: { probe?: boolean } = {}): Promise<AccountModels> {
     const kind = this.d.profiles.kind(id);
+    // Ticket 1389: `probe: false` (the picker opening) never starts a CLI: the remembered list answers, marked stale when old. A switched-off agent is never probed either.
+    const probe = opts.probe !== false && this.d.agentOff?.(ACCOUNT_KIND_INFO[kind].agent) !== true;
+    if (!probe) {
+      const agent = ACCOUNT_KIND_INFO[kind].agent;
+      if (agent === 'grok' || agent === 'cursor' || agent === 'kimi' || agent === 'codex' || agent === 'opencode' || agent === 'dsh') return this.#agentModels(id, agent, false);
+      // Saved ids and a local server's own list start no CLI; everything else answers from what is remembered.
+      if (kind !== 'claude-custom' && kind !== 'claude-bedrock' && kind !== 'claude-vertex') {
+        const have = this.d.meta?.get(id).models;
+        const refreshing = this.#probing.has(id) ? { refreshing: true as const } : {};
+        if (!have || have.list.length === 0) return { models: [], source: 'none', ...refreshing, ...(agent === 'antigravity' ? { detail: 'Antigravity lists its models once a chat is open' } : {}) };
+        const fresh = have.v === ACCOUNTS.usage.modelsSchema && this.d.now() - have.at < ACCOUNTS.usage.modelsTtlMs;
+        return { models: have.list, source: agent === 'gemini' ? 'acp' : have.source, at: have.at, ...(fresh ? {} : { stale: true }), ...refreshing, ...(have.modes ? { modes: have.modes } : {}) };
+      }
+    }
     if (ACCOUNT_KIND_INFO[kind].agent === 'antigravity') {
       // IDX-1270: agy is never started just to list models (it talks to Google). The list its last chat-view chat reported on this
       // account is shown (each Google sign-in has its own plan, so its own list); with none yet, the terminal shows them.
