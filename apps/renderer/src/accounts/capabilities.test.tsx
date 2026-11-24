@@ -164,7 +164,7 @@ describe('IDX-278 no scattered kind checks', () => {
   };
   // Existing, reviewed uses (form fields and credential plumbing). The count per file may only go down.
   const BASELINE: Record<string, number> = {
-    'apps/host/src/accounts/account-env.ts': 3, 'apps/host/src/accounts/account-service.ts': 12, 'apps/host/src/profiles/profile-service.ts': 4,
+    'apps/host/src/accounts/account-env.ts': 3, 'apps/host/src/accounts/account-service.ts': 9, 'apps/host/src/profiles/profile-service.ts': 4,
     'apps/renderer/src/composer/CustomModelDialog.tsx': 2, 'apps/renderer/src/settings/Accounts.tsx': 6,
   };
   it('counts of `kind === \'claude-…\'`-style checks never grow, and none appear in a new file', () => {

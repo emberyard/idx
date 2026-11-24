@@ -50,8 +50,10 @@ export interface GeminiSessionDriver extends SessionDriver {
 
 const ATTENTION: Partial<Record<SessionStatus, AttentionKind>> = { needs_you: 'permission', done: 'done', error: 'error' }
 
+/** Drop the bytes that leave bracketed paste. A path or prompt that contains them would be typed as real keys. */
+const stripPasteBreak = (s: string): string => s.replace(/\u001b/g, '')
 /** `@path` file references for the gemini CLI; spaces escaped as the CLI's @-completion does. */
-const atPath = (p: string): string => `@${p.replace(/ /g, '\\ ')}`
+const atPath = (p: string): string => `@${stripPasteBreak(p).replace(/ /g, '\\ ')}`
 
 /**
  * PTY-backed Gemini session (spec §7): the terminal is the view, status is heuristic, chat rendering is v1.1.
@@ -70,6 +72,7 @@ export class GeminiDriver implements GeminiSessionDriver {
   #providerSessionId: string | undefined
   #model: string | undefined
   #mode: IdxPermissionMode | undefined
+  #unlisten: Array<() => void> = []
 
   constructor(sessionId: string, deps: GeminiDriverDeps) {
     this.sessionId = sessionId
@@ -97,7 +100,7 @@ export class GeminiDriver implements GeminiSessionDriver {
     if (this.#backend?.id === 'agy') throw new Error(ANTIGRAVITY.copy.typeInTerminal)
     if (input.redirect === true && this.#status === 'working') h.write('\x1b')
     const refs = this.#backend?.id === 'gemini' ? (input.imagePaths ?? []).map(atPath) : []
-    const text = [input.text, ...refs].join(' ')
+    const text = [stripPasteBreak(input.text), ...refs].join(' ')
     h.write(`\x1b[200~${text}\x1b[201~`) // bracketed paste keeps multi-line prompts intact
     h.write('\r')
     const messageId = randomUUID()
@@ -181,9 +184,11 @@ export class GeminiDriver implements GeminiSessionDriver {
     const fallback = modeFallbackDetail(backend.id, this.#mode)
     if (fallback !== undefined) this.events.emit('status', { status: this.#status, detail: fallback })
 
-    h.onData((d) => this.#apply(tracker.onOutput(d, now())))
-    h.onInput((d) => this.#apply(tracker.onInput(d)))
-    h.onExit((x) => { this.#teardown(); this.#apply(tracker.onExit(x.exitCode)) })
+    this.#unlisten = [
+      h.onData((d) => this.#apply(tracker.onOutput(d, now()))),
+      h.onInput((d) => this.#apply(tracker.onInput(d))),
+      h.onExit((x) => { this.#teardown(); this.#apply(tracker.onExit(x.exitCode)) }),
+    ]
     this.#ticker = setInterval(() => this.#apply(tracker.tick(now())), this.#d.tickMs ?? GEMINI.tickMs)
   }
 
@@ -195,6 +200,7 @@ export class GeminiDriver implements GeminiSessionDriver {
   #teardown(): void {
     this.#capture?.cancel()
     this.#capture = null
+    for (const u of this.#unlisten.splice(0)) u()
     if (this.#ticker) clearInterval(this.#ticker)
     this.#ticker = null
     this.#handle = null
