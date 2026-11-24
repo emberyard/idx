@@ -62,6 +62,17 @@ describe('IDX-398 detached shell jobs', () => {
     expect(r.ended).toEqual([{ sessionId: 's1', taskId: 'detached-tu1-0', outcome: 'ended' }]);
   });
 
+  it('IDX-1404: the call\'s own sentence is kept on the job (it names the row and the ended line, not "python3 pull2.py")', async () => {
+    const r = rig({ alive: new Set([4243]) });
+    r.bash('tu7', 'nohup python3 pull2.py > upload.log 2>&1 & echo $!', { description: 'Upload the raw files' });
+    r.result('tu7', '4243\n');
+    await r.flush();
+    expect(r.task('detached-tu7-0')).toMatchObject({ purpose: 'Upload the raw files', description: expect.stringContaining('pull2.py') });
+    r.alive.delete(4243);
+    r.jobs.tick();
+    const notice = r.stored.get('job-ended:job:tu7:0')?.parts[0] as { title?: string } | undefined;
+    expect(notice?.title).toContain('Upload the raw files');
+  });
   it('IDX-758: the liveness poll samples that pid and, when it leads the group, the group; a busy job is not quiet', async () => {
     const r = rig({ alive: new Set([4242]), psCpu: [
       { pid: 4242, pgid: 4242, cpu: 0 },

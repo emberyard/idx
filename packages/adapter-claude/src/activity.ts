@@ -19,6 +19,8 @@ export type ActivityEvent =
   | { kind: 'compacted' };
 
 type Obj = Record<string, unknown>;
+/** IDX-1404: how many recent calls' sentences are kept to name the tasks they start (a task starts right after its call). */
+const PURPOSES_KEPT = 200;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null;
 // Hook and informational text is written for a terminal: colour codes are dropped, the words kept.
 // eslint-disable-next-line no-control-regex
@@ -86,6 +88,8 @@ export class ActivityMapper {
   readonly #hidden = new Set<string>();
   /** IDX-237: a Workflow call's declared facts by tool_use id, and a result's facts that arrived before its task started, by task id. */
   readonly #wfCalls = new Map<string, WorkflowFactsShape>();
+  /** IDX-1404: tool call id → the agent's own sentence for it (newest `PURPOSES_KEPT`). */
+  readonly #purposes = new Map<string, string>();
   readonly #wfPending = new Map<string, WorkflowFactsShape>();
   /** IDX-342: tasks whose line is model-written; a later step description never overwrites it (a new summary replaces it). */
   readonly #modelLine = new Set<string>();
@@ -195,6 +199,7 @@ export class ActivityMapper {
       type: 'task', taskId: id, taskType: str(m.task_type) ?? (str(m.subagent_type) ? 'local_agent' : 'task'),
       description: str(m.description) ?? '', status: 'running', background: true, startedAt: this.#now(),
       ...(str(m.tool_use_id) ? { toolUseId: str(m.tool_use_id) } : {}),
+      ...this.#purposeOf(m),
       ...(str(m.subagent_type) ? { subagentType: str(m.subagent_type) } : {}),
     };
   }
@@ -202,6 +207,19 @@ export class ActivityMapper {
   /** IDX-237: the model called the Workflow tool: remember its declared name and phases for the task that follows. */
   workflowCall(toolUseId: string, toolName: string, input: unknown): void {
     if (toolName === 'Workflow') this.#wfCalls.set(toolUseId, workflowFromInput(input));
+    // IDX-1404: the agent's own sentence for a call that may start a task (a background Bash, Monitor): the task row is named by it.
+    const d = isObj(input) ? str(input.description) : undefined;
+    if (d && d.trim() !== '' && toolName !== 'Agent' && toolName !== 'Task') {
+      this.#purposes.set(toolUseId, d.trim());
+      if (this.#purposes.size > PURPOSES_KEPT) this.#purposes.delete(this.#purposes.keys().next().value!);
+    }
+  }
+
+  /** IDX-1404: the purpose of the call a task came from, when that call said one. */
+  #purposeOf(m: Obj): { purpose: string } | Record<string, never> {
+    const id = str(m.tool_use_id);
+    const p = id ? this.#purposes.get(id) : undefined;
+    return p ? { purpose: p } : {};
   }
 
   /** IDX-237: the Workflow tool answered (async launch): attach run id, transcripts folder and script path to its task row. */
@@ -224,6 +242,7 @@ export class ActivityMapper {
       description: str(m.description) ?? str(m.workflow_name) ?? '', status: 'running',
       background: m.is_backgrounded === true, startedAt: this.#now(),
       ...(str(m.tool_use_id) ? { toolUseId: str(m.tool_use_id) } : {}),
+      ...this.#purposeOf(m),
       ...(subagentType ? { subagentType } : {}),
       ...(str(m.parent_task_id) ? { parentTaskId: str(m.parent_task_id) } : {}),
     };

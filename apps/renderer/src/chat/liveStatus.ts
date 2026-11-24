@@ -179,7 +179,7 @@ function liveStatusBase(i: LiveStatusInput): LiveStatus | null {
   if (i.sending > 0) return { ...base, kind: 'sent', label: LIVE_STATUS.copy.sent, since: lastPromptAt(i.messages) };
   const tasks = runningTasks(i.messages);
   if (tasks.length > 0) {
-    return { ...base, kind: 'background', label: LIVE_STATUS.copy.background(tasks.length), step: tasks.length === 1 ? tasks[0]!.description : undefined, since: Math.min(...tasks.map((t) => t.startedAt)), stoppable: false, quietMs: null };
+    return { ...base, kind: 'background', label: LIVE_STATUS.copy.background(tasks.length), step: tasks.length === 1 ? (tasks[0]!.purpose ?? tasks[0]!.description) : undefined, since: Math.min(...tasks.map((t) => t.startedAt)), stoppable: false, quietMs: null };
   }
   return null;
 }

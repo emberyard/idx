@@ -2589,6 +2589,8 @@ export const PANEL_MENU = {
    * Files, the Browser (web pages only), Reports (the HTML reports the agent wrote, apart from the browser), the Terminal, and Opened (what you
    * opened from a chip in the chat; the tab shows only while something is open). Tabs that do not fit go under More.
    */
+  /** IDX-1403: the drag handle on the Details column's left edge. */
+  resizeDetails: 'Resize Details',
   tabLabel: { info: 'Details', diff: 'Changes', files: 'Files', browser: 'Browser', reports: 'Reports', terminal: 'Terminal', details: 'Opened', agents: 'Agents' },
   tabOrder: ['info', 'diff', 'files', 'browser', 'reports', 'terminal', 'details', 'agents'] as const,
   /** Tabs always in the row while the panel is narrow; the rest go under More (the tab in front always shows). */
@@ -2641,8 +2643,12 @@ export const PANES = {
   /** A group never goes under this width or height (CSS px). */
   groupMinW: 240,
   groupMinH: 160,
-  /** Details is a fixed column beside the chat. */
+  /** Details is a column beside the chat, this wide until the person drags its left edge (IDX-1403: the owner could not widen it). */
   detailsWidth: 300,
+  /** The dragged Details width stays inside these (CSS px), on this Mac, for every chat. Double-click the edge for the default. */
+  detailsMin: 260,
+  detailsMax: 520,
+  detailsWidthKey: 'idx.detailsWidth.v1',
   /** Under this pane-area width two groups stack top and bottom; from it they sit side by side. */
   stackBelow: 1000,
   /** The pane area is this share of the room right of the sidebar until it is dragged. */

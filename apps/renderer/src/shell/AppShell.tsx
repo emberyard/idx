@@ -1,6 +1,6 @@
 import { selectPanelOpen } from '../store/selectors';
 import { LAYOUT, PANES, RENDERER } from '#config';
-import { paneKey, usePaneStore } from '../panes/paneStore';
+import { paneKey, useDetailsWidth, usePaneStore } from '../panes/paneStore';
 import { hasPane } from '../panes/paneLayout';
 import { groupKinds } from '../panes/tiling';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
@@ -15,10 +15,17 @@ import { writeBootLayout } from './BootSkeleton';
 import { SidebarBand } from './TopBar';
 import { SidebarRail } from '../sidebar/SidebarRail';
 import { useReadingFrame } from '../lib/readingFrame';
-import { clamp, DEFAULT_SIZES, paneAreaBounds, panePlacement, sidebarBounds, sidebarDragValue, sidebarWidthFor } from './layout';
+import { clamp, DEFAULT_SIZES, detailsFit, detailsRoom, paneAreaBounds, panePlacement, sidebarBounds, sidebarDragValue, sidebarWidthFor } from './layout';
 
 /** `panelReplaces`: the window is too narrow for chat and panel side by side, so the open panel takes the chat's place (R2-63/64). */
 interface ShellCtx { wide: boolean; /** ticket 1183 (R2A2): under the wide breakpoint the sidebar is the icon rail (docked, 56 px); the full sidebar opens over the page. */ rail: boolean; overlayOpen: boolean; setOverlayOpen(o: boolean | ((o: boolean) => boolean)): void; panelReplaces: boolean }
+/**
+ * ticket 1403: the Details column beside the chat gets its width and drag limit from the shell (which knows the room). Anywhere else (inside
+ * the panel, or a chat group in a row of chats) there is no value: Details is drawn at the default width with no drag edge.
+ */
+export const DetailsFitContext = createContext<{ width: number; max: number } | null>(null);
+export const useDetailsFit = (): { width: number; max: number } | null => useContext(DetailsFitContext);
+
 const ShellContext = createContext<ShellCtx>({ wide: true, rail: false, overlayOpen: false, setOverlayOpen: () => {}, panelReplaces: false });
 export const useShell = () => useContext(ShellContext);
 
@@ -41,7 +48,11 @@ export function AppShell({ topBar, sidebar, main, panel, details }: { topBar: Re
   const docked = sidebarWanted ? sidebarWidth : 0;
   const wantsGroups = groupKinds(layoutHere).length > 0 || askedTab !== 'info';
   const wantsDetails = hasPane(layoutHere, 'info') || askedTab === 'info';
-  const placement = panePlacement(windowWidth, docked, rightOpen && wantsDetails && !!details, rightOpen && wantsGroups);
+  // ticket 1403: Details at the width the person dragged it to, kept inside the room beside the chat.
+  const detailsDragged = useDetailsWidth();
+  const detailsMax = Math.max(PANES.detailsMin, Math.min(PANES.detailsMax, detailsRoom(windowWidth, docked, rightOpen && wantsGroups)));
+  const detailsW = detailsFit(detailsDragged, detailsMax);
+  const placement = panePlacement(windowWidth, docked, rightOpen && wantsDetails && !!details, rightOpen && wantsGroups, detailsW);
   const maximizedNow = useIdx((s) => s.panelMaximized);
   const detailsOn = rightOpen && wantsDetails && !!details && placement === 'dock' && !maximizedNow;
   // A narrow window, or a maximized panel, has no column beside the chat: the panel carries Details too, so Details alone still has a place to show.
@@ -77,14 +88,14 @@ export function AppShell({ topBar, sidebar, main, panel, details }: { topBar: Re
   // ticket 1181 (1b-12): the next launch's placeholder is drawn at this width (or without a sidebar).
   useEffect(() => { if (wide) writeBootLayout({ sidebarOpen, sidebar: sidebarWidth }); }, [wide, sidebarOpen, sidebarWidth]);
   // The panes' width: what the person dragged for this chat, else a share of the room beside the sidebar. The chat column keeps `PANES.chatMin`.
-  const detailsPx = detailsOn ? PANES.detailsWidth : 0;
+  const detailsPx = detailsOn ? detailsW : 0;
   const pb = paneAreaBounds(windowWidth, docked + detailsPx);
   const chatKey = paneLayout;
   const savedWidth = usePaneStore((st) => (chatKey ? st.sizes[chatKey]?.panel : undefined));
   const panelDefault = clamp((windowWidth - docked) * PANES.areaShare, pb);
   // ticket 1331: the rule asks "would the panes fit beside the chat?", whether or not they are open now. Asked of the open state alone,
   // putting the panel away made room (so it came back), which took the room away (so it left again): a loop that blanked the app.
-  useNarrowKeepsChat(panePlacement(windowWidth, docked, wantsDetails && !!details, wantsGroups), panelOpen, `${windowWidth}|${docked}`);
+  useNarrowKeepsChat(panePlacement(windowWidth, docked, wantsDetails && !!details, wantsGroups, detailsW), panelOpen, `${windowWidth}|${docked}`);
   const panelWidth = clamp(savedWidth ?? sizes.panel ?? panelDefault, pb);
   // ticket 1181 (1b-5..7): the width snaps once; whatever moved because of it (the chat column and its box, the header's left group) slides from
   // where it was by transform, with the same duration and curve as the surface that came or went. Nothing animates a width.
@@ -138,7 +149,7 @@ export function AppShell({ topBar, sidebar, main, panel, details }: { topBar: Re
             {asideFullHeight ? null : aside}
           </div>
         </div>
-        {detailsOn ? details : null}
+        {detailsOn ? <DetailsFitContext.Provider value={{ width: detailsW, max: detailsMax }}>{details}</DetailsFitContext.Provider> : null}
         {/* ticket 1247 r2: a docked panel runs the full window height beside the column, so its header sits on the chat header's line. */}
         {asideFullHeight ? aside : null}
         </div>

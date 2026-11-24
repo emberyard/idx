@@ -71,6 +71,7 @@ export function ChatColumns() {
   });
   // What each group has open: Details (a fixed column) and the pane area (any group of tools).
   const needs: GroupNeed[] = layouts.map((l) => ({ details: hasPane(l, 'info'), panes: groupKinds(l).length > 0 }));
+  // ticket 1403: a row of chats keeps Details at the default width (the dragged width is for the one chat beside it).
   const opts = { chatMin: GROUPS.chatMin, detailsPx: PANES.detailsWidth, paneMin: GROUPS.paneMin, chatIdeal: GROUPS.chatIdeal, colIdeal: PANES.colIdeal };
   const row = multi && width ? planRow(width - GROUPS.gapPx * (cols.slots.length - 1), needs, cols.focus, opts, cols.weights) : null;
   const owners = liveOwners(layouts, cols.focus);

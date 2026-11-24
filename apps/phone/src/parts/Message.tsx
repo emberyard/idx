@@ -74,7 +74,7 @@ function partView(p: Part, results: Map<string, StepResult>, key: number, hideTo
     case 'worked':
       return <Notice key={key}>{A.worked(Math.round(p.durationMs / UNITS.secondMs), p.toolCount)}</Notice>;
     case 'task':
-      return <p key={key} className="step"><span className="step-dot" aria-hidden />{p.description ?? p.subagentType ?? p.taskType}</p>;
+      return <p key={key} className="step"><span className="step-dot" aria-hidden />{p.purpose ?? p.description ?? p.subagentType ?? p.taskType}</p>;
     default:
       return null;
   }

@@ -33,6 +33,18 @@ describe('ticket 393: Background work', () => {
     expect(jobTitle(task({ toolUseId: 'nope', description: 'ffmpeg -i a.mov \\\n  b.mp4' }), msgs)).toBe('ffmpeg -i a.mov \\');
     expect(jobTitle(task({ toolUseId: undefined, description: '' }), [])).toBe('Background job');
   });
+  it('IDX-1404: the starting call is not loaded (older than the newest page): the sentence kept on the task names the row, never "ls $D" / "done"', async () => {
+    const BG = 'D="$HOME/x/map"; while true; do ls $D | wc -l; sleep 60; done';
+    const t = task({ toolUseId: 'toolu_gone', description: BG, purpose: 'Watch the map worker output folder' });
+    expect(jobTitle(t, [])).toBe('Watch the map worker output folder');
+    expect(jobTitle({ ...t, purpose: undefined }, [])).not.toBe('Watch the map worker output folder');
+    // A loaded call still wins (its sentence is the same one).
+    expect(jobTitle(task({ purpose: 'Old words' }), state([task()]).messages.s1)).toBe('Upload the raw files');
+    const { user } = renderWithIdx(<BackgroundWork sessionId="s1" />, { state: state([t], []) });
+    const strip = await openJobs(user);
+    expect(strip).toHaveTextContent('Watch the map worker output folder');
+    expect(strip).not.toHaveTextContent(/\bdone\b/);
+  });
   it('ticket 632: a job with no description is named from the LAST command of its chain, paths cut to base names; the full command stays in the hover title', () => {
     const named = (description: string) => jobTitle(task({ toolUseId: undefined, description }), []);
     expect(named('cd /Users/someone/work && cat > pull2.py <<EOF')).toBe('cat > pull2.py');
