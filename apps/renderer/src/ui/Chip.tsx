@@ -10,7 +10,7 @@ import { cn } from '../lib/cn';
 export const CHIP_VARIANTS = ['filter', 'value', 'removable', 'status', 'risk'] as const;
 export type ChipVariant = (typeof CHIP_VARIANTS)[number];
 export const CHIP_SIZE_TOKENS = { sm: 'chip', md: 'control-sm' } as const;
-const heights = { sm: 'h-chip', md: 'h-control-sm' } as const;
+const heights = { sm: 'min-h-chip', md: 'min-h-control-sm' } as const;
 /** `quiet` is ink; `attn` waits on you; `danger` stopped; `ok` done (the meaning map). Status and risk chips pick one. */
 export type ChipTone = 'quiet' | 'neutral' | 'attn' | 'danger' | 'ok';
 const tones: Record<ChipTone, string> = {

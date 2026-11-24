@@ -37,13 +37,19 @@ export class PlanBook {
     if (given !== undefined && given !== plan.token) return Promise.reject(conflict(SHIP_HOST.copy.planForged));
     if (this.now() - plan.issuedAt > SHIP_HOST.plan.ttlMs) { this.plans.delete(this.key(sessionId, kind)); return Promise.reject(conflict(SHIP_HOST.copy.planExpired)); }
     return current().then((now) => {
+      // A newer plan may have replaced this one while the fingerprint was being read. Do not hand back the old one.
+      if (this.plans.get(this.key(sessionId, kind)) !== plan) throw conflict(SHIP_HOST.copy.planStale);
       if (now !== plan.fingerprint) throw conflict(SHIP_HOST.copy.planStale);
       return plan as IssuedPlan<T>;
     });
   }
 
-  /** A plan is good for one use. */
-  consume(sessionId: string, kind: PlanKind): void { this.plans.delete(this.key(sessionId, kind)); }
+  /** A plan is good for one use. A token that is no longer the live plan is left alone (a newer plan must survive). */
+  consume(sessionId: string, kind: PlanKind, token?: string): void {
+    const k = this.key(sessionId, kind);
+    if (token !== undefined && this.plans.get(k)?.token !== token) return;
+    this.plans.delete(k);
+  }
 
   drop(sessionId: string): void { this.consume(sessionId, 'commit'); this.consume(sessionId, 'pr'); }
 }

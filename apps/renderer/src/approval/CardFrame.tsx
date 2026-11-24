@@ -85,7 +85,7 @@ export function FrameHead({ tier, title, hint, aside, who }: { tier: RiskTier; t
         <Kicker who={who} tier={tier} hint={hint} />
         {aside ? <span className="min-w-0 truncate type-meta text-muted-foreground">{aside}</span> : null}
       </div>
-      <h3 data-headline className="section-title min-w-0">{title}</h3>
+      <h3 data-headline className="section-title min-w-0 break-words">{title}</h3>
     </header>
   );
 }

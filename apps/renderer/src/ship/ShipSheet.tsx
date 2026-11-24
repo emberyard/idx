@@ -121,7 +121,7 @@ function Body({ sessionId, plan }: { sessionId: string; plan: PrPlan }) {
         <span className="type-meta text-muted-foreground">{SHIP_UI.commits}</span>
         {plan.commits.length === 0 ? <p data-testid="ship-no-commits" className="text-sm text-muted-foreground">{SHIP_UI.commitsNone}</p> : (
           <ul data-testid="ship-commits" className="flex max-h-40 flex-col overflow-y-auto type-code">
-            {plan.commits.map((c) => <li key={c.sha} data-testid="ship-commit" className="flex h-row-slim min-w-0 gap-2"><span className="shrink-0 text-muted-foreground">{c.sha.slice(0, 7)}</span><span className="min-w-0 truncate">{c.subject}</span></li>)}
+            {plan.commits.map((c) => <li key={c.sha} data-testid="ship-commit" className="flex min-h-row-slim min-w-0 gap-2"><span className="shrink-0 text-muted-foreground">{c.sha.slice(0, 7)}</span><span className="min-w-0 truncate">{c.subject}</span></li>)}
           </ul>
         )}
       </div>
@@ -166,7 +166,7 @@ function Body({ sessionId, plan }: { sessionId: string; plan: PrPlan }) {
           </div>
         ) : null}
         onConfirm={create} onNotNow={() => closeSheet(sessionId)} onDone={() => { closeSheet(sessionId); refreshShip(sessionId); }}>
-        <p className="mt-1 text-sm text-muted-foreground">{head} → {base} · {plan.repo}</p>
+        <p className="mt-1 min-w-0 break-words text-sm text-muted-foreground">{head} → {base} · {plan.repo}</p>
       </ShipConfirm>
     </SheetShell>
   );

@@ -157,10 +157,14 @@ export class ResourceBudget {
 
   current(): Budget { return this.latest; }
 
+  #sample = 0;
+
   async refresh(): Promise<Budget> {
+    const sample = ++this.#sample;
     const sim = this.deps.sim?.();
     const cfg = { ...defaultBudgetConfig(), ...(sim?.config ?? {}) };
     const [real, chats] = await Promise.all([(this.deps.machine ?? readMachine)(), (this.deps.chats ?? readChatMemory)()]);
+    if (sample !== this.#sample) return this.latest;
     const s = sim?.system;
     const machine: MachineState = {
       totalBytes: s?.totalMb !== undefined ? s.totalMb * MB : real.totalBytes,

@@ -538,8 +538,8 @@ function Body({ width }: { width: number | null }) {
   return (
     <>
       <p data-testid="inbox-counts" aria-live="polite" className="sr-only">{counts}</p>
-      <div data-testid="inbox-columns" data-columns={twoUp ? 2 : 1} className="scrollbar-gutter-stable flex min-h-0 flex-1 flex-col overflow-y-auto">
-        <div ref={columnRef} data-page-column style={{ maxWidth: twoUp ? split : columnMax }} className="mx-auto flex w-full flex-col gap-6 px-page-gutter pb-12 pt-3">
+      <div data-testid="inbox-columns" data-columns={twoUp ? 2 : 1} className="scrollbar-gutter-stable flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
+        <div ref={columnRef} data-page-column style={{ maxWidth: twoUp ? split : columnMax }} className="mx-auto flex w-full min-w-0 flex-col gap-6 px-page-gutter pb-12 pt-3">
           <header className="flex flex-wrap items-end gap-x-4 gap-y-2 pt-5 pb-1">
             <div className="mr-auto flex min-w-0 flex-col gap-1">
               <h1 className="page-title">{C.title}</h1>
@@ -580,7 +580,7 @@ export function InboxPage() {
   useProjectCardsSync();
   return (
     <SidebarHold.Provider value={hold}>
-      <section ref={root} aria-label={C.title} data-testid="inbox-page" data-home-page data-width={width ?? undefined} className="@container flex h-full min-h-0 w-full flex-col">
+      <section ref={root} aria-label={C.title} data-testid="inbox-page" data-home-page data-width={width ?? undefined} className="@container flex h-full min-h-0 min-w-0 w-full flex-col">
         <Body width={width} />
       </section>
     </SidebarHold.Provider>
