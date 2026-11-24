@@ -3,12 +3,13 @@ import { compareVersions, isVersionString } from '@idx/protocol/config-compat';
 /**
  * IDX-1189: a phone built for 0.1.81 decodes enums strictly. One table. Each row applies until
  * the phone reports `since` or newer. Codex rows stop at 0.1.82. Added-agent rows stay until
- * 0.1.85, which is newer than every phone shipped through 0.1.84. The gateway is the only caller.
+ * 0.1.90 (IDX-1390): every phone that reports 0.1.85 to 0.1.89 lacks them too (0.1.85-0.1.87 were built from main before
+ * the added agents; the stable 0.1.89 build is dev 271af0b55, before #1266). The gateway is the only caller.
  * A phone that has not reported a version is treated as older.
  */
 export const CODEX_ON_THE_PHONE_SINCE = '0.1.82';
-/** First release that can read an added agent. No phone snapshot through 0.1.84 can. */
-export const ACP_ON_THE_PHONE_SINCE = '0.1.85';
+/** First release that can read an added agent (and the per-agent home kinds of #1266). No phone that reports 0.1.89 or older can. */
+export const ACP_ON_THE_PHONE_SINCE = '0.1.90';
 /** IDX-1340: first release whose phone can read the Keychain-slot Claude account kind (main is at 0.1.88; this ships after it). */
 export const CLAUDE_KEYCHAIN_ON_THE_PHONE_SINCE = '0.1.89';
 
@@ -245,6 +246,18 @@ export const OLD_PHONE_WIRE: readonly OldPhoneWireEntry[] = [
     to: 'opencode',
     omitFromList: false,
     shows: 'A search hit keeps its session id, so opening it still opens that chat. The mark reads OpenCode.',
+  },
+  {
+    // IDX-1390: search hit cli "antigravity" since #1259 (21 Nov). No phone that reports 0.1.89 or older reads it.
+    id: 'search-cli-antigravity',
+    since: ACP_ON_THE_PHONE_SINCE,
+    introducedBy: '#1259',
+    what: 'session.search cli "antigravity"',
+    field: 'cli',
+    from: 'antigravity',
+    to: 'gemini',
+    omitFromList: false,
+    shows: 'A search hit keeps its session id, so opening it still opens that chat. The mark reads Gemini (Google), the nearest name that phone knows.',
   },
   {
     id: 'agent-acp',
