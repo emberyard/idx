@@ -1,3 +1,4 @@
+import { MODE_MENU } from '#config';
 import { act, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { makeSession } from '../test/fixtures';
@@ -17,7 +18,7 @@ describe("ticket 63: the mode picker says when a new chat's mode comes from Clau
     expect(chip).not.toHaveAttribute('title');
     await user.click(chip);
     const items = screen.getAllByRole('menuitemcheckbox');
-    expect(items.filter((i) => i.textContent?.includes('from Claude Code settings'))).toHaveLength(1);
+    expect(items.filter((i) => i.textContent?.includes(MODE_MENU.fromClaude) && !i.textContent?.includes('Claude Code'))).toHaveLength(1);
   });
   it('a started chat, or Always use Bypass, shows no hint', () => {
     useClaudeDefaults.setState({ defaults: claude('plan') });

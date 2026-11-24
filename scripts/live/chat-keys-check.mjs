@@ -86,7 +86,7 @@ try {
     await until(label, async () => (await modeLabel()) === label ? true : null, 4000);
     modes.push(await modeLabel());
   }
-  check('3 Shift+Tab cycles Ask first, Edits only, Plan only and round (from Edits only: Plan, Ask, Accept)', JSON.stringify(modes) === JSON.stringify(['Mode: Edits only', 'Mode: Plan only', 'Mode: Ask first', 'Mode: Edits only']), modes);
+  check('3 Shift+Tab cycles Ask first, Edits only, Plan only and round (from Edits only: Plan, Ask, Edits)', JSON.stringify(modes) === JSON.stringify(['Mode: Edits only', 'Mode: Plan only', 'Mode: Ask first', 'Mode: Edits only']), modes);
   check('3 Shift+Tab keeps the focus in the message box (no jump backwards)', await M.eval(`document.activeElement === ${box}`));
 
   // 4. Esc Esc clears typed text and keeps it for Up

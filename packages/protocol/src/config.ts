@@ -2531,7 +2531,7 @@ export const GLOSSARY = {
   banned: [
     /quick chat/i, /All projects/, /projects home/i, /show archived/i, /view archived/i, /\bArchived \(/, /archived chats in this/i,
     /(?:from|under|in) Archived\b/, /Open project(?:…|\\u2026)/, /['"`]From Yantra/, /Add projects from Yantra/, /full access/i, /open here/i, /ask something quick/i, /keep (?:it )?as (?:a )?project/i, /['"`]Idle['"`]/, /\bIdle: ready/,
-    /config directory/i, /share your setup/i, /\bLog in\b/,
+    /config directory/i, /share your setup/i, /\bLog in\b/, /Accept edits/, // IDX-1406: the mode is Edits only
   ] as readonly RegExp[],
 } as const;
 
@@ -3180,7 +3180,7 @@ export const MODE_BARS = 4;
 /**
  * IDX-793: the mode menu shows Ask first, Edits only, Plan only and Run without asking.
  * IDX-1406 (owner, 25 Nov: "why so complex"): those four are the whole menu, each with one short line. Auto and Don't ask leave it: they
- * come back under More modes only with Settings ▸ Trust & permissions ▸ Advanced ▸ `moreModesInMenu` on. A chat already on one keeps
+ * come back under More modes only with Settings ▸ Data and privacy ▸ Advanced ▸ `moreModesInMenu` on. A chat already on one keeps
  * it and the menu shows that row, checked, with `advancedNote`. Nothing stored changes. A mode the CLI cannot do stays dimmed in the list.
  */
 export const MODE_MENU = {
@@ -3194,10 +3194,12 @@ export const MODE_MENU = {
     plan: 'Plans the work, runs nothing',
     bypass: 'Runs everything, never asks',
     auto: 'A classifier approves safe calls',
-    'dont-ask': 'Runs only what you allowed ahead',
+    'dont-ask': 'Runs only what you allowed ahead of time',
   } as Readonly<Record<PermissionModeId, string>>,
-  /** IDX-1406: the line under a mode the menu no longer lists, when a chat is on it. */
-  advancedNote: 'Set in Settings ▸ Data and privacy ▸ Advanced',
+  /** IDX-1406: the link under a mode the menu no longer lists, when a chat is on it (opens the switch). */
+  advancedNote: 'Listed in Settings ▸ Data and privacy ▸ Advanced',
+  /** IDX-1406: said after a mode's line when a new chat's mode came from the person's Claude settings file. */
+  fromClaude: 'from your Claude settings',
   /** IDX-1406: Settings ▸ Trust & permissions ▸ Advanced (the switch's own words are its home in config-settings-homes, `moreModesInMenu`). */
   advancedSection: 'Advanced',
 } as const;

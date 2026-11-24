@@ -14,6 +14,7 @@ import { AllowRules, TrustLevelRow } from '../TrustSettings';
  * Notifications and Mac permissions on Diagnostics. ticket 1406: Advanced holds what left the mode menu (Auto and Don't ask, the Claude allow-rules line).
  */
 export function Trust() {
+  const allowRules = useClaudeDefaults((d) => d.defaults?.allowRuleCount ?? 0);
   return (
     <Sections>
       <Section name="New chats start in" heading={false}><TrustLevelRow /></Section>
@@ -23,7 +24,7 @@ export function Trust() {
       <AllowRules />
       <FilesChanged />
       <Section name="Agents on this Mac"><AutomationGuardRow /></Section>
-      <AdvancedFold count={1}>
+      <AdvancedFold count={1 + (allowRules > 0 ? 1 : 0)}>
         <Section name={MODE_MENU.advancedSection} heading={false}>
           <SwitchRow k="moreModesInMenu" />
           <ClaudeAllowRulesRow />

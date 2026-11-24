@@ -67,6 +67,26 @@ describe('permission mode picker (IDX-12)', () => {
     expect(client.calls.some((c) => c.method === 'session.setMode')).toBe(false);
   });
 
+  it('ticket 1406: a chat on Don\'t ask keeps it, says what it does, and its link opens the Advanced switch', async () => {
+    const st = { ...state(), sessions: { s1: makeSession({ id: 's1', projectId: 'p1', permissionMode: 'dont-ask' }) } };
+    const { user, client, store } = renderWithIdx(<ModePicker />, { state: st });
+    await user.click(screen.getByRole('button', { name: "Mode: Don't ask" }));
+    const row = screen.getByRole('menuitemcheckbox', { name: /Don't ask/ });
+    expect(row).toHaveAttribute('aria-checked', 'true');
+    expect(row).toHaveTextContent(MODE_MENU.lines['dont-ask']);
+    expect(screen.queryByRole('menuitemcheckbox', { name: /^Auto/ })).toBeNull();
+    await user.click(screen.getByTestId('mode-advanced-link'));
+    expect(store.getState().view).toBe('settings');
+    expect(client.calls.some((c) => c.method === 'session.setMode')).toBe(false);
+  });
+
+  it('ticket 1406: the Advanced switch is off unless stored true (sanitize)', () => {
+    expect(sanitizePrefs({}).moreModesInMenu).toBe(false);
+    expect(sanitizePrefs({ moreModesInMenu: 'yes' }).moreModesInMenu).toBe(false);
+    expect(sanitizePrefs({ moreModesInMenu: true }).moreModesInMenu).toBe(true);
+    expect(DEFAULT_PREFS.moreModesInMenu).toBe(false);
+  });
+
   it('a non-dangerous mode switches the live session at once and is remembered for the project', async () => {
     const { user, client } = renderWithIdx(<ModePicker />, { state: state() });
     await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
@@ -142,7 +162,7 @@ describe('per-project mode memory', () => {
 });
 
 describe('Cursor permission mode picker (IDX-562)', () => {
-  // ticket 1406: the six-mode view is Settings ▸ Trust & permissions ▸ Advanced ▸ Auto and Don't ask in the mode menu.
+  // ticket 1406: the six-mode view is Settings ▸ Data and privacy ▸ Advanced ▸ Auto and Don't ask in the mode menu.
   beforeEach(() => usePrefs.setState({ moreModesInMenu: true }));
   afterEach(() => usePrefs.setState({ moreModesInMenu: false }));
   const cursorState = () => ({
@@ -150,6 +170,15 @@ describe('Cursor permission mode picker (IDX-562)', () => {
     sessions: { s1: makeSession({ id: 's1', projectId: 'p1', profileId: 'cur', kind: 'cursor' }) },
     profiles: [makeProfile({ id: 'cur', provider: 'cursor' })],
     agentModes: ['agent', 'plan', 'ask'],
+  });
+  it('ticket 1406: by default a Cursor chat lists the same four modes and no Auto or Don\'t ask row, live or dimmed', async () => {
+    usePrefs.setState({ moreModesInMenu: false });
+    const { user } = renderWithIdx(<ModePicker />, { state: cursorState() });
+    await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
+    const texts = screen.getAllByRole('menuitemcheckbox').map((i) => i.textContent ?? '');
+    expect(texts.map((t) => t.split(/(?=[A-Z][a-z]+s )/)[0])).toHaveLength(4);
+    expect(texts.some((t) => /^Auto|^Don't ask/.test(t))).toBe(false);
+    expect(screen.queryByRole('menuitem', { name: MODE_MENU.more })).toBeNull();
   });
   it('offers Run without asking, Edits only and Auto (Smart Auto, ticket 711) next to Ask and Plan, and shows Don\'t ask dimmed with the reason', async () => {
     const { user } = renderWithIdx(<ModePicker />, { state: cursorState() });
@@ -165,7 +194,7 @@ describe('Cursor permission mode picker (IDX-562)', () => {
 });
 
 describe('ticket 711: every agent lists all six modes, a missing one dimmed with its reason', () => {
-  // ticket 1406: the six-mode view is Settings ▸ Trust & permissions ▸ Advanced ▸ Auto and Don't ask in the mode menu.
+  // ticket 1406: the six-mode view is Settings ▸ Data and privacy ▸ Advanced ▸ Auto and Don't ask in the mode menu.
   beforeEach(() => usePrefs.setState({ moreModesInMenu: true }));
   afterEach(() => usePrefs.setState({ moreModesInMenu: false }));
   const agentState = (kind: 'gemini' | 'grok', agentModes: string[] | null) => ({
@@ -196,7 +225,7 @@ describe('ticket 711: every agent lists all six modes, a missing one dimmed with
 });
 
 describe('IDX-734: Antigravity (agy) terminal chats have a Mode menu', () => {
-  // ticket 1406: the six-mode view is Settings ▸ Trust & permissions ▸ Advanced ▸ Auto and Don't ask in the mode menu.
+  // ticket 1406: the six-mode view is Settings ▸ Data and privacy ▸ Advanced ▸ Auto and Don't ask in the mode menu.
   beforeEach(() => usePrefs.setState({ moreModesInMenu: true }));
   afterEach(() => usePrefs.setState({ moreModesInMenu: false }));
   const agyProfile = makeProfile({ id: 'agy', provider: 'gemini', kind: 'antigravity-default' });

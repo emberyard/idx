@@ -175,6 +175,7 @@ try {
   check('after the chat started the model menu lists the CLI\'s models', models1.some((m) => /Fake Grok A/.test(m)) && models1.some((m) => /Fake Grok B/.test(m)), models1);
   const chipStarted = await chip(M, 'model');
   check('IDX-470: after the first send the chip still reads "Model: Default model" (same word before and after, never Auto)', chipStarted === 'Model: Default model' && chipStarted === chipDraft, chipStarted);
+  await M.eval(`__idxTest.prefs.getState().update({ moreModesInMenu: true }); 0`); // IDX-1406: Auto is listed only with Settings ▸ Advanced on
   const grokModes = await M.eval(`(async () => { document.querySelector('[data-picker=mode]').click(); await new Promise((r) => setTimeout(r, 400)); const more = [...document.querySelectorAll('[role=menuitem]')].find((e) => e.innerText.startsWith('More modes')); if (more) { more.click(); await new Promise((r) => setTimeout(r, 300)); } const t = [...document.querySelectorAll('[role=menuitemcheckbox]')].map((e) => e.textContent); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return t; })()`);
   check('IDX-470: Grok\'s Auto line is Grok\'s own, not Claude\'s classifier', grokModes.some((t) => /^Auto/.test(t) && /Grok/.test(t)) && !grokModes.some((t) => /classifier/i.test(t)), grokModes);
   const msgs = await host.call('session.messages', { id: s.id });

@@ -109,6 +109,7 @@ try {
 
   // 2. Auto stays on Claude. Cursor never inherits it (Auto is not a Cursor mode).
   await pick(M, 'profile', `^${L.claude}`);
+  await M.eval(`__idxTest.prefs.getState().update({ moreModesInMenu: true }); 0`); // IDX-1406: Auto is listed only with Settings ▸ Advanced on
   await pick(M, 'mode', '^Auto');
   check('2. Claude draft is on Auto', lc(await chip(M, 'mode')).includes('Auto'), await chip(M, 'mode'));
   await pick(M, 'profile', `^${L.cursor}`);

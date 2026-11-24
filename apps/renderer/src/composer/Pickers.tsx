@@ -22,7 +22,7 @@ import { confirmBypass, resolveMode } from '../store/modes';
 import { useClaudeDefaults } from '../store/claudeDefaults';
 import { usePrefs } from '../theme/prefs';
 import { useChatSessionId } from '../store/chatScope';
-import { Button, DropdownMenu, Tooltip, type MenuEntry } from '../ui';
+import { Button, DropdownMenu, TextLink, Tooltip, type MenuEntry } from '../ui';
 import { BilledModelConfirm } from './BilledModelConfirm';
 import { confirmBilledModel, needsBilledConfirm } from './billedModel';
 import { CustomModelDialog, nextCustomList } from './CustomModelDialog';
@@ -315,19 +315,20 @@ export function ModePicker() {
     void actions.setMode('bypass');
   };
   // ticket 1406: one short line under every mode (Antigravity keeps its own words; Run without asking with kinds held names them). No tooltip
-  // repeats it, and no "Choose what to hold" link: holding is an opt-in in Settings ▸ Trust & permissions.
+  // repeats it, and no "Choose what to hold" link: holding is an opt-in in Settings ▸ Data and privacy.
   const isExtra = (id: string) => (MODE_MENU.extra as readonly string[]).includes(id);
   // Other CLIs keep their own true words for a mode (Cursor's Smart Auto, Gemini's default); Claude reads the short table.
   const lineOf = (id: PermissionMode): string => {
     if (antigravity) return describe(id);
-    if (!moreInMenu && isExtra(id)) return MODE_MENU.advancedNote;
     if (id === 'bypass') return held.length > 0 ? bypassAsksSentence(held) : MODE_MENU.lines.bypass;
     return chatAgent === 'claude' ? MODE_MENU.lines[id] : describe(id);
   };
   const modeRow = (m: (typeof PERMISSION_MODES)[number]): MenuEntry => ({
-    kind: 'item', id: m.id, label: m.label, icon: modeIcon(m.icon), description: m.id === fromSettings ? `${lineOf(m.id)} · ${FROM_CLAUDE_SETTINGS}` : lineOf(m.id),
+    kind: 'item', id: m.id, label: m.label, icon: modeIcon(m.icon), description: m.id === fromSettings ? `${lineOf(m.id)} · ${MODE_MENU.fromClaude}` : lineOf(m.id),
     ...(m.id === 'bypass' && !seen && !alwaysBypass && m.id !== mode ? { keepOpen: true } : {}),
-    ...(MODE_RISK.caution.includes(m.id) && (moreInMenu || antigravity) ? { tag: antigravity ? `${MODE_RISK.cautionTag} · ${AGY_MODES.autoTag}` : MODE_RISK.cautionTag } : {}),
+    // ticket 1406: a chat on a mode the menu no longer lists says where it lives, as a link that opens that switch.
+    ...(!moreInMenu && isExtra(m.id) && !antigravity ? { extra: <TextLink data-testid="mode-advanced-link" onClick={(e) => { e.stopPropagation(); actions.openSettings('permissions', { reveal: { key: 'moreModesInMenu' } }); }}>{MODE_MENU.advancedNote}</TextLink> } : {}),
+    ...(MODE_RISK.caution.includes(m.id) ? { tag: antigravity ? `${MODE_RISK.cautionTag} · ${AGY_MODES.autoTag}` : MODE_RISK.cautionTag } : {}),
     checked: m.id === mode, onSelect: () => choose(m.id),
   });
   const offered = (id: string) => allowed.includes(id) || id === mode;

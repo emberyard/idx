@@ -8,7 +8,7 @@
 // (newest first, nothing under "More models"). Typing filters, Enter picks, Escape closes and focus returns to the chip.
 // A row the CLI gave no description for says "no description from Claude". A chat already on an older model names it on the
 // chip and shows it checked, tagged Older. Settings > General > Latest models first: Off gives the CLI's own order.
-// The Mode menu lists Ask first, Edits only, Plan only and Bypass, each with an icon and a sentence. Bypass is amber.
+// The Mode menu lists Ask first, Edits only, Plan only and Run without asking, each with one short line (IDX-1406); Auto and Don't ask only with Settings ▸ Advanced on.
 // Auto (tagged Caution) and Don't ask are under More modes. Approve for me is a row, not a mode. Pictures go to outDir. Exit 0 only when all pass.
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -140,11 +140,16 @@ try {
     const bypassIcon = await M.eval(`(() => { const e = [...document.querySelectorAll('[role=menu] [role^=menuitem]')].find((x) => x.innerText.startsWith(${JSON.stringify(GLOSSARY.bypass)})); const svg = e?.querySelector('svg'); return svg ? svg.getAttribute('class') : ''; })()`);
     check(`${size.name}: each mode has an icon and a sentence; the current one is marked; Bypass keeps its shield and is not an error colour`, modes.every((r) => r.icon && r.text.length > 20) && marked.length === 1 && /shield/.test(bypassIcon) && !/text-error-foreground|text-danger/.test(bypass?.cls ?? '') && /never asks/.test(bypass?.text ?? '') && !/publishing/.test(bypass?.text ?? ''), { marked: marked.map((r) => r.text.slice(0, 24)), bypass: bypass?.cls, icon: bypassIcon });
     check(`${size.name}: Approve for me is not a permission mode`, modeRows.every((r) => !r.text.startsWith('Approve for me') || r.checked === null) && !modeRows.some((r) => r.text.startsWith('Approve for me') && r.checked !== null), modeRows.map((r) => r.text.slice(0, 24)));
+    // IDX-1406: Auto and Don't ask come back under More modes only with Settings ▸ Advanced ▸ moreModesInMenu on.
+    await close();
+    await M.eval(`__idxTest.prefs.getState().update({ moreModesInMenu: true }); 0`);
+    await openMenu('mode');
     await M.eval(`(() => { const more = [...document.querySelectorAll('[role=menuitem]')].find((e) => e.innerText.startsWith('More modes')); more?.click(); })()`);
     await sleep(300);
     const modeSub = await menu();
     check(`${size.name}: More modes holds Auto, tagged as approving on its own, and Don't ask`, !!modeSub && modeSub.rows.some((r) => /^Auto/.test(r.text) && /Approves on its own/.test(r.text)) && modeSub.rows.some((r) => r.text.startsWith("Don't ask")), modeSub?.rows?.map((r) => r.text.slice(0, 40)));
     check(`${size.name}: Mode menu is inside the window`, inside(mm, await chip('mode')), mm.box);
+    await M.eval(`__idxTest.prefs.getState().update({ moreModesInMenu: false }); 0`);
     await snap(`mode-menu-${size.name}.png`);
     await close();
   }
