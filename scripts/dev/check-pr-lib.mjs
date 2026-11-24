@@ -78,21 +78,9 @@ export function line(name, ok, ms, fix) {
  * so a new CI job cannot be added without deciding what `check:pr` does about it. `local` is a plain-words pointer into check-pr.mjs.
  */
 export const CI_JOBS = {
+  // ticket 1386: the GitHub workflows (ci.yml for main, ci-dev.yml for dev) are two jobs each, on the owner's Mac runner only.
   'ticket-key': 'step "PR title has a Jira key" (reads the open PR title with gh; skipped when there is no PR yet)',
-  'changelog-fragment': 'step "changelog has entry for version" and "changelog fragments valid" (release-notes --check also checks every fragment; a PR needs no fragment)',
-  changes: 'the lane line (scripts/ci/classify-changes.mjs run on your diff) and the "product docs pack" step',
-  'release-bump-fast': 'the release-notes, README version, personal-strings, rollback, protocol compat and notices steps (they run on any change that can break them)',
-  light: 'steps "tests related to <package>" (scripts/ci/related-tests.mjs, the same plan), "lint: raw controls" and "stale live selectors"',
-  'light-build': 'typecheck steps; add --build to also build the changed packages and their dependents',
-  guards: 'the "guard tests" step (scripts/ci/guard-map.json: tests in another package that read the files you changed)',
-  'renderer-test-light': 'step "renderer tests" (the related-tests plan for the renderer; --full runs the whole suite as the post-merge run does)',
-  'promotion-regression': 'not run here: only for dev to main promotion PRs',
-  check: 'the changelog, README, personal-strings, rollback, drift-fakes, compat and live:stale steps, plus related tests (full suites: after the merge into dev, or a PR into main)',
-  'check-build': 'typecheck steps (--build adds the build); the headless smoke is not run here',
-  'renderer-test': 'step "renderer tests" with --full (on dev it runs after the merge; on a PR into main it is required)',
-  appearance: 'none: the appearance list and job were deleted (IDX-1275); look checks run in scripts/dev/daily.sh',
-  gate: 'all of the above together: check:pr PASSED means the same jobs would be green',
-  'dev-health': 'not run here: after a merge into dev it reports the full run; read it with node scripts/dev/dev-health.mjs',
+  gate: 'into dev: the changelog fragment plus scripts/dev/gate.mjs (the local merge gate); into main: the full suite. check:pr PASSED means the dev gate would be green',
 };
 
 /** Pure: `--base x`, `--base=x`, `--rebase`, `--no-fetch`, `--build`, `--full`. Unknown flags are reported, not ignored. */

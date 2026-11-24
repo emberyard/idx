@@ -1,0 +1,75 @@
+name: CI dev
+
+# ticket 1386: pull requests into dev, on the owner's Mac Studio runner only (see ci.yml). The light tier: the same checks the local merge
+# gate runs (scripts/dev/gate.mjs: ticket key, incremental typecheck of the changed packages and their dependents, the tests one hop from
+# the changed files, the safety entries whose paths changed, the always set of tree guards incl. scripts/ci/no-hosted-runners.mjs), plus
+# the changelog fragment. Full suites run on main only (ci.yml). Day-to-day merges into dev still go through the local gate script; this
+# workflow reports the same result on the pull request, nothing more.
+# Docs-only pull requests do not start a run (paths-ignore). Branch protection requires checks only on main, so a skipped run here
+# blocks nothing.
+on:
+  pull_request:
+    branches: [dev]
+    types: [opened, edited, synchronize, reopened]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - 'LICENSE'
+      - '.gitignore'
+
+permissions:
+  contents: read
+
+# One group per pull request; a newer push cancels the run in progress, so agent-speed pushes never queue a backlog.
+concurrency:
+  group: ci-dev-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  ticket-key:
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: PR title has a Jira key
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if printf '%s' "$PR_TITLE" | grep -Eq '\b[A-Z][A-Z0-9]+-[0-9]+\b'; then
+            echo "ok: $PR_TITLE"
+          else
+            echo "::error::PR title must contain a Jira key like IDX-83: $PR_TITLE"; exit 1
+          fi
+
+  # Same name as the required check on main. No secrets; read-only token; the checkout is the test merge of the PR onto dev
+  # (HEAD^1 = the dev commit it merges onto), as the local gate checks a local merge.
+  gate:
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Toolchain already on the Mac (node from nvm, pnpm from corepack; nothing downloaded)
+        run: bash scripts/ci/mac-toolchain.sh
+      - name: Changelog fragment for the ticket
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          node scripts/ci/fragment-check.mjs --title "$PR_TITLE" --branch "$HEAD_REF" --base "$BASE_REF"
+          node scripts/release-notes.ts --check
+      - name: Docs pack
+        run: node --test scripts/ci/product-docs.test.mjs
+      - name: Install (pnpm store on the runner's disk)
+        run: pnpm install --frozen-lockfile --prefer-offline
+      - name: Light gate (same as the local merge gate)
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          RELATED_JOBS: '2'
+        run: bash scripts/ci/heavy.sh node scripts/dev/gate.mjs --base HEAD^1 --title "$PR_TITLE" --branch "$HEAD_REF"

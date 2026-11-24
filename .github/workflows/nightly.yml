@@ -4,11 +4,15 @@ name: IDX Nightly
 # Publish is off unless the repo variable NIGHTLY_PUBLISH is the word true.
 # A dry run builds the unsigned app, prints step timings, and never signs or uploads.
 # It does not tag main and it does not touch the stable latest feed.
+# ticket 1386: manual only. No cron: the Nightly is built by the launchd updater on the Mac (~/idx-wt/nightly), and a scheduled run here would
+# compete with it for the same machine and feed. A run needs confirm=run. Runs only on the owner's Mac Studio runner.
 on:
-  schedule:
-    - cron: '30 18 * * *'
   workflow_dispatch:
     inputs:
+      confirm:
+        description: 'Type run to build. Anything else stops at the first step.'
+        required: true
+        default: 'no'
       dry_run:
         description: 'Build and print timings. Never signs, notarizes or publishes.'
         type: boolean
@@ -23,23 +27,24 @@ concurrency:
 
 jobs:
   nightly:
-    # A cron run does nothing until NIGHTLY_PUBLISH is true. A dry run is workflow_dispatch.
-    # An unsigned build every night would still take the release Mac.
-    if: github.event_name != 'schedule' || vars.NIGHTLY_PUBLISH == 'true'
     timeout-minutes: 90
     runs-on: [self-hosted, macOS, ARM64]
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
     steps:
+      - name: Confirmed by hand
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          [ "$CONFIRM" = run ] || { echo "confirm is '$CONFIRM', not 'run': nothing to do (the Nightly is built by the launchd updater)"; exit 1; }
+
       - uses: actions/checkout@v4
         with:
           ref: dev
           fetch-depth: 1
 
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
+      - name: Toolchain already on the Mac
+        run: bash scripts/ci/mac-toolchain.sh --package
 
       - name: Keep pnpm, Electron and electron-builder caches on the runner
         run: |
@@ -124,7 +129,7 @@ jobs:
           echo "uploaded prerelease $TAG (not Latest)"
 
       - name: Print step timings
-        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+        if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

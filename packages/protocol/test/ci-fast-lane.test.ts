@@ -1,5 +1,6 @@
 // IDX-1207: the dev fast lane. Merging into dev waits for fast checks only (scripts/ci/related-tests.mjs, scripts/ci/fragment-check.mjs);
-// the full suites run after the merge (ci.yml on push to dev) and `dev-health` reports them (scripts/dev/dev-health.mjs).
+// ticket 1386: CI runs only on the owner's Mac runner; pull requests into dev run the light gate (ci-dev.yml: scripts/dev/gate.mjs),
+// the full suites run on main (ci.yml). `dev-health` reads locally: node scripts/dev/dev-health.mjs.
 // The fast lane must still fail on a broken related test, a scanner, a missing fragment; main keeps the full gate.
 import { spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
@@ -13,7 +14,7 @@ const rel = (await import(new URL('../../../scripts/ci/related-tests.mjs', impor
 const frag = (await import(new URL('../../../scripts/ci/fragment-check.mjs', import.meta.url).href)) as any;
 const health = (await import(new URL('../../../scripts/dev/dev-health-lib.mjs', import.meta.url).href)) as any;
 const guardMap = (await import(new URL('../../../scripts/ci/guard-map.mjs', import.meta.url).href) as any).loadGuardMap(ROOT);
-const workflow = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
+const workflow = readFileSync(join(ROOT, '.github/workflows/ci-dev.yml'), 'utf8');
 const job = (name: string) => {
   const at = workflow.indexOf(`\n  ${name}:\n`);
   const next = workflow.slice(at + 3).search(/\n  [a-z][a-z0-9-]*:\n/);
@@ -125,32 +126,21 @@ describe('dev health helpers (IDX-1207)', () => {
   });
 });
 
-describe('ci.yml fast lane wiring (IDX-1207)', () => {
-  it('a push to dev runs the full lane, never cancelled mid-run; main and pull requests keep cancelling', () => {
-    expect(workflow).toMatch(/\non:\n  push:\n(?:    #.*\n)*    branches: \[main, dev\]\n/);
-    expect(workflow).toContain("cancel-in-progress: ${{ github.ref != 'refs/heads/dev' }}");
+describe('ci-dev.yml light gate wiring (ticket 1386)', () => {
+  it('runs on pull requests into dev only, cancels superseded runs, and skips docs-only changes', () => {
+    expect(workflow).toMatch(/\non:\n  pull_request:\n    branches: \[dev\]\n/);
+    expect(workflow).not.toMatch(/\n  push:/);
+    expect(workflow).toContain('cancel-in-progress: true');
+    expect(workflow).toContain("paths-ignore:\n      - 'docs/**'");
   });
-  it('the changelog-fragment job runs on pull requests into dev, without an install, and gate needs it', () => {
-    const j = job('changelog-fragment');
-    expect(j).toContain("if: github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'dev'");
+  it('the gate job checks the fragment, then runs the local merge gate on the test merge (HEAD^1 = the dev commit)', () => {
+    const j = job('gate');
     expect(j).toContain('node scripts/ci/fragment-check.mjs');
     expect(j).toContain('node scripts/release-notes.ts --check');
-    expect(j).not.toContain('pnpm install');
-    expect(job('gate')).toContain('changelog-fragment]');
-  });
-  it('the light lane runs lint, live:stale and the related tests; no whole-suite run', () => {
-    const j = job('light');
-    for (const s of ['pnpm live:stale', 'node scripts/lint/raw-controls.mjs', 'node scripts/ci/related-tests.mjs', 'node --check "$f"']) expect(j).toContain(s);
+    expect(j).toContain('bash scripts/ci/heavy.sh node scripts/dev/gate.mjs --base HEAD^1 --title "$PR_TITLE" --branch "$HEAD_REF"');
+    expect(j).toMatch(/uses: actions\/checkout@v7\n        with:\n          fetch-depth: 2\n/);
     expect(j).not.toMatch(/pnpm -r [^\n]* test\b/);
-    expect(job('renderer-test-light')).not.toContain('vitest run');
-  });
-  it('dev-health runs only after a push to dev, after the full jobs, with only the rights it needs', () => {
-    const j = job('dev-health');
-    expect(j).toContain('needs: [check, check-build, renderer-test, appearance, gate]');
-    expect(j).toContain("if: always() && !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/dev'");
-    expect(j).toContain('node scripts/dev/dev-health.mjs --report');
-    expect(j).toMatch(/permissions:\n      contents: read\n      actions: read\n      issues: write\n      statuses: write\n/);
-    expect(job('gate')).not.toMatch(/needs: \[[^\]]*dev-health/);
+    expect(j).not.toContain('secrets.');
   });
   it('a pull request into main still takes the full lane (classifier), so the promotion gate is unchanged', async () => {
     const lib = (await import(new URL('../../../scripts/ci/classify-changes.mjs', import.meta.url).href)) as any;
@@ -207,11 +197,7 @@ describe('changed files against the base the PR lands on (IDX-1207)', () => {
     expect(() => run(d, { PR_BASE_SHA: '' })).toThrow();
   });
 
-  it('every job that lists changed files uses the script with both parents fetched; no tip-to-head diff is left', () => {
-    for (const name of ['changes', 'light', 'renderer-test-light']) {
-      expect(job(name)).toContain('bash scripts/ci/changed-files.sh "$RUNNER_TEMP/ci-files.txt"');
-      expect(job(name)).toMatch(/uses: actions\/checkout@v7\n        with:\n          fetch-depth: 2\n/);
-    }
+  it('no workflow diffs tip to head', () => {
     expect(workflow).not.toContain('"$BASE" "$HEAD"');
   });
 });
