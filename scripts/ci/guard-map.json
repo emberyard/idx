@@ -230,6 +230,12 @@
       "scans": [
         "packages/tokens/src/"
       ]
+    },
+    {
+      "test": "apps/renderer/src/keys/shortcutCoverage.test.ts",
+      "scans": [
+        "apps/desktop/src/"
+      ]
     }
   ],
   "notGuards": {
