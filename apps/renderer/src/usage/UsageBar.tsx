@@ -26,7 +26,7 @@ const clampPct = (n: number): number => (Number.isFinite(n) ? Math.min(100, Math
 
 function Bar({ w, className }: { w: StripWindow; className?: string }) {
   return (
-    <PaceMeter percent={w.percent} evenPace={w.evenPace} label={`${w.label} usage`} valueText={w.percent === undefined ? S.notReported : S.used(w.percent)}
+    <PaceMeter percent={w.percent} evenPace={w.evenPace} reached={w.reached} label={`${w.label} usage`} valueText={w.percent === undefined ? S.notReported : S.used(w.percent)}
       paceLabel={w.evenPace === undefined ? undefined : S.paceTick(w.evenPace)} testId="usage-bar-meter" paceTestId="usage-bar-even-pace" {...(className ? { className } : {})} />
   );
 }

@@ -28,6 +28,21 @@ it('the model menu grows with its line, from 200 px up to 320, and keeps radius 
   expect(hint.className).not.toMatch(/\bwhitespace-nowrap\b/);
 });
 
+it('ArrowRight reaches a row pin button, which has the focus ring and does not run the row', async () => {
+  const user = userEvent.setup();
+  const onPin = vi.fn();
+  const onSelect = vi.fn();
+  render(<DropdownMenu label="Models" entries={[{ kind: 'item', id: 'm', label: 'Opus', onSelect, onPin }]} trigger={(p) => <Button {...p}>More</Button>} />);
+  await user.click(screen.getByRole('button', { name: 'More' }));
+  await user.keyboard('{ArrowRight}');
+  const pin = screen.getByRole('button', { name: /pin/i });
+  expect(pin).toHaveFocus();
+  expect(pin.className).toMatch(/\bfocus-ring\b/);
+  await user.keyboard('{Enter}');
+  expect(onPin).toHaveBeenCalledOnce();
+  expect(onSelect).not.toHaveBeenCalled();
+});
+
 it('Tab from an open menu moves to the next control after the button that opened it', async () => {
   const user = userEvent.setup();
   render(

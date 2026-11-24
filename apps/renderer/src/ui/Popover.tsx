@@ -19,10 +19,13 @@ export const POPOVER_VARIANTS = ['anchored'] as const;
 const popStack: number[] = [];
 const popKeyHandlers = new Map<number, () => void>();
 const popDownHandlers = new Map<number, (e: MouseEvent) => void>();
+/** A dialog popover keeps Tab inside its panel (focus 'in'); the top popover's handler runs. */
+const popTabHandlers = new Map<number, (e: KeyboardEvent) => void>();
 let popSeq = 0;
 let popListening = false;
 
 function onPopKey(e: KeyboardEvent): void {
+  if (e.key === 'Tab') { const tid = popStack.at(-1); if (tid !== undefined) popTabHandlers.get(tid)?.(e); return; }
   if (e.key !== 'Escape') return;
   const id = popStack.at(-1);
   const close = id === undefined ? undefined : popKeyHandlers.get(id);
@@ -82,9 +85,11 @@ export function Popover({ open, onOpenChange, anchorRef, label, side = 'bottom',
   const onOpenChangeRef = useRef(onOpenChange);
   const anchorRefRef = useRef(anchorRef);
   const focusModeRef = useRef(focus);
+  const roleRef = useRef(role);
   onOpenChangeRef.current = onOpenChange;
   anchorRefRef.current = anchorRef;
   focusModeRef.current = focus;
+  roleRef.current = role;
   // Register in render so a parent is under its child even when the child's effect runs first.
   if (open && stackId.current === 0) {
     const sid = ++popSeq;
@@ -95,6 +100,7 @@ export function Popover({ open, onOpenChange, anchorRef, label, side = 'bottom',
     if (at >= 0) popStack.splice(at, 1);
     popKeyHandlers.delete(stackId.current);
     popDownHandlers.delete(stackId.current);
+    popTabHandlers.delete(stackId.current);
     stackId.current = 0;
   }
   useEffect(() => {
@@ -105,6 +111,22 @@ export function Popover({ open, onOpenChange, anchorRef, label, side = 'bottom',
       const t = e.target as Node;
       if (!panel.current?.contains(t) && !anchorRefRef.current.current?.contains(t)) onOpenChangeRef.current(false);
     });
+    if (focusModeRef.current === 'in' && roleRef.current === 'dialog') {
+      popTabHandlers.set(sid, (e) => {
+        const root = panel.current;
+        if (!root) return;
+        const list = tabbables(root);
+        if (list.length === 0) { e.preventDefault(); return; }
+        const first = list[0]!;
+        const last = list[list.length - 1]!;
+        const active = document.activeElement;
+        const inside = active instanceof Node && root.contains(active);
+        if (!inside || (e.shiftKey && active === first) || (!e.shiftKey && active === last)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus();
+        }
+      });
+    }
     syncPopListeners();
     prior.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const mode = focusModeRef.current;
@@ -113,6 +135,7 @@ export function Popover({ open, onOpenChange, anchorRef, label, side = 'bottom',
       if (at >= 0) popStack.splice(at, 1);
       popKeyHandlers.delete(sid);
       popDownHandlers.delete(sid);
+      popTabHandlers.delete(sid);
       if (stackId.current === sid) stackId.current = 0;
       syncPopListeners();
       // ticket 1353: back to what had focus; when that is gone (or a click away left focus on nothing), the anchor, then the message box.
