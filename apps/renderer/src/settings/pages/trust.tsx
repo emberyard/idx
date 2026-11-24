@@ -24,7 +24,7 @@ export function Trust() {
       <FilesChanged />
       <Section name="Agents on this Mac"><AutomationGuardRow /></Section>
       <AdvancedFold count={1}>
-        <Section name={MODE_MENU.advancedSection}>
+        <Section name={MODE_MENU.advancedSection} heading={false}>
           <SwitchRow k="moreModesInMenu" />
           <ClaudeAllowRulesRow />
         </Section>
