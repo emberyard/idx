@@ -9,7 +9,7 @@ import { createActions } from './actions';
 import { adoptFromMain } from './adoptEcho';
 import { DEFAULT_SIZES } from '../shell/layout';
 import { createIdxStore } from './store';
-import { stripOrder } from './selectors';
+import { homeTargetProject, stripOrder } from './selectors';
 
 const CLOSED_DRAWER = { open: false, height: LAYOUT.drawer.default };
 
@@ -289,15 +289,19 @@ describe('actions', () => {
     actions.openProjects();
     expect(store.getState()).toMatchObject({ activeProjectId: 'p1', view: 'chat', paletteOpen: true, paletteScope: 'recent' });
     store.setState({ dedicatedProjectId: null, paletteOpen: false, activeProjectId: 'p1' });
-    // In a main window New chat follows the project in front. The In chip can switch to No project.
+    // ticket 1388: in a main window New chat is always the start screen (no project), also with a project in front; the In chip picks a project.
     await actions.newChat();
-    expect(store.getState()).toMatchObject({ activeProjectId: 'p1', homeIn: 'p1', view: 'chat', activeSessionByProject: { p1: null } });
+    expect(store.getState()).toMatchObject({ activeProjectId: null, homeIn: 'p1', view: 'chat' }); // the front project stays selected
+    expect(homeTargetProject(store.getState())).toBe('p1');
+    await actions.newChat(); // again, on the start screen: the choice stays
+    expect(store.getState().homeIn).toBe('p1');
     actions.placeNewChat(null);
     expect(store.getState()).toMatchObject({ activeProjectId: null, homeIn: null, view: 'chat' });
     // With nothing in front (Home, Projects) it is the project-less page.
     store.setState({ activeProjectId: null });
     await actions.newChat();
-    expect(store.getState()).toMatchObject({ activeProjectId: null, view: 'chat' });
+    expect(store.getState()).toMatchObject({ activeProjectId: null, view: 'chat', homeIn: null }); // launch / nothing in front: no project selected
+    expect(homeTargetProject(store.getState())).toBeNull();
   });
   it('IDX-456: Projects in a main window is the Projects page (nothing in front, tabs kept); All projects and All quick chats route there', async () => {
     const { store, actions } = setup(null);

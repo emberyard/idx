@@ -1,5 +1,5 @@
 import { act, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MODEL_SWITCHER } from '#config';
 import type { AccountUsage, Message, ModelInfo } from '../../host/rpc';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../../test/fixtures';
@@ -11,7 +11,7 @@ import { LimitReached } from '../../accounts/LimitReached';
 import { Composer } from '../Composer';
 import { useSwitcher } from './ModelSwitcher';
 // The page functions the live suites pass to the real app (claude-accounts-check, account-ui-check, draft-check and others).
-import { agentMark, pickInTray, showAgent, trayGroups } from '../../../../../scripts/live/picker-dom.mjs';
+import { agentMark, closeTray, pickInTray, showAgent, trayGroups } from '../../../../../scripts/live/picker-dom.mjs';
 
 /**
  * Ticket 1385: the live suites read the compact picker (#1335) through scripts/live/picker-dom.mjs. This runs those same functions on the
@@ -91,5 +91,16 @@ describe('live picker reads (scripts/live/picker-dom.mjs) on the real compact pi
     let picked = false;
     act(() => { picked = pickInTray(null, { id: 'gem', agent: 'gemini' }); });
     expect(picked).toBe(true);
+  });
+
+  it('ticket 1388: a pick keeps the menu open and pickInTray closes it with Esc, as the live suites expect', async () => {
+    const { user } = render(false, [user1]);
+    await openModelTray(user);
+    expect(closeTray()).toBe(true); // the helper itself: Esc on the tray
+    await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: C.label })).toBeNull());
+    expect(closeTray()).toBe(false); // nothing left to close
+    await openModelTray(user);
+    act(() => { expect(pickInTray('^Opus$')).toBe(true); });
+    await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: C.label })).toBeNull());
   });
 });

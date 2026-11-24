@@ -42,7 +42,19 @@ export function showAgent(agent) {
 }
 
 /**
- * One poll of "pick this row" in an open menu or the model tray. Returns true once a row was clicked; call it again (inside `until`) when it
+ * Ticket 1388: a pick keeps the menu open (the Effort row is next). Closes the open model tray with Esc, as a person would; nothing when it is already
+ * gone (an account-move warning or a confirm took its place). True when it sent the key.
+ */
+export function closeTray() {
+  const tray = document.querySelector('[data-model-tray]');
+  if (!tray) return false;
+  const target = tray.querySelector('[data-model-search]') ?? tray;
+  target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  return true;
+}
+
+/**
+ * One poll of "pick this row" in an open menu or the model tray. Returns true once a row was clicked (and the tray, which stays open after a pick, closed with Esc); call it again (inside `until`) when it
  * returns false: a click on an agent mark narrows the list first, and the row is picked on the next poll.
  * - `account` ({ id, agent }): the first enabled model row of that account (an account switch, or the account of a draft).
  * - else `re`: a menu row or model row whose text matches; else the agent mark whose name matches, then that agent's first enabled row.
@@ -54,19 +66,19 @@ export function pickInTray(re, account) {
   if (account) {
     if (!tray) return false;
     const mine = [...tray.querySelectorAll('[role=option]')].find((o) => enabled(o) && (o.id || '').includes(`-opt-${account.id}:`));
-    if (mine) { mine.click(); return true; }
+    if (mine) { mine.click(); closeTray(); return true; }
     const mark = tray.querySelector(`[data-switch-agent="${account.agent}"]`);
     if (mark && mark.getAttribute('aria-pressed') !== 'true') mark.click();
     return false;
   }
   const rx = new RegExp(re);
   const hit = [...document.querySelectorAll('[role^=menuitem], [role=option]')].find((e) => enabled(e) && rx.test(text(e)));
-  if (hit) { hit.click(); return true; }
+  if (hit) { hit.click(); closeTray(); return true; }
   if (!tray) return false;
   const mark = [...tray.querySelectorAll('[data-switch-agent]')].find((m) => rx.test(m.getAttribute('aria-label') ?? ''));
   if (!mark) return false;
   if (mark.getAttribute('aria-pressed') !== 'true') { mark.click(); return false; }
   const first = [...tray.querySelectorAll('[role=listbox] [role=option]')].find(enabled);
-  if (first) { first.click(); return true; }
+  if (first) { first.click(); closeTray(); return true; }
   return false;
 }

@@ -44,7 +44,7 @@ export function SidebarRail({ onExpand }: { onExpand: () => void }) {
       {/* The window buttons sit in this strip (it drags the window); nothing else does. */}
       <div aria-hidden className="app-drag h-topbar w-full shrink-0" />
       <RailButton label="Open sidebar" keys={keysFor('sidebar.toggle')} testId="rail-expand" onClick={onExpand}><PanelLeft aria-hidden className={icon} /></RailButton>
-      <RailButton label="New chat" keys={inFront ? undefined : keysFor('chat.new')} selected={onNewChat} testId="rail-new-chat" onClick={() => void (inFront ? actions.newChatInProject(inFront) : actions.newChat())}><SquarePen aria-hidden className={icon} /></RailButton>
+      <RailButton label="New chat" keys={keysFor('chat.new')} selected={onNewChat} testId="rail-new-chat" onClick={() => void actions.newChat()}><SquarePen aria-hidden className={icon} /></RailButton>
       <RailButton label={n > 0 ? `${shortcutInfo('inbox.go').label}, ${badge.title}` : shortcutInfo('inbox.go').label} keys={keysFor('inbox.go')} selected={view === 'home'} testId="rail-inbox" onClick={() => actions.openHome()}>
         <Inbox aria-hidden className={icon} />
         {n > 0 ? <span data-nav-count={n} className="absolute right-0 top-0 min-w-4 rounded-full bg-sidebar px-0.5 text-center text-2xs tabular-nums text-attn-text">{n}</span> : null}

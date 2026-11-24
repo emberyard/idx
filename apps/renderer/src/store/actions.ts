@@ -43,7 +43,7 @@ import { applyManualOrder, moveWithin, pruneManual, type MoveTo } from '../sideb
 import { nextWaiting } from './needsYou';
 import { byPinRank, closesOnArchive, focusedProjectId, homeTargetProject, isListedProject, isQuickChat, isSandbox, poppedSession, projectChats, projectLabel, sessionLabel, selectActiveSessionId, selectPanelOpen, stripOrder, thisProjectId, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
-import { currentPlace, moveTo, placeIsOpenable, recordPlace, stepTarget } from './chatHistory';
+import { currentPlace, isStartPlace, moveTo, placeIsOpenable, recordPlace, stepTarget } from './chatHistory';
 import { columnsFromSaved, columnsOf, columnsToSaved, reconcileColumns, visibleSlots, withChatInColumn, withoutColumn } from './columns';
 import type { BrowserSpec, CarriedChat, ClosedEntry, DiffTarget, Draft, IdxState, IdxStore, NavState, PaletteScope, RememberDraft, TerminalTab } from './store';
 import { addOutgoing, loadFailedOutgoing, moveOutgoing, patchOutgoing, removeOutgoing, saveFailedOutgoing, type Outgoing } from './outgoing';
@@ -1182,9 +1182,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     set({ homeIn: projectId });
   };
 
-  // A project's own window stays on its project. In a main window, New chat follows the project in front (the In chip can switch to No project).
+  // A project's own window stays on its project. In a main window New chat is always the start screen (with Recent), with the project in front kept
+  // selected in its In row; a project's own "New chat" row starts there too (ticket 1388).
   const openNewChat = () => set((s) => {
-    const own = focusedProjectId(s) ?? thisProjectId(s);
+    const own = focusedProjectId(s);
     if (own) {
       return {
         activeProjectId: own, homeIn: own, view: 'chat' as const, composerFocus: s.composerFocus + 1,
@@ -1192,9 +1193,13 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         draft: { ...s.draft, ...draftDefaults(s, own) },
       };
     }
+    // The project in front stays selected in the start screen's In row (so a chat started there still goes to it); a start screen already open keeps its
+    // choice; with nothing in front (launch, Home, a quick chat) no project is selected.
+    const front = s.activeProjectId ? thisProjectId(s) : null;
+    const keep = front && !isQuickChat(s.projects[front]) ? front : s.activeProjectId ? null : s.homeIn ?? null;
     return {
     activeProjectId: null,
-    homeIn: null,
+    homeIn: keep,
     windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, null),
     view: 'chat',
     composerFocus: s.composerFocus + 1,
@@ -1231,8 +1236,11 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     navigating = true;
     let opened: Promise<void> | null = null;
     try {
-      if (get().activeProjectId !== place.projectId || get().view !== 'chat') opened = openProject(place.projectId);
-      selectSession(place.projectId, place.sessionId);
+      if (isStartPlace(place)) openNewChat();
+      else {
+        if (get().activeProjectId !== place.projectId || get().view !== 'chat') opened = openProject(place.projectId);
+        selectSession(place.projectId, place.sessionId);
+      }
       // Last, on purpose: every state saved with this window while it moves already names the place it is moving TO. Saving the
       // new trail position first would save the OLD project beside it, and main's echo of that would flip the window back.
       set((st) => ({ chatHistory: moveTo(st.chatHistory, index) }));
