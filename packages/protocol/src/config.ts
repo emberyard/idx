@@ -34,7 +34,7 @@ export const BYPASS_HELD = {
     'pipe-to-shell': { label: 'Run a downloaded script', examples: 'A download piped straight into a shell.', learnable: true },
     download: { label: 'Download a model', examples: 'ollama pull.', learnable: true },
     // IDX-1406 (was IDX-1334: always held): opt-in like every other kind. Matches only what a command acts on, never here-doc text, echo / printf words or comments.
-    'app-data': { label: 'Touch IDX’s own data', examples: 'Its database, connection file or secrets key.', learnable: true },
+    'app-data': { label: 'Touch IDX’s own data', examples: 'Its database, connection file or secrets key.', learnable: false },
     'always-ask': { label: 'A kind you asked to always be asked for', examples: 'Settings ▸ Diagnostics ▸ Approvals ▸ Always ask for this kind', learnable: false },
   } as Readonly<Record<HeldCategory, { label: string; examples: string; learnable: boolean }>>,
   /**

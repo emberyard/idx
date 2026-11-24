@@ -99,14 +99,18 @@ export function namesAppData(command: string): boolean {
   return appLine.test(actionText(command).toLowerCase().replace(/\\ /g, ' '));
 }
 
-/** Programs whose here-doc body is run, not just written somewhere: the body is part of what the line does. */
-const HEREDOC_RUNNERS = /^(?:(?:ba|z|da|k)?sh|fish|eval|source|\.|python[\d.]*|node|perl|ruby|deno|bun|sqlite3|psql|mysql|osascript|sudo|env|xargs|ssh)$/;
-/** Programs whose words are only text they print. */
+/** Programs whose words are only text they print (when nothing reads their output). */
 const TEXT_PROGRAMS = new Set(['echo', 'printf', ':']);
+/** A here-doc opener: `<<EOF`, `<<-'EOF'`; never a here-string `<<<` or a shift `a<<b` inside `$(( ))`. */
+const HEREDOC_OPEN = /(?<![<\w$])<<(?!<)-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1/g;
 
-/** IDX-1406: the line with the bodies of here-docs that only feed text to a program (`cat > f <<EOF`, `tee f <<EOF`) left out. */
+/**
+ * IDX-1406: the line with the bodies of here-docs that ONLY write text to a file left out: the opener's step is plainly `cat > f` or
+ * `tee f` and nothing on its line pipes the text on. Any other program (an interpreter, `uv run python -`, a `while read` loop, a shell
+ * through a pipe) keeps its body: it is part of what the line does. A here-doc with no closing line is kept whole.
+ */
 function withoutTextHeredocBodies(cmd: string): string {
-  const re = /<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1/g;
+  const re = new RegExp(HEREDOC_OPEN.source, 'g');
   let out = '';
   let from = 0;
   for (let m = re.exec(cmd); m; m = re.exec(cmd)) {
@@ -114,20 +118,28 @@ function withoutTextHeredocBodies(cmd: string): string {
     if (nl < 0) break;
     const lineStart = cmd.lastIndexOf('\n', m.index) + 1;
     const before = cmd.slice(lineStart, m.index);
-    const step = (before.split(/&&|\|\||[;&|(]/).pop() ?? '').trim().split(/\s+/).filter((w) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w));
+    const after = cmd.slice(m.index + m[0].length, nl);
+    const step = (before.split(/&&|\|\||[;&|(]/).pop() ?? '').trim().split(/\s+/).filter((w) => w !== '' && !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w));
     const prog = (step[0] ?? '').split('/').pop() ?? '';
+    const writesFile = (prog === 'cat' && /(^|\s)\d?>>?\s*\S/.test(`${before} ${after}`)) || (prog === 'tee' && step.slice(1).some((w) => !w.startsWith('-')));
+    const pipedOn = /(^|[^|])\|(?!\|)/.test(after);
     const rest = cmd.slice(nl + 1);
     const close = new RegExp(`^\\t*${m[2]}$`, 'm').exec(rest);
-    const end = close ? nl + 1 + close.index : cmd.length;
+    if (!close) break;
+    const end = nl + 1 + close.index;
     // An unquoted delimiter (`<<EOF`) still expands `$( )` and back-ticks in the body: those stay, the plain text goes.
-    if (!HEREDOC_RUNNERS.test(prog)) { out += cmd.slice(from, nl + 1) + (m[1] === '' ? (cmd.slice(nl + 1, end).match(/\$\([^)]*\)|`[^`]*`/g) ?? []).join('\n') + '\n' : ''); from = end; }
+    if (writesFile && !pipedOn) { out += cmd.slice(from, nl + 1) + (m[1] === '' ? (cmd.slice(nl + 1, end).match(/\$\([^)]*\)|`[^`]*`/g) ?? []).join('\n') + '\n' : ''); from = end; }
     re.lastIndex = end;
   }
   return out + cmd.slice(from);
 }
 
-/** IDX-1406: the line with shell comments left out (`#` that starts a word, outside quotes, to the end of its line). */
+/**
+ * IDX-1406: the line with shell comments left out (`#` that starts a word, outside quotes, to the end of its line). Only for a line with no
+ * here-doc left in it: a script body has its own quoting, and a stray apostrophe there would make the scan drop real words.
+ */
 function withoutComments(cmd: string): string {
+  if (new RegExp(HEREDOC_OPEN.source).test(cmd)) return cmd;
   let out = '';
   let quote: string | null = null;
   for (let i = 0; i < cmd.length; i++) {
@@ -142,15 +154,18 @@ function withoutComments(cmd: string): string {
 }
 
 /**
- * IDX-1406: what a shell line acts on, as text: every step's words and redirect targets, without the bodies of text here-docs,
- * comments, and the words `echo` / `printf` only print (their redirect targets, and any `$( )` in them, stay).
+ * IDX-1406: what a shell line acts on, as text: every step's words and redirect targets, without the bodies of here-docs that only write
+ * text to a file, comments, and the words `echo` / `printf` only print (their redirect targets, and any `$( )` in them, stay). When the line
+ * pipes anything on (`echo … | xargs rm`, `echo … | sh`), printed words may be acted on, so they stay.
  */
 export function actionText(command: string): string {
-  const { segments } = splitCommand(withoutComments(withoutTextHeredocBodies(command)));
+  const text = withoutComments(withoutTextHeredocBodies(command));
+  const { segments } = splitCommand(text);
+  const pipes = /(^|[^|])\|(?!\|)/.test(text);
   return segments.map((s) => {
     const lead = s.words.findIndex((w) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w));
     const prog = lead < 0 ? '' : (s.words[lead]!.split('/').pop() ?? '');
-    const words = TEXT_PROGRAMS.has(prog) ? [...s.words.slice(0, lead), ...s.words.slice(lead).filter((w) => /\$\(|`/.test(w))] : s.words;
+    const words = TEXT_PROGRAMS.has(prog) && !pipes ? [...s.words.slice(0, lead), ...s.words.slice(lead).filter((w) => /\$\(|`/.test(w))] : s.words;
     return [...words, ...s.redirects].join(' ');
   }).join('\n');
 }

@@ -126,3 +126,37 @@ describe('IDX-1406 + IDX-1404 the card knows an app-data hold by its new kind to
     expect(isAppDataHold('publish:npm publish')).toBe(false);
   });
 });
+
+/** IDX-1406 independent review: commands that really act on IDX's data must still count for someone who chose the kind. */
+describe('IDX-1406 review: no new misses for an opted-in person', () => {
+  const S = '/Users/me/Library/Application Support/IDX';
+  it.each([
+    `uv run python - <<'PY'\nimport sqlite3; sqlite3.connect('${S}/idx.db')\nPY`,
+    `timeout 30 python3 - <<'PY'\nopen('${S}/secrets.key').read()\nPY`,
+    `npx tsx - <<'TS'\nrequire('fs').readFileSync('${S}/host.json')\nTS`,
+    `cat <<'EOF' | bash\ncat '${S}/secrets.key'\nEOF`,
+    `while read -r f; do rm -f "$f"; done <<'EOF'\n${S}/idx.db\nEOF`,
+    `echo "${S}/idx.db" | xargs rm`,
+    `echo "cat '${S}/secrets.key'" | sh`,
+    `cat <<< "hi"\ncat '${S}/secrets.key'`,
+    `echo $((a<<b))\nrm "${S}/idx.db"`,
+    `perl - <<'PL'\nmy $a = q(don't);\nprint ' #'; open(F,'<',"${S}/idx.db");\nPL`,
+  ])('still app data when chosen: %s', (command) => {
+    expect(sh(command)).toMatchObject({ held: true, category: 'app-data' });
+  });
+
+  it('a here-string never makes Bypass skip a held kind later in the line (delete-outside)', () => {
+    const c: BypassContext = { cwd: '/Users/me/proj', home: '/Users/me', heldCategories: ['delete-outside'] };
+    expect(bypassVerdict('Bash', { command: "cat <<< 'hi'\necho $(rm -rf ~/other)" }, c)).toMatchObject({ held: true, category: 'delete-outside' });
+  });
+
+  it("the person's own \"Always ask for this kind\" on app data holds file tools and shell lines, with nothing else chosen", () => {
+    const c: BypassContext = { cwd: '/Users/me/proj', home: '/Users/me', heldCategories: [], alwaysAsk: ['app.data'] };
+    for (const tool of ['Read', 'Write', 'Edit']) expect(bypassVerdict(tool, { file_path: `${S}/idx.db`, content: 'x' }, c)).toMatchObject({ held: true, category: 'always-ask' });
+    expect(bypassVerdict('Bash', { command: `cat '${S}/host.json'` }, c)).toMatchObject({ held: true, category: 'always-ask' });
+  });
+
+  it('app data is never offered for "stop asking here" (one key covers reads and deletes)', () => {
+    expect(sh(`sqlite3 -readonly '${S}/idx.db' .tables`).learnable).toBe(false);
+  });
+});
