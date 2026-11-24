@@ -6,8 +6,8 @@ import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { cn } from '../lib/cn';
 import type { PanelTab } from '../host/rpc';
 import { useActions, useIdx } from '../store/context';
-import { useShell } from '../shell/AppShell';
-import { Button } from '../ui';
+import { useDetailsFit, useShell } from '../shell/AppShell';
+import { Button, ResizeHandle } from '../ui';
 import { activate, allPanes, closePane, EMPTY_LAYOUT, hasPane, type Limits, openPane, type PaneLayout } from '../panes/paneLayout';
 import { groupKey, paneKey, usePaneStore } from '../panes/paneStore';
 import { type GroupKind, groupKinds } from '../panes/tiling';
@@ -102,11 +102,25 @@ function PanelBack() {
 /** ticket 1273: a chat group's own panes: `focused` = the group the window's keys act on; `maxCols` = pane columns the row gives it (kept for the row's budget). */
 export interface PaneGroup { focused: boolean; maxCols: number; idBase: string }
 
-/** Details: a fixed column beside the chat (300 px, a hairline at its left), never a tab among the panes. It scrolls on its own. */
+/**
+ * Details: a column beside the chat (a hairline at its left), never a tab among the panes. It scrolls on its own. ticket 1403: its left edge drags
+ * (arrow keys too) between `PANES.detailsMin` and `detailsMax`; the width is remembered on this Mac and a double-click puts the default back.
+ */
 export function DetailsColumn({ views, alone = false }: { views: Partial<Record<PanelTab, ReactNode>>; alone?: boolean }) {
+  const fit = useDetailsFit();
+  const resizable = !alone && fit !== null;
+  const width = fit?.width ?? PANES.detailsWidth;
+  const actions = useActions();
   return (
     <section aria-label={PANEL_MENU.tabLabel.info} data-details-column data-alone={alone || undefined}
-      className={cn('flex min-h-0 min-w-0 flex-col border-l border-separator', alone ? 'flex-1' : 'w-details-col shrink-0')}>
+      style={alone ? undefined : { width }}
+      className={cn('relative flex min-h-0 min-w-0 flex-col border-l border-separator', alone ? 'flex-1' : 'shrink-0')}>
+      {!resizable ? null : (
+        <ResizeHandle orientation="vertical" label={PANEL_MENU.resizeDetails} direction={-1}
+          value={width} min={PANES.detailsMin} max={fit.max} defaultValue={PANES.detailsWidth}
+          onChange={(v) => usePaneStore.getState().setDetailsWidth(v)} onReset={() => usePaneStore.getState().setDetailsWidth(null)} onDragChange={actions.setResizing}
+          stretch={false} className="absolute inset-y-0 left-0 z-raised -translate-x-1/2" />
+      )}
       <div className="flex h-chat-header shrink-0 items-center border-b border-separator px-4.5 type-ui font-medium text-foreground">{PANEL_MENU.tabLabel.info}</div>
       <div className="flex min-h-0 flex-1 flex-col">{views.info ?? null}</div>
     </section>

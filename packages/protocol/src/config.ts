@@ -2585,6 +2585,8 @@ export const PANEL_MENU = {
    * Files, the Browser (web pages only), Reports (the HTML reports the agent wrote, apart from the browser), the Terminal, and Opened (what you
    * opened from a chip in the chat; the tab shows only while something is open). Tabs that do not fit go under More.
    */
+  /** IDX-1403: the drag handle on the Details column's left edge. */
+  resizeDetails: 'Resize Details',
   tabLabel: { info: 'Details', diff: 'Changes', files: 'Files', browser: 'Browser', reports: 'Reports', terminal: 'Terminal', details: 'Opened', agents: 'Agents' },
   tabOrder: ['info', 'diff', 'files', 'browser', 'reports', 'terminal', 'details', 'agents'] as const,
   /** Tabs always in the row while the panel is narrow; the rest go under More (the tab in front always shows). */
@@ -2637,8 +2639,12 @@ export const PANES = {
   /** A group never goes under this width or height (CSS px). */
   groupMinW: 240,
   groupMinH: 160,
-  /** Details is a fixed column beside the chat. */
+  /** Details is a column beside the chat, this wide until the person drags its left edge (IDX-1403: the owner could not widen it). */
   detailsWidth: 300,
+  /** The dragged Details width stays inside these (CSS px), on this Mac, for every chat. Double-click the edge for the default. */
+  detailsMin: 260,
+  detailsMax: 520,
+  detailsWidthKey: 'idx.detailsWidth.v1',
   /** Under this pane-area width two groups stack top and bottom; from it they sit side by side. */
   stackBelow: 1000,
   /** The pane area is this share of the room right of the sidebar until it is dragged. */
@@ -2791,11 +2797,9 @@ export const CHAT_INFO = {
     notReported: (cli: string): string => `Not reported by ${cli}.`,
     /** IDX-1259: a key-billed account has no plan limits; the section says how it is billed instead of "not reported". */
     payPerUse: 'Pay per use',
-    /** v5: the short readings on a Limits row. They name the window ("weekly · 12% left"): a weekly and a 5-hour limit read alike otherwise. */
-    left: (pct: number, window?: string): string => (window ? `${window.charAt(0).toLowerCase()}${window.slice(1)} \u00b7 ${pct}% left` : `${pct}% left`),
-    reachedIn: (window: string): string => `${window} limit reached`,
-    payPerUseShort: 'pay per use',
-    switchAccount: 'switch account',
+    /** IDX-1403: the figure at the right of a Limits row. The window and its reset are the line under it ("Weekly limit · Resets Fri 3:30"). */
+    left: (pct: number): string => `${pct}% left`,
+    switchAccount: 'Switch account',
     resets: (when: string): string => `Resets ${when}`,
     reached: 'Limit reached',
     open: 'Every account',
@@ -6902,6 +6906,8 @@ export const USAGE_READERS = {
     command: 'cursor-agent',
     source: 'cursor usage',
     pools: { plan: 'Plan', cursor: 'Cursor Models', other: 'Other Models', onDemand: 'On-demand' },
+    /** The ids the Cursor reader gives its billing-cycle pools (ticket 1403: never labelled "Weekly" though they end in `_weekly`). */
+    windowIds: ['plan_weekly', 'cursor_models_weekly', 'other_models_weekly'] as const,
     /** The dashboard rejects cookie reads that do not come from its own site. */
     site: 'https://cursor.com',
     signedOut: 'Cursor is not signed in. Run cursor-agent login in a terminal.',
@@ -7059,8 +7065,11 @@ export function usageLimitLabel(id: string, resetsAt?: number): { role: UsageLim
     return { role: 'weekly', label: `${USAGE_LIMIT_LABELS.weekly} · ${name}`, short: name, tooltip: raw };
   }
   if (id.endsWith('_weekly') && id !== 'seven_day') {
-    const name = id.slice(0, -'_weekly'.length).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-    return { role: 'weekly', label: name, short: name, tooltip: raw };
+    // IDX-1403: "claude_and_gpt_models_weekly" read "claude And Gpt Models" on the Details Limits row. One plain name for every model group.
+    // Antigravity's bucket is a real week; Cursor's pools (Plan, Cursor Models, Other Models) run on its billing cycle, so they never say "Weekly".
+    const name = modelGroupName(id.slice(0, -'_weekly'.length));
+    const cursorPool = (USAGE_READERS.cursor.windowIds as readonly string[]).includes(id);
+    return { role: 'weekly', label: cursorPool ? name : `${USAGE_LIMIT_LABELS.weekly} \u00b7 ${name}`, short: name, tooltip: raw };
   }
   if (id === 'seven_day' || id.startsWith('seven_day') || id === 'weekly') {
     return { role: 'weekly', label: known?.label ?? USAGE_LIMIT_LABELS.weekly, short: known?.short ?? 'Weekly', tooltip: raw };
@@ -13375,6 +13384,17 @@ export const APPROVALS = {
     inlineChars: 80,
     reset: 'Reset',
     sendsSecret: (what: string, to: string) => `Sends your ${what} to ${to}`,
+    /**
+     * IDX-1404: the one plain sentence for a request that names IDX's own data (IDX-1334 holds it). Never the command itself: the card
+     * shows the command under it. `verb` is Reads / Changes / Touches (a shell line that only reads says Reads).
+     */
+    appData: {
+      database: (verb: string, app: string) => `${verb} ${app}'s own database, which also stores your saved keys`,
+      secretsKey: (verb: string, app: string) => `${verb} the key ${app} uses to lock your saved keys`,
+      connection: (verb: string, app: string) => `${verb} the file other apps use to connect to ${app}`,
+      folder: (verb: string, app: string) => `${verb} ${app}'s own data folder, which holds your chats and saved keys`,
+      verbs: { read: 'Reads', write: 'Changes', any: 'Touches' },
+    },
     /** IDX-1212: the chat transcript leaves this Mac with the agent's next message, so printing a secret shares it. */
     printsSecret: 'Prints a password or sign-in token into the chat',
     printsEnv: 'Prints your environment, which can hold keys and tokens',

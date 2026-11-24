@@ -1,6 +1,6 @@
 import { APPROVALS, NEEDS_YOU, RENDERER, STOPPED_ASK } from '#config';
 import { APPROVAL_CARD, APPROVAL_FLOW, SERIOUS_APPROVAL } from '@idx/protocol/config-approval-card';
-import { heldShellSteps } from '@idx/protocol/bypass-policy';
+import { heldShellSteps, isAppDataHold } from '@idx/protocol/bypass-policy';
 import { alwaysLabel, alwaysScope, describeCommand, type CommandStep } from '@idx/protocol/command-steps';
 import { commandTitle } from '@idx/protocol/command-title';
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -8,7 +8,7 @@ import { cn } from '../lib/cn';
 import { formatAge } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import type { Permission } from '../host/rpc';
-import { CodeWell, CommandSteps } from '../chat/CommandSteps';
+import { CodeWell, WholeCommand } from '../chat/CommandSteps';
 import { focusCardIfIdle, focusIsIdle, guardKeyboard, refocusCard, useArmed } from '../chat/cardFocus';
 import { HoldAllow } from '../chat/HoldAllow';
 import { useStoppedChat } from '../chat/stoppedAsk';
@@ -237,7 +237,7 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
           {reasonLine}
           {state === 'confirm' ? <p data-testid="approval-confirm" role="status" className="mt-3 text-sm font-medium text-foreground">{APPROVAL_FLOW.copy.confirmTitle}</p> : null}
           {steps && command && plainStep ? <CodeWell text={steps.steps[0]!.text} step={steps.steps[0]!} calm={tier === 'low'} />
-            : steps && command ? <CommandSteps command={command} d={steps} held={heldSteps} expanded={unfold} calm={tier === 'low'} /> : <PermissionBody permission={permission} />}
+            : steps && command ? <WholeCommand command={command} d={steps} held={heldSteps} pinHeld={!isAppDataHold(permission.held?.key)} expanded={unfold} calm={tier === 'low'} /> : <PermissionBody permission={permission} />}
           {permission.held ? null : bypass && variant === 'full' ? <p data-bypass-note className="mt-2 text-xs text-muted-foreground">{APPROVAL_CARD.copy.bypassNote(agent)}</p> : null}
           {answerRow}
           {state === 'review' ? <p data-hold-hint className="mt-2 text-right type-caption text-muted-foreground">{SERIOUS_APPROVAL.copy.holdDuration(SERIOUS_APPROVAL.holdMs)}</p> : null}

@@ -40,7 +40,7 @@ import { ChatTimeline, HealthSummary, HealthSummaryParams } from './health.js';
 import { Annotation, AnnotateAddParams, AnnotateListParams, AnnotateRemoveParams, AnnotateResolveParams } from './annotation.js';
 import { Lesson, LessonAddParams, LessonCheckParams, LessonConflict, LessonContextParams, LessonContextResult, LessonSearchParams, LessonSetStatusParams, LessonUpdateParams } from './lessons.js';
 import { OutsideChat, OutsideCli, OutsideList, OutsidePreview, OutsideRef } from './outside.js';
-import { RecallHit, RecallRead, RecallReadParams, RecallRecentParams, RecallSearchParams, RecallStatus } from './recall.js';
+import { RecallFolder, RecallFoldersParams, RecallHit, RecallRead, RecallReadParams, RecallRecentParams, RecallSearchParams, RecallStatus } from './recall.js';
 import { ChatRecap, ChatResult, ChatResultParams, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from './recap.js';
 import { BrowserDriveResultParams } from '../browser-drive.js';
 import { ContextAppendParams, ContextEntry, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from './context.js';
@@ -817,6 +817,8 @@ export const methods = {
   'recall.search': { params: RecallSearchParams, result: z.array(RecallHit) },
   /** IDX-1165: the same chats newest first with no query (the Projects page's Past chats tab), paged by `before`. */
   'recall.recent': { params: RecallRecentParams, result: z.array(RecallHit) },
+  /** IDX-1405: Past chats grouped by folder (read-only, from the same index). */
+  'recall.folders': { params: RecallFoldersParams, result: z.array(RecallFolder) },
   'recall.read': { params: RecallReadParams, result: RecallRead },
   'recall.status': { params: z.object({}), result: RecallStatus },
   'recall.rebuild': { params: z.object({}), result: RecallStatus },

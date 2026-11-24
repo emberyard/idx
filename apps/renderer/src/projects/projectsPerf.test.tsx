@@ -33,6 +33,7 @@ describe('Projects at scale (ticket 1165)', () => {
   });
 
   it('Past chats tab: the first page of a 5000-chat index shows at once; rows stay windowed', async () => {
+    localStorage.setItem(RECALL.page.viewKey, 'newest'); // ticket 1405: By folder is the default; this measures the one long list
     const client = createFakeHost({ 'recall.status': () => ({ enabled: true, state: 'ready', chats: 5000, messages: 1, bytes: 1, lastPassAt: NOW, unreadable: [] }), 'recall.recent': () => past(0, 50) } as never);
     const t0 = performance.now();
     const { user } = renderWithIdx(<ProjectsPage />, { state: { recentLoad: { status: 'ready', error: null }, projects, sessions: {} }, client });

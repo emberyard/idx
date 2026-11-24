@@ -209,11 +209,52 @@ describe('Details column (v5)', () => {
     expect(rows).toHaveLength(2);
     const a = section('Limits').querySelector('[data-limits-account="a"]')!;
     const b = section('Limits').querySelector('[data-limits-account="b"]')!;
-    expect(within(a as HTMLElement).getByText('Claude \u00b7 Personal')).toBeInTheDocument();
-    expect(a.querySelector('[data-limit-value]')).toHaveTextContent(/^weekly · 26% left$/);
+    expect(within(a as HTMLElement).getByText('Personal')).toBeInTheDocument();
+    expect(a.querySelector('[data-limit-value]')).toHaveTextContent(/^26% left$/);
     expect(a.querySelector('[data-limit-value]')).toHaveAttribute('data-low');
-    expect(b.querySelector('[data-limit-value]')).toHaveTextContent(/^weekly · 60% left$/);
+    expect(b.querySelector('[data-limit-value]')).toHaveTextContent(/^60% left$/);
     expect(b.querySelector('[data-limit-value]')).not.toHaveAttribute('data-low');
     expect(a.querySelector('[data-limit-bar]')).not.toBeNull();
+  });
+
+  it('ticket 1403: the owner\'s accounts read at a glance: own names, plain window words, a reset on every row, a bar that fills with what is left', () => {
+    const now = Date.now();
+    const D = 86_400_000;
+    useAccountMeta.setState({ loaded: true, details: {}, usage: {
+      main: { accountId: 'main', updatedAt: now, windows: [{ id: 'five_hour', percent: 18, resetsAt: now + 3_600_000 }, { id: 'seven_day', percent: 99, resetsAt: now + 2 * D }] },
+      second: { accountId: 'second', updatedAt: now, windows: [{ id: 'seven_day', percent: 11, resetsAt: now + 5 * D }] },
+      dub: { accountId: 'dub', updatedAt: now, windows: [{ id: 'seven_day', percent: 8, resetsAt: now + 3 * D }] },
+      agy: { accountId: 'agy', updatedAt: now, windows: [{ id: 'claude_and_gpt_models_weekly', percent: 46, resetsAt: now + 4 * D }] },
+      cur: { accountId: 'cur', updatedAt: now, windows: [{ id: 'plan_weekly', percent: 62, resetsAt: now + 9 * D }, { id: 'cursor_models_weekly', percent: 100, resetsAt: now + 9 * D }] },
+      grok: { accountId: 'grok', updatedAt: now, windows: [{ id: 'weekly', percent: 100, resetsAt: now + D }] },
+    } } as never);
+    renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { profiles: [
+      makeProfile({ id: 'main', label: 'Main Claude Sub', provider: 'claude', kind: 'claude-subscription' }),
+      makeProfile({ id: 'second', label: 'Second Claude Sub', provider: 'claude', kind: 'claude-subscription' }),
+      makeProfile({ id: 'dub', label: 'Claude Dubmate', provider: 'claude', kind: 'claude-subscription' }),
+      makeProfile({ id: 'agy', label: 'Antigravity Google', provider: 'gemini', kind: 'antigravity-default' } as never),
+      makeProfile({ id: 'cur', label: 'Cursor', provider: 'cursor', kind: 'cursor-default' } as never),
+      makeProfile({ id: 'grok', label: 'Grok', provider: 'grok', kind: 'grok-default' } as never),
+    ] }) });
+    const row = (id: string) => section('Limits').querySelector(`[data-limits-account="${id}"]`) as HTMLElement;
+    // The account's short name (ticket 1402's one rule; the mark says Claude), not "Claude · Main Claude Sub" cut to "Claude · Main…".
+    expect(within(row('main')).getByText('Main')).toBeInTheDocument();
+    expect(within(row('second')).getByText('Second')).toBeInTheDocument();
+    expect(within(row('dub')).getByText('Dubmate')).toBeInTheDocument();
+    // The mark is decorative: the agent and the full account name stay on hover and for a screen reader.
+    expect(within(row('dub')).getByText('Dubmate')).toHaveAttribute('aria-description', 'Claude \u00b7 Claude Dubmate');
+    // One account of an agent: the agent's name.
+    expect(within(row('grok')).getByText('Grok')).toBeInTheDocument();
+    // What is left is the whole figure; the window and its reset are the line under it, on every account, not only the one in use.
+    expect(row('second').querySelector('[data-limit-value]')).toHaveTextContent(/^89% left$/);
+    expect(row('second').querySelector('[data-limit-window]')).toHaveTextContent(/^Weekly limit · Resets /);
+    // A vendor's quota id never shows raw ("claude And Gpt Models", "cursor Models").
+    expect(row('agy').querySelector('[data-limit-window]')).toHaveTextContent(/^Weekly limit · Claude and GPT Models · Resets /);
+    expect(row('cur').querySelector('[data-limit-window]')).toHaveTextContent(/^Cursor Models · Resets /);
+    expect(section('Limits').textContent).not.toMatch(/claude And Gpt|cursor Models/);
+    // The bar fills with what is left: 54% left fills 54%; a used-up plan is an empty track (calm), never a full amber bar.
+    expect((row('agy').querySelector('[data-limit-fill]') as HTMLElement).style.width).toBe('54%');
+    expect(row('grok').querySelector('[data-limit-value]')).toHaveTextContent(/^0% left$/);
+    expect((row('grok').querySelector('[data-limit-fill]') as HTMLElement).style.width).toBe('0%');
   });
 });

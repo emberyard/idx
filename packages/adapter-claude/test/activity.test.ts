@@ -142,6 +142,20 @@ describe('IDX-62 activity mapping — compaction, retries, limits', () => {
     run([sys('task_started', { task_id: 'b1', description: 'npm test', task_type: 'local_bash', is_backgrounded: true })], m);
     expect(m.endRunningTasks('Claude Code exited')).toEqual([{ kind: 'task', part: expect.objectContaining({ taskId: 'b1', status: 'stopped', error: 'Claude Code exited' }) }]);
   });
+
+  it('IDX-1404: a background shell keeps the sentence its Bash call gave, so its row is named by it, not by its first shell words', () => {
+    const m = mk();
+    const command = 'D=/tmp/map; while true; do ls $D | wc -l; sleep 60; done';
+    run([assistant('m1', { type: 'tool_use', id: 'tu9', name: 'Bash', input: { command, description: 'Watch the map worker output folder', run_in_background: true } } as never)], m);
+    const started = tasks(run([sys('task_started', { task_id: 'b9', tool_use_id: 'tu9', description: command, task_type: 'local_bash', is_backgrounded: true })], m));
+    expect(started[0]).toMatchObject({ taskId: 'b9', purpose: 'Watch the map worker output folder', description: command });
+    // A later update keeps it.
+    const later = tasks(run([sys('task_progress', { task_id: 'b9', tool_use_id: 'tu9', description: 'x' })], m));
+    for (const t of later) expect(t.purpose).toBe('Watch the map worker output folder');
+    // A call with no sentence gives no purpose.
+    run([assistant('m2', { type: 'tool_use', id: 'tu10', name: 'Bash', input: { command: 'sleep 99', run_in_background: true } } as never)], m);
+    expect(tasks(run([sys('task_started', { task_id: 'b10', tool_use_id: 'tu10', description: 'sleep 99', task_type: 'local_bash', is_backgrounded: true })], m))[0]!.purpose).toBeUndefined();
+  });
 });
 
 describe('hook rows are unique per chat (switch test: "Message id collision: hook:…")', () => {
