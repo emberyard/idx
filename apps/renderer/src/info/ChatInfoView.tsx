@@ -30,6 +30,7 @@ import { setUsagePanelOpen } from '../usage/usagePanel';
 import { capabilitiesOf, useAccountCapabilities } from '../accounts/capabilities';
 import { agentOfSession, CliMark } from '../ui/CliMark';
 import { agentLine } from '../agentruns/agentName';
+import { accountTag, withAccount } from '../accounts/shortName';
 import { RunsBlock } from '../agentruns/RunsBlock';
 import { liveStepText } from '../chat/ToolStep';
 import { Button, Fold, IconButton, Loader, Meter, Row as KitRow, Switch, TextLink, Tooltip, Truncate, toast } from '../ui';
@@ -233,7 +234,8 @@ function AgentsBlock({ sessionId }: { sessionId: string }) {
       <ul className="flex flex-col">
         <li data-agent-leg="current" className="flex h-7.5 min-w-0 items-center gap-2.5 type-meta text-muted-foreground">
           {agent ? <CliMark session={session} agent={agent} always bare size="sm" /> : <Laptop aria-hidden className="size-icon-sm" />}
-          <Truncate text={agentLine(cliName, nowModel ? modelLabel(nowModel, models) : null)} className="min-w-0 flex-1" />
+          {/* ticket 1402: an agent with several accounts names the account this chat runs on ("Claude Opus 5.5 · Dubmate"). */}
+          <Truncate text={withAccount(agentLine(cliName, nowModel ? modelLabel(nowModel, models) : null), accountTag(profiles.find((p) => p.id === session.profileId), profiles))} className="min-w-0 flex-1" />
           <span className="shrink-0 text-subtle-foreground">{CHAT_INFO.agents.current}</span>
         </li>
         {legs.map((l) => {

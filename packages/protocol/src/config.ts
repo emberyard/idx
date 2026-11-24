@@ -14880,6 +14880,10 @@ export const MODEL_SWITCHER = {
     chipMenu: (name: string) => `${name} options`,
     hiddenShow: (n: number) => `Show ${n} hidden`,
     chipTip: (name: string, state: string) => (state ? `${name}: ${state}` : name),
+    /** Ticket 1402: the account row (an agent with several accounts): its name, and each account's hover. */
+    accountRow: (agent: string): string => `${agent} accounts`,
+    accountLead: 'Account',
+    accountTip: (label: string, limit: string, inUse: boolean): string => [label, limit || null, inUse ? 'This chat uses it' : 'Click to use it'].filter(Boolean).join(' \u00b7 '),
     settingsTitle: 'Model picker',
     settingsHelp: 'Choose which agents and accounts the model picker lists. Hide in the picker changes the same switches.',
     settingsShow: 'Show in model picker',

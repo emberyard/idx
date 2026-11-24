@@ -8,9 +8,13 @@ import { createFakeHost } from '../src/test/fakeHost';
 import { makeMessage, makePermission, makeProfile, makeProject, makeSession, textPart } from '../src/test/fixtures';
 import { installCapturePreload } from './preloadStub';
 import '../src/styles.css';
+import { SCENE_PROFILES, sceneModels, sceneUsage } from './accountsScene';
 
 const q = new URLSearchParams(location.search);
 const scene = q.get('scene') ?? 'chat';
+/** ticket 1402: the owner's accounts (three Claude accounts and every other agent); `accounts-new` is a New chat draft. */
+const acct = scene === 'accounts' || scene === 'accounts-new';
+const draftOnly = scene === 'accounts-new';
 const theme = q.get('theme') === 'light' ? 'light' : 'dark';
 localStorage.setItem(RENDERER.storage.theme, theme);
 document.documentElement.dataset.theme = theme;
@@ -29,7 +33,7 @@ initTheme();
 const now = Date.now();
 const project = makeProject({ id: 'p1', name: 'Repo', path: '/tmp/idx-capture/repo', kind: 'repo', createdAt: now - 86_400_000, lastOpenedAt: now - 60_000 });
 const profile = makeProfile({ id: 'personal', label: 'Personal', provider: 'claude', kind: 'claude-subscription' });
-const profiles = [
+const profiles = acct ? SCENE_PROFILES : [
   profile,
   makeProfile({ id: 'gem', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' }),
   makeProfile({ id: 'grok', label: 'Grok', provider: 'grok', kind: 'grok-default' }),
@@ -39,7 +43,8 @@ const profiles = [
   makeProfile({ id: 'dsh', label: 'DeepSeek', provider: 'dsh', kind: 'dsh-default' }),
 ];
 const session = makeSession({
-  id: 's1', projectId: 'p1', profileId: 'personal', title: 'Composer',
+  id: 's1', projectId: 'p1', profileId: acct ? 'claude-dubmate' : 'personal', title: acct ? 'Project overview questions' : 'Composer',
+  ...(acct ? { model: 'claude-opus-5-5', chatOptions: { effort: 'medium' } } : {}),
   permissionMode: scene === 'bypass' ? 'bypass' : 'accept-edits',
   status: 'idle', createdAt: now - CAPTURE_FIXTURE.hourMs, updatedAt: now - CAPTURE_FIXTURE.minuteMs, lastEventAt: now - CAPTURE_FIXTURE.minuteMs,
 });
@@ -50,6 +55,7 @@ const assistant = makeMessage({
     { type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'pnpm test' } },
     { type: 'tool_result', id: 't1', output: scene === 'error' ? 'ELIFECYCLE Test failed' : 'Tests passed', isError: scene === 'error' },
     textPart(scene === 'error' ? 'The test run failed. The row stays red.' : 'The time stays on the row. The box is an opaque field.'),
+    ...(acct ? [{ type: 'usage', model: 'claude-opus-5-5', profileId: 'claude-dubmate', inputTokens: 1200, outputTokens: 300, durationMs: 4000, costUsd: null, totalCostUsd: null, totalTokens: 1500 }] : []),
   ] as never,
   ts: now - CAPTURE_FIXTURE.minuteMs,
 });
@@ -65,16 +71,17 @@ const messages = scene === 'empty'
 const host = createFakeHost({
   'project.list': () => [project],
   'profile.list': () => profiles,
-  'account.models': (p: { id: string }) => ({
+  'account.models': (p: { id: string }) => (acct ? { models: sceneModels(p.id), source: 'cli' as const } : {
     models: p.id === 'grok'
       ? [{ value: 'grok-build', displayName: 'Grok Build', isDefault: true }]
       : [{ value: 'claude-opus', displayName: 'Claude Opus', isDefault: true }],
     source: 'cli' as const,
   }),
+  ...(acct ? { 'session.models': () => sceneModels('claude-dubmate'), 'account.usage': () => sceneUsage(now) } : {}),
   'window.list': () => [{
     id: 'w1', kind: 'project', bounds: { x: 0, y: 0, width: CAPTURE_FIXTURE.width, height: CAPTURE_FIXTURE.height },
     projectIds: ['p1'], activeProjectId: 'p1',
-    layout: { sidebarOpen: true, activeSessionByProject: scene === 'empty' ? {} : { p1: 's1' }, rightPanel: 'closed' },
+    layout: { sidebarOpen: true, activeSessionByProject: scene === 'empty' || draftOnly ? {} : { p1: 's1' }, rightPanel: acct && !draftOnly ? 'details' : 'closed' },
   } as never],
   'session.list': () => scene === 'empty' ? [] : [session],
   'session.messages': () => ({ messages, pendingPermissions: scene === 'approval' ? [makePermission({ id: 'perm1', sessionId: 's1', tool: 'Bash', input: { command: 'pnpm test' }, ts: now - CAPTURE_FIXTURE.fortyFiveSecMs })] : [] }),
@@ -88,13 +95,13 @@ const store = createIdxStore('w1', {
   windowProjectIds: ['p1'],
   activeProjectId: 'p1',
   sessions: scene === 'empty' ? {} : { s1: session },
-  activeSessionByProject: scene === 'empty' ? {} : { p1: 's1' },
+  activeSessionByProject: scene === 'empty' || draftOnly ? {} : { p1: 's1' },
   messages: scene === 'empty' ? {} : { s1: messages },
   messagesLoad: scene === 'empty' ? {} : { s1: { status: 'ready', error: null } },
   permissions: scene === 'approval' ? { s1: [makePermission({ id: 'perm1', sessionId: 's1', tool: 'Bash', input: { command: 'pnpm test' }, ts: now - CAPTURE_FIXTURE.fortyFiveSecMs })] } : {},
   sidebarOpen: true,
   view: 'chat',
-  draft: scene === 'bypass' ? { model: null, mode: 'bypass', profileId: 'personal' } : { model: null, mode: 'ask', profileId: profiles.some((p) => p.id === q.get('cli')) ? q.get('cli')! : 'personal' },
+  draft: scene === 'bypass' ? { model: null, mode: 'bypass', profileId: 'personal' } : { model: null, mode: 'ask', profileId: acct ? 'claude-main' : profiles.some((p) => p.id === q.get('cli')) ? q.get('cli')! : 'personal' },
   outgoing: scene === 'queued' ? { s1: [{ id: 'out1', text: 'Also drop the glass on menus.', attachments: [], mode: 'send', at: Date.now(), state: 'sending', cli: 'Claude', starting: false }] } : {},
 });
 

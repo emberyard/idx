@@ -7,23 +7,38 @@ describe('IDX-1402 account short names', () => {
     expect(accountShortName('Second Claude Sub', 'Claude')).toBe('Second');
     expect(accountShortName('Claude Dubmate', 'Claude')).toBe('Dubmate');
   });
-  it('keeps a label that is only the agent or a plain name', () => {
-    expect(accountShortName('Claude', 'Claude')).toBe('Claude');
-    expect(accountShortName('Personal', 'Claude')).toBe('Personal');
-    expect(accountShortName('Cursor', 'Cursor')).toBe('Cursor');
-    expect(accountShortName('Antigravity Google', 'Antigravity')).toBe('Google');
+  it.each([
+    ['Claude', 'Claude', 'Claude'],
+    ['Personal', 'Claude', 'Personal'],
+    ['Cursor', 'Cursor', 'Cursor'],
+    ['Antigravity Google', 'Antigravity', 'Google'],
+    ['Claude account 2', 'Claude', 'account 2'],
+    ['Claude 2', 'Claude', 'Claude 2'],
+    ['Claude #2', 'Claude', 'Claude #2'],
+    ['claude · Work', 'Claude', 'Work'],
+    ['Claude-Work', 'Claude', 'Work'],
+    ['Claude/Work', 'Claude', 'Work'],
+    ['  Work   Claude  ', 'Claude', 'Work'],
+    ['claude main', 'Claude', 'main'],
+    ['My subscription', 'Claude', 'My subscription'],
+    ['Personal (Work)', 'Claude', 'Personal (Work)'],
+    ['Claude (Work)', 'Claude', 'Work'],
+    ['Test Harness', 'DeepSeek Harness', 'Test Harness'],
+    ['DeepSeek Harness Team', 'DeepSeek Harness', 'Team'],
+    ['Claude Max', 'Claude', 'Max'],
+    ['🚀 Claude', 'Claude', '🚀'],
+    ['工作 Claude', 'Claude', '工作'],
+    ['Café Claude', 'Claude', 'Café'],
+    ['', 'Claude', ''],
+  ])('%s (agent %s) reads %s', (label, agent, want) => {
+    expect(accountShortName(label, agent)).toBe(want);
   });
-  it('a number alone keeps its noun; joining marks go; case and spaces do not matter', () => {
-    expect(accountShortName('Claude account 2', 'Claude')).toBe('Account 2');
-    expect(accountShortName('claude · Work', 'Claude')).toBe('Work');
-    expect(accountShortName('  Work   Claude  ', 'Claude')).toBe('Work');
-    expect(accountShortName('My subscription', 'Claude')).toBe('My subscription');
-    expect(accountShortName('', 'Claude')).toBe('');
-  });
-  it('two accounts that would read the same keep their full labels', () => {
+  it('two accounts that would read the same keep their full labels; full labels that still match are numbered', () => {
     expect(accountShortNames([{ id: 'a', label: 'Work Claude' }, { id: 'b', label: 'Claude Work Sub' }, { id: 'c', label: 'Claude Dubmate' }], 'Claude'))
       .toEqual({ a: 'Work Claude', b: 'Claude Work Sub', c: 'Dubmate' });
     expect(accountShortNames([{ id: 'm', label: 'Main Claude Sub' }, { id: 's', label: 'Second Claude Sub' }, { id: 'd', label: 'Claude Dubmate' }], 'Claude'))
       .toEqual({ m: 'Main', s: 'Second', d: 'Dubmate' });
+    expect(accountShortNames([{ id: 'a', label: 'Work' }, { id: 'b', label: 'work' }], 'Claude')).toEqual({ a: 'Work', b: 'work (2)' });
+    expect(accountShortNames([{ id: 'a', label: 'Claude 2' }, { id: 'b', label: 'Claude account 2' }], 'Claude')).toEqual({ a: 'Claude 2', b: 'account 2' });
   });
 });

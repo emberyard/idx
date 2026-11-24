@@ -4,49 +4,77 @@
  * "Main Claude Sub", "Second Claude Sub" and "Claude Dubmate" read "Main", "Second" and "Dubmate": the agent's own name and the filler
  * words are already said by the mark next to it, so they are dropped, never the word that tells the accounts apart.
  *
- * Pure and dependency-free: the desktop renderer, the phone and the host can all use it.
+ * Pure and dependency-free: the desktop renderer, the phone and the host can all use it. Case is never changed.
  */
 
 /** Words that never tell two accounts apart (case does not matter). */
 export const ACCOUNT_LABEL = {
   filler: ['sub', 'subs', 'subscription', 'account', 'acct', 'login', 'sign-in', 'signin', 'profile', 'the', 'my'],
-  /** Joining marks left at either end after a word is dropped ("Claude · Work" -> "Work"). */
-  edge: /^[\s·•\-–—|/:,()[\]]+|[\s·•\-–—|/:,()[\]]+$/g,
 } as const;
 
-const fold = (s: string): string => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '');
+/** Joining marks left at either end once a word is dropped ("Claude · Work" -> "Work"). Brackets are handled as a pair, never alone. */
+const EDGE = /^[\s·•\-–—|/:,]+|[\s·•\-–—|/:,]+$/g;
+/** What separates words when the agent's name is looked for ("Claude-Work", "Claude/Work", "Claude · Work"). */
+const SEP = /[\s·•\-–—|/:,]+/;
 
-/** The label without the agent's own name ("Claude Dubmate" -> "Dubmate"). Empty when the label is only the agent's name. */
+const fold = (s: string): string => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
+const tidy = (s: string): string => {
+  let t = s.replace(EDGE, '').trim();
+  // A name wrapped whole in brackets loses them: "(Work)" -> "Work"; "Personal (Work)" stays as it is.
+  const wrapped = /^[([](.*)[)\]]$/.exec(t);
+  if (wrapped && !/[()[\]]/.test(wrapped[1]!)) t = wrapped[1]!.replace(EDGE, '').trim();
+  return t;
+};
+
+/** The label without the agent's own name, matched as the whole phrase ("Claude Dubmate" -> "Dubmate"; "Test Harness" keeps "Harness"). */
 function withoutAgent(label: string, agentName: string): string {
-  const agentWords = new Set(agentName.split(/\s+/).map(fold).filter(Boolean));
-  return label.split(/\s+/).filter((w) => !agentWords.has(fold(w.replace(ACCOUNT_LABEL.edge, '')))).join(' ').replace(ACCOUNT_LABEL.edge, '').trim();
+  const agent = agentName.split(SEP).map(fold).filter(Boolean);
+  if (agent.length === 0) return label;
+  // Split keeping the separators, so the words left keep their own joins.
+  const parts = label.split(/([\s·•\-–—|/:,]+)/);
+  const words = parts.map((p, i) => ({ p, i, word: i % 2 === 0 && p !== '' }));
+  const idx = words.filter((w) => w.word);
+  for (let start = 0; start + agent.length <= idx.length; start++) {
+    if (agent.every((a, k) => fold(tidy(idx[start + k]!.p)) === a)) {
+      const from = idx[start]!.i;
+      const to = idx[start + agent.length - 1]!.i;
+      return tidy([...parts.slice(0, from), ' ', ...parts.slice(to + 1)].join(''));
+    }
+  }
+  return label;
 }
 
 /**
  * One account's short name. Drops the agent's name and filler words; a name left with only a number keeps its noun ("Claude account 2" ->
- * "Account 2"); a label that is nothing but those words stays whole ("Claude", "Personal").
+ * "account 2") or, with no noun to keep, stays whole ("Claude 2"); a label that is nothing but those words stays whole ("Claude", "Personal").
  */
 export function accountShortName(label: string, agentName: string): string {
   const full = label.trim().replace(/\s+/g, ' ');
   if (full === '') return full;
   const noAgent = withoutAgent(full, agentName);
   const filler = new Set<string>(ACCOUNT_LABEL.filler);
-  const kept = noAgent.split(' ').filter((w) => w !== '' && !filler.has(fold(w.replace(ACCOUNT_LABEL.edge, ''))));
-  const short = kept.join(' ').replace(ACCOUNT_LABEL.edge, '').trim();
-  if (short === '') return noAgent !== '' ? capitalise(noAgent) : full;
-  if (/^[\d#.\s]+$/.test(short)) return noAgent !== '' ? capitalise(noAgent) : full;
+  const kept = noAgent.split(' ').filter((w) => w !== '' && !filler.has(fold(tidy(w))));
+  const short = tidy(kept.join(' '));
+  const numberOnly = (s: string): boolean => /^[\d#.\s]+$/.test(s);
+  if (short === '' || numberOnly(short)) return noAgent !== '' && !numberOnly(noAgent) ? noAgent : full;
   return short;
 }
 
-const capitalise = (s: string): string => (s === '' ? s : s[0]!.toUpperCase() + s.slice(1));
-
 /**
- * The short names of one agent's accounts, by id. Two accounts whose short names would match (case-insensitive) keep their full labels,
- * so the short names always tell them apart.
+ * The short names of one agent's accounts, by id. Two accounts whose short names would match (case and spaces do not matter) keep their full
+ * labels; full labels that still match get " (2)", " (3)" in list order, so the names always tell the accounts apart.
  */
 export function accountShortNames(accounts: ReadonlyArray<{ id: string; label: string }>, agentName: string): Record<string, string> {
-  const short = accounts.map((a) => ({ id: a.id, label: a.label, short: accountShortName(a.label, agentName) }));
+  const key = (s: string): string => fold(s).replace(/\s+/g, ' ').trim();
+  const short = accounts.map((a) => ({ id: a.id, full: a.label.trim().replace(/\s+/g, ' '), short: accountShortName(a.label, agentName) }));
   const count = new Map<string, number>();
-  for (const s of short) count.set(fold(s.short), (count.get(fold(s.short)) ?? 0) + 1);
-  return Object.fromEntries(short.map((s) => [s.id, (count.get(fold(s.short)) ?? 0) > 1 ? s.label.trim() : s.short]));
+  for (const s of short) count.set(key(s.short), (count.get(key(s.short)) ?? 0) + 1);
+  const named = short.map((s) => ({ id: s.id, name: (count.get(key(s.short)) ?? 0) > 1 ? s.full : s.short }));
+  const seen = new Map<string, number>();
+  return Object.fromEntries(named.map((n) => {
+    const k = key(n.name);
+    const at = (seen.get(k) ?? 0) + 1;
+    seen.set(k, at);
+    return [n.id, at > 1 ? `${n.name} (${at})` : n.name];
+  }));
 }

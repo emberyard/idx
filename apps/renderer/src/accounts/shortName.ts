@@ -34,5 +34,10 @@ export function accountShortLabel(p: P, profiles: readonly P[]): string {
 /** The account name to show beside a model, or null when the agent has only this account. */
 export function accountTag(p: P | null | undefined, profiles: readonly P[]): string | null {
   if (!p) return null;
-  return siblingsOf(p, profiles).filter((x) => x.id !== p.id).length > 0 ? accountShortLabel(p, profiles) : null;
+  if (siblingsOf(p, profiles).filter((x) => x.id !== p.id).length === 0) return null;
+  const name = accountShortLabel(p, profiles).trim();
+  return name === '' ? null : name;
 }
+
+/** "Claude Opus 5.5 · Dubmate": a line with its account tag, or the line alone (no tag). */
+export const withAccount = (line: string, tag: string | null | undefined): string => (tag ? `${line} · ${tag}` : line);

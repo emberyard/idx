@@ -54,9 +54,9 @@ describe('IDX-288 per-project default account', () => {
 /** Ticket 1379: the Claude chip lists each account as a heading; a model under Work moves the chat there. */
 async function pickOtherAccount(user: Parameters<typeof openModelTray>[0], name: string): Promise<void> {
   const tray = await openModelTray(user, /^Agent: Claude · Main/);
-  await user.click(within(tray).getByRole('button', { name: 'Claude' }));
-  const group = within(within(tray).getByRole('listbox')).getAllByRole('group').find((g) => (g.getAttribute('aria-label') ?? '').includes(name))!;
-  await user.click(within(group).getAllByRole('option')[0]!);
+  // Ticket 1402: the account row under the agent marks; one click on another account of this agent asks the account-move warning.
+  const row = within(tray).getByRole('group', { name: MODEL_SWITCHER.copy.accountRow('Claude') });
+  await user.click(within(row).getByRole('button', { name: new RegExp(`^${name}`) }));
 }
 
 describe('IDX-288 switching a started chat', () => {

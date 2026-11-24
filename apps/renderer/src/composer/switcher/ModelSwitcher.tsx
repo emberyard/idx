@@ -9,13 +9,14 @@ import type { ModelInfo, PermissionMode, Profile } from '../../host/rpc';
 import { MeteredConfirm } from '../../accounts/parts';
 import { useAccountMeta, whenText } from '../../accounts/meta';
 import { useSwitchFlow } from '../../accounts/SwitchAccount';
+import { accountTag } from '../../accounts/shortName';
 import { useCliReadiness } from '../../home/cliReadinessStore';
 import { cn } from '../../lib/cn';
 import { errorMessage } from '../../lib/useAsync';
 import { useActions, useClient, useIdx, useIdxStore } from '../../store/context';
 import { useChatSessionId } from '../../store/chatScope';
 import { agentOf, bypassConfirmed, resolveMode } from '../../store/modes';
-import { chatCli, consentedIn, isAntigravityAgent, kindInfo, setProjectDefaultAccount } from '../../store/profiles';
+import { chatCli, consentedIn, isAntigravityAgent, setProjectDefaultAccount } from '../../store/profiles';
 import { usePrefs } from '../../theme/prefs';
 import { BrandIcon } from '../../ui/BrandIcon';
 import { ModelName } from '../../ui/ModelName';
@@ -27,7 +28,7 @@ import { chipModel, isAutoChoice, substitution, modelChipLabel, savedCustomModel
 const EMPTY_MODELS: readonly ModelInfo[] = [];
 import { tallyModelUse } from '../modelUse';
 import { useChatOptionsState } from '../ChatOptionsPickers';
-import { autoResolvedValue, chipNameOf, compactRows, concreteModelLabel, limitShort, carryMode, effortShown, effortWord, favouriteRows, groupResults, isCurrentRow, menuFor, modelInfoOf, modesOf, moveHighlight, optionsFor, planSwitch, rowsOf, searchRows, sectionsOf, shortcutOf, tokensText, agentGroups, pickerProfiles, accountReaches, chatsForReach, suggestedLabel, type AgentGroup, type PickRow, type RowSection, type SwitchAccount, type SwitchPlan } from './switcherModel';
+import { oneRowPerModel, autoResolvedValue, chipNameOf, compactRows, concreteModelLabel, limitShort, carryMode, effortShown, effortWord, favouriteRows, groupResults, isCurrentRow, menuFor, modelInfoOf, modesOf, moveHighlight, optionsFor, planSwitch, rowsOf, searchRows, sectionsOf, shortcutOf, tokensText, agentGroups, pickerProfiles, accountReaches, chatsForReach, suggestedLabel, type AgentGroup, type PickRow, type RowSection, type SwitchAccount, type SwitchPlan } from './switcherModel';
 import { continueInAgent } from './carry';
 import { accountKey, agentKey, applyScope, hasQuota, isLocalRow, LOCAL_KEY, onlyThese, parseTypedScope, passes, QUOTA_KEY, scopeWords, toggleKey, type ScopeState } from './pickerScope';
 import { selectActiveSessionId } from '../../store/selectors';
@@ -91,9 +92,10 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
   const { profile, cli } = chatCli(profiles, session, draftProfileId);
   const agy = isAntigravityAgent(profile);
   const cliName = agy ? AGENT_CHOICE_LABEL.antigravity : AGENT_CHOICE_LABEL[cli];
-  // ticket 1340: an agent with several accounts names the account on the chip ("Opus · Work"); Antigravity is its own agent, not Gemini.
-  const several = !!profile && profiles.filter((p) => kindInfo(p).agent === kindInfo(profile).agent).length > 1;
-  const name = CLI_CHIP.label(cliName, several ? profile.label : undefined);
+  // ticket 1340: an agent with several accounts names the account on the chip; Antigravity is its own agent, not Gemini. Ticket 1402: by its
+  // short name ("Opus 5.5 · Dubmate", not "Opus 5.5 · Claude Dubmate" cut to "Claud…").
+  const tag = accountTag(profile, profiles);
+  const name = CLI_CHIP.label(cliName, tag ?? undefined);
   const current = useIdx((s) => chipModel(s, chatId));
   const { models, provider, custom, status } = useChatModels();
   const menu = useMemo(() => menuFor({ provider, agent: agy ? 'antigravity' : cli, cliName }, models, custom), [models, provider, custom, agy, cli, cliName]);
@@ -128,7 +130,7 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
   // The hover says the model, its effort and the agent's own words about it (quoted from its list, never ours).
   const row = menu.rows.find((r) => r.value === current);
   const said = isAutoChoice(current, menu) ? menu.auto.description : row?.description && !row.unsourced ? row.description.trim() : undefined;
-  const shown = several && profile ? `${label} ${MODEL_SWITCHER.copy.chipAccount(profile.label)}` : label;
+  const shown = tag ? `${label} ${MODEL_SWITCHER.copy.chipAccount(tag)}` : label;
   const modelTitle = [`Model: ${shown}`, effort ? MODEL_MENU.copy.effort(effortWord(effort)) : null, agentTitle, said].filter(Boolean).join('. ');
   // Ticket 1370: ⌥P (Switch model) opens the picker from anywhere in the chat window, not only from the message box (which handles it
   // itself first). Another text field keeps the key, so ⌥P still types there.
@@ -150,11 +152,12 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
     <Tooltip label={tipWithKeys} className="min-w-0 shrink">
       <Button look="text" ref={anchorRef} variant="ghost" data-picker="model" data-cli={cli} data-locked={locked || undefined} aria-label={`Model: ${shown}`} {...(modelTitle !== `Model: ${shown}` ? { 'aria-description': modelTitle } : {})}
         aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? trayId(scope) : undefined}
-        onClick={toggle} size="sm" className="min-w-0 max-w-56 shrink gap-2 border-0 text-muted-foreground shadow-none">
+        onClick={toggle} size="sm" className="min-w-0 max-w-96 shrink gap-2 border-0 text-muted-foreground shadow-none">
         <AgentMark agent={cli} mark={profile?.config?.acpMark} />
         {/* ticket 1370: a long name reads short (the part after its org path), cut in the middle with its tag kept; the hover has the whole name. */}
         <span data-picker-label className="flex min-w-14 max-w-40 shrink font-medium text-foreground"><ModelName text={shortModelName(label)} className="min-w-0" /></span>
-        {several && profile ? <span data-picker-account className="min-w-14 max-w-16 shrink-[3] truncate text-muted-foreground">{MODEL_SWITCHER.copy.chipAccount(profile.label)}</span> : null}
+        {/* ticket 1402: the model gives way last; the account's short name keeps up to 10rem before it is cut (the hover has both whole). */}
+        {tag ? <span data-picker-account className="min-w-10 max-w-40 shrink-[3] truncate whitespace-nowrap text-muted-foreground">{MODEL_SWITCHER.copy.chipAccount(tag)}</span> : null}
         {effort ? <span data-picker-effort className="shrink-0 truncate">{effortWord(effort)}</span> : null}
         <ChevronDown className="shrink-0" />
       </Button>
@@ -233,17 +236,17 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   // Every account's list, asked once when the tray opens (the host answers from its cache and refreshes in the background).
   const [lists, setLists] = useState<Record<string, ListState>>({});
   const asked = useRef(new Set<string>());
+  // Each list is asked once; its answer is always kept (ticket 1402: a cancelled effect run, as React's development double run does, used to drop
+  // every answer while `asked` still said "asked", so the other accounts showed only their Default row). setState after close is a no-op.
   useEffect(() => {
-    let alive = true;
     for (const a of accounts) {
       if (a.id === currentId || a.id === LOCAL_OFFER_ID || asked.current.has(a.id)) continue;
       asked.current.add(a.id);
       client.call('account.models', { id: a.id }).then(
-        (r) => { if (alive) setLists((l) => ({ ...l, [a.id]: { models: r.models, loaded: true, at: r.at, stale: r.stale === true, refreshing: r.refreshing === true, detail: r.detail } })); },
-        () => { if (alive) setLists((l) => ({ ...l, [a.id]: { models: [], loaded: true, failed: true } })); },
+        (r) => { setLists((l) => ({ ...l, [a.id]: { models: r.models, loaded: true, at: r.at, stale: r.stale === true, refreshing: r.refreshing === true, detail: r.detail } })); },
+        () => { setLists((l) => ({ ...l, [a.id]: { models: [], loaded: true, failed: true } })); },
       );
     }
-    return () => { alive = false; };
   }, [client, accounts.map((a) => a.id).join('|'), currentId]); // eslint-disable-line react-hooks/exhaustive-deps
   // The chat's own account reads the composer's list (it refreshes itself); the others read what the tray asked for.
   const modelsOf = (id: string): readonly ModelInfo[] => (id === LOCAL_OFFER_ID ? offer?.models ?? [] : id === currentId && (live.models.length > 0 || live.status !== 'loading') ? live.models : lists[id]?.models ?? []);
@@ -299,13 +302,21 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const [reveal, setReveal] = useState(false);
   const accountOf = (id: string): SwitchAccount | undefined => accounts.find((a) => a.id === id);
   const shownAccounts = (g: AgentGroup): SwitchAccount[] => g.accounts.filter((a) => a.id === currentId || (!hiddenPref.includes(agentKey({ agent: a.agent, accountId: a.id })) && !hiddenPref.includes(accountKey(a.id))));
-  // The account whose models open the list: the suggested one (Switch agent at a limit), else the chat's own; under a chip, that agent's only account.
+  // Ticket 1402: an agent with several accounts shows ONE model list, of the account in view; the account row above it says which and switches.
+  // In view: the one the person chose in this menu, else the chat's own, else the suggested one, else the agent's first.
+  const [acctView, setAcctView] = useState<Record<string, string>>({});
+  const viewAccount = (g: AgentGroup): SwitchAccount | undefined => {
+    const list = shownAccounts(g);
+    return list.find((a) => a.id === acctView[groupKey(g)]) ?? list.find((a) => a.id === suggested?.id) ?? list.find((a) => a.id === currentId) ?? list[0];
+  };
+  const groupOfAccount = (id: string | undefined): AgentGroup | undefined => groups.find((g) => g.accounts.some((a) => a.id === id));
+  // The account whose models open the list: the suggested one (Switch agent at a limit), else the chat's own; under a chip, that agent's account in view.
   const railAccount: SwitchAccount | undefined = chipGroup
-    ? (shownAccounts(chipGroup).length === 1 ? shownAccounts(chipGroup)[0] : undefined)
+    ? viewAccount(chipGroup)
     : suggested ?? accounts.find((a) => a.id === currentId) ?? accounts[0];
   const rail = railAccount?.id ?? 'fav';
   /** "Claude · Work · 14% left": an account as a quiet heading inside the list (only when its agent has several). */
-  const accountHeading = (a: SwitchAccount): string => [a.cliName, a.label, limitShort(a.limit).text].filter(Boolean).join(' \u00b7 ');
+  const accountHeading = (a: SwitchAccount): string => [a.cliName, a.short ?? a.label, limitShort(a.limit).text].filter(Boolean).join(' \u00b7 ');
   const words = useMemo(() => scopeWords(accounts), [accounts]);
   const scopeQ = useMemo(() => parseTypedScope(query, words), [query, words]);
   // Ticket 1379: an agent is narrowed by its chip now; of the saved includes only the quick filters (Local only, Has quota left) still apply.
@@ -313,11 +324,16 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const scopeState: ScopeState = reveal ? { include: scopeQ.include, hidden: scopeQ.exclude } : { include: [...quick, ...scopeQ.include], hidden: [...hiddenPref, ...scopeQ.exclude] };
   const searchResult = useMemo(() => {
     if (!searching) return { shown: [], left: 0 };
-    const r = applyScope(searchRows(allRows, scopeQ.text, (x) => (pinned.includes(x.value) ? 2 : recent.includes(x.value) ? 1 : 0)), scopeState, accountOf);
+    const ranked = oneRowPerModel(searchRows(allRows, scopeQ.text, (x) => (pinned.includes(x.value) ? 2 : recent.includes(x.value) ? 1 : 0)), (agent, id) => {
+      if (agent === 'acp') return null;
+      const g = groupOfAccount(id);
+      return g && shownAccounts(g).length > 1 ? viewAccount(g)?.id ?? null : null;
+    });
+    const r = applyScope(ranked, scopeState, accountOf);
     if (!chipGroup || reveal) return r;
     const inChip = r.shown.filter((x) => chipGroup.accounts.some((a) => a.id === x.accountId));
     return { shown: inChip, left: r.left + r.shown.length - inChip.length };
-  }, [searching, allRows, scopeQ, pinned, recent, include, hiddenPref, reveal, chipGroup]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [searching, allRows, scopeQ, pinned, recent, include, hiddenPref, reveal, chipGroup, acctView, currentId, suggested]); // eslint-disable-line react-hooks/exhaustive-deps
   // Ticket 1370: with an empty search the opening view starts with Starred and Recent from every agent (hidden providers left out).
   const topAcross: RowSection[] = useMemo(() => {
     if (searching || chip !== 'all' || expanded) return [];
@@ -337,10 +353,6 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const sections: RowSection[] = useMemo(() => {
     // ticket 1370: starred models first, then recent ones, inside each match tier.
     if (searching) return groupResults(searchResult.shown, multi);
-    // An agent with several accounts: each account is a quiet heading over its models.
-    if (chipGroup && !railAccount) {
-      return shownAccounts(chipGroup).map((a) => ({ id: `acct:${a.id}`, label: accountHeading(a), rows: sectionsOf(a, menus.get(a.id)!, { latestFirst, stats, sort, pinned, recent }).flatMap((x) => x.rows) }));
-    }
     if (!railAccount) return groupResults(favouriteRows(rowsBy, groups, pinned, currentId), multi);
     const menu = menus.get(railAccount.id)!;
     // A short list (up to COMPACT_MAX rows) is drawn whole, in its sections: there is nothing more behind "All <agent> models".
@@ -348,12 +360,13 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
       ? [{ id: 'compact', label: '', rows: compactRows(rowsBy.get(railAccount.id) ?? [], menu, isCur, COMPACT_MAX) }]
       : sectionsOf(railAccount, menu, { latestFirst, stats, sort, pinned, recent });
     const own = suggested && railAccount.id === suggested.id ? suggestedLabel(suggested) : multi(railAccount.agent) ? accountHeading(railAccount) : railAccount.profile.config?.endpointMode === 'local' ? MODELS.installedHeading : railAccount.cliName;
-    if (topAcross.length === 0) return multi(railAccount.agent) || suggested ? base.map((x) => ({ ...x, label: x.label === '' ? own : x.label })) : base;
+    // Ticket 1402: the account row above names the account in view, so its list needs no heading of its own (unless Starred / Recent sit above it).
+    if (topAcross.length === 0) return suggested && railAccount.id === suggested.id ? base.map((x) => ({ ...x, label: x.label === '' ? own : x.label })) : base;
     // Under Starred and Recent the agent's own rows get a heading, without the rows already shown above.
     const above = new Set(topAcross.flatMap((x) => x.rows.map((r) => r.key)));
     const rest = base.map((x) => ({ ...x, label: x.label === '' ? own : x.label, rows: x.rows.filter((r) => !above.has(r.key)) })).filter((x) => x.rows.length > 0);
     return [...topAcross, ...rest];
-  }, [searching, searchResult, topAcross, query, allRows, chipGroup, rail, railAccount, rowsBy, groups, pinned, currentId, menus, latestFirst, stats, sort, recent, expanded, current, resolved]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [searching, searchResult, topAcross, query, allRows, chipGroup, rail, railAccount, rowsBy, groups, pinned, currentId, menus, latestFirst, stats, sort, recent, expanded, current, resolved, acctView]); // eslint-disable-line react-hooks/exhaustive-deps
   const total = rowsBy.get(railAccount?.id ?? '')?.length ?? 0;
   const shownSections = sections;
   const visible = useMemo(() => shownSections.flatMap((s) => s.rows), [shownSections]);
@@ -460,6 +473,25 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     if (p.kind === 'blocked') { toast({ title: p.reason }); return; }
     if (a.metered && !consentedIn(a.profile, projectId) && store.getState().draft.consentFor !== a.id) { setAskMetered({ profile: a.profile, row: null, effort: null }); return; }
     actions.setDraftProfile(a.id);
+  };
+  // Ticket 1402: the account row. Shown when the agent in view has several accounts (its chip, or the chat's own agent). One click: a new chat
+  // takes that account at once; a started chat asks first (the account move warns, Stay / Continue); another agent's account only shows its
+  // models (picking one then continues the chat there, as before).
+  const stripGroup = searching ? undefined : chipGroup ?? groupOfAccount(railAccount?.id);
+  const stripAccounts = stripGroup ? shownAccounts(stripGroup) : [];
+  const stripView = stripGroup ? viewAccount(stripGroup) : undefined;
+  const pickAccount = (a: SwitchAccount, g: AgentGroup) => {
+    setAcctView((v) => ({ ...v, [groupKey(g)]: a.id })); setExpanded(false);
+    search.current?.focus();
+    if (!g.accounts.some((x) => x.id === currentId) || a.id === currentId || a.id === LOCAL_OFFER_ID) return;
+    const p = plan(a);
+    if (p.kind === 'blocked') { toast({ title: p.reason }); return; }
+    if (chatId === null) {
+      if (a.metered && !consentedIn(a.profile, projectId) && store.getState().draft.consentFor !== a.id) { setAskMetered({ profile: a.profile, row: null, effort: null }); return; }
+      actions.setDraftProfile(a.id);
+      return;
+    }
+    close(); askAccount(a.profile);
   };
   const [menu, setMenu] = useState<null | { kind: 'filter' } | { kind: 'chip'; key: string }>(null);
   const cmdHeld = useCmdHeld(STRIP_SLOTS.holdMs);
@@ -648,6 +680,26 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
                 {filtersOn ? <span aria-hidden className="absolute right-0.5 top-0.5 size-1.5 rounded-full bg-primary" /> : null}
               </IconButton>
             </div>
+            {stripGroup && stripAccounts.length > 1 ? (
+              <div role="group" aria-label={C.accountRow(stripGroup.name)} data-account-row className="flex flex-wrap items-center gap-1 pb-1.5">
+                <span aria-hidden className="px-1.5 type-meta text-subtle-foreground">{C.accountLead}</span>
+                {stripAccounts.map((a) => {
+                  const lim = limitShort(a.limit);
+                  const inUse = a.id === currentId;
+                  return (
+                    <Tooltip key={a.id} label={C.accountTip(a.label, a.limit.text, inUse)}>
+                      <Button variant="ghost" size="sm" aria-pressed={a.id === stripView?.id} data-account-pick={a.id} data-in-use={inUse || undefined}
+                        onClick={() => pickAccount(a, stripGroup)}
+                        className={cn('h-7 gap-1.5 px-2 font-normal text-muted-foreground', a.id === stripView?.id && 'bg-overlay-selected text-foreground')}>
+                        {inUse ? <Check aria-hidden className="size-icon-sm shrink-0" /> : null}
+                        <span className="whitespace-nowrap font-medium">{a.short ?? a.label}</span>
+                        {lim.text ? <span data-account-limit className={cn('whitespace-nowrap', lim.hot ? 'text-attn-text' : 'text-subtle-foreground')}>{lim.text}</span> : null}
+                      </Button>
+                    </Tooltip>
+                  );
+                })}
+              </div>
+            ) : null}
             {/* The filter button's menu and a chip's own menu open in place under the chips (part of the menu, never a second layer). */}
             {menu ? (
               <div data-scope-menu={menu.kind} className="border-t border-border pb-1">

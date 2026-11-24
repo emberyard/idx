@@ -14,6 +14,7 @@ import { effortControl } from '../ChatOptionsPickers';
 import { buildModelMenu, earlyFor, isAutoChoice, isUnresolvedModelId, modelChipLabel, modelLabel, splitLatest, type ModelMenu, type ModelProvider, type ModelRow } from '../models';
 import { modelSections, type ModelSort, type ModelStat } from '../modelUse';
 import { rankModels, type ModelRankInput } from '@idx/protocol/model-search';
+import { accountShortNames } from '@idx/protocol/account-label';
 
 /*
  * ticket 1266: the pure half of the one model picker. Everything the tray draws is computed here from plain data (accounts, their usage
@@ -56,6 +57,8 @@ export function limitState(account: Pick<Profile, 'kind' | 'provider'>, usage: A
 export interface SwitchAccount {
   id: string; label: string; agent: AgentChoice; cliName: string; provider: ModelProvider; cli: ChatCli | null;
   profile: Profile; limit: LimitState; metered: boolean; mark?: string;
+  /** Ticket 1402: the account's short name among its agent's accounts ("Dubmate"); set by agentGroups. */
+  short?: string;
 }
 export interface AgentGroup { agent: AgentChoice; name: string; accounts: SwitchAccount[]; ready: boolean; acpId?: string; mark?: string }
 
@@ -83,6 +86,12 @@ export function pickerProfiles(profiles: readonly Profile[], currentId: string |
   return { shown, missing: AGENT_ORDER.filter((a) => gone.has(a)) };
 }
 
+/** Ticket 1402: each account of one agent gets its short name, unique among them ("Main", "Second", "Dubmate"). */
+const withShort = (list: SwitchAccount[], agentName: string): SwitchAccount[] => {
+  const names = accountShortNames(list, agentName);
+  return list.map((a) => ({ ...a, short: names[a.id] ?? a.label }));
+};
+
 /** Every agent with at least one account, in rail order; agents that are not set up on this Mac go last. */
 export function agentGroups(profiles: readonly Profile[], usage: Record<string, AccountUsage | undefined>, notReady: readonly string[], now: number, when: (at: number) => string, reaches?: Readonly<Record<string, LimitReach | null>>): AgentGroup[] {
   const groups: AgentGroup[] = [];
@@ -90,7 +99,7 @@ export function agentGroups(profiles: readonly Profile[], usage: Record<string, 
   for (const agent of AGENT_ORDER) {
     const list = profiles.filter((p) => kindInfo(p).agent === agent);
     if (list.length === 0) continue;
-    groups.push({ agent, name: AGENT_CHOICE_LABEL[agent], accounts: list.map((p) => switchAccount(p, usage[p.id], now, when, known(p.id))), ready: !notReady.includes(agent) });
+    groups.push({ agent, name: AGENT_CHOICE_LABEL[agent], accounts: withShort(list.map((p) => switchAccount(p, usage[p.id], now, when, known(p.id))), AGENT_CHOICE_LABEL[agent]), ready: !notReady.includes(agent) });
   }
   const added = new Map<string, Profile[]>();
   for (const p of profiles) {
@@ -104,7 +113,7 @@ export function agentGroups(profiles: readonly Profile[], usage: Record<string, 
     groups.push({
       agent: 'acp', acpId, name: first.config?.acpName ?? first.label,
       ...(mark ? { mark } : {}),
-      accounts: list.map((p) => switchAccount(p, usage[p.id], now, when, known(p.id))),
+      accounts: withShort(list.map((p) => switchAccount(p, usage[p.id], now, when, known(p.id))), first.config?.acpName ?? first.label),
       ready: !notReady.includes('acp'),
     });
   }
@@ -116,6 +125,8 @@ export function agentGroups(profiles: readonly Profile[], usage: Record<string, 
 export interface PickRow {
   /** Unique across every account: `<account>:<model>`. */
   key: string; accountId: string; agent: AgentChoice; cliName: string; accountLabel: string;
+  /** Ticket 1402: the account's short name, for headings and tooltips (search still reads the whole label). */
+  accountShort?: string;
   value: string; label: string; description?: string; tags: string[]; auto: boolean; custom: boolean; billed: boolean;
   mark?: string;
   /** ticket 1370: the quiet second line (size, quantisation, context, local), from the agent's own list. */
@@ -123,8 +134,8 @@ export interface PickRow {
 }
 export interface RowSection { id: string; label: string; rows: PickRow[] }
 
-const toRow = (a: Pick<SwitchAccount, 'id' | 'agent' | 'cliName' | 'label' | 'mark'>, menu: ModelMenu, r: ModelRow, auto: boolean): PickRow => ({
-  key: `${a.id}:${r.value}`, accountId: a.id, agent: a.agent, cliName: a.cliName, accountLabel: a.label, value: r.value, label: r.label,
+const toRow = (a: Pick<SwitchAccount, 'id' | 'agent' | 'cliName' | 'label' | 'mark' | 'short'>, menu: ModelMenu, r: ModelRow, auto: boolean): PickRow => ({
+  key: `${a.id}:${r.value}`, accountId: a.id, agent: a.agent, cliName: a.cliName, accountLabel: a.label, accountShort: a.short ?? a.label, value: r.value, label: r.label,
   ...(r.description && !r.unsourced ? { description: r.description } : {}),
   tags: [r.early ? MODELS.early.tag : '', menu.provider === 'cursor' && r.billing !== undefined && r.billing !== 'included' ? MODELS.cursorGroups.billedTag : ''].filter((t) => t !== '') as string[],
   auto, custom: r.custom === true, billed: menu.provider === 'cursor' && r.billing !== undefined && r.billing !== 'included',
@@ -185,10 +196,29 @@ export function groupResults(rows: readonly PickRow[], multi: (agent: AgentChoic
   for (const r of rows) {
     const id = r.agent === 'acp' ? `acp:${r.accountId}` : multi(r.agent) ? `${r.agent}:${r.accountId}` : r.agent;
     let s = out.find((x) => x.id === id);
-    if (!s) { s = { id, label: r.agent === 'acp' || multi(r.agent) ? `${r.cliName} · ${r.accountLabel}` : r.cliName, rows: [] }; out.push(s); }
+    if (!s) { s = { id, label: r.agent === 'acp' || multi(r.agent) ? `${r.cliName} · ${r.accountShort ?? r.accountLabel}` : r.cliName, rows: [] }; out.push(s); }
     s.rows.push(r);
   }
   return out;
+}
+
+/**
+ * Ticket 1402 (owner: "duplicate models are shown when we have multiple accounts"): one row per model per agent. For an agent with several
+ * accounts, the row of the account in view (`viewOf`) stands for the model; another account's row stays only when the account in view does
+ * not list that model. Order is kept.
+ */
+export function oneRowPerModel(rows: readonly PickRow[], viewOf: (agent: AgentChoice, accountId: string) => string | null): PickRow[] {
+  const inView = new Set<string>();
+  for (const r of rows) if (viewOf(r.agent, r.accountId) === r.accountId) inView.add(`${r.agent}|${r.auto ? '\u0000auto' : r.value}`);
+  const seen = new Set<string>();
+  return rows.filter((r) => {
+    const view = viewOf(r.agent, r.accountId);
+    const k = `${r.agent}|${r.auto ? '\u0000auto' : r.value}`;
+    if (view !== null && view !== r.accountId && inView.has(k)) return false;
+    if (seen.has(`${k}|${r.accountId}`)) return false;
+    seen.add(`${k}|${r.accountId}`);
+    return true;
+  });
 }
 
 /**
@@ -440,4 +470,4 @@ export function roomyAccount(accounts: readonly SwitchAccount[], current: Pick<S
 }
 
 /** "Claude · Work · 61% left": the suggested account's row. */
-export const suggestedLabel = (a: SwitchAccount): string => C.suggested(a.cliName, a.label, limitShort(a.limit).text);
+export const suggestedLabel = (a: SwitchAccount): string => C.suggested(a.cliName, a.short ?? a.label, limitShort(a.limit).text);
