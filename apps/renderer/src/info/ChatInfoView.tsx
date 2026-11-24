@@ -1,4 +1,4 @@
-import { AGENT_CHOICE_LABEL, CHAT_INFO, CLI_MARK, COMPOSER, CONTEXT_MAP, MCP, MODEL_SWITCHER, USAGE_STRIP, type AgentChoice } from '#config';
+import { AGENT_CHOICE_LABEL, CHAT_INFO, CLI_LOADED, CLI_MARK, COMPOSER, CONTEXT_MAP, INFO_PAGE, MCP, MODEL_SWITCHER, USAGE_STRIP, type AgentChoice } from '#config';
 import { plainStop } from '../lib/plainError';
 import { CHAT_SURFACE, branchChipText } from '@idx/protocol/config-chatstd';
 import { BrandIcon } from '../ui/BrandIcon';
@@ -20,7 +20,8 @@ import { cn } from '../lib/cn';
 import { formatTokens, formatUsd } from '../lib/format';
 import { chatTotals } from '../chat/chatTotals';
 import { kindInfo } from '../store/profiles';
-import { errorMessage } from '../lib/useAsync';
+import { errorMessage, useAsync } from '../lib/useAsync';
+import { timelineLine } from '../details/TimelineView';
 import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { useChatSessionId } from '../store/chatScope';
@@ -35,16 +36,12 @@ import { liveStepText } from '../chat/ToolStep';
 import { Button, Fold, IconButton, Loader, Meter, Row as KitRow, Switch, TextLink, Tooltip, Truncate, toast } from '../ui';
 import { barSegments, contextBuckets, contextView, estimatedContext, projectRelative, type ContextView, type SliceTone, type UsedCount, usedInChat } from './infoModel';
 
-/**
- * ticket 1265: the chat's Details. One scrolling column of plain sections (no cards), hairlines between them: where the chat runs, how full its
- * context is and with what, its account's limits, what it used, its tool servers, and the files it wrote. Every number is reported by the
- * CLI or the host; a CLI that reports less says so.
- */
+/** One scrolling column beside the chat: what is going on in this chat. */
 export function ChatInfoView() {
-  // ticket 1273: inside a chat group, that group's chat; else the chat in front.
+  // Inside a chat group, that group's chat; else the chat in front.
   const sessionId = useChatSessionId();
   const exists = useIdx((s) => (sessionId ? s.sessions[sessionId] !== undefined : false));
-  if (!sessionId || !exists) return <p className="p-4 text-sm text-muted-foreground">{CHAT_INFO.noChat}</p>;
+  if (!sessionId || !exists) return <p className="p-4 text-sm text-muted-foreground">{INFO_PAGE.empty}</p>;
   return <ChatInfo key={sessionId} sessionId={sessionId} />;
 }
 
@@ -60,16 +57,13 @@ function useChatCli(sessionId: string): { key: CliKey | null; name: string } {
 
 export function ChatInfo({ sessionId }: { sessionId: string }) {
   return (
-    <div data-testid="chat-info" aria-label={CHAT_INFO.label} className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4.5 pb-4">
-      {/* v5 (owner, 21 Nov): one sheet, no boxes. He directs agents and manages by exception, so Details leads with what the chat is doing or waits for,
-          then the limits, the results, the agents, and the context in one line. Everything else waits under More. */}
-      <StatusBlock sessionId={sessionId} />
-      <LimitsBlock sessionId={sessionId} />
-      <OutputsBlock sessionId={sessionId} />
+    <div data-testid="chat-info" aria-label={INFO_PAGE.label} className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4.5 pb-4 [&>section:first-child]:border-t-0">
+      <ContextBlock sessionId={sessionId} />
       <RunsBlock sessionId={sessionId} Block={Block} />
       <AgentsBlock sessionId={sessionId} />
-      <ContextBlock sessionId={sessionId} />
-      <MoreBlock sessionId={sessionId} />
+      <MemoryBlock sessionId={sessionId} />
+      <LoadedBlock sessionId={sessionId} />
+      <TimelineBlock sessionId={sessionId} />
     </div>
   );
 }
@@ -229,7 +223,7 @@ function AgentsBlock({ sessionId }: { sessionId: string }) {
   if (!session) return null;
   const agent = agentOfSession(session, profiles);
   return (
-    <Block id="agents" title={CHAT_INFO.sections.agents}>
+    <Block id="agents" title={INFO_PAGE.sections.agents}>
       <ul className="flex flex-col">
         <li data-agent-leg="current" className="flex h-7.5 min-w-0 items-center gap-2.5 type-meta text-muted-foreground">
           {agent ? <CliMark session={session} agent={agent} always bare size="sm" /> : <Laptop aria-hidden className="size-icon-sm" />}
@@ -247,6 +241,91 @@ function AgentsBlock({ sessionId }: { sessionId: string }) {
           );
         })}
       </ul>
+    </Block>
+  );
+}
+
+/** What this chat was handed from memory, and lines saved since the last message. Omitted when both are empty. */
+function MemoryBlock({ sessionId }: { sessionId: string }) {
+  const client = useClient();
+  const projectId = useIdx((s) => s.sessions[sessionId]?.projectId);
+  const lastUserAt = useIdx((s) => {
+    const msgs = s.messages[sessionId] ?? EMPTY_MESSAGES;
+    let ts = 0;
+    for (const m of msgs) if (m.role === 'user' && m.ts > ts) ts = m.ts;
+    return ts;
+  });
+  const given = useAsync(() => client.call('memory.given', { sessionId }), [client, sessionId]);
+  const page = useAsync(
+    () => client.call('memory.page', { scope: projectId ? 'project' : 'you', ...(projectId ? { projectId } : {}) }),
+    [client, sessionId, projectId],
+  );
+  const handed = (given.data?.text ?? '').split('\n').map((line) => line.trim()).filter(Boolean);
+  const added = (page.data?.items ?? []).filter((it) => it.sourceSessionId === sessionId && it.createdAt > lastUserAt);
+  if (handed.length === 0 && added.length === 0) return null;
+  return (
+    <Block id="memory" title={INFO_PAGE.sections.memory}>
+      <ul className="flex flex-col">
+        {handed.map((line) => (
+          <li key={line} className="flex h-7.5 min-w-0 items-center type-meta text-foreground"><Truncate text={line} /></li>
+        ))}
+        {added.length > 0 ? (
+          <>
+            <li className="flex h-7.5 min-w-0 items-center type-meta text-muted-foreground">{INFO_PAGE.linesAdded(added.length)}</li>
+            {added.map((it) => (
+              <li key={it.id} className="flex h-7.5 min-w-0 items-center type-meta text-foreground"><Truncate text={it.text} /></li>
+            ))}
+          </>
+        ) : null}
+      </ul>
+    </Block>
+  );
+}
+
+/** Instruction files, skills and tool servers this chat's agent loaded. Omitted when it loaded none. */
+function LoadedBlock({ sessionId }: { sessionId: string }) {
+  const client = useClient();
+  const loaded = useAsync(() => client.call('session.cliLoaded', { sessionId }), [client, sessionId]);
+  const mcp = useMcpServers(sessionId, true);
+  const files = (loaded.data?.groups ?? []).filter((g) => (g.kind === 'memory' || g.kind === 'skills') && g.status === 'listed' && g.items.length > 0);
+  const servers = mcp.servers ?? [];
+  if (files.length === 0 && servers.length === 0) return null;
+  return (
+    <Block id="loaded" title={INFO_PAGE.sections.loaded}>
+      <ul className="flex flex-col">
+        {files.flatMap((g) => g.items.map((it, i) => (
+          <li key={`${g.kind}:${it.name}:${i}`} className="flex h-7.5 min-w-0 items-center gap-2 type-meta text-foreground">
+            <Truncate text={it.name} className="min-w-0 flex-1" />
+            <span className="shrink-0 text-subtle-foreground">{CLI_LOADED.labels[g.kind]}</span>
+          </li>
+        )))}
+        {servers.map((s) => (
+          <li key={`server:${s.name}`} className="flex h-7.5 min-w-0 items-center gap-2 type-meta text-foreground">
+            <Truncate text={s.name} className="min-w-0 flex-1" />
+            <span className="shrink-0 text-subtle-foreground">{CHAT_INFO.sections.connectors}</span>
+          </li>
+        ))}
+      </ul>
+    </Block>
+  );
+}
+
+/** This chat's timeline, last. Omitted until there is a row. */
+function TimelineBlock({ sessionId }: { sessionId: string }) {
+  const client = useClient();
+  const data = useAsync(() => client.call('session.timeline', { id: sessionId }), [client, sessionId]);
+  const events = data.data?.events ?? [];
+  if (events.length === 0) return null;
+  return (
+    <Block id="timeline" title={INFO_PAGE.sections.timeline}>
+      <ol data-testid="info-timeline" className="flex flex-col">
+        {events.map((e, i) => (
+          <li key={`${e.ts}:${i}`} data-timeline-kind={e.kind} className="flex h-7.5 min-w-0 items-center gap-2 type-meta">
+            <time className="w-16 shrink-0 tabular-nums text-subtle-foreground" dateTime={new Date(e.ts).toISOString()}>{new Date(e.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
+            <span className="min-w-0 flex-1 truncate text-foreground">{timelineLine(e)}</span>
+          </li>
+        ))}
+      </ol>
     </Block>
   );
 }
@@ -299,7 +378,7 @@ function ContextBlock({ sessionId }: { sessionId: string }) {
   const buckets = useMemo(() => contextBuckets(view), [view]);
   const known = view.usedShare !== undefined && view.used !== undefined && view.max !== undefined;
   return (
-    <Block id="context" title={CHAT_INFO.sections.context}
+    <Block id="context" title={INFO_PAGE.sections.context}
       action={known ? <span data-context-window className="font-mono text-caption tabular-nums text-muted-foreground">{CHAT_INFO.context.ofWindow(formatTokens(view.used!), formatTokens(view.max!))}</span> : undefined}>
       {known ? (
         <div data-testid="info-context" data-level={view.level} className="flex flex-col gap-2.5">
@@ -595,7 +674,7 @@ function useMcpServers(sessionId: string, wanted: boolean): { servers: McpServer
     if (!wanted) return undefined;
     let on = true;
     client.call('mcp.status', { sessionId }).then(
-      (r) => { if (on) setState({ servers: r.sessionId === sessionId ? r.servers : null, running: r.sessionId === sessionId, error: null }); },
+      (r) => { if (on) setState(r ? { servers: r.sessionId === sessionId ? r.servers : null, running: r.sessionId === sessionId, error: null } : { servers: null, running: false, error: null }); },
       (e) => { if (on) setState({ servers: null, running: false, error: `${CHAT_INFO.connectors.failed} ${errorMessage(e)}`.trim() }); },
     );
     return () => { on = false; };

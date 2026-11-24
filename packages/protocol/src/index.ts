@@ -54,6 +54,7 @@ export * from './config-time-ledger.js';
 export * from './config-usage-timeline.js';
 export * from './config-acp-agents.js';
 export * from './config-remote-host.js';
+export * from './config-panel-info.js';
 // Names declared by both the zod schemas and the driver contract (structurally identical).
 // The explicit re-export resolves the star-export ambiguity in favour of the schema (value + type).
 export { AttentionKind, ChatOptions, EffortId, FileChange, Part, PermissionResolution, SessionStatus } from './schemas/index.js';

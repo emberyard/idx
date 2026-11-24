@@ -103,7 +103,8 @@ function OpenedTabs({ chat, items, root, tail }: { chat: string; items: ReturnTy
   const stripRef = useMemo(() => ({ current: stripEl }), [stripEl]);
   const strip = useStripRoom(stripRef);
   const [allOpen, setAllOpen] = useState(false);
-  const tabs = details.tabs.map((ref, i) => ({ id: itemKey(ref), i, ref, ...tabInfo(items, ref, root, details.pictures) }));
+  // A preview whose item is gone is not shown: no "Unavailable" chip.
+  const tabs = details.tabs.filter((ref) => ref.kind === 'file' || resolveItem(items, ref)).map((ref, i) => ({ id: itemKey(ref), i, ref, ...tabInfo(items, ref, root, details.pictures) }));
   const activeKey = details.active ? itemKey(details.active) : null;
   // The room is re-read after the "All tabs N" chip shows, so it is counted once (see tabsToShow).
   const chipShown = useRef(false);
@@ -247,7 +248,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
   const timeline = useChatTimeline(chat);
   const { level } = useChatDetailLevel(chat);
   const { details, closeItem, dismiss, go } = useDetails(chat);
-  // ticket 239: "What the CLI loaded" replaces the body while it is on; per chat in front, off again when the chat changes.
+  // What the agent loaded replaces the body while it is on; per chat in front, off again when the chat changes.
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const showLoaded = chat !== null && loadedFor === chat;
   // ticket 460 A2: the chat memory record view replaces the body the same way, behind Labs ▸ Chat memory record.
@@ -283,6 +284,14 @@ export function DetailsView({ projectId }: { projectId: string }) {
     return 'closed';
   };
   useEffect(() => registerPanelCloser('details', () => closeFront.current()), []);
+  // Once the chat's messages are loaded, a preview whose item is gone is dropped.
+  const messagesReady = useIdx((s) => (chat ? s.messages[chat] !== undefined : false));
+  useEffect(() => {
+    if (!chat || !messagesReady) return;
+    for (const ref of [...detailsMemory.tabs(chat)]) {
+      if (ref.kind !== 'file' && !resolveItem(timeline, ref)) detailsMemory.close(chat, ref);
+    }
+  }, [chat, messagesReady, timeline]);
   // ticket 1151: every hook runs before the no-chat return. A useMemo after it crashed the panel (React error 300/310) whenever the chat in
   // front went away or came back with Details mounted (New chat, a closed chat, a project switch), and the panel stayed on its error card.
   const active = details.active;
@@ -364,7 +373,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
                   : showTimeline ? <TimelineView sessionId={chat} />
                   : !active ? <EmptyState variant="page" icon={PanelRight} title={DETAILS.copy.empty} description={DETAILS.copy.emptyHint} action={<BrowseFilesButton />} />
                   : resolved ? <ItemBody resolved={resolved} chat={chat} root={project?.path ?? ''} timeline={timeline} {...(active && details.pictures[active.id] !== undefined ? { title: DETAILS.copy.pictureName(details.pictures[active.id]!) } : {})} />
-                  : <EmptyState variant="page" icon={PanelRight} title={DETAILS.copy.gone} description={DETAILS.copy.goneHint} />}
+                  : null}
               </ChatLinksProvider>
             </ProjectRootContext.Provider>
           </DetailLevelContext.Provider>

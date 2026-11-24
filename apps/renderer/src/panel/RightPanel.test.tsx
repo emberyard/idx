@@ -26,7 +26,7 @@ it('every kind is its own group with its own header; Details is not a group', ()
   // Tabs of different kinds are never mixed in one strip: no tablist holds a kind's name as a tab.
   expect(screen.queryAllByRole('tab')).toEqual([]);
   expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(expect.arrayContaining(['Browser', 'Terminal', 'Changes', 'Files']));
-  expect(screen.queryByRole('region', { name: 'Details' })).toBeNull();
+  expect(screen.queryByRole('region', { name: 'Info' })).toBeNull();
   expect(screen.queryByText('details view')).toBeNull();
 });
 
@@ -175,7 +175,7 @@ it('a divider has an 8 px grab area around its 1 px line, a name, and arrow keys
 
 it('the Details column is its own region with its own scroll, and the panel shows only groups beside it', () => {
   renderWithIdx(<DetailsColumn views={views} />, { state: inProject });
-  const col = screen.getByRole('region', { name: 'Details' });
+  const col = screen.getByRole('region', { name: 'Info' });
   expect(col).toHaveAttribute('data-details-column');
   expect(col.className).toContain('w-details-col');
   expect(within(col).getByText('details view')).toBeInTheDocument();

@@ -1,4 +1,4 @@
-import { CHANGED_FILES } from '#config';
+import { CHANGED_FILES, PANEL_MENU } from '#config';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { PANES_ASK } from '@idx/protocol/config-panes';
 import { REVIEW } from '@idx/protocol/config-review';
@@ -832,7 +832,7 @@ describe('a running turn', () => {
   it('the changes overflow is the only one and holds the panel actions', async () => {
     const { user } = view();
     await ready();
-    expect(screen.queryByRole('button', { name: 'Panel menu' })).toBeNull();
+    expect(screen.queryByRole('button', { name: PANEL_MENU.label })).toBeNull();
     await user.click(within(screen.getByTestId('scope-bar')).getByRole('button', { name: 'More' }));
     expect(await screen.findByRole('menuitem', { name: /Maximize panel/ })).toBeInTheDocument();
   });

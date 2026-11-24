@@ -7,7 +7,7 @@ import { makeProfile, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { MemoryView, sourceLabel } from './MemoryView';
 
-/** ticket 460 A2: Details ▸ What IDX knows: grouped lines, sources, pin / edit / delete, project roll-up. */
+/** Chat memory: grouped lines, sources, pin / edit / delete, project roll-up. */
 
 const P = '11111111-1111-4111-8111-111111111111';
 const MIN = 60_000;
@@ -34,7 +34,7 @@ function memoryHost(initial: ContextEntry[]) {
 
 const state = { sessions: { s1: makeSession({ id: 's1', projectId: P }) }, profiles: [makeProfile()] };
 
-describe('What IDX knows', () => {
+describe('Chat memory', () => {
   it('groups lines by kind in the record order, says where each came from, and links only lines with a message', async () => {
     const client = memoryHost([
       entry({ id: 'g', kind: 'goal', text: 'Build the record' }),

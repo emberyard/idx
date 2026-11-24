@@ -124,7 +124,8 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
   if (!seenTaken.current) { seenTaken.current = true; seen.current = onlyTab ? null : takeSeenFront(projectId, kind); }
   useEffect(() => () => { if (!onlyTab) keepSeenFront(projectId, seen.current); }, [projectId, onlyTab]);
   useEffect(() => {
-    if (onlyTab || !known) return;
+    // The Browser is one strip of pages. Only the Reports list still asks for a report to be in front.
+    if (onlyTab || !known || kind !== 'reports') return;
     const key = active ? `${active.id}|${active.error?.url ?? active.url}` : '';
     const prev = seen.current;
     const first = prev?.kind !== kind;
@@ -134,9 +135,9 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
     if (!active || rep.mode === kind) return;
     // ticket 1331: a page that was just asked for is on its way: this tab does not bring another one forward (or open an empty New tab) meanwhile.
     if (first) { if (!pageJustAsked(projectId)) rep.switchTo(kind); }
-    else if (fresh) actions.openPanel(rep.mode === 'reports' ? 'reports' : 'browser');
+    else if (fresh) actions.openPanel('browser');
   }, [kind, known, active, rep, onlyTab, actions, state.tabs]);
-  const otherKind = !onlyTab && !!active && rep.mode !== kind;
+  const otherKind = kind === 'reports' && !onlyTab && !!active && rep.mode !== kind;
   const store = useIdxStore();
   const projectPath = useIdx((s) => s.projects[projectId]?.path ?? null);
   // ticket 657: the All tabs list (button and ⌘⇧A) and the tab right-click menu.
@@ -220,10 +221,12 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
   }, [projectId, onlyTab, store]);
   // ticket 1374 (657): the shared tab closing actions on the Sites row (strip or side list): right-click, the ⋯ control, middle click, ⌥⌘W.
   // Closing a page loses nothing (a half-filled form is not counted), so closing many never asks; one Undo brings them all back.
+  // The Browser is one strip of pages: a local report and a web page sit on it together.
+  const pageTabs = kind === 'sites' ? state.tabs : rep.siteTabs;
   const tabClose = useTabClose({
-    tabs: rep.siteTabs, front: active?.id ?? null, noun: { one: 'tab', many: 'tabs' }, closeKeys: keysFor('close.focused'), moreTestId: 'browser-tabs-more',
+    tabs: pageTabs, front: active?.id ?? null, noun: { one: 'tab', many: 'tabs' }, closeKeys: keysFor('close.focused'), moreTestId: 'browser-tabs-more',
     closeOne: (id) => { const t = state.tabs.find((x) => x.id === id); if (t) closeOne(t); },
-    closeMany: (ids) => closeTabs(rep.siteTabs.filter((t) => ids.includes(t.id))),
+    closeMany: (ids) => closeTabs(pageTabs.filter((t) => ids.includes(t.id))),
     extra: lastClosed ? [{ kind: 'item', id: 'reopen', label: TABS.reopen, keys: keysFor('tab.reopen'), onSelect: reopenClosed }] : [],
   });
 
@@ -312,8 +315,8 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
   // In a group the header carries the tabs, one page or many, so the tab row never folds away.
   const group = useGroup();
   const grouped = !!group?.slot;
-  useCloseGroupWhenEmpty(kind === 'sites' && !onlyTab ? rep.siteTabs.length : 1);
-  const oneRow = kind === 'sites' && !onlyTab && rep.siteTabs.length <= 1 && !sideTabsOn && !grouped;
+  useCloseGroupWhenEmpty(kind === 'sites' && !onlyTab ? pageTabs.length : 1);
+  const oneRow = kind === 'sites' && !onlyTab && pageTabs.length <= 1 && !sideTabsOn && !grouped;
   const tag = addressTag(shownUrl, failure?.kind ?? null);
   const fileShown = tag === 'file' && !addressFocused && fileNameOf(shownUrl) !== null;
   // ticket 87: the start page has no address field of its own; a new tab (or an empty panel) puts the caret in the
@@ -361,7 +364,7 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
   const stripRef = useRef<HTMLDivElement>(null);
   const strip = useStripRoom(stripRef);
   const sideTabs = sideTabsOn && kind === 'sites' && !onlyTab;
-  const stripTabs = sideTabs ? [] : rep.siteTabs;
+  const stripTabs = sideTabs ? [] : pageTabs;
   const chipShown = useRef(false);
   const tabFont = useTabFont(stripRef.current, stripTabs.length);
   // ticket 1352: the room is measured with the chip as it is drawn. While it is compact, the count of tabs that fit is still worked out with the
@@ -528,7 +531,7 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
       {reportsOnly ? <div data-testid="reports-body" className="flex min-h-0 flex-1">{rep.list(true)}</div> : (
       <div className="flex min-h-0 flex-1">{onlyTab || kind !== 'reports' ? null : rep.list(false)}
       {sideTabs ? (
-        <BrowserSideTabs tabs={rep.siteTabs} onSelect={(id) => api.selectTab(projectId, id)} onClose={closeOne} onNew={() => api.newTab(projectId)}
+        <BrowserSideTabs tabs={pageTabs} onSelect={(id) => api.selectTab(projectId, id)} onClose={closeOne} onNew={() => api.newTab(projectId)}
           onMenu={(e, id) => tabClose.openMenu(id, e.currentTarget)} tail={tabClose.more} />
       ) : null}
       <div data-testid="browser-body" className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col', active?.device && 'bg-well')}>
