@@ -823,6 +823,11 @@ export const TaskPart = z.object({
   /** Agent type of a subagent, e.g. "Explore". */
   subagentType: z.string().optional(),
   description: z.string(),
+  /**
+   * IDX-1404: the plain sentence the agent wrote on the call that started it (a Bash call's `description`), kept on the task itself so
+   * its row keeps that name when the call is no longer among the loaded messages (only the newest page is loaded).
+   */
+  purpose: z.string().optional(),
   status: TaskStatus,
   /** Runs in the background (the turn did not wait for it). */
   background: z.boolean(),
