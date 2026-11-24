@@ -69,10 +69,11 @@ export interface ButtonProps extends ComponentProps<'button'> {
    */
   look?: 'text';
 }
-export function Button({ variant = 'primary', size = 'md', loading = false, selectedTone = 'neutral', solid = false, look, className, type = 'button', children, ...rest }: ButtonProps) {
+export function Button({ variant = 'primary', size = 'md', loading = false, selectedTone = 'neutral', solid = false, look, className, type = 'button', children, onClick, ...rest }: ButtonProps) {
   const v = canonical(variant);
   return (
-    <button type={type} className={cn(base, variants[v], sizes[size], selectedTone === 'accent' && 'aria-pressed:bg-accent-surface aria-pressed:hover:bg-accent-surface', v === 'danger' && solid && DANGER_SOLID, look === 'text' && 'font-normal', className)} data-kit="button" data-look={look} data-variant={v} data-size={size} data-loading={loading || undefined} aria-busy={loading || undefined} {...rest}>
+    <button type={type} className={cn(base, variants[v], sizes[size], selectedTone === 'accent' && 'aria-pressed:bg-accent-surface aria-pressed:hover:bg-accent-surface', v === 'danger' && solid && DANGER_SOLID, look === 'text' && 'font-normal', className)} data-kit="button" data-look={look} data-variant={v} data-size={size} data-loading={loading || undefined} aria-busy={loading || undefined} {...rest}
+      onClick={(e) => { if (loading) { e.preventDefault(); return; } onClick?.(e); }}>
       {loading ? <span data-button-loader aria-hidden className="inline-grid size-icon shrink-0 place-items-center"><Loader className="size-icon-status! text-current!" /></span> : null}
       {loading ? <span data-button-label>{children}</span> : children}
     </button>

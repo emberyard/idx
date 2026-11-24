@@ -104,7 +104,7 @@ export function Listbox({ id, label, options, activeId, onActiveChange, onSelect
               role="option"
               aria-selected={o.id === activeId}
               aria-disabled={o.disabled || undefined}
-              onMouseMove={(e) => { if (pointerMoved(e) && o.id !== activeId) onActiveChange(o.id); }}
+              onMouseMove={(e) => { if (!o.disabled && pointerMoved(e) && o.id !== activeId) onActiveChange(o.id); }}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => { if (!o.disabled) onSelect(o.id); }}
               data-two-line={o.second ? true : undefined}

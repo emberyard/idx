@@ -1,12 +1,21 @@
 import { type RefObject, useEffect } from 'react';
 
-const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),textarea:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])';
+const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),textarea:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])';
+
+function isHiddenFromTrap(el: HTMLElement): boolean {
+  if (el instanceof HTMLInputElement && el.type === 'hidden') return true;
+  return el.closest('[hidden], [aria-hidden="true"]') !== null;
+}
+
+/** Focusable elements inside `root`, skipping hidden inputs and anything in a hidden or aria-hidden subtree. */
+export function focusableIn(root: ParentNode): HTMLElement[] {
+  return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => !isHiddenFromTrap(el));
+}
 
 /** Tab stops in document order, skipping anything inside a menu that is about to close. */
 export function tabbables(root: ParentNode = document.body): HTMLElement[] {
-  return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => {
+  return focusableIn(root).filter((el) => {
     if (el.closest('[role="menu"]')) return false;
-    if (el.getAttribute('aria-hidden') === 'true') return false;
     return el.tabIndex >= 0;
   });
 }
@@ -27,7 +36,7 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active: boolean
     const root = ref.current;
     if (!root) return;
     const previous = document.activeElement as HTMLElement | null;
-    const items = () => Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE));
+    const items = () => focusableIn(root);
     (initial?.current ?? items()[0] ?? root).focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Tab') return;
