@@ -105,6 +105,25 @@ describe('ReportsStore (ticket 658)', () => {
     expect(store.list('p1')[0]).toMatchObject({ title: 'Saved', mtime: 300 });
     expect(store.snapshot()).toEqual(saved);
   });
+
+  it('one project listener throwing does not skip the others or kill the poll', () => {
+    const files: Record<string, { mtime: number; html: string }> = {
+      '/r/a.html': { mtime: 500, html: '<title>One</title>' },
+      '/r/b.html': { mtime: 400, html: '<title>Two</title>' },
+    };
+    const fs = fakeFs(files);
+    let boom = false;
+    const emit = vi.fn((projectId: string) => { if (boom && projectId === 'p1') throw new Error('listener'); });
+    const store = new ReportsStore({ stat: fs.stat, readHead: fs.readHead, emit, persist: vi.fn(), now: () => 1_000 });
+    store.noteTabs({ projectId: 'p1', tabs: [tab('file:///r/a.html')] });
+    store.noteTabs({ projectId: 'p2', tabs: [tab('file:///r/b.html')] });
+    files['/r/a.html'] = { mtime: 900, html: '<title>One</title>' };
+    files['/r/b.html'] = { mtime: 800, html: '<title>Two</title>' };
+    boom = true;
+    expect(() => store.poll()).not.toThrow();
+    expect(store.list('p1').find((r) => r.path === '/r/a.html')?.mtime).toBe(900);
+    expect(store.list('p2').find((r) => r.path === '/r/b.html')?.mtime).toBe(800);
+  });
 });
 
 describe('reports state file (ticket 658)', () => {
