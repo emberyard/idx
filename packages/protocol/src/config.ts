@@ -2791,10 +2791,8 @@ export const CHAT_INFO = {
     notReported: (cli: string): string => `Not reported by ${cli}.`,
     /** IDX-1259: a key-billed account has no plan limits; the section says how it is billed instead of "not reported". */
     payPerUse: 'Pay per use',
-    /** v5: the short readings on a Limits row. They name the window ("weekly · 12% left"): a weekly and a 5-hour limit read alike otherwise. */
-    left: (pct: number, window?: string): string => (window ? `${window.charAt(0).toLowerCase()}${window.slice(1)} \u00b7 ${pct}% left` : `${pct}% left`),
-    reachedIn: (window: string): string => `${window} limit reached`,
-    payPerUseShort: 'pay per use',
+    /** IDX-1403: the figure at the right of a Limits row. The window and its reset are the line under it ("Weekly limit · Resets Fri 3:30"). */
+    left: (pct: number): string => `${pct}% left`,
     switchAccount: 'switch account',
     resets: (when: string): string => `Resets ${when}`,
     reached: 'Limit reached',
@@ -7059,8 +7057,11 @@ export function usageLimitLabel(id: string, resetsAt?: number): { role: UsageLim
     return { role: 'weekly', label: `${USAGE_LIMIT_LABELS.weekly} · ${name}`, short: name, tooltip: raw };
   }
   if (id.endsWith('_weekly') && id !== 'seven_day') {
-    const name = id.slice(0, -'_weekly'.length).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-    return { role: 'weekly', label: name, short: name, tooltip: raw };
+    // IDX-1403: "claude_and_gpt_models_weekly" read "claude And Gpt Models" on the Details Limits row. One plain name for every model group.
+    // Antigravity's bucket is a real week; Cursor's pools (Plan, Cursor Models, Other Models) run on its billing cycle, so they never say "Weekly".
+    const name = modelGroupName(id.slice(0, -'_weekly'.length));
+    const cursorPool = (Object.values(USAGE_READERS.cursor.pools) as string[]).includes(name);
+    return { role: 'weekly', label: cursorPool ? name : `${USAGE_LIMIT_LABELS.weekly} \u00b7 ${name}`, short: name, tooltip: raw };
   }
   if (id === 'seven_day' || id.startsWith('seven_day') || id === 'weekly') {
     return { role: 'weekly', label: known?.label ?? USAGE_LIMIT_LABELS.weekly, short: known?.short ?? 'Weekly', tooltip: raw };

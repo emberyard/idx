@@ -107,6 +107,7 @@ export type LabScene =
   | 'thread-bgjob'
   | 'panes-details'
   | 'panes-details-total'
+  | 'panes-limits'
   | 'panes-two'
   | 'panes-four'
   | 'panes-tabs'
@@ -382,6 +383,8 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   const agy = scene === 'chat-options' || scene === 'agy-new';
   const panes = scene.startsWith('panes-');
   const codex = scene === 'panes-details-total';
+  // IDX-1403: the owner's own set of accounts (three Claude subscriptions and every other agent) for the Details Limits list.
+  const ownerLimits = scene === 'panes-limits';
   const profile = agy
     ? makeProfile({ id: 'personal', label: 'Antigravity', provider: 'gemini', kind: 'antigravity-google' })
     : codex ? makeProfile({ id: 'personal', label: 'Codex', provider: 'codex' as never, kind: 'codex-default' })
@@ -485,6 +488,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     useAccountMeta.setState({ loaded: true, details: { personal: { email: 'ada@example.com', plan: 'Pro' } }, usage: {} });
   }
   if (sw || missing) useAccountMeta.setState({ loaded: true, details: { personal: { plan: 'Max' }, work: { plan: 'Pro' } }, usage: switchUsage(now) });
+  if (ownerLimits) useAccountMeta.setState({ loaded: true, details: {}, usage: ownerLimitUsage(now) });
   if (scene === 'usage') {
     useAccountMeta.setState({
       loaded: true,
@@ -503,7 +507,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   const host = createFakeHost({
     'project.list': () => (sidebar ? [project, project2] : demo ? Object.values(projects) : [project]),
     ...(missing ? { 'settings.get': () => ({ agentsOff: ['grok'], agentsOffMigrated: true }) as never } : {}),
-    'profile.list': () => (missing ? missingProfiles() : sw ? switchProfiles(localNames) : limitWait ? limitProfiles : [profile]),
+    'profile.list': () => (missing ? missingProfiles() : sw ? switchProfiles(localNames) : limitWait ? limitProfiles : ownerLimits ? ownerLimitProfiles() : [profile]),
     ...(sw ? { 'context.pack': () => ({ chatId: 's1', text: carriedPack('s1'), chars: 9_200, budget: 64_000, entries: 0, turns: 7, omittedTurns: 3, transcriptPath: null }) } : {}),
     'limitResume.list': () => (limitWait ? [{ sessionId: 's1', projectId: 'p1', profileId: 'personal', kind: 'claude', at: limitAt, state: 'waiting' as const, source: 'auto' as const, tries: 0, since: now }] : []),
     // ticket 1268: the mic's tooltip names the engine the Mac would use.
@@ -572,7 +576,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
 const READY_MS: Partial<Record<LabScene, number>> = {
   inbox: 700, 'inbox-many': 900, 'inbox-empty': 700, archived: 700, 'projects-tiles': 800, 'projects-many': 600, 'whats-new': 700,
   'activity-today': 800, 'activity-week': 800, 'activity-month': 800, 'activity-custom': 800, 'activity-empty': 800, 'activity-heavy': 900,
-  'panes-details': 900, 'panes-details-total': 900, 'panes-two': 1100, 'panes-four': 1300, 'panes-tabs': 1100, 'panes-opened-empty': 1100, 'panes-opened-only': 1100, 'panes-tabs-narrow': 1100, 'panes-agents': 1400, 'panes-agents-run': 1400, 'panes-groups-2': 1400, 'panes-groups-3': 1500, 'panes-groups-4': 1600,
+  'panes-details': 900, 'panes-details-total': 900, 'panes-limits': 900, 'panes-two': 1100, 'panes-four': 1300, 'panes-tabs': 1100, 'panes-opened-empty': 1100, 'panes-opened-only': 1100, 'panes-tabs-narrow': 1100, 'panes-agents': 1400, 'panes-agents-run': 1400, 'panes-groups-2': 1400, 'panes-groups-3': 1500, 'panes-groups-4': 1600,
   labs: 900, remove: 900, model: 1200, 'missing-picker': 1400, 'missing-new': 900, 'missing-capabilities': 1000, 'missing-notice': 1200, 'off-accounts': 1400, 'off-chat': 1200, 'off-capabilities': 1000, 'model-search': 1500, 'model-carry': 2000, 'model-new': 1200, 'model-local': 1600, 'model-local-search': 2000, 'model-local-typo': 2000, 'model-local-empty': 2000, 'model-across': 2200, 'model-across-empty': 1800, 'model-scope': 2200, 'picker-settings': 1600, 'chat-options': 900, age: 900, snooze: 700, 'hold-long': 900, 'hold-short': 900,
 };
 
@@ -810,6 +814,7 @@ function seedPanes(scene: LabScene, now: number): void {
   const layouts: Partial<Record<LabScene, PaneLayout>> = {
     'panes-details': { columns: [{ id: 'c1', size: 1, stacks: [stack('s1', ['info'])] }] },
     'panes-details-total': { columns: [{ id: 'c1', size: 1, stacks: [stack('s1', ['info'])] }] },
+    'panes-limits': { columns: [{ id: 'c1', size: 1, stacks: [stack('s1', ['info'])] }] },
     'panes-two': { columns: [{ id: 'c1', size: 0.4, stacks: [stack('s1', ['info'])] }, { id: 'c2', size: 0.6, stacks: [stack('s2', ['diff'])] }] },
     'panes-four': { columns: [
       { id: 'c1', size: 0.26, stacks: [stack('s1', ['info'])] },
@@ -900,4 +905,32 @@ function agentsWork(now: number): Message[] {
     makeMessage({ id: 'tool:ag-f', sessionId: 's1', role: 'tool', ts: now - 30_000, parts: [{ type: 'tool_result', id: 'ag-f', output: 'Done \u00b7 6 pictures saved', isError: false }] as never }),
     makeMessage({ id: 'tool:ag-d', sessionId: 's1', role: 'tool', ts: now - 20_000, parts: [{ type: 'tool_result', id: 'ag-d', output: 'Done \u00b7 12 open, 3 overdue', isError: false }] as never }),
   ];
+}
+
+/** IDX-1403: the owner's accounts as he named them, with the readings his Details panel showed on 24 Nov (the chat runs on Main Claude Sub). */
+function ownerLimitProfiles() {
+  const claude = (id: string, label: string) => makeProfile({ id, label, provider: 'claude', kind: 'claude-subscription' });
+  const other = (id: string, label: string, provider: string, kind: string) => makeProfile({ id, label, provider, kind } as never);
+  return [
+    claude('personal', 'Main Claude Sub'), claude('second', 'Second Claude Sub'), claude('dubmate', 'Claude Dubmate'),
+    other('agy', 'Antigravity Google', 'gemini', 'antigravity-default'), other('cursor', 'Cursor', 'cursor', 'cursor-default'),
+    other('grok', 'Grok', 'grok', 'grok-default'), other('gemini', 'Gemini', 'gemini', 'gemini-default'), other('codex', 'Codex', 'codex', 'codex-default'),
+    other('kimi', 'Kimi', 'kimi', 'kimi-default'), other('opencode', 'OpenCode', 'opencode', 'opencode-default'), other('dsh', 'DeepSeek Harness', 'dsh', 'dsh-default'),
+  ];
+}
+
+function ownerLimitUsage(now: number) {
+  const H = CAPTURE_FIXTURE.hourMs;
+  const D = CAPTURE_FIXTURE.dayMs;
+  const read = (accountId: string, windows: { id: string; percent: number; resetsAt: number }[]) => ({
+    accountId, updatedAt: now - CAPTURE_FIXTURE.minuteMs, check: { at: now - CAPTURE_FIXTURE.minuteMs, source: 'sdk-usage' as const, basis: 'measured' as const, ok: true }, windows,
+  });
+  return {
+    personal: read('personal', [{ id: 'five_hour', percent: 18, resetsAt: now + 4 * H }, { id: 'seven_day', percent: 99, resetsAt: now + 2 * D }]),
+    second: read('second', [{ id: 'five_hour', percent: 4, resetsAt: now + 3 * H }, { id: 'seven_day', percent: 11, resetsAt: now + 5 * D }]),
+    dubmate: read('dubmate', [{ id: 'seven_day', percent: 8, resetsAt: now + 3 * D }]),
+    agy: read('agy', [{ id: 'claude_and_gpt_models_weekly', percent: 46, resetsAt: now + 4 * D }, { id: 'gemini_models_5h', percent: 10, resetsAt: now + 2 * H }]),
+    cursor: read('cursor', [{ id: 'plan_weekly', percent: 62, resetsAt: now + 9 * D }, { id: 'cursor_models_weekly', percent: 100, resetsAt: now + 9 * D }]),
+    grok: read('grok', [{ id: 'weekly', percent: 100, resetsAt: now + 1 * D }]),
+  };
 }
