@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { KEEP_AWAKE } from '../config.js';
-import { AccountUsage, Activity, Attention, AttentionKind, AppWindow, FsChange, Id, LiveUsage, Message, Permission, PhoneRemoteStatus, PhoneState, Project, ProjectId, ReturnedMessage, SecretsStatus, Session, SessionStatus, View } from './entities.js';
+import { AccountUsage, Activity, Attention, AttentionKind, AppWindow, FsChange, Id, LiveUsage, Message, Permission, PhoneRemoteStatus, PhoneState, Profile, Project, ProjectId, ReturnedMessage, SecretsStatus, Session, SessionStatus, View } from './entities.js';
 import { SafetyPrefsSnapshot } from './safety.js';
 import { LabsSnapshot } from './labs.js';
 import { Snooze } from './snooze.js';
@@ -93,6 +93,8 @@ export const events = {
   'safety.changed': SafetyPrefsSnapshot,
   /** IDX-708: a Labs switch moved (any window); every window takes the new answer at once, no restart. */
   'labs.changed': LabsSnapshot,
+  /** Ticket 1384: the account list changed on its own (an agent was found or went missing on this Mac). */
+  'profiles.changed': z.object({ profiles: z.array(Profile) }),
   /** ticket 506: the Supervisor raised a new flag on a working chat (the app shows one attention note). */
   'supervisor.flag': SupervisorFlag,
   /** IDX-460: a chat's memory record changed (rebuilt after a turn, or edited); the open "What IDX knows" view reads it again. */

@@ -9,6 +9,7 @@ import type { Connection } from './connection';
 import { MessageView } from './parts/Message';
 import { PermissionCard } from './parts/PermissionCard';
 import { accountFor, agentsOf } from './screens/NewChat';
+import { accountFor as coreAccountFor } from '@idx/phone-core';
 import { questionsOf, stepTitle } from './steps';
 import { NO_SAFETY, applySessionEvent, chatsOf, needsYou, usePhone, type PhoneState } from './store';
 
@@ -94,6 +95,18 @@ describe('routes, steps and questions', () => {
     ] as unknown as Profile[];
     expect(agentsOf(profiles)).toEqual(['claude', 'grok']);
     expect(accountFor(profiles, 'claude')?.id).toBe('c-sub');
+  });
+
+  // Ticket 1384: a Mac with only Claude and Gemini. The host marks the other agents' accounts `available: false`: the phone never offers them.
+  it('never offers an agent the Mac marks as not installed (web and iPhone share the rule)', () => {
+    const profiles = [
+      { id: 'personal', provider: 'claude' }, { id: 'gemini', provider: 'gemini' }, { id: 'codex', provider: 'codex', available: false },
+      { id: 'grok', provider: 'grok', available: false }, { id: 'cursor', provider: 'cursor', available: false },
+    ] as unknown as Profile[];
+    expect(agentsOf(profiles)).toEqual(['claude', 'gemini']);
+    expect(accountFor(profiles, 'grok')).toBeUndefined();
+    expect(coreAccountFor(profiles, 'codex')).toBeUndefined();
+    expect(coreAccountFor(profiles, 'gemini')?.id).toBe('gemini');
   });
 });
 

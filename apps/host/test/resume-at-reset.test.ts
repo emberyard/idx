@@ -27,7 +27,7 @@ describe('continue at the limit reset (ticket 800, IDX-897)', () => {
   afterEach(() => env.cleanup());
 
   /** A service on a real database. `restart()` drops the service and makes a new one on the same database, as a host restart does. */
-  function make(over: { auto?: boolean; sessions?: Partial<Session>[]; approvals?: number } = {}) {
+  function make(over: { auto?: boolean; sessions?: Partial<Session>[]; approvals?: number; gone?: (s: { kind: string }) => boolean } = {}) {
     env = makeTestEnv();
     const chats = new Map((over.sessions ?? [{}]).map((o) => { const s = sessionFixture(o); return [s.id, s]; }));
     const send = vi.fn(async (_id: string, _text: string) => ({ messageId: 'm' }));
@@ -37,6 +37,7 @@ describe('continue at the limit reset (ticket 800, IDX-897)', () => {
     const build = () => new LimitResumeService({
       db: env.deps.db, now: env.deps.now, log: () => undefined,
       session: (id) => chats.get(id), pendingApprovals: (id) => (id === 's1' ? approvals : 0), send, autoOn: () => auto,
+      ...(over.gone ? { agentGone: over.gone } : {}),
       changed: (items) => heard.push(items),
     });
     let svc = build();
@@ -82,6 +83,15 @@ describe('continue at the limit reset (ticket 800, IDX-897)', () => {
     h.restart();
     h.svc.tick();
     expect(h.send).toHaveBeenCalledTimes(1);
+  });
+
+  // Ticket 1384: the agent was uninstalled while the chat waited for its reset. Nothing is sent; the row stops with one plain reason.
+  it('a chat whose agent is not installed any more is not woken at the reset, and says why', () => {
+    const h = make({ sessions: [{ id: 's1', kind: 'codex' as never }], gone: (s) => s.kind === 'codex' });
+    h.hit('s1', h.at(HOUR));
+    expect(h.advance(HOUR + R.graceMs)).toEqual([]);
+    expect(h.send).not.toHaveBeenCalled();
+    expect(h.svc.list()[0]).toMatchObject({ state: 'stopped', reason: LIMIT_CARD.copy.stopped.agentGone });
   });
 
   it('a reset that passed while the Mac slept continues on the next check after wake; long overdue stops with a reason', () => {

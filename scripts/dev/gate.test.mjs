@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { alwaysTests, directTests, importsOf, loadTiers, patternRe, planTests, safetyFor, testCommand, typecheckSet } from './gate.mjs';
+import { alwaysTests, directTests, importsOf, loadTiers, outsidePackages, patternRe, planTests, safetyFor, testCommand, typecheckSet } from './gate.mjs';
 import { configsOf, fastConfig } from './typecheck-fast.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -98,4 +98,16 @@ test('fast typecheck: reads every tsc -p config, leaves tests out, is incrementa
   const c = fastConfig({ pkgDir: '/r/apps/x', config: 'tsconfig.json', exclude: ['/r/apps/x/src/sw.ts'], buildInfo: '/r/b.tsbuildinfo' });
   assert.equal(c.compilerOptions.incremental, true);
   assert.ok(c.exclude.includes('/r/apps/x/src/sw.ts') && c.exclude.includes('/r/apps/x/**/*.test.tsx'));
+});
+
+test('ticket 1384: the doc checks run on every change (a docs line broke dev unseen), and an always test outside the packages still runs', () => {
+  const always = alwaysTests(tiers);
+  for (const t of ['apps/renderer/src/guide/InAppGuide.test.tsx', 'scripts/ci/product-docs.test.mjs', 'packages/protocol/test/changelog-fragments.test.ts']) assert.ok(always.includes(t), `${t} is not in always`);
+  // A docs-only change selects the KT check.
+  const r = planTests({ files: ['docs/KT.md'], tests: {}, tiers, safety: [], always }).find((x) => x.dir === 'apps/renderer');
+  assert.ok(r.targets.includes('src/guide/InAppGuide.test.tsx'));
+  // planTests has no package for scripts/**: those run with node --test from the root, never silently dropped.
+  const loose = outsidePackages(always);
+  assert.ok(loose.includes('scripts/ci/product-docs.test.mjs') && loose.includes('scripts/live/sleep-check.test.mjs'));
+  assert.ok(loose.every((t) => t.startsWith('scripts/')));
 });

@@ -1,4 +1,5 @@
 import { CAPABILITIES, CAPABILITIES_PAGE, CAPABILITIES_REVISION, CAPABILITIES_SEEN_KEY, labHeld, unsetMeans, type Capability, type CapGroup } from '@idx/protocol/config-default-on';
+import { AGENT_PRESENCE } from '@idx/protocol/config';
 import { useEffect, useState } from 'react';
 import { openCompare } from '../../compare/CompareDialog';
 import { useActions, useClient, useIdx } from '../../store/context';
@@ -77,6 +78,13 @@ function showCapability(cap: Capability, actions: ReturnType<typeof useActions>,
 function Rows({ read, onToggle }: { read: Read; onToggle(cap: Capability, next: boolean): void }) {
   const actions = useActions();
   const projectId = useIdx((s) => s.activeProjectId);
+  // Ticket 1384: an agent row that is on but whose agent the host found missing on this Mac says so, instead of a plain On.
+  const profiles = useIdx((s) => s.profiles);
+  const notHere = (cap: Capability): boolean => {
+    if (!cap.agent) return false;
+    const mine = profiles.filter((p) => p.provider === cap.agent);
+    return mine.length > 0 && mine.every((p) => p.available === false);
+  };
   return (
     <>
       {GROUPS.map((group) => (
@@ -87,12 +95,13 @@ function Rows({ read, onToggle }: { read: Read; onToggle(cap: Capability, next: 
               const state = capState(cap, read);
               const locked = cap.control.kind === 'always' || cap.control.kind === 'note';
               const checked = state === 'on' || state === 'always';
-              const help = cap.line;
+              const missing = state === 'on' && notHere(cap);
+              const help = missing ? AGENT_PRESENCE.notInstalledLine(cap.name.replace(/ as an agent$/, '')) : cap.line;
               return (
-                <li key={cap.id} data-capability={cap.id} data-capability-state={state}>
+                <li key={cap.id} data-capability={cap.id} data-capability-state={missing ? 'missing' : state}>
                   <SettingRow label={cap.name} help={help}>
                     <span className="flex items-center gap-3">
-                      <span className={state === 'needs' ? 'type-meta text-attn-text' : 'type-meta text-muted-foreground'}>{CAPABILITIES_PAGE.states[state]}</span>
+                      <span className={state === 'needs' ? 'type-meta text-attn-text' : 'type-meta text-muted-foreground'}>{missing ? AGENT_PRESENCE.notInstalledState : CAPABILITIES_PAGE.states[state]}</span>
                       <Switch aria-label={cap.name} checked={checked} disabled={locked} onChange={(e) => onToggle(cap, e.target.checked)} />
                       <TextLink aria-label={`${CAPABILITIES_PAGE.showMe}: ${cap.name}`} onClick={() => showCapability(cap, actions, projectId)}>{CAPABILITIES_PAGE.showMe}</TextLink>
                     </span>

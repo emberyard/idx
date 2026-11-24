@@ -17,6 +17,8 @@ export function RestartedRow({ sessionId, messageId, title, detail }: { sessionI
   const sa = useSessionActions();
   const [busy, setBusy] = useState(false);
   const mark = useIdx((s) => s.sessions[sessionId]?.restartInterrupt);
+  // Ticket 1384: the chat's agent is not installed on this Mac now (the host marks the account), so it was not carried on.
+  const agentGone = useIdx((s) => { const id = s.sessions[sessionId]?.profileId; return s.profiles.find((p) => p.id === id)?.available === false; });
   const open = useIdx((s) => (s.permissions[sessionId] ?? []).some((p) => p.resolvedAs === undefined));
   const latest = useIdx((s) => {
     if (s.sessions[sessionId]?.status === 'working') return false;
@@ -49,7 +51,8 @@ export function RestartedRow({ sessionId, messageId, title, detail }: { sessionI
   return (
     <div data-notice="restarted" className="flex flex-col items-start gap-2 text-sm text-muted-foreground">
       <p className="min-w-0">{RESTART_RESUME.copy.row}{rest ? `. ${rest}` : ''}</p>
-      {mark?.held ? <p data-held={mark.held} className="min-w-0 text-foreground/80">{RESTART_RESUME.copy.held[mark.held]}</p> : null}
+      {mark?.held ? <p data-held={mark.held} className="min-w-0 text-foreground/80">{RESTART_RESUME.copy.held[mark.held]}</p>
+        : mark?.was === 'working' && agentGone ? <p data-held="agent-gone" className="min-w-0 text-foreground/80">{RESTART_RESUME.copy.agentGone}</p> : null}
       {latest && mark && canContinue ? (
         <span className="flex items-center gap-2">
           <Button size="sm" variant="primary" disabled={busy} data-action="continue-restart" onClick={() => run(() => sa.continueAfterRestart(sessionId))}>{RESTART_RESUME.copy.continue}</Button>

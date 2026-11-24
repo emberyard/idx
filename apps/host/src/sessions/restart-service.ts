@@ -43,6 +43,10 @@ export interface RestartPorts {
   isAntigravity(session: Session): boolean;
   /** A chat on a metered account is never woken by IDX on its own. */
   meteredQuiet(session: Session): boolean;
+  /** Ticket 1384: the chat's agent is known to be missing or broken on this Mac now (never guessed: unknown is false). */
+  agentGone?(session: Session): boolean;
+  /** Ticket 1384: waits (bounded) for the first look at which agents can run, so a launch does not carry on a chat whose agent is gone. */
+  agentsKnown?(): Promise<void>;
   /** The chat's CLI is a hook-less Gemini CLI in a terminal (typed once the tab goes quiet). */
   isGeminiTerminal(session: Session): boolean;
   sleep?(ms: number): Promise<void>;
@@ -212,6 +216,7 @@ export class RestartService {
     if (s.kind !== 'claude' || this.p.isAntigravity(s)) return;
     const held = this.p.meteredQuiet(s) ? 'metered' : this.heldFor(s) ?? (this.p.atLimit?.(s) ? 'limit' : null);
     if (held) { this.hold(s, held); return; }
+    if (this.p.agentGone?.(s)) return; // ticket 1384
     if (!mayAutoContinue({ settings: this.p.settings(), session: s })) return;
     void this.continue(sessionId, { auto: true }).catch((err: unknown) => this.p.log(`auto-continue of terminal chat ${sessionId} failed`, err));
   }
@@ -309,6 +314,7 @@ export class RestartService {
     const sent: string[] = [];
     const sleep = this.p.sleep ?? wait;
     const todo: Session[] = [];
+    await this.p.agentsKnown?.().catch(() => undefined);
     for (const s of this.p.store.listSessions({ includeArchived: false })) {
       // A reason kept from an earlier launch is weighed again (the loop may be over, the switch turned back on).
       if (!s.restartInterrupt || s.restartInterrupt.was !== 'working' || s.kind === 'shell') continue;
@@ -316,6 +322,8 @@ export class RestartService {
       if (ability.held) { this.hold(s, ability.held); continue; }
       const held = this.p.meteredQuiet(s) ? 'metered' : this.heldFor(s) ?? (this.p.atLimit?.(s) ? 'limit' : null);
       if (held) { this.hold(s, held); continue; }
+      // Ticket 1384: an agent that is gone is never woken; the window says why from the account's own mark (no new wire value).
+      if (this.p.agentGone?.(s)) { this.p.log(`session ${s.id}: not carried on after the restart (agent not installed)`); continue; }
       if (s.handoff || !projectIds.has(s.projectId)) continue; // a Claude terminal waits for its tab; a closed project keeps Continue
       todo.push(s);
     }

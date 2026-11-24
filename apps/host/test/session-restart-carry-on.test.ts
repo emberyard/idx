@@ -48,6 +48,22 @@ describe('ticket 1382: on by default', () => {
     expect(carried).toEqual([[s.id]]);
   });
 
+  // Ticket 1384: the chat's agent was uninstalled between runs. It is not carried on (no note, no start), and its mark stays for Continue.
+  it('a working chat whose agent is not installed now is not carried on; the first look is waited for', async () => {
+    let known = false;
+    make({ autoReply: true });
+    const s = await quitMidTurn();
+    const p = (env.sessions.restart as unknown as { p: { agentGone(x: unknown): boolean; agentsKnown(): Promise<void> } }).p;
+    p.agentsKnown = async () => { known = true; };
+    p.agentGone = () => known;
+    expect(await launch()).toEqual([]);
+    expect(notes()).toHaveLength(0);
+    expect(env.sessions.get(s.id).restartInterrupt).toMatchObject({ was: 'working' });
+    // Installed again: the next launch carries it on.
+    p.agentGone = () => false;
+    expect(await launch()).toEqual([s.id]);
+  });
+
   it('explicit Off (global) stays off; a per-project Off stays off while the rest carry on', async () => {
     make({ autoReply: true });
     settings = { autoContinueInterrupted: false };

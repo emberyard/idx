@@ -4893,6 +4893,8 @@ export const SMART_TITLES = {
   maxNewTurns: 24,
   outPredict: 160,
   requestTimeoutMs: 20_000,
+  /** Ticket 1384: after an engine gave nothing, automatic updates rest this long (asking by hand still runs). */
+  failureRestMs: 10 * 60 * 1000,
   ollamaBase: 'http://127.0.0.1:11434',
   ollamaTagsPath: '/api/tags',
   ollamaChatPath: '/api/chat',
@@ -7680,6 +7682,27 @@ export const KIMI_CLI = {
  * IDX never runs a Codex sign-in. Codex never runs with a writable sandbox or its own approval answers: every request below is built
  * from `safe` and nothing else.
  */
+/**
+ * Ticket 1384: the background look at which built-in agents can run (`apps/host/src/profiles/agent-presence.ts`). Every agent is looked
+ * at once, in parallel, after the window is up; each look is capped so a hanging CLI never holds the others. The longest own `--version`
+ * wait of a CLI is 15 s (and Claude asks twice), so the cap sits above that: a capped look counts as unknown and never hides an agent.
+ */
+export const AGENT_PRESENCE = {
+  probeCapMs: 35_000,
+  /** At most this long, a launch waits for the first look before it carries chats on by themselves. */
+  launchWaitMs: 10_000,
+  /** Looked at again when an account list is asked for after this long. */
+  staleMs: 10 * 60 * 1000,
+  /** The quiet entry in the model picker when an agent is not installed. */
+  addAgent: 'Add an agent',
+  addAgentHint: 'Agents that are not installed on this Mac. Set one up in Agents and accounts.',
+  /** Once, under the message box, when the agent a new chat would start on cannot run here any more. */
+  fellBack: (gone: string, now: string) => `${gone} is not available on this Mac now, so this chat starts on ${now}.`,
+  /** Settings › What the app can do, for an agent row that is on but cannot run here. */
+  notInstalledState: 'Not installed',
+  notInstalledLine: (name: string) => `Available when ${name} is installed on this Mac.`,
+} as const;
+
 export const CODEX_CLI = {
   /** The empty folder the promptless model-list and limits probe runs in, under the data root. */
   probeDirName: 'codex-probe',
@@ -10605,6 +10628,8 @@ export const LIMIT_CARD = {
       noTime: (cli: string) => `${cli} did not say when the limit resets`,
       sendFailed: 'the message could not be sent',
       moved: 'this chat moved to another account',
+      // Ticket 1384
+      agentGone: 'its agent is not installed on this Mac now',
     },
     stoppedLine: (reason: string) => `Did not continue: ${reason}.`,
     setting: {
@@ -10785,6 +10810,11 @@ export const RESTART_RESUME = {
       limit: 'Not carried on by itself: its account is at its usage limit. It carries on at the reset.',
       failed: 'Could not carry on by itself. Press Continue to try again.',
     },
+    /**
+     * Ticket 1384: the chat's agent was uninstalled or stopped working between runs. Not a `held` key (an older iPhone app reads that list
+     * strictly); the window shows it when the chat's account is marked unavailable. Continue opens the start help for that agent.
+     */
+    agentGone: 'Not carried on by itself: its agent is not installed on this Mac now. Continue shows how to set it up.',
     /** The notice after a launch that carried chats on. */
     summary: (n: number): string => `Carried on ${n} ${n === 1 ? 'chat' : 'chats'} after the restart`,
     summaryAction: 'See them',

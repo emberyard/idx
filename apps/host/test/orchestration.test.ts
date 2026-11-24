@@ -23,7 +23,7 @@ describe('migration v42 (IDX-729)', () => {
 
 const MIN = 60_000;
 
-function setup(opts: { cap?: number; on?: boolean; accounts?: GateAccount[]; failCreate?: boolean; work?: OrchestrationDeps['work']; brief?: (mainId: string) => string; antigravity?: (mainId: string) => boolean } = {}) {
+function setup(opts: { cap?: number; on?: boolean; accounts?: GateAccount[]; failCreate?: boolean; work?: OrchestrationDeps['work']; brief?: (mainId: string) => string; antigravity?: (mainId: string) => boolean; agentGone?: (cli: string) => boolean } = {}) {
   const db = new Database(':memory:');
   for (const m of migrations) db.exec(m);
   let t = 1_000_000;
@@ -59,6 +59,7 @@ function setup(opts: { cap?: number; on?: boolean; accounts?: GateAccount[]; fai
     changed: (m) => { changed.push(m); },
     ...(opts.brief ? { brief: opts.brief } : {}),
     ...(opts.antigravity ? { antigravity: opts.antigravity } : {}),
+    ...(opts.agentGone ? { agentGone: opts.agentGone } : {}),
     work: opts.work,
   });
   const finish = (id: string, text: string, status: SessionStatus = 'done', files: string[] = []) => {
@@ -85,6 +86,14 @@ describe('OrchestrationService', () => {
     expect(board.rows).toHaveLength(1);
     expect(board.rows[0]).toMatchObject({ state: 'working', cli: 'claude', sessionId: 'child1' });
     expect(h.changed).toContain('main');
+  });
+
+  // Ticket 1384: a lead asks for a worker on an agent that is not installed on this Mac: nothing is made, the lead hears why in one line.
+  it('never starts a worker on an agent that is not installed here; other agents still start', async () => {
+    const h = setup({ agentGone: (cli: string) => cli === 'codex', accounts: [{ id: 'acc1', label: 'Work', provider: 'claude', metered: false, windows: [] }, { id: 'cx', label: 'Codex', provider: 'codex', metered: false, windows: [] }] });
+    await expect(h.svc.delegate(task({ cli: 'codex' }))).rejects.toThrow(ORCHESTRATION.errors.agentGone('Codex'));
+    expect(h.created).toEqual([]);
+    expect((await h.svc.delegate(task())).status).toBe('started');
   });
 
   it('refuses when the switch is off, for a child as main, an empty or huge task, and a shell', async () => {

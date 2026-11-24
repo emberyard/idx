@@ -53,6 +53,25 @@ function accountOfCli(profiles: readonly Profile[], projectId: string | null, cl
  * and never a metered account (ticket 68: those are picked by hand, every time). A chosen CLI with no usable account falls through.
  */
 export function profileForProject(profiles: readonly Profile[], projectId: string | null): string | null {
+  return newChatAccount(profiles, projectId).id;
+}
+
+/** Ticket 1384: an account whose agent the host found missing or broken on this Mac. Unknown counts as usable. */
+export const isUnavailable = (p: Pick<Profile, 'available'> | undefined): boolean => p?.available === false;
+
+/**
+ * Ticket 1384: the account a new chat starts on (as `profileForProject`), never one whose agent cannot run here; `gone` is the account the
+ * person's own choice pointed at when that agent is missing now, so the composer can say once why it starts elsewhere.
+ */
+export function newChatAccount(profiles: readonly Profile[], projectId: string | null): { id: string | null; gone?: Profile } {
+  const usable = profiles.filter((p) => !isUnavailable(p));
+  const id = pickAccount(usable, projectId);
+  const wanted = pickAccount(profiles, projectId);
+  const gone = wanted !== null && wanted !== id ? profiles.find((p) => p.id === wanted && isUnavailable(p)) : undefined;
+  return { id, ...(gone ? { gone } : {}) };
+}
+
+function pickAccount(profiles: readonly Profile[], projectId: string | null): string | null {
   const ids = new Set(profiles.filter((p) => !isMetered(p)).map((p) => p.id));
   const prefs = usePrefs.getState();
   const cli = startCliFor(projectId);
