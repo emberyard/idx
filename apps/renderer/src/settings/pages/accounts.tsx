@@ -3,7 +3,7 @@ import { ACP_ISOLATION } from '@idx/protocol/config-acp-agents';
 import { heldAgentLab } from '@idx/protocol/config-default-on';
 import { useLabsStore } from '../../store/labs';
 import { useState, type ReactNode } from 'react';
-import { useClient } from '../../store/context';
+import { useClient, useIdx } from '../../store/context';
 import { Button, Fold, toast } from '../../ui';
 import { AccountList, AccountsController, AccountsIntro, AddAccountButton, RetiredAccountFolders, ShareSetupList, useAccountsRefresh } from '../Accounts';
 import { AddAgentButton, AddedAgentCard, AgentVersionLine, useAddedAgents, useAgentInventory } from '../AddedAgents';
@@ -99,13 +99,19 @@ function Body({ tick, onChanged }: { tick: number; onChanged(): void }) {
   const grokGone = grok.check ? !grok.check.found : false;
   // A saved path that does not run stays on the page, so the reason is visible. Only a CLI with no path and no install is folded away.
   const gone = (c: { value: string; check?: { found: boolean } | null }): boolean => Boolean(c.check && !c.check.found && c.value.trim() === '');
+  // Ticket 1384: Codex and Antigravity have no path card here; the host's own look says whether they can run on this Mac.
+  const profiles = useIdx((s) => s.profiles);
+  const notHere = (agent: 'codex' | 'antigravity'): boolean => {
+    const mine = profiles.filter((p) => (agent === 'antigravity' ? String(p.kind ?? '').startsWith('antigravity') : p.provider === agent));
+    return mine.length > 0 && mine.every((p) => p.available === false);
+  };
   const main = [
     { id: 'claude', gone: gone(claude), node: <CliCard id="claude" title="Claude" brand="claude" cli={claude} forget="claude" rows={<><>{ver('claude')}</><SwitchRow k="showLocalModels" /></>}><AccountList provider="claude" /></CliCard> },
-    { id: 'codex', gone: false, node: <CliCard id="codex" title="Codex" brand="codex" rows={ver('codex')} foot={homeFoot('codex-home')}><AccountList provider="codex" /></CliCard> },
+    { id: 'codex', gone: notHere('codex'), node: <CliCard id="codex" title="Codex" brand="codex" rows={ver('codex')} foot={homeFoot('codex-home')}><AccountList provider="codex" /></CliCard> },
     { id: 'gemini', gone: gone(gemini), node: <CliCard id="gemini" title="Gemini" brand="gemini" cli={gemini} forget="gemini" rows={ver('gemini')}><AccountList provider="gemini" /></CliCard> },
     { id: 'grok', gone: gone(grok), node: <CliCard id="grok" title="Grok" brand="grok" cli={grok} forget="grok" rows={<><>{ver('grok')}</><SwitchRow k="readGrokUsage" /></>} foot={homeFoot('grok-home')} {...(grokGone ? {} : { more: <><GrokClaudeSetupRow /><GrokStartRows /></>, moreKeys: ['grokUseClaudeSetup', 'grokStart.model', 'grokStart.effort', 'grokContextWindow'] })}><AccountList provider="grok" /></CliCard> },
     { id: 'cursor', gone: gone(cursor), node: <CliCard id="cursor" title="Cursor" brand="cursor" cli={cursor} forget="cursor" rows={<><>{ver('cursor')}</><SwitchRow k="readCursorUsage" /></>} foot={homeFoot('cursor-home')}><AccountList provider="cursor" /></CliCard> },
-    { id: 'antigravity', gone: false, node: <CliCard id="antigravity" title="Antigravity" brand="antigravity" rows={<><>{ver('antigravity')}</><SwitchRow k="readAgyUsage" /></>}><AccountList provider="antigravity" /></CliCard> },
+    { id: 'antigravity', gone: notHere('antigravity'), node: <CliCard id="antigravity" title="Antigravity" brand="antigravity" rows={<><>{ver('antigravity')}</><SwitchRow k="readAgyUsage" /></>}><AccountList provider="antigravity" /></CliCard> },
     { id: 'kimi', gone: gone(kimi), node: <CliCard id="kimi" title="Kimi" brand="kimi" cli={kimi} rows={<><>{ver('kimi')}</><KimiSettingsRows /></>} foot={homeFoot('kimi-home')}><AccountList provider="kimi" /></CliCard> },
     { id: 'opencode', gone: gone(opencode), node: <CliCard id="opencode" title="OpenCode" brand="opencode" cli={opencode} rows={<><>{ver('opencode')}</><OpenCodeSettingsRows /></>} foot={homeFoot('opencode-config')} more={<div className="px-4 pb-3"><OpenCodeCustomForm /></div>}><AccountList provider="opencode" /></CliCard> },
   ];

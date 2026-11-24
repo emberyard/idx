@@ -131,6 +131,8 @@ export const Profile = z.object({
   lastCheckedAt: Timestamp.optional(),
   /** Ticket 279: how an app-made sign-in account uses the user's own setup; absent when sharing does not apply to it. */
   sharingMode: z.enum(['share', 'clean', 'selected']).optional(),
+  /** Ticket 1384: false when this account's agent is not installed or does not work on this Mac. Absent = usable or not known yet. */
+  available: z.boolean().optional(),
 });
 export type Profile = z.infer<typeof Profile>;
 

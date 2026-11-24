@@ -1,4 +1,4 @@
-import { ACCOUNTS, AGENT_CHOICE_LABEL, SHORTCUTS, STRIP_SLOTS, CAPABILITY_COPY, CLI_CHIP, MODEL_MENU, MODEL_SWITCHER, MODELS, permissionModeInfo, type AgentChoice } from '#config';
+import { ACCOUNTS, AGENT_CHOICE_LABEL, AGENT_PRESENCE, SHORTCUTS, STRIP_SLOTS, CAPABILITY_COPY, CLI_CHIP, MODEL_MENU, MODEL_SWITCHER, MODELS, permissionModeInfo, type AgentChoice } from '#config';
 import { formatShortcut, relativeAge } from '../../lib/format';
 import { useUsedModelEntries } from '../../chat/usedModels';
 import { CustomModelDialog, nextCustomList } from '../CustomModelDialog';
@@ -28,7 +28,7 @@ import { chipModel, isAutoChoice, substitution, modelChipLabel, savedCustomModel
 const EMPTY_MODELS: readonly ModelInfo[] = [];
 import { tallyModelUse } from '../modelUse';
 import { useChatOptionsState } from '../ChatOptionsPickers';
-import { autoResolvedValue, chipNameOf, compactRows, concreteModelLabel, limitShort, carryMode, effortShown, effortWord, favouriteRows, groupResults, isCurrentRow, menuFor, modelInfoOf, modesOf, moveHighlight, optionsFor, planSwitch, rowsOf, searchRows, sectionsOf, shortcutOf, tokensText, agentGroups, accountReaches, chatsForReach, suggestedLabel, type AgentGroup, type PickRow, type RowSection, type SwitchAccount, type SwitchPlan } from './switcherModel';
+import { autoResolvedValue, chipNameOf, compactRows, concreteModelLabel, limitShort, carryMode, effortShown, effortWord, favouriteRows, groupResults, isCurrentRow, menuFor, modelInfoOf, modesOf, moveHighlight, optionsFor, planSwitch, rowsOf, searchRows, sectionsOf, shortcutOf, tokensText, agentGroups, pickerProfiles, accountReaches, chatsForReach, suggestedLabel, type AgentGroup, type PickRow, type RowSection, type SwitchAccount, type SwitchPlan } from './switcherModel';
 import { continueInAgent } from './carry';
 import { accountKey, agentKey, applyScope, hasQuota, isLocalRow, LOCAL_KEY, onlyThese, parseTypedScope, passes, QUOTA_KEY, scopeWords, toggleKey, type ScopeState } from './pickerScope';
 import { selectActiveSessionId } from '../../store/selectors';
@@ -218,7 +218,9 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     return () => { alive = false; };
   }, [client]);
   const offerProfile = useMemo(() => (offer && !profiles.some((p) => p.id === LOCAL_OFFER_ID) ? localOfferProfile(offer.baseUrl) : null), [offer, profiles]);
-  const railProfiles = useMemo(() => (offerProfile ? [...profiles, offerProfile] : profiles), [profiles, offerProfile]);
+  // Ticket 1384: agents not installed (or not working) on this Mac are not offered; one quiet "Add an agent" below says where to set one up.
+  const offered = useMemo(() => pickerProfiles(profiles, currentId), [profiles, currentId]);
+  const railProfiles = useMemo(() => (offerProfile ? [...offered.shown, offerProfile] : offered.shown), [offered, offerProfile]);
   const groups = useMemo(() => agentGroups(railProfiles, usage, notReady, now, (at) => whenText(at, now), reaches), [railProfiles, usage, notReady, now, reaches]);
   const accounts = useMemo(() => groups.flatMap((g) => g.accounts), [groups]);
   const multi = (agent: string) => (groups.find((g) => g.agent === agent)?.accounts.length ?? 0) > 1;
@@ -658,6 +660,11 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
               <div className="px-1 pb-1"><Button variant="quiet" size="sm" data-switch-fewer onClick={() => { setExpanded(false); search.current?.focus(); }}>{C.fewerModels}</Button></div>
             ) : null}
             {railStatus ? <p role="status" data-models-status className="flex items-center gap-2 px-2.5 py-1.5 type-meta text-muted-foreground">{railStatus.busy ? <span data-busy className="inline-flex size-icon-sm shrink-0 items-center justify-center"><Loader /></span> : null}<span>{railStatus.text}</span></p> : null}
+            {!searching && offered.missing.length > 0 ? (
+              <div className="px-1 pb-1"><Tooltip label={`${AGENT_PRESENCE.addAgentHint} ${offered.missing.map((a) => AGENT_CHOICE_LABEL[a]).join(', ')}.`}>
+                <Button variant="quiet" size="sm" data-add-agent onClick={() => { close(); actions.openSettings('profiles'); }}>{AGENT_PRESENCE.addAgent}</Button>
+              </Tooltip></div>
+            ) : null}
             {customAccount && expanded ? <div className="px-1 pb-1"><Button size="sm" variant="quiet" onClick={() => setCustomOpen(true)}>{MODELS.custom.menuItem}</Button></div> : null}
             {activeRow?.custom && customAccount && activeRow.accountId === customAccount.id ? (
               <div className="px-1 pb-1"><Button size="sm" variant="quiet" onClick={() => { void actions.saveCustomModels(customAccount.id, nextCustomList(savedCustomModels(customAccount), { remove: activeRow.value })); }}>{`${MODELS.custom.remove} ${activeRow.value}`}</Button></div>

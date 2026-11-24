@@ -25,6 +25,8 @@ export interface LimitResumeDeps {
   now: () => number;
   /** The chat, or undefined when it is gone. */
   session: (id: string) => ChatFacts | undefined;
+  /** Ticket 1384: the chat's agent is known to be missing or broken on this Mac (unknown is false). */
+  agentGone?: ((session: ChatFacts) => boolean) | undefined;
   /** Open approvals and questions of the chat. A chat that waits for one never continues by itself. */
   pendingApprovals: (id: string) => number;
   /** Sends the one line in the chat's own mode (never a mode change). */
@@ -178,6 +180,7 @@ export class LimitResumeService {
       if (!s || s.archived) { this.drop(r.session_id); continue; }
       if (now - r.reset_at > R.maxOverdueMs) { this.stopRow(r.session_id, W.overdue); continue; }
       if (s.profileId !== r.profile_id) { this.stopRow(r.session_id, W.moved); continue; }
+      if (this.d.agentGone?.(s)) { this.stopRow(r.session_id, W.agentGone); continue; }
       if (s.status === 'needs_you' || this.d.pendingApprovals(s.id) > 0) { this.stopRow(r.session_id, W.approval); continue; }
       if (s.status === 'working') { this.drop(r.session_id); continue; }
       // Claim first: only the check that moves the row from waiting to sent sends the line.

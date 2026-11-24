@@ -1,0 +1,16 @@
+{
+  "headline": "Agents you do not have stay out of the way",
+  "fixed": [
+    "The model picker shows only the agents installed on this Mac. The others wait under one quiet Add an agent, which opens Agents and accounts.",
+    "Search finds no models of an agent that is not installed, and the hidden count leaves them out.",
+    "A new chat never starts on an agent that is not installed. When the agent you used last is gone, the chat starts on one that works and says so once.",
+    "What the app can do says Not installed for Codex, Kimi or OpenCode when that agent is missing, instead of On.",
+    "Agents and accounts lists Codex and Antigravity under Not installed when they are missing.",
+    "The phone offers only the agents the Mac can run.",
+    "A chat whose agent was uninstalled is not carried on after a restart or at a limit reset, and says why. A lead never starts a worker on it.",
+    "Smart titles with no local model ask once in a while, not after every reply."
+  ],
+  "behind": [
+    "The app looks at every agent once, in the background and all at once, each look capped. A missing or stuck agent never slows the window. An agent you turned off is never looked at."
+  ]
+}

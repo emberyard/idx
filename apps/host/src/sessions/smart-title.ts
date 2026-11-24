@@ -155,6 +155,11 @@ export interface SmartTitleDeps {
 /** One chat at a time. Automatic updates only for an active chat. Failure writes nothing. */
 export class SmartTitles {
   private busy = false;
+  /**
+   * Ticket 1384: after an engine gave nothing (no Ollama, no suitable model, a model that failed or ran past its time), automatic updates
+   * rest for `SMART_TITLES.failureRestMs`, so a missing engine is asked once in a while, never once per reply. Asking by hand still runs.
+   */
+  private restUntil = 0;
   private readonly quiet = new Map<string, ReturnType<typeof setTimeout>>();
 
   constructor(private readonly d: SmartTitleDeps) {}
@@ -209,10 +214,12 @@ export class SmartTitles {
     if (gate === 'busy') return { status: 'busy' };
     if (gate !== 'run') return { status: 'empty' };
     if (turns.length === 0) return { status: 'empty' };
+    if (!onDemand && this.d.now() < this.restUntil) return { status: 'empty' };
     this.busy = true;
+    const rest = () => { if (!onDemand) this.restUntil = this.d.now() + SMART_TITLES.failureRestMs; };
     try {
       const raw = await this.d.complete(rollingInput(s.smart?.summary, turns));
-      if (!raw) return { status: 'failed' };
+      if (!raw) { rest(); return { status: 'failed' }; }
       const proposal = parseProposal(raw);
       if (!proposal) return { status: 'failed' };
       const through = this.d.messagesSince(id, s.smart?.throughTs ?? 0).reduce((n, m) => Math.max(n, m.ts), s.smart?.throughTs ?? 0);
@@ -223,6 +230,7 @@ export class SmartTitles {
       try { this.d.index(id, bits, merged.updatedAt); } catch { /* search can catch up later */ }
       return { status: 'ok', session: saved };
     } catch (err) {
+      rest();
       this.d.log(`smart title failed: ${err instanceof Error ? err.name : 'error'}`);
       return { status: 'failed' };
     } finally {

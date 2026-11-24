@@ -77,6 +77,8 @@ export interface ProfileServiceOptions {
   opencodeEnabled?: (() => boolean) | undefined;
   /** IDX-1167: is Codex offered as an agent (Labs > Codex as an agent)? Absent = offered (unit tests of accounts). The host always passes it. */
   codexOffered?: (() => boolean) | undefined;
+  /** Ticket 1384: false when this agent's CLI is known to be missing or broken on this Mac (the host's background look). */
+  agentUsable?: ((agent: string) => boolean) | undefined;
   /** IDX-1340: how Claude sign-in folders are listed (tests pass a fake; names only, never contents). */
   signInFs?: SignInFs | undefined;
   prepareFolder?: ((account: { id: string; kind: AccountKindId; folder: string; sharing?: { mode: ShareMode; selected: string[] } | undefined }) => Promise<void>) | undefined;
@@ -169,6 +171,9 @@ export class ProfileService {
     if (this.opts.codexOffered && !this.opts.codexOffered()) rows = rows.filter((p) => p.provider !== 'codex');
     if (this.opts.kimiEnabled && !this.opts.kimiEnabled()) rows = rows.filter((p) => p.provider !== 'kimi');
     if (this.opts.opencodeEnabled && !this.opts.opencodeEnabled()) rows = rows.filter((p) => p.provider !== 'opencode');
+    // Ticket 1384: an account of an agent that cannot run here is still listed (its chats keep their name), marked so no window offers it.
+    const usable = this.opts.agentUsable;
+    if (usable) rows = rows.map((p) => (p.provider !== 'acp' && !usable(ACCOUNT_KIND_INFO[kindOf({ kind: p.kind ?? '', provider: p.provider } as never)].agent) ? { ...p, available: false } : p));
     return rows;
   }
 

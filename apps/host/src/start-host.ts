@@ -24,6 +24,7 @@ import { migrations, openDatabase, type Db } from './db/database.js';
 import { clearAck, clearProblem, recordVersionSchema } from './db/recovery-files.js';
 import { BackupService, preflightDatabase, problemFromOpenError, recordCleanState } from './db/safety.js';
 import { releaseLock, reserveLock, writeLock } from './lockfile.js';
+import { AgentPresence, type PresenceAgent } from './profiles/agent-presence.js';
 import { ProfileService } from './profiles/profile-service.js';
 import { AccountService, type AccountProbe, type AccountServiceDeps, type EnvRun, type FetchFn } from './accounts/account-service.js';
 import { watchOpenCodeConfig } from '@idx/adapter-opencode';
@@ -146,7 +147,7 @@ import type { StoreHomes } from './outside/stores.js';
 import { KeepAwakeService } from './power/keep-awake-service.js';
 import { ErrorStore } from '@idx/protocol/log-file';
 import { FRECENCY } from '@idx/protocol/config-frecency';
-import { ACCOUNT_KIND_INFO, AGENT_CHOICE_LABEL, ANTIGRAVITY, APPROVALS, CODEX_CLI, COMPOSER, QUIET_FILES, CLI_BRIDGE, CHAT_MEMORY, CHAT_PROCESSES, CONTEXT_CHANGES, CONTEXT_INTEL, CONTEXT_REVIEW, GROK_CLI, HEALTH, LABS, LESSONS, LIMIT_CARD, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_BAR, USAGE_LEDGER, USAGE_SAMPLES, type LabFeature } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, AGENT_CHOICE_LABEL, AGENT_PRESENCE, ANTIGRAVITY, APPROVALS, CODEX_CLI, COMPOSER, QUIET_FILES, CLI_BRIDGE, CHAT_MEMORY, CHAT_PROCESSES, CONTEXT_CHANGES, CONTEXT_INTEL, CONTEXT_REVIEW, GROK_CLI, HEALTH, LABS, LESSONS, LIMIT_CARD, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_BAR, USAGE_LEDGER, USAGE_SAMPLES, type LabFeature } from '@idx/protocol/config';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { describeError } from '@idx/protocol/observability';
 import { dirname, join } from 'node:path';
@@ -215,6 +216,8 @@ export interface StartHostOptions {
   drivers?: DriverRegistry | ((ctx: { claudeCli: ClaudeCliService; settings: SettingsService; paths: IdxPaths; labs: LabsService; /** IDX-1166: the reason a request is held while the chat's ship hold is on (the agent's own push or PR write during a fix), else null. */ shipHold: (sessionId: string, tool: string, input: unknown) => string | null }) => DriverRegistry) | undefined;
   /** IDX-46: check that a `claude` CLI exists before every Claude launch (the daemon with the real driver). */
   claudePreflight?: boolean | undefined;
+  /** Ticket 1384: which agents can run (tests pass one with fake probes). Default: the real look when `claudePreflight` is on, else none. */
+  agentPresence?: AgentPresence | null | undefined;
   /** IDX-63: what new chats inherit from ~/.claude/settings.json (the daemon with the real driver). */
   claudeDefaults?: (() => ClaudeDefaults) | undefined;
   /** Real CLI runs: warn when a chat's transcript is not being written. */
@@ -494,12 +497,14 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   });
   let accountsRef: AccountService | null = null;
   let settingsRef: SettingsService | null = null;
+  let presenceRef: AgentPresence | null = null;
   const offered = (read: (() => boolean | undefined) | undefined): boolean => read == null || read() !== false;
   const profiles = new ProfileService(deps, secrets, {
     prepareFolder: async (a) => { await accountsRef?.prepareFolder(a); },
     codexOffered: () => labs.state(CODEX_CLI.labId) !== 'off',
     kimiEnabled: () => offered(() => settingsRef?.get().kimiEnabled),
     opencodeEnabled: () => offered(() => settingsRef?.get().opencodeEnabled),
+    agentUsable: (agent) => presenceRef?.usable(agent as PresenceAgent) ?? true,
   });
   profilesRef = profiles;
   secrets.onUnlock(() => {
@@ -538,6 +543,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     db, now, log: (m) => log(m),
     session: (id) => snoozeStore.getSession(id),
     pendingApprovals: (id) => snoozeStore.pendingPermissions(id).length,
+    // Ticket 1384: a chat whose agent was uninstalled is not woken at the reset (it says why); Antigravity never reaches here.
+    agentGone: (s) => s.kind !== 'shell' && s.kind !== 'acp' && presenceRef !== null && !presenceRef.usable(s.kind as PresenceAgent),
     send: (sessionId, text) => (sendForResume ? sendForResume(sessionId, text) : Promise.reject(new Error('chats are not ready'))),
     autoOn: () => arming.current,
     resetFor: (profileId) => resetForResume?.(profileId),
@@ -606,6 +613,29 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const dshCli = options.dshCli ?? new DshCliService({ setting: () => settings.get().dshPath, enabled: () => true, log });
   profiles.dshEnabled = () => true;
   profiles.ensureDshDefault();
+  // Ticket 1384: which agents can run here, looked at once in the background (all at once, each capped) and on a new login PATH.
+  // Only the real app looks (tests and the fake-driver harness pass `agentPresence`, or get none). A switched-off agent is never looked at.
+  const agentsHere = options.agentPresence ?? (options.claudePreflight ? new AgentPresence({
+    probes: {
+      claude: () => claudeCli.ensure().then(() => true, () => false),
+      gemini: () => geminiCli.usablePath().then((p) => p !== null),
+      antigravity: () => geminiCli.agyFound(),
+      grok: () => grokCli.usablePath().then((p) => p !== null),
+      cursor: () => cursorCli.usablePath().then((p) => p !== null),
+      kimi: () => kimiCli.usablePath().then((p) => p !== null),
+      codex: () => codexCli.usablePath().then((p) => p !== null),
+      opencode: () => opencodeCli.usablePath().then((p) => p !== null),
+      dsh: () => dshCli.usablePath().then((p) => p !== null),
+    },
+    off: (agent) => (agent === 'codex' && labs.state(CODEX_CLI.labId) === 'off')
+      || (agent === 'kimi' && settings.get().kimiEnabled === false)
+      || (agent === 'opencode' && settings.get().opencodeEnabled === false),
+    changed: () => deps.broadcast('profiles.changed', { profiles: profiles.listPublic() }),
+    log,
+  }) : null);
+  presenceRef = agentsHere;
+  /** Ticket 1384: the first look, waited for at most `AGENT_PRESENCE.launchWaitMs` (a chat that is carried on must not be on a gone agent). */
+  const agentsKnown = (): Promise<void> => (agentsHere ? Promise.race([agentsHere.refresh(), new Promise<void>((r) => { setTimeout(r, AGENT_PRESENCE.launchWaitMs).unref?.(); })]) : Promise.resolve());
   const accountProbe = options.accountProbe?.({ claudeCli, paths });
   const answerStore = new SessionStore(db);
   const usageSamples = new UsageSamples({ db, now, log, enabled: () => usage.enabled() });
@@ -802,7 +832,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         return monthStopApplies(monthUsd, limits) ? SPEND_ALERTS.copy.stopped(formatUsd(monthUsd), formatUsd(limits.monthUsd)) : null;
       } catch { return null; }
     },
-    drivers, workChanged: () => keepAwake.refresh(), restartCarriedOn: (ids) => deps.broadcast('restart.carriedOn', { sessionIds: [...ids], at: now() }), accountAtLimit: (profileId) => resetForResume?.(profileId) !== undefined, approvals, projects, profiles, attention, snooze, limitResume, limitContinue, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st), isChild: (id) => orchestrationRef?.isChild(id) ?? false }, memory, contextChanges, settings, rules, labs, answersOnly: (sessionId, tool, input) => answersOnlyGate?.(sessionId, tool, input) ?? null, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, opencodeCli, dshCli } : {}), ...(modelProbe ? { modelProbe } : {}),
+    drivers, workChanged: () => keepAwake.refresh(), restartCarriedOn: (ids) => deps.broadcast('restart.carriedOn', { sessionIds: [...ids], at: now() }), accountAtLimit: (profileId) => resetForResume?.(profileId) !== undefined, agentGone: (agent) => presenceRef !== null && !presenceRef.usable(agent as PresenceAgent), agentsKnown: () => agentsKnown(), approvals, projects, profiles, attention, snooze, limitResume, limitContinue, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st), isChild: (id) => orchestrationRef?.isChild(id) ?? false }, memory, contextChanges, settings, rules, labs, answersOnly: (sessionId, tool, input) => answersOnlyGate?.(sessionId, tool, input) ?? null, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, opencodeCli, dshCli } : {}), ...(modelProbe ? { modelProbe } : {}),
     // IDX-63: real Claude settings only where a real CLI runs (tests and fake-driver runs pass their own or none).
     ...(options.claudeDefaults ? { claudeDefaults: options.claudeDefaults } : {}),
     ...(options.checkTranscripts ? { checkTranscripts: true } : {}),
@@ -850,6 +880,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     createChild: (p) => sessions.create({ projectId: p.projectId, kind: p.kind, profileId: p.profileId, title: p.title, permissionMode: p.permissionMode, ...(p.model ? { model: p.model } : {}), meteredConsent: p.meteredConsent, copyFromSessionId: p.fromSessionId, ownCopy: true, worker: true }),
     send: (id, text) => sessions.send(id, { text }),
     interrupt: (id) => sessions.interrupt(id),
+    agentGone: (cli) => presenceRef !== null && !presenceRef.usable(cli as PresenceAgent),
     accounts: () => {
       const usageByAccount = new Map(accounts.usage().map((u) => [u.accountId, u]));
       return profiles.listPublic().map((pr) => ({
@@ -1118,7 +1149,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       try { lines = memory.read({ chatId: p.chatId }).entries.map((e) => ({ kind: e.kind, text: e.text, at: e.writtenAt })); } catch { lines = []; }
     }
     return answerContextReview({ text: p.text, at: p.at, compaction: p.compaction, projectPath, memory: lines, allowed });
-  }, keepAwake, snooze, resumeAt: limitResume, ...(agentUpdates ? { agentUpdates } : {}), annotations: new AnnotationService({ db, now, labs }), lessons, health, chatTimeline: (id) => chatTimeline(db, id), orchestration, onPresence: (p) => { approvals.presence(p); if (p.appFocused) void usageMonitor.onWindowFocus(); }, shellEnv: options.shellEnv, schedules }, {
+  }, keepAwake, snooze, resumeAt: limitResume, ...(agentUpdates ? { agentUpdates } : {}), annotations: new AnnotationService({ db, now, labs }), lessons, health, chatTimeline: (id) => chatTimeline(db, id), orchestration, onPresence: (p) => { approvals.presence(p); if (p.appFocused) void usageMonitor.onWindowFocus(); }, shellEnv: options.shellEnv, schedules, ...(agentsHere ? { agentPresence: agentsHere } : {}) }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
     machine: { hostId, platform: process.platform, headless: options.headless === true, address: bind, name: macDisplayName() },
   });
@@ -1443,6 +1474,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   void sessions.refreshModelsIfStale();
   // IDX-98: every account's model + mode lists warm in the background, so a new chat's menus are ready before a send.
   void accounts.warm().catch((err: unknown) => { log('account model warm-up failed', err); });
+  void agentsHere?.refresh().catch(() => undefined); // ticket 1384: in the background; never before the window
   // Ticket 1382: this start counts toward the crash-loop check (more than 3 starts in 10 minutes: nothing carries on by itself).
   phase('restart ledger', () => { sessions.restart.noteLaunch(); }, undefined);
   const orphans = phase('settle orphans', () => sessions.settleOrphans(), [] as string[]);

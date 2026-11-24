@@ -3,7 +3,7 @@ import { showCarriedOn } from '../chat/restartNotice';
 import { startAccountMetaFeed } from '../accounts/meta';
 import { startSafetyFeed } from './safetyPrefs';
 import { startLabsFeed } from './labs';
-import { CHAT_STOP, HISTORY, SEARCH } from '#config';
+import { AGENT_CHOICE_LABEL, AGENT_PRESENCE, CHAT_STOP, HISTORY, SEARCH } from '#config';
 import { toast } from '../ui/Toast';
 import { draftMemory } from './restoreMemory';
 import { foldMemory } from './foldMemory';
@@ -14,7 +14,7 @@ import type { HostClient, Message, Project, SessionEvent, Snooze, LimitResume } 
 import { DEFAULT_SIZES } from '../shell/layout';
 import { agentOf, modeForProject } from './modes';
 import { preferredModel } from '../composer/modelPrefs';
-import { profileForProject, sortProfiles } from './profiles';
+import { agentChoiceOf, isUnavailable, newChatAccount, profileForProject, sortProfiles } from './profiles';
 import { createSessionEventQueue } from './eventQueue';
 import { acceptTileDelta } from './tileStream';
 import { useTilesStore } from './tiles';
@@ -287,6 +287,17 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     }),
     client.on('attention.changed', ({ items }) => set({ attention: items })),
     client.on('snooze.changed', ({ items }) => set({ snoozes: snoozeMap(items) })),
+    // Ticket 1384: an agent found or gone on this Mac re-marks the account list.
+    client.on('profiles.changed', ({ profiles }) => set((s) => {
+      const list = sortProfiles(profiles);
+      const cur = list.find((p) => p.id === s.draft.profileId);
+      if (!cur || !isUnavailable(cur)) return { profiles: list };
+      // The new chat in front was on an agent that is gone now: it moves to one that runs, and says so once.
+      const next = list.find((p) => p.id === newChatAccount(list, s.activeProjectId).id);
+      if (!next) return { profiles: list };
+      const note = AGENT_PRESENCE.fellBack(AGENT_CHOICE_LABEL[agentChoiceOf(cur)], AGENT_CHOICE_LABEL[agentChoiceOf(next)]);
+      return { profiles: list, draft: { ...s.draft, profileId: next.id, model: null, modelAgent: undefined, mode: modeForProject(s.activeProjectId, agentOf(next.provider)), switchNote: note } };
+    })),
     client.on('limitResume.changed', ({ items }) => set({ resumeAt: Object.fromEntries(items.map((x) => [x.sessionId, x])) })),
     // Ticket 1382: chats that carried on by themselves after a launch: one notice, with the list of active chats behind it.
     client.on('restart.carriedOn', (c) => { if (get().windowKind !== 'view') showCarriedOn(c, openActive); }),

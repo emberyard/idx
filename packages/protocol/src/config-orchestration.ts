@@ -101,6 +101,8 @@ export const ORCHESTRATION = {
     tooLong: (n: number) => `That task is over ${n} characters. Put the long part in a file and point the worker at it.`,
     machineFull: 'Too many workers are running on this Mac. This one waits in the queue.',
     gone: 'That worker is not here any more.',
+    // Ticket 1384
+    agentGone: (name: string) => `${name} is not installed on this Mac. Start the worker on another agent.`,
     metered: 'That account is billed per token. Confirm it first.',
     quota: 'That account is near its usage limit. Choose another account or confirm.',
     noResult: 'That worker has not finished, so there is nothing to bring in yet.',

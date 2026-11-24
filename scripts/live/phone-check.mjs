@@ -111,7 +111,7 @@ try {
   check('too many wrong codes lock pairing, and Settings says so', (await host.call('phone.status', {})).pairingLocked === true);
 
   // 2. A headless iPhone-sized Chrome pairs through the QR address.
-  chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${PORTS.chrome}`, `--user-data-dir=${join(DIR, 'chrome')}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', 'about:blank'], { stdio: 'ignore', detached: true });
+  chrome = spawn(CHROME, ['--headless=new', '--use-mock-keychain', '--password-store=basic', `--remote-debugging-port=${PORTS.chrome}`, `--user-data-dir=${join(DIR, 'chrome')}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', 'about:blank'], { stdio: 'ignore', detached: true });
   const target = await until('chrome page', async () => (await (await fetch(`http://127.0.0.1:${PORTS.chrome}/json/list`)).json()).find((t) => t.type === 'page'), 30000);
   P = await Cdp.open(target.webSocketDebuggerUrl);
   P.ws.addEventListener('message', (m) => {
