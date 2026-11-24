@@ -59,15 +59,17 @@ export type ResumePlan =
   | { kind: 'open-held'; sessionId: string; projectId: string }
   | { kind: 'import'; projectId: string }
   | { kind: 'add-and-import'; folder: string }
-  | { kind: 'read-only' }
+  | { kind: 'read-only'; why?: string }
   | { kind: 'none' };
 
 const trimSlash = (p: string): string => (p.length > 1 ? p.replace(/\/+$/, '') : p);
 
 /** Held by a chat here: open that chat. Codex: read-only. A folder that is a project: import there. A folder that is not: add it, then import. Else nothing. */
-export function resumePlan(hit: { cli: RecallCliId; folder: string; held?: { sessionId: string; projectId: string } | undefined }, projectByFolder: ReadonlyMap<string, string>): ResumePlan {
+export function resumePlan(hit: { cli: RecallCliId; folder: string; held?: { sessionId: string; projectId: string } | undefined; account?: string | undefined }, projectByFolder: ReadonlyMap<string, string>): ResumePlan {
   if (hit.held) return { kind: 'open-held', sessionId: hit.held.sessionId, projectId: hit.held.projectId };
   if (!OUTSIDE_OPENABLE.has(hit.cli)) return { kind: 'read-only' };
+  // ticket 1405: the import reads the default Claude folder; a chat in another account's folder is read here, not resumed by it.
+  if (hit.account) return { kind: 'read-only', why: RECALL.page.otherAccountWhy(hit.account) };
   if (!hit.folder) return { kind: 'none' };
   const id = projectByFolder.get(trimSlash(hit.folder));
   return id ? { kind: 'import', projectId: id } : { kind: 'add-and-import', folder: hit.folder };

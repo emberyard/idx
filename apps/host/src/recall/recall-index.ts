@@ -473,9 +473,14 @@ export class RecallIndex {
     }));
   }
 
+  /** IDX-1405: names the app account whose folder holds a chat file (set by the service; absent = no account folders). */
+  accountOf: ((path: string) => string | undefined) | undefined;
+
   private toHit(c: ChatRow, a: { seq: number; role: string; snip: string; hits: number; ts: number }, plain?: string): RecallHit {
     const { snippet, matches } = plain === undefined ? marks(scrubSecrets(a.snip)) : { snippet: plain, matches: [] as Array<[number, number]> };
+    const account = this.accountOf?.(c.path);
     return {
+      ...(account ? { account } : {}),
       id: String(c.id), cli: c.cli, nativeId: c.native_id, title: chatTitle(c), folder: c.folder, startedAt: c.started, updatedAt: c.updated, agent: c.agent === 1,
       seq: a.seq, role: a.role === 'user' ? 'user' : 'assistant', snippet, matches, hits: a.hits, ts: a.ts, repeats: [],
     };
@@ -512,6 +517,7 @@ export class RecallIndex {
     return {
       id: String(c.id), cli: c.cli, nativeId: c.native_id, title: chatTitle(c), folder: c.folder, startedAt: c.started, updatedAt: c.updated, agent: c.agent === 1,
       total: c.n, messages: [...keep.values()].sort((a, b) => a.seq - b.seq), cut,
+      ...(this.accountOf?.(c.path) ? { account: this.accountOf(c.path)! } : {}),
     };
   }
 

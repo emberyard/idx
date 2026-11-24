@@ -30,6 +30,8 @@ export const RecallHit = z.object({
   held: z.object({ sessionId: z.string(), projectId: z.string(), messageId: z.string().optional() }).optional(),
   /** Other chats that look like repeats of this one (same tool, folder and first message), newest first. */
   repeats: z.array(z.object({ id: z.string(), updatedAt: z.number() })),
+  /** IDX-1405: the app's Claude account whose own folder holds this chat (absent = the default ~/.claude). */
+  account: z.string().optional(),
 });
 export type RecallHit = z.infer<typeof RecallHit>;
 
@@ -123,6 +125,8 @@ export const RecallRead = z.object({
   cut: z.boolean(),
   /** The IDX chat that holds this conversation, if one does (open that instead of the reader). */
   heldBy: z.object({ sessionId: z.string(), projectId: z.string() }).optional(),
+  /** IDX-1405: the app's Claude account whose own folder holds this chat (absent = the default ~/.claude). */
+  account: z.string().optional(),
   /** The IDX project whose folder this chat ran in, if one (it can be opened as a chat there). */
   projectId: z.string().optional(),
 });
