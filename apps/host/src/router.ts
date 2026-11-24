@@ -483,12 +483,14 @@ export function registerCoreHandlers(
   }));
   server.handle('account.models', async (p) => {
     // The built-in Claude account keeps the existing path: live chat list, then the shared cache / cold-start probe.
+    // Ticket 1389: opening the picker never starts an agent; only an explicit Refresh (`refresh: true`) may.
+    const probe = p.refresh === true;
     if (s.profiles.kind(p.id) === 'claude-default') {
-      const models = await s.sessions.models(undefined, p.id);
+      const models = await s.sessions.models(undefined, p.id, { probe });
       return { models, source: models.length ? 'cli' as const : 'none' as const };
     }
     if (!s.accounts) return { models: [], source: 'none' as const };
-    return s.accounts.models(p.id);
+    return s.accounts.models(p.id, { probe });
   });
   server.handle('account.localOffer', async () => (s.accounts ? s.accounts.localOffer() : { models: [] }));
   server.handle('account.checkEndpoint', (p) => {

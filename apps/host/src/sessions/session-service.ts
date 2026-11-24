@@ -2169,7 +2169,7 @@ export class SessionService {
    * Model picker + sidebar names: the live driver's `supportedModels()` when the session runs (and the
    * cache is refreshed from it); otherwise the last list any Claude driver reported (IDX-10).
    */
-  async models(id: string | undefined, profileId?: string | undefined): Promise<ModelInfo[]> {
+  async models(id: string | undefined, profileId?: string | undefined, opts: { probe?: boolean } = {}): Promise<ModelInfo[]> {
     // IDX-38: a Gemini draft (no chat yet) has no model list until its CLI runs; never offer Claude's aliases.
     if (!id && profileId && this.deps.profiles.get(profileId).provider !== 'claude') return [];
     if (id) {
@@ -2192,7 +2192,7 @@ export class SessionService {
     }
     const cached = this.modelCache.read();
     // Nothing ever seen (first launch): wait for the CLI's own list instead of showing only "default".
-    return cached.length > 0 || !this.deps.modelProbe ? cached : this.probeModels();
+    return cached.length > 0 || !this.deps.modelProbe || opts.probe === false ? cached : this.probeModels();
   }
 
   /** Startup: probe the CLI's model list when the cache is missing or older than MODELS.probeMaxAgeMs. Never throws. */

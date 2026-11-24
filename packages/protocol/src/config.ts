@@ -16543,4 +16543,7 @@ export const LAST_USED = {
   resetHint: 'Clears the model, mode, effort and account remembered for this agent. The next new chat uses the built-in defaults.',
   /** A remembered model or account is gone. Never an error. */
   gone: 'That choice is no longer available, so the default is used.',
+  /** Ticket 1389: said once, naming what went and what is used now. */
+  goneAccount: (cli: string, now: string): string => `The ${cli} account you used last is gone, so this chat starts on ${now}.`,
+  goneModel: (model: string, now: string): string => `${model} is not offered any more, so this chat starts on ${now}.`,
 } as const;

@@ -431,7 +431,8 @@ export const methods = {
     result: z.object({ models: z.array(ModelInfo), baseUrl: z.string().optional() }),
   },
   'account.models': {
-    params: ById,
+    /** Ticket 1389: `refresh` asks the agent for its list now (an explicit Refresh); without it the remembered list answers and nothing is started. */
+    params: ById.extend({ refresh: z.boolean().optional() }),
     result: z.object({
       models: z.array(ModelInfo), source: z.enum(['cli', 'configured', 'acp', 'cache', 'none']), detail: z.string().optional(),
       /** IDX-98: the agent's own session mode ids as its CLI reported them (Gemini ACP `availableModes`); absent = not known. */

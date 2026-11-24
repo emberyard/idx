@@ -1482,6 +1482,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   void sessions.refreshModelsIfStale();
   // IDX-98: every account's model + mode lists warm in the background, so a new chat's menus are ready before a send.
   void accounts.warm().catch((err: unknown) => { log('account model warm-up failed', err); });
+  // Ticket 1389: the lists the picker shows are kept fresh here, on a schedule, never when a menu opens.
+  setInterval(() => { void accounts.warm().catch((err: unknown) => { log('account model refresh failed', err); }); }, ACCOUNTS.usage.modelsTtlMs / 2).unref();
   void agentsHere?.refresh().catch(() => undefined); // ticket 1384: in the background; never before the window
   // Ticket 1382: this start counts toward the crash-loop check (more than 3 starts in 10 minutes: nothing carries on by itself).
   phase('restart ledger', () => { sessions.restart.noteLaunch(); }, undefined);
