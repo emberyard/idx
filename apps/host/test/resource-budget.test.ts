@@ -128,4 +128,21 @@ describe('reading the machine', () => {
     sim = undefined;
     expect((await b.refresh()).maxLive).toBe(CHAT_PROCESSES.budget.floorChats);
   });
+  it('a slower sample does not overwrite a newer one', async () => {
+    let releaseOld: (m: MachineState) => void = () => undefined;
+    let releaseNew: (m: MachineState) => void = () => undefined;
+    const older = new Promise<MachineState>((resolve) => { releaseOld = resolve; });
+    const newer = new Promise<MachineState>((resolve) => { releaseNew = resolve; });
+    let n = 0;
+    const b = new ResourceBudget({ machine: () => (n++ === 0 ? older : newer), chats: async () => [] });
+    const first = b.refresh();
+    const second = b.refresh();
+    releaseNew(mac(192, 10, 'normal', 8));
+    await second;
+    const kept = b.current().availableBytes;
+    releaseOld(mac(192, 90, 'normal', 8));
+    await first;
+    expect(b.current().availableBytes).toBe(kept);
+    expect(kept).toBe(10 * GB);
+  });
 });

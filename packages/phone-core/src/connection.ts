@@ -9,6 +9,9 @@ export type ConnState = 'connecting' | 'online' | 'offline' | 'unpaired';
 type AnyHandler = (payload: unknown) => void;
 
 const RETRY_MS = PHONE_REMOTE.app.retryMs;
+/** Unknown event names kept for About. Further names fold into one bucket so a noisy Mac cannot grow this without limit. */
+const SKIPPED_EVENT_CAP = 40;
+const SKIPPED_EVENT_OVERFLOW = '…';
 
 /** The wait before reconnect attempt `n` (0-based): growing, the last one repeats. */
 export const retryDelay = (attempt: number): number => RETRY_MS[Math.min(Math.max(0, attempt), RETRY_MS.length - 1)]!;
@@ -214,7 +217,8 @@ export class Connection {
   private attachHandlers(client: RpcClient): void {
     const attach = client.on.bind(client) as unknown as (event: string, handler: AnyHandler) => () => void;
     for (const [event, set] of this.handlers) {
-      for (const h of set) attach(event, (payload) => { if (this.client === client) h(payload); });
+      // `set.has(h)`: a handler removed after this socket opened stops here (its own off() reached only the socket it was added on).
+      for (const h of set) attach(event, (payload) => { if (this.client === client && set.has(h)) h(payload); });
     }
   }
 
@@ -249,8 +253,31 @@ export class Connection {
     for (const l of this.stateListeners) l(s);
   }
 
+  private noteSkip(info: { kind: 'item' | 'event'; name: string; count: number }): void {
+    if (info.kind === 'item') {
+      this.skipped.items += info.count;
+      return;
+    }
+    const events = this.skipped.events;
+    const prev = events.get(info.name);
+    if (prev !== undefined) {
+      events.set(info.name, prev + info.count);
+      return;
+    }
+    const room = SKIPPED_EVENT_CAP - (events.has(SKIPPED_EVENT_OVERFLOW) ? 0 : 1);
+    if (info.name !== SKIPPED_EVENT_OVERFLOW && events.size < room) {
+      events.set(info.name, info.count);
+      return;
+    }
+    events.set(SKIPPED_EVENT_OVERFLOW, (events.get(SKIPPED_EVENT_OVERFLOW) ?? 0) + info.count);
+  }
+
   private connect(): void {
     if (this.stopped) return;
+    if (this.timer) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
     if (this.state !== 'online') this.set('connecting');
     // retryNow can run while this one is still connecting. Drop the socket we are replacing so its close
     // does not open a third one, and so a late frame on it is not applied beside the new socket.
@@ -261,10 +288,7 @@ export class Connection {
     }
     const client = createRpcClient(this.socket(this.activeUrl), {
       lenient: true,
-      onSkipped: (i) => {
-        if (i.kind === 'item') this.skipped.items += i.count;
-        else this.skipped.events.set(i.name, (this.skipped.events.get(i.name) ?? 0) + i.count);
-      },
+      onSkipped: (i) => this.noteSkip(i),
     });
     this.client = client;
     this.attachHandlers(client);
@@ -305,6 +329,8 @@ export class Connection {
       if (this.stopped) return;
       const opened = state === true || state.opened;
       void (opened ? Promise.resolve(true) : this.probePaired().catch(() => true)).then((paired) => {
+        // stop(), retryNow() or a newer socket can win while the pairing probe is still in flight.
+        if (this.stopped || (this.client !== null && this.client !== client)) return;
         if (!paired) {
           this.set('unpaired');
           return;
@@ -319,6 +345,7 @@ export class Connection {
         // A working connection that drops tries home again at once when there are other addresses to fall to.
         const delay = nextAddress || (opened && this.urls.length > 1) ? 0 : retryDelay(this.attempt);
         if (!nextAddress) this.attempt += 1;
+        if (this.timer) clearTimeout(this.timer);
         this.timer = setTimeout(() => this.connect(), delay);
       });
     });
@@ -385,7 +412,7 @@ export class Connection {
     set.add(handler as AnyHandler);
     const current = this.client;
     const off = current?.on(event, ((payload) => {
-      if (this.client !== current) return;
+      if (this.client !== current || !set.has(handler as AnyHandler)) return;
       handler(payload);
     }) as (payload: EventPayload<E>) => void);
     return () => { set.delete(handler as AnyHandler); off?.(); };

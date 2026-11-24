@@ -24,7 +24,7 @@ const msg = (db: Db, sid: string, role: string, parts: string, ts: number): void
 
 interface Rig { svc: SyncCheckService; db: Db; labs: LabsService; gitCalls: string[][]; jiraCalls: string[]; now: { v: number } }
 
-function rig(o: { logs?: Record<string, string | null>; remote?: string | null; jira?: 'none' | 'unconfigured' | Record<string, { status: string; done: boolean } | Error>; state?: 'on' | 'limited' | 'off'; limitedTo?: string[]; projects?: Project[] } = {}): Rig {
+function rig(o: { logs?: Record<string, string | null>; remote?: string | null; jira?: 'none' | 'unconfigured' | Record<string, { status: string; done: boolean } | Error>; state?: 'on' | 'limited' | 'off'; limitedTo?: string[]; projects?: Project[]; hold?: (cwd: string, args: string[]) => Promise<void> } = {}): Rig {
   const db = openDatabase(':memory:');
   db.prepare("INSERT INTO projects (id, name, path, kind, created_at, last_opened_at) VALUES (?, 'idx', '/a', 'repo', 1, 1), (?, 'site', '/b', 'repo', 1, 1)").run(P1, P2);
   const labs = new LabsService({ db, log: () => undefined, features: LABS.features });
@@ -34,6 +34,7 @@ function rig(o: { logs?: Record<string, string | null>; remote?: string | null; 
   const now = { v: NOW };
   const logs = o.logs ?? { '/a': '', '/b': '' };
   const runGit = async (cwd: string, args: string[]): Promise<string | null> => {
+    if (o.hold) await o.hold(cwd, args);
     gitCalls.push([cwd, ...args]);
     if (args[0] === 'remote') return o.remote === undefined ? 'git@github.com:emberyard/idx.git' : o.remote;
     if (args[0] !== 'log') throw new Error(`fake git: unexpected ${args.join(' ')}`);
@@ -188,6 +189,34 @@ describe('Sync check service (IDX-520)', () => {
     r.now.v += 2;
     await r.svc.check({ refresh: true });
     expect(r.gitCalls.length).toBeGreaterThan(calls);
+  });
+
+  it('finishing one project does not drop another project that is still running', async () => {
+    const release: Record<string, () => void> = {};
+    const waits = new Map<string, Promise<void>>();
+    let hits = 0;
+    const r = rig({
+      logs: { '/a': '', '/b': '' },
+      hold: (cwd) => {
+        hits += 1;
+        let p = waits.get(cwd);
+        if (!p) { p = new Promise<void>((res) => { release[cwd] = res; }); waits.set(cwd, p); }
+        return p;
+      },
+    });
+    const a = r.svc.check({ projectId: P1 });
+    const b = r.svc.check({ projectId: P2 });
+    for (let i = 0; i < 50 && (release['/a'] === undefined || release['/b'] === undefined); i++) await new Promise((res) => setTimeout(res, 0));
+    expect(release['/a']).toBeTypeOf('function');
+    expect(release['/b']).toBeTypeOf('function');
+    release['/a']!();
+    await a;
+    const held = hits;
+    const again = r.svc.check({ projectId: P2 });
+    for (let i = 0; i < 20; i++) await new Promise((res) => setTimeout(res, 0));
+    expect(hits).toBe(held);
+    release['/b']!();
+    expect(await again).toBe(await b);
   });
 
   it('writes nothing to IDX\'s database either', async () => {

@@ -42,8 +42,8 @@ export function FileName({ fm }: { fm: FileModel }) {
   if (fm.file.oldPath) return <span data-path className="min-w-0 truncate type-code-inline" title={C.renamedFrom(fm.file.oldPath, fm.path)}>{C.renamedFrom(fm.file.oldPath, fm.path)}</span>;
   return (
     <span data-path className="flex min-w-0 items-baseline gap-2" title={tildePath(fm.path)}>
-      <span className="shrink-0 type-code-inline text-foreground">{name}</span>
-      {dir ? <span data-path-dir className="min-w-0 truncate text-left type-meta text-subtle-foreground [direction:rtl]"><bdi>{dir}</bdi></span> : null}
+      <span className="min-w-0 truncate type-code-inline text-foreground">{name}</span>
+      {dir ? <span data-path-dir className="min-w-0 shrink-[2] truncate text-left type-meta text-subtle-foreground [direction:rtl]"><bdi>{dir}</bdi></span> : null}
     </span>
   );
 }

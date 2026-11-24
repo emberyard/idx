@@ -21,7 +21,7 @@ export function BrowserConsoleDrawer({ tab, onClose }: { tab: BrowserTab; onClos
   const shown = onlyProblems ? entries.filter((e) => e.level === 'error' || e.level === 'warning') : entries;
   return (
     <section aria-label="Console" className="flex h-console-drawer shrink-0 flex-col border-t border-border bg-well">
-      <div className="flex h-row-slim shrink-0 items-center gap-2 px-2 text-xs">
+      <div className="flex min-h-row-slim min-w-0 shrink-0 flex-wrap items-center gap-2 px-2 text-xs">
         <span className="font-medium">Console</span>
         <button type="button" aria-pressed={!onlyProblems} onClick={() => setOnlyProblems((v) => !v)}
           className="rounded-sm px-1 text-muted-foreground transition-quick state-fill">{onlyProblems ? copy.filterShowAll : copy.filterShowProblems}</button>
@@ -41,7 +41,7 @@ export function BrowserConsoleDrawer({ tab, onClose }: { tab: BrowserTab; onClos
             e.level === 'error' && 'bg-danger-surface text-danger-text', e.level === 'warning' && 'bg-overlay-hover text-muted-foreground')}>
             {e.level === 'error' ? <CircleAlert aria-label="Error" className="mt-px size-icon-sm shrink-0" /> : e.level === 'warning' ? <TriangleAlert aria-label="Warning" className="mt-px size-icon-sm shrink-0" /> : <span className="size-icon-sm shrink-0" />}
             <span className="min-w-0 flex-1 whitespace-pre-wrap break-words">{e.message}</span>
-            {e.source ? <span className="shrink-0 text-muted-foreground">{e.source.split('/').pop()}:{e.line}</span> : null}
+            {e.source ? <span className="min-w-0 max-w-1/3 truncate text-muted-foreground">{e.source.split('/').pop()}:{e.line}</span> : null}
           </li>
         ))}
       </ol>
