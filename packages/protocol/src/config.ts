@@ -14924,6 +14924,7 @@ export const MODEL_SWITCHER = {
     /** Ticket 1402: the account row (an agent with several accounts): its name, and each account's hover. */
     accountRow: (agent: string): string => `${agent} accounts`,
     accountLead: 'Account',
+    accountKeys: '\u2325\u2190 \u2325\u2192 move between accounts; \u21b5 on a model uses it',
     /** What a click does: in use (nothing), use it (a new chat), move this chat to it (a started chat; asks first), show its models (another agent). */
     accountTip: (label: string, limit: string, act: 'inUse' | 'use' | 'move' | 'show'): string =>
       [label, limit || null, { inUse: 'This chat uses it', use: 'Click to use it', move: 'Click to move this chat to it (asks first)', show: 'Click to see its models' }[act]].filter(Boolean).join(' \u00b7 '),

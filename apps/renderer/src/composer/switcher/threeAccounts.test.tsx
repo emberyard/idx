@@ -120,6 +120,27 @@ describe('ticket 1402 three accounts of one agent', () => {
     expect(within(tray).getAllByRole('option').every((o) => o.id.includes('-opt-dub:'))).toBe(true);
   });
 
+  it('keys: ⌥← / ⌥→ step through the accounts (view only, no question); Enter on a model then asks to move a started chat', async () => {
+    const { user } = renderWithIdx(<Composer />, { client: host(), state: started() });
+    const tray = await openModelTray(user);
+    const row = within(tray).getByRole('group', { name: C.accountRow('Claude') });
+    await user.keyboard('{Alt>}{ArrowLeft}{/Alt}');
+    expect(within(row).getByRole('button', { name: /^Second/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(tray).getAllByRole('option').every((o) => o.id.includes('-opt-second:'))).toBe(true);
+    expect(screen.queryByTestId('switch-warning')).toBeNull();
+    await user.keyboard('{Alt>}{ArrowRight}{ArrowRight}{/Alt}');
+    expect(within(row).getByRole('button', { name: /^Dubmate/ })).toHaveAttribute('aria-pressed', 'true'); // stops at the end
+    await user.keyboard('{Alt>}{ArrowLeft}{ArrowLeft}{/Alt}{Enter}');
+    expect(await screen.findByTestId('switch-warning')).toBeInTheDocument();
+  });
+
+  it('keys: in a new chat, ⌥→ then Enter takes that account with the highlighted model', async () => {
+    const { user, store } = renderWithIdx(<Composer />, { client: host(), state: draft() });
+    await openModelTray(user);
+    await user.keyboard('{Alt>}{ArrowLeft}{/Alt}{Enter}');
+    expect(store.getState().draft.profileId).toBe('second');
+  });
+
   it('an agent with one account shows no account row and no account on the chip', async () => {
     const one = { ...base, profiles: [dub, gem], activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', model: 'opus', profileId: 'dub' }) } } as never;
     const { user } = renderWithIdx(<Composer />, { client: host(), state: one });

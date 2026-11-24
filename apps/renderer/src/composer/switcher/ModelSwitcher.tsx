@@ -502,7 +502,16 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setKeyNav(true); setActive(moveHighlight(visible, active, e.key === 'ArrowDown' ? 1 : -1)); return; }
     if (e.key === 'Enter') { e.preventDefault(); if (activeRow) choose(activeRow); return; }
     if ((e.metaKey || e.ctrlKey) && /^[1-9]$/.test(e.key)) { e.preventDefault(); e.stopPropagation(); const r = visible[Number(e.key) - 1]; if (r) choose(r, null, true); return; }
-    if (query === '' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+    // Ticket 1402: ⌥← / ⌥→ step through the account row (only the view: Enter on a model then uses that account, a started chat after the
+    // usual warning). Never a question per key press.
+    if (e.altKey && !e.metaKey && !e.ctrlKey && stripGroup && stripAccounts.length > 1 && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      e.preventDefault();
+      const at = Math.max(0, stripAccounts.findIndex((a) => a.id === stripView?.id));
+      const next = stripAccounts[Math.min(stripAccounts.length - 1, Math.max(0, at + (e.key === 'ArrowRight' ? 1 : -1)))]!;
+      setAcctView((v) => ({ ...v, [groupKey(stripGroup)]: next.id })); setExpanded(false);
+      return;
+    }
+    if (query === '' && !e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       e.preventDefault();
       const at = chipIds.indexOf(chip);
       pickChip(chipIds[Math.min(chipIds.length - 1, Math.max(0, at + (e.key === 'ArrowRight' ? 1 : -1)))]!);
@@ -684,8 +693,8 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
               </IconButton>
             </div>
             {stripGroup && stripAccounts.length > 1 ? (
-              <div role="group" aria-label={C.accountRow(stripGroup.name)} data-account-row className="flex flex-wrap items-center gap-1 pb-1.5">
-                <span aria-hidden className="px-1.5 type-meta text-subtle-foreground">{C.accountLead}</span>
+              <div role="group" aria-label={C.accountRow(stripGroup.name)} aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight" data-account-row className="flex flex-wrap items-center gap-1 pb-1.5">
+                <Tooltip label={C.accountKeys}><span className="px-1.5 type-meta text-subtle-foreground">{C.accountLead}</span></Tooltip>
                 {stripAccounts.map((a) => {
                   const lim = limitShort(a.limit);
                   const inUse = a.id === currentId;
