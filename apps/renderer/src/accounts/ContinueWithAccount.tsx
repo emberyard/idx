@@ -27,7 +27,7 @@ export function ContinueWithAccount({ sessionId, label = ACCOUNTS.copy.continueW
           onSelect: () => flow.ask(p),
         }))}
         trigger={(t) => link
-          ? <TextLink {...t} tone="muted" data-testid="limit-switch-account" className="shrink-0 no-underline before:mr-1.5 before:content-['·']">{label}</TextLink>
+          ? <TextLink {...t} tone="muted" data-testid="limit-switch-account" className="shrink-0 no-underline">{label}</TextLink>
           : <Button {...t} size="sm" variant={variant} className="shrink-0" data-testid="limit-switch-account">{label}<ChevronDown /></Button>} />
       {flow.dialogs}
     </>

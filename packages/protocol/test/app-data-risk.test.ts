@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { judgeTool, zoneOf } from '../src/approvals.js';
-import { bypassVerdict, type BypassContext } from '../src/bypass-policy.js';
+import { bypassVerdict, isAppDataHold, type BypassContext } from '../src/bypass-policy.js';
 
 /**
  * IDX-1334: IDX's own data (the lockfile, the secrets key, the database, the data folders of stable, nightly and dev) is a sensitive path: a
@@ -115,5 +115,14 @@ describe('IDX-1406 here-doc quoting', () => {
   it('back-ticks in a quoted here-doc are text; in an unquoted one they run', () => {
     expect(sh("cat > b.md <<'EOF'\nSee (`~/Library/Application Support/IDX*`)\nEOF").held).toBe(false);
     expect(sh('cat > b.md <<EOF\n$(cat ~/Library/Application\\ Support/IDX/host.json)\nEOF')).toMatchObject({ held: true, category: 'app-data' });
+  });
+});
+
+describe('IDX-1406 + IDX-1404 the card knows an app-data hold by its new kind too', () => {
+  it('isAppDataHold reads the app-data key of a held request, and old always-ask rows still', () => {
+    expect(isAppDataHold(sh('sqlite3 -readonly "$HOME/Library/Application Support/IDX/idx.db" .tables').key)).toBe(true);
+    expect(isAppDataHold(bypassVerdict('Read', { file_path: `${AS}/IDX/host.json` }, ctx).key)).toBe(true);
+    expect(isAppDataHold('always-ask:app data')).toBe(true);
+    expect(isAppDataHold('publish:npm publish')).toBe(false);
   });
 });

@@ -132,7 +132,7 @@ function bashVerdict(raw: string, outer: WalkContext, depth: number): BypassVerd
   // IDX-1334 / IDX-1406: a line that acts on IDX's own data (a substitution or quoted path included; never here-doc text, echo words or
   // comments) is the app-data kind: held only when the person chose it, otherwise it runs and is reported like any risky kind.
   if (namesAppData(command)) {
-    const v = held('app-data', 'app data', APP_DATA_REASON(command.length > 120 ? `${command.slice(0, 119)}…` : command), { ruleId: 'app.data', level: 'serious' });
+    const v = held('app-data', 'app data', APP_DATA_REASON(command), { ruleId: 'app.data', level: 'serious' });
     if (stopAt(v, ctx)) return v;
   }
   // IDX-916: a here-doc body fed to a program (`python3 - <<'PY'`, `cat > f <<EOF`) is text for it, not shell steps; a shell's body is kept.
@@ -788,3 +788,6 @@ function ghVerdict(rest: readonly string[], j: Judgement): BypassVerdict | null 
   if (!isHeld) return allowed({ ...j, level: 'caution', reason: `gh ${group} ${action}`.trim() });
   return held('publish', `gh ${group} ${action}`, `gh ${group} ${action}: ${group === 'release' ? 'publishes a release' : group === 'workflow' ? 'starts or changes a GitHub workflow' : 'changes a repository on GitHub'}`, { ruleId: 'publish', level: 'serious' });
 }
+
+/** IDX-1404: a hold for IDX's own data (IDX-1334; IDX-1406: its own `app-data` kind, `always-ask:` kept for old log rows): its reason sentence covers the whole line, so the card pins no single step. */
+export const isAppDataHold = (key: string | undefined): boolean => key !== undefined && /^(always-ask|app-data):(.+ )?app data$/.test(key);

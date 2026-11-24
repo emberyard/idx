@@ -137,6 +137,8 @@ describe('OutsideChatsService', () => {
     allow();
     const g = await svc.open({ projectId: env.projectId, cli: 'gemini', nativeId: IDS.gemini });
     expect(g).toMatchObject({ kind: 'gemini', profileId: 'gemini', providerSessionId: `gemini:${IDS.gemini}`, status: 'idle' });
+    // IDX-1405: Gemini keeps no title: the chat takes its first prompt (as the list shows it), never "New chat".
+    expect(g.title).toBe(`Why is the ${WORDS.gemini} off?`);
     const k = await svc.open({ projectId: env.projectId, cli: 'grok', nativeId: IDS.grok });
     expect(k).toMatchObject({ kind: 'grok', profileId: 'grok', providerSessionId: IDS.grok, title: 'Retry budget for the uploader' });
     const c = await svc.open({ projectId: env.projectId, cli: 'cursor', nativeId: IDS.cursor });
