@@ -219,4 +219,23 @@ describe('IDX-1405 chats under the other Claude accounts', () => {
     expect(svc.folders({}).map((f) => f.folder).sort()).toEqual(['/work/idx', '/work/stenograph']);
     svc.stop();
   });
+
+  it("an account whose folder is the default one itself (spelled with ~ or a trailing slash) labels nothing; a ~/ folder of its own is read", async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'idx-recall-acct2-')));
+    dirs.push(root);
+    const home = join(root, 'home');
+    claudeChat(home, { id: 'c-main', cwd: '/work/idx', day: 1, turns: [['Main account question', 'Main answer']] });
+    claudeChat(join(home, 'other'), { id: 'c-tilde', cwd: '/work/x', day: 2, turns: [['Tilde account question', 'Answer']] });
+    const svc = new RecallService({
+      dataDir: root, log: () => {}, now: () => Date.now(), settings: { get: () => ({ sandboxCleanupDays: 14 }) as HostSettings },
+      homes: () => recallHomes(home, {}),
+      claudeFolders: () => [{ folder: '~/.claude/', label: 'Main again' }, { folder: `${home}/.claude`, label: 'Main twice' }, { folder: '~/other/.claude', label: 'Tilde account' }],
+    });
+    await svc.passNow();
+    const all = svc.recent({ limit: 50 });
+    expect(all.map((h) => h.nativeId).sort()).toEqual(['c-main', 'c-tilde']);
+    expect(all.find((h) => h.nativeId === 'c-main')?.account).toBeUndefined();
+    expect(all.find((h) => h.nativeId === 'c-tilde')?.account).toBe('Tilde account');
+    svc.stop();
+  });
 });

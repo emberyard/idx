@@ -18,6 +18,8 @@ export const RECALL = {
   /** Id prefix of the quiet line a chat shows when it read another chat. */
   noticePrefix: 'past-chat-read:',
   /** Bumped when the tables change: an index of another version is dropped and rebuilt (it is only a cache). */
+  /** IDX-1405: how long the list of Claude account folders is reused (labelling a page of rows asks the profiles once). */
+  accountFoldersCacheMs: 5000,
   schemaVersion: 2, // IDX-1405: Cursor chats carry their folder, Grok's opening line drops the <user_query> tags (a rebuild fills both)
   /** Defaults of the two host settings (Settings > Data and Settings > Connections; each has Reset to default). */
   defaults: { index: true, tools: true },
