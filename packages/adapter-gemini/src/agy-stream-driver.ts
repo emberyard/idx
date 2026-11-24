@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { readFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { createInterface } from 'node:readline'
+import { createInterface, type Interface } from 'node:readline'
 import { AGY_CHAT, GEMINI_ERRORS, INTERRUPT } from '@idx/protocol/config'
 import type {
   CommandInfo, DriverEvents, DriverMessage, FileChange, IdxPermissionMode, ModelOption, Part, PermissionAnswer,
@@ -48,7 +48,7 @@ interface Turn {
   done: Promise<void>
   finish(): void
 }
-interface Proc { p: AcpProcess; stderr: string; ready: boolean; queue: string[]; settle: ReturnType<typeof setTimeout> | undefined; dead: boolean; skipPermissions: boolean }
+interface Proc { p: AcpProcess; stderr: string; ready: boolean; queue: string[]; settle: ReturnType<typeof setTimeout> | undefined; dead: boolean; skipPermissions: boolean; readers: Interface[] }
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 const AUTH_PROMPT = new RegExp(AGY_CHAT.authPromptPattern, 'i')
@@ -94,6 +94,8 @@ export class AgyStreamDriver implements SessionDriver {
   #signedIn = false
   /** Serialises spawns (two quick sends must not start two processes). */
   #spawnChain: Promise<unknown> = Promise.resolve()
+  /** stop() bumps this. A spawn that is still in its sign-in probe must not start a process afterwards. */
+  #life = 0
   #sendChain: Promise<unknown> = Promise.resolve()
 
   constructor(sessionId: string, deps: AgyStreamDeps) {
@@ -215,6 +217,7 @@ export class AgyStreamDriver implements SessionDriver {
   async supportedCommands(): Promise<CommandInfo[]> { return [] }
 
   async stop(): Promise<void> {
+    this.#life++
     const turn = this.#turn
     if (turn) { turn.interrupted = true; this.#endTurn(turn, { status: 'CANCELED' }) }
     this.#resolveRetry('cancelled')
@@ -233,15 +236,18 @@ export class AgyStreamDriver implements SessionDriver {
     const env: Record<string, string> = {}
     for (const [k, v] of Object.entries({ ...(this.#d.baseEnv ?? {}), ...opts.profileEnv })) if (typeof v === 'string') env[k] = v
     this.#env = env
+    const life = this.#life
     if (this.#conversationId !== undefined) this.events.emit('providerSession', { providerSessionId: this.providerSessionId! })
     try {
       await this.#serialSpawn()
     } catch (err) {
+      if (life !== this.#life) { this.#kill(); this.#setStatus('idle'); return }
       const message = errMsg(err)
       this.events.emit('failure', { message, ...(err instanceof AgySignedOutError ? { code: 'not_signed_in' } : {}) })
       this.#setStatus('error', message)
       throw err
     }
+    if (life !== this.#life) { this.#kill(); this.#setStatus('idle'); return }
     const detail = AGY_STREAM_MODE[this.#mode].detail
     this.events.emit('init', {
       providerSessionId: this.providerSessionId ?? '', model: this.#model ?? '', permissionMode: this.#mode,
@@ -275,9 +281,12 @@ export class AgyStreamDriver implements SessionDriver {
   }
 
   async #spawn(): Promise<Proc> {
+    const life = this.#life
     this.#kill()
     const file = await this.#d.agyPath()
+    if (life !== this.#life) throw new Error('stopped')
     await this.#ensureSignedIn(file)
+    if (life !== this.#life) throw new Error('stopped')
     const skip = this.#wantSkip()
     // A one-off approval is consumed here: only this process runs with approvals off.
     this.#retrySkip = false
@@ -289,13 +298,24 @@ export class AgyStreamDriver implements SessionDriver {
     ]
     const env = { ...this.#env, PATH: [dirname(file), this.#env.PATH].filter((x) => x !== undefined && x !== '').join(':') }
     const p = (this.#d.spawn ?? realAcpSpawn)(file, args, { cwd: this.#cwd, env })
-    const proc: Proc = { p, stderr: '', ready: false, queue: [], settle: undefined, dead: false, skipPermissions: skip }
+    if (life !== this.#life) { try { p.kill('SIGTERM') } catch { /* already gone */ } throw new Error('stopped') }
+    const proc: Proc = { p, stderr: '', ready: false, queue: [], settle: undefined, dead: false, skipPermissions: skip, readers: [] }
     this.#proc = proc
     this.#stale = false
     // agy closing its stdin (EPIPE) ends the chat's process like an exit, never an uncaught error.
     p.stdin.on('error', (e: Error) => { if (!proc.dead) { proc.p.kill('SIGKILL'); this.#onExit(proc, null, null, e.message) } })
-    createInterface({ input: p.stdout }).on('line', (line) => this.#onLine(proc, line))
-    if (p.stderr) createInterface({ input: p.stderr }).on('line', (line) => this.#onStderr(proc, line))
+    const outRl = createInterface({ input: p.stdout })
+    outRl.on('error', () => undefined)
+    outRl.on('line', (line) => this.#onLine(proc, line))
+    proc.readers.push(outRl)
+    p.stdout.on('error', () => undefined)
+    if (p.stderr) {
+      const errRl = createInterface({ input: p.stderr })
+      errRl.on('error', () => undefined)
+      errRl.on('line', (line) => this.#onStderr(proc, line))
+      proc.readers.push(errRl)
+      p.stderr.on('error', () => undefined)
+    }
     p.on('error', (e) => this.#onExit(proc, null, null, e.message))
     p.on('exit', (code, signal) => this.#onExit(proc, code, signal))
     proc.settle = setTimeout(() => this.#markReady(proc), this.#d.readySettleMs ?? AGY_CHAT.readySettleMs)
@@ -321,10 +341,20 @@ export class AgyStreamDriver implements SessionDriver {
     this.#proc = null
     proc.dead = true
     if (proc.settle) clearTimeout(proc.settle)
+    for (const rl of proc.readers) { try { rl.close() } catch { /* already closed */ } }
+    proc.readers = []
     try { proc.p.stdin.end() } catch { /* already closed */ }
-    proc.p.kill('SIGTERM')
-    const t = setTimeout(() => { if (proc.p.exitCode === null) proc.p.kill('SIGKILL') }, AGY_CHAT.killGraceMs)
+    // A signalled child keeps exitCode null. Clear on exit, and do not SIGKILL a pid that already died.
+    let gone = false
+    const t = setTimeout(() => {
+      if (gone) return
+      const child = proc.p as AcpProcess & { signalCode?: NodeJS.Signals | null }
+      if (child.exitCode !== null || child.signalCode != null) return
+      child.kill('SIGKILL')
+    }, AGY_CHAT.killGraceMs)
     t.unref?.()
+    proc.p.on('exit', () => { gone = true; clearTimeout(t) })
+    proc.p.kill('SIGTERM')
   }
 
   async #runTurn(text: string): Promise<void> {
