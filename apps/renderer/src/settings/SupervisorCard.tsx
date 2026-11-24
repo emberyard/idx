@@ -1,7 +1,7 @@
 import { SUPERVISOR, resolveSupervisorLimit, supervisorRuleOn, type SupervisorRuleId } from '@idx/protocol/config-supervisor';
 import { TriangleAlert } from 'lucide-react';
 import type { SupervisorChat } from '@idx/protocol/supervisor';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatDuration, formatUsd } from '../lib/format';
 import { useActions, useClient, useIdx } from '../store/context';
 import { Input, Switch, TextLink, toast } from '../ui';
@@ -22,22 +22,33 @@ export function SupervisorCard() {
   const [list, setList] = useState<SupervisorList | null>(null);
   const [off, setOff] = useState<readonly string[]>([]);
   const [limits, setLimits] = useState<Readonly<Record<string, number>>>({});
-  const read = useCallback(() => { void Promise.resolve().then(() => client.call('supervisor.list', {})).then((l) => { if (l && Array.isArray(l.chats)) setList(l); }, () => undefined); }, [client]);
+  const live = useRef(true);
+  /** Once the person has changed a rule or a limit, a late settings.get must not put the old switches back. */
+  const edited = useRef(false);
+  const read = useCallback(() => { void Promise.resolve().then(() => client.call('supervisor.list', {})).then((l) => { if (live.current && l && Array.isArray(l.chats)) setList(l); }, () => undefined); }, [client]);
   useEffect(() => {
+    live.current = true;
+    edited.current = false;
     read();
-    void Promise.resolve().then(() => client.call('settings.get', {})).then((s) => { setOff(s?.supervisorOff ?? []); setLimits(s?.supervisorLimits ?? {}); }, () => undefined);
+    void Promise.resolve().then(() => client.call('settings.get', {})).then((s) => {
+      if (!live.current || edited.current) return;
+      setOff(s?.supervisorOff ?? []);
+      setLimits(s?.supervisorLimits ?? {});
+    }, () => undefined);
     const t = window.setInterval(read, SUPERVISOR.uiRefreshMs);
-    return () => { window.clearInterval(t); };
+    return () => { live.current = false; window.clearInterval(t); };
   }, [client, read]);
   const save = (patch: { supervisorOff?: SupervisorRuleId[]; supervisorLimits?: Record<string, number> }) => {
     void client.call('settings.set', patch).then(() => { read(); }, () => { toast({ title: "Setting wasn't saved", tone: 'error' }); });
   };
   const setRuleOn = (id: SupervisorRuleId, want: boolean) => {
+    edited.current = true;
     const next = (want ? off.filter((x) => x !== id) : [...off, id]) as SupervisorRuleId[];
     setOff(next);
     save({ supervisorOff: next });
   };
   const setLimit = (id: SupervisorRuleId, v: number | undefined) => {
+    edited.current = true;
     const next = { ...limits };
     if (v === undefined || v === SUPERVISOR.rules[id].defaultValue) delete next[id]; else next[id] = v;
     setLimits(next);
@@ -59,7 +70,7 @@ export function SupervisorCard() {
         ) : null}
       </Card>
       <Card>
-        <SettingRow k="supervisorOff" more={C.settingsNote} changed={off.length > 0} defaultLabel="All on" onReset={() => { setOff([]); save({ supervisorOff: [] }); }}
+        <SettingRow k="supervisorOff" more={C.settingsNote} changed={off.length > 0} defaultLabel="All on" onReset={() => { edited.current = true; setOff([]); save({ supervisorOff: [] }); }}
           below={(
             <ul>
               {SUPERVISOR.ids.map((id) => {
@@ -76,7 +87,7 @@ export function SupervisorCard() {
               })}
             </ul>
           )} />
-        <SettingRow k="supervisorLimits" changed={Object.keys(limits).length > 0} defaultLabel="10 / 3 / 4" onReset={() => { setLimits({}); save({ supervisorLimits: {} }); }}
+        <SettingRow k="supervisorLimits" changed={Object.keys(limits).length > 0} defaultLabel="10 / 3 / 4" onReset={() => { edited.current = true; setLimits({}); save({ supervisorLimits: {} }); }}
           below={(
             <ul>
               {SUPERVISOR.ids.filter((id) => SUPERVISOR.rules[id].limits.max > 0).map((id) => {
@@ -98,7 +109,8 @@ function LimitInput({ id, value, disabled, onCommit }: { id: SupervisorRuleId; v
   const C = SUPERVISOR.copy;
   const r = SUPERVISOR.rules[id];
   const [draft, setDraft] = useState(value ?? '');
-  useEffect(() => setDraft(value ?? ''), [value]);
+  const focused = useRef(false);
+  useEffect(() => { if (!focused.current) setDraft(value ?? ''); }, [value]);
   const bad = draft.trim() !== '' && !whole(id, draft);
   const commit = () => { if (!bad) onCommit(draft.trim()); };
   const label = `${r.word}: ${r.unit}`;
@@ -107,7 +119,7 @@ function LimitInput({ id, value, disabled, onCommit }: { id: SupervisorRuleId; v
       <div className="flex items-center gap-3">
         <span className="min-w-0 flex-1 type-ui">{label}</span>
         <Input size="sm" inputMode="numeric" aria-label={label} aria-invalid={bad} value={draft} placeholder={String(r.defaultValue)} disabled={disabled} className="w-24 text-right tabular-nums"
-          onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') commit(); }} />
+          onChange={(e) => setDraft(e.target.value)} onFocus={() => { focused.current = true; }} onBlur={() => { focused.current = false; commit(); }} onKeyDown={(e) => { if (e.key === 'Enter') commit(); }} />
       </div>
       {bad ? <p role="alert" className="type-meta text-danger-text">{C.invalid(r.limits.min, r.limits.max)}</p> : null}
     </div>
