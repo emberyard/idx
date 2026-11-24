@@ -294,8 +294,11 @@ export class OutsideChatsService {
       out = await s.importTerminal(project.id, entry.nativeId, ref.permissionMode);
     } else {
       const parsed = await this.parse(project, entry);
+      // IDX-1405: a store with no title of its own (Gemini, an unnamed Cursor chat) takes its first prompt, as the list shows it; never "New chat".
+      const firstUser = parsed ? said(parsed.messages).find((l) => l.role === 'user')?.text : undefined;
+      const first = entry.summary?.firstPrompt ?? entry.firstPrompt ?? firstUser;
       const common = {
-        projectId: project.id, title: entry.title, firstPrompt: entry.summary?.firstPrompt ?? entry.firstPrompt, createdAt: entry.createdAt,
+        projectId: project.id, title: entry.title ?? (first ? oneLine(first, OUTSIDE_CHATS.titleChars) : undefined), firstPrompt: first, createdAt: entry.createdAt,
         lastModified: Math.max(0, Math.round(entry.lastModified)), messages: parsed?.messages ?? [], ...(ref.permissionMode ? { permissionMode: ref.permissionMode } : {}),
       };
       if (entry.cli === 'gemini') {

@@ -23,7 +23,7 @@ describe('approval card titles', () => {
     ['echo "x" > notes.txt', 'Change files'], ['mkdir -p src/a', 'Create a folder'], ['ls -la', 'List files'], ['rg foo src', 'Search files'],
     ['node scripts/x.mjs', 'Run a script'], ['test -s ~/.cache/x && echo yes', 'Read files'],
     [`aws ec2 describe-key-pairs --region us-east-1; echo; test -s "$HOME/.cache/huggingface/token" && echo HF_TOKEN_PRESENT || echo NO_TOKEN; aws ec2 describe-instances --region us-east-1`, 'Read from AWS'],
-    ['aws ec2 terminate-instances --instance-ids i-1', 'Delete AWS resources'], ['frobnicate --all', 'Run a command'], ['docker ps', 'Check containers'],
+    ['aws ec2 terminate-instances --instance-ids i-1', 'Delete AWS resources'], ['frobnicate --all', 'Run a shell command'], ['docker ps', 'Check containers'],
   ])('%s → %s', (command, title) => { expect(commandTitle(command, ctx)).toBe(title); });
   it('every corpus command gets a short title that never names the agent', () => {
     for (const [c] of CORPUS) {

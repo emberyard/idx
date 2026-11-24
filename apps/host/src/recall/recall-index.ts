@@ -5,7 +5,7 @@ import Database from 'better-sqlite3';
 import { matchExpression } from '@idx/protocol/config';
 import { RECALL, RECALL_CLIS, recallWords, scrubSecrets, type RecallCliId as RecallCli } from '@idx/protocol/config-recall';
 import { LIBRARY } from '@idx/protocol/config-search';
-import type { RecallHit, RecallMessage, RecallRead, RecallRecentParams, RecallSearchParams } from '@idx/protocol/schemas';
+import type { RecallFolder, RecallFoldersParams, RecallHit, RecallMessage, RecallRead, RecallRecentParams, RecallSearchParams } from '@idx/protocol/schemas';
 import { restrictDatabaseFiles } from '../db/database.js';
 import { readHead, readLinesFrom } from './lines.js';
 import { geminiWhole, grokSummary, LINE_READERS, listAgySummaries, listChatFiles, type ChatFile, type LineMeta, type LineOut, type RecallHomes, type Said } from './sources.js';
@@ -438,7 +438,8 @@ export class RecallIndex {
     const where: string[] = ['n > 0'];
     const args: Record<string, string | number> = { limit };
     if (p.cli) { where.push('cli = @cli'); args.cli = p.cli; }
-    if (p.folder) { where.push("lower(folder) LIKE @folder ESCAPE '\\'"); args.folder = `%${p.folder.toLowerCase().replace(/[\\%_]/g, (c) => `\\${c}`)}%`; }
+    if (p.folder !== undefined && p.exact) { where.push('folder = @folder'); args.folder = p.folder; }
+    else if (p.folder) { where.push("lower(folder) LIKE @folder ESCAPE '\\'"); args.folder = `%${p.folder.toLowerCase().replace(/[\\%_]/g, (c) => `\\${c}`)}%`; }
     if (p.ownOnly) where.push('agent = 0');
     if (p.before !== undefined) {
       const id = Number(p.beforeId);
@@ -450,6 +451,26 @@ export class RecallIndex {
       const snippet = scrubSecrets(oneLine(c.first_prompt, RECALL.text.shownTitleChars));
       return this.toHit(c, { seq: 0, role: 'user', snip: '', hits: 0, ts: c.updated }, snippet);
     });
+  }
+
+  /**
+   * IDX-1405: the folders chats were saved in, the folder with the newest chat first, each with its count, its tools and its newest
+   * `RECALL.folders.chatsEach` chats. Same filters as `recent` (tool, own chats only). '' = chats whose store keeps no folder.
+   */
+  folders(p: RecallFoldersParams): Array<Omit<RecallFolder, 'chats'> & { chats: RecallHit[] }> {
+    const F = RECALL.folders;
+    const where: string[] = ['n > 0'];
+    const args: Record<string, string | number> = { limit: Math.min(p.limit ?? F.defaultLimit, F.maxLimit), offset: p.offset ?? 0 };
+    if (p.cli) { where.push('cli = @cli'); args.cli = p.cli; }
+    if (p.ownOnly) where.push('agent = 0');
+    const rows = this.db.prepare(`SELECT folder, COUNT(*) AS count, MAX(updated) AS updated, GROUP_CONCAT(DISTINCT cli) AS clis FROM chats
+      WHERE ${where.join(' AND ')} GROUP BY folder ORDER BY updated DESC, folder LIMIT @limit OFFSET @offset`).all(args) as Array<{ folder: string; count: number; updated: number; clis: string | null }>;
+    const known = new Set<string>(RECALL_CLIS);
+    return rows.map((r) => ({
+      folder: r.folder, count: r.count, updatedAt: r.updated,
+      clis: (r.clis ?? '').split(',').filter((c): c is RecallCli => known.has(c)).sort((a, b) => RECALL_CLIS.indexOf(a) - RECALL_CLIS.indexOf(b)),
+      chats: this.recent({ folder: r.folder, exact: true, limit: F.chatsEach, ...(p.cli ? { cli: p.cli } : {}), ...(p.ownOnly ? { ownOnly: true } : {}) }),
+    }));
   }
 
   private toHit(c: ChatRow, a: { seq: number; role: string; snip: string; hits: number; ts: number }, plain?: string): RecallHit {

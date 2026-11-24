@@ -1,12 +1,12 @@
 import { RECALL, RECALL_CLI_NAMES, RECALL_CLIS, type RecallCliId } from '#config';
-import { ChevronDown, Copy, Ellipsis, History, Search } from 'lucide-react';
+import { ChevronDown, ChevronLeft, Copy, Ellipsis, Folder, FolderPlus, History, Search } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { RecallHit, RecallStatus } from '../host/rpc';
+import type { RecallFolder, RecallHit, RecallStatus } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { formatAge } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { shortPath } from '../browse/Browser';
-import { openPastChat, projectsByFolder, resumePlan, whenText, whereText } from '../recall/pastChat';
+import { continueHere, folderName, openPastChat, projectsByFolder, resumePlan, whenText, whereText } from '../recall/pastChat';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { isListedProject, projectLabel } from '../store/selectors';
 import { Badge, Button, DropdownMenu, EmptyState, IconButton, SearchField, Segmented, SkeletonList, Switch, toast, Tooltip, Truncate, type MenuEntry, VirtualList } from '../ui';
@@ -30,13 +30,15 @@ function MoreRow({ onVisible }: { onVisible(): void }) {
   return <p role="status" className="flex h-full items-center px-3 text-xs text-muted-foreground">{P.loadingMore}</p>;
 }
 
-function Row({ hit, now, projects, projectByFolder, onResume, onRead }: {
+function Row({ hit, now, projects, projectByFolder, onResume, onRead, inFolder = false }: {
   hit: RecallHit; now: number; projects: Readonly<Record<string, { id: string; name: string; path: string }>>; projectByFolder: ReadonlyMap<string, string>;
   onResume(hit: RecallHit): void; onRead(hit: RecallHit): void;
+  /** ticket 1405: under its folder's header the second line is the opening message (the folder is already said above). */
+  inFolder?: boolean;
 }) {
   const plan = resumePlan(hit, projectByFolder);
   const projectId = projectByFolder.get(hit.folder.replace(/\/+$/, ''));
-  const where = whereText(projectId && projects[projectId] ? projects[projectId]!.name : undefined, hit.folder, shortPath);
+  const where = inFolder ? (hit.snippet && hit.snippet !== hit.title ? hit.snippet : '') : whereText(projectId && projects[projectId] ? projects[projectId]!.name : undefined, hit.folder, shortPath);
   const cliName = RECALL_CLI_NAMES[hit.cli];
   const copy = P.resumeCommand[hit.cli];
   const menu: MenuEntry[] = copy ? [{ kind: 'item', id: 'copy-resume', label: P.copyResume, icon: Copy,
@@ -44,16 +46,16 @@ function Row({ hit, now, projects, projectByFolder, onResume, onRead }: {
   return (
     <div role="listitem" data-testid="past-chat-row" data-past-chat={hit.id} data-cli={hit.cli} data-held={hit.held ? '' : undefined} className="group flex h-full items-center gap-3 rounded-md px-3 text-sm transition-quick state-fill">
       <PastCliMark cli={hit.cli} />
-      <span className="flex min-w-0 flex-[3] flex-col justify-center">
+      <span className="flex min-w-0 flex-1 flex-col justify-center">
         <Truncate text={hit.title || RECALL.copy.untitled} className="font-medium text-foreground" />
         <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-          <Truncate text={where} full={hit.folder || undefined} className="min-w-0 max-w-64" />
+          {where ? <Truncate text={where} full={inFolder ? undefined : hit.folder || undefined} className="min-w-0" /> : null}
           {hit.agent ? <span>{RECALL.copy.agentTag}</span> : null}
         </span>
       </span>
       <span className="hidden w-52 shrink-0 text-xs tabular-nums text-muted-foreground @xl:block" data-testid="past-chat-when">{whenText(hit, now, formatAge)}</span>
-      <span className="flex w-16 shrink-0 justify-start">{hit.held ? <Badge tone="neutral">{P.inIdx}</Badge> : null}</span>
-      <div className="flex w-80 shrink-0 items-center justify-end gap-1">
+      {hit.held ? <span className="flex shrink-0 justify-start"><Badge tone="neutral">{P.inIdx}</Badge></span> : null}
+      <div className="flex shrink-0 items-center justify-end gap-1">
         {plan.kind === 'read-only' ? (
           <Tooltip label={P.readOnlyWhy(cliName)}>
             <span data-testid="past-chat-readonly" className="px-1 text-xs text-muted-foreground">{P.readOnly}</span>
@@ -73,6 +75,50 @@ function Row({ hit, now, projects, projectByFolder, onResume, onRead }: {
   );
 }
 
+type View = 'folder' | 'newest';
+const readView = (): View => { try { return localStorage.getItem(P.viewKey) === 'newest' ? 'newest' : 'folder'; } catch { return 'folder'; } };
+
+/**
+ * ticket 1405: one folder of the By folder view: its name and path, the project it is (or Add as project, the ordinary `project.create`), how many
+ * chats each tool saved there, and its newest chats with the same Resume / Read as the list. "Show all" narrows the list to this folder.
+ */
+function FolderGroup({ group, now, projects, projectByFolder, onResume, onRead, onShowAll, onAdd }: {
+  group: RecallFolder; now: number; projects: Readonly<Record<string, { id: string; name: string; path: string }>>; projectByFolder: ReadonlyMap<string, string>;
+  onResume(hit: RecallHit): void; onRead(hit: RecallHit): void; onShowAll(group: RecallFolder): void; onAdd(folder: string): void;
+}) {
+  const projectId = group.folder ? projectByFolder.get(group.folder.replace(/\/+$/, '')) : undefined;
+  const project = projectId ? projects[projectId] : undefined;
+  const name = project?.name ?? (group.folder ? folderName(group.folder) : P.folderNone);
+  return (
+    <section data-testid="past-folder" data-folder={group.folder} aria-label={name} className="flex flex-col border-b border-border pb-2 last:border-b-0">
+      <header className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 px-3 pb-1 pt-3">
+        <Folder aria-hidden className="size-icon-status shrink-0 text-muted-foreground" />
+        <span className="flex min-w-0 flex-1 basis-64 items-baseline gap-2">
+          <Truncate text={name} className="shrink-0 font-medium text-foreground" />
+          {group.folder ? <Truncate text={shortPath(group.folder)} full={group.folder} className="min-w-0 text-xs text-muted-foreground" /> : null}
+        </span>
+        <span className="flex shrink-0 items-center gap-1" aria-hidden>{group.clis.map((c) => <PastCliMark key={c} cli={c} />)}</span>
+        <span className="shrink-0 text-xs tabular-nums text-muted-foreground" data-testid="past-folder-count">{P.chatCount(group.count)}</span>
+        {project ? <Badge tone="neutral" data-testid="past-folder-project">{P.isProject}</Badge> : group.folder ? (
+          <Tooltip label={P.addAsProjectHint(group.folder)}>
+            <Button size="xs" variant="secondary" data-testid="past-folder-add" onClick={() => onAdd(group.folder)}><FolderPlus aria-hidden />{P.addAsProject}</Button>
+          </Tooltip>
+        ) : null}
+        {group.count > group.chats.length ? (
+          <Button size="xs" variant="quiet" data-testid="past-folder-all" onClick={() => onShowAll(group)}>{P.showAll(group.count)}</Button>
+        ) : null}
+      </header>
+      <div role="list" aria-label={name} className="flex flex-col px-1">
+        {group.chats.map((hit) => (
+          <div key={hit.id} className="py-1">
+            <Row hit={hit} now={now} projects={projects} projectByFolder={projectByFolder} onResume={onResume} onRead={onRead} inFolder />
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 /**
  * ticket 1165 (wave 4): Past chats, every chat the CLIs saved on this Mac, newest first (`recall.recent`; with words in the box, `recall.search`). Reading
  * never changes a CLI's files. Resume follows the reader's rules: a chat held here opens, a Claude/Gemini/Grok/Cursor chat in a project is imported there,
@@ -88,7 +134,11 @@ export function PastChatsTab() {
   const [query, setQuery] = useState('');
   const [typed, setTyped] = useState('');
   const [cli, setCli] = useState<CliFilter>('all');
-  const [folder, setFolder] = useState<{ path: string; name: string } | null>(null);
+  const [folder, setFolder] = useState<{ path: string; name: string; exact?: boolean } | null>(null);
+  const [view, setViewState] = useState<View>(readView);
+  const setView = (v: View) => { setViewState(v); try { localStorage.setItem(P.viewKey, v); } catch { /* private mode */ } };
+  const [groups, setGroups] = useState<RecallFolder[]>([]);
+  const [groupsDone, setGroupsDone] = useState(false);
   const [ownOnly, setOwnOnly] = useState(true);
   const [rows, setRows] = useState<RecallHit[]>([]);
   const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -110,6 +160,11 @@ export function PastChatsTab() {
   }, [state, refreshStatus]);
 
   const filters = useMemo(() => ({ ...(cli !== 'all' ? { cli } : {}), ...(folder ? { folder: folder.path } : {}), ...(ownOnly ? { ownOnly: true } : {}) }), [cli, folder, ownOnly]);
+  // ticket 1405: By folder shows folders when there are no words and no folder chosen; words or a folder show the one list.
+  const grouped = view === 'folder' && !query && folder === null;
+  const groupedRef = useRef(grouped);
+  groupedRef.current = grouped;
+  const recentExtra = folder?.exact ? { exact: true } : {};
   const load = useCallback(async (more: boolean, current: readonly RecallHit[]) => {
     if (loading.current) return;
     loading.current = true;
@@ -119,32 +174,60 @@ export function PastChatsTab() {
       if (query) page = await client.call('recall.search', { query, limit: RECALL.search.maxLimit, ...filters });
       else {
         const last = more ? current.at(-1) : undefined;
-        page = await client.call('recall.recent', { limit: RECALL.recent.defaultLimit, ...filters, ...(last ? { before: last.updatedAt, beforeId: last.id } : {}) });
+        page = await client.call('recall.recent', { limit: RECALL.recent.defaultLimit, ...filters, ...recentExtra, ...(last ? { before: last.updatedAt, beforeId: last.id } : {}) });
       }
-      if (mine !== gen.current) return;
+      if (mine !== gen.current || groupedRef.current) return;
       setRows((r) => (more ? [...r, ...page.filter((h) => !r.some((x) => x.id === h.id))] : page));
       setDone(query ? true : page.length < RECALL.recent.defaultLimit);
       setPhase('ready');
     } catch {
-      if (mine === gen.current) setPhase('error');
+      if (mine === gen.current && !groupedRef.current) setPhase('error');
     } finally { loading.current = false; }
-  }, [client, query, filters]);
+  }, [client, query, filters, folder?.exact]); // eslint-disable-line react-hooks/exhaustive-deps
   // A new search or filter starts again from the newest; the index finishing a build refreshes it too.
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
-  useEffect(() => { loading.current = false; setPhase('loading'); setDone(false); void load(false, []); }, [load, state === 'ready' || state === undefined]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (grouped) return; loading.current = false; setPhase('loading'); setDone(false); void load(false, []); }, [load, grouped, state === 'ready' || state === undefined]); // eslint-disable-line react-hooks/exhaustive-deps
   const loadMore = useCallback(() => { void load(true, rowsRef.current); }, [load]);
+
+  // ticket 1405: the By folder pages (folders with the newest chat first, RECALL.folders.defaultLimit at a time).
+  const groupFilters = useMemo(() => ({ ...(cli !== 'all' ? { cli } : {}), ...(ownOnly ? { ownOnly: true } : {}) }), [cli, ownOnly]);
+  const groupGen = useRef(0);
+  const loadGroups = useCallback(async (offset: number) => {
+    const mine = offset === 0 ? ++groupGen.current : groupGen.current;
+    try {
+      const page = await client.call('recall.folders', { limit: RECALL.folders.defaultLimit, offset, ...groupFilters });
+      if (mine !== groupGen.current || !groupedRef.current) return;
+      setGroups((g) => (offset === 0 ? page : [...g, ...page.filter((f) => !g.some((x) => x.folder === f.folder))]));
+      setGroupsDone(page.length < RECALL.folders.defaultLimit);
+      setPhase('ready');
+    } catch {
+      if (mine !== groupGen.current || !groupedRef.current) return;
+      // A later page failing keeps the folders already shown.
+      if (offset > 0) toast({ title: P.failed, tone: 'error' }); else setPhase('error');
+    }
+  }, [client, groupFilters]);
+  useEffect(() => { if (!grouped) return; setPhase('loading'); setGroupsDone(false); void loadGroups(0); }, [grouped, loadGroups, state === 'ready' || state === undefined]); // eslint-disable-line react-hooks/exhaustive-deps
+  const addFolder = async (path: string) => {
+    try {
+      const p = await client.call('project.create', { path });
+      store.setState((s) => ({ projects: { ...s.projects, [p.id]: p } }));
+      toast({ title: P.added(projectLabel(p)) });
+    } catch { toast({ title: P.addFailed, tone: 'error' }); }
+  };
 
   const resume = async (hit: RecallHit) => {
     const plan = resumePlan(hit, byFolder);
     if (plan.kind === 'open-held') { void actions.openChat(plan.projectId, plan.sessionId); return; }
-    if (plan.kind === 'import') { actions.openImport(plan.projectId, { cli: hit.cli as 'claude', nativeId: hit.nativeId }); return; }
+    // ticket 1405: one click into the chat (the host adopts it); the Started elsewhere dialog only when it cannot.
+    if (plan.kind === 'import') { await continueHere(actions, plan.projectId, hit.cli, hit.nativeId); return; }
     if (plan.kind === 'add-and-import') {
+      let p;
       try {
-        const p = await client.call('project.create', { path: plan.folder });
-        store.setState((s) => ({ projects: { ...s.projects, [p.id]: p } }));
-        actions.openImport(p.id, { cli: hit.cli as 'claude', nativeId: hit.nativeId });
-      } catch { toast({ title: "Couldn't add the folder", tone: 'error' }); }
+        p = await client.call('project.create', { path: plan.folder });
+        store.setState((s) => ({ projects: { ...s.projects, [p!.id]: p! } }));
+      } catch { toast({ title: P.addFailed, tone: 'error' }); return; }
+      await continueHere(actions, p.id, hit.cli, hit.nativeId);
     }
   };
   const turnOn = async () => {
@@ -165,10 +248,26 @@ export function PastChatsTab() {
   let body: ReactNode;
   if (off) {
     body = <EmptyState variant="page" icon={History} title={P.off} action={<Button size="sm" data-testid="past-chats-turn-on" onClick={() => void turnOn()}>{P.turnOn}</Button>} />;
-  } else if (phase === 'loading' && rows.length === 0) {
+  } else if (grouped && phase === 'ready' && groups.length > 0) {
+    body = (
+      <div role="list" aria-label={P.folderList} data-testid="past-folders" className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-2">
+        {groups.map((g) => (
+          <div role="listitem" key={g.folder || '-'}>
+            <FolderGroup group={g} now={now} projects={projects} projectByFolder={byFolder} onResume={(h) => void resume(h)} onRead={(h) => openPastChat(h.id, h.seq, '')}
+              onShowAll={(x) => setFolder({ path: x.folder, name: x.folder ? folderName(x.folder) : P.folderNone, exact: true })} onAdd={(f) => void addFolder(f)} />
+          </div>
+        ))}
+        {!groupsDone ? (
+          <div className="flex justify-center p-2"><Button size="sm" variant="secondary" data-testid="past-folders-more" onClick={() => void loadGroups(groups.length)}>{P.moreFolders}</Button></div>
+        ) : null}
+      </div>
+    );
+  } else if (grouped && phase === 'ready') {
+    body = <p role="status" className="px-4 py-6 text-sm text-muted-foreground">{state === 'building' ? P.building(status?.chats ?? 0) : P.empty}</p>;
+  } else if (phase === 'loading' && (grouped || rows.length === 0)) {
     body = state === 'building' ? <p role="status" className="px-4 py-6 text-sm text-muted-foreground">{P.building(status?.chats ?? 0)}</p> : <SkeletonList rows={3} rowClassName="h-session-card" label="Loading past chats" />;
   } else if (phase === 'error') {
-    body = <EmptyState variant="page" icon={History} title={P.failed} action={<Button size="sm" variant="secondary" onClick={() => { setPhase('loading'); void load(false, []); }}>{P.retry}</Button>} />;
+    body = <EmptyState variant="page" icon={History} title={P.failed} action={<Button size="sm" variant="secondary" onClick={() => { setPhase('loading'); void (grouped ? loadGroups(0) : load(false, [])); }}>{P.retry}</Button>} />;
   } else if (rows.length === 0) {
     body = <p role="status" className="px-4 py-6 text-sm text-muted-foreground">{state === 'building' ? P.building(status?.chats ?? 0) : query ? P.noMatch(query) : P.empty}</p>;
   } else {
@@ -184,11 +283,16 @@ export function PastChatsTab() {
         <SearchField size="sm" label={`Search ${P.searchLabel}`} placeholder={`Search ${P.searchLabel}`} value={typed} onValueChange={setTyped} className="min-w-48 flex-1 basis-48" />
         <DropdownMenu label={P.projectFilter} align="end" entries={projectEntries} search={{ label: P.projectFilter, placeholder: P.projectFilter, empty: P.allProjects }}
           trigger={(p) => <Button {...p} size="xs" variant="secondary" data-testid="past-chats-project">{folder?.name ?? P.allProjects}<ChevronDown aria-hidden /></Button>} />
+        {folder?.exact && view === 'folder' ? (
+          <Button size="xs" variant="quiet" data-testid="past-folders-back" onClick={() => setFolder(null)}><ChevronLeft aria-hidden />{P.allFolders}</Button>
+        ) : null}
         <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <Switch aria-label={P.hideAgent} checked={ownOnly} onChange={(e) => setOwnOnly(e.target.checked)} />{P.hideAgent}
         </label>
       </div>
       <div className="flex flex-wrap items-center gap-2 px-3 pb-2">
+        <Segmented label={P.view.label} value={view} onValueChange={(v: View) => { setView(v); if (v === 'folder' && folder?.exact) setFolder(null); }}
+          options={[{ value: 'folder' as View, label: P.view.byFolder }, { value: 'newest' as View, label: P.view.newest }]} />
         <Segmented label={P.allTools} value={cli} onValueChange={setCli} options={[{ value: 'all' as CliFilter, label: P.allTools }, ...RECALL_CLIS.map((c) => ({ value: c as CliFilter, label: RECALL_CLI_NAMES[c] }))]} />
         {state === 'building' && rows.length > 0 ? <span role="status" className="text-xs tabular-nums text-muted-foreground">{P.building(status?.chats ?? 0)}</span> : null}
         {unreadable.length > 0 ? <span className="text-xs text-muted-foreground" data-testid="past-chats-unreadable">{P.unreadable(unreadable.map((u) => RECALL_CLI_NAMES[u.cli]).join(', '))}</span> : null}
