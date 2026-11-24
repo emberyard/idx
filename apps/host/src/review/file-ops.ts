@@ -61,13 +61,16 @@ export function applyOps(
     }
   } catch (err) {
     log('a revert failed half way; putting the files back', err);
-    for (const n of applied.reverse()) {
+    // The op that threw may already have written bytes (chmod after writeFile). Roll that file back too.
+    const touched = applied.length < now.length ? [...applied, now[applied.length]!] : applied;
+    let restored = true;
+    for (const n of [...touched].reverse()) {
       try {
         if (n.was.kind === 'absent') rmSync(n.path, { force: true });
         else { writeFileSync(n.path, n.was.bytes); if (n.was.mode !== undefined) chmodSync(n.path, n.was.mode); }
-      } catch (e2) { log(`could not put ${n.path} back`, e2); }
+      } catch (e2) { restored = false; log(`could not put ${n.path} back`, e2); }
     }
-    undo.discard(sessionId, token);
+    if (restored) undo.discard(sessionId, token);
     return { ok: false, reason: 'io' };
   }
   return { ok: true, token };

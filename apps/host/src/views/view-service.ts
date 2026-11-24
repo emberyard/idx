@@ -86,7 +86,11 @@ export class ViewService {
     const row = this.deps.db.prepare('SELECT * FROM views WHERE id = ?').get(id) as ViewRow | undefined;
     if (!row) return;
     this.deps.db.prepare('DELETE FROM views WHERE id = ?').run(id);
-    this.deps.broadcast('view.changed', { view: toView(row), removed: true });
+    try {
+      this.deps.broadcast('view.changed', { view: toView(row), removed: true });
+    } catch {
+      // A stored ref that is not JSON must not keep the rest of this window's views on disk.
+    }
   }
 
   /** IDX-7: an archived session's / project's popped-out views close (their view windows close themselves). */
