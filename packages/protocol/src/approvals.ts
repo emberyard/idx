@@ -44,7 +44,37 @@ const credOk = new RegExp(APPROVALS.credentialFileOk, 'i');
 const appFile = new RegExp(APPROVALS.appDataFiles, 'i');
 const appLine = new RegExp(APPROVALS.appDataLine, 'i');
 /** IDX-1334: the reason shown when a request touches IDX's own data. */
-export const APP_DATA_REASON = (what: string): string => `Touches ${PRODUCT_NAME}'s own data (its connection file, secrets key or database): ${what}`;
+/**
+ * IDX-1334 / IDX-1404: the reason shown when a request touches IDX's own data: ONE plain sentence that says which part (database, secrets
+ * key, connection file, data folder) and whether it reads or changes it. Never the command: the card shows that once, under the reason.
+ * `how` = read / write for a file tool; a shell line says Reads only when every step only reads, else Touches.
+ */
+export function APP_DATA_REASON(what: string, how: 'read' | 'write' | 'line' = 'line'): string {
+  const c = APPROVALS.copy.appData;
+  const t = what.toLowerCase().replace(/\\ /g, ' ');
+  const verb = how === 'read' ? c.verbs.read : how === 'write' ? c.verbs.write : onlyReads(what) ? c.verbs.read : c.verbs.any;
+  if (/idx\.db(-wal|-shm|-journal)?\b/.test(t)) return c.database(verb, PRODUCT_NAME);
+  if (/secrets\.(key|headless\.key|provider|insecure\.key)|host-token\.sealed/.test(t)) return c.secretsKey(verb, PRODUCT_NAME);
+  if (/(^|[\s/'"=])host\.json\b/.test(t)) return c.connection(verb, PRODUCT_NAME);
+  return c.folder(verb, PRODUCT_NAME);
+}
+/** Programs that only print what they are given or what they find (with no write flag). */
+const LOOK_ONLY = new Set(['ls', 'cat', 'head', 'tail', 'wc', 'grep', 'rg', 'egrep', 'fgrep', 'sort', 'uniq', 'echo', 'printf', 'stat', 'file', 'du', 'jq', 'cut', 'tr', 'awk', 'column', 'test', '[', 'true', ':', 'cd', 'pwd', 'tree', 'nl', 'xxd', 'od', 'hexdump', 'shasum', 'md5', 'basename', 'dirname', 'realpath', 'readlink', 'find', 'sed', 'less', 'more', 'bat', 'eza', 'exa', 'fd', 'ag']);
+/** IDX-1404: a shell line whose every step only looks (`sqlite3 -readonly`, `ls`, `| head`), with no file written. */
+function onlyReads(line: string): boolean {
+  const { segments, substitution } = splitCommand(line);
+  if (substitution || segments.length === 0) return false;
+  return segments.every((s) => {
+    if (s.redirects.some((r) => r !== '/dev/null' && !r.startsWith('&') && !r.startsWith('/dev/'))) return false;
+    const w = s.words.filter((x) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(x));
+    if (w.length === 0) return true;
+    const cmd = (w[0]!.split('/').pop() ?? '').toLowerCase();
+    if (cmd === 'sqlite3') return w.includes('-readonly') || w.includes('--readonly');
+    if (cmd === 'sed') return !w.some((x) => /^-[a-z]*i/.test(x) || x === '--in-place');
+    if (cmd === 'find') return !w.some((x) => ['-delete', '-exec', '-execdir', '-ok', '-okdir'].includes(x));
+    return LOOK_ONLY.has(cmd);
+  });
+}
 /** IDX-1334: a command line that names IDX's own data anywhere (a secret file of the app, or a data folder on its own). */
 export function namesAppData(command: string): boolean {
   return appLine.test(command.toLowerCase().replace(/\\ /g, ' '));
@@ -95,7 +125,7 @@ function zoneOfGlob(raw: string, ctx: JudgeContext): Zone {
 
 function readPath(path: string, ctx: JudgeContext): Judgement {
   const z = zoneOf(path, ctx);
-  if (z === 'app-data') return j('serious', 'app.data', APP_DATA_REASON(path));
+  if (z === 'app-data') return j('serious', 'app.data', APP_DATA_REASON(path, 'read'));
   if (z === 'credential') return j('serious', 'read.credential', `Reads a credential or secret file: ${path}`);
   if (z === 'unknown') return j('caution', 'read.unknown', `Reads a path that can't be resolved: ${path}`);
   return j('safe', 'read.safe', 'Only reads');
@@ -103,7 +133,7 @@ function readPath(path: string, ctx: JudgeContext): Judgement {
 
 function writePath(path: string, ctx: JudgeContext, del = false): Judgement {
   switch (zoneOf(path, ctx)) {
-    case 'app-data': return j('serious', 'app.data', APP_DATA_REASON(path));
+    case 'app-data': return j('serious', 'app.data', APP_DATA_REASON(path, 'write'));
     case 'credential': return j('serious', 'write.credential', `Touches a credential or secret: ${path}`);
     case 'safeguard': return j('serious', 'write.safeguard', `Changes a safeguard (settings or hooks): ${path}`);
     case 'dotfile': return j('serious', 'write.dotfile', `Changes a shell start-up file: ${path}`);
@@ -400,7 +430,7 @@ export function secretSend(seg: Segment, ctx: JudgeContext): { what: string; to:
 }
 
 export function judgeBash(command: string, ctx: JudgeContext): Judgement {
-  if (namesAppData(command)) return j('serious', 'app.data', APP_DATA_REASON(command.length > 120 ? `${command.slice(0, 119)}…` : command));
+  if (namesAppData(command)) return j('serious', 'app.data', APP_DATA_REASON(command));
   const { segments, substitution, pipeToShell } = splitCommand(command);
   if (pipeToShell) return j('serious', 'pipe-to-shell', 'Downloads a script and runs it');
   for (const s of segments) { const x = secretSend(s, ctx); if (x) return j('serious', 'secret.send', APPROVALS.copy.sendsSecret(x.what, x.to)); }

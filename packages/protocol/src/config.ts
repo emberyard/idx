@@ -13375,6 +13375,17 @@ export const APPROVALS = {
     inlineChars: 80,
     reset: 'Reset',
     sendsSecret: (what: string, to: string) => `Sends your ${what} to ${to}`,
+    /**
+     * IDX-1404: the one plain sentence for a request that names IDX's own data (IDX-1334 holds it). Never the command itself: the card
+     * shows the command under it. `verb` is Reads / Changes / Touches (a shell line that only reads says Reads).
+     */
+    appData: {
+      database: (verb: string, app: string) => `${verb} ${app}'s own database, which also stores your saved keys`,
+      secretsKey: (verb: string, app: string) => `${verb} the key ${app} uses to lock your saved keys`,
+      connection: (verb: string, app: string) => `${verb} the file other apps use to connect to ${app}`,
+      folder: (verb: string, app: string) => `${verb} ${app}'s own data folder, which holds your chats and saved keys`,
+      verbs: { read: 'Reads', write: 'Changes', any: 'Touches' },
+    },
     /** IDX-1212: the chat transcript leaves this Mac with the agent's next message, so printing a secret shares it. */
     printsSecret: 'Prints a password or sign-in token into the chat',
     printsEnv: 'Prints your environment, which can hold keys and tokens',

@@ -538,16 +538,15 @@ describe('IDX-660 command card', () => {
   const REAL = `aws ec2 describe-key-pairs --region us-east-1 --query 'KeyPairs[].KeyName' --output text; echo; test -s "$HOME/.cache/huggingface/token" && echo HF_TOKEN_PRESENT || echo NO_TOKEN; aws ec2 describe-instances --region us-east-1 --instance-ids i-0a3ce1c363920a1d0 --output json`;
   const grokPerm = makePermission({ id: 'gk', sessionId: 'gk', tool: 'Bash', title: `Execute \`${REAL}\``, input: { command: REAL, raw: { description: 'Find key name, HF token, and old subnet' } }, risk: { level: 'caution', reason: 'reads', ruleId: 'cloud.read' } });
   const grokState = (mode: 'bypass' | 'ask') => ({ state: { sessions: { gk: makeSession({ id: 'gk', kind: 'grok', permissionMode: mode }) } } });
-  it('plain first line, the command once, folded after 3 steps with Show all, Copy, and a scoped Always allow', async () => {
+  it('plain first line, the command once and whole (IDX-1404: never cut into step rows), Copy, and a scoped Always allow', async () => {
     const { user, client } = renderWithIdx(<PermissionCard permission={grokPerm} active />, grokState('ask'));
     const card = screen.getByRole('group', { name: 'Permission request' });
     expect(within(card).getByRole('heading')).toHaveTextContent('Read from AWS');
     expect(card.querySelector('[data-kicker]')).toHaveTextContent(/^Grok/);
     expect(card).toHaveTextContent('Find key name, HF token, and old subnet');
     expect(card).not.toHaveTextContent('Execute `');
-    expect(card.querySelectorAll('[data-step]')).toHaveLength(3);
-    await user.click(within(card).getByRole('button', { name: 'Show all 6' }));
-    expect(card.querySelectorAll('[data-step]')).toHaveLength(6);
+    expect(card.querySelectorAll('[data-step]')).toHaveLength(0);
+    expect(within(card).getByTestId('approval-command-text').textContent).toBe(REAL);
     expect(within(card).getByRole('button', { name: /Copy/ })).toBeInTheDocument();
     const always = within(card).getByRole('button', { name: /For this chat: allow aws ec2 describe-\* · test/ });
     await user.click(always);
