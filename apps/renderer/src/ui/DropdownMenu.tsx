@@ -266,7 +266,11 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
     } else if (refocus) returnFocus(trigger, priorFocus.current); // ticket 1353: an anchor that cannot take focus (a wrapper span) hands it to what opened the menu
   };
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.target === searchRef.current) e.stopPropagation();
+    if (e.target === searchRef.current) {
+      e.stopPropagation();
+      // The search box owns these keys: a space is part of the query, Home/End move the caret.
+      if (e.key === ' ' || e.key === 'Home' || e.key === 'End' || e.key === 'PageUp' || e.key === 'PageDown') return;
+    }
     if (closing) { e.preventDefault(); return; } // leaving: a second Enter must not run the item again
     const last = items.length - 1;
     const sortEl = e.target instanceof HTMLElement ? e.target.closest<HTMLElement>('[data-sort-option]') : null;
@@ -470,7 +474,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
                       data-active={idx === active || undefined}
                       data-pin="end"
                       onMouseEnter={() => idx >= 0 && setActive(idx)}
-                      onClick={() => choose(e)}
+                      onClick={() => { if (!e.disabled) choose(e); }}
                       className="flex min-h-menu-item cursor-default items-center gap-2 rounded-sm px-2 py-1 data-[active]:bg-overlay-selected"
                     >
                       <span id={`${domId}-label`} className="min-w-0 flex-1 truncate">{e.label}</span>

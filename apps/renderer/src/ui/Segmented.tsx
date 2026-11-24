@@ -49,8 +49,7 @@ export function Segmented<V extends string>({ label, options, value, onValueChan
     onValueChange(next.value);
     refs.current[next.value]?.focus();
   };
-  const enabledOptions = options.filter((o) => !o.disabled);
-  const tabStop = enabledOptions.some((o) => o.value === value) ? value : enabledOptions[0]?.value;
+  const tabStop = options.some((o) => o.value === value && !o.disabled) ? value : options.find((o) => !o.disabled)?.value;
   const root = useRef<HTMLDivElement>(null);
   const natural = useRef<HTMLSpanElement>(null);
   const [menu, setMenu] = useState(false);

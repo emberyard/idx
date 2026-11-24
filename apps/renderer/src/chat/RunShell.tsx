@@ -42,11 +42,19 @@ const settingsNow = (): RiskSettings => {
   return { off: p.runShellOff, custom: p.runShellCustom, confirmAll: p.runShellConfirmAll };
 };
 
+const noteTimers = new Map<string, number>();
+
 async function send(links: ChatLinks, key: string, text: string, run: boolean): Promise<boolean> {
   const r = await links.sendToTerminal?.(text, run);
   if (!r || !r.ok) { toast({ title: r?.message ?? C.failed, tone: 'warning' }); return false; }
+  const prev = noteTimers.get(key);
+  if (prev !== undefined) window.clearTimeout(prev);
   useRunState.getState().note(key, { name: r.name, terminalId: r.terminalId, run: r.run, drawer: r.drawer });
-  window.setTimeout(() => { if (useRunState.getState().sent[key]?.terminalId === r.terminalId) useRunState.getState().note(key, null); }, RUN_SHELL.noteMs);
+  const id = window.setTimeout(() => {
+    noteTimers.delete(key);
+    if (useRunState.getState().sent[key]?.terminalId === r.terminalId) useRunState.getState().note(key, null);
+  }, RUN_SHELL.noteMs);
+  noteTimers.set(key, id);
   return true;
 }
 

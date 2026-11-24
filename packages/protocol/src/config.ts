@@ -5618,8 +5618,9 @@ export const LIVE_STATUS = {
      * it says how long, what the CLI last said about it, and offers the three ways on.
      */
     stalled: (ago: string): string => `No activity for ${ago}`,
-    /** IDX-1196: what a screen reader hears of the stalled clock: whole minutes only, so it is not told again every second. */
-    stalledSpoken: (minutes: number): string => (minutes < 1 ? 'under a minute' : minutes === 1 ? '1 min' : `${minutes} min`),
+    /** IDX-1196: the stalled clock as a screen reader hears it before a whole minute has passed (never a second count that would be re-read each tick). */
+    stalledUnderMinute: 'under a minute',
+    stalledMinutes: (minutes: number): string => `${minutes} min`,
     stalledWhy: (cli: string): string => `${cli} has reported nothing since then. It may be thinking, retrying or stuck; nothing has been stopped.`,
     keepWaiting: 'Keep waiting',
     keepWaitingTitle: 'Hide these choices until the agent says something again',
@@ -13872,6 +13873,8 @@ export const ANSWER_MARKUP = {
     table: 'Table',
     copyCode: 'Copy code',
     copied: 'Copied',
+    /** How long the block's Copy button stays on Copied after the write succeeds. */
+    copiedMs: 1500,
     wrapOn: 'Wrap lines',
     wrapOff: 'Disable line wrap',
   },
