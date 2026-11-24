@@ -75,6 +75,16 @@ describe('fixed slots: Deny, then Allow / Review / Hold rightmost, in every stat
   });
 });
 
+describe('row head', () => {
+  it('the chat title that the row clips stays available on hover', () => {
+    const title = 'A very long chat title that the inbox row clips';
+    renderWithIdx(<ApprovalCard permission={LOW} variant="row" active />, {
+      state: { sessions: { s1: makeSession({ id: 's1', title }) } },
+    });
+    expect(screen.getByTestId('approval-row-head').querySelector('.truncate')).toHaveAttribute('title', title);
+  });
+});
+
 describe('words', () => {
   it('Low / Medium / High risk chip with a shape, the plain consequence line, and the category tag', () => {
     for (const [p, word] of [[LOW, 'Low risk'], [MEDIUM, 'Medium risk'], [HIGH, 'High risk']] as const) {
