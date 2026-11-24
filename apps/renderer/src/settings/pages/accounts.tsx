@@ -21,6 +21,7 @@ import { KIMI_SPEC, KimiSettingsRows } from '../KimiSettings';
 import { OPENCODE_SPEC, OpenCodeCustomForm, OpenCodeSettingsRows } from '../OpenCodeSettings';
 import { PlacedLabs } from '../LabsSettings';
 import { PickerScopeSettings } from '../PickerScopeSettings';
+import { AgentSwitches } from '../AgentSwitches';
 import { AdvancedFold, Section, Sections, SwitchRow, useHostSettings } from '../row';
 import { advancedCount } from './count';
 import { PageActions } from './headSlot';
@@ -103,7 +104,7 @@ function Body({ tick, onChanged }: { tick: number; onChanged(): void }) {
   const profiles = useIdx((s) => s.profiles);
   const notHere = (agent: 'codex' | 'antigravity'): boolean => {
     const mine = profiles.filter((p) => (agent === 'antigravity' ? String(p.kind ?? '').startsWith('antigravity') : p.provider === agent));
-    return mine.length > 0 && mine.every((p) => p.available === false);
+    return mine.length > 0 && mine.every((p) => p.available === false && p.off !== true);
   };
   const main = [
     { id: 'claude', gone: gone(claude), node: <CliCard id="claude" title="Claude" brand="claude" cli={claude} forget="claude" rows={<><>{ver('claude')}</><SwitchRow k="showLocalModels" /></>}><AccountList provider="claude" /></CliCard> },
@@ -123,6 +124,7 @@ function Body({ tick, onChanged }: { tick: number; onChanged(): void }) {
   return (
     <Sections>
       <AccountsIntro />
+      <AgentSwitches />
       <div className="flex flex-col gap-4">
         {present.map((c) => <div key={c.id}>{c.node}</div>)}
         {added.map((agent) => <AddedAgentCard key={agent.id} agent={agent} onChanged={onChanged} />)}

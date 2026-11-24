@@ -849,6 +849,7 @@ export function registerCoreHandlers(
     if (has('dshPath')) s.dshCli?.invalidate();
     if (has('dshEnabled')) s.profiles.ensureDshDefault();
     if (has('keepAwake')) s.keepAwake?.refresh(); // IDX-699: main hears the new choice at once
+    if (has('agentsOff') || has('kimiEnabled') || has('opencodeEnabled')) { s.agentPresence?.switched(); void s.sessions.stopSwitchedOff().catch(() => undefined); } // Ticket 1387: windows and phones hear the switch at once; idle processes of an off agent stop
   };
   server.handle('settings.set', (p) => {
     const next = s.settings.set(p);

@@ -23,7 +23,7 @@ import { isChatStopped, stoppedAnswerText } from '../chat/stoppedAsk';
 import { clearAnswerDraft, clearQuestionDrafts } from './answerDrafts';
 import { isAdopting, nextWindowRev, seenWindowSeq, windowRevFailed } from './adoptEcho';
 import { closeTry, isTryLane } from '../compare/tryHide';
-import { loadMessages, loadSessions, loadUntilMessage } from './hydrate';
+import { loadMessages, loadSessions, loadUntilMessage, profilesPatch } from './hydrate';
 import { agentOf, bypassConfirmed, modeForProject, pickMode, rememberMode, resolveMode, type ModeAgent } from './modes';
 import { carryChips, chipsOf, type DraftChips } from './draftCarry';
 import { draftMemory } from './restoreMemory';
@@ -2387,7 +2387,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     async refreshProfiles() {
       const list = await client.call('profile.list', {}).catch(fail("Accounts didn't load"));
-      if (list) set({ profiles: sortProfiles(list) });
+      if (list) set((s) => profilesPatch(s, list)); // Ticket 1387: after an agent is switched off, a new chat in front moves off it
     },
     async refreshProfile(accountId) {
       const list = await client.call('profile.list', {}).catch(() => null);

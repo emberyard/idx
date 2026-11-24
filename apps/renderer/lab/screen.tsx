@@ -65,6 +65,9 @@ export type LabScene =
   | 'missing-picker'
   | 'missing-capabilities'
   | 'missing-notice'
+  | 'off-accounts'
+  | 'off-chat'
+  | 'off-capabilities'
   | 'model-local'
   | 'model-local-search'
   | 'model-local-typo'
@@ -148,7 +151,7 @@ const COMMAND = {
   'hold-short': 'rm -rf ~/Documents/scratch',
 };
 
-const SETTINGS = new Set<LabScene>(['settings', 'appearance', 'labs', 'picker-settings', 'missing-capabilities']);
+const SETTINGS = new Set<LabScene>(['settings', 'appearance', 'labs', 'picker-settings', 'missing-capabilities', 'off-accounts', 'off-capabilities']);
 const questionPermission = (now: number): Permission => makePermission({
   id: 'permq', sessionId: 's1', tool: 'AskUserQuestion', isQuestion: true, ts: now - CAPTURE_FIXTURE.fortyFiveSecMs,
   input: {
@@ -325,7 +328,8 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     : codex ? makeProfile({ id: 'personal', label: 'Codex', provider: 'codex' as never, kind: 'codex-default' })
     : makeProfile({ id: 'personal', label: 'Personal', provider: 'claude', kind: 'claude-subscription' });
   const missing = MISSING_SCENES.includes(scene);
-  const fresh = missing || scene === 'new-chat' || scene === 'claude-missing' || scene === 'agy-new' || scene === 'model-new' || scene === 'dictation-new';
+  const offChat = scene === 'off-chat';
+  const fresh = (missing && !offChat) || scene === 'new-chat' || scene === 'claude-missing' || scene === 'agy-new' || scene === 'model-new' || scene === 'dictation-new';
   const sw = isSwitchScene(scene);
   const carried = scene === 'carried' || scene === 'carry-draft';
   const localNames = LOCAL_SCENES.includes(scene);
@@ -338,7 +342,8 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   const sidebar = scene === 'sidebar';
   const session = makeSession({
     id: 's1', projectId: 'p1', profileId: 'personal', title: thread ? 'Step pictures jump and overlap in the running chat' : 'Composer',
-    kind: agy || carried ? 'gemini' : codex ? 'codex' : 'claude',
+    kind: offChat ? 'grok' as never : agy || carried ? 'gemini' : codex ? 'codex' : 'claude',
+    ...(offChat ? { profileId: 'grok', model: 'grok-code', title: 'Tidy the upload tests' } : {}),
     ...(carried ? { profileId: 'gemini', model: 'gemini-argon', title: 'Fix the flaky upload test (continued)' } : localNames ? { profileId: 'ollama', model: LOCAL_CURRENT, title: 'Try the local coder on the upload test' } : sw ? { profileId: 'work', model: scene === 'reply-model' ? 'fable' : 'sonnet', chatOptions: { effort: 'high' as never }, title: 'Fix the flaky upload test' } : {}),
     permissionMode: scene === 'bypass' ? 'bypass' : 'accept-edits',
     status: running ? 'working' : 'idle',
@@ -435,6 +440,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   }
   const host = createFakeHost({
     'project.list': () => (sidebar ? [project, project2] : [project]),
+    ...(missing ? { 'settings.get': () => ({ agentsOff: ['grok'], agentsOffMigrated: true }) as never } : {}),
     'profile.list': () => (missing ? missingProfiles() : sw ? switchProfiles(localNames) : limitWait ? limitProfiles : [profile]),
     ...(sw ? { 'context.pack': () => ({ chatId: 's1', text: carriedPack('s1'), chars: 9_200, budget: 64_000, entries: 0, turns: 7, omittedTurns: 3, transcriptPath: null }) } : {}),
     'limitResume.list': () => (limitWait ? [{ sessionId: 's1', projectId: 'p1', profileId: 'personal', kind: 'claude', at: limitAt, state: 'waiting' as const, source: 'auto' as const, tries: 0, since: now }] : []),
@@ -490,7 +496,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     attention: deckAttention ?? (sidebar ? sidebarAttention as never : permission ? [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: permission.ts }] as never : groups.attention as never),
     sidebarOpen: scene !== 'sidebar-hidden',
     view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' || scene === 'all-chats' || scene === 'all-chats-saved' ? 'projects' : scene === 'quiet' || scene === 'inbox-approval' ? 'home' : 'chat',
-    settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : scene === 'picker-settings' ? 'profiles' : scene === 'missing-capabilities' ? 'capabilities' as never : 'general',
+    settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : scene === 'picker-settings' || scene === 'off-accounts' ? 'profiles' : scene === 'missing-capabilities' || scene === 'off-capabilities' ? 'capabilities' as never : 'general',
     projectsTab: scene === 'all-chats' ? 'idx' as const : scene === 'all-chats-saved' ? 'past' as const : 'projects' as const,
     rightPanel: panes ? { open: true, tab: scene === 'panes-opened-empty' || scene === 'panes-opened-only' ? 'details' as const : isAgentsScene(scene) ? 'agents' as const : 'info' as const } : scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : { open: scene === 'files-code' || scene === 'files-binary', tab: 'files' as const },
     draft: scene === 'bypass'
@@ -505,7 +511,7 @@ const READY_MS: Partial<Record<LabScene, number>> = {
   inbox: 700, 'inbox-many': 900, 'inbox-empty': 700, archived: 700, 'projects-tiles': 800, 'projects-many': 600, 'whats-new': 700,
   'activity-today': 800, 'activity-week': 800, 'activity-month': 800, 'activity-custom': 800, 'activity-empty': 800, 'activity-heavy': 900,
   'panes-details': 900, 'panes-details-total': 900, 'panes-two': 1100, 'panes-four': 1300, 'panes-tabs': 1100, 'panes-opened-empty': 1100, 'panes-opened-only': 1100, 'panes-tabs-narrow': 1100, 'panes-agents': 1400, 'panes-agents-run': 1400, 'panes-groups-2': 1400, 'panes-groups-3': 1500, 'panes-groups-4': 1600,
-  labs: 900, remove: 900, model: 1200, 'missing-picker': 1400, 'missing-new': 900, 'missing-capabilities': 1000, 'missing-notice': 1200, 'model-search': 1500, 'model-carry': 2000, 'model-new': 1200, 'model-local': 1600, 'model-local-search': 2000, 'model-local-typo': 2000, 'model-local-empty': 2000, 'model-across': 2200, 'model-across-empty': 1800, 'model-scope': 2200, 'picker-settings': 1600, 'chat-options': 900, age: 900, snooze: 700, 'hold-long': 900, 'hold-short': 900,
+  labs: 900, remove: 900, model: 1200, 'missing-picker': 1400, 'missing-new': 900, 'missing-capabilities': 1000, 'missing-notice': 1200, 'off-accounts': 1400, 'off-chat': 1200, 'off-capabilities': 1000, 'model-search': 1500, 'model-carry': 2000, 'model-new': 1200, 'model-local': 1600, 'model-local-search': 2000, 'model-local-typo': 2000, 'model-local-empty': 2000, 'model-across': 2200, 'model-across-empty': 1800, 'model-scope': 2200, 'picker-settings': 1600, 'chat-options': 900, age: 900, snooze: 700, 'hold-long': 900, 'hold-short': 900,
 };
 
 /** The capture harness seed, one scene at a time, on the real App. */
@@ -528,7 +534,7 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
       } else {
         boot.store.setState({
           view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' || scene === 'all-chats' || scene === 'all-chats-saved' ? 'projects' : scene === 'quiet' || scene === 'inbox-approval' ? 'home' : 'chat',
-          settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : scene === 'picker-settings' ? 'profiles' : scene === 'missing-capabilities' ? 'capabilities' as never : 'general',
+          settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : scene === 'picker-settings' || scene === 'off-accounts' ? 'profiles' : scene === 'missing-capabilities' || scene === 'off-capabilities' ? 'capabilities' as never : 'general',
           activeProjectId: scene === 'all-chats' || scene === 'all-chats-saved' ? null : 'p1',
           projectsTab: scene === 'all-chats' ? 'idx' as const : scene === 'all-chats-saved' ? 'past' as const : 'projects' as const,
           rightPanel: scene.startsWith('panes-') ? { open: true, tab: scene === 'panes-opened-empty' || scene === 'panes-opened-only' ? 'details' as const : isAgentsScene(scene) ? 'agents' as const : 'info' as const } : scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : scene === 'files-code' || scene === 'files-binary' ? { open: true, tab: 'files' as const } : boot.store.getState().rightPanel,

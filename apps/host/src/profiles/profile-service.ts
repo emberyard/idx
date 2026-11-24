@@ -79,6 +79,8 @@ export interface ProfileServiceOptions {
   codexOffered?: (() => boolean) | undefined;
   /** Ticket 1384: false when this agent's CLI is known to be missing or broken on this Mac (the host's background look). */
   agentUsable?: ((agent: string) => boolean) | undefined;
+  /** Ticket 1387: the person switched this agent off. Its accounts stay listed (chats keep their name), marked off and not available. */
+  agentOff?: ((agent: string) => boolean) | undefined;
   /** IDX-1340: how Claude sign-in folders are listed (tests pass a fake; names only, never contents). */
   signInFs?: SignInFs | undefined;
   prepareFolder?: ((account: { id: string; kind: AccountKindId; folder: string; sharing?: { mode: ShareMode; selected: string[] } | undefined }) => Promise<void>) | undefined;
@@ -173,7 +175,10 @@ export class ProfileService {
     if (this.opts.opencodeEnabled && !this.opts.opencodeEnabled()) rows = rows.filter((p) => p.provider !== 'opencode');
     // Ticket 1384: an account of an agent that cannot run here is still listed (its chats keep their name), marked so no window offers it.
     const usable = this.opts.agentUsable;
-    if (usable) rows = rows.map((p) => (p.provider !== 'acp' && !usable(ACCOUNT_KIND_INFO[kindOf({ kind: p.kind ?? '', provider: p.provider } as never)].agent) ? { ...p, available: false } : p));
+    const off = this.opts.agentOff;
+    const agentOf = (p: Profile): string => ACCOUNT_KIND_INFO[kindOf({ kind: p.kind ?? '', provider: p.provider } as never)].agent;
+    if (off) rows = rows.map((p) => (p.provider !== 'acp' && off(agentOf(p)) ? { ...p, available: false, off: true } : p));
+    if (usable) rows = rows.map((p) => (p.provider !== 'acp' && p.off !== true && !usable(agentOf(p)) ? { ...p, available: false } : p));
     return rows;
   }
 

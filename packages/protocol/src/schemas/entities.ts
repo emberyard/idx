@@ -133,6 +133,8 @@ export const Profile = z.object({
   sharingMode: z.enum(['share', 'clean', 'selected']).optional(),
   /** Ticket 1384: false when this account's agent is not installed or does not work on this Mac. Absent = usable or not known yet. */
   available: z.boolean().optional(),
+  /** Ticket 1387: the person switched this account's agent off (Settings › Agents and accounts). Also `available: false`. Old phones ignore it. */
+  off: z.boolean().optional(),
 });
 export type Profile = z.infer<typeof Profile>;
 
@@ -1492,6 +1494,10 @@ export const HostSettings = z.object({
   kimiPath: z.string().max(KIMI_CLI.pathMaxLength).optional(),
   /** Kimi is listed unless this is stored false. A missing value means listed. */
   kimiEnabled: z.boolean().optional(),
+  /** Ticket 1387: agents the person switched off (Settings › Agents and accounts). Off = never looked for, never offered, never run. Kept across updates. */
+  agentsOff: z.array(z.string().max(32)).max(24).optional(),
+  /** Ticket 1387: the model picker's old Hide list was moved into `agentsOff` once. */
+  agentsOffMigrated: z.boolean().optional(),
   /** IDX-970: an explicit `opencode` path. Empty or absent = find it automatically. */
   opencodePath: z.string().max(OPENCODE_CLI.pathMaxLength).optional(),
   /** OpenCode is listed unless this is stored false. A missing value means listed. */

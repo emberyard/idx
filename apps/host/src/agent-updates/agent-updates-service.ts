@@ -141,6 +141,8 @@ export interface AgentUpdatesDeps {
   changed: (state: AgentUpdatesState) => void;
   /** Agent ids (the chat kinds) that have a chat working right now. */
   busy?: (() => ReadonlySet<string>) | undefined;
+  /** Ticket 1387: an agent the person switched off is never checked for updates. */
+  off?: ((id: string) => boolean) | undefined;
   home?: string | undefined;
   env?: Readonly<Record<string, string | undefined>> | undefined;
   platform?: string | undefined;
@@ -227,7 +229,7 @@ export class AgentUpdatesService {
 
   private specs(): Spec[] {
     const prefix = this.deps.prefix;
-    if (!prefix) return SPECS;
+    if (!prefix) return SPECS.filter((s) => this.deps.off?.(s.id) !== true);
     return [{
       id: prefix.id,
       cli: { binaryName: prefix.id, envPath: '', candidateDirs: [] },

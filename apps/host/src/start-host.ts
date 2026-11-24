@@ -147,7 +147,7 @@ import type { StoreHomes } from './outside/stores.js';
 import { KeepAwakeService } from './power/keep-awake-service.js';
 import { ErrorStore } from '@idx/protocol/log-file';
 import { FRECENCY } from '@idx/protocol/config-frecency';
-import { ACCOUNT_KIND_INFO, AGENT_CHOICE_LABEL, AGENT_PRESENCE, ANTIGRAVITY, APPROVALS, CODEX_CLI, COMPOSER, QUIET_FILES, CLI_BRIDGE, CHAT_MEMORY, CHAT_PROCESSES, CONTEXT_CHANGES, CONTEXT_INTEL, CONTEXT_REVIEW, GROK_CLI, HEALTH, LABS, LESSONS, LIMIT_CARD, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_BAR, USAGE_LEDGER, USAGE_SAMPLES, type LabFeature } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, AGENT_CHOICE_LABEL, AGENT_PRESENCE, agentSwitchedOff, ANTIGRAVITY, APPROVALS, CODEX_CLI, COMPOSER, QUIET_FILES, CLI_BRIDGE, CHAT_MEMORY, CHAT_PROCESSES, CONTEXT_CHANGES, CONTEXT_INTEL, CONTEXT_REVIEW, GROK_CLI, HEALTH, LABS, LESSONS, LIMIT_CARD, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_BAR, USAGE_LEDGER, USAGE_SAMPLES, type LabFeature } from '@idx/protocol/config';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { describeError } from '@idx/protocol/observability';
 import { dirname, join } from 'node:path';
@@ -498,6 +498,10 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   let accountsRef: AccountService | null = null;
   let settingsRef: SettingsService | null = null;
   let presenceRef: AgentPresence | null = null;
+  /** Ticket 1387: the person switched this agent off (Settings › Agents and accounts, the old Kimi/OpenCode switches, Labs › Codex). Read live. */
+  const agentOff = (agent: string): boolean => agentSwitchedOff(settingsRef?.get(), agent) || (agent === 'codex' && labs.state(CODEX_CLI.labId) === 'off');
+  /** Switched off, or known to be missing here: nothing runs it, nothing offers it. */
+  const agentCannotRun = (agent: string): boolean => agentOff(agent) || (presenceRef !== null && !presenceRef.usable(agent as PresenceAgent));
   const offered = (read: (() => boolean | undefined) | undefined): boolean => read == null || read() !== false;
   const profiles = new ProfileService(deps, secrets, {
     prepareFolder: async (a) => { await accountsRef?.prepareFolder(a); },
@@ -505,6 +509,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     kimiEnabled: () => offered(() => settingsRef?.get().kimiEnabled),
     opencodeEnabled: () => offered(() => settingsRef?.get().opencodeEnabled),
     agentUsable: (agent) => presenceRef?.usable(agent as PresenceAgent) ?? true,
+    agentOff,
   });
   profilesRef = profiles;
   secrets.onUnlock(() => {
@@ -544,7 +549,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     session: (id) => snoozeStore.getSession(id),
     pendingApprovals: (id) => snoozeStore.pendingPermissions(id).length,
     // Ticket 1384: a chat whose agent was uninstalled is not woken at the reset (it says why); Antigravity never reaches here.
-    agentGone: (s) => s.kind !== 'shell' && s.kind !== 'acp' && presenceRef !== null && !presenceRef.usable(s.kind as PresenceAgent),
+    agentGone: (s) => s.kind !== 'shell' && s.kind !== 'acp' && agentCannotRun(s.kind),
     send: (sessionId, text) => (sendForResume ? sendForResume(sessionId, text) : Promise.reject(new Error('chats are not ready'))),
     autoOn: () => arming.current,
     resetFor: (profileId) => resetForResume?.(profileId),
@@ -555,6 +560,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     db, now, log: (m, e) => log(m, e),
     changed: (state) => deps.broadcast('agentUpdates.changed', { state }),
     busy: () => new Set(snoozeStore.listSessions({}).filter((x) => x.status === 'working').map((x) => x.kind)),
+    off: agentOff, // Ticket 1387: no update check for a switched-off agent
   }) : undefined;
   const rules = new RulesService({ db: deps.db, now: deps.now, settings });
   const intel = new IntelService({ paths: deps.paths, now: deps.now, log: deps.log, settings, projects });
@@ -567,7 +573,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const smokeStore = new SmokeStore(join(paths.root, REAL_SMOKE.fileName));
   const smokeScheduler = new RealSmokeScheduler({ enabled: () => settings.get().dailyRealCliCheck === true, store: smokeStore, run: async () => {
     // IDX-1272: the Ask-first probe on Grok through the app's own driver, when Grok is installed (it once ran rm with no card).
-    const grokPath = await grokCli.usablePath().catch(() => null);
+    const grokPath = agentOff('grok') ? null : await grokCli.usablePath().catch(() => null); // Ticket 1387: never a switched-off agent
     const askProbes = grokPath ? [{ cli: `grok${REAL_SMOKE.askProbe.suffix}`, make: () => new GrokDriver('real-smoke-ask', { grokPath: () => grokPath, baseEnv: { ...process.env }, clientVersion: HOST_VERSION, extraEnv: () => ({ ...GROK_CLI.leanEnv }) }) }] : [];
     return runRealSmoke({ log: (m) => log(`real-cli-check: ${m}`), askProbes });
   }, now, log });
@@ -627,9 +633,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       opencode: () => opencodeCli.usablePath().then((p) => p !== null),
       dsh: () => dshCli.usablePath().then((p) => p !== null),
     },
-    off: (agent) => (agent === 'codex' && labs.state(CODEX_CLI.labId) === 'off')
-      || (agent === 'kimi' && settings.get().kimiEnabled === false)
-      || (agent === 'opencode' && settings.get().opencodeEnabled === false),
+    off: agentOff, // Ticket 1387: one switch per agent; off = never looked at
     changed: () => deps.broadcast('profiles.changed', { profiles: profiles.listPublic() }),
     log,
   }) : null);
@@ -642,6 +646,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const accounts = new AccountService({
     samples: usageSamples,
     profiles, now, log, claudePath: () => claudeCli.ensure(), geminiPath: () => geminiCli.path(),
+    agentOff, // Ticket 1387: no warm-up probe for a switched-off agent
     showLocalModels: () => settings.get().showLocalModels !== false,
     cursorCheck: (profileEnv) => cursorCli.check({ profileEnv }),
     kimiCheck: (profileEnv) => kimiCli.check({ profileEnv }),
@@ -832,7 +837,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         return monthStopApplies(monthUsd, limits) ? SPEND_ALERTS.copy.stopped(formatUsd(monthUsd), formatUsd(limits.monthUsd)) : null;
       } catch { return null; }
     },
-    drivers, workChanged: () => keepAwake.refresh(), restartCarriedOn: (ids) => deps.broadcast('restart.carriedOn', { sessionIds: [...ids], at: now() }), accountAtLimit: (profileId) => resetForResume?.(profileId) !== undefined, agentGone: (agent) => presenceRef !== null && !presenceRef.usable(agent as PresenceAgent), agentsKnown: () => agentsKnown(), approvals, projects, profiles, attention, snooze, limitResume, limitContinue, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st), isChild: (id) => orchestrationRef?.isChild(id) ?? false }, memory, contextChanges, settings, rules, labs, answersOnly: (sessionId, tool, input) => answersOnlyGate?.(sessionId, tool, input) ?? null, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, opencodeCli, dshCli } : {}), ...(modelProbe ? { modelProbe } : {}),
+    drivers, workChanged: () => keepAwake.refresh(), restartCarriedOn: (ids) => deps.broadcast('restart.carriedOn', { sessionIds: [...ids], at: now() }), accountAtLimit: (profileId) => resetForResume?.(profileId) !== undefined, agentGone: (agent) => agentCannotRun(agent), agentOff, agentsKnown: () => agentsKnown(), approvals, projects, profiles, attention, snooze, limitResume, limitContinue, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st), isChild: (id) => orchestrationRef?.isChild(id) ?? false }, memory, contextChanges, settings, rules, labs, answersOnly: (sessionId, tool, input) => answersOnlyGate?.(sessionId, tool, input) ?? null, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, opencodeCli, dshCli } : {}), ...(modelProbe ? { modelProbe } : {}),
     // IDX-63: real Claude settings only where a real CLI runs (tests and fake-driver runs pass their own or none).
     ...(options.claudeDefaults ? { claudeDefaults: options.claudeDefaults } : {}),
     ...(options.checkTranscripts ? { checkTranscripts: true } : {}),
@@ -880,7 +885,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     createChild: (p) => sessions.create({ projectId: p.projectId, kind: p.kind, profileId: p.profileId, title: p.title, permissionMode: p.permissionMode, ...(p.model ? { model: p.model } : {}), meteredConsent: p.meteredConsent, copyFromSessionId: p.fromSessionId, ownCopy: true, worker: true }),
     send: (id, text) => sessions.send(id, { text }),
     interrupt: (id) => sessions.interrupt(id),
-    agentGone: (cli) => presenceRef !== null && !presenceRef.usable(cli as PresenceAgent),
+    agentGone: (cli) => agentCannotRun(cli),
+    agentOff,
     accounts: () => {
       const usageByAccount = new Map(accounts.usage().map((u) => [u.accountId, u]));
       return profiles.listPublic().map((pr) => ({
@@ -959,10 +965,11 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   let onAccountAnswered: (id: string) => void = () => {};
   const usageMonitor = new UsageMonitor({
     now, log,
-    readable: () => profiles.list().filter((p) => ACCOUNT_KIND_INFO[profiles.kind(p.id)].agent === 'claude').map((p) => p.id),
+    readable: () => profiles.list().filter((p) => ACCOUNT_KIND_INFO[profiles.kind(p.id)].agent === 'claude' && !agentOff('claude')).map((p) => p.id),
     cliAccounts: () => profiles.list().filter((p) => {
       const agent = ACCOUNT_KIND_INFO[profiles.kind(p.id)]?.agent;
       const s = settings.get();
+      if (agent && agentOff(agent)) return false; // Ticket 1387: no usage reading for a switched-off agent
       if (agent === 'antigravity') return s.readAgyUsage !== false;
       if (agent === 'grok') return s.readGrokUsage !== false;
       if (agent === 'cursor') return s.readCursorUsage !== false;
@@ -975,6 +982,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     readCli: async (id) => {
       const agent = ACCOUNT_KIND_INFO[profiles.kind(id)]?.agent;
       const s = settings.get();
+      if (agent && agentOff(agent)) return { error: AGENT_PRESENCE.offLine(AGENT_CHOICE_LABEL[agent as keyof typeof AGENT_CHOICE_LABEL] ?? agent) }; // Ticket 1387
       const toInfo = (got: Awaited<ReturnType<typeof readAgyUsage>>) => {
         if (!Array.isArray(got)) return { error: got.error };
         const unifiedWindows: Record<string, { utilization?: number; resetsAt?: number; left?: number; cap?: number }> = {};

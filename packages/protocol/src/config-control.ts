@@ -245,6 +245,8 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   codexEnabled: { access: 'hidden', default: false, help: '' },
   kimiPath: { access: 'dangerous', default: '', help: 'The kimi program to run. Empty = find it automatically.' },
   kimiEnabled: { access: 'hidden', default: true, help: '' },
+  agentsOff: { access: 'change', default: [], help: 'Agents switched off: never looked for, never offered, never run. Their chats stay readable.' },
+  agentsOffMigrated: { access: 'hidden', default: false, help: '' },
   cursorPath: { access: 'dangerous', default: '', help: 'The cursor-agent program to run. Empty = find it automatically.' },
   opencodePath: { access: 'dangerous', default: '', help: 'The opencode program to run. Empty = find it automatically.' },
   opencodeEnabled: { access: 'change', default: true, help: 'Offer OpenCode as an agent in the agent picker.' },
