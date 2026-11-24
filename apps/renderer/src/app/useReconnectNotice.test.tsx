@@ -1,4 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RENDERER } from '#config';
 import type { ConnectionStatus } from '../host/rpc';
@@ -34,6 +35,15 @@ describe('useReconnectNotice (IDX-49: quiet reconnect)', () => {
     expect(h.result.current).toBe(true);
     h.rerender({ c: 'open' });
     expect(h.result.current).toBe(false);
+  });
+
+  it('IDX-1196: a development double-mount still shows a lasting outage', () => {
+    const h = renderHook(({ c }: { c: ConnectionStatus }) => useReconnectNotice(c), {
+      initialProps: { c: 'closed' as ConnectionStatus },
+      wrapper: StrictMode,
+    });
+    act(() => { vi.advanceTimersByTime(Q); });
+    expect(h.result.current).toBe(true);
   });
 
   it('the quiet window is a few seconds', () => {
