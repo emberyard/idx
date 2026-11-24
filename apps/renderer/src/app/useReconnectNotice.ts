@@ -9,19 +9,21 @@ import type { ConnectionStatus } from '../host/rpc';
  */
 export function useReconnectNotice(connection: ConnectionStatus, quietMs: number = RENDERER.reconnect.quietMs): boolean {
   const [show, setShow] = useState(false);
-  const down = useRef(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // The moment the notice is due. Kept across a retry (`connecting` still counts as down) and across a development
+  // double-mount, which clears the timer and would otherwise leave the flag set with nothing armed.
+  const until = useRef<number | null>(null);
   useEffect(() => {
     if (connection === 'open') {
-      down.current = false;
-      clearTimeout(timer.current);
-      timer.current = undefined;
+      until.current = null;
       setShow(false);
-    } else if (connection === 'closed' && !down.current) {
-      down.current = true;
-      timer.current = setTimeout(() => { setShow(true); }, quietMs);
+      return;
     }
+    if (connection === 'closed' && until.current === null) until.current = Date.now() + quietMs;
+    if (until.current === null) return;
+    const wait = until.current - Date.now();
+    if (wait <= 0) { setShow(true); return; }
+    const timer = setTimeout(() => { setShow(true); }, wait);
+    return () => clearTimeout(timer);
   }, [connection, quietMs]);
-  useEffect(() => () => { clearTimeout(timer.current); }, []);
   return show;
 }
