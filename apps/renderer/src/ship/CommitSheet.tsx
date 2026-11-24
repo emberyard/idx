@@ -27,7 +27,7 @@ function Tags({ f, secret }: { f: CommitPlanFile; secret: boolean }) {
   return (
     <>
       {secret ? <span data-testid="commit-secret-mark" className="inline-flex shrink-0 items-center gap-1 font-sans type-caption text-danger-text"><CircleAlert aria-hidden className="size-icon-sm" />{S.secretWord}</span> : null}
-      {t.length > 0 ? <span data-testid="commit-tag" className="shrink-0 font-sans type-caption text-muted-foreground">{t.join(' · ')}</span> : null}
+      {t.length > 0 ? <span data-testid="commit-tag" className="min-w-0 max-w-[40%] truncate font-sans type-caption text-muted-foreground">{t.join(' · ')}</span> : null}
     </>
   );
 }
@@ -152,7 +152,7 @@ function SheetBody({ sessionId, plan }: { sessionId: string; plan: CommitPlan })
         {plan.files.length === 0 ? <p data-testid="commit-nothing" className="text-sm text-muted-foreground">{REVIEW.copy.nothingToCommit}</p> : (
           <ul data-testid="commit-files" className="flex max-h-64 flex-col overflow-y-auto">
             {plan.files.map((f) => (
-              <li key={f.path} data-testid="commit-file" data-path={f.path} data-ticked={ticked.has(f.path)} className="flex h-row-slim min-w-0 items-center gap-2 type-code">
+              <li key={f.path} data-testid="commit-file" data-path={f.path} data-ticked={ticked.has(f.path)} className="flex min-h-row-slim min-w-0 items-center gap-2 type-code">
                 <Check checked={ticked.has(f.path)} onChange={() => toggle(f.path)} aria-label={f.path} data-testid="commit-tick" />
                 <span aria-hidden title={REVIEW.copy.status[f.status].word} className="w-3 shrink-0 text-center text-muted-foreground">{letter(f)}</span>
                 <span className="min-w-0 flex-1 truncate text-foreground" title={f.path}>{f.path}</span>

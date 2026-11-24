@@ -398,8 +398,8 @@ function StepClock({ call, status, now }: { call: ToolCall; status: StepStatus; 
   const own = status === 'running' && now <= 0;
   const clock = useNow(own && call.startedAt !== undefined ? RENDERER.clockTickMs : 0);
   const elapsed = stepElapsed(call, status, own ? clock : now);
-  if (elapsed === null) return null;
-  return <span data-elapsed className="shrink-0 text-xs text-subtle-foreground tabular-nums">{formatElapsed(elapsed)}</span>;
+  if (elapsed === null || elapsed < RENDERER.toolElapsedHideBelowMs) return null;
+  return <span data-elapsed className="ml-auto shrink-0 pl-2 text-xs tabular-nums text-subtle-foreground">{formatElapsed(elapsed)}</span>;
 }
 
 /** A step's icon: what kind of work it was. */
@@ -454,7 +454,6 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   // ticket 1259 polish: a running command with nothing printed yet has nothing to show under it, so it does not read as open.
   const open = fold.open && !(status === 'running' && (call.output === null || call.output.trim() === ''));
   const rel = useRel();
-  const elapsed = stepElapsed(call, status, now);
   const detailsItem = useMemo(() => refOfCall(call), [call.name, call.input, call.output, call.isError]); // eslint-disable-line react-hooks/exhaustive-deps
   const bash = call.name === 'Bash' ? bashTitle(call.input) : null;
   const running = status === 'running';
@@ -483,7 +482,8 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
       {failed && bashExit(call.output, call.isError) === null ? <span data-failed className="shrink-0 text-xs text-error-foreground">failed</span> : null}
       {blocked ? <span data-blocked className="shrink-0 text-xs text-muted-foreground">{HOOK_BLOCK.copy.blocked.toLowerCase()}</span> : null}
       <Reveal shown={open} className={STEP_GRID.icon}><FoldChevron open={open} className="text-muted-foreground" /></Reveal>
-      {elapsed !== null && elapsed >= RENDERER.toolElapsedHideBelowMs ? <span data-elapsed className="ml-auto shrink-0 pl-2 text-xs tabular-nums text-subtle-foreground">{formatElapsed(elapsed)}</span> : null}
+      {/* A live row passes now 0, so the step keeps its own clock (StepClock) and a running tool still shows its time. */}
+      <StepClock call={call} status={status} now={now} />
     </>
   );
   const headButton = <button {...fold.buttonProps} className={cn(FOLD_HEADER, 'min-h-control-sm min-w-0 flex-1 rounded-md', STEP_GRID.row)}>{head}</button>;

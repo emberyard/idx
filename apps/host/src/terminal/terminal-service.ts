@@ -121,6 +121,8 @@ interface Entry {
   dataL: Set<(d: string) => void>
   inputL: Set<(d: string) => void>
   exitL: Set<(e: PtyExit) => void>
+  offData?: (() => void) | undefined
+  offExit?: (() => void) | undefined
 }
 
 /** Host-owned PTYs. Windows never own a PTY; reopening a live id replays scrollback (spec §4, §8). */
@@ -349,8 +351,16 @@ export class TerminalService {
     if (missing && !prior) {
       this.#push(e, `\r\n\x1b[31mDirectory not found:\x1b[0m ${plan.cwd}\r\nOpened in your home folder instead.\r\n\r\n`)
     }
-    pty.onData((d) => { this.#push(e, d); this.#deps.activity?.output(e.id, d.length, d) })
-    pty.onExit((x) => this.#onExit(e, pty, x))
+    e.offData?.()
+    e.offExit?.()
+    const dataSub = pty.onData((d) => {
+      // A replaced or closed pty must not write into the tab that took its place, or into one that is already gone.
+      if (e.pty !== pty || this.#terms.get(id) !== e) return
+      this.#push(e, d); this.#deps.activity?.output(e.id, d.length, d)
+    })
+    const exitSub = pty.onExit((x) => this.#onExit(e, pty, x))
+    e.offData = () => { dataSub.dispose() }
+    e.offExit = () => { exitSub.dispose() }
     if (plan.launchLine !== undefined) {
       const line = withAccountEnv(plan.launchLine, unset, Object.fromEntries(Object.entries(env).filter(([k]) => ACCOUNTS.nonSecretEnv.includes(k))))
       e.timers.push(setTimeout(() => { if (e.pty === pty && this.#terms.get(id) === e) pty.write(`${line}\r`) }, this.#t.launchDelayMs))
@@ -458,6 +468,10 @@ export class TerminalService {
   }
 
   #dispose(e: Entry): void {
+    try { e.offData?.() } catch { /* the pty is already gone */ }
+    try { e.offExit?.() } catch { /* the pty is already gone */ }
+    e.offData = undefined
+    e.offExit = undefined
     e.watch?.cancel()
     for (const t of e.timers) clearTimeout(t)
     e.timers = []

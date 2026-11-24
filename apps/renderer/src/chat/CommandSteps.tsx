@@ -1,7 +1,7 @@
 import { APPROVAL_CARD, STEP_TAGS } from '@idx/protocol/config-approval-card';
 import type { CommandDescription, CommandStep } from '@idx/protocol/command-steps';
 import { Check, Copy, TriangleAlert } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { copyText } from '../lib/clipboard';
 import { Button, IconButton, Tooltip } from '../ui';
@@ -45,13 +45,26 @@ export function wrapWords(text: string): ReactNode[] {
   return text.split(/(\s+)/).map((w, i) => (w === '' || /^\s+$/.test(w) || w.length > APPROVAL_CARD.wrapWordMax ? w : <span key={i} className="whitespace-nowrap">{w}</span>));
 }
 
+/** Copy the command; Copied shows only after the write succeeds, and each new copy restarts its own timer (a late one cannot cut it short). */
+function useCommandCopy(text: string): { copied: boolean; copy: () => Promise<void> } {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<number | null>(null);
+  useEffect(() => () => { if (timer.current !== null) window.clearTimeout(timer.current); }, []);
+  const copy = async (): Promise<void> => {
+    if (!(await copyText(text, 'Command'))) return;
+    setCopied(true);
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => { timer.current = null; setCopied(false); }, APPROVAL_CARD.copiedMs);
+  };
+  return { copied, copy };
+}
+
 /**
  * ticket 1259 (design v3): one command in the code well. The code surface with its hairline, mono, wrapping (never cut), scrolling past
  * `code-well-max`; Copy is a quiet icon in the well's top-right corner.
  */
 export function CodeWell({ text, step, calm = false, className }: { text: string; step?: CommandStep | undefined; /** A Low card carries no danger mark. */ calm?: boolean; className?: string }) {
-  const [copied, setCopied] = useState(false);
-  const copy = async (): Promise<void> => { if (await copyText(text, 'Command')) { setCopied(true); setTimeout(() => setCopied(false), APPROVAL_CARD.copiedMs); } };
+  const { copied, copy } = useCommandCopy(text);
   return (
     <div data-command data-steps="1" data-code-well className={cn('relative mt-3 rounded-md border border-well-border bg-well text-well-foreground', className)}>
       <div className="code-well flex items-start gap-2 py-2 pl-3 pr-10">
@@ -67,7 +80,7 @@ export function CodeWell({ text, step, calm = false, className }: { text: string
 export function CommandSteps({ command, d, held, expanded = false, calm = false }: { calm?: boolean; command: string; d: CommandDescription; held?: readonly { text: string; reason: string }[]; /** ticket 916: Review on a serious request shows every step and the whole command. */ expanded?: boolean }) {
   const [openOwn, setOpen] = useState(false);
   const open = openOwn || expanded;
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCommandCopy(command);
   const reasons = new Map<string, string[]>();
   for (const h of held ?? []) {
     const list = reasons.get(h.text) ?? [];
@@ -90,7 +103,6 @@ export function CommandSteps({ command, d, held, expanded = false, calm = false 
   const foldable = foldReads || many || long;
   const shown = !open && foldReads ? ordered.filter((s) => s.heldReason || !readOnly(s.step))
     : !open && many && heldRows.length === 0 ? ordered.slice(0, APPROVAL_CARD.collapsedSteps) : ordered;
-  const copy = async () => { if (await copyText(command, 'Command')) { setCopied(true); setTimeout(() => setCopied(false), APPROVAL_CARD.copiedMs); } };
   // One short step is a line, not a black well with its own footer.
   if (!foldable && d.steps.length === 1 && !heldRows.length) {
     const row = ordered[0]!;

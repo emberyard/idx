@@ -57,9 +57,9 @@ describe('Transcript', () => {
     expect(screen.getByText('add farewell').closest('[data-bubble]')).not.toBeNull();
     // The finished turn's work row is no longer a fold button (one-line step rows); its steps are tested in their own files.
     expect(screen.getByText('Added it.')).toBeInTheDocument();
-    // IDX-1150: the work row's open-changes button (WORK_ROW.openDiff, "Open changes" since #1149) is a 24px target. The words stay text-xs; the hit area is the control height.
+    // IDX-1150: the work row's open-changes button (WORK_ROW.openDiff, "Open changes" since #1149) is a 24px target. The words stay text-xs; the hit area is the control height (a minimum, so larger text grows it, IDX-1196).
     const workDiff = screen.getAllByRole('button', { name: WORK_ROW.openDiff }).find((b) => b.closest('[data-work-row]'));
-    expect(workDiff).toHaveClass('h-control-sm');
+    expect(workDiff).toHaveClass('min-h-control-sm');
     const changed = screen.getByRole('region', { name: 'Changed files' });
     expect(changed.closest('[data-fold]')).toBeNull();
     await user.click(within(changed).getByRole('button', { name: WORK_ROW.openDiff }));

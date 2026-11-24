@@ -61,10 +61,12 @@ export class Connection {
     for (const [event, set] of this.handlers) {
       const offs = new Map<AnyHandler, () => void>();
       this.liveOff.set(event, offs);
-      for (const h of set) offs.set(h, attach(event, h));
+      // IDX-1196: a frame that still arrives on a replaced socket is not applied beside the live one.
+      for (const h of set) offs.set(h, attach(event, (payload) => { if (this.client === client) h(payload); }));
     }
     let opened = false;
     client.ready.then(() => {
+      if (this.client !== client) return;
       opened = true;
       this.attempt = 0;
       this.set('online');
@@ -133,7 +135,8 @@ export class Connection {
     if (this.client) {
       let offs = this.liveOff.get(event);
       if (!offs) { offs = new Map(); this.liveOff.set(event, offs); }
-      offs.set(fn, this.client.on(event, handler));
+      const current = this.client;
+      offs.set(fn, current.on(event, ((payload) => { if (this.client === current) handler(payload); }) as (payload: EventPayload<E>) => void));
     }
     return () => {
       set.delete(fn);

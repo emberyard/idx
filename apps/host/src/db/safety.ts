@@ -208,7 +208,9 @@ export async function preflightDatabase(dataDir: string, o: { appSchema: number;
 
   const marker = readMarker(dataDir);
   if (!existsSync(file)) {
-    if (marker) throw problem('missing', 'idx.db is not in the data folder, but a previous start recorded one.', 0, null);
+    // A torn or empty marker still proves a previous start. Parsing it as "no marker" would look like a first run.
+    const markerOnDisk = existsSync(join(dataDir, DB_SAFETY.files.marker));
+    if (marker || markerOnDisk) throw problem('missing', 'idx.db is not in the data folder, but a previous start recorded one.', 0, null);
     return; // a first run
   }
   const found = inspectDatabaseFile(file, o.appSchema);
@@ -322,6 +324,7 @@ export class BackupService {
   }
 
   start(): void {
+    if (this.first || this.timer) return;
     this.first = setTimeout(() => { void this.dailyIfDue(); }, this.deps.firstCheckDelayMs ?? DB_SAFETY.firstCheckDelayMs);
     this.first.unref?.();
     this.timer = setInterval(() => { void this.dailyIfDue().then(() => this.maintainIfDue()); }, this.deps.checkEveryMs ?? DB_SAFETY.checkEveryMs);
@@ -333,6 +336,8 @@ export class BackupService {
     this.stopped = true;
     if (this.first) clearTimeout(this.first);
     if (this.timer) clearInterval(this.timer);
+    this.first = undefined;
+    this.timer = undefined;
     await inflight.get(this.deps.dataDir)?.catch(() => undefined);
   }
 }

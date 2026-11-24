@@ -25,11 +25,20 @@ const held = new Map<string, string | null>();
 const identity = (lock: HostLock): string => `${lock.pid}:${lock.port}:${String(lock.startedAt)}:${lock.token ?? ''}:${lock.bridgeToken ?? ''}`;
 
 export function readLock(file: string): HostLock | null {
+  let text: string;
   try {
-    const parsed = HostLock.safeParse(JSON.parse(readFileSync(file, 'utf8')));
+    text = readFileSync(file, 'utf8');
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    // Unreadable is not "no lock": replacing it could take over a live host whose lock we failed to read.
+    if (code === 'EACCES' || code === 'EPERM') throw new HostAlreadyRunningError(null, `${PRODUCT_NAME} host lock file cannot be read (${code})`);
+    return null;
+  }
+  try {
+    const parsed = HostLock.safeParse(JSON.parse(text));
     return parsed.success ? parsed.data : null;
   } catch {
-    return null;
+    return null; // torn or corrupt JSON
   }
 }
 
@@ -103,6 +112,9 @@ export function releaseLock(file: string): void {
   const reserved = held.has(file);
   held.delete(file);
   if (reserved) releaseInstanceLock(dirname(file));
-  const onDisk = readLock(file);
-  if (mine && onDisk && identity(onDisk) === mine) rmSync(file, { force: true });
+  if (!mine) return;
+  try {
+    const onDisk = readLock(file);
+    if (onDisk && identity(onDisk) === mine) rmSync(file, { force: true });
+  } catch { /* unreadable: do not delete a lock we cannot identify */ }
 }
