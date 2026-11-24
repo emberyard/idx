@@ -61,7 +61,7 @@ export function parseSchema(req: Pick<ElicitationRequest, 'requestedSchema' | 'p
     if (p.type === 'array') {
       const opts = options(p.items);
       if (opts) {
-        const initial = Array.isArray(p.default) ? p.default.filter((v): v is string => typeof v === 'string') : [];
+        const initial = Array.isArray(p.default) ? p.default.filter((v): v is string | number => typeof v === 'string' || typeof v === 'number').map((v) => String(v)) : [];
         return { ...base, kind: 'multi', options: opts, minLength: num(p.minItems), maxLength: num(p.maxItems), initial };
       }
     }
@@ -129,6 +129,6 @@ export function urlParts(raw: string | undefined): { ok: boolean; url: string; h
   try {
     const u = new URL(raw ?? '');
     if (u.protocol !== 'https:' && u.protocol !== 'http:') return { ok: false, url: raw ?? '', host: '', unusual: false };
-    return { ok: true, url: u.href, host: u.host, unusual: /xn--/i.test(u.hostname) || /[^\x00-\x7f]/.test(raw ?? '') };
+    return { ok: true, url: u.href, host: u.host, unusual: /xn--/i.test(u.hostname) || /[^\x00-\x7f]/.test(u.hostname) };
   } catch { return { ok: false, url: raw ?? '', host: '', unusual: false }; }
 }

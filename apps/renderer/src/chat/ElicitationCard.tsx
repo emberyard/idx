@@ -2,6 +2,7 @@ import { ELICITATION } from '#config';
 import { focusCardIfIdle, focusIsIdle } from './cardFocus';
 import { ExternalLink, FormInput, TriangleAlert } from 'lucide-react';
 import { type FormEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { preload } from '../host/preload';
 import type { Permission } from '../host/rpc';
 import { cn } from '../lib/cn';
@@ -59,9 +60,9 @@ function FormCard({ permission, active, enter }: { permission: Permission; activ
   const set = (name: string, v: FieldValue) => setValues((s) => ({ ...s, [name]: v }));
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
-    setTried(true);
-    if (valid) reply('accept', buildContent(fields, values));
-    else root.current?.querySelector<HTMLElement>('[aria-invalid=true]')?.focus();
+    if (valid) { reply('accept', buildContent(fields, values)); return; }
+    flushSync(() => setTried(true));
+    root.current?.querySelector<HTMLElement>('[aria-invalid=true]')?.focus();
   };
   return (
     <CardShell label="Request for input" who={req.serverName} tone="warning" enter={enter} sessionId={permission.sessionId} icon={<FormInput aria-hidden className="size-icon" />} title={copy.cardTitle}>

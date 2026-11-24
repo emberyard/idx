@@ -13864,6 +13864,8 @@ export const ANSWER_MARKUP = {
     table: 'Table',
     copyCode: 'Copy code',
     copied: 'Copied',
+    /** How long the block's Copy button stays on Copied after the write succeeds. */
+    copiedMs: 1500,
     wrapOn: 'Wrap lines',
     wrapOff: 'Disable line wrap',
   },
