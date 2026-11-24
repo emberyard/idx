@@ -14,6 +14,7 @@ import { useHeaderSlot } from '../shell/headerSlot';
 import { headerChatTitle } from '../sidebar/displayedTitle';
 import { SessionHeader } from './SessionHeader';
 import { ChatWidthButton } from './ChatWidthMenu';
+import { tipOf } from '../test/tooltip';
 
 type Handler = (p: Record<string, unknown>) => unknown;
 const s1 = makeSession({ id: 's1', projectId: 'p1', title: 'Add farewell', providerSessionId: 'prov-1', model: 'opus-x', permissionMode: 'plan' });
@@ -63,6 +64,7 @@ describe('IDX-1215 D14: the terminal control keeps its place', () => {
     expect(cli).toHaveAttribute('aria-disabled', 'true');
     expect(cli).not.toHaveAttribute('title');
     expect(cli.getAttribute('aria-description')).toMatch(/\S/);
+    expect(tipOf(cli)).toBe(cli.getAttribute('aria-description'));
     expect(cli.className).toContain('opacity-(--idx-effect-disabled-opacity)');
   });
   it('the dim is measurable: weaker than the live control and still above the 3:1 icon floor, in both themes and both looks', () => {

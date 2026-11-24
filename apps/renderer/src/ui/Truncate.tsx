@@ -93,13 +93,15 @@ export const Truncate = memo(function Truncate({ text, full, lines = 1, children
     return watchResize(el, check);
   }, [text, className, lines]);
   const tipText = full && full !== text ? full : over ? text : undefined;
-  const tip = useAnchoredTooltip(tipText, ref);
+  // ticket 1191 (review of #1378): words the line does not show stay its accessible description (the old `title` gave that);
+  // the tooltip then adds no aria-describedby, so a screen reader reads them once.
+  const tip = useAnchoredTooltip(tipText, ref, { describe: !(full && full !== text) });
   // One ellipsis, from CSS. A string that already ends in dots must not grow a second one when the box also cuts it.
   // A title that fits is shown as written, its own dots included (it is the whole title).
   const shown = over ? text.replace(/(?:\s*(?:\.{3}|\u2026))+\s*$/u, '').trimEnd() : text;
   // Clamped lines, not text-overflow on one nowrap line: a nowrap box cuts at the pixel, so the cut can land
   // after a space and read "column …". A clamped box breaks at a word first, so the dots follow the word.
-  return <span ref={ref} data-kit="truncate" data-variant={lines > 1 ? 'multi-line' : 'one-line'} {...data} {...tip.handlers} aria-describedby={tip.describedBy} className={cn('min-w-0 text-ellipsis whitespace-normal [overflow-wrap:anywhere]', lines > 1 ? 'line-clamp-2' : 'line-clamp-1', className)}>{children ?? shown}{tip.node}</span>;
+  return <span ref={ref} data-kit="truncate" data-variant={lines > 1 ? 'multi-line' : 'one-line'} {...data} {...tip.handlers} aria-describedby={tip.describedBy} aria-description={full && full !== text ? full : undefined} className={cn('min-w-0 text-ellipsis whitespace-normal [overflow-wrap:anywhere]', lines > 1 ? 'line-clamp-2' : 'line-clamp-1', className)}>{children ?? shown}{tip.node}</span>;
 });
 
 /** Splits a path into its folder part (with the trailing slash) and its last segment. */

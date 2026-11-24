@@ -15,6 +15,7 @@ import { usePrefs, DEFAULT_PREFS } from '../theme/prefs';
 import { LimitReached } from './LimitReached';
 import { chatReach, isLimitText, nameFromText, reachFromUsage, reminderKey, switchTargets, useLimitReminders, useLimitTip, whenText } from './limit';
 import { useAccountMeta } from './meta';
+import { tipOf } from '../test/tooltip';
 
 const C = LIMIT_REACHED.copy;
 const HOUR = 3_600_000;
@@ -108,6 +109,7 @@ describe('ticket 314: the strip above the composer', () => {
     expect(pm().setReminder).toHaveBeenCalledWith({ key: reminderKey('personal'), at, title: C.notifyTitle('Personal'), body: C.notifyBody('Weekly'), projectId: 'p1', sessionId: 's1' });
     await waitFor(() => expect(screen.getByRole('radio', { name: LIMIT_CARD.copy.whenTell })).toHaveAttribute('aria-checked', 'true'));
     expect(screen.getByRole('radio', { name: LIMIT_CARD.copy.whenTell }).getAttribute('aria-description')).toContain(C.waiting(whenText(at)));
+    expect(tipOf(screen.getByRole('radio', { name: LIMIT_CARD.copy.whenTell }))).toContain(C.waiting(whenText(at)));
     await user.click(screen.getByRole('radio', { name: LIMIT_CARD.copy.whenTell })); // pressing the picked option again cancels the reminder
     expect(pm().cancelReminder).toHaveBeenCalledWith(reminderKey('personal'));
     expect(screen.getByRole('radio', { name: LIMIT_CARD.copy.whenTell })).toHaveAttribute('aria-checked', 'false');

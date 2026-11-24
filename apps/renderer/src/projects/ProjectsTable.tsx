@@ -125,7 +125,7 @@ function Row({ r, now, where, active, selected, card, agents, clash, onHover, on
           {sandbox ? <span data-project-path aria-description={i.project.path} className="shrink-0">{PROJECTS_PAGE.page.sandboxLine}</span>
             : <span data-project-path aria-description={i.project.path} className="flex min-w-0 shrink"><TruncatePath path={`${shortPath(i.project.path)}${clash && folderIdTail(i.project.path) ? ` ${folderIdTail(i.project.path)}` : ''}`} className="pointer-events-none type-caption text-subtle-foreground" /></span>}
           {branch ? <><span aria-hidden>·</span><span className="flex min-w-0 max-w-1/3 shrink-0 items-center gap-1"><GitBranch aria-hidden className="size-icon-status shrink-0" /><span className="truncate">{branch}</span></span></> : null}
-          {card?.unsaved ? <><span aria-hidden>·</span><span data-project-unsaved aria-description={unsavedWhy(card).join('; ')} className="shrink-0 text-attn-text">{PROJECT_CARDS.copy.unsaved}</span></> : null}
+          {card?.unsaved ? <><span aria-hidden>·</span><Tooltip bare describe={false} label={unsavedWhy(card).join('; ')}><span data-project-unsaved aria-description={unsavedWhy(card).join('; ')} className="shrink-0 text-attn-text">{PROJECT_CARDS.copy.unsaved}</span></Tooltip></> : null}
         </span>
         </Tooltip>
       </button>

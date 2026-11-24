@@ -73,6 +73,19 @@ describe('Truncate', () => {
     expect(screen.getByText('Reading...')).toBeInTheDocument();
   });
 
+  // ticket 1191 (review of #1378): words the line does not show stay its accessible description, as the old title made them.
+  it('full text that differs from the shown text is the aria-description; a plain cut line gets none', () => {
+    ro = installResizeObserver();
+    const { rerender } = render(<Truncate text="Fix the login" full="Fix the login bug on the settings page" data-testid="t" />);
+    const el = screen.getByTestId('t');
+    expect(el).toHaveAttribute('aria-description', 'Fix the login bug on the settings page');
+    expect(tipOf(el)).toBe('Fix the login bug on the settings page');
+    rerender(<Truncate text="Fix the login" full="Fix the login" data-testid="t" />);
+    expect(el).not.toHaveAttribute('aria-description');
+    rerender(<Truncate text="Fix the login" data-testid="t" />);
+    expect(el).not.toHaveAttribute('aria-description');
+  });
+
   it('splitPath', () => {
     expect(splitPath('a/b/c.ts')).toEqual({ dir: 'a/b/', base: 'c.ts' });
     expect(splitPath('README.md')).toEqual({ dir: '', base: 'README.md' });

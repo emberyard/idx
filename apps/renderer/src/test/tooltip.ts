@@ -5,10 +5,13 @@ import { act } from '@testing-library/react';
  * reads its words, and closes it again. Null when the element owes no tooltip (a line that fits).
  */
 export function tipOf(el: Element): string | null {
+  const before = new Set(document.querySelectorAll('[role="tooltip"]'));
   // A focus after a pointer press (a test that clicked a menu open) does not show a tooltip; a key press first makes it a keyboard focus again.
   act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift' })); el.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); });
   const id = el.getAttribute('aria-describedby')?.split(' ').find((x) => document.getElementById(x)?.getAttribute('role') === 'tooltip');
-  const text = id ? document.getElementById(id)?.textContent ?? null : null;
+  // An anchor with `describe: false` has no aria-describedby: its tooltip is the one this focus opened.
+  const opened = id ? document.getElementById(id) : [...document.querySelectorAll('[role="tooltip"]')].find((n) => !before.has(n));
+  const text = opened?.textContent ?? null;
   act(() => { el.dispatchEvent(new FocusEvent('focusout', { bubbles: true })); });
   return text;
 }

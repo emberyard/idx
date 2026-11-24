@@ -11,6 +11,7 @@ import { useLabsStore } from '../store/labs';
 import { LimitReached } from './LimitReached';
 import { chatReach } from './limit';
 import { useAccountMeta } from './meta';
+import { tipOf } from '../test/tooltip';
 
 /** IDX-728: the limit card for a CLI that reports a quota failure (Gemini, Grok, Cursor), behind Labs ▸ Limit card. */
 const L = LIMIT_CARD.copy;
@@ -47,6 +48,7 @@ describe('limit card for a non-Claude CLI (IDX-728)', () => {
       expect(o).toHaveAttribute('aria-disabled', 'true');
       expect(o).not.toHaveAttribute('title');
       expect(o).toHaveAttribute('aria-description', L.resumeNoTime);
+      expect(tipOf(o)).toBe(L.resumeNoTime);
     }
     expect(screen.getByTestId('limit-resume-closed')).toHaveTextContent(L.resumeClosed);
   });
@@ -68,6 +70,7 @@ describe('limit card for a non-Claude CLI (IDX-728)', () => {
     await user.click(tick);
     await waitFor(() => expect(screen.getByRole('radio', { name: L.whenContinue })).toHaveAttribute('aria-checked', 'true'));
     expect(screen.getByRole('radio', { name: L.whenContinue }).getAttribute('aria-description')).toMatch(/^Waiting for Gemini limit · resumes /);
+    expect(tipOf(screen.getByRole('radio', { name: L.whenContinue }))).toMatch(/^Waiting for Gemini limit · resumes /);
     expect(client.calls.filter((c) => c.method === 'limitResume.arm').map((c) => c.params)).toEqual([{ sessionId: 's1', at }]);
     expect(client.calls.some((c) => c.method === 'session.send')).toBe(false);
     expect(store.getState().resumeAt.s1).toMatchObject({ at, state: 'waiting' });
@@ -84,6 +87,7 @@ describe('limit card for a non-Claude CLI (IDX-728)', () => {
     const { user, store } = renderWithIdx(<LimitReached sessionId="s1" />, { client, state: { ...base, resumeAt: { s1: wait({ sessionId: 's1', at }) } } });
     expect(screen.getByRole('radio', { name: L.whenContinue })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('radio', { name: L.whenContinue }).getAttribute('aria-description')).toMatch(/^Waiting for Gemini limit · resumes /);
+    expect(tipOf(screen.getByRole('radio', { name: L.whenContinue }))).toMatch(/^Waiting for Gemini limit · resumes /);
     expect(screen.getByTestId('limit-handoff')).toBeInTheDocument();
     // IDX-1328: row 1 holds the title and the one filled action (continue now elsewhere); waiting is the quiet row below it. No lead sentences.
     const now = screen.getByTestId('limit-continue-now');

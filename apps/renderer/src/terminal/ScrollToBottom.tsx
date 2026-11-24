@@ -12,7 +12,7 @@ export function ScrollToBottom({ terminalId }: { terminalId: string }) {
   useEffect(() => registry.onViewport(terminalId, setV), [registry, terminalId])
   if (v.atBottom) return null
   return (
-    <Tooltip bare label={TERMINAL_SCROLL.hint}>
+    <Tooltip bare describe={false} label={TERMINAL_SCROLL.hint}>
     <Button size="xs" variant="outline" data-testid="terminal-scroll-bottom" aria-description={TERMINAL_SCROLL.hint}
       className="absolute bottom-3 right-5 layer-sticky shadow-none" onClick={() => { registry.scrollToBottom(terminalId); registry.focus(terminalId) }}>
       <ArrowDown aria-hidden />{v.newOutput ? TERMINAL_SCROLL.labelNew : TERMINAL_SCROLL.label}

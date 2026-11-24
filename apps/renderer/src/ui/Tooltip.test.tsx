@@ -58,3 +58,36 @@ it('Truncate, StatusGlyph and Fold set no browser title; their hover text is the
   act(() => { g.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); });
   expect(screen.getAllByRole('tooltip').some((n) => n.textContent === 'Finished an hour ago')).toBe(true);
 });
+
+// ticket 1191 (review of #1378): nested anchors (a lane gap inside the day, a CliMark inside a usage row) each get pointerenter.
+// One tooltip per window, as the browser title did: the inner anchor wins.
+it('nested anchors: hovering the inner one shows exactly one tooltip, the inner one', async () => {
+  const { resetTooltipWarmth } = await import('./Tooltip');
+  resetTooltipWarmth();
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  render(
+    <Tooltip bare label="Outer day summary">
+      <div data-testid="outer">day<Tooltip bare label="Inner gap"><span data-testid="inner">gap</span></Tooltip></div>
+    </Tooltip>,
+  );
+  await user.hover(screen.getByTestId('inner'));
+  act(() => { vi.advanceTimersByTime(1000); });
+  const tips = screen.getAllByRole('tooltip');
+  expect(tips).toHaveLength(1);
+  expect(tips[0]).toHaveTextContent('Inner gap');
+  await user.unhover(screen.getByTestId('inner'));
+  // Keyboard focus bubbles inner to outer: the inner anchor still wins.
+  act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' })); screen.getByTestId('inner').dispatchEvent(new FocusEvent('focusin', { bubbles: true })); });
+  expect(screen.getAllByRole('tooltip').filter((n) => !n.hasAttribute('data-closing'))).toHaveLength(1);
+  expect(screen.getAllByRole('tooltip').find((n) => !n.hasAttribute('data-closing'))).toHaveTextContent('Inner gap');
+  vi.useRealTimers();
+});
+
+it('describe: false shows the tooltip but adds no aria-describedby (the anchor already carries the words)', () => {
+  render(<Tooltip bare describe={false} label="Merge when checks pass"><button type="button" aria-description="Merge when checks pass">Merge</button></Tooltip>);
+  const btn = screen.getByRole('button', { name: 'Merge' });
+  act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift' })); btn.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); });
+  expect(screen.getByRole('tooltip')).toHaveTextContent('Merge when checks pass');
+  expect(btn).not.toHaveAttribute('aria-describedby');
+});

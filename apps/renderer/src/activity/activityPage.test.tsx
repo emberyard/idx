@@ -14,6 +14,7 @@ import { ActivityPage } from './ActivityPage';
 import { InboxLimitsLine } from './InboxLimitsLine';
 import { sumColumn } from './costModel';
 import { resetCostShape } from './CostRegion';
+import { tipOf } from '../test/tooltip';
 
 const C = USAGE_ACTIVITY.page.copy;
 const HOUR = 3_600_000;
@@ -93,6 +94,7 @@ describe('Activity page: limits (ticket 1165)', () => {
     // IDX-1183: no CLI reports paused chats; the card says "likely" and says why on hover.
     expect(within(work).getByTestId('activity-limit-paused')).toHaveAttribute('data-inferred');
     expect(within(work).getByTestId('activity-limit-paused')).toHaveAttribute('aria-description', expect.stringContaining('Inferred by IDX'));
+    expect(tipOf(within(work).getByTestId('activity-limit-paused'))).toContain('Inferred by IDX');
     const max = cards().find((x) => x.dataset.account === 'max')!;
     expect(max).toHaveTextContent('Near limit');
     expect(within(max).getAllByTestId('activity-limit-percent')[0]).toHaveTextContent('91%');

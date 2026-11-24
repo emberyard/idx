@@ -10,6 +10,7 @@ import { formatDuration } from '../lib/format';
 import { timeLine } from '../chat/MeasuredChip';
 import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
 import { setSimplerForTest } from '../store/labs';
+import { tipOf } from '../test/tooltip';
 
 // ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests.
 beforeEachLayout(() => setSimplerForTest(false));
@@ -52,6 +53,7 @@ describe('Where did my time go (ticket 732)', () => {
     expect(document.querySelectorAll('[data-time-tile=agent]').length).toBe(1);
     expect((await tile('wait')).textContent).toContain('18m');
     expect((await tile('wait')).getAttribute('aria-description')).toContain('1 wait · median 18m');
+    expect(tipOf(await tile('wait'))).toContain('1 wait · median 18m');
     expect(document.querySelector('[data-time-tile=notMeasured]')).toBeNull();
     const unmeasured = document.querySelector('[data-time-legend=gaps]') as HTMLElement;
     // ticket 1191: the reason is the kit tooltip on hover, not a browser title.

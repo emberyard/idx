@@ -13,7 +13,7 @@ export { middle };
 
 export function BranchChip({ branch, className }: { branch: string; className?: string }) {
   return (
-    <Tooltip bare label={branch}>
+    <Tooltip bare describe={false} label={branch}>
     <span data-testid="branch-chip" aria-description={branch} className={`inline-flex h-badge min-w-0 max-w-56 shrink items-center gap-1 rounded-sm bg-overlay-hover px-1.5 type-caption text-muted-foreground ${className ?? ''}`}>
       <GitBranch aria-hidden className="size-icon-status shrink-0" />{/* ticket 1345: cut once, in the middle, to the room it has (a fixed character cut was then cut again at its end). */}<MiddleText text={shortHexTail(branch)} tip={false} className="min-w-0 flex-1" />
     </span>

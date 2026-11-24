@@ -8,6 +8,7 @@ import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
 import { chatTerminalTab } from './ChatTerminal';
 import { chatTerminalToggle } from './chatTerminalToggle';
 import { canHandOff, resumeCommand } from '../lib/resumeCommand';
+import { tipOf } from '../test/tooltip';
 
 vi.mock('../terminal/TerminalView', () => ({
   TerminalView: ({ terminalId }: { terminalId: string }) => <div data-testid="terminal-view" data-id={terminalId} />,
@@ -71,6 +72,7 @@ describe.each([['grok'], ['cursor'], ['gemini'], ['opencode'], ['kimi']] as cons
     const terminal = await screen.findByRole('radio', { name: CHAT_TERMINAL.copy.cliLabel(CHAT_TERMINAL.name[kind]!) });
     expect(terminal).not.toHaveAttribute('aria-disabled');
     expect(terminal).toHaveAttribute('aria-description', CHAT_TERMINAL.copy.hint(CHAT_TERMINAL.name[kind]!));
+    expect(tipOf(terminal)).toBe(CHAT_TERMINAL.copy.hint(CHAT_TERMINAL.name[kind]!));
     expect(terminal).not.toHaveAttribute('title');
     await user.click(terminal);
     await user.click(await screen.findByRole('button', { name: 'Open in terminal' })); // the one-writer heads-up
@@ -92,6 +94,7 @@ describe.each([['grok'], ['cursor'], ['gemini'], ['opencode'], ['kimi']] as cons
     const terminal = await screen.findByRole('radio', { name: CHAT_TERMINAL.copy.cliLabel(CHAT_TERMINAL.name[kind]!) });
     expect(terminal).toHaveAttribute('aria-disabled', 'true');
     expect(terminal).toHaveAttribute('aria-description', 'After the first reply');
+    expect(tipOf(terminal)).toBe('After the first reply');
     await user.click(terminal);
     expect(screen.queryByRole('button', { name: 'Open in terminal' })).toBeNull();
     expect(chatTerminalTab(store.getState(), 'p1', 's1')).toBeUndefined();
@@ -108,5 +111,6 @@ describe.each([['grok'], ['cursor'], ['gemini'], ['opencode'], ['kimi']] as cons
     const s = makeSession({ id: 's1', projectId: 'p1', profileId: 'pr', kind, status: 'working', providerSessionId: kind === 'gemini' ? `gemini:${ID}` : ID });
     renderWithIdx(<ChatView />, { state: state(s) });
     expect(await screen.findByRole('radio', { name: CHAT_TERMINAL.copy.cliLabel(CHAT_TERMINAL.name[kind]!) })).toHaveAttribute('aria-description', 'Wait for the reply to finish');
+    expect(tipOf(screen.getByRole('radio', { name: CHAT_TERMINAL.copy.cliLabel(CHAT_TERMINAL.name[kind]!) }))).toBe('Wait for the reply to finish');
   });
 });

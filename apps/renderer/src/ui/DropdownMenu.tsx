@@ -398,8 +398,10 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
               const dim = e.disabled && 'opacity-(--idx-effect-disabled-opacity)';
               // ticket 1191: the hover text is the kit tooltip on the row (it was a browser title on the row and on a one-line description).
               const rowTip = e.tooltip ?? ((descriptions === 'tooltip' || shape === 'model' || e.oneLine) && e.description ? e.description : '');
+              // The row's `-desc` span already reads these words: the tooltip adds no second description.
+              const descSaysIt = rowTip !== '' && (rowTip === e.description || (!e.description && rowTip === e.tooltip));
               return (
-                <Tooltip key={e.id} bare label={rowTip}>
+                <Tooltip key={e.id} bare describe={!descSaysIt} label={rowTip}>
                 <div
                   id={domId}
                   // ticket 639: the name is the label (and its tag) only; the explanation is the description, never part of the name.

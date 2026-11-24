@@ -91,7 +91,7 @@ export function Segmented<V extends string>({ label, options, value, onValueChan
       {options.map((o) => {
         const on = o.value === value;
         return (
-          <Tooltip key={o.value} bare label={o.hint ?? ''}>
+          <Tooltip key={o.value} bare describe={false} label={o.hint ?? ''}>
           <button ref={(el) => { refs.current[o.value] = el; }} type="button" role="radio" aria-checked={on}
             tabIndex={o.disabled ? -1 : o.value === tabStop ? 0 : -1} aria-description={o.hint} aria-label={o.badge ? `${o.label}, ${o.badge}` : undefined} aria-disabled={o.disabled || undefined} onClick={() => { if (!o.disabled) onValueChange(o.value); }}
             className={cn('inline-flex min-w-0 items-center rounded-sm border border-transparent px-2 font-medium whitespace-nowrap transition-quick focus-ring-inset',

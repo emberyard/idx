@@ -24,7 +24,7 @@ export function StashNote({ list, onRestore, onDrop }: { list: readonly SavedDra
   return (
     <div role="status" data-testid="stash-note" className="mb-2 flex items-center gap-2 px-1 text-xs text-muted-foreground">
       <Archive aria-hidden className="size-icon-sm shrink-0" />
-      <Tooltip bare label={full}><span className="min-w-0 flex-1 truncate"><span className="font-medium text-foreground">{DRAFT_STASH.copy.count(list.length)}</span> {'·'} {preview(newest)} {'·'} {DRAFT_STASH.copy.hint}</span></Tooltip>
+      <Tooltip bare describe={false} label={full}><span aria-description={full} className="min-w-0 flex-1 truncate"><span className="font-medium text-foreground">{DRAFT_STASH.copy.count(list.length)}</span> {'·'} {preview(newest)} {'·'} {DRAFT_STASH.copy.hint}</span></Tooltip>
       <Button size="sm" variant="quiet" onClick={onRestore}>{DRAFT_STASH.copy.restore}</Button>
       <Button size="sm" variant="quiet" onClick={onDrop}>{DRAFT_STASH.copy.drop}</Button>
     </div>
