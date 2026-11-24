@@ -1,7 +1,8 @@
 import { screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { sanitizePrefs, usePrefs } from '../../theme/prefs';
-import { LABS, type LabFeature } from '#config';
+import { AGENT_PRESENCE, LABS, type LabFeature } from '#config';
+import { makeProfile } from '../../test/fixtures';
 import type { LabRow } from '@idx/protocol/schemas';
 import { startLabsFeed, useLabsStore } from '../../store/labs';
 import { createFakeHost } from '../../test/fakeHost';
@@ -54,6 +55,22 @@ describe('What IDX can do', () => {
     expect(document.querySelector('[data-capability="change-settings"]')).toBeNull();
     expect(row('deepseek')).toHaveAttribute('data-capability-state', 'needs');
     expect(row('browser-chat')).toHaveAttribute('data-capability-state', 'off');
+  });
+
+  // Ticket 1384: on a Mac with no Codex (the host marks the account unavailable) the row is honest: "Not installed", never a plain On.
+  it('an agent row that is on but not installed here says Not installed, with one line; Kimi and Claude-only rows are unchanged', async () => {
+    const client = host();
+    const profiles = [
+      makeProfile({ id: 'personal', label: 'Personal' }),
+      makeProfile({ id: 'cx', label: 'Codex', provider: 'codex' as never, kind: 'codex-default' as never, available: false } as never),
+      makeProfile({ id: 'kimi', label: 'Kimi', provider: 'kimi' as never, kind: 'kimi-default' as never }),
+    ];
+    renderWithIdx(<HostSettingsProvider><Capabilities /></HostSettingsProvider>, { client, state: { view: 'settings', settingsSection: 'capabilities', profiles } as never });
+    await waitFor(() => expect(row('codex')).toHaveAttribute('data-capability-state', 'missing'));
+    expect(row('codex')).toHaveTextContent(AGENT_PRESENCE.notInstalledState);
+    expect(row('codex')).toHaveTextContent(AGENT_PRESENCE.notInstalledLine('Codex'));
+    expect(row('codex')).not.toHaveTextContent('Codex is in the agent picker');
+    expect(row('kimi')).toHaveAttribute('data-capability-state', 'on');
   });
 
   it('a stored off stays off, and turning a switch off writes that off', async () => {

@@ -1,16 +1,16 @@
-import { ACCOUNT_KIND_INFO, CLI_READINESS, cursorBuildIsOld } from '#config';
-import { accountKind } from '../accounts/parts';
+import { CLI_READINESS, cursorBuildIsOld } from '#config';
 import { useClient, useIdx } from '../store/context';
 import { useAsync } from '../lib/useAsync';
 import { CursorSetupNotice } from './CursorSetupNotice';
-import { type PreflightFold, useReportProblem } from '../home/preflightFold';
+import { type PreflightFold, usePreflightWanted, useReportProblem } from '../home/preflightFold';
 
 /**
  * ticket 475: New chat page, Cursor. Shown only when a Cursor account exists; hidden when installed, signed in and current.
  * Missing / signed out / old build: the same inline notice the composer shows.
  */
 export function CursorPreflight(fold: PreflightFold = {}) {
-  const has = useIdx((s) => s.profiles.some((p) => ACCOUNT_KIND_INFO[accountKind(p)].agent === 'cursor'));
+  // Ticket 1384: no probe for a cursor that is not installed here or that the person hid (unless the composer is on it).
+  const has = usePreflightWanted('cursor', fold.folded);
   if (!has) return null;
   return <CursorPreflightCheck {...fold} />;
 }

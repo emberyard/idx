@@ -35,6 +35,19 @@ const setLab = (state: LabRow['state']) => useLabsStore.setState({ snapshot: { f
 beforeEach(() => { usePrefs.setState(sanitizePrefs({})); setUsagePanelOpen(false); });
 afterEach(() => { useAccountMeta.setState({ details: {}, usage: {}, loaded: false }); useLabsStore.setState({ snapshot: null, load: 'loading' }); setUsagePanelOpen(false); });
 
+// Ticket 1384: a Mac that has only Claude and Gemini. Codex and Grok are listed by the host but not installed: no empty card for them.
+describe('usage strip on a Mac without some agents', () => {
+  it('leaves out an agent that is not installed and has no reading; one that still has a reading keeps its card', () => {
+    const list = [
+      makeProfile({ id: 'personal', label: 'Personal', kind: 'claude-default' }),
+      makeProfile({ id: 'cx', label: 'Codex', provider: 'codex' as never, kind: 'codex-default' as never, available: false } as never),
+      makeProfile({ id: 'gk', label: 'Grok', provider: 'grok', kind: 'grok-default', available: false } as never),
+    ];
+    expect(stripAccounts(list, {}, {}, NOW).map((a) => a.id)).toEqual(['personal']);
+    expect(stripAccounts(list, { cx: usage('cx', 10, 20) }, {}, NOW).map((a) => a.id)).toContain('cx');
+  });
+});
+
 describe('IDX-780: cloud credit stays off the headline', () => {
   it('weekly 6% is the headline; the dated 98% credit is named Cloud chat credit and ignored for headroom', () => {
     const thu = NOW + 2 * 24 * HOUR;

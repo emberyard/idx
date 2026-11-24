@@ -1,6 +1,6 @@
 import type { AllChatsFilter } from '#config';
 import { LIBRARY, OUTPUTS } from '#config';
-import { AGENT_CHOICE_LABEL, CLOSE_MANY, EDIT_PROMPT, OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, OPENCODE_CLI, KIMI_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK, LAST_USED, agyPermissionModes } from '#config';
+import { AGENT_CHOICE_LABEL, CLOSE_MANY, EDIT_PROMPT, OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, OPENCODE_CLI, KIMI_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK, LAST_USED, AGENT_PRESENCE, agyPermissionModes } from '#config';
 import { markChatSwitch } from '../obs/obs';
 import { normalizeProjectsTab, resolveSettingsTarget, type Reveal, type SettingsTarget } from '../settings/routes';
 import { useSettingReveal } from '../settings/reveal';
@@ -30,7 +30,7 @@ import { draftMemory } from './restoreMemory';
 import { carryOnSwitch } from './cliSwitch';
 import { type ChatSurface, rememberSurface, surfaceForProject, usePrefs, tuned } from '../theme/prefs';
 import { chatTerminalTab } from '../chat/chatTerminalTab';
-import { agentChoiceOf, canStartInTerminal, terminalStartProfile, isAntigravity, isAntigravityAgent, profileForProject, rememberProfile, sortProfiles } from './profiles';
+import { agentChoiceOf, canStartInTerminal, terminalStartProfile, isAntigravity, isAntigravityAgent, newChatAccount, profileForProject, rememberProfile, sortProfiles } from './profiles';
 import { recoverDraft, markWorking, setDraftStartFailure } from '../startfailure/failedStarts';
 import { modelStillListed, preferredModel, rememberModel } from '../composer/modelPrefs';
 import { pendingCopyChoice } from '../composer/copyChoiceMemory';
@@ -447,8 +447,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
    * ticket 166: what a new chat's chips start at: the account last used in this project (else Settings), that agent's model
    * last used here, the mode last used here. Nothing comes from another chat: this is memory per project, not the chat in front.
    */
+  /** Ticket 1384: the gone accounts this window already explained once. */
+  const announcedGone = new Set<string>();
   const draftDefaults = (s: ReturnType<typeof get>, projectId: string | null, wantedId?: string): Pick<Draft, 'profileId' | 'model' | 'mode' | 'chatOptions' | 'surface' | 'modelAgent' | 'switchNote'> => {
-    const wanted = wantedId ?? profileForProject(s.profiles, projectId) ?? s.draft.profileId;
+    // Ticket 1384: never an account whose agent is missing on this Mac; the first time that happens for an account, one line says so.
+    const pick = wantedId === undefined ? newChatAccount(s.profiles, projectId) : null;
+    const wanted = wantedId ?? pick?.id ?? s.draft.profileId;
     // ticket 531: never reopen the account whose start just failed: the last WORKING account and mode (else the default), with one calm line saying why.
     const rec = recoverDraft(s.profiles, wanted);
     const profileId = rec?.profileId ?? wanted;
@@ -457,7 +461,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     const settled = modelStillListed(preferredModel(projectId, profile?.provider), s.models);
     const rememberedId = profile ? usePrefs.getState().lastProfileByCli[agentChoiceOf(profile)] : undefined;
     const accountGone = rememberedId !== undefined && !s.profiles.some((p) => p.id === rememberedId);
-    const switchNote = rec?.note ?? (settled.dropped || accountGone ? LAST_USED.gone : undefined);
+    const fellBack = pick?.gone && profile && !announcedGone.has(pick.gone.id) ? AGENT_PRESENCE.fellBack(AGENT_CHOICE_LABEL[agentChoiceOf(pick.gone)], AGENT_CHOICE_LABEL[agentChoiceOf(profile)]) : undefined;
+    if (fellBack && pick?.gone) announcedGone.add(pick.gone.id);
+    const switchNote = rec?.note ?? fellBack ?? (settled.dropped || accountGone ? LAST_USED.gone : undefined);
     return { surface: undefined, profileId, chatOptions: chatOptionsForProject(projectId, profile?.provider), model: settled.model, mode, modelAgent: undefined, switchNote };
   };
 

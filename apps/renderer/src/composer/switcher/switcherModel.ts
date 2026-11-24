@@ -72,6 +72,17 @@ export function switchAccount(p: Profile, usage: AccountUsage | undefined, now: 
   };
 }
 
+/**
+ * Ticket 1384: the accounts the picker offers. An account whose agent the host found missing or broken on this Mac is left out (the chat
+ * in front keeps its own, so its chip still names it); `missing` is those agents once each, in rail order, for the one quiet "Add an agent".
+ */
+export function pickerProfiles(profiles: readonly Profile[], currentId: string | null): { shown: Profile[]; missing: AgentChoice[] } {
+  const shown = profiles.filter((p) => p.available !== false || p.id === currentId);
+  const have = new Set(shown.map((p) => kindInfo(p).agent));
+  const gone = new Set(profiles.filter((p) => p.available === false && !have.has(kindInfo(p).agent)).map((p) => kindInfo(p).agent));
+  return { shown, missing: AGENT_ORDER.filter((a) => gone.has(a)) };
+}
+
 /** Every agent with at least one account, in rail order; agents that are not set up on this Mac go last. */
 export function agentGroups(profiles: readonly Profile[], usage: Record<string, AccountUsage | undefined>, notReady: readonly string[], now: number, when: (at: number) => string, reaches?: Readonly<Record<string, LimitReach | null>>): AgentGroup[] {
   const groups: AgentGroup[] = [];
