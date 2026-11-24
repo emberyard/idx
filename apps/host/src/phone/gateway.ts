@@ -806,7 +806,14 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     const toPhone = (frame: string): void => { if (link.readyState === WebSocket.OPEN) link.send(frame); };
     const toHost = (frame: string): void => {
       if (upstream.readyState === WebSocket.OPEN) upstream.send(frame);
-      else if (upstream.readyState === WebSocket.CONNECTING) waiting.push(frame);
+      else if (upstream.readyState === WebSocket.CONNECTING) {
+        // IDX-1196: frames held while the host socket opens are capped (a phone could otherwise grow this without limit).
+        if (waiting.length >= PHONE_REMOTE.limits.burst) {
+          if (link.readyState === WebSocket.OPEN) link.close(PHONE_REMOTE.wsCloseOverflow);
+          return;
+        }
+        waiting.push(frame);
+      }
     };
     upstream.on('open', () => { for (const f of waiting.splice(0)) upstream.send(f); });
     upstream.on('error', (err) => deps.log('phone upstream error', err));
@@ -860,6 +867,12 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
       if (!bucket.take()) return toPhone(encodeError(id, new RpcError(RpcErrorCode.Forbidden, 'Too many requests. Slow down.')));
       touch(device, via);
       void deps.guard(method, params, { deviceId: device.id, origin }).then((g) => {
+        // IDX-1196: the phone can be removed (or its socket closed) while the guard awaits; a revoked call is never forwarded.
+        const paired = stillPaired(device.id);
+        if (!paired || link.readyState !== WebSocket.OPEN) {
+          if (!paired && link.readyState === WebSocket.OPEN) link.close(PHONE_REMOTE.wsCloseRevoked, 'removed');
+          return;
+        }
         if (!g.ok) return toPhone(encodeError(id, new RpcError(RpcErrorCode.Forbidden, g.message)));
         if (method === 'session.answerPermission') {
           const a = g.params as { permissionId?: unknown; decision?: unknown };
