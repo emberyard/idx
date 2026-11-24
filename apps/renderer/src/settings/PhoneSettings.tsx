@@ -136,6 +136,7 @@ export function PhoneSettings() {
   const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [autoShown, setAutoShown] = useState(false);
+  const pairSeq = useRef(0);
   const s = status ?? loaded.data;
 
   useEffect(() => client.on('phone.changed', (next) => {
@@ -145,7 +146,8 @@ export function PhoneSettings() {
       return next;
     });
   }), [client]);
-  useEffect(() => { if (loaded.data) setStatus(loaded.data); }, [loaded.data]);
+  // A phone.changed (or configure) that arrived first is newer than this load. Filling only while nothing else has spoken keeps the late status from wiping it.
+  useEffect(() => { if (loaded.data) setStatus((prev) => prev ?? loaded.data); }, [loaded.data]);
   // Review D-4: a code shown here lives only while it is on screen. Hidden (Hide, a phone paired, expired, phone access off), the page
   // closed, or the window gone: the Mac drops it at once, so a photo of a closed screen pairs nothing. A new one is made on return.
   const held = useRef(false);
@@ -207,12 +209,17 @@ export function PhoneSettings() {
     setBusy(false);
   };
   const pair = async (via: 'tailscale' | 'lan' | 'away' | 'relay') => {
+    const mine = ++pairSeq.current;
     try {
       const next = await client.call('phone.startPairing', { via });
+      if (mine !== pairSeq.current) return;
       setPairVia(via);
       setPairing(next);
       setNow(Date.now());
-    } catch (e) { toast({ title: via === 'relay' ? R.title : C.pairTitle, description: errorMessage(e), tone: 'warning' }); }
+    } catch (e) {
+      if (mine !== pairSeq.current) return;
+      toast({ title: via === 'relay' ? R.title : C.pairTitle, description: errorMessage(e), tone: 'warning' });
+    }
   };
   // ticket 1362: with phone access on and no phone paired yet, the QR shows at once (near the top), when the page opens (and again when
   // the window comes back, review D-4).
