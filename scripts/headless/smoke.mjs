@@ -53,7 +53,7 @@ function stop(h) {
 
 function client(phase) {
   return new Promise((resolve) => {
-    const c = spawn(process.execPath, [CLIENT, data, phase, join(scratch, 'project'), join(scratch, 'state.json')], { stdio: ['ignore', 'inherit', 'inherit'] });
+    const c = spawn(process.execPath, [CLIENT, data, phase, join(scratch, 'project'), join(scratch, 'state.json')], { env: { ...process.env, HOME: home }, stdio: ['ignore', 'inherit', 'inherit'] });
     c.on('exit', (code) => resolve(code));
   });
 }

@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { nightlySharesStableData, readBundleId, resolveDataDir, resolveHostCommand, resolveRendererEntry, shippedHostEnv } from './paths';
 import { insecureSecretsAllowed } from '@idx/protocol/config';
 
@@ -44,6 +47,20 @@ describe('resolveDataDir', () => {
     expect(nightlySharesStableData('/AS/IDX', '/AS/IDX')).toBe(true);
     expect(nightlySharesStableData('/AS/IDX/nested', '/AS/IDX')).toBe(true);
     expect(resolveDataDir({ appData: '/AS', flavor: 'prod', env: { IDX_DATA_DIR: '/tmp/x' } })).toBe('/tmp/x');
+  });
+
+  it('a symlink to the stable folder is the same database', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'idx-share-'));
+    try {
+      const stable = join(dir, 'IDX');
+      mkdirSync(join(stable, 'nested'), { recursive: true });
+      const alias = join(dir, 'alias');
+      symlinkSync(stable, alias);
+      expect(nightlySharesStableData(alias, stable)).toBe(true);
+      expect(nightlySharesStableData(join(alias, 'nested'), stable)).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

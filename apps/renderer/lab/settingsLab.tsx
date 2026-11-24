@@ -1,3 +1,4 @@
+import type { ToolboxItemView, ToolboxStatus } from '@idx/protocol/schemas';
 import { appIdentity, CAPTURE_FIXTURE, CLI_BRIDGE, HEALTH, LABS, LESSONS, PHONE_REMOTE, RENDERER, type LabFeature } from '#config';
 import { VOICE_NOTES } from '@idx/protocol/config-voice';
 import type { CliBridgeState, LabRow, McpAuditRow } from '@idx/protocol/schemas';
@@ -543,6 +544,8 @@ function build(page: SettingsLabPage, mode: SettingsLabMode, find?: SettingsLabF
         ],
       };
     },
+    // IDX-1368: a full Toolbox (tool servers, skills, commands, plugins shared by every agent) on a filled Connections page.
+    'toolbox.status': () => (page === 'connections' && mode === 'filled' ? demoToolbox() : { intro: '', nextChat: '', servers: [], skills: [], commands: [], plugins: [], found: [], problems: [], agents: [] }),
     'mcp.state': () => (page === 'connections' && rich(mode) ? agentsState(long) : {
       on: rich(mode) && (page === 'connections' || page === 'labs'),
       readTools: true, writeSettings: false, readChats: false, projectMemory: true, groups: [],
@@ -685,4 +688,46 @@ export function LabSettings({ page, mode, find, folded = false }: { page: Settin
       <App client={boot.host} store={boot.store} />
     </div>
   );
+}
+
+/** IDX-1368: invented Toolbox content for the demo picture. */
+function demoToolbox(): ToolboxStatus {
+  const agents = [{ id: 'claude', name: 'Claude', on: true }, { id: 'codex', name: 'Codex', on: true }, { id: 'gemini', name: 'Gemini', on: true }, { id: 'grok', name: 'Grok', on: true }];
+  const row = (id: string, kind: ToolboxItemView['kind'], name: string, about: string, over: Partial<ToolboxItemView> = {}): ToolboxItemView => ({
+    id, kind, name, about, sourceLabel: 'Added in the app', scopeLabel: 'Every project', enabled: true, allAgents: true, agents,
+    health: 'Connected', healthState: 'connected', tools: 0, notPortable: [], chatOff: false, keysNote: null, trusted: true, ...over,
+  });
+  return {
+    intro: 'One list for every agent. Turn a tool on once and each agent gets it in its next chat.',
+    nextChat: 'Changes reach each agent in its next chat.',
+    servers: [
+      row('ts-1', 'server', 'Issue tracker', 'Read and update issues', { tools: 12, commandLine: 'npx issue-tracker-server', sourceFile: '~/.claude.json', sourceLabel: 'Brought in from Claude' }),
+      row('ts-2', 'server', 'Browser', 'Open pages, click and take pictures', { tools: 21, commandLine: 'npx browser-server --headless' }),
+      row('ts-3', 'server', 'Database (read only)', 'Query the staging database', { tools: 4, commandLine: 'db-server --read-only', scopeLabel: 'API project', allAgents: false, agents: agents.map((a) => ({ ...a, on: a.id !== 'grok' })) }),
+      row('ts-4', 'server', 'Design files', 'Read frames and export images', { tools: 9, healthState: 'remote', health: 'Remote', address: 'https://design.example/mcp', commandLine: null }),
+    ],
+    skills: [
+      row('sk-1', 'skill', 'Release notes', 'Turns merged work into plain release notes'),
+      row('sk-2', 'skill', 'Screenshot review', 'Checks pictures for clipped text and contrast'),
+      row('sk-3', 'skill', 'Database migration', 'Writes a reversible migration with a test', { scopeLabel: 'API project' }),
+    ],
+    commands: [
+      row('cm-1', 'command', '/review', 'Review the current changes for bugs'),
+      row('cm-2', 'command', '/ship', 'Run checks, commit and open a pull request'),
+    ],
+    plugins: [],
+    found: [],
+    problems: [],
+    agents: [
+      { id: 'claude', name: 'Claude', how: 'Works natively', note: '' },
+      { id: 'codex', name: 'Codex', how: 'Works natively', note: '' },
+      { id: 'gemini', name: 'Gemini', how: 'Works natively', note: '' },
+      { id: 'grok', name: 'Grok', how: 'Works through the app', note: '' },
+    ],
+    activity: [
+      { at: Date.now() - 4 * 60_000, agent: 'Claude', tool: 'search_issues', item: 'Issue tracker' },
+      { at: Date.now() - 11 * 60_000, agent: 'Codex', tool: 'screenshot', item: 'Browser' },
+      { at: Date.now() - 26 * 60_000, agent: 'Gemini', tool: 'query', item: 'Database (read only)' },
+    ],
+  };
 }
