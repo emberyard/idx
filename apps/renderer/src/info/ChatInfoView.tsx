@@ -1,4 +1,4 @@
-import { AGENT_CHOICE_LABEL, CHAT_INFO, CLI_MARK, COMPOSER, CONTEXT_MAP, MCP, MODEL_SWITCHER, USAGE_STRIP, type AgentChoice } from '#config';
+import { AGENT_CHOICE_LABEL, CHAT_INFO, CLI_MARK, COMPOSER, CONTEXT_MAP, MCP, MODEL_SWITCHER, USAGE_LIMIT_LABELS, USAGE_STRIP, type AgentChoice } from '#config';
 import { plainStop } from '../lib/plainError';
 import { CHAT_SURFACE, branchChipText } from '@idx/protocol/config-chatstd';
 import { BrandIcon } from '../ui/BrandIcon';
@@ -449,7 +449,27 @@ function bindingWindow(a: ReturnType<typeof stripAccounts>[number]): { pct: numb
 /** Under this share left, a plan's reading turns amber (the one hue a limit may wear). */
 const LOW_LEFT = 30;
 
-/** One row for each account: its real mark and name, what is left (or how it is billed) in mono at the right, a 3 px bar under a plan account, and for the account in use one tertiary line with its reset. */
+/**
+ * ticket 1403: the name an account goes by on a Limits row. One account of a CLI: the CLI's name. Several: the account's own name, which already
+ * says the CLI when the person put it there ("Main Claude Sub"), else "Claude · Work". The mark beside it names the CLI either way.
+ */
+export function limitRowName(agentName: string, accountLabel: string, several: boolean): string {
+  if (!several) return agentName;
+  const label = accountLabel.trim();
+  if (label === '') return agentName;
+  // A whole word only: "Claudette" is not "Claude".
+  const says = new RegExp(`(^|[^\\p{L}\\p{N}])${agentName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}\\p{N}])`, 'iu').test(label);
+  return says ? label : `${agentName} \u00b7 ${label}`;
+}
+
+/** ticket 1403: one word for a week on every Limits row: Claude's "This week" and Grok's or Antigravity's "Weekly limit" read alike. */
+const limitWindowName = (label: string): string => label.replace(/^This week\b/, USAGE_LIMIT_LABELS.weekly);
+
+/**
+ * One row for each account (ticket 1403, read at a glance): its mark and name on the first line with what is left at the right; a 3 px bar that
+ * fills with what is LEFT (the same thing the words say, so an empty plan shows an empty track, not a loud full bar); then one plain line with
+ * the window and its reset on every account. A key-billed account says how it is billed; an account with no reading shows its name only.
+ */
 function LimitsBlock({ sessionId }: { sessionId: string }) {
   const profileId = useIdx((s) => s.sessions[sessionId]?.profileId);
   const profiles = useIdx((s) => s.profiles);
@@ -472,37 +492,39 @@ function LimitsBlock({ sessionId }: { sessionId: string }) {
   return (
     <Block id="limits" title={CHAT_INFO.sections.limits}
       action={several ? <Tooltip label={CHAT_INFO.limits.openHelp}><TextLink onClick={() => setUsagePanelOpen(true)}>{CHAT_INFO.limits.open}</TextLink></Tooltip> : undefined}>
-      <ul className="flex flex-col gap-2.5">
+      <ul className="flex flex-col gap-3">
         {rows.map(({ profile: p, account, perUse }) => {
           const agent = kindInfo(p).agent;
-          const name = same(agent) ? `${AGENT_CHOICE_LABEL[agent]} \u00b7 ${p.label}` : AGENT_CHOICE_LABEL[agent];
+          const name = limitRowName(AGENT_CHOICE_LABEL[agent], p.label, same(agent));
           const own = p.id === profileId;
           const win = account?.planWindows ? bindingWindow(account) : null;
           const left = win ? Math.max(0, 100 - win.pct) : null;
           const low = left !== null && left < LOW_LEFT;
           const when = win ? resetText(win.resetsAt, now) : null;
-          const value = win ? (win.reached ? (win.short ? CHAT_INFO.limits.reachedIn(win.short) : CHAT_INFO.limits.reached) : CHAT_INFO.limits.left(left!, win.short)) : perUse ? CHAT_INFO.limits.payPerUseShort : null;
+          const value = left !== null ? CHAT_INFO.limits.left(left) : perUse ? CHAT_INFO.limits.payPerUse : null;
+          const windowLine = win ? (when ? `${limitWindowName(win.label)} \u00b7 ${CHAT_INFO.limits.resets(when)}` : limitWindowName(win.label)) : null;
           // ticket 1353: no reading, no words (the same rule the account menu got in ticket 1350). The name keeps the row's height.
           return (
-            <li key={p.id} data-limits-account={p.id} data-active={own || undefined} className="flex flex-col gap-1.5">
+            <li key={p.id} data-limits-account={p.id} data-active={own || undefined} className="flex flex-col gap-1">
               <div className="flex min-w-0 items-center gap-2.5 type-meta">
                 <span aria-hidden className="inline-grid size-icon-sm shrink-0 place-items-center [&_svg]:size-icon-sm">{agent === 'acp' ? <span className="type-caption">{(p.config?.acpMark || 'Aa').slice(0, 2)}</span> : <BrandIcon id={agent} size="icon" />}</span>
-                <Truncate text={name} className="min-w-0 flex-1 text-foreground" />
-                {value ? <span data-limit-value data-low={low || undefined} className={cn('shrink-0 font-mono text-caption font-normal tabular-nums', low ? 'text-attn-text' : 'text-muted-foreground')}>{value}</span> : null}
+                <Truncate text={name} className={cn('min-w-0 flex-1', own ? 'font-medium text-foreground' : 'text-foreground')} />
+                {value ? <span data-limit-value data-low={low || undefined} className={cn('shrink-0 text-caption tabular-nums', left !== null ? 'font-medium' : 'font-normal', low ? 'text-attn-text' : left !== null ? 'text-foreground' : 'text-muted-foreground')}>{value}</span> : null}
               </div>
               {win ? (
                 <div aria-hidden data-limit-bar data-low={low || undefined}
                   className="ml-6.5 h-bar-thin overflow-hidden rounded-full bg-overlay-hover">
-                  <div className={cn('h-full rounded-full', low ? 'bg-attn' : 'bg-muted-foreground')} style={{ width: `${win.pct}%` }} />
+                  <div data-limit-fill className={cn('h-full rounded-full', low ? 'bg-attn' : 'bg-muted-foreground')} style={{ width: `${left}%` }} />
                 </div>
               ) : null}
               {own && nearText ? <p data-limit-near className="ml-6.5 type-caption font-normal text-attn-text">{/[.!?]$/.test(nearText) ? nearText : `${nearText}.`}</p> : null}
-              {own && win ? (
-                <p className="ml-6.5 flex min-w-0 flex-wrap items-center gap-x-1.5 type-caption font-normal text-subtle-foreground">
-                  <span className="min-w-0 truncate">{when ? `${win.label} \u00b7 ${CHAT_INFO.limits.resets(when)}` : win.label}</span>
-                  <ContinueWithAccount sessionId={sessionId} label={CHAT_INFO.limits.switchAccount} link />
+              {windowLine ? (
+                <p data-limit-window className="ml-6.5 min-w-0 text-caption font-normal text-subtle-foreground [overflow-wrap:anywhere]">
+                  {windowLine}
                 </p>
               ) : null}
+              {/* ticket 1403: its own line, so it never wraps away from a stray "·" under a long reset line. */}
+              {own && win ? <p className="ml-6.5 type-caption font-normal"><ContinueWithAccount sessionId={sessionId} label={CHAT_INFO.limits.switchAccount} link /></p> : null}
             </li>
           );
         })}

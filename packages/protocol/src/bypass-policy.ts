@@ -130,7 +130,7 @@ function bashVerdict(raw: string, outer: WalkContext, depth: number): BypassVerd
   const command = raw.replace(/\$\{IFS\}|\$IFS(?![A-Za-z0-9_])/g, ' ');
   let ctx: WalkContext = { ...outer, line: command };
   // IDX-1334: a line that names IDX's own data anywhere (a substitution or quote included) is always held.
-  if (namesAppData(command)) return held('always-ask', 'app data', APP_DATA_REASON(command.length > 120 ? `${command.slice(0, 119)}…` : command), { ruleId: 'app.data', level: 'serious' });
+  if (namesAppData(command)) return held('always-ask', 'app data', APP_DATA_REASON(command), { ruleId: 'app.data', level: 'serious' });
   // IDX-916: a here-doc body fed to a program (`python3 - <<'PY'`, `cat > f <<EOF`) is text for it, not shell steps; a shell's body is kept.
   const { segments, pipeToShell } = splitCommand(withoutTextHeredocs(command));
   if (pipeToShell) {
@@ -774,3 +774,6 @@ function ghVerdict(rest: readonly string[], j: Judgement): BypassVerdict | null 
   if (!isHeld) return allowed({ ...j, level: 'caution', reason: `gh ${group} ${action}`.trim() });
   return held('publish', `gh ${group} ${action}`, `gh ${group} ${action}: ${group === 'release' ? 'publishes a release' : group === 'workflow' ? 'starts or changes a GitHub workflow' : 'changes a repository on GitHub'}`, { ruleId: 'publish', level: 'serious' });
 }
+
+/** IDX-1404: a hold for IDX's own data (IDX-1334): its reason sentence covers the whole line, so the card pins no single step. */
+export const isAppDataHold = (key: string | undefined): boolean => key !== undefined && /^always-ask:(.+ )?app data$/.test(key);
