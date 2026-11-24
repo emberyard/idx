@@ -44,35 +44,79 @@ interface ToastItem extends ToastInput { id: string; /** Playing its exit (ticke
 /** ticket 388: toasts being hovered or focused are held; one whose time ran out meanwhile is waiting in `expired`. */
 const held = new Set<string>();
 const expired = new Set<string>();
+/** Lifetime timers, separate from the short resume timer so clearing one does not cancel the other. */
+const lifeTimers = new Map<string, number>();
+const resumeTimers = new Map<string, number>();
+
+function dropTimers(id: string): void {
+  const life = lifeTimers.get(id);
+  if (life !== undefined) window.clearTimeout(life);
+  lifeTimers.delete(id);
+  const resume = resumeTimers.get(id);
+  if (resume !== undefined) window.clearTimeout(resume);
+  resumeTimers.delete(id);
+  held.delete(id);
+  expired.delete(id);
+}
 
 export const useToasts = create<{ items: ToastItem[]; push(t: ToastInput): string; dismiss(id: string): void; hold(id: string, on: boolean): void }>((set, get) => ({
   items: [],
   hold(id, on) {
-    if (on) { held.add(id); return; }
+    if (on) {
+      held.add(id);
+      const resume = resumeTimers.get(id);
+      if (resume !== undefined) {
+        window.clearTimeout(resume);
+        resumeTimers.delete(id);
+        expired.add(id);
+      }
+      return;
+    }
     held.delete(id);
-    if (expired.delete(id)) window.setTimeout(() => get().dismiss(id), RENDERER.toastResumeMs);
+    if (expired.delete(id)) {
+      const timer = window.setTimeout(() => {
+        resumeTimers.delete(id);
+        get().dismiss(id);
+      }, RENDERER.toastResumeMs);
+      resumeTimers.set(id, timer);
+    }
   },
   push(input) {
     // ticket 1350: a toast never shows raw error text (a stack, an error code, JSON, a path inside the app): its title says what failed, the body the next step.
     const t = input.description !== undefined && looksRaw(input.description) ? { ...input, description: plainText(input.description) } : input;
     const id = uid('toast');
     const place = t.placement ?? 'top';
+    const dropped = new Set<string>();
     // A repeat of what is already showing replaces it (and restarts its time) instead of stacking another card.
-    const rest = get().items.filter((i) => !(i.title === t.title && i.description === t.description && (i.placement ?? 'top') === place && !i.leaving));
+    const rest = get().items.filter((i) => {
+      const same = i.title === t.title && i.description === t.description && (i.placement ?? 'top') === place && !i.leaving;
+      if (same) dropped.add(i.id);
+      return !same;
+    });
     const same = rest.filter((i) => (i.placement ?? 'top') === place);
     let items = [...rest, { ...t, id }];
     // Over the cap: drop the oldest card, preferring one with no Undo or action to lose.
     for (let n = same.length + 1 - tuned('toastMax'); n > 0; n--) {
       const mine = items.filter((i) => (i.placement ?? 'top') === place && i.id !== id);
       const victim = mine.find((i) => !i.action && !i.secondaryAction) ?? mine[0];
-      if (victim) items = items.filter((i) => i.id !== victim.id);
+      if (victim) {
+        dropped.add(victim.id);
+        items = items.filter((i) => i.id !== victim.id);
+      }
     }
+    for (const gone of dropped) dropTimers(gone);
     set({ items });
-    window.setTimeout(() => { if (held.has(id)) expired.add(id); else get().dismiss(id); }, t.durationMs ?? (t.tone === 'error' ? tuned('toastErrorMs') : tuned('toastMs')));
+    const duration = t.durationMs ?? (t.tone === 'error' ? tuned('toastErrorMs') : tuned('toastMs'));
+    const timer = window.setTimeout(() => {
+      lifeTimers.delete(id);
+      if (held.has(id)) expired.add(id);
+      else get().dismiss(id);
+    }, duration);
+    lifeTimers.set(id, timer);
     return id;
   },
   dismiss(id) {
-    held.delete(id); expired.delete(id);
+    dropTimers(id);
     const ms = exitMs();
     const drop = () => set({ items: get().items.filter((i) => i.id !== id) });
     if (ms <= 0) { drop(); return; }
@@ -192,11 +236,12 @@ export function ToastViewport() {
   return (
     <>
       {/* Clear of the window edge and of the header row below the top bar. */}
-      <div ref={topRef} aria-live={topItems.some((t) => t.tone === 'error') ? 'assertive' : 'polite'} data-toast-region="top" data-above-composer={defaultAbove ? '' : undefined} style={topStyle}
+      {/* Each card is its own live region (role=alert / role=status). A live wrapper would speak the whole stack again whenever one card arrived. */}
+      <div ref={topRef} data-toast-region="top" data-above-composer={defaultAbove ? '' : undefined} style={topStyle}
         className="pointer-events-none fixed right-3 top-[calc(var(--idx-size-topbar)+var(--idx-size-row-slim))] layer-toast mt-3 flex w-toast flex-col gap-2 overflow-hidden">
         {view([...topItems].reverse())}
       </div>
-      <div aria-live="polite" data-toast-region="bottom" className="pointer-events-none fixed bottom-3 right-3 layer-toast flex w-toast flex-col gap-2"
+      <div data-toast-region="bottom" className="pointer-events-none fixed bottom-3 right-3 layer-toast flex w-toast flex-col gap-2"
         // ticket 617: above the composer even while a native browser page is open (the composer sits left of it), so a tip never covers it.
         // ticket 631: and never under the native page itself (it draws over any HTML): `right` is clamped to the page's left edge.
         style={aboveComposer ? { bottom: `calc(${aboveComposer.bottom}px + var(--spacing) * 2)`, right: tipRight(aboveComposer.right, nativeLeft), maxWidth: aboveComposer.width > 0 ? aboveComposer.width : undefined } : style}>
@@ -219,7 +264,7 @@ function ToastCard({ t, onDismiss, onHold, inline = false }: { t: ToastItem; onD
   const lead = toastLead(tone, t.title);
   const single = Boolean(t.line) || (!t.description && !t.action && !t.secondaryAction);
   return (
-    <div role={tone === 'error' ? 'alert' : 'status'} data-kit="toast" data-variant={tone === 'error' ? 'error' : t.undo ? 'undo' : 'info'} data-closing={t.leaving || undefined}
+    <div role={tone === 'error' ? 'alert' : 'status'} aria-atomic="true" data-kit="toast" data-variant={tone === 'error' ? 'error' : t.undo ? 'undo' : 'info'} data-closing={t.leaving || undefined}
       onMouseEnter={() => onHold(t.id, true)} onMouseLeave={() => onHold(t.id, false)} onFocus={() => onHold(t.id, true)} onBlur={() => onHold(t.id, false)}
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onDismiss(t.id); } }}
       data-inline={inline || undefined}

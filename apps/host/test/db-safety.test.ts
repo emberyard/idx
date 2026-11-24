@@ -3,7 +3,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DB_SAFETY } from '@idx/protocol/config-db-safety';
 import { migrations, openDatabase } from '../src/db/database.js';
 import {
@@ -178,6 +178,24 @@ describe('startup rules', () => {
 });
 
 describe('backups', () => {
+  it('starting twice does not arm a second pair of timers', () => {
+    vi.useFakeTimers();
+    try {
+      const { dir, file } = scratch('timers');
+      const db = openDatabase(file);
+      const svc = new BackupService({ db, dataDir: dir, now: () => 1, log, firstCheckDelayMs: 60_000, checkEveryMs: 60_000 });
+      const before = vi.getTimerCount();
+      svc.start();
+      const armed = vi.getTimerCount();
+      expect(armed).toBe(before + 2);
+      svc.start();
+      expect(vi.getTimerCount()).toBe(armed);
+      void svc.stop();
+      expect(vi.getTimerCount()).toBe(before);
+      db.close();
+    } finally { vi.useRealTimers(); }
+  });
+
   it('a backup is a consistent single file (no -wal), owner-only, checked, and readable as a database', async () => {
     const { dir, file } = scratch('b1');
     const db = openDatabase(file);

@@ -33,17 +33,39 @@ export function scopedUrl(lock: HostLock, caller?: string, callerToken?: string)
   return hostUrl(lock.port, lock.bridgeToken ?? '', lock.address);
 }
 
+/** idx_chat_wait may block for this long (config-control waitMaxSec). The RPC default is 30s, which is the default wait itself. */
+const WAIT_MAX_SEC = 120
+const WAIT_DEFAULT_SEC = 30
+const WAIT_MARGIN_MS = 15_000
+const CONNECT_TIMEOUT_MS = 10_000
+
+/** How long `mcp.call` may take. A wait tool gets its own seconds plus a margin; everything else uses the RPC default. */
+export function hostCallTimeoutMs(tool: string, args: Record<string, unknown>): number | undefined {
+  if (tool !== 'idx_chat_wait') return undefined
+  const asked = typeof args.timeoutSec === 'number' && Number.isFinite(args.timeoutSec) ? args.timeoutSec : WAIT_DEFAULT_SEC
+  const sec = Math.min(WAIT_MAX_SEC, Math.max(1, Math.floor(asked)))
+  return sec * 1000 + WAIT_MARGIN_MS
+}
+
 /** One short connection per call: a restarted app is found again, with its new port. `caller`: the chat this CLI runs in, if known. */
-export function hostCall(root: string, caller?: string, callerToken?: string): BridgeCall {
+export function hostCall(root: string, caller?: string, callerToken?: string, connectTimeoutMs = CONNECT_TIMEOUT_MS): BridgeCall {
   return async (tool, args) => {
     const lock = readHost(root);
     const client = createRpcClient(new WebSocket(scopedUrl(lock, caller, callerToken)));
+    let timer: ReturnType<typeof setTimeout> | undefined
     try {
-      await client.ready;
-      return await client.call('mcp.call', { tool, args, ...(caller ? { caller } : {}), ...(caller && callerToken ? { callerToken } : {}) });
+      await Promise.race([
+        client.ready,
+        new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('connect timeout')), connectTimeoutMs) }),
+      ])
+      // The loser of the race must not reject later: a long idx_chat_wait outlives the connect budget.
+      if (timer) { clearTimeout(timer); timer = undefined }
+      const timeoutMs = hostCallTimeoutMs(tool, args)
+      return await client.call('mcp.call', { tool, args, ...(caller ? { caller } : {}), ...(caller && callerToken ? { callerToken } : {}) }, timeoutMs !== undefined ? { timeoutMs } : {});
     } catch {
       throw new Error(CLI_BRIDGE.copy.notRunning);
     } finally {
+      if (timer) clearTimeout(timer)
       client.close();
     }
   };

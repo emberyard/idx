@@ -17,8 +17,9 @@ it('opens with grouped results, filters, runs on Enter and closes', async () => 
   const { user, client, store } = renderWithIdx(<CommandPalette />, { state });
   expect(screen.getByRole('dialog', { name: 'Command palette' })).toBeInTheDocument();
   const input = screen.getByRole('textbox', { name: 'Search projects, chats and commands' });
-  // IDX-1150: the search field is a 24px target. The type stays text-base.
-  expect(input).toHaveClass('h-control-xs');
+  // The search field keeps the control-xs floor and can grow with text zoom. The type stays text-base.
+  expect(input).toHaveClass('min-h-control-xs');
+  expect(input).not.toHaveClass('h-control-xs');
   expect(screen.getByRole('group', { name: 'Projects' })).toBeInTheDocument();
   expect(within(screen.getByRole('group', { name: 'Chats' })).getByRole('img', { name: 'Working' })).toBeInTheDocument();
   expect(screen.getAllByRole('option')[0]).toHaveTextContent('blog');

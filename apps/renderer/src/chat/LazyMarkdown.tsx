@@ -10,7 +10,17 @@ import type { Markdown as MarkdownType } from './Markdown';
 let loaded: typeof MarkdownType | null = null;
 let loading: Promise<{ default: typeof MarkdownType }> | null = null;
 export function preloadMarkdown(): Promise<{ default: typeof MarkdownType }> {
-  loading ??= import('./Markdown').then((m) => { loaded = m.Markdown; return { default: m.Markdown }; });
+  // A throw while reading the chunk (the import rejects, or the module's export throws) must drop the cached
+  // promise. The rejection handler on the same `.then` does not see a throw inside the success callback, so a failed
+  // chunk stayed cached and every later preload rejected forever.
+  loading ??= import('./Markdown').then((m) => {
+    const view = m.Markdown;
+    loaded = view;
+    return { default: view };
+  }).catch((err: unknown) => {
+    loading = null;
+    throw err;
+  });
   return loading;
 }
 const Markdown = lazy(preloadMarkdown);

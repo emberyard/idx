@@ -28,7 +28,7 @@ import { AgentPresence, type PresenceAgent } from './profiles/agent-presence.js'
 import { ProfileService } from './profiles/profile-service.js';
 import { AccountService, type AccountProbe, type AccountServiceDeps, type EnvRun, type FetchFn } from './accounts/account-service.js';
 import { watchOpenCodeConfig } from '@idx/adapter-opencode';
-import { ACCOUNTS, CLAUDE_CLI, HOST_MAC_NAME_TIMEOUT_MS } from '@idx/protocol/config';
+import { ACCOUNTS, CLAUDE_CLI, HOST_MAC_NAME_TIMEOUT_MS, KEEP_AWAKE } from '@idx/protocol/config';
 import { AccountMetaStore } from './accounts/account-meta.js';
 import { read as readAgyUsage } from './usage-readers/agy.js';
 import { cursorSessionHttp, read as readCursorUsage, readCursorKeychain } from './usage-readers/cursor.js';
@@ -688,6 +688,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // IDX-916: what Bypass ran without asking reaches the person (phone alert, email, Diagnostics). The phone is wired once it exists.
   let phonePushRef: { bypassAlert(sessionId: string, line: string): boolean } | null = null;
   let phoneBaseRef: (() => Promise<string | null>) | null = null;
+  let phoneReachRef: (() => boolean) | null = null;
   const bypassNotifier = new BypassNotifier({
     now, log: (m) => log(m), settings, env: process.env,
     describe: (sessionId) => {
@@ -737,6 +738,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     chatsWorking: () => sessionsRef?.workingCount() ?? 0,
     jobsRunning: () => sessionsRef?.jobsRunning() ?? 0,
     chatExists: (id) => { if (!sessionsRef) return true; try { return sessionsRef.get(id) !== undefined; } catch { return false; } },
+    // IDX-1185: Labs `phone.keep-awake` (ships Off) and a phone that can reach this Mac. Read on every tick, so Off works at once.
+    phoneReach: () => labs.state(KEEP_AWAKE.phoneLabId) !== 'off' && (phoneReachRef?.() ?? false),
     broadcast: (e, payload) => deps.broadcast(e, payload),
     log,
   });
@@ -1244,6 +1247,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   void eventMailer.checkRelease();
   broadcastTap = (event, payload) => { phone.push.observe(event, payload); time.observe(event, payload); eventMailer.observe(event, payload); };
   phonePushRef = phone.push;
+  phoneReachRef = () => phone.reachable();
   phoneBaseRef = async () => { const st = await phone.status(false); return st.tailscale.running && st.tailscale.serving === true && st.tailscale.dnsName ? `https://${st.tailscale.dnsName}` : null; };
   // IDX-674 P0: stepping away from the Mac sends the alerts held while you were there (those that still apply).
   macPresence.onChange((atMac) => { if (!atMac) phone.push.releaseHeld(); });

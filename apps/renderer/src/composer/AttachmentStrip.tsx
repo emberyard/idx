@@ -3,7 +3,7 @@ import { Check, ClipboardList, Copy, FileText, Folder, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { preload } from '../host/preload';
 import { formatBytes } from '../lib/format';
-import { Button, IconButton, Tooltip } from '../ui';
+import { Button, IconButton, Tooltip, Truncate } from '../ui';
 import { ImageChip } from '../chat/ImageChip';
 import { attachmentFromPath, type Attachment, type TextAttachment } from './attachments';
 import { plural } from '../lib/format';
@@ -26,7 +26,9 @@ export function AttachmentStrip({ items, onRemove, onReplace, onInline }: {
   onInline?: (a: TextAttachment) => void;
 }) {
   const [open, setOpen] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const openRef = useRef(open);
+  openRef.current = open;
   const list = useRef<HTMLUListElement>(null);
   if (items.length === 0) return null;
   // ticket 346: Backspace or Delete on a focused chip removes it (Enter on it opens its preview: the chip is a button). Focus moves to the
@@ -61,11 +63,11 @@ export function AttachmentStrip({ items, onRemove, onReplace, onInline }: {
                 aria-controls={open === a.id ? PREVIEW_ID : undefined}
                 aria-label={`${a.name}, ${plural(a.lines, 'line')}: ${open === a.id ? 'hide' : 'show'} preview`}
                 onClick={() => setOpen((cur) => (cur === a.id ? null : a.id))}
-                className="flex h-control-sm min-w-0 items-center gap-1.5 rounded-lg pl-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="flex min-h-control-sm min-w-0 items-center gap-1.5 rounded-lg pl-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <ClipboardList aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
                 <span className="shrink-0 font-medium">{PASTE_CHIP.label(a.lines)}</span>
-                <span className="min-w-0 truncate font-mono text-muted-foreground">{a.preview}</span>
+                <Truncate text={a.preview ?? ''} className="font-mono text-muted-foreground" />
               </button>
             ) : a.kind === 'image' ? (
               <ImageChip path={a.path} name={a.name} source={a.source} failed={a.error} onRemove={() => onRemove(a.id)}
@@ -75,7 +77,7 @@ export function AttachmentStrip({ items, onRemove, onReplace, onInline }: {
               <Tooltip label={a.path} className="min-w-0 max-w-full">
               <button type="button" data-chip-main aria-description={a.path} aria-label={`${a.name}${fileFacts(a) ? `, ${fileFacts(a)}` : ''}: ${PASTE_CHIP.revealFile(a.name)}`}
                 onClick={() => { void preload().revealInFinder(a.path).catch(() => {}); }}
-                className="flex h-control-sm min-w-0 items-center gap-1.5 rounded-lg pl-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                className="flex min-h-control-sm min-w-0 items-center gap-1.5 rounded-lg pl-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 {a.kind === 'dir'
                   ? <Folder aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
                   : <FileText aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />}
@@ -92,9 +94,17 @@ export function AttachmentStrip({ items, onRemove, onReplace, onInline }: {
         <section id={PREVIEW_ID} aria-label={`${expanded.name} preview`} className="rounded-lg border border-border bg-muted">
           <pre className="max-h-composer-max overflow-auto whitespace-pre p-2 type-code text-foreground">{expanded.text}</pre>
           <div className="flex justify-end gap-1 border-t border-border p-1">
-            <Button size="sm" variant="quiet" aria-label={PASTE_CHIP.copy} onBlur={() => setCopied(false)}
-              onClick={() => { void navigator.clipboard?.writeText(expanded.text).then(() => setCopied(true), () => setCopied(false)); }}>
-              {copied ? <Check /> : <Copy />}{copied ? PASTE_CHIP.copied : PASTE_CHIP.copyShort}
+            <Button size="sm" variant="quiet" aria-label={PASTE_CHIP.copy} onBlur={() => setCopiedId(null)}
+              onClick={() => {
+                const id = expanded.id;
+                const write = navigator.clipboard?.writeText?.bind(navigator.clipboard);
+                if (!write) return;
+                void write(expanded.text).then(
+                  () => { if (openRef.current === id) setCopiedId(id); },
+                  () => { if (openRef.current === id) setCopiedId(null); },
+                );
+              }}>
+              {copiedId === expanded.id ? <Check /> : <Copy />}{copiedId === expanded.id ? PASTE_CHIP.copied : PASTE_CHIP.copyShort}
             </Button>
             {onInline ? (
               <Button variant="quiet" size="sm" onClick={() => { setOpen(null); onInline(expanded); }} className="text-muted-foreground">

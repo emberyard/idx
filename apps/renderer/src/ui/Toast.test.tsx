@@ -127,6 +127,9 @@ it('an error toast lasts longer than a normal one, is announced as an alert, and
   render(<ToastViewport />);
   act(() => { toast({ title: "Couldn't archive", tone: 'error' }); toast({ title: 'Saved' }); });
   expect(screen.getByRole('alert')).toHaveTextContent("Couldn't archive");
+  expect(screen.getByRole('alert')).toHaveAttribute('aria-atomic', 'true');
+  expect(screen.getByRole('status')).toHaveTextContent('Saved');
+  expect(document.querySelector('[data-toast-region="top"]')).not.toHaveAttribute('aria-live');
   act(() => { vi.advanceTimersByTime(6000); });
   expect(useToasts.getState().items.map((i) => i.title)).toEqual(["Couldn't archive"]);
   await userEvent.hover(screen.getByRole('alert'));
@@ -135,6 +138,22 @@ it('an error toast lasts longer than a normal one, is announced as an alert, and
   await userEvent.unhover(screen.getByRole('alert'));
   act(() => { vi.advanceTimersByTime(2500); });
   expect(useToasts.getState().items).toHaveLength(0);
+  vi.useRealTimers();
+});
+
+it('hovering again before the resume window cancels the pending dismiss', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  act(() => { useToasts.setState({ items: [] }); });
+  render(<ToastViewport />);
+  act(() => { toast({ title: 'Held', durationMs: 1000 }); });
+  await userEvent.hover(screen.getByRole('status'));
+  act(() => { vi.advanceTimersByTime(1500); });
+  expect(screen.getByText('Held')).toBeInTheDocument();
+  await userEvent.unhover(screen.getByRole('status'));
+  await userEvent.hover(screen.getByRole('status'));
+  act(() => { vi.advanceTimersByTime(2500); });
+  expect(screen.getByText('Held')).toBeInTheDocument();
+  act(() => { useToasts.getState().dismiss(useToasts.getState().items[0]!.id); });
   vi.useRealTimers();
 });
 

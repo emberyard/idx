@@ -54,6 +54,12 @@ describe('ticket 234: schema to fields (MCP elicitation subset)', () => {
     expect(urlParts('javascript:alert(1)').ok).toBe(false);
     expect(urlParts('file:///etc/passwd').ok).toBe(false);
     expect(urlParts('https://xn--pple-43d.com/').unusual).toBe(true);
+    expect(urlParts('https://example.com/café').unusual).toBe(false);
+    expect(urlParts('https://exámple.com/a').unusual).toBe(true);
+  });
+  it('a numeric multi-select default is pre-checked', () => {
+    const { fields } = parseSchema({ requestedSchema: { properties: { picks: { type: 'array', title: 'Picks', default: [1], items: { enum: [1, 2] } } } } });
+    expect(fields[0]?.initial).toEqual(['1']);
   });
 });
 
@@ -93,6 +99,7 @@ describe('ticket 234: the elicitation card', () => {
     await user.click(screen.getByRole('button', { name: 'Send' }));
     expect(answers(client.calls)).toEqual([]);
     expect(await screen.findAllByRole('alert')).not.toHaveLength(0);
+    expect(document.activeElement).toHaveAttribute('aria-invalid', 'true');
     await user.type(screen.getByLabelText(/Repository/), 'emberyard/idx');
     await user.click(screen.getByRole('checkbox', { name: 'bug' }));
     await user.click(screen.getByRole('radio', { name: 'Green' }));

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,7 +10,8 @@ let dir: string;
 beforeEach(() => { dir = realpathSync(mkdtempSync(join(tmpdir(), 'idx-recovery-'))); mkdirSync(join(dir, DB_SAFETY.backupDir)); });
 afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
 
-const SQLITE = Buffer.concat([Buffer.from(DB_SAFETY.sqliteHeader, 'latin1'), Buffer.alloc(100, 1)]);
+// One whole page: magic, then page size 4096 at offset 16. A header with no page size is not a usable backup.
+const SQLITE = Buffer.alloc(4096); Buffer.from(DB_SAFETY.sqliteHeader, 'latin1').copy(SQLITE); SQLITE.writeUInt16BE(4096, 16);
 const putBackup = (at: number, schema = 24, body: Buffer = SQLITE): string => {
   const name = backupFileName(at, 'daily', schema);
   writeFileSync(join(dir, DB_SAFETY.backupDir, name), body);
@@ -77,6 +78,22 @@ describe('RecoveryController', () => {
     const third = await c.run('restoreLatest');
     expect(third).toEqual({ ok: false, message: 'There is no backup to restore.' });
     expect([a, b].length).toBe(2);
+  });
+
+  it('a restore that throws is not remembered, so the same backup can be tried again', async () => {
+    putBackup(1_700_000_100_000);
+    const { c } = make();
+    c.show(report());
+    chmodSync(dir, 0o555);
+    try {
+      const first = await c.run('restoreLatest');
+      expect(first.ok).toBe(false);
+    } finally {
+      chmodSync(dir, 0o755);
+    }
+    const second = await c.run('restoreLatest');
+    expect(second.ok).toBe(true);
+    expect(existsSync(join(dir, 'idx.db'))).toBe(true);
   });
 
   it('Restore latest skips a backup newer than this build (a downgrade must not open it)', async () => {

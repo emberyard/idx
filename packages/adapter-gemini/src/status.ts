@@ -32,7 +32,7 @@ export class GeminiStatusTracker {
     const plain = stripAnsi(chunk)
     this.#window = (this.#window + plain).slice(-this.#windowChars)
     if (this.#p.needsYou.some((r) => r.test(this.#window))) return this.#set('needs_you')
-    if (this.#status !== 'needs_you' && this.#p.working.some((r) => r.test(plain))) return this.#set('working')
+    if (this.#status !== 'needs_you' && this.#p.working.some((r) => r.test(this.#window))) return this.#set('working')
     return null
   }
 

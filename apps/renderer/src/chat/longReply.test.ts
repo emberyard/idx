@@ -73,4 +73,15 @@ describe('ticket 940 long answers in full (the default)', () => {
   it('heading titles read as plain words', () => {
     expect(headingsOf('## **Part 2**: `costs`\n```\n# not a heading\n```\n### [Link](x) ##')).toEqual(['Part 2: costs', 'Link']);
   });
+  it('a heading keeps underscores in names', () => {
+    expect(headingsOf('## retry_count\n## src/use_history.ts')).toEqual(['retry_count', 'src/use_history.ts']);
+  });
+  it('a sample fence inside a longer fence is not a cut', () => {
+    const inner = '```\n# inside\n~~~\n## still inside the outer fence\n```';
+    const body = `Intro.\n\n${inner}\n\n## After\n${'line\n'.repeat(LONG_REPLY.foldAfterLines)}`;
+    const s = splitLongReply(body, 'compact');
+    expect(s).not.toBeNull();
+    expect(s!.head).toContain('## still inside the outer fence');
+    expect(s!.rest.startsWith('## After')).toBe(true);
+  });
 });

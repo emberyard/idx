@@ -14,6 +14,44 @@ import { usePresence } from './presence';
  * popover tokens, the menu shadow, enter 180 out 120 (the shared presence). Built on the kit's own floating, overlay and presence primitives.
  */
 export const POPOVER_VARIANTS = ['anchored'] as const;
+
+/** Open popovers, oldest first. Esc and an outside press close only the last one. */
+const popStack: number[] = [];
+const popKeyHandlers = new Map<number, () => void>();
+const popDownHandlers = new Map<number, (e: MouseEvent) => void>();
+/** A dialog popover keeps Tab inside its panel (focus 'in'); the top popover's handler runs. */
+const popTabHandlers = new Map<number, (e: KeyboardEvent) => void>();
+let popSeq = 0;
+let popListening = false;
+
+function onPopKey(e: KeyboardEvent): void {
+  if (e.key === 'Tab') { const tid = popStack.at(-1); if (tid !== undefined) popTabHandlers.get(tid)?.(e); return; }
+  if (e.key !== 'Escape') return;
+  const id = popStack.at(-1);
+  const close = id === undefined ? undefined : popKeyHandlers.get(id);
+  if (!close) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  close();
+}
+
+function onPopDown(e: MouseEvent): void {
+  const id = popStack.at(-1);
+  popDownHandlers.get(id ?? -1)?.(e);
+}
+
+function syncPopListeners(): void {
+  const need = popStack.length > 0;
+  if (need === popListening) return;
+  if (need) {
+    document.addEventListener('mousedown', onPopDown);
+    document.addEventListener('keydown', onPopKey, true);
+  } else {
+    document.removeEventListener('mousedown', onPopDown);
+    document.removeEventListener('keydown', onPopKey, true);
+  }
+  popListening = need;
+}
 export interface PopoverProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -43,30 +81,68 @@ export function Popover({ open, onOpenChange, anchorRef, label, side = 'bottom',
   const [anchorWidth, setAnchorWidth] = useState<number | undefined>(undefined);
   useEffect(() => { if (open && matchAnchorWidth) setAnchorWidth(anchorRef.current?.getBoundingClientRect().width); }, [open, matchAnchorWidth, anchorRef]);
   const prior = useRef<HTMLElement | null>(null);
+  const stackId = useRef(0);
+  const onOpenChangeRef = useRef(onOpenChange);
+  const anchorRefRef = useRef(anchorRef);
+  const focusModeRef = useRef(focus);
+  const roleRef = useRef(role);
+  onOpenChangeRef.current = onOpenChange;
+  anchorRefRef.current = anchorRef;
+  focusModeRef.current = focus;
+  roleRef.current = role;
+  // Register in render so a parent is under its child even when the child's effect runs first.
+  if (open && stackId.current === 0) {
+    const sid = ++popSeq;
+    stackId.current = sid;
+    popStack.push(sid);
+  } else if (!open && stackId.current !== 0) {
+    const at = popStack.lastIndexOf(stackId.current);
+    if (at >= 0) popStack.splice(at, 1);
+    popKeyHandlers.delete(stackId.current);
+    popDownHandlers.delete(stackId.current);
+    popTabHandlers.delete(stackId.current);
+    stackId.current = 0;
+  }
   useEffect(() => {
     if (!open) return;
-    prior.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const onDown = (e: MouseEvent) => {
+    const sid = stackId.current;
+    popKeyHandlers.set(sid, () => onOpenChangeRef.current(false));
+    popDownHandlers.set(sid, (e) => {
       const t = e.target as Node;
-      if (!panel.current?.contains(t) && !anchorRef.current?.contains(t)) onOpenChange(false);
-    };
-    // Esc is read in the capture phase so the top layer closes first and nothing beneath it (a dialog's own handler) sees the key.
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.preventDefault();
-      e.stopPropagation();
-      onOpenChange(false);
-    };
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey, true);
+      if (!panel.current?.contains(t) && !anchorRefRef.current.current?.contains(t)) onOpenChangeRef.current(false);
+    });
+    if (focusModeRef.current === 'in' && roleRef.current === 'dialog') {
+      popTabHandlers.set(sid, (e) => {
+        const root = panel.current;
+        if (!root) return;
+        const list = tabbables(root);
+        if (list.length === 0) { e.preventDefault(); return; }
+        const first = list[0]!;
+        const last = list[list.length - 1]!;
+        const active = document.activeElement;
+        const inside = active instanceof Node && root.contains(active);
+        if (!inside || (e.shiftKey && active === first) || (!e.shiftKey && active === last)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus();
+        }
+      });
+    }
+    syncPopListeners();
+    prior.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const mode = focusModeRef.current;
     return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey, true);
+      const at = popStack.lastIndexOf(sid);
+      if (at >= 0) popStack.splice(at, 1);
+      popKeyHandlers.delete(sid);
+      popDownHandlers.delete(sid);
+      popTabHandlers.delete(sid);
+      if (stackId.current === sid) stackId.current = 0;
+      syncPopListeners();
       // ticket 1353: back to what had focus; when that is gone (or a click away left focus on nothing), the anchor, then the message box.
-      if (focus === 'in') { const back = prior.current?.isConnected ? prior.current : anchorRef.current; returnFocus(back, anchorRef.current); }
-      returnFocusIfLost(prior.current, anchorRef.current);
+      if (mode === 'in') { const back = prior.current?.isConnected ? prior.current : anchorRefRef.current.current; returnFocus(back, anchorRefRef.current.current); }
+      returnFocusIfLost(prior.current, anchorRefRef.current.current);
     };
-  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open]);
   // ticket 1353: focus moves in once the panel is placed (before that it is `visibility: hidden` and cannot take focus).
   const placed = pos !== null && pos !== undefined;
   const tookFocus = useRef(false);

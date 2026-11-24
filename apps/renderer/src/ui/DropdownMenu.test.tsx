@@ -28,6 +28,21 @@ it('the model menu grows with its line, from 200 px up to 320, and keeps radius 
   expect(hint.className).not.toMatch(/\bwhitespace-nowrap\b/);
 });
 
+it('ArrowRight reaches a row pin button, which has the focus ring and does not run the row', async () => {
+  const user = userEvent.setup();
+  const onPin = vi.fn();
+  const onSelect = vi.fn();
+  render(<DropdownMenu label="Models" entries={[{ kind: 'item', id: 'm', label: 'Opus', onSelect, onPin }]} trigger={(p) => <Button {...p}>More</Button>} />);
+  await user.click(screen.getByRole('button', { name: 'More' }));
+  await user.keyboard('{ArrowRight}');
+  const pin = screen.getByRole('button', { name: /pin/i });
+  expect(pin).toHaveFocus();
+  expect(pin.className).toMatch(/\bfocus-ring\b/);
+  await user.keyboard('{Enter}');
+  expect(onPin).toHaveBeenCalledOnce();
+  expect(onSelect).not.toHaveBeenCalled();
+});
+
 it('Tab from an open menu moves to the next control after the button that opened it', async () => {
   const user = userEvent.setup();
   render(
@@ -318,4 +333,34 @@ it('a nested submenu goes back one level at a time; the row name is its label, t
   expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Project settings', 'Colour']);
   await user.click(screen.getByRole('menuitem', { name: 'Project settings' }));
   expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['RenameEdits the name in place', 'Project settings']);
+});
+
+it('a search box keeps spaces and Home, and a disabled pinned row does not run', async () => {
+  const user = userEvent.setup();
+  const onSelect = vi.fn();
+  const pinned = vi.fn();
+  render(
+    <DropdownMenu
+      label="Models"
+      search={{ label: 'Search models', placeholder: 'Search', empty: 'None' }}
+      entries={[
+        { kind: 'item', id: 'a', label: 'Alpha', onSelect },
+        { kind: 'item', id: 'b', label: 'Beta', onSelect },
+        { kind: 'item', id: 'p', label: 'Pinned', pin: 'end', disabled: true, onSelect: pinned },
+      ]}
+      trigger={(p) => <Button {...p}>Models</Button>}
+    />,
+  );
+  await user.click(screen.getByRole('button', { name: 'Models' }));
+  const box = screen.getByRole('searchbox', { name: 'Search models' }) as HTMLInputElement;
+  expect(box).toHaveFocus();
+  await user.keyboard('a ');
+  expect(box.value).toBe('a ');
+  expect(onSelect).not.toHaveBeenCalled();
+  box.setSelectionRange(box.value.length, box.value.length);
+  await user.keyboard('{Home}');
+  expect(box.selectionStart).toBe(0);
+  expect(screen.getByRole('menu')).toBeInTheDocument();
+  await user.click(screen.getByRole('menuitem', { name: 'Pinned' }));
+  expect(pinned).not.toHaveBeenCalled();
 });

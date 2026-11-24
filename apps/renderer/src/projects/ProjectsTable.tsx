@@ -236,7 +236,7 @@ export function ProjectsTable({ onAllChats, onAdd, selectedId, onSelect }: { onA
   const shownPaths = useMemo(() => { const m = new Map<string, number>(); for (const it of items) if (it.kind !== 'none') { const k = shortPath(it.r.info.project.path); m.set(k, (m.get(k) ?? 0) + 1); } return m; }, [items]);
   const firstLoad = load.status !== 'ready' && load.status !== 'error' && Object.keys(sessions).length === 0;
   return (
-    <div className="@container flex min-h-0 flex-1 flex-col" data-project-browser data-projects-table>
+    <div className="@container flex min-h-0 min-w-0 flex-1 flex-col" data-project-browser data-projects-table>
       {/* ticket 1183 r2: with no project there is nothing to search or sort. */}
       {infos.length === 0 && !firstLoad ? null : <TableHead query={query} setQuery={(q) => actions.setNav({ homeFilter: q })} sort={sort} setSort={(v) => actions.setNav({ homeSort: v })}
         onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.stopPropagation(); actions.setNav({ homeFilter: '' }); return; } keys.onKeyDown(e); }} />}
@@ -253,7 +253,7 @@ export function ProjectsTable({ onAllChats, onAdd, selectedId, onSelect }: { onA
         ) : <p role="status" className="px-4 py-6 text-sm text-muted-foreground">{ACTION_COPY.noMatch('projects', query)}</p>
       ) : (
         // ticket 1259 round 2: no box around the list: rows sit on the page with a hairline under each; the list is as tall as its rows and scrolls inside once the page is full.
-        <div role="table" aria-label={PROJECTS_PAGE.title} data-projects-list className="flex min-h-0 flex-col border-t border-border" style={{ flex: `0 1 ${tableHeight(items.length)}` }}>
+        <div role="table" aria-label={PROJECTS_PAGE.title} data-projects-list className="flex min-h-0 min-w-0 flex-col border-t border-border" style={{ flex: `0 1 ${tableHeight(items.length)}` }}>
           <VirtualList handle={handle} items={items} rowPx={RENDERER.projects.tableRowPx} role="list" label={PROJECTS_PAGE.title} className="min-h-0 flex-1"
             getKey={(it) => (it.kind === 'none' ? 'no-project' : it.r.info.project.id)}
             renderRow={(it, idx) => it.kind === 'none'

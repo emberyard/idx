@@ -6,6 +6,7 @@ import { makePermission, makeSession } from '../test/fixtures';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { AllowAllSafeButton, resetAllowAllSafe, useAllowAllSafe, useAllowFailure } from './AllowAllSafeButton';
+import { tipOf } from '../test/tooltip';
 
 const safe = { level: 'safe' as const, reason: 'Only reads files' };
 const caution = { level: 'caution' as const, reason: 'Edits files' };
@@ -63,6 +64,8 @@ describe('IDX-1163 Allow all safe: the confirmation', () => {
     expect(rows[0]).toHaveTextContent('site');
     expect(rows[0]).toHaveTextContent('Chat a');
     expect(rows[0]).toHaveTextContent('ls -la');
+    expect(rows[0]!.querySelector('.truncate')).not.toHaveAttribute('title');
+    expect(tipOf(rows[0]!.querySelector('.truncate')!)).toBe('site · Chat a · ls -la');
     expect(within(box).getByTestId('allow-all-safe-go')).toHaveTextContent(ALLOW_ALL_SAFE.copy.confirmGo(3));
     // Never mentioned: the Medium, High and unrated commands.
     expect(box).not.toHaveTextContent('left-pad');
@@ -77,6 +80,24 @@ describe('IDX-1163 Allow all safe: the confirmation', () => {
     expect(ticks.every((t) => t.checked)).toBe(true);
     fireEvent.click(ticks[1]!);
     expect(screen.getByTestId('allow-all-safe-go')).toHaveTextContent(ALLOW_ALL_SAFE.copy.confirmGo(2));
+  });
+
+  it('opening the confirmation again does not stack a store listener, and Not now removes it', () => {
+    const { store } = renderWithIdx(<AllowAllSafeButton />, { state: board() });
+    const orig = store.subscribe.bind(store);
+    let live = 0;
+    store.subscribe = ((listener: Parameters<typeof store.subscribe>[0]) => {
+      live += 1;
+      const unsub = orig(listener);
+      return () => { live -= 1; unsub(); };
+    }) as typeof store.subscribe;
+    open();
+    const opened = live;
+    expect(opened).toBeGreaterThan(0);
+    open();
+    expect(live).toBe(opened);
+    fireEvent.click(screen.getByTestId('allow-all-safe-cancel'));
+    expect(live).toBe(opened - 1);
   });
 
   it('Not now sends nothing and closes it', async () => {

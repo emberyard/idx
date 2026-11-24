@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { RUN_AS, META, registeredSuiteNames } from './suite-map.mjs';
 import { slotCount, runBounded } from './slots.mjs';
 import { maxLoad, waitForLoad, LOAD_ABORT } from './load-guard.mjs';
+import { firstFailingLine } from './live-retry.mjs';
 
 export function lowPriorityArgv() {
   return existsSync('/usr/bin/taskpolicy') ? ['/usr/bin/taskpolicy', '-b'] : ['nice', '-n', '10'];
@@ -37,7 +38,7 @@ export function logUnregistered(names, log = console.error) {
 
 /**
  * Spawn one suite behind live-lock.sh. The lock applies EXCLUSIVE_MAP / --exclusive=
- * and the slot queue. Returns { rc, sec }.
+ * and the slot queue. Returns { rc, sec, line }: `line` is the first FAIL line the suite printed (IDX-1189), or ''.
  */
 export function spawnLockedSuite(name, cwd, opts = {}) {
   const script = (opts.runAs ?? RUN_AS)[name] ?? name;
@@ -45,6 +46,7 @@ export function spawnLockedSuite(name, cwd, opts = {}) {
   const env = opts.env ?? process.env;
   return new Promise((resolve) => {
     const t0 = Date.now();
+    let captured = '';
     const p = spawn('bash', [join(cwd, 'scripts/live/live-lock.sh'), name, ...prefix, 'pnpm', '--dir', cwd, `live:${script}`], {
       cwd,
       env,
@@ -54,6 +56,7 @@ export function spawnLockedSuite(name, cwd, opts = {}) {
       let buf = '';
       stream.on('data', (b) => {
         buf += b;
+        captured += b;
         const lines = buf.split('\n');
         buf = lines.pop();
         for (const l of lines) to.write(`[${name}] ${l}\n`);
@@ -62,7 +65,7 @@ export function spawnLockedSuite(name, cwd, opts = {}) {
     };
     tag(p.stdout, process.stdout);
     tag(p.stderr, process.stderr);
-    p.on('close', (rc) => resolve({ rc: rc ?? 1, sec: Math.round((Date.now() - t0) / 1000) }));
+    p.on('close', (rc) => resolve({ rc: rc ?? 1, sec: Math.round((Date.now() - t0) / 1000), line: firstFailingLine(captured) }));
   });
 }
 
@@ -129,7 +132,7 @@ export async function runSuitePool(suites, opts = {}) {
     const ok = await gate.allow(name);
     if (!ok) return null;
     const row = await runOne(name);
-    const done = { s: name, suite: name, rc: row.rc, sec: row.sec ?? 0 };
+    const done = { s: name, suite: name, rc: row.rc, sec: row.sec ?? 0, line: row.line ?? '' };
     results.push(done);
     opts.onDone?.(done, { finished: results.length, total: runnable.length });
     return done;

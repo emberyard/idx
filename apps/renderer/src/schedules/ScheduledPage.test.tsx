@@ -60,7 +60,7 @@ describe('Scheduled page', () => {
     const { user } = renderWithIdx(<ScheduledPage />, { client, state });
     await user.click(await screen.findByRole('button', { name: C.new }));
     await user.type(screen.getByTestId('schedule-prompt'), 'Say pong');
-    await user.click(screen.getByRole('combobox', { name: C.mode }));
+    await user.click(screen.getByRole('combobox', { name: (n) => n.startsWith(C.mode) }));
     await user.click(await screen.findByRole('option', { name: 'Run without asking' }));
     expect(screen.getByText(C.warningBody)).toBeInTheDocument();
     expect(screen.getByTestId('scheduled-page').textContent?.toLowerCase()).not.toContain('bypass');

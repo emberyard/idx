@@ -9,6 +9,7 @@ import { ApprovalCard } from './ApprovalCard';
 import { cancelUndo, resetPending } from './pending';
 import { useAnswerFlow } from './useAnswerFlow';
 import type { Permission } from '../host/rpc';
+import { clipEverything, tipOf } from '../test/tooltip';
 
 /**
  * IDX-1163 lane A. These tests are the safety net of the most dangerous screen in the app. Every check is by data-testid:
@@ -72,6 +73,21 @@ describe('fixed slots: Deny, then Allow / Review / Hold rightmost, in every stat
     expect(slots()).toEqual(['approval-deny', 'approval-allow']);
     expect(tid('approval-allow').className).toMatch(/bg-primary/);
     expect(tid('approval-deny').className).not.toMatch(/bg-primary/);
+  });
+});
+
+describe('row head', () => {
+  it('the chat title that the row clips stays available on hover', () => {
+    const title = 'A very long chat title that the inbox row clips';
+    const undo = clipEverything();
+    try {
+      renderWithIdx(<ApprovalCard permission={LOW} variant="row" active />, {
+        state: { sessions: { s1: makeSession({ id: 's1', title }) } },
+      });
+      const line = [...screen.getByTestId('approval-row-head').querySelectorAll('[data-kit=truncate]')].find((e) => e.textContent === title)!;
+      expect(line).not.toHaveAttribute('title');
+      expect(tipOf(line)).toBe(title);
+    } finally { undo(); }
   });
 });
 

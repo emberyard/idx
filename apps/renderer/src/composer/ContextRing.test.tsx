@@ -1,12 +1,13 @@
 import { CONTEXT_MAP, CONTEXT_RING } from '#config';
 import { claudeContextMap } from '@idx/protocol/context-map';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { makeMessage, makeSession } from '../test/fixtures';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { Composer } from './Composer';
 import { contextFacts, contextRingRows, ContextRing } from './ContextRing';
+import { tipOf } from '../test/tooltip';
 
 /** Captured shape of getContextUsage({ detail: 'full' }) (Claude Code 2.1.295 / SDK categories behind /context). */
 const captured = () => ({
@@ -57,6 +58,8 @@ describe('ticket 810: context ring', () => {
     expect(screen.getByRole('dialog', { name: 'Context 40k/1M' })).toBeInTheDocument();
     const list = await screen.findByTestId('context-ring-rows');
     expect(list).toHaveTextContent('Free space');
+    expect(within(list).getByText('Free space')).not.toHaveAttribute('title');
+    expect(within(list).getByText('Free space')).toHaveAttribute('data-kit', 'truncate');
     expect(list).toHaveTextContent('Autocompact buffer');
     expect(list).toHaveTextContent('89.5%');
     await user.keyboard('{Escape}');

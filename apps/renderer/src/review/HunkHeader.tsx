@@ -46,8 +46,8 @@ export function FileName({ fm }: { fm: FileModel }) {
   return (
     <Tooltip bare label={tildePath(fm.path)}>
     <span data-path className="flex min-w-0 items-baseline gap-2" aria-description={tildePath(fm.path)}>
-      <span className="shrink-0 type-code-inline text-foreground">{name}</span>
-      {dir ? <span data-path-dir className="min-w-0 truncate text-left type-meta text-subtle-foreground [direction:rtl]"><bdi>{dir}</bdi></span> : null}
+      <span className="min-w-0 truncate type-code-inline text-foreground">{name}</span>
+      {dir ? <span data-path-dir className="min-w-0 shrink-[2] truncate text-left type-meta text-subtle-foreground [direction:rtl]"><bdi>{dir}</bdi></span> : null}
     </span>
     </Tooltip>
   );

@@ -5,7 +5,7 @@ import { EMPTY_PERMISSIONS } from '../store/store';
 import { useActions, useIdx } from '../store/context';
 import { useNeedsYouList } from '../store/attention';
 import { sessionLabel } from '../store/selectors';
-import { Button, Card, Kbd } from '../ui';
+import { Button, Card, Kbd, Truncate } from '../ui';
 
 /**
  * ticket 1163: where the approval card was, once the chat's last request is answered and another chat still waits: one row, "Next: <chat>
@@ -31,9 +31,10 @@ export function NextWaitingRow({ sessionId }: { sessionId: string }) {
   const next = (at >= 0 ? list.slice(at + 1).find((w) => w.sessionId !== sessionId) : undefined) ?? others[0]!;
   const more = others.length - 1;
   const keys = shortcutInfo('attention.next').keys[0] ?? '';
+  const line = APPROVAL_FLOW.copy.nextLine(sessionLabel(next.session));
   return (
     <Card variant="raised" size="sm" data-testid="next-waiting" role="status" className="flex min-w-0 items-center gap-2">
-      <span className="min-w-0 flex-1 truncate text-sm text-foreground">{APPROVAL_FLOW.copy.nextLine(sessionLabel(next.session))}</span>
+      <Truncate text={line} className="flex-1 text-sm text-foreground" />
       {more > 0 ? <span data-testid="next-waiting-more" className="shrink-0 text-sm text-muted-foreground">{APPROVAL_FLOW.copy.more(more)}</span> : null}
       <Button size="sm" variant="secondary" data-testid="next-waiting-open" onClick={() => actions.jumpToNextAttention()}>{APPROVAL_FLOW.copy.open} <Kbd keys={keys} /></Button>
     </Card>

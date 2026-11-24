@@ -12,3 +12,15 @@ export function tipOf(el: Element): string | null {
   act(() => { el.dispatchEvent(new FocusEvent('focusout', { bubbles: true })); });
   return text;
 }
+
+/** Every box reads as cut off (scroll size past client size), so a `Truncate` owes its tooltip in jsdom. Returns the undo. */
+export function clipEverything(): () => void {
+  const sw = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollWidth');
+  const cw = Object.getOwnPropertyDescriptor(Element.prototype, 'clientWidth');
+  Object.defineProperty(Element.prototype, 'scrollWidth', { configurable: true, get: () => 400 });
+  Object.defineProperty(Element.prototype, 'clientWidth', { configurable: true, get: () => 100 });
+  return () => {
+    if (sw) Object.defineProperty(Element.prototype, 'scrollWidth', sw); else delete (Element.prototype as { scrollWidth?: number }).scrollWidth;
+    if (cw) Object.defineProperty(Element.prototype, 'clientWidth', cw); else delete (Element.prototype as { clientWidth?: number }).clientWidth;
+  };
+}

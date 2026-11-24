@@ -55,7 +55,7 @@ export function ListHeader({ label, query, setQuery, sort, setSort, onKeyDown, e
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2 px-3 py-2">
-      <SearchField className="min-w-48 flex-1 basis-48" size="sm" label={`Search ${label}`} placeholder={`Search ${label}`} value={query} onValueChange={setQuery} {...(autoFocus ? { autoFocus: true } : {})} onKeyDown={onKeyDown}
+      <SearchField className="min-w-0 flex-1 basis-48" size="sm" label={`Search ${label}`} placeholder={`Search ${label}`} value={query} onValueChange={setQuery} {...(autoFocus ? { autoFocus: true } : {})} onKeyDown={onKeyDown}
         inputProps={{ 'data-browser-search': '' }}
         {...(listId ? { listbox: { expanded: count > 0, controls: listId, activeId: count > 0 ? activeDomId ?? null : null } } : {})} />
       <span className="text-xs tabular-nums text-muted-foreground" aria-live="polite">{count}</span>
@@ -91,7 +91,7 @@ function ProjectBrowserRow({ i, now, active, where, onOpen, onHover, domId }: {
   const current = useIdx((s) => s.activeProjectId === i.project.id && where === 'here');
   return (
     <div id={domId} role="option" aria-selected={active} data-browser-project={i.project.id} data-active={active || undefined} onMouseEnter={onHover}
-      className="group flex h-full items-center gap-3 rounded-md px-3 transition-quick data-[active]:bg-overlay-selected">
+      className="group flex h-full min-w-0 items-center gap-3 overflow-x-auto rounded-md px-3 transition-quick data-[active]:bg-overlay-selected">
       <span className="flex size-icon shrink-0 items-center justify-center">
         {i.status === 'waiting' ? <WaitingMark count={i.waiting} label={statusText(i)} /> : glyph ? <StatusGlyph kind={glyph.kind} label={glyph.label} /> : <PlaceIcon project={i.project} className="size-icon text-muted-foreground" />}
       </span>
@@ -215,7 +215,7 @@ function ChatBrowserRow({ c, now, active, onOpen, onHover, quick, siblings, domI
   };
   return (
     <div id={domId} role="option" aria-selected={active} data-browser-chat={c.id} data-active={active || undefined} onMouseEnter={onHover}
-      className="group flex h-full items-center gap-3 rounded-md px-3 transition-quick data-[active]:bg-overlay-selected">
+      className="group flex h-full min-w-0 items-center gap-3 overflow-x-auto rounded-md px-3 transition-quick data-[active]:bg-overlay-selected">
       <span className="flex size-icon shrink-0 items-center justify-center"><ChatMark kind={g.kind} label={g.label} {...(g.hollow ? { hollow: true } : {})} /></span>
       {/* The agent's mark sits left of the title as in the sidebar rows: 14 px, 8 px to the title (the row's gap is 12 px, so the mark pulls 4 px in). */}
       {c.session ? <span data-all-chats-agent className="-mr-1 flex shrink-0 items-center"><RowAgentMark session={c.session} /></span> : null}
