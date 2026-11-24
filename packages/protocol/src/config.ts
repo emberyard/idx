@@ -5618,6 +5618,8 @@ export const LIVE_STATUS = {
      * it says how long, what the CLI last said about it, and offers the three ways on.
      */
     stalled: (ago: string): string => `No activity for ${ago}`,
+    /** IDX-1196: what a screen reader hears of the stalled clock: whole minutes only, so it is not told again every second. */
+    stalledSpoken: (minutes: number): string => (minutes < 1 ? 'under a minute' : minutes === 1 ? '1 min' : `${minutes} min`),
     stalledWhy: (cli: string): string => `${cli} has reported nothing since then. It may be thinking, retrying or stuck; nothing has been stopped.`,
     keepWaiting: 'Keep waiting',
     keepWaitingTitle: 'Hide these choices until the agent says something again',
@@ -11876,6 +11878,12 @@ export const ACCOUNTS = {
    */
   usage: {
     warnAtPercent: 80,
+    /** IDX-1196: risk in words, not colour alone. The short mark beside a near or reached meter, and the clause its spoken value gets (skipped when the caller's own text already says it). */
+    meterWords: {
+      mark: { near: 'Near', reached: 'Limit' },
+      spoken: { near: 'near the limit', reached: 'limit reached', notReported: 'Not reported' },
+      alreadySays: { near: /near/i, reached: /limit/i },
+    },
     /** IDX-82: from here the meter turns red (nearly out), so 81% and 96% no longer share one amber. */
     criticalAtPercent: 95,
     /**

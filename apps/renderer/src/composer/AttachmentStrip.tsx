@@ -61,7 +61,7 @@ export function AttachmentStrip({ items, onRemove, onReplace, onInline }: {
                 aria-controls={open === a.id ? PREVIEW_ID : undefined}
                 aria-label={`${a.name}, ${plural(a.lines, 'line')}: ${open === a.id ? 'hide' : 'show'} preview`}
                 onClick={() => setOpen((cur) => (cur === a.id ? null : a.id))}
-                className="flex h-control-sm min-w-0 items-center gap-1.5 rounded-lg pl-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="flex h-control-sm min-w-0 items-center gap-1.5 rounded-lg pl-2 text-left focus-ring"
               >
                 <ClipboardList aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
                 <span className="shrink-0 font-medium">{PASTE_CHIP.label(a.lines)}</span>
@@ -75,7 +75,7 @@ export function AttachmentStrip({ items, onRemove, onReplace, onInline }: {
               <Tooltip label={a.path} className="min-w-0 max-w-full">
               <button type="button" data-chip-main aria-description={a.path} aria-label={`${a.name}${fileFacts(a) ? `, ${fileFacts(a)}` : ''}: ${PASTE_CHIP.revealFile(a.name)}`}
                 onClick={() => { void preload().revealInFinder(a.path).catch(() => {}); }}
-                className="flex h-control-sm min-w-0 items-center gap-1.5 rounded-lg pl-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                className="flex h-control-sm min-w-0 items-center gap-1.5 rounded-lg pl-2 text-left focus-ring">
                 {a.kind === 'dir'
                   ? <Folder aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
                   : <FileText aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />}

@@ -1,4 +1,4 @@
-import { LIVE_STATUS, RENDERER, sendingCopyFor } from '#config';
+import { LIVE_STATUS, RENDERER, UNITS, sendingCopyFor } from '#config';
 import { LifeBuoy, Square } from 'lucide-react';
 import { memo, useMemo, useRef, useState } from 'react';
 import { formatDuration } from '../lib/format';
@@ -49,6 +49,13 @@ function messageSig(messages: readonly { id: string; role: string; queued?: bool
   return sig;
 }
 
+/** The stalled clock is spoken in whole minutes, so a screen reader is not told again every second. */
+function announcedAgo(ms: number): string {
+  if (ms < UNITS.minuteMs) return 'under a minute';
+  const m = Math.floor(ms / UNITS.minuteMs);
+  return m === 1 ? '1 min' : `${m} min`;
+}
+
 const Line = memo(function Line({ sessionId, input }: { sessionId: string; input: LiveStatusInput }) {
   const now = useNow(RENDERER.clockTickMs);
   const level = useDetailLevelInForce();
@@ -82,7 +89,7 @@ const Line = memo(function Line({ sessionId, input }: { sessionId: string; input
               <Truncate data-live-text className="block tabular-nums" text={`· ${step}`} full={step} />
             </span>
           ) : null}
-          <span role="status" aria-live="polite" className="sr-only">{`${spoken}. ${LIVE_STATUS.copy.stalled(ago)}. ${why}`}</span>
+          <span role="status" aria-live="polite" aria-atomic="true" className="sr-only">{`${spoken}. ${LIVE_STATUS.copy.stalled(LIVE_STATUS.copy.stalledSpoken(Math.floor(s.quietMs / UNITS.minuteMs)))}. ${why}`}</span>
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 pl-6">
           <Tooltip label={why} className="min-w-0 flex-1 basis-64">
@@ -112,7 +119,7 @@ const Line = memo(function Line({ sessionId, input }: { sessionId: string; input
       {clock ? <span data-live-clock aria-hidden className="type-caption shrink-0 font-mono font-normal text-subtle-foreground">{clock}</span> : null}
       {age ? <span data-live-age aria-hidden className="type-meta min-w-0 shrink truncate text-subtle-foreground">{age}</span> : null}
       {s.note ? <Truncate data-live-note className="type-meta text-subtle-foreground" text={s.note} full={s.note} /> : null}
-      <span role="status" aria-live="polite" className="sr-only">{s.note ? `${spoken}. ${s.note}` : spoken}</span>
+      <span role="status" aria-live="polite" aria-atomic="true" className="sr-only">{s.note ? `${spoken}. ${s.note}` : spoken}</span>
     </div>
   );
 });

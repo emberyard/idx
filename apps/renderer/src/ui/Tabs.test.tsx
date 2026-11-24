@@ -49,3 +49,10 @@ it('checkPicked adds a check to the picked tab only', () => {
   expect(screen.getByRole('tab', { name: 'Alpha' }).querySelector('[data-tab-check]')).not.toBeNull();
   expect(screen.getByRole('tab', { name: 'Beta' }).querySelector('[data-tab-check]')).toBeNull();
 });
+it('a danger tab that is not picked wears a shield, so the risk is not colour alone', () => {
+  render(<Tabs label="Trust" value="ask" onValueChange={() => {}} items={[{ value: 'ask', label: 'Ask' }, { value: 'full', label: 'Bypass', danger: true }]} />);
+  const bypass = screen.getByRole('tab', { name: 'Bypass' });
+  expect(bypass.querySelector('[data-tab-danger]')).not.toBeNull();
+  expect(bypass.querySelector('[data-tab-check]')).toBeNull();
+  expect(bypass.className).toContain('text-danger-text');
+});

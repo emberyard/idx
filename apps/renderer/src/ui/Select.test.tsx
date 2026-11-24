@@ -12,7 +12,7 @@ function Host({ onChange }: { onChange?: (v: string) => void }) {
 it('is a combobox button that opens a listbox with ArrowDown and chooses with Enter', async () => {
   const user = userEvent.setup();
   render(<Host />);
-  const trigger = screen.getByRole('combobox', { name: 'Branch' });
+  const trigger = screen.getByRole('combobox', { name: 'Branch main' });
   expect(trigger).toHaveAttribute('aria-haspopup', 'listbox');
   expect(trigger).toHaveAttribute('aria-expanded', 'false');
   await user.tab();
@@ -22,6 +22,7 @@ it('is a combobox button that opens a listbox with ArrowDown and chooses with En
   expect(screen.getByRole('listbox', { name: 'Branch' })).toBeInTheDocument();
   await user.keyboard('{ArrowDown}{Enter}');
   expect(trigger).toHaveTextContent('dev');
+  expect(trigger).toHaveAccessibleName('Branch dev');
   expect(trigger).toHaveAttribute('aria-expanded', 'false');
   expect(trigger).toHaveFocus();
 });
@@ -48,7 +49,8 @@ it('jumps by type-ahead, and Esc closes and gives the focus back', async () => {
 });
 it('keeps an invalid select at the caller width, with the arrow inside the button', () => {
   render(<div className="flex flex-col items-start"><Select label="Branch" value="main" onValueChange={() => {}} options={options} emptyText="No branches" invalid className="w-56" /></div>);
-  const trigger = screen.getByRole('combobox', { name: 'Branch' });
+  const trigger = screen.getByRole('combobox', { name: 'Branch main' });
+  expect(trigger).toHaveAccessibleName('Branch main');
   expect(trigger).toHaveAttribute('aria-invalid', 'true');
   expect(trigger.querySelector('svg')).not.toBeNull();
   expect(trigger.className).toMatch(/\bw-full\b/);
@@ -58,7 +60,7 @@ it('keeps an invalid select at the caller width, with the arrow inside the butto
 });
 it('puts a width class on the box and a face class on the button', () => {
   render(<Select label="Branch" value="main" onValueChange={() => {}} options={options} emptyText="No branches" className="w-56 type-code" triggerClassName="type-code" />);
-  const trigger = screen.getByRole('combobox', { name: 'Branch' });
+  const trigger = screen.getByRole('combobox', { name: 'Branch main' });
   expect(trigger.className).toMatch(/\btype-code\b/);
   expect(trigger.className).not.toMatch(/\btype-ui\b/);
   expect(trigger.className).not.toMatch(/\bw-56\b/);
