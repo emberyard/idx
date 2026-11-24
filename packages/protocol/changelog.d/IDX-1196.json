@@ -1,11 +1,8 @@
 {
-  "headline": "A meter, a menu and the live status line say their state in words, not only in colour or a ticking clock.",
-  "fixed": [
-    "A plan window at 99.6% (shown as 100%) no longer says the limit is reached unless the provider rejected it."
-  ],
+  "headline": "Adapter sessions survive a crash, a bad path, and a lost turn.",
   "behind": [
-    "A select's name includes the current value, a chip's remove control is a 24 px target, and arrow keys skip a disabled segment.",
-    "A dialog popover traps Tab, a toast card is the only live region, and a danger tab wears a shield before it is picked.",
-    "A stalled live line is spoken in whole minutes, and the transcript log announces additions only."
+    "OpenCode config is written beside the file and renamed, and a watcher error does not end the watch.",
+    "Gemini and Grok ignore log lines that are not JSON-RPC, and a stopped chat does not keep a process or a timer.",
+    "Session lookups stay inside their folders, and a long CLI wait is not cut off at 30 seconds."
   ]
 }
