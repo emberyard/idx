@@ -67,6 +67,8 @@ Ticket 1386. Actions is OFF on `emberyard/idx` and on the org (`enabled_reposito
 
 Rules, enforced by `scripts/ci/no-hosted-runners.mjs` (gate always set, `pnpm lint`): `runs-on` exactly `[self-hosted, macOS, ARM64]`; no reusable-workflow jobs, runner matrices, containers or services; no artifacts, no actions cache, no `actions/setup-*` or `pnpm/action-setup` (`scripts/ci/mac-toolchain.sh` uses nvm's node and corepack's pnpm with the network off); a `timeout-minutes` on every job; top-level `permissions: contents: read`; no `pull_request_target`; no secrets in PR jobs. Heavy steps go through `scripts/ci/heavy.sh` (nice 10, capped workers, HOME and TMPDIR in the job's temp folder, refuses to run outside the runner's work folder or in `~/idx-wt/nightly`; set `IDX_SLOT_SH` in the runner's `.env` to share the heavy-job slots). One runner runs one job at a time: CI waits while another job holds it.
 
+No dialogs on the owner's screen: the runner runs as the owner's login user on his desk Mac, so anything a job starts can draw on it. PR jobs run no live suites and open no app window (`IDX_HIDE_WINDOWS=1`, no Electron binary is fetched); headless Chrome in checks starts with `--use-mock-keychain --password-store=basic` (#1341; without it a check put "Keychain Not Found" dialogs up on 24 Nov). The only full guarantee is a runner registered under a separate macOS user with no GUI session (owner decision, not done).
+
 The guard only checks the files on the branch. A pull request that edits a workflow back to `ubuntu-latest` would run that edit before any check fails it, so the org setting in step 1 below is the real lock.
 
 ### Switch on, in order (each with its undo)
