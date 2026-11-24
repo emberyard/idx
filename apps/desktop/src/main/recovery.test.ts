@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -77,6 +77,22 @@ describe('RecoveryController', () => {
     const third = await c.run('restoreLatest');
     expect(third).toEqual({ ok: false, message: 'There is no backup to restore.' });
     expect([a, b].length).toBe(2);
+  });
+
+  it('a restore that throws is not remembered, so the same backup can be tried again', async () => {
+    putBackup(1_700_000_100_000);
+    const { c } = make();
+    c.show(report());
+    chmodSync(dir, 0o555);
+    try {
+      const first = await c.run('restoreLatest');
+      expect(first.ok).toBe(false);
+    } finally {
+      chmodSync(dir, 0o755);
+    }
+    const second = await c.run('restoreLatest');
+    expect(second.ok).toBe(true);
+    expect(existsSync(join(dir, 'idx.db'))).toBe(true);
   });
 
   it('Restore latest skips a backup newer than this build (a downgrade must not open it)', async () => {

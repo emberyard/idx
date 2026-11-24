@@ -114,6 +114,32 @@ describe('scanDevServers', () => {
     expect(emit).toHaveBeenLastCalledWith('shop', [expect.objectContaining({ port: 8080 })]);
     expect(s.current('shop').map((x) => x.port)).toEqual([8080]);
   });
+
+  it('a tick that arrives while a scan is running still refreshes when that scan finishes', async () => {
+    let lsof = 'p4100\nn127.0.0.1:5173';
+    let scans = 0;
+    let release: () => void = () => {};
+    const exec: ScannerDeps['exec'] = async (file, args) => {
+      if (file === 'ps') return PS;
+      if (args.includes('cwd')) return `p4100\nfcwd\nn${PROJECT}`;
+      scans += 1;
+      const snap = lsof;
+      if (scans === 2) await new Promise<void>((resolve) => { release = resolve; });
+      return snap;
+    };
+    const s = new DevServerScanner(deps({ exec }), 1_000);
+    await s.tick();
+    expect(s.current('shop').map((x) => x.port)).toEqual([5173]);
+    const inflight = s.tick();
+    await Promise.resolve();
+    lsof = '';
+    const overlapped = s.tick();
+    release();
+    await inflight;
+    await overlapped;
+    expect(scans).toBe(3);
+    expect(s.current('shop')).toEqual([]);
+  });
 });
 
 describe('verifier follow-ups (IDX-65)', () => {
