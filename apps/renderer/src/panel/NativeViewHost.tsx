@@ -94,7 +94,7 @@ export function NativeViewHost({ place, snapshot, layoutKey = '' }: { place: (bo
       const s = { shot, at: Date.now() };
       cache.current = s;
       put(s);
-    });
+    }).catch(() => { if (!gone) setFailed(true); });
     return () => { gone = true; };
   }, [covered]);
 
@@ -123,7 +123,7 @@ export function NativeViewHost({ place, snapshot, layoutKey = '' }: { place: (bo
       void p.then((shot) => {
         if (pending.current === mine) pending.current = null;
         if (shot) cache.current = { shot, at: now };
-      });
+      }).catch(() => { if (pending.current === mine) pending.current = null; });
     };
     window.addEventListener('pointerdown', ask, true);
     window.addEventListener('contextmenu', ask, true);

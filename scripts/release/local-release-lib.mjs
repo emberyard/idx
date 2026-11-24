@@ -109,12 +109,24 @@ export function publishPlan({ version, dir, repo = FEED_REPO, notesFile }) {
   ];
 }
 
+/** Variables an IDX chat or agent session hands down; the release smoke never passes them to the app (IDX-1390). */
+const SMOKE_DROP_EXACT = ['ELECTRON_RUN_AS_NODE', 'CLAUDECODE', 'CLAUDE_CONFIG_DIR', 'CLAUDE_SECURESTORAGE_CONFIG_DIR', 'CLAUDE_PID', 'CLAUDE_EFFORT', 'GEMINI_CLI_HOME', 'CODEX_HOME', 'GROK_HOME', 'IDX_CHAT_ID', 'IDX_CHAT_TOKEN', 'IDX_INSECURE_SECRETS', 'IDX_PHONE_DIR', 'IDX_SHIPPED_BUILD'];
+const SMOKE_DROP_PREFIXES = ['CLAUDE_CODE_', 'CLAUDE_AGENT_SDK_', 'IDX_NIGHTLY_'];
+/** IDX-1390: the smoke launch of the built app runs on a scratch data folder AND a scratch HOME, with the mock keychain, so it can
+ *  never read the owner's agent sign-ins, raise a Keychain dialog or write into his real config. */
+export function smokeLaunch(baseEnv, data, home) {
+  const env = { ...baseEnv, IDX_DATA_DIR: data, IDX_HIDE_WINDOWS: '1', HOME: home };
+  for (const k of Object.keys(env)) if (SMOKE_DROP_EXACT.includes(k) || SMOKE_DROP_PREFIXES.some((p) => k.startsWith(p))) delete env[k];
+  return { env, args: ['--use-mock-keychain'] };
+}
+
 async function smoke(app) {
   const name = app.replace(/\/$/, '').split('/').pop().replace(/\.app$/, '');
   const data = mkdtempSync(join(tmpdir(), 'idx-release-smoke-'));
+  const home = mkdtempSync(join(tmpdir(), 'idx-release-smoke-home-'));
   const exe = join(app, 'Contents/MacOS', name);
-  const env = { ...process.env, IDX_DATA_DIR: data, IDX_HIDE_WINDOWS: '1' }; delete env.ELECTRON_RUN_AS_NODE;
-  const child = spawn(exe, [], { env, stdio: 'ignore' });
+  const { env, args } = smokeLaunch(process.env, data, home);
+  const child = spawn(exe, args, { env, stdio: 'ignore' });
   let ok = false; let why = 'no host within 90 s';
   for (let i = 0; i < 90; i++) {
     await new Promise((r) => setTimeout(r, 1000));
@@ -124,6 +136,7 @@ async function smoke(app) {
   try { child.kill('SIGTERM'); } catch { /* gone */ }
   for (let i = 0; i < 15 && child.exitCode === null; i++) await new Promise((r) => setTimeout(r, 1000));
   if (child.exitCode === null) { try { child.kill('SIGKILL'); } catch { /* */ } }
+  rmSync(home, { recursive: true, force: true });
   if (ok) rmSync(data, { recursive: true, force: true }); else why += `; data kept at ${data}`;
   return { ok, why, data };
 }

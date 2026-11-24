@@ -173,6 +173,23 @@ describe('KeepAwakeController (IDX-699)', () => {
     });
   });
 
+  it('a stop that throws keeps the same blocker id and the next release tries it again', () => {
+    const t = make();
+    t.ctl.update(w(1, 0));
+    const id = t.ctl.snapshot().blockerId;
+    expect(id).not.toBeNull();
+    t.blocker.stop.mockImplementationOnce(() => { throw new Error('busy'); });
+    t.ctl.hostGone();
+    expect(t.ctl.snapshot().holding).toBe(true);
+    expect(t.ctl.snapshot().blockerId).toBe(id);
+    expect(t.started.has(id!)).toBe(true);
+    t.ctl.dispose();
+    expect(t.blocker.stop).toHaveBeenCalledTimes(2);
+    expect(t.blocker.stop).toHaveBeenNthCalledWith(1, id);
+    expect(t.blocker.stop).toHaveBeenNthCalledWith(2, id);
+    expect(t.ctl.snapshot().holding).toBe(false);
+    expect(t.started.has(id!)).toBe(false);
+  });
   it('a blocker that fails to start is logged and does not throw or hold', () => {
     const t = make();
     t.blocker.start.mockImplementationOnce(() => { throw new Error('nope'); });
