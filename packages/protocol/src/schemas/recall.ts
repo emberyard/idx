@@ -57,9 +57,30 @@ export const RecallRecentParams = z.object({
   cli: RecallCli.optional(),
   /** Part of the folder path (case-insensitive). */
   folder: z.string().max(RECALL.text.folderMaxChars).optional(),
+  /** IDX-1405: `folder` is the whole path (the By folder view's "Show all"), not a part of it. */
+  exact: z.boolean().optional(),
   ownOnly: z.boolean().optional(),
 });
 export type RecallRecentParams = z.infer<typeof RecallRecentParams>;
+
+/** IDX-1405: Past chats by folder, the folders with the newest chat first (paged by `offset`). */
+export const RecallFoldersParams = z.object({
+  limit: z.number().int().min(1).max(RECALL.folders.maxLimit).optional(),
+  offset: z.number().int().min(0).optional(),
+  cli: RecallCli.optional(),
+  ownOnly: z.boolean().optional(),
+});
+export type RecallFoldersParams = z.infer<typeof RecallFoldersParams>;
+
+/** IDX-1405: one folder the CLIs saved chats in ('' = the store keeps no folder), its count and its newest chats. */
+export const RecallFolder = z.object({
+  folder: z.string(),
+  count: z.number().int().nonnegative(),
+  updatedAt: z.number(),
+  clis: z.array(RecallCli),
+  chats: z.array(RecallHit),
+});
+export type RecallFolder = z.infer<typeof RecallFolder>;
 
 export const RecallStatus = z.object({
   enabled: z.boolean(),

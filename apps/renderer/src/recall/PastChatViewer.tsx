@@ -8,7 +8,7 @@ import { useTryHideRev } from '../compare/tryHide';
 import { isListedSession, selectActiveSessionId, sessionLabel } from '../store/selectors';
 import { Button, Dialog, DropdownMenu, toast, Tooltip, type MenuEntry } from '../ui';
 import { Marked } from '../ui/Listbox';
-import { closePastChat, folderName, OUTSIDE_OPENABLE, quoteExcerpt, sourceLine, usePastChat, wordMarks } from './pastChat';
+import { closePastChat, continueHere, folderName, OUTSIDE_OPENABLE, quoteExcerpt, sourceLine, usePastChat, wordMarks } from './pastChat';
 
 /**
  * ticket 920: the read-only reader of a past chat (from ⌘K). Shows the messages around the hit with the words that found it marked; a message can
@@ -77,8 +77,8 @@ export function PastChatViewer() {
 
   const openHere = data?.heldBy
     ? () => { closePastChat(); void actions.openChat(data.heldBy!.projectId, data.heldBy!.sessionId); }
-    : data?.projectId && OUTSIDE_OPENABLE.has(data.cli) && data.cli !== 'codex'
-      ? () => { closePastChat(); actions.openImport(data.projectId!, { cli: data.cli as 'claude', nativeId: data.nativeId }); }
+    : data?.projectId && OUTSIDE_OPENABLE.has(data.cli)
+      ? () => { closePastChat(); void continueHere(actions, data.projectId!, data.cli, data.nativeId); }
       : null;
   const first = data?.messages[0]?.seq ?? 0;
   const last = data?.messages.at(-1)?.seq ?? 0;
