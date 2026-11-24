@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { defaultOutDir, expectedAssets, feedProblems, formatSums, hashFile, isDryRunVersion, parseLatestYml, parseVersion, publishPlan, resolveVersion } from './local-release-lib.mjs';
+import { defaultOutDir, expectedAssets, feedProblems, formatSums, hashFile, isDryRunVersion, parseLatestYml, parseVersion, publishPlan, resolveVersion, smokeLaunch } from './local-release-lib.mjs';
 
 const YML = (v, over = {}) => [
   `version: ${v}`, 'files:',
@@ -83,4 +83,10 @@ test('publishPlan names the repo, tag, draft and all five uploads, and never pub
   assert.equal((p.match(/Step 2 upload/g) ?? []).length, 5);
   assert.match(p, /emberyard\/idx-releases/);
   assert.match(p, /promote\.sh, run by you/);
+});
+
+test('IDX-1390 smoke launch: scratch data and HOME, mock keychain, no inherited agent or chat variables', () => {
+  const { env, args } = smokeLaunch({ PATH: '/bin', HOME: '/Users/real', CLAUDE_CONFIG_DIR: '/real/claude', IDX_CHAT_TOKEN: 't', CLAUDE_CODE_SESSION_ID: 's', IDX_NIGHTLY_GATE: '1', ELECTRON_RUN_AS_NODE: '1', IDX_DATA_DIR: '/real/data' }, '/tmp/d', '/tmp/h');
+  assert.deepEqual(args, ['--use-mock-keychain']);
+  assert.deepEqual(env, { PATH: '/bin', HOME: '/tmp/h', IDX_DATA_DIR: '/tmp/d', IDX_HIDE_WINDOWS: '1' });
 });
