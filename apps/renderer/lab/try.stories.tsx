@@ -38,6 +38,52 @@ function lane(over: Partial<CompareLane> & Pick<CompareLane, 'n' | 'sessionId' |
 
 type Kind = 'working' | 'needs' | 'done' | 'kept' | 'mixed';
 
+/** IDX-1368: the demo showcase pictures (capture sets localStorage idx.labDemo=1): a fuller task, full answers, steps on the lanes still working. */
+const labDemo = (): boolean => { try { return localStorage.getItem('idx.labDemo') === '1'; } catch { return false; } };
+const DEMO_TASK = 'How should the listing page keep rows still while new ones arrive?';
+const DEMO_ANSWERS: Record<number, string> = {
+  1: `## Hold the row under the pointer
+
+Keep the list order fixed while the pointer is inside it, and add new rows above the fold only.
+
+| Option | What you see | Cost |
+| --- | --- | --- |
+| Hold order on hover | Nothing moves under you | Small: one flag |
+| Reserve picture height | No jump when images load | Small: width and height known |
+| Animate new rows in | New rows slide in calmly | Medium |
+
+**Recommend:** the first two together. 14 tests cover them.`,
+  2: `## Reserve space first
+
+The jump comes from pictures without a height. Give every thumbnail its box before it loads, then the order can stay as it is.
+
+- Set width and height on each thumbnail
+- Keep a placeholder while it loads
+- Leave the sort order alone
+
+Smaller change, fixes most of the jump.`,
+  3: `## Anchor the scroll
+
+Pin the scroll position to the row in view and let new rows push in above it.
+
+1. Remember the first visible row
+2. After an update, scroll so it stays in place
+3. Show a "3 new" pill at the top
+
+Works with any sort order.`,
+};
+const demoSteps = (sessionId: string, task: string) => [
+  makeMessage({ id: `${sessionId}-q`, sessionId, role: 'user', parts: [textPart(task)] }),
+  makeMessage({ id: `${sessionId}-w`, sessionId, role: 'assistant', parts: [
+    textPart('Reading the list code and the row component first.'),
+    { type: 'tool_use', id: `${sessionId}-r`, name: 'Read', input: { file_path: '/private/tmp/idx-lab/repo/src/listing.ts' } },
+    { type: 'tool_result', id: `${sessionId}-r`, output: 'export function rank(list) {', isError: false },
+    { type: 'tool_use', id: `${sessionId}-g`, name: 'Grep', input: { pattern: 'onRowsChanged', path: 'src' } },
+    { type: 'tool_result', id: `${sessionId}-g`, output: 'src/listing.ts:41\nsrc/row.tsx:12', isError: false },
+    { type: 'tool_use', id: `${sessionId}-b`, name: 'Bash', input: { command: 'pnpm test -- listing', description: 'Run the listing tests' } },
+  ] as never }),
+];
+
 function world(kind: Kind) {
   const lanes: CompareLane[] = kind === 'mixed'
     ? [
@@ -58,15 +104,17 @@ function world(kind: Kind) {
       lane({ n: 2, sessionId: 's2', label: 'Gemini', kind: 'gemini', status: kind === 'done' ? 'done' : 'working', answer: kind === 'done' ? 'Skip the flag. The default is enough.' : null, ms: kind === 'done' ? 9_000 : null, costUsd: kind === 'done' ? 0.11 : null }),
       lane({ n: 3, sessionId: 's3', label: 'Cursor', kind: 'cursor', status: kind === 'done' ? 'done' : 'working', answer: kind === 'done' ? 'Turn it on only for this folder.' : null, ms: kind === 'done' ? 15_000 : null, costUsd: null }),
     ];
+  const demo = labDemo();
+  if (demo) for (const l of lanes) { if (l.answer) l.answer = DEMO_ANSWERS[l.n] ?? l.answer; l.title = 'Keep rows still'; }
   const run: CompareRun = {
-    id: 'r1', projectId: 'p1', mode: 'research', task: 'Should the flag be on for a new session?',
+    id: 'r1', projectId: 'p1', mode: 'research', task: demo ? DEMO_TASK : 'Should the flag be on for a new session?',
     sourceSessionId: null, baseSha: null, createdAt: 1, testCommand: null,
     keptLane: kind === 'kept' ? 1 : null, lanes, agree: [], differ: [],
   };
   const messages = Object.fromEntries(lanes.flatMap((item) => item.answer ? [[item.sessionId, [
     makeMessage({ id: `${item.sessionId}-q`, sessionId: item.sessionId, role: 'user', parts: [textPart(run.task)] }),
     makeMessage({ id: `${item.sessionId}-a`, sessionId: item.sessionId, role: 'assistant', parts: [textPart(item.answer)] }),
-  ]]] : []));
+  ]]] : demo ? [[item.sessionId, demoSteps(item.sessionId, run.task)]] : []));
   const sessions = {
     s1: makeSession({ id: 's1', projectId: 'p1', title: 'Try 1/3: flag', kind: 'claude', status: lanes[0]!.status === 'needs_you' ? 'needs_you' : lanes[0]!.status === 'done' ? 'done' : 'working' }),
     ...(lanes[1] ? { s2: makeSession({ id: 's2', projectId: 'p1', title: 'Try 2/3: flag', kind: 'gemini', status: lanes[1].status === 'done' ? 'done' : 'working' }) } : {}),

@@ -72,7 +72,7 @@ const now = Date.now();
 const min = 60_000;
 const hour = 60 * min;
 const proj = (id: string, name: string, extra: Partial<Project> = {}) => ({ id, name, path: `/work/${name}`, kind: 'folder', createdAt: 1, lastOpenedAt: now - hour, pinned: false, archived: false, ...extra }) as unknown as Project;
-const PROJECTS = [proj('p', L('idx', 'customer-onboarding-identity-verification-service'), { pinned: true, lastOpenedAt: now }), proj('p2', L('marketing-site', 'marketing-site-redesign-for-the-autumn-campaign-2026')), proj('p3', 'stenograph-pipeline-with-a-long-name'), proj('p4', 'outreach-console')];
+const PROJECTS = [proj('p', L('idx', 'customer-onboarding-identity-verification-service'), { pinned: true, lastOpenedAt: now }), proj('p2', L('marketing-site', 'marketing-site-redesign-for-the-autumn-campaign-2026')), proj('p3', 'billing-service-with-a-long-name'), proj('p4', 'docs-site')];
 const profile = { id: 'acct', provider: 'claude', label: L('Personal', 'Personal account for the long-running agency work'), metered: false } as unknown as Profile;
 const ses = (id: string, projectId: string, kind: string, title: string, status: string, ago: number, extra: Partial<Session> = {}) =>
   ({ id, projectId, kind, title, status, archived: false, pinned: false, lastEventAt: now - ago, createdAt: now - ago - hour, updatedAt: now - ago, permissionMode: 'ask', model: kind === 'claude' ? 'opus' : 'auto', profileId: kind === 'claude' ? 'acct' : `acct-${kind}`, ...extra }) as unknown as Session;
