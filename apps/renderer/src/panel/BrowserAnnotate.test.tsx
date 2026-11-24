@@ -8,6 +8,7 @@ import { useLabsStore } from '../store/labs';
 import { createFakeHost } from '../test/fakeHost';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { renderWithIdx } from '../test/render';
+import { useToasts } from '../ui/Toast';
 import { BrowserView } from './BrowserView';
 
 const C = ANNOTATE.copy;
@@ -107,6 +108,7 @@ describe('Annotate in the Browser panel (ticket 516)', () => {
     expect(store.getState().composerInsert!.text).toContain('**Change requested on the page**');
     expect(store.getState().composerInsert!.text).not.toContain(ANNOTATE.text.screenshot);
     expect(store.getState().composerAttach).toBeNull();
+    expect(useToasts.getState().items.map((t) => t.title)).toContain(C.shotFailed);
   });
 
   it('Comment: saved for this page address (no fragment), listed, resolved and deleted; nothing goes to the chat', async () => {
@@ -141,9 +143,11 @@ describe('Annotate in the Browser panel (ticket 516)', () => {
     expect(screen.getByText('Make this bigger').closest('li')).toHaveAttribute('data-status', 'resolved');
     await userEvent.click(screen.getByRole('button', { name: C.reopen }));
     await waitFor(() => expect(screen.getByTestId('annotate-count')).toHaveTextContent('1'));
+    useToasts.setState({ items: [] });
     await userEvent.click(screen.getByRole('button', { name: C.sendAgain }));
     expect(store.getState().composerInsert?.text).toContain('**Comment on the page**');
     expect(store.getState().composerInsert?.text).toContain('Note: Make this bigger');
+    expect(useToasts.getState().items.map((t) => t.title)).not.toContain(C.shotFailed);
     await userEvent.click(screen.getByRole('button', { name: C.remove }));
     await waitFor(() => expect(screen.queryByText('Make this bigger')).toBeNull());
   });
@@ -171,6 +175,61 @@ describe('Annotate in the Browser panel (ticket 516)', () => {
     let first = true;
     vi.mocked(pm().browser.annotate).mockImplementation(async (_id, op) => (op === 'take' && first ? (first = false, { alive: false, pick: null }) : { alive: true, pick: null }));
     await waitFor(() => expect(pm().browser.annotate).toHaveBeenCalledWith('t1', 'start'));
+  });
+
+  it('IDX-1196: sending a saved comment again does not say the screenshot failed', async () => {
+    setLab('on');
+    useToasts.setState({ items: [] });
+    const client = createFakeHost({ 'annotate.list': () => [saved()] });
+    const { store } = renderWithIdx(<BrowserView projectId="p1" />, { client });
+    act(() => push(state([tab()])));
+    await userEvent.click(screen.getByRole('button', { name: C.action }));
+    await userEvent.click(await screen.findByRole('button', { name: C.listOpen(1) }));
+    await userEvent.click(screen.getByRole('button', { name: C.sendAgain }));
+    expect(store.getState().composerInsert?.text).toContain('**Comment on the page**');
+    expect(useToasts.getState().items.map((t) => t.title)).not.toContain(C.shotFailed);
+  });
+
+  it('IDX-1196: a failed annotate poll is swallowed and the bar stays up', async () => {
+    setLab('on');
+    const reasons: unknown[] = [];
+    const onRej = (reason: unknown) => { reasons.push(reason); };
+    process.on('unhandledRejection', onRej);
+    vi.mocked(pm().browser.annotate).mockImplementation(async (_id, op) => {
+      if (op === 'take') throw new Error('poll broke');
+      return { alive: true, pick: null };
+    });
+    try {
+      renderWithIdx(<BrowserView projectId="p1" />);
+      act(() => push(state([tab()])));
+      await userEvent.click(screen.getByRole('button', { name: C.action }));
+      await screen.findByTestId('annotate-bar');
+      await new Promise((r) => setTimeout(r, ANNOTATE.limits.pollMs + 80));
+      expect(screen.getByTestId('annotate-bar')).toBeInTheDocument();
+      expect(reasons).toEqual([]);
+    } finally { process.off('unhandledRejection', onRej); }
+  });
+
+  it('IDX-1196: a comment that finishes after the page changes does not open that page’s list', async () => {
+    setLab('on');
+    let release: (a: Annotation) => void = () => {};
+    const client = createFakeHost({
+      'annotate.list': () => [],
+      'annotate.add': () => new Promise<Annotation>((res) => { release = res; }),
+    });
+    renderWithIdx(<BrowserView projectId="p1" />, { client });
+    act(() => push(state([tab()])));
+    await userEvent.click(screen.getByRole('button', { name: C.action }));
+    pending = PICK;
+    await screen.findByTestId('annotate-target');
+    await userEvent.click(screen.getByRole('radio', { name: C.kindLabels.comment }));
+    await userEvent.type(screen.getByRole('textbox', { name: C.kindLabels.comment }), 'Make this bigger');
+    await userEvent.click(screen.getByRole('button', { name: C.save }));
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'annotate.add')).toBe(true));
+    act(() => push(state([tab({ url: 'http://localhost:3000/other' })])));
+    release(saved());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByTestId('annotate-list')).toBeNull();
   });
 
   it('a stored Off does not stop the mode', async () => {

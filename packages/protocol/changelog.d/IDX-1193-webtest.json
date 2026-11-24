@@ -1,0 +1,10 @@
+{
+  "fixed": [
+    "On the phone, a connection that is still opening is dropped before a new one starts, so the old one cannot mark the phone offline.",
+    "On the phone, turning a listener off stops it even when it was added before the connection opened.",
+    "On the phone, a pull request the Mac sends while checks are still being read stays on screen."
+  ],
+  "behind": [
+    "The phone web app has tests for pairing, reconnect, alerts, saved lists, and each kind of message block."
+  ]
+}

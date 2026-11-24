@@ -7,7 +7,7 @@ import { detectGeminiAuth, parseAgyModels } from '@idx/adapter-gemini';
 import { revealPath } from '../files/reveal.js';
 import { folderExists, folderInUse } from './account-folders.js';
 import { applyGeminiSettings, applyMcp, applyShare, inspectGeminiSettings, inspectShare, itemsOf, pluginSeed, relink as relinkItem, type ShareMode, type ShareProvider, type ShareRow } from './share-setup.js';
-import { ACCOUNT_DIAGNOSE, ACCOUNTS, ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, CLAUDE_CLI, CLI_MARK, CLI_READINESS, CODEX_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, GROK_CLI, cursorBuildIsOld, DATA_PERMISSIONS, GEMINI_CLI, MODELS, UNITS, USAGE_SAMPLES, type AccountKindId, type UsageSampleSource } from '@idx/protocol/config';
+import { ACCOUNT_CAPABILITIES, ACCOUNT_DIAGNOSE, ACCOUNTS, ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, CLAUDE_CLI, CLI_MARK, CLI_READINESS, CODEX_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, GROK_CLI, cursorBuildIsOld, DATA_PERMISSIONS, GEMINI_CLI, MODELS, UNITS, USAGE_SAMPLES, type AccountKindId, type UsageSampleSource } from '@idx/protocol/config';
 import { ACP_OWN_FOLDER_KINDS } from '@idx/protocol/config-acp-agents';
 import type { ModelOption } from '@idx/protocol/driver';
 import { diagnoseFindings, type DiagnoseFacts, type DiagnoseLinkFact } from '@idx/protocol/account-diagnose';
@@ -761,7 +761,7 @@ export class AccountService {
         await this.#probeAgent(p.id, cliAgent).catch(() => undefined);
         continue;
       }
-      if (kind === 'claude-default' || kind === 'claude-custom' || kind === 'claude-bedrock' || kind === 'claude-vertex') continue;
+      if (kind === 'claude-default' || ACCOUNT_CAPABILITIES[kind].modelsSource === 'configured') continue;
       const cached = this.d.meta?.get(p.id).models;
       if (cached && cached.v === ACCOUNTS.usage.modelsSchema && this.d.now() - cached.at < ACCOUNTS.usage.modelsTtlMs) continue;
       // A tool without its own catalog probe is left alone. It is not asked with another tool's probe.
@@ -797,7 +797,7 @@ export class AccountService {
       const agent = ACCOUNT_KIND_INFO[kind].agent;
       if (agent === 'grok' || agent === 'cursor' || agent === 'kimi' || agent === 'codex' || agent === 'opencode' || agent === 'dsh') return this.#agentModels(id, agent, false);
       // Saved ids and a local server's own list start no CLI; everything else answers from what is remembered.
-      if (kind !== 'claude-custom' && kind !== 'claude-bedrock' && kind !== 'claude-vertex') {
+      if (ACCOUNT_CAPABILITIES[kind].modelsSource !== 'configured') {
         const have = this.d.meta?.get(id).models;
         const refreshing = this.#probing.has(id) ? { refreshing: true as const } : {};
         if (!have || have.list.length === 0) return { models: [], source: 'none', ...refreshing, ...(agent === 'antigravity' ? { detail: 'Antigravity lists its models once a chat is open' } : {}) };

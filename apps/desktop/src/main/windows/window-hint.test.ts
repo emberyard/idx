@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { AtomicIo } from '../atomic-write';
 import { parseWindowHint, readWindowHint, writeWindowHint } from './window-hint';
 
 const dirs: string[] = [];
@@ -27,5 +28,30 @@ describe('window hint (IDX-30)', () => {
   });
   it('a failed write is swallowed (the hint is an optimisation)', () => {
     expect(() => writeWindowHint('/nonexistent-dir/x/window-hint.json', hint)).not.toThrow();
+  });
+  it('a crash while replacing the hint leaves the previous one', () => {
+    const f = tmp();
+    const files = new Map<string, string>();
+    let crash = false;
+    const io: AtomicIo = {
+      mkdirSync() {},
+      writeFileSync(path, data) {
+        if (path === f) { files.set(path, '{'); throw new Error('torn'); }
+        files.set(path, data);
+      },
+      renameSync(from, to) {
+        if (crash) throw new Error('crash');
+        const data = files.get(from);
+        if (data === undefined) throw new Error('no tmp');
+        files.set(to, data);
+      },
+    };
+    writeWindowHint(f, hint, io);
+    expect(files.get(f)).toContain('"w1"');
+    crash = true;
+    writeWindowHint(f, { id: 'w9', bounds: hint.bounds }, io);
+    expect(files.get(f)).toContain('"w1"');
+    expect(files.get(f)).not.toContain('w9');
+    expect(files.get(f)).not.toBe('{');
   });
 });
