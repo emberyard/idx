@@ -611,11 +611,14 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (menuActive) pickMenu(menuActive); return; }
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setMenu(null); search.current?.focus(); }
   };
+  // Sizes are measured at open and then frozen, so they are set as styles here, outside the markup.
+  const trayStyle = { width: panelW, ...(frozenH !== null ? { height: `min(${frozenH}px, ${boxH})` } : { maxHeight: boxH }) };
+  const effortRowStyle = { height: S.menuEffortPx };
   return (
     <>
       <KitPopover open={!dialogOpen} onOpenChange={(o) => { if (!o) done(); }} anchorRef={anchorRef} label={C.label} side={chatId === null ? 'bottom' : 'top'} align="end"
         initialFocusRef={search} className="overflow-y-hidden p-0">
-        <div id={trayId(scope)} data-model-tray data-menu-width={contentW} data-menu-height={frozenH ?? boxPx} ref={trayRef} style={{ width: panelW, ...(frozenH !== null ? { height: `min(${frozenH}px, ${boxH})` } : { maxHeight: boxH }) }} className="flex max-w-full flex-col text-foreground" onKeyDown={onRootKey}>
+        <div id={trayId(scope)} data-model-tray data-menu-width={contentW} data-menu-height={frozenH ?? boxPx} ref={trayRef} style={trayStyle} className="flex max-w-full flex-col text-foreground" onKeyDown={onRootKey}>
           <div className="shrink-0 border-b border-border px-1 pt-1">
             <SearchField size="sm" value={query} onValueChange={(v) => { setQuery(v); setExpanded(false); }} label={C.searchLabel} placeholder={C.searchPlaceholder}
               className="border-0 has-[:focus-visible]:outline-0" inputRef={search} onKeyDown={onKey} inputProps={{ 'data-model-search': '' } as never} listbox={{ expanded: true, controls: listId, activeId: active ? `${listId}-opt-${active}` : null, combobox: true }} />
@@ -692,7 +695,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
             ) : null}
           </div>
           {/* Effort of the model in use: always this row, always this tall; dimmed with a line when the model has no effort setting. */}
-          <div data-switch-options data-effort-none={levels.length === 0 || undefined} style={{ height: S.menuEffortPx }} className={cn('flex shrink-0 items-center gap-3 border-t border-border px-3 type-meta text-muted-foreground', levels.length === 0 && 'opacity-(--idx-effect-disabled-opacity)')}>
+          <div data-switch-options data-effort-none={levels.length === 0 || undefined} style={effortRowStyle} className={cn('flex shrink-0 items-center gap-3 border-t border-border px-3 type-meta text-muted-foreground', levels.length === 0 && 'opacity-(--idx-effect-disabled-opacity)')}>
             {levels.length > 0 && selectedRow ? (
               <>
                 <span>{C.effort}</span>
