@@ -67,10 +67,10 @@ How IDX is built, where the words live, how to run a live test, and how a releas
 
 ### Keys the guide names
 
-- Windows and projects → Settings `general`: window.new mod+shift+n, project.open mod+o, projects.go mod+0, project.quickSwitch mod+p, project.switch mod+1…9
+- Windows and projects → Settings `general`: window.new mod+shift+n, project.open mod+o, projects.go mod+0, project.quickSwitch mod+p, project.switch mod+1…9, session.switch mod+alt+1…9
 - Chats and drafts → Settings `chats`: chat.new mod+n, composer.stash ctrl+s, composer.clearDraft esc, composer.send enter
 - Approvals and trust levels → Settings `permissions`: permission.allow 1, permission.always 2, permission.deny 3, composer.cycleMode shift+tab
-- Needs you → Settings `general`: attention.next mod+shift+u
+- Needs you → Settings `general`: attention.next mod+shift+u, attention.prev mod+alt+u
 - Usage → Settings `usage`: no key
 - Phone → Settings `phone`: no key
 - Labs → Settings `labs`: no key

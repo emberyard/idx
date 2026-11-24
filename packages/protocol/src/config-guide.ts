@@ -21,9 +21,9 @@ export const GUIDE = {
       title: 'Windows and projects',
       lines: [
         'A window holds project tabs. A project is a folder on this Mac.',
-        'Add a folder, open another window, or open Projects. Switch project or chat without leaving the keyboard. The first nine open projects have number keys.',
+        'Add a folder, open another window, or open Projects. Switch project or chat without leaving the keyboard. The first nine open projects have number keys. The first nine chats in the sidebar have their own.',
       ],
-      shortcuts: ['window.new', 'project.open', 'projects.go', 'project.quickSwitch', 'project.switch'] as const satisfies readonly ShortcutId[],
+      shortcuts: ['window.new', 'project.open', 'projects.go', 'project.quickSwitch', 'project.switch', 'session.switch'] as const satisfies readonly ShortcutId[],
       settings: 'general',
     },
     {
@@ -51,9 +51,9 @@ export const GUIDE = {
       title: NEEDS_YOU.label,
       lines: [
         `${NEEDS_YOU.label} means a chat is waiting: ${NEEDS_YOU.cause.permission}, ${NEEDS_YOU.cause.question}, or ${NEEDS_YOU.cause.error}.`,
-        'Jump to the next one from anywhere. Nothing in that list is approved for you.',
+        'Jump to the next or previous one from anywhere. Nothing in that list is approved for you.',
       ],
-      shortcuts: ['attention.next'] as const satisfies readonly ShortcutId[],
+      shortcuts: ['attention.next', 'attention.prev'] as const satisfies readonly ShortcutId[],
       settings: 'general',
     },
     {

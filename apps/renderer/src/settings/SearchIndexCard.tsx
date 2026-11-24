@@ -1,5 +1,5 @@
 import { SEARCH } from '#config';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SearchIndexStatus } from '../host/rpc';
 import { useClient } from '../store/context';
 import { Switch, toast } from '../ui';
@@ -23,8 +23,13 @@ export function SearchIndexRow() {
   const client = useClient();
   const [status, setStatus] = useState<SearchIndexStatus | null>(null);
   const [busy, setBusy] = useState(false);
+  /** A toggle invalidates a status poll that started before it, so the poll cannot turn the switch back on. */
+  const epoch = useRef(0);
   const fail = (title: string) => (err: unknown) => { toast({ title, description: err instanceof Error ? err.message : String(err), tone: 'error' }); };
-  const refresh = useCallback(() => client.call('search.status', {}).then(setStatus, () => undefined), [client]);
+  const refresh = useCallback(() => {
+    const mine = epoch.current;
+    return client.call('search.status', {}).then((s) => { if (mine === epoch.current) setStatus(s); }, () => undefined);
+  }, [client]);
   useEffect(() => { void refresh(); }, [refresh]);
   // While the first fill (or a rebuild) runs, the line follows it.
   useEffect(() => {
@@ -34,7 +39,11 @@ export function SearchIndexRow() {
   }, [status?.state, refresh]);
   const set = (enabled: boolean): void => {
     setBusy(true);
-    void client.call('search.setEnabled', { enabled }).then(setStatus, fail("Setting wasn't saved")).finally(() => setBusy(false));
+    const mine = ++epoch.current;
+    void client.call('search.setEnabled', { enabled }).then(
+      (s) => { if (mine === epoch.current) setStatus(s); },
+      fail("Setting wasn't saved"),
+    ).finally(() => { if (mine === epoch.current) setBusy(false); });
   };
   const on = status?.enabled ?? true;
   return (

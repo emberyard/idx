@@ -185,7 +185,7 @@ export function SegmentedRow<V extends string>({ k, label, help, more, enc, mode
   return (
     <SettingRow k={k} label={w.label} help={w.help} more={more} changed={m.changed} defaultLabel={defaultText(m.default, options)} onReset={() => m.reset()}>
       <Segmented label={w.label} value={m.value} options={options.map((o) => ({ value: o.value, label: o.label, ...(o.hint ? { hint: o.hint } : {}), ...(disabled || !m.ready ? { disabled: true } : {}) }))}
-        onValueChange={(v) => (onChange ? onChange(v) : m.set(v))} />
+        onValueChange={(v) => { if (disabled || !m.ready) return; (onChange ? onChange(v) : m.set(v)); }} />
     </SettingRow>
   );
 }

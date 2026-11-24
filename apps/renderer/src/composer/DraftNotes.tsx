@@ -4,9 +4,12 @@ import type { SavedDraft } from '../store/restoreMemory';
 import { Button } from '../ui';
 import { decodeBox } from './shellMode';
 
+/** The draft on one line, for the hover when the row is narrower than that line. */
+const oneLine = (d: SavedDraft): string => decodeBox(d.text).text.replace(/\s+/g, ' ').trim() || (d.attachments[0]?.name ?? '');
+
 /** The first words of a stashed draft, on one line. */
 const preview = (d: SavedDraft): string => {
-  const t = decodeBox(d.text).text.replace(/\s+/g, ' ').trim() || (d.attachments[0]?.name ?? '');
+  const t = oneLine(d);
   return t.length > DRAFT_STASH.previewChars ? `${t.slice(0, DRAFT_STASH.previewChars - 1)}…` : t;
 };
 
@@ -17,10 +20,11 @@ const preview = (d: SavedDraft): string => {
 export function StashNote({ list, onRestore, onDrop }: { list: readonly SavedDraft[]; onRestore: () => void; onDrop: () => void }) {
   const newest = list.at(-1);
   if (!newest) return null;
+  const full = oneLine(newest);
   return (
     <div role="status" data-testid="stash-note" className="mb-2 flex items-center gap-2 px-1 text-xs text-muted-foreground">
       <Archive aria-hidden className="size-icon-sm shrink-0" />
-      <span className="min-w-0 flex-1 truncate"><span className="font-medium text-foreground">{DRAFT_STASH.copy.count(list.length)}</span> {'·'} {preview(newest)} {'·'} {DRAFT_STASH.copy.hint}</span>
+      <span className="min-w-0 flex-1 truncate" title={full || undefined}><span className="font-medium text-foreground">{DRAFT_STASH.copy.count(list.length)}</span> {'·'} {preview(newest)} {'·'} {DRAFT_STASH.copy.hint}</span>
       <Button size="sm" variant="quiet" onClick={onRestore}>{DRAFT_STASH.copy.restore}</Button>
       <Button size="sm" variant="quiet" onClick={onDrop}>{DRAFT_STASH.copy.drop}</Button>
     </div>

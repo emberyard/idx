@@ -1,0 +1,7 @@
+{
+  "headline": "⌥⌘1–9 switches chats, and ⌥⌘U jumps to the previous chat that needs you. The menu, the shortcuts sheet, and a coverage test all read the one shortcut table.",
+  "behind": [
+    "One-key approve for a medium or high risk card was not added. That stays an owner decision. Key 1 on a medium card still only confirms; key 1 on a high card still only opens Review.",
+    "⌥⌘U stays the browser's view source while a Browser page has focus."
+  ]
+}
