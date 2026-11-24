@@ -110,7 +110,7 @@ export function setChat(id: string, messages: Message[], pending: Permission[]):
  * a generation; `apply*` drops a stale generation, keeps ids that appeared or objects that changed since the snapshot,
  * and still replaces everything else so an archived or removed row disappears.
  */
-interface ChatSnap { messages: Message[]; pending: Permission[] }
+interface ChatSnap { messages: Message[]; pending: Permission[]; streaming: Record<string, string> }
 interface HomeSnap { sessions: PhoneState['sessions']; attention: Attention[]; projects: Project[] }
 
 const chatLoads = new Map<string, { gen: number; snap: ChatSnap }>();
@@ -120,7 +120,7 @@ let homeSnap: HomeSnap = { sessions: {}, attention: [], projects: [] };
 export function beginChatLoad(id: string): number {
   const gen = (chatLoads.get(id)?.gen ?? 0) + 1;
   const c = usePhone.getState().chats[id] ?? EMPTY_CHAT;
-  chatLoads.set(id, { gen, snap: { messages: c.messages, pending: c.pending } });
+  chatLoads.set(id, { gen, snap: { messages: c.messages, pending: c.pending, streaming: c.streaming } });
   return gen;
 }
 
@@ -150,8 +150,9 @@ function mergeChatPage(live: ChatState, snap: ChatSnap, messages: Message[], pen
     if (before === undefined || m !== before) merged.push(m);
   }
   const streaming: Record<string, string> = {};
+  // Only a stream that started or grew while the page was in flight is kept; one the page already settles (or that was there before) goes.
   for (const [key, text] of Object.entries(live.streaming)) {
-    if (!inPage.has(key)) streaming[key] = text;
+    if (!inPage.has(key) && snap.streaming[key] !== text) streaming[key] = text;
   }
   return {
     messages: merged,
