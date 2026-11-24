@@ -116,13 +116,14 @@ describe('IDX-249 sidebar folds', () => {
     expect(store.getState().nav.expanded).not.toContain('p2');
   });
 
-  it('ticket 886: New chat starts in the project in front; with none in front it is a chat with no project (⌘N)', async () => {
+  it('ticket 1388: New chat is always the start screen (no project, the page the app opens on), also with a project in front', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state });
     expect(store.getState().activeProjectId).toBe('p1');
     const nav = screen.getAllByRole('button', { name: /^New chat/ })[0]!;
     await user.click(nav);
-    await waitFor(() => expect(store.getState().activeProjectId).toBe('p1'));
+    await waitFor(() => expect(store.getState().activeProjectId).toBeNull());
     expect(store.getState().view).toBe('chat');
+    expect(store.getState().homeIn).toBeNull();
   });
 
   it('ticket 1259: New chat always shows its key, with a project in front too (⌘N follows the project in front, ticket 1162)', () => {

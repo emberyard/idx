@@ -289,9 +289,9 @@ describe('actions', () => {
     actions.openProjects();
     expect(store.getState()).toMatchObject({ activeProjectId: 'p1', view: 'chat', paletteOpen: true, paletteScope: 'recent' });
     store.setState({ dedicatedProjectId: null, paletteOpen: false, activeProjectId: 'p1' });
-    // In a main window New chat follows the project in front. The In chip can switch to No project.
+    // ticket 1388: in a main window New chat is always the start screen (no project), also with a project in front; the In chip picks a project.
     await actions.newChat();
-    expect(store.getState()).toMatchObject({ activeProjectId: 'p1', homeIn: 'p1', view: 'chat', activeSessionByProject: { p1: null } });
+    expect(store.getState()).toMatchObject({ activeProjectId: null, homeIn: null, view: 'chat' });
     actions.placeNewChat(null);
     expect(store.getState()).toMatchObject({ activeProjectId: null, homeIn: null, view: 'chat' });
     // With nothing in front (Home, Projects) it is the project-less page.

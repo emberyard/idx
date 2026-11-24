@@ -1,5 +1,5 @@
 import { MENUS } from '#config';
-import { type KeyboardEvent, type ReactNode, useEffect } from 'react';
+import { type KeyboardEvent, type ReactNode, useEffect, useRef } from 'react';
 import { cn } from '../lib/cn';
 import { Badge } from './Badge';
 import { Kbd } from './Kbd';
@@ -72,6 +72,15 @@ export function Listbox({ id, label, options, activeId, onActiveChange, onSelect
     if (activeId === null) return;
     document.getElementById(optionDomId(id, activeId))?.scrollIntoView?.({ block: 'nearest' });
   }, [id, activeId]);
+  // ticket 1388: a list that scrolls under a still pointer makes the browser send a mouse move with the SAME position: that is the rows moving, not
+  // the person, so the highlight stays. Only a move to another position counts.
+  const lastPointer = useRef<string | null>(null);
+  const pointerMoved = (e: { clientX: number; clientY: number }): boolean => {
+    const at = `${e.clientX},${e.clientY}`;
+    if (at === lastPointer.current) return false;
+    lastPointer.current = at;
+    return true;
+  };
   const owned = tabIndex !== undefined;
   const rootClass = cn('flex flex-col p-1', owned && 'focus-ring', className);
   const activeDesc = owned && activeId !== null ? optionDomId(id, activeId) : undefined;
@@ -95,7 +104,7 @@ export function Listbox({ id, label, options, activeId, onActiveChange, onSelect
               role="option"
               aria-selected={o.id === activeId}
               aria-disabled={o.disabled || undefined}
-              onMouseMove={() => o.id !== activeId && onActiveChange(o.id)}
+              onMouseMove={(e) => { if (pointerMoved(e) && o.id !== activeId) onActiveChange(o.id); }}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => { if (!o.disabled) onSelect(o.id); }}
               data-two-line={o.second ? true : undefined}

@@ -19,7 +19,6 @@ import { chatCli, consentedIn, isAntigravityAgent, kindInfo, setProjectDefaultAc
 import { usePrefs } from '../../theme/prefs';
 import { BrandIcon } from '../../ui/BrandIcon';
 import { ModelName } from '../../ui/ModelName';
-import { fontOf, measureText, useFontsVersion } from '../../ui/tabFit';
 import { useCmdHeld } from '../../shell/useCmdHeld';
 import { Button, Chip, Dialog, IconButton, Listbox, type ListboxOption, Loader, Popover as KitPopover, Row, SearchField, Segmented, Tooltip, toast } from '../../ui';
 import { BilledModelConfirm } from '../BilledModelConfirm';
@@ -165,6 +164,12 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
 
 
 /** A mark only for a state that matters: near or at the limit (amber, "waits on you"; ticket 1340). Normal, pay-per-use and unknown have none. */
+/** Ticket 1388: "OpenCode/Beam Free" under the OpenCode heading is "Beam Free" (only when something is left). */
+export function dropAgentPrefix(name: string, agent: string): string {
+  const m = /^([^/]{1,40}?)\s*\/\s*(.+)$/.exec(name);
+  return m && m[1]!.toLowerCase() === agent.toLowerCase() ? m[2]! : name;
+}
+
 const toneClass: Partial<Record<string, string>> = { near: 'bg-attn', limited: 'bg-attn' };
 const LimitMark = ({ tone }: { tone: string }) => (toneClass[tone] ? <span aria-hidden data-limit-mark={tone} className={cn('inline-block size-2 shrink-0 rounded-full', toneClass[tone])} /> : null);
 
@@ -375,13 +380,15 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     const cur = usePrefs.getState().recentModelIds.filter((x) => x !== id);
     usePrefs.getState().update({ recentModelIds: [id, ...cur].slice(0, MODEL_MENU.copy.recentMax) });
   };
-  const applyHere = (row: PickRow, effort: string | null) => {
+  // Ticket 1388: a pick updates the tick and the Effort row and the menu stays open (effort is next); only a click or Enter on the model already in use,
+  // a double click, Esc or a click outside closes it. `shut` closes at once (the ⌘ number keys).
+  const applyHere = (row: PickRow, effort: string | null, shut = false) => {
     const menu = menus.get(row.accountId)!;
     const value = row.auto ? menu.auto.value : row.value;
     if (needsBilledConfirm(menu, value, projectId)) { setAskBilled({ row, effort }); return; }
     remember(value);
     void actions.setModel(value).then(() => { if (effort !== null) void actions.setChatOptions({ effort: effort === 'default' ? null : effort as never }); });
-    done();
+    if (shut) done();
   };
   // ticket 1371: a model of the local offer creates the Ollama account (the preset, Local, nothing downloaded), then the pick finishes the usual
   // way once that account is in the list (a new chat uses it; a started chat moves or continues there after the usual question).
@@ -407,19 +414,20 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     setPending(null);
     choose(row, pending.effort);
   }); // eslint-disable-line react-hooks/exhaustive-deps
-  const choose = (row: PickRow, effort: string | null = null) => {
+  const choose = (row: PickRow, effort: string | null = null, shut = false) => {
     if (row.accountId === LOCAL_OFFER_ID) { void adoptOffer(row, effort); return; }
+    if (effort === null && !shut && isCur(row) && (row.auto || row.value === current)) { done(); return; }
     const a = accounts.find((x) => x.id === row.accountId);
     if (!a) return;
     const p = plan(a);
     if (p.kind === 'blocked') { toast({ title: p.reason }); return; }
-    if (p.kind === 'same') { applyHere(row, effort); return; }
+    if (p.kind === 'same') { applyHere(row, effort, shut); return; }
     if (p.kind === 'draft') {
       if (a.id !== currentId) {
         if (a.metered && !consentedIn(a.profile, projectId) && store.getState().draft.consentFor !== a.id) { setAskMetered({ profile: a.profile, row, effort }); return; }
         actions.setDraftProfile(a.id);
       }
-      applyHere(row, effort);
+      applyHere(row, effort, shut);
       return;
     }
     if (p.kind === 'account') { close(); askAccount(a.profile); return; }
@@ -435,7 +443,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
   useEffect(() => {
-    setSlot((i) => { const r = visibleRef.current[i]; if (r) choose(r); });
+    setSlot((i) => { const r = visibleRef.current[i]; if (r) choose(r, null, true); });
     return () => setSlot(null);
   }); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -458,7 +466,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setKeyNav(true); setActive(moveHighlight(visible, active, e.key === 'ArrowDown' ? 1 : -1)); return; }
     if (e.key === 'Enter') { e.preventDefault(); if (activeRow) choose(activeRow); return; }
-    if ((e.metaKey || e.ctrlKey) && /^[1-9]$/.test(e.key)) { e.preventDefault(); e.stopPropagation(); const r = visible[Number(e.key) - 1]; if (r) choose(r); return; }
+    if ((e.metaKey || e.ctrlKey) && /^[1-9]$/.test(e.key)) { e.preventDefault(); e.stopPropagation(); const r = visible[Number(e.key) - 1]; if (r) choose(r, null, true); return; }
     if (query === '' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       e.preventDefault();
       const at = chipIds.indexOf(chip);
@@ -477,12 +485,13 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const [customOpen, setCustomOpen] = useState(false);
   const usedLines = useUsedModelEntries(chatId).flatMap((e) => (e.kind === 'label' ? [e.label] : []));
 
-  // ---------- options of the highlighted model ----------
-  const activeInfo = activeRow ? modelInfoOf(activeRow, modelsOf(activeRow.accountId)) : undefined;
-  const activeOptions = activeRow && activeAccount ? optionsFor(activeAccount.cli, activeInfo, loadedOf(activeRow.accountId)) : { kind: 'none' as const };
+  // ---------- options of the model IN USE (ticket 1388: never the hovered or highlighted row; hover only highlights) ----------
+  const selectedRow = useMemo(() => allRows.find((r) => isCur(r)), [allRows, currentId, current, resolved, menus]); // eslint-disable-line react-hooks/exhaustive-deps
+  const selectedAccount = accounts.find((x) => x.id === selectedRow?.accountId);
+  const selectedInfo = selectedRow ? modelInfoOf(selectedRow, modelsOf(selectedRow.accountId)) : undefined;
+  const selectedOptions = selectedRow && selectedAccount ? optionsFor(selectedAccount.cli, selectedInfo, loadedOf(selectedRow.accountId)) : { kind: 'none' as const };
   const savedEffort = useIdx((s) => (chatId ? s.sessions[chatId]?.chatOptions?.effort : s.draft.chatOptions?.effort));
-  const activeIsCurrent = activeRow ? isCur(activeRow) : false;
-  const shownEffort = activeIsCurrent ? effortShown(activeOptions, savedEffort) : undefined;
+  const shownEffort = selectedRow ? effortShown(selectedOptions, savedEffort) : undefined;
   const activePlan = activeAccount ? plan(activeAccount) : null;
   const mode = useIdx((s) => (chatId ? s.sessions[chatId]?.permissionMode : null) ?? s.draft.mode);
 
@@ -508,7 +517,10 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     const flag = !across || !acct ? '' : plan(acct).kind === 'blocked' ? C.notReady : acct.limit.tone === 'limited' ? limitShort(acct.limit).text : '';
     const tags = [...tagsOf(r), ...(flag ? [flag] : [])];
     const starred = !r.auto && pinned.includes(r.value);
-    const label = rowLabel(r, section?.id === 'compact');
+    // Ticket 1388: inside an agent's own section the agent's name is the heading, so "OpenCode/Beam Free" reads "Beam Free"; the mixed top sections and search keep it.
+    const ownSection = !searching && (railAccount !== undefined || chipGroup !== null) && section !== undefined && section.id !== 'starred' && section.id !== 'recent-across';
+    const shortName = (name: string): string => (ownSection ? dropAgentPrefix(name, r.cliName) : name);
+    const label = shortName(rowLabel(r, section?.id === 'compact'));
     const meta = factsOf(r);
     const tip = [label, !r.auto && r.value !== label ? r.value : null, r.description, r.facts, multi(r.agent) ? `${r.cliName} \u00b7 ${r.accountLabel}` : r.cliName].filter(Boolean).join('\n');
     const open = keyNav && active === r.key && (r.value.length > label.length || label.length > MODEL_SWITCHER.openRowChars);
@@ -537,22 +549,17 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   });
   const dialogOpen = askBilled !== null || askMetered !== null || carry !== null || customOpen;
   const S = MODEL_SWITCHER;
-  const levels = activeOptions.kind === 'effort' ? activeOptions.levels : [];
-  // Ticket 1379: a menu, not a panel. Width follows the longest row (440–640 px, never past the window); height follows the list up to
-  // 440 px, never more than half the window, nor more than the room beside the chip; the list scrolls inside.
-  const fonts = useFontsVersion();
-  const contentW = useMemo(() => {
-    const font = search.current ? fontOf(search.current) : '';
-    let widest = 0;
-    for (const o of options.slice(0, 400)) widest = Math.max(widest, measureText(o.label, font) + (typeof o.meta === 'string' ? measureText(o.meta, font) * 0.86 + 16 : 0) + (o.tag ? 64 : 0));
-    return Math.round(Math.min(S.menuMaxPx, Math.max(S.menuMinPx, widest + S.rowChromePx)));
-  }, [options, fonts]); // eslint-disable-line react-hooks/exhaustive-deps
+  const levels = selectedOptions.kind === 'effort' ? selectedOptions.levels : [];
+  // Tickets 1379, 1388: a menu, not a panel, and it never changes size while it is open. One width; one height, fixed when it opens: at most 440 px, never
+  // more than half the window, nor more than the room beside the chip. The list scrolls inside; the Effort row under it is always there.
+  const contentW = S.menuWidthPx;
   const panelW = `min(calc(100vw - ${2 * layoutMargin}px), ${contentW}px)`;
-  const anchorBox = anchorRef.current?.getBoundingClientRect();
-  const room = anchorBox && typeof window !== 'undefined' ? Math.max(0, chatId === null ? window.innerHeight - anchorBox.bottom : anchorBox.top) - layoutMargin : null;
-  const chrome = S.menuChromePx + (levels.length > 0 ? S.menuEffortPx : 0);
-  const capPx = Math.min(S.menuMaxHeightPx, room !== null && room > 0 ? room : S.menuMaxHeightPx) - chrome;
-  const scrollMax = `min(${Math.max(96, capPx)}px, calc(${S.menuMaxVh}vh - ${chrome}px))`;
+  const [boxPx] = useState(() => {
+    const box = anchorRef.current?.getBoundingClientRect();
+    const room = box && typeof window !== 'undefined' ? Math.max(0, chatId === null ? window.innerHeight - box.bottom : box.top) - layoutMargin : null;
+    return Math.max(S.menuChromePx + S.menuEffortPx + 96, Math.min(S.menuMaxHeightPx, room !== null && room > 0 ? room : S.menuMaxHeightPx));
+  });
+  const boxH = `min(${boxPx}px, ${S.menuMaxVh}vh)`;
   const hiddenGroups = groups.filter((g) => shownAccounts(g).length === 0);
   const hiddenCount = hiddenPref.length;
   const filtersOn = quick.length > 0 || hiddenCount > 0;
@@ -600,7 +607,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     <>
       <KitPopover open={!dialogOpen} onOpenChange={(o) => { if (!o) done(); }} anchorRef={anchorRef} label={C.label} side={chatId === null ? 'bottom' : 'top'} align="end"
         initialFocusRef={search} className="overflow-y-hidden p-0">
-        <div id={trayId(scope)} data-model-tray data-menu-width={contentW} style={{ width: panelW }} className="flex max-w-full flex-col text-foreground" onKeyDown={onRootKey}>
+        <div id={trayId(scope)} data-model-tray data-menu-width={contentW} data-menu-height={boxPx} style={{ width: panelW, height: boxH }} className="flex max-w-full flex-col text-foreground" onKeyDown={onRootKey}>
           <div className="shrink-0 border-b border-border px-1 pt-1">
             <SearchField size="sm" value={query} onValueChange={(v) => { setQuery(v); setExpanded(false); }} label={C.searchLabel} placeholder={C.searchPlaceholder}
               className="border-0 has-[:focus-visible]:outline-0" inputRef={search} onKeyDown={onKey} inputProps={{ 'data-model-search': '' } as never} listbox={{ expanded: true, controls: listId, activeId: active ? `${listId}-opt-${active}` : null, combobox: true }} />
@@ -638,7 +645,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
               </div>
             ) : null}
           </div>
-          <div style={{ maxHeight: scrollMax }} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          <div data-model-scroll className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain scroll-pb-3 pb-3" onDoubleClick={(e) => { if ((e.target as HTMLElement).closest('[role=option]')) done(); }}>
             {railAccount && !searching && railPlan?.kind === 'blocked' ? (
               <div data-switch-blocked className="flex flex-wrap items-center gap-x-2 px-2.5 pb-1 pt-1.5 type-meta text-muted-foreground">
                 <span>{railPlan.reason}</span>
@@ -676,17 +683,19 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
               </div>
             ) : null}
           </div>
-          {/* Effort of the highlighted model: only the levels it really has; no row when it has none. */}
-          {levels.length > 0 ? (
-            <div data-switch-options className="flex shrink-0 items-center gap-3 border-t border-border px-3 py-1.5 type-meta text-muted-foreground">
-              <span>{C.effort}</span>
-              <Segmented label={C.effort} size="xs" value={activeIsCurrent && shownEffort !== undefined ? shownEffort : null} onValueChange={(v) => { if (activeRow) choose(activeRow, v); }}
-                options={levels.map((l) => ({ value: l.id, label: l.label }))} />
-              {activeIsCurrent && shownEffort !== undefined ? (
-                <span className="ml-auto"><Button variant="quiet" size="sm" data-effort="default" onClick={() => { if (activeRow) choose(activeRow, 'default'); }}>{C.effortDefaultNow}</Button></span>
-              ) : null}
-            </div>
-          ) : null}
+          {/* Effort of the model in use: always this row, always this tall; dimmed with a line when the model has no effort setting. */}
+          <div data-switch-options data-effort-none={levels.length === 0 || undefined} style={{ height: S.menuEffortPx }} className={cn('flex shrink-0 items-center gap-3 border-t border-border px-3 type-meta text-muted-foreground', levels.length === 0 && 'opacity-(--idx-effect-disabled-opacity)')}>
+            {levels.length > 0 && selectedRow ? (
+              <>
+                <span>{C.effort}</span>
+                <Segmented label={C.effort} size="xs" value={shownEffort !== undefined ? shownEffort : null} onValueChange={(v) => { choose(selectedRow, v); }}
+                  options={levels.map((l) => ({ value: l.id, label: l.label }))} />
+                {shownEffort !== undefined ? (
+                  <span className="ml-auto"><Button variant="quiet" size="sm" data-effort="default" onClick={() => choose(selectedRow, 'default')}>{C.effortDefaultNow}</Button></span>
+                ) : null}
+              </>
+            ) : <span>{C.effortNone}</span>}
+          </div>
         </div>
       </KitPopover>
       {customAccount ? (

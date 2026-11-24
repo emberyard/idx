@@ -168,7 +168,7 @@ describe('ticket 472: a Cursor model that bills per token asks once per project'
     expect(billedModelConfirmed('p1', 'gpt-5.3-codex-high')).toBe(true);
     // Another billed model in the same project: no second question.
     await pickBilled(user, 'claude-opus-5-thinking-high');
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('button', { name: BILLED_MODEL_CONFIRM.confirm })).toBeNull(); // ticket 1388: the picker stays open after a pick, so only the question is checked
     await waitFor(() => expect(store.getState().draft.model).toBe('claude-opus-5-thinking-high'));
   });
   it('another project asks again', async () => {
@@ -180,10 +180,10 @@ describe('ticket 472: a Cursor model that bills per token asks once per project'
   it('included models and Auto never ask', async () => {
     const { user, store } = renderWithIdx(<Composer />, { client: host(CURSOR), state: draftState('cur') as never });
     await pickBilled(user, 'composer-2.5');
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('button', { name: BILLED_MODEL_CONFIRM.confirm })).toBeNull(); // ticket 1388: the picker stays open after a pick, so only the question is checked
     await waitFor(() => expect(store.getState().draft.model).toBe('composer-2.5'));
     await user.click(trayRow(await openModelTray(user), new RegExp(`^${MODELS.autoLabel}`)));
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('button', { name: BILLED_MODEL_CONFIRM.confirm })).toBeNull(); // ticket 1388: the picker stays open after a pick, so only the question is checked
   });
   it('a billed model that comes back from memory in a project that never said yes is not used silently: back to Auto', async () => {
     const { store } = renderWithIdx(<Composer />, { client: host(CURSOR), state: draftState('cur', { model: 'gpt-5.3-codex-high' }) as never });

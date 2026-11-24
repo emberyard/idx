@@ -7,6 +7,7 @@ import { makeProfile, makeProject, makeSession } from '../../test/fixtures';
 import { openModelTray } from '../../test/modelTray';
 import { renderWithIdx } from '../../test/render';
 import { Composer } from '../Composer';
+import { dropAgentPrefix } from './ModelSwitcher';
 
 /** design v5: the model picker is ONE floating panel anchored to the model chip. It is never part of the page flow. */
 const m = (value: string, displayName: string, extra: Partial<ModelInfo> = {}): ModelInfo => ({ value, displayName, description: `${displayName} line`, ...extra } as ModelInfo);
@@ -48,8 +49,7 @@ describe('the model panel floats', () => {
     expect(w).toBeLessThanOrEqual(MODEL_SWITCHER.menuMaxPx);
     expect(box.getAttribute('style')).toContain(`${w}px`);
     expect([MODEL_SWITCHER.menuMinPx, MODEL_SWITCHER.menuMaxPx, MODEL_SWITCHER.menuMaxHeightPx, MODEL_SWITCHER.menuMaxVh]).toEqual([440, 640, 440, 50]);
-    const scroller = box.querySelector('.overflow-y-auto') as HTMLElement;
-    expect(scroller.getAttribute('style')).toContain(`${MODEL_SWITCHER.menuMaxVh}vh`);
+    expect(box.getAttribute('style')).toContain(`${MODEL_SWITCHER.menuMaxVh}vh`); // ticket 1388: the whole menu has the fixed height; the list scrolls inside it
     // One column: no account rail; the agents are a row of marks under the search.
     expect(within(tray).queryByRole('navigation')).toBeNull();
     const chips = within(tray).getByRole('group', { name: MODEL_SWITCHER.copy.scopeLabel });
@@ -77,14 +77,58 @@ describe('the model panel floats', () => {
     expect(within(tray).getByRole('option', { name: /^Fam A 5\.5/ }).querySelector(`[aria-label="${MODEL_SWITCHER.copy.current}"]`)).not.toBeNull();
   });
 
-  it('shows the effort row with the levels the highlighted model has, and no row when it has none', async () => {
+  it('ticket 1388: the effort row is the model in use\'s, never the hovered one; a model with none shows the dimmed row', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: draft() });
     const tray = await openModelTray(user);
     const effort = within(tray).getByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort });
     expect(within(effort).getAllByRole('radio').map((b) => b.textContent)).toEqual(['Low', 'Medium', 'High', 'Extra high', 'Max']);
     expect(within(effort).getByRole('radio', { name: 'Medium' })).toHaveAttribute('aria-checked', 'true');
     await user.hover(within(tray).getByRole('option', { name: /Fam H 5\.5/ }));
+    expect(within(tray).getByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort })).toBeInTheDocument(); // unchanged by the hover
+    expect(tray.querySelector('[data-effort-none]')).toBeNull();
+  });
+
+  it('ticket 1388: picking another model keeps the menu open and moves the tick and the effort row; a model with no effort shows the dimmed line', async () => {
+    const client = host();
+    const { user } = renderWithIdx(<Composer />, { client, state: draft() });
+    const tray = await openModelTray(user);
+    await user.click(within(tray).getByRole('option', { name: /Fam H 5\.5/ }));
+    expect(screen.queryByRole('dialog', { name: MODEL_SWITCHER.copy.label })).not.toBeNull(); // still open
+    await vi.waitFor(() => expect(within(tray).getByRole('option', { name: /Fam H 5\.5/ }).querySelector(`[aria-label="${MODEL_SWITCHER.copy.current}"]`)).not.toBeNull());
     expect(within(tray).queryByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort })).toBeNull();
+    const none = tray.querySelector('[data-effort-none]') as HTMLElement;
+    expect(none.textContent).toBe(MODEL_SWITCHER.copy.effortNone);
+    // The row is the same height with and without levels.
+    expect(none.getAttribute('style')).toContain(`${MODEL_SWITCHER.menuEffortPx}px`);
+    // A click on the model already in use closes.
+    await user.click(within(tray).getByRole('option', { name: /Fam H 5\.5/ }));
+    expect(screen.queryByRole('dialog', { name: MODEL_SWITCHER.copy.label })).toBeNull();
+  });
+
+  it('ticket 1388: the menu keeps one width and one height across agent chips and picks; the list scrolls inside and ends with room above the footer', async () => {
+    const { user } = renderWithIdx(<Composer />, { client: host(), state: started() });
+    const tray = await openModelTray(user);
+    const box = tray.querySelector('[data-model-tray]') as HTMLElement;
+    const size = () => [box.getAttribute('data-menu-width'), box.getAttribute('data-menu-height'), box.getAttribute('style')];
+    const before = size();
+    await user.click(within(tray).getByRole('button', { name: 'Gemini' }));
+    expect(size()).toEqual(before);
+    await user.click(within(tray).getByRole('button', { name: 'Claude' }));
+    expect(size()).toEqual(before);
+    await user.click(within(tray).getByRole('option', { name: /Fam H 5\.5/ }));
+    expect(size()).toEqual(before);
+    const scroller = box.querySelector('[data-model-scroll]') as HTMLElement;
+    const footer = box.querySelector('[data-switch-options]') as HTMLElement;
+    expect(scroller.className).toMatch(/\bpb-3\b/); // the last row (Add an agent) clears the footer
+    expect(scroller.className).toMatch(/\bflex-1\b/);
+    expect(scroller.nextElementSibling).toBe(footer);
+  });
+
+  it('ticket 1388: the agent\'s own name is not repeated on its rows under its heading', () => {
+    expect(dropAgentPrefix('OpenCode/Beam Free', 'OpenCode')).toBe('Beam Free');
+    expect(dropAgentPrefix('opencode / Beam Free', 'OpenCode')).toBe('Beam Free');
+    expect(dropAgentPrefix('Other/Beam Free', 'OpenCode')).toBe('Other/Beam Free');
+    expect(dropAgentPrefix('OpenCode', 'OpenCode')).toBe('OpenCode');
   });
 
   it('keyboard: focus lands in search, arrows move, Enter picks, Esc closes', async () => {
@@ -95,6 +139,8 @@ describe('the model panel floats', () => {
     expect(box).toHaveFocus();
     await user.keyboard('{ArrowDown}{Enter}');
     expect(client.calls.at(-1)).toMatchObject({ method: 'session.setModel' });
+    expect(screen.queryByRole('dialog', { name: MODEL_SWITCHER.copy.label })).not.toBeNull(); // ticket 1388: a pick stays open for the effort
+    await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog', { name: MODEL_SWITCHER.copy.label })).toBeNull();
   });
 });

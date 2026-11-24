@@ -14736,9 +14736,11 @@ export const MODEL_SWITCHER = {
   menuMaxPx: 640,
   menuMaxHeightPx: 440,
   menuMaxVh: 50,
+  /** Ticket 1388: the menu never changes size while it is open: one width (between the two above) and one height, fixed when it opens. */
+  menuWidthPx: 480,
   /** Space the search, the agent chips and the padding take above the list. */
   menuChromePx: 84,
-  /** The effort row under the list, when the highlighted model has levels. */
+  /** The effort row under the list: always there, always this tall (ticket 1388). */
   menuEffortPx: 40,
   /** Mark, gaps, facts gap, tick and star around a row's name, for the fit-to-content width. */
   rowChromePx: 112,
@@ -14837,6 +14839,8 @@ export const MODEL_SWITCHER = {
     current: 'In use',
     options: 'Options',
     effort: 'Effort',
+    /** Ticket 1388: the effort row stays (dimmed) when the model in use has no effort setting. */
+    effortNone: 'No effort setting for this model',
     effortDefault: 'Default',
     effortDefaultHelp: 'The agent decides',
     noOptions: 'Nothing to set for this model.',

@@ -154,16 +154,20 @@ describe('Searchable model list in the one picker (tickets 812, 1266)', () => {
   it('Claude: the options column lists the highlighted model’s levels and sets them', async () => {
     const list: ModelInfo[] = claudeList.map((m, i) => i === 1 ? { ...m, supportsEffort: true, effortLevels: ['low', 'medium', 'high'] } : m);
     const client = host(list);
-    const { user } = renderWithIdx(<Composer />, { client, state: state('fam-a') });
+    const { user, store } = renderWithIdx(<Composer />, { client, state: { ...state(null), draft: { ...state(null).draft, model: 'fam-a' } } as never }); // a new chat: the pick lands in the draft at once
     const tray = await openModelTray(user, 'Model: Fam A 5.5');
     const options = within(tray).getByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort });
     expect(within(options).getAllByRole('radio').map((b) => b.textContent)).toEqual(['Low', 'Medium', 'High']);
-    // Another model without levels: the row follows it at once and is gone.
+    // ticket 1388: the row is the model in use's. Hovering another model changes nothing; picking one without levels dims the row (it stays); picking back restores it.
     await user.hover(trayRow(tray, /^Fam F 5\.1/));
+    expect(within(tray).getByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort })).toBeInTheDocument();
+    await user.click(trayRow(tray, /^Fam F 5\.1/));
+    await vi.waitFor(() => expect(tray.querySelector('[data-effort-none]')).not.toBeNull());
     expect(within(tray).queryByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort })).toBeNull();
-    await user.hover(trayRow(tray, /^Fam A 5\.5/));
+    await user.click(trayRow(tray, /^Fam A 5\.5/));
+    await vi.waitFor(() => expect(within(tray).getByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort })).toBeInTheDocument());
     await user.click(within(within(tray).getByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort })).getByRole('radio', { name: /^High/ }));
-    await vi.waitFor(() => expect(client.calls.some((c) => c.method === 'session.setChatOptions' && (c.params as { effort?: string }).effort === 'high')).toBe(true));
+    await vi.waitFor(() => expect(store.getState().draft.chatOptions?.effort).toBe('high'));
   });
   it('Cursor: billed rows keep their Billed tag; Included and Billed groups are in the same list', async () => {
     const list: ModelInfo[] = [

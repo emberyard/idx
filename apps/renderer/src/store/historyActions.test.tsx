@@ -126,3 +126,19 @@ describe('IDX-697: Back / Forward in the store', () => {
     expect(store.getState()).toMatchObject({ activeProjectId: 'p2' });
   });
 });
+
+describe('ticket 1388: the start screen is a place in the trail', () => {
+  it('New chat leads to the start screen, and Back / Forward reach it from a chat and return', () => {
+    const { store, actions } = setup();
+    actions.selectSession('p1', 'b');
+    void actions.newChat();
+    expect(store.getState()).toMatchObject({ activeProjectId: null, view: 'chat', homeIn: null });
+    expect(trail(store)).toEqual(['p1/a', 'p1/b', '~start/null']);
+    expect(actions.historyStep(-1)).toBe(true);
+    expect(store.getState().activeProjectId).toBe('p1');
+    expect(store.getState().activeSessionByProject.p1).toBe('b');
+    expect(actions.historyStep(1)).toBe(true);
+    expect(store.getState()).toMatchObject({ activeProjectId: null, view: 'chat' });
+    expect(trail(store)).toHaveLength(3);
+  });
+});

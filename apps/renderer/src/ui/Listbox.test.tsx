@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { Listbox, moveActive } from './Listbox';
@@ -47,4 +47,16 @@ it('never cuts the meta mid-word: it keeps its width and does not truncate', () 
   expect(meta.className).toMatch(/\bshrink-0\b/);
   expect(meta.className).toMatch(/\bwhitespace-nowrap\b/);
   expect(meta.className).not.toMatch(/\btruncate\b/);
+});
+it('ticket 1388: a mouse move at the same position (the rows scrolled under a still pointer) does not move the highlight; a real move does', () => {
+  const onActiveChange = vi.fn();
+  render(<Listbox id="lb" label="Files" options={options} activeId="a" onActiveChange={onActiveChange} onSelect={() => {}} emptyText="" />);
+  const a = screen.getByRole('option', { name: 'greet.js' });
+  const b = screen.getByRole('option', { name: 'README.md' });
+  fireEvent.mouseMove(a, { clientX: 40, clientY: 50 });
+  expect(onActiveChange).not.toHaveBeenCalled(); // already active
+  fireEvent.mouseMove(b, { clientX: 40, clientY: 50 }); // same spot: a row slid under the pointer
+  expect(onActiveChange).not.toHaveBeenCalled();
+  fireEvent.mouseMove(b, { clientX: 44, clientY: 52 }); // the pointer moved
+  expect(onActiveChange).toHaveBeenCalledWith('b');
 });
