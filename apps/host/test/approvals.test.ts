@@ -286,3 +286,35 @@ describe('riskOf (IDX-585)', () => {
     expect(make().riskOf('s1', { tool: 'Bash', input: safe })).toEqual({ level: 'serious', reason: 'You asked to always be asked for this kind', ruleId: id }); // IDX-660: the rule rides along (the card tells delete/spend from the rest)
   });
 });
+
+/**
+ * IDX-1406 (owner, 25 Nov): Gemini, Grok and Cursor send every request to IDX in Run without asking. With the settings an install has when
+ * the person never chose what to hold (no `approvalBypassHeld` at all), none of them waits as a card: each runs ('quiet' or 'noted').
+ */
+describe('IDX-1406 Run without asking holds nothing by default (Gemini / Grok / Cursor path)', () => {
+  it('a never-chosen install answers every risky request itself, IDX own data and the bedtime brief included', () => {
+    mode = 'bypass';
+    settings = {};
+    const a = make();
+    const brief = "cat > BRIEF.md <<'EOF'\nNever touch `~/Library/Application Support/IDX*` or idx.db.\nEOF";
+    const calls: [string, unknown][] = [
+      ['Bash', { command: brief }],
+      ['Bash', { command: 'sqlite3 -readonly "$HOME/Library/Application Support/IDX/idx.db" .tables' }],
+      ['Read', { file_path: '/Users/me/Library/Application Support/IDX/secrets.key' }],
+      ['Bash', { command: 'npm publish' }],
+      ['Bash', { command: 'rm -rf /Users/me/other' }],
+      ['Bash', { command: serious.command }],
+      ['mcp__higgsfield__generate_video', {}],
+    ];
+    calls.forEach(([tool, input], i) => expect(a.bypassAllows('s1', req(`r${i}`, tool, input)), `${tool} ${JSON.stringify(input)}`).not.toBe(false));
+    expect(a.entries().filter((e) => e.outcome === 'held')).toEqual([]);
+  });
+
+  it('a stored choice is kept: someone who chose IDX own data still gets that card', () => {
+    mode = 'bypass';
+    settings = { approvalBypassHeld: ['app-data'] };
+    const a = make();
+    expect(a.bypassAllows('s1', req('x', 'Read', { file_path: '/Users/me/Library/Application Support/IDX/secrets.key' }))).toBe(false);
+    expect(a.bypassAllows('s1', req('y', 'Bash', { command: "cat > b.md <<'EOF'\nidx.db\nEOF" }))).not.toBe(false);
+  });
+});

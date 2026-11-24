@@ -70,6 +70,18 @@ try {
   const dflt = await chat('bypass', '!cmd npm publish');
   await until('default Bypass: npm publish replies', () => replied(dflt), 20000);
   check('IDX-916 Claude Bypass by default: npm publish runs with no card', (await pending(dflt)) === 0);
+  // IDX-1406 (owner, 25 Nov): by default Run without asking holds nothing, IDX's own data included (was always held, IDX-1334), and the
+  // bedtime case (a brief written with a here-doc whose TEXT names the data folder and the database) never waits. The fake only reports.
+  const night = [
+    ["the here-doc brief that held a chat at bedtime", "mkdir -p /tmp/ov/H\ncat > /tmp/ov/H/BRIEF.md <<'EOF'\n- Never touch the data folders (`~/Library/Application Support/IDX*`), idx.db, host.json or secrets.key.\nEOF\necho written"],
+    ['a read-only sqlite3 query of the database', 'sqlite3 -readonly "$HOME/Library/Application Support/IDX/idx.db" "select count(*) from sessions"'],
+  ];
+  for (const [label, cmd] of night) {
+    const s = await chat('bypass', `!cmd ${cmd}`);
+    await until(`default Bypass: ${label} replies`, () => replied(s), 20000);
+    const asked = events().some((e) => e.event === 'hook' && e.command === cmd && e.decision === 'ask');
+    check(`IDX-1406 Claude Run without asking by default: ${label} runs with no card`, (await pending(s)) === 0 && !asked);
+  }
   await host.call('settings.set', { approvalBypassHeld: ['publish', 'secret', 'spend', 'force-push', 'delete-outside', 'remote-delete', 'system', 'guardrail', 'write-outside', 'pipe-to-shell'] });
   const okRun = await chat('bypass', '!cmd npm publish --dry-run');
   await until('dry-run replies', () => replied(okRun), 20000);
