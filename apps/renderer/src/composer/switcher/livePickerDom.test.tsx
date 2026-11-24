@@ -11,7 +11,7 @@ import { LimitReached } from '../../accounts/LimitReached';
 import { Composer } from '../Composer';
 import { useSwitcher } from './ModelSwitcher';
 // The page functions the live suites pass to the real app (claude-accounts-check, account-ui-check, draft-check and others).
-import { agentMark, closeTray, pickInTray, showAgent, trayGroups } from '../../../../../scripts/live/picker-dom.mjs';
+import { accountRow, agentMark, closeTray, pickInTray, showAgent, trayGroups } from '../../../../../scripts/live/picker-dom.mjs';
 
 /**
  * Ticket 1385: the live suites read the compact picker (#1335) through scripts/live/picker-dom.mjs. This runs those same functions on the
@@ -44,21 +44,23 @@ function render(withBar: boolean, messages: Message[] = [user1, limitNotice]) {
 }
 
 describe('live picker reads (scripts/live/picker-dom.mjs) on the real compact picker', () => {
-  it('the Claude mark narrows the list: each account is a heading with its own limit, the row in use is under Studio, the mark has the limit dot', async () => {
+  it('ticket 1402: the Claude mark shows ONE model list (Studio, in use) under an account row with each account\'s own limit; the mark has the limit dot', async () => {
     const { user } = render(false);
     await openModelTray(user);
     expect(agentMark('claude')).toMatchObject({ pressed: false, limit: 'limited' });
     act(() => { expect(showAgent('claude')).toBe(true); });
     expect(agentMark('claude')?.pressed).toBe(true);
+    const row = accountRow();
+    const st = row.find((a) => a.id === 'studio');
+    const wk = row.find((a) => a.id === 'work');
+    expect(st).toMatchObject({ limit: C.short.limited, hot: true, pressed: true, inUse: true });
+    expect(st?.limit).not.toMatch(/61%/);
+    expect(wk).toMatchObject({ limit: '80% left', pressed: false, inUse: false });
+    expect(row.some((a) => a.id === 'gem')).toBe(false);
+    // One list: every model row is Studio's; none repeats for Work.
     const groups = trayGroups(C.current);
-    const st = groups.find((g) => g.accounts.includes('studio'));
-    const wk = groups.find((g) => g.accounts.includes('work'));
-    expect(st?.label).toMatch(/^Claude · Studio · Limit reached/);
-    expect(st?.label).not.toMatch(/61%/);
-    expect(st?.inUse).toBe(true);
-    expect(wk?.label).toContain('80% left');
-    expect(wk?.inUse).toBe(false);
-    expect(groups.some((g) => g.label.includes('Gem Key'))).toBe(false);
+    expect([...new Set(groups.flatMap((g) => g.accounts))]).toEqual(['studio']);
+    expect(groups.some((g) => g.inUse)).toBe(true);
   });
 
   it('Switch agent opens with Work as the first heading, its first row highlighted; picking a Work row asks the account-move warning', async () => {

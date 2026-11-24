@@ -38,3 +38,6 @@ export function accountTag(p: P | null | undefined, profiles: readonly P[]): str
   const name = accountShortLabel(p, profiles).trim();
   return name === '' ? null : name;
 }
+
+/** "Claude Opus 5.5 · Dubmate": a line with its account tag, or the line alone (no tag). */
+export const withAccount = (line: string, tag: string | null | undefined): string => (tag ? `${line} · ${tag}` : line);

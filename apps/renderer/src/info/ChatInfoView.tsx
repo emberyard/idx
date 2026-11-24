@@ -9,7 +9,7 @@ import { CircleAlert, Copy, FileText, FolderOpen, Gauge, Image as ImageIcon, Shi
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import type { ContextMap, McpServer } from '../host/rpc';
 import { useAccountMeta, planOf, resetText, shortEmail } from '../accounts/meta';
-import { accountTag, agentNameOf } from '../accounts/shortName';
+import { accountTag, agentNameOf, withAccount } from '../accounts/shortName';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
 import { useBranchBadge, shortBranch, isOwnCopyBranch } from '../chat/branchBadge';
 import { copyText } from '../lib/clipboard';
@@ -234,7 +234,8 @@ function AgentsBlock({ sessionId }: { sessionId: string }) {
       <ul className="flex flex-col">
         <li data-agent-leg="current" className="flex h-7.5 min-w-0 items-center gap-2.5 type-meta text-muted-foreground">
           {agent ? <CliMark session={session} agent={agent} always bare size="sm" /> : <Laptop aria-hidden className="size-icon-sm" />}
-          <Truncate text={agentLine(cliName, nowModel ? modelLabel(nowModel, models) : null)} className="min-w-0 flex-1" />
+          {/* ticket 1402: an agent with several accounts names the account this chat runs on ("Claude Opus 5.5 · Dubmate"). */}
+          <Truncate text={withAccount(agentLine(cliName, nowModel ? modelLabel(nowModel, models) : null), accountTag(profiles.find((p) => p.id === session.profileId), profiles))} className="min-w-0 flex-1" />
           <span className="shrink-0 text-subtle-foreground">{CHAT_INFO.agents.current}</span>
         </li>
         {legs.map((l) => {
