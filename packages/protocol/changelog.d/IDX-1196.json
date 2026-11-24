@@ -1,0 +1,9 @@
+{
+  "behind": [
+    "A date range no longer accepts a day that is not on the calendar, and arrowing past the right-hand month keeps that day on screen.",
+    "A notice that is hovered again before its resume window no longer dismisses, and a card dropped from the stack no longer keeps a timer.",
+    "A disabled choice in a select, list, segmented control, or pinned menu row can no longer be committed, and a search box keeps spaces and Home.",
+    "A loading button ignores clicks without looking disabled. A disabled checkbox no longer paints a hover edge, and a disabled row link leaves the tab order.",
+    "Escape in a search field still clears when the caller also handles keys. A focus trap skips hidden inputs. Only the top popover closes on Escape, and a resize drag ends if the handle unmounts."
+  ]
+}
