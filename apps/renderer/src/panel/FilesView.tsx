@@ -89,11 +89,19 @@ export function FilesView({ projectId }: { projectId: string }) {
   useEffect(() => {
     if (!root) return;
     let live = true;
+    // `on: false` before the host has registered the root is a no-op, and the late `on: true` then leaks the watcher.
+    // Turn it off once, only after that start has settled. A second off would drop a root another view still holds.
+    let settled = false;
     const note = (r: unknown) => { const f = (r as { fallback?: 'budget' | 'emfile' | null } | null | undefined)?.fallback; if (live && f !== undefined) setFallback(f); };
-    void (async () => {
-      note(await client.call('files.watch', { root, on: true, owner }));
-      if (openDirsRef.current.length > 0) note(await client.call('files.watchDirs', { root, owner, dirs: openDirsRef.current }));
-    })().catch(() => {});
+    const started = client.call('files.watch', { root, on: true, owner });
+    void started.then((r) => {
+      settled = true;
+      if (!live) return;
+      note(r);
+      if (openDirsRef.current.length === 0) return;
+      void client.call('files.watchDirs', { root, owner, dirs: openDirsRef.current }).then((d) => { if (live) note(d); }).catch(() => {});
+    }).catch(() => { settled = true; });
+    const release = () => { void client.call('files.watch', { root, on: false, owner }).catch(() => {}); };
     const off = client.on('files.changed', (e) => {
       if (e.root !== root) return;
       if (e.fallback) setFallback(e.fallback);
@@ -115,7 +123,8 @@ export function FilesView({ projectId }: { projectId: string }) {
     return () => {
       live = false;
       off();
-      void client.call('files.watch', { root, on: false, owner }).catch(() => {});
+      if (settled) release();
+      else void started.finally(release);
     };
   }, [client, root, owner]);
   const openKey = openDirs.join('\n');
@@ -269,7 +278,7 @@ export function FilesView({ projectId }: { projectId: string }) {
                   <button type="button" aria-label={path} aria-current={path === selected || undefined} tabIndex={path === (matches.includes(filterStop ?? '') ? filterStop : matches[0]) ? 0 : -1} onFocus={() => setFilterStop(path)} onClick={(e) => pick(path, e.metaKey)}
                     onContextMenu={(e) => { e.preventDefault(); openMenu(path, e.currentTarget); }}
                     onKeyDown={(e) => { if (isContextMenuKey(e)) { e.preventDefault(); openMenu(path, e.currentTarget); } }}
-                    className={cn('flex h-control-xs w-full items-center gap-1.5 rounded-sm px-1.5 text-left text-xs transition-quick hover:bg-overlay-hover focus-ring-inset', path === selected && 'bg-overlay-selected text-foreground-strong')}>
+                    className={cn('flex min-h-control-xs w-full items-center gap-1.5 rounded-sm px-1.5 text-left text-xs transition-quick hover:bg-overlay-hover focus-ring-inset', path === selected && 'bg-overlay-selected text-foreground-strong')}>
                     <File aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
                     <TruncatePath path={path} className="flex-1" />
                   </button>

@@ -7,7 +7,7 @@ import { useNarrowerThan } from '../lib/useElementWidth';
 import { useWindowSize } from '../lib/useWindowSize';
 import { useActions, useIdx } from '../store/context';
 import type { SettingsSection } from '../store/store';
-import { Button, Dialog, DropdownMenu, FoldToggle, IconButton, Tooltip, useOverlayStore, Card as KitCard } from '../ui';
+import { Button, Dialog, DropdownMenu, FoldToggle, IconButton, Tooltip, Truncate, useOverlayStore, Card as KitCard } from '../ui';
 import { defaultLook, lookById, lookFits, useSettingsLook, visibleLooks } from './look';
 import type { LookId, SettingsLookItem } from '@idx/protocol/config-settings-look';
 import { PAGES } from './pages';
@@ -105,10 +105,10 @@ function TopNav({ section }: { section: SettingsSection }) {
   const items = visibleLooks(devFlavor());
   return (
     <div data-testid="settings-top-nav" className="flex flex-col gap-2">
-      <div className="flex items-center gap-2">
+      <div className="flex min-w-0 items-center gap-2">
         <DropdownMenu label={SETTINGS_NAV.copy.topNavLabel} align="start"
           entries={items.map((item) => ({ kind: 'item' as const, id: item.id, label: item.label, checked: item.id === current, onSelect: () => { useSettingsLook.getState().set(item.id); actions.openSettings(item.section); } }))}
-          trigger={(p) => <Button {...p} variant="secondary" size="sm" aria-label={`${SETTINGS_NAV.copy.topNavLabel}: ${title}`} className="min-w-40 justify-between">{title}<span aria-hidden>▾</span></Button>} />
+          trigger={(p) => <Button {...p} variant="secondary" size="sm" aria-label={`${SETTINGS_NAV.copy.topNavLabel}: ${title}`} className="min-w-0 max-w-full shrink justify-between overflow-hidden"><Truncate text={title} /><span aria-hidden className="shrink-0">▾</span></Button>} />
         <IconButton label={SETTINGS_NAV.copy.searchOpen} size="sm" variant="quiet" aria-pressed={searching} onClick={() => { setSearching(!searching); useSettingsSearch.getState().clear(); }}><Search aria-hidden /></IconButton>
       </div>
       {searching ? <KitCard size="sm" className="p-2"><SettingsSearch /></KitCard> : null}
@@ -163,14 +163,14 @@ export function SettingsView(_props: { inDialog?: boolean } = {}) {
     return () => window.removeEventListener('keydown', onKey);
   }, [actions]);
   return (
-    <div ref={outer} onScroll={fade.onScroll} data-fade={fade.fade === 'none' ? undefined : fade.fade} className="scrollbar-gutter-stable edge-fade-y @container h-full min-h-0 flex-1 overflow-y-auto overscroll-contain">
+    <div ref={outer} onScroll={fade.onScroll} data-fade={fade.fade === 'none' ? undefined : fade.fade} className="scrollbar-gutter-stable edge-fade-y @container h-full min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
       <div ref={page} data-settings-layout={stack ? 'stack' : 'split'} data-testid="settings-column" style={{ maxWidth: width >= LAYOUT.settingsLargeFrom ? LAYOUT.settingsColumnWidthLarge : LAYOUT.settingsColumnWidth }}
-        className="mx-auto flex w-full flex-col gap-6 px-8 pt-7 pb-12">
+        className="mx-auto flex w-full min-w-0 flex-col gap-6 px-8 pt-7 pb-12">
         {topNav ? <TopNav section={section} /> : null}
         {listing ? <SettingsSearchResults /> : (
           <>
             <div className="flex items-center justify-between gap-2">
-              <h1 data-settings-page-title className="section-title">{title}</h1>
+              <h1 data-settings-page-title className="min-w-0 break-words section-title">{title}</h1>
               <div className="flex items-center gap-2">
                 <div ref={setHeadSlot} data-testid="settings-head-actions" className="flex items-center gap-2" />
                 <PageMenu section={section} title={title} />

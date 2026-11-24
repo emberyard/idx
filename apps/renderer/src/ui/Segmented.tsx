@@ -36,13 +36,15 @@ export function Segmented<V extends string>({ label, options, value, onValueChan
     const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
     if (!d) return;
     e.preventDefault();
-    const i = options.findIndex((o) => o.value === value);
-    const next = options[(i + d + options.length) % options.length];
-    if (!next || next.disabled) return;
+    const enabled = options.filter((o) => !o.disabled);
+    if (enabled.length === 0) return;
+    const at = enabled.findIndex((o) => o.value === value);
+    const next = at < 0 ? enabled[d > 0 ? 0 : enabled.length - 1] : enabled[(at + d + enabled.length) % enabled.length];
+    if (!next || next.value === value) return;
     onValueChange(next.value);
     refs.current[next.value]?.focus();
   };
-  const tabStop = options.some((o) => o.value === value) ? value : options[0]?.value;
+  const tabStop = options.some((o) => o.value === value && !o.disabled) ? value : options.find((o) => !o.disabled)?.value;
   const root = useRef<HTMLDivElement>(null);
   const natural = useRef<HTMLSpanElement>(null);
   const [menu, setMenu] = useState(false);
@@ -87,7 +89,7 @@ export function Segmented<V extends string>({ label, options, value, onValueChan
             tabIndex={o.value === tabStop ? 0 : -1} title={o.hint} aria-label={o.badge ? `${o.label}, ${o.badge}` : undefined} aria-disabled={o.disabled || undefined} onClick={() => { if (!o.disabled) onValueChange(o.value); }}
             className={cn('inline-flex min-w-0 items-center rounded-sm border border-transparent px-2 font-medium whitespace-nowrap transition-quick focus-ring-inset',
               className?.includes('w-full') && 'flex-1 justify-center',
-              size === 'xs' ? 'h-control-xs text-xs' : 'h-control-sm text-sm',
+              size === 'xs' ? 'min-h-control-xs text-xs' : 'min-h-control-sm text-sm',
               on ? (o.quiet ? 'border-muted-foreground bg-transparent text-foreground-strong' : 'border-muted-foreground bg-overlay-selected text-foreground-strong') : o.disabled ? 'cursor-not-allowed text-muted-foreground opacity-(--idx-effect-disabled-opacity)' : 'text-muted-foreground hover:bg-overlay-hover hover:text-foreground active:bg-overlay-pressed')}>
             {o.badge ? <span className="inline-flex min-w-0 items-center gap-1"><Truncate text={o.label} /><span data-segment-badge className="shrink-0 rounded-sm bg-hover px-1 text-xs tabular-nums text-muted-foreground">{o.badge}</span></span> : <Truncate text={o.label} />}
           </button>

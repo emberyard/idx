@@ -108,7 +108,7 @@ export function ProjectsPage() {
     </>
   );
   return (
-    <section ref={columnRef} aria-label={PROJECTS_PAGE.title} data-projects-page data-page-column data-testid="projects-page" style={{ maxWidth: sideBySide ? split ?? columnMax : columnMax }} className="scrollbar-gutter-stable @container mx-auto flex h-full min-h-0 w-full flex-col gap-4 overflow-y-auto px-page-gutter pb-12 pt-8">
+    <section ref={columnRef} aria-label={PROJECTS_PAGE.title} data-projects-page data-page-column data-testid="projects-page" style={{ maxWidth: sideBySide ? split ?? columnMax : columnMax }} className="scrollbar-gutter-stable @container mx-auto flex h-full min-h-0 min-w-0 w-full flex-col gap-4 overflow-y-auto px-page-gutter pb-12 pt-8">
       <header className="flex flex-wrap items-end gap-2 pb-1">
         <div className="mr-auto flex min-w-0 flex-col gap-1">
           <h1 className="page-title">{PROJECTS_PAGE.title}</h1>

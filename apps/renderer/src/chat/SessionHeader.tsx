@@ -69,7 +69,7 @@ import { useDetailLevelEntries } from './DetailLevelMenu';
 import { chatTasks, latestContext } from './timeline';
 import { useSimpler } from '../store/labs';
 
-const chip = 'inline-flex h-control-xs min-w-0 shrink items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground [&_svg]:size-icon-sm [&_svg]:shrink-0';
+const chip = 'inline-flex min-h-control-xs min-w-0 shrink items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground [&_svg]:size-icon-sm [&_svg]:shrink-0';
 
 function TitleEditor({ initial, onDone, className }: { initial: string; onDone: (title: string | null) => void; className?: string | undefined }) {
   const [value, setValue] = useState(initial);
@@ -292,7 +292,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   // A draft column (a new chat nobody has sent into yet) still needs its close control.
   if (multi && enabled && !sessionId && !embedded) {
     return (
-      <header aria-label="Chat" data-draft-column className="flex h-control shrink-0 items-center gap-2 px-3">
+      <header aria-label="Chat" data-draft-column className="flex min-h-control shrink-0 items-center gap-2 px-3">
         <span className="min-w-0 flex-1 truncate text-sm font-medium text-muted-foreground">New chat</span>
         {scope ? <CloseColumn column={scope.column} /> : null}
       </header>
@@ -412,7 +412,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const row = (
     // Embedded in a window's <header> (or drawn into the top bar) it is a group: a nested <header> would be a second banner landmark.
     <Row ref={rowRef as never} aria-label="Chat" role={embedded || inBar ? 'group' : undefined} data-embedded={embedded || undefined} data-in-bar={inBar || undefined}
-      className={inBar ? 'group/hdr flex h-full min-w-0 flex-1 flex-nowrap items-center gap-1' : embedded ? 'group/hdr flex min-w-0 flex-1 flex-wrap items-center gap-2' : cn('group/hdr relative layer-sticky flex min-w-0 max-w-full shrink-0 flex-nowrap items-center gap-2 bg-background px-3', multi ? 'h-topbar gap-1 border-b border-border' : 'h-control')}>
+      className={inBar ? 'group/hdr flex h-full min-w-0 flex-1 flex-nowrap items-center gap-1' : embedded ? 'group/hdr flex min-w-0 flex-1 flex-wrap items-center gap-2' : cn('group/hdr relative layer-sticky flex min-w-0 max-w-full shrink-0 flex-nowrap items-center gap-2 bg-background px-3', multi ? 'h-topbar gap-1 border-b border-border' : 'min-h-control')}>
       {/* ticket 697: Back / Forward through the chats and projects opened here (⌘[ / ⌘]); a pop-out window has no trail. */}
       {embedded || inViewWindow || multi || !sidebarOpen ? null : inBar ? (navEl ? createPortal(<HistoryButtons className={noDrag} />, navEl) : null) : <HistoryButtons className={noDrag} />}
       {/* ticket 817: one line: a long title gives way (ellipsis, full text on hover) instead of pushing the CLI mark onto a second header line. */}

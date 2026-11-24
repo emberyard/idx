@@ -73,6 +73,25 @@
           "why": "it can pair only in the clear, and a Mac with unencrypted home Wi-Fi off refuses that on the Wi-Fi (security rule); the Mac must say so and keep nothing"
         }
       ]
+    },
+    {
+      "id": "stable-0.1.89-2611211449",
+      "what": "IDX Remote (stable) 0.1.89, TestFlight build 2611211449 (21 Nov 2026, origin/dev 271af0b55 per ~/idx-wt/phone-fix reflog); preflight-added",
+      "commit": "271af0b55",
+      "deviceKey": false,
+      "channel": "stable",
+      "cases": [
+        {
+          "plain": "on",
+          "expect": "pairs"
+        },
+        {
+          "plain": "off",
+          "expect": "refused",
+          "refusal": "appOld",
+          "codeEnded": true
+        }
+      ]
     }
   ]
 }
