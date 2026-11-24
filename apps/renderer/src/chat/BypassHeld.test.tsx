@@ -20,7 +20,7 @@ describe('IDX-739 Run without asking held list in the window', () => {
     expect(container.querySelector('[data-bypass-note]')).toBeNull();
   });
 
-  it('ticket 753: the held line is first, with its reason; read-only lines stay folded', () => {
+  it('ticket 753: the held line is pinned first, with its reason; the whole command stays one block under it (IDX-1404)', () => {
     const reason = 'Stops processes chosen by a pattern, not by id';
     const command = ['ls', 'cat README', 'ps', 'git status', 'pwd', 'echo a', 'python3 run.py', 'kill $(pgrep -f vite)'].join('; ');
     const p = makePermission({ id: 'h2', sessionId: 's1', tool: 'Bash', input: { command }, held: { reason, label: 'x', key: 'system:kill by name' } });
@@ -29,8 +29,8 @@ describe('IDX-739 Run without asking held list in the window', () => {
     expect(steps[0]?.getAttribute('data-held')).toBe('');
     expect(steps[0]?.textContent).toContain('kill $(pgrep -f vite)');
     expect(steps[0]?.querySelector('[data-held-reason]')?.textContent).toBe(reason);
-    expect(steps.some((s) => s.textContent?.includes('cat README'))).toBe(false);
-    expect(steps.some((s) => s.textContent?.includes('python3 run.py'))).toBe(true);
+    expect(steps).toHaveLength(1);
+    expect(container.querySelector('[data-testid="approval-command-text"]')?.textContent).toBe(command);
     // ticket 1259: the held step names the card (the held line under it says why).
     expect(screen.getByRole('heading').textContent).toMatch(/^Stop a process/);
   });

@@ -2585,6 +2585,8 @@ export const PANEL_MENU = {
    * Files, the Browser (web pages only), Reports (the HTML reports the agent wrote, apart from the browser), the Terminal, and Opened (what you
    * opened from a chip in the chat; the tab shows only while something is open). Tabs that do not fit go under More.
    */
+  /** IDX-1403: the drag handle on the Details column's left edge. */
+  resizeDetails: 'Resize Details',
   tabLabel: { info: 'Details', diff: 'Changes', files: 'Files', browser: 'Browser', reports: 'Reports', terminal: 'Terminal', details: 'Opened', agents: 'Agents' },
   tabOrder: ['info', 'diff', 'files', 'browser', 'reports', 'terminal', 'details', 'agents'] as const,
   /** Tabs always in the row while the panel is narrow; the rest go under More (the tab in front always shows). */
@@ -2637,8 +2639,12 @@ export const PANES = {
   /** A group never goes under this width or height (CSS px). */
   groupMinW: 240,
   groupMinH: 160,
-  /** Details is a fixed column beside the chat. */
+  /** Details is a column beside the chat, this wide until the person drags its left edge (IDX-1403: the owner could not widen it). */
   detailsWidth: 300,
+  /** The dragged Details width stays inside these (CSS px), on this Mac, for every chat. Double-click the edge for the default. */
+  detailsMin: 260,
+  detailsMax: 520,
+  detailsWidthKey: 'idx.detailsWidth.v1',
   /** Under this pane-area width two groups stack top and bottom; from it they sit side by side. */
   stackBelow: 1000,
   /** The pane area is this share of the room right of the sidebar until it is dragged. */
@@ -13378,6 +13384,17 @@ export const APPROVALS = {
     inlineChars: 80,
     reset: 'Reset',
     sendsSecret: (what: string, to: string) => `Sends your ${what} to ${to}`,
+    /**
+     * IDX-1404: the one plain sentence for a request that names IDX's own data (IDX-1334 holds it). Never the command itself: the card
+     * shows the command under it. `verb` is Reads / Changes / Touches (a shell line that only reads says Reads).
+     */
+    appData: {
+      database: (verb: string, app: string) => `${verb} ${app}'s own database, which also stores your saved keys`,
+      secretsKey: (verb: string, app: string) => `${verb} the key ${app} uses to lock your saved keys`,
+      connection: (verb: string, app: string) => `${verb} the file other apps use to connect to ${app}`,
+      folder: (verb: string, app: string) => `${verb} ${app}'s own data folder, which holds your chats and saved keys`,
+      verbs: { read: 'Reads', write: 'Changes', any: 'Touches' },
+    },
     /** IDX-1212: the chat transcript leaves this Mac with the agent's next message, so printing a secret shares it. */
     printsSecret: 'Prints a password or sign-in token into the chat',
     printsEnv: 'Prints your environment, which can hold keys and tokens',
