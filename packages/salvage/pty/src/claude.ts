@@ -47,7 +47,9 @@ export function buildClaudeLaunchCommand(o: ClaudeLaunchOptions = {}): string {
 }
 
 export function shellQuote(s: string): string {
-  return `'${s.replace(/'/g, `'\\''`)}'`
+  // Single quotes stop the shell parser. They do not stop the tty: a Ctrl-C or CR inside the quotes is still a key.
+  const clean = s.replace(/[\u0000-\u001f\u007f]/g, '')
+  return `'${clean.replace(/'/g, `'\\''`)}'`
 }
 
 /** `exec` replaces the login shell, so the PTY exits with the CLI's exit code. */

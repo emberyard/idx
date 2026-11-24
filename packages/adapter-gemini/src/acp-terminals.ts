@@ -39,6 +39,9 @@ interface Entry extends AcpTerminal {
   truncated: boolean
   exited: Promise<TerminalExit>
   killTimer: ReturnType<typeof setTimeout> | undefined
+  /** release() while the process is still running: drop the row only after onExit has read the output. */
+  releaseAfterExit: boolean
+  detach: () => void
 }
 
 export interface AcpTerminalsDeps {
@@ -96,21 +99,36 @@ export class AcpTerminals {
     const now = this.#d.now ?? Date.now
     const t: Entry = {
       id, command: [p.command, ...args].join(' ').slice(0, 2000), startedAt: now(), background: false, exit: undefined, endedAt: undefined, killed: false,
-      proc, chunks: [], bytes: 0, limit, truncated: false, exited, killTimer: undefined,
+      proc, chunks: [], bytes: 0, limit, truncated: false, exited, killTimer: undefined, releaseAfterExit: false, detach: () => undefined,
     }
     const take = (b: Buffer | string): void => this.#append(t, typeof b === 'string' ? Buffer.from(b) : b)
-    proc.stdout?.on('data', take)
-    proc.stderr?.on('data', take)
+    const onStreamError = (): void => undefined
+    const onProcError = (err: Error): void => { take(`${err.message}\n`); finish({ exitCode: null, signal: null }) }
+    const onProcExit = (code: number | null, signal: NodeJS.Signals | null): void => finish({ exitCode: code, signal })
     const finish = (x: TerminalExit): void => {
       if (t.exit) return
-      if (t.killTimer) clearTimeout(t.killTimer)
+      t.detach()
       t.exit = x
       t.endedAt = now()
       done(x)
       this.#d.onExit(t)
+      if (t.releaseAfterExit) this.#all.delete(t.id)
     }
-    proc.on('error', (err: Error) => { take(`${err.message}\n`); finish({ exitCode: null, signal: null }) })
-    proc.on('exit', (code: number | null, signal: NodeJS.Signals | null) => finish({ exitCode: code, signal }))
+    t.detach = (): void => {
+      proc.stdout?.off('data', take)
+      proc.stdout?.off('error', onStreamError)
+      proc.stderr?.off('data', take)
+      proc.stderr?.off('error', onStreamError)
+      proc.off('error', onProcError)
+      proc.off('exit', onProcExit)
+      if (t.killTimer) { clearTimeout(t.killTimer); t.killTimer = undefined }
+    }
+    proc.stdout?.on('data', take)
+    proc.stdout?.on('error', onStreamError)
+    proc.stderr?.on('data', take)
+    proc.stderr?.on('error', onStreamError)
+    proc.on('error', onProcError)
+    proc.on('exit', onProcExit)
     this.#all.set(id, t)
     return { terminalId: id }
   }
@@ -142,7 +160,8 @@ export class AcpTerminals {
   release(id: string): Record<string, never> {
     const t = this.#need(id)
     this.#end(t)
-    this.#all.delete(id)
+    // Still running: onExit reads the kept output, then the row goes. Already exited: forget it now.
+    if (t.exit) { t.detach(); this.#all.delete(id) } else t.releaseAfterExit = true
     return {}
   }
 
