@@ -187,6 +187,8 @@ describe('IDX-768 batch land', () => {
     const result = await land({
       repo, prs: ['8'], localRefs: { 8: 'fa' }, worktreeRoot: wtRoot, branch: 'integ-flake',
       checks: false, live: true, exec, sessionText: 'https://claude.ai/code/session_test',
+      // IDX-1390: its own live-state folder, so a real live run on this Mac (its runner lock) never makes the tool refuse here.
+      env: { ...process.env, IDX_LIVE_STATE_DIR: mkdtempSync(join(tmpdir(), 'idx-land-live-')) },
     });
     assert.equal(result.failed, true);
     const byName = Object.fromEntries(result.liveReport.map((r) => [r.name, r]));
