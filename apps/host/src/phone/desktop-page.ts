@@ -79,6 +79,7 @@ let sending = false;
 let cursor = 0;
 let focusList = false;
 let refreshTimer = 0;
+let openGen = 0;
 const chats = document.getElementById('chats');
 const thread = document.getElementById('thread');
 const form = document.getElementById('send');
@@ -127,11 +128,17 @@ function drawChats() {
 }
 async function openChat(id) {
   current = id;
+  const gen = ++openGen;
   form.hidden = false;
   note.textContent = '';
   drawChats();
   let messages = { messages: [], pendingPermissions: [] };
-  try { messages = await rpc('session.messages', { id, limit: 40 }); } catch (e) { thread.textContent = e.message || COPY.failed; return; }
+  try { messages = await rpc('session.messages', { id, limit: 40 }); } catch (e) {
+    if (gen !== openGen) return;
+    thread.textContent = e.message || COPY.failed;
+    return;
+  }
+  if (gen !== openGen) return;
   const list = Array.isArray(messages) ? messages : (messages.messages || []);
   const body = list.map((m) => {
     const t = textOf(m);
@@ -226,7 +233,7 @@ form.addEventListener('submit', async (ev) => {
   if (typeof text !== 'string' || !text.trim()) return;
   sending = true;
   document.getElementById('go').disabled = true;
-  try { await rpc('session.send', { id: current, text }); form.reset(); note.textContent = COPY.sent; await openChat(current); }
+  try { await rpc('session.send', { id: current, input: { text } }); form.reset(); note.textContent = COPY.sent; await openChat(current); }
   catch (e) { note.textContent = e.message || COPY.failed; }
   sending = false;
   document.getElementById('go').disabled = false;
