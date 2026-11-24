@@ -29,6 +29,7 @@ const addedSamples: Record<string, unknown> = {
   'profile-kind-opencode-config': [{ id: 'p1', provider: 'opencode', kind: 'opencode-config', label: 'OpenCode' }],
   'session-kind-acp': [{ id: 's1', kind: 'acp', title: 'Ship the notes', status: 'needs_you' }],
   'search-cli-acp': [{ sessionId: 's1', cli: 'acp', snippet: 'notes' }],
+  'search-cli-antigravity': [{ sessionId: 's2', cli: 'antigravity', snippet: 'notes' }],
   'agent-acp': { id: 'p1', agent: 'acp' },
 };
 
@@ -65,17 +66,19 @@ describe('IDX-1189 old phone wire', () => {
     expect(shapeWireForPhone(session, 'not a version')).toMatchObject({ kind: 'opencode' });
   });
 
-  it('names one entry per added-agent value a phone through 0.1.84 cannot read', () => {
+  it('names one entry per added-agent value a phone through 0.1.89 cannot read', () => {
     const added = OLD_PHONE_WIRE.filter((e) => e.since === ACP_ON_THE_PHONE_SINCE);
     expect(added.map((e) => e.id)).toEqual(Object.keys(addedSamples));
-    for (const e of added) expect(e.since).toBe('0.1.85');
+    for (const e of added) expect(e.since).toBe('0.1.90');
   });
 
   for (const entry of OLD_PHONE_WIRE.filter((e) => e.since === ACP_ON_THE_PHONE_SINCE)) {
-    it(`${entry.id}: a 0.1.84 phone gets the mapped shape and a 0.1.85 phone keeps ${entry.from}`, () => {
+    it(`${entry.id}: a 0.1.89 phone gets the mapped shape and a 0.1.90 phone keeps ${entry.from}`, () => {
       const raw = addedSamples[entry.id];
-      const old = shapeWireForPhone(raw, '0.1.84');
-      const current = shapeWireForPhone(raw, '0.1.85');
+      const old = shapeWireForPhone(raw, '0.1.89');
+      const current = shapeWireForPhone(raw, '0.1.90');
+      // IDX-1390: phones that report 0.1.85 to 0.1.89 (main builds 0.1.85-0.1.87, stable 0.1.89 = dev 271af0b55) cannot read it either.
+      for (const v of ['0.1.85', '0.1.86', '0.1.87', '0.1.88']) expect(JSON.stringify(shapeWireForPhone(raw, v))).not.toContain(`"${entry.from}"`);
       expect(current).toBe(raw);
       expect(JSON.stringify(old)).not.toContain(`"${entry.from}"`);
       if (entry.omitFromList && Array.isArray(raw)) {
