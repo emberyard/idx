@@ -348,14 +348,15 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
               const Icon = e.destructive && anyIcon ? ShieldAlert : e.icon;
               const domId = optionDomId(menuId, e.id);
               const dim = e.disabled && 'opacity-(--idx-effect-disabled-opacity)';
+              // ticket 1191: the hover text is the kit tooltip on the row (it was a browser title on the row and on a one-line description).
+              const rowTip = e.tooltip ?? ((descriptions === 'tooltip' || shape === 'model' || e.oneLine) && e.description ? e.description : '');
               return (
+                <Tooltip key={e.id} bare label={rowTip}>
                 <div
-                  key={e.id}
                   id={domId}
                   // ticket 639: the name is the label (and its tag) only; the explanation is the description, never part of the name.
                   aria-labelledby={`${domId}-label`}
                   aria-describedby={e.description || e.tooltip ? `${domId}-desc` : undefined}
-                  title={e.tooltip ?? (descriptions === 'tooltip' && e.description ? e.description : undefined)}
                   role={e.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
                   aria-checked={e.checked}
                   aria-disabled={e.disabled || undefined}
@@ -387,7 +388,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
                     {/* A model hint stays one line. Past the menu cap it truncates; the menu itself is the piece that grows. */}
                     {/* ticket 587: only the label and icon dim; the reason keeps normal muted contrast (the whole-row opacity made it 2.78:1). */}
                     {e.tooltip && !e.description ? <span id={`${domId}-desc`} className="sr-only">{e.tooltip}</span> : null}
-                    {e.description ? <span id={`${domId}-desc`} title={shape === 'model' || e.oneLine ? (e.tooltip ?? e.description) : undefined} className={descriptions === 'tooltip' ? 'sr-only' : cn('min-w-0 text-xs text-muted-foreground', shape === 'model' || e.oneLine ? 'truncate' : 'text-pretty')}><InlineCode text={e.description} /></span> : null}
+                    {e.description ? <span id={`${domId}-desc`} className={descriptions === 'tooltip' ? 'sr-only' : cn('min-w-0 text-xs text-muted-foreground', shape === 'model' || e.oneLine ? 'truncate' : 'text-pretty')}><InlineCode text={e.description} /></span> : null}
                     {e.extra ? <span className="mt-0.5" onClick={(ev) => ev.stopPropagation()} onKeyDown={(ev) => ev.stopPropagation()}>{e.extra}</span> : null}
                   </span>
                   {e.trailing ?? null}
@@ -401,11 +402,12 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
                       onClick={(ev) => { ev.stopPropagation(); e.onPin?.(); }}><Star aria-hidden className={e.pinned ? 'fill-current' : ''} /></button>
                   ) : null}
                   {e.onRemove ? (
-                    <button type="button" aria-label={e.removeLabel ?? 'Remove'} title={e.removeLabel ?? 'Remove'} data-testid={`remove:${e.id}`}
+                    <Tooltip label={e.removeLabel ?? 'Remove'}><button type="button" aria-label={e.removeLabel ?? 'Remove'} data-testid={`remove:${e.id}`}
                       className="grid size-control-xs shrink-0 place-items-center rounded-sm state-fill focus-ring"
-                      onClick={(ev) => { ev.stopPropagation(); e.onRemove?.(); }}><X aria-hidden /></button>
+                      onClick={(ev) => { ev.stopPropagation(); e.onRemove?.(); }}><X aria-hidden /></button></Tooltip>
                   ) : null}
                 </div>
+                </Tooltip>
               );
             })}
             </div>

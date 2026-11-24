@@ -45,7 +45,8 @@ describe('limit card for a non-Claude CLI (IDX-728)', () => {
       const o = screen.getByRole('radio', { name });
       expect(o).toHaveAttribute('aria-checked', 'false');
       expect(o).toHaveAttribute('aria-disabled', 'true');
-      expect(o).toHaveAttribute('title', L.resumeNoTime);
+      expect(o).not.toHaveAttribute('title');
+      expect(o).toHaveAttribute('aria-description', L.resumeNoTime);
     }
     expect(screen.getByTestId('limit-resume-closed')).toHaveTextContent(L.resumeClosed);
   });
@@ -66,7 +67,7 @@ describe('limit card for a non-Claude CLI (IDX-728)', () => {
     expect(screen.getByRole('radio', { name: L.whenTell })).toHaveAttribute('aria-checked', 'false'); // nothing is picked by default
     await user.click(tick);
     await waitFor(() => expect(screen.getByRole('radio', { name: L.whenContinue })).toHaveAttribute('aria-checked', 'true'));
-    expect(screen.getByRole('radio', { name: L.whenContinue }).getAttribute('title')).toMatch(/^Waiting for Gemini limit · resumes /);
+    expect(screen.getByRole('radio', { name: L.whenContinue }).getAttribute('aria-description')).toMatch(/^Waiting for Gemini limit · resumes /);
     expect(client.calls.filter((c) => c.method === 'limitResume.arm').map((c) => c.params)).toEqual([{ sessionId: 's1', at }]);
     expect(client.calls.some((c) => c.method === 'session.send')).toBe(false);
     expect(store.getState().resumeAt.s1).toMatchObject({ at, state: 'waiting' });
@@ -82,7 +83,7 @@ describe('limit card for a non-Claude CLI (IDX-728)', () => {
     const base = state('gemini', [gem, claude], [makeMessage({ id: 'l1', sessionId: 's1', role: 'system', ts: Date.now() - 1000, parts: [{ type: 'notice', kind: 'limit', title: 'Weekly limit reached', limitStatus: 'rejected', tone: 'warning', resetsAt: at }] })]);
     const { user, store } = renderWithIdx(<LimitReached sessionId="s1" />, { client, state: { ...base, resumeAt: { s1: wait({ sessionId: 's1', at }) } } });
     expect(screen.getByRole('radio', { name: L.whenContinue })).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByRole('radio', { name: L.whenContinue }).getAttribute('title')).toMatch(/^Waiting for Gemini limit · resumes /);
+    expect(screen.getByRole('radio', { name: L.whenContinue }).getAttribute('aria-description')).toMatch(/^Waiting for Gemini limit · resumes /);
     expect(screen.getByTestId('limit-handoff')).toBeInTheDocument();
     // IDX-1328: row 1 holds the title and the one filled action (continue now elsewhere); waiting is the quiet row below it. No lead sentences.
     const now = screen.getByTestId('limit-continue-now');

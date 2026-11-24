@@ -8,7 +8,7 @@ import { relativeAge } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
 import { setLab, useLab } from '../store/labs';
-import { Badge, Button, FoldToggle, Switch, toast } from '../ui';
+import { Badge, Button, FoldToggle, Switch, toast, Tooltip } from '../ui';
 import { KeySwitchRow } from './KeySwitchRow';
 import { useSettingReveal } from './reveal';
 import { Section, SettingRow } from './row';
@@ -111,7 +111,7 @@ export function CliBridge() {
                 {...(dangerous(g) ? { legacyHelp: <><span className="font-medium text-foreground" data-cli-group-risk><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{C.actsAsYou}</span> {homeHelp(g.setting)}</> } : {})} />
             ))}</div> : null}
             <SettingRow label={C.command} help={C.commandHelp}
-              below={<code data-cli-bridge-command title={st.command} className="block truncate type-code">{st.command}</code>}>
+              below={<Tooltip bare label={st.command}><code data-cli-bridge-command className="block truncate type-code">{st.command}</code></Tooltip>}>
               <Button size="sm" variant="secondary" onClick={() => { void navigator.clipboard?.writeText(st.command).then(() => toast({ title: C.copied }), () => toast({ title: C.copyFailed, tone: 'error' })); }}>{C.copyCommand}</Button>
             </SettingRow>
             <div className="border-b border-border/70 px-4 py-2 last:border-b-0">

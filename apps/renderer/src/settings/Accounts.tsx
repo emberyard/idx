@@ -9,7 +9,7 @@ import { cn } from '../lib/cn';
 import { useActions, useClient, useIdx } from '../store/context';
 import { isMetered, kindInfo } from '../store/profiles';
 import { usePrefs } from '../theme/prefs';
-import { Badge, Button, Check as CheckField, Dialog, DropdownMenu, Fold, IconButton, InlineCode, Input, Segmented, Switch, TextLink, toast, Tooltip, type MenuEntry } from '../ui';
+import { Badge, Button, Check as CheckField, Dialog, DropdownMenu, Fold, IconButton, InlineCode, Input, Segmented, Switch, TextLink, toast, Tooltip, type MenuEntry, Truncate } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { preload } from '../host/preload';
 import { AccountIcon, LocalBadge, MeteredBadge, StatusLine, UsageMeter, accountKind, stateLabel } from '../accounts/parts';
@@ -481,14 +481,16 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
           <p className="flex min-h-control-sm min-w-0 items-center gap-2 text-sm font-medium">
             {renaming
               ? <InlineEdit value={account.label} label={`Rename ${account.label}`} onDone={(n) => void rename(n)} className="min-w-0 flex-1 rounded-sm bg-muted px-1 text-sm" />
-              : <span data-testid="account-name" className="truncate" title={account.label}>{account.label}</span>}
+              : <Truncate data-testid="account-name" text={account.label} />}
             {isMetered(account) ? <MeteredBadge /> : kind === 'claude-custom' ? <LocalBadge /> : null}
             {route?.badge ? <Tooltip label={route.why}><span data-testid="route-badge"><Badge tone="neutral">{route.label}</Badge></span></Tooltip> : null}
           </p>
           {/* ticket 78: what the CLI reports (plan, email, project); the user's name above always wins. */}
-          <p data-testid="account-auto-label" className="truncate text-xs text-muted-foreground" title={info.label}>
+          <Tooltip bare label={info.label ?? ''}>
+          <p data-testid="account-auto-label" className="truncate text-xs text-muted-foreground">
             {autoLabel(account, details)}
           </p>
+          </Tooltip>
           {/* ticket 82: the status line drops what the line above already says (plan, email). */}
           <StatusLine status={status} pending={checking} hideDetail={Boolean(status?.problem)} omit={[autoLabel(account, details), details?.email, details?.plan].filter(Boolean).join(' ')} />
           {problem}

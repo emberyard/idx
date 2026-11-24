@@ -16,7 +16,7 @@ describe('IDX-1183 round 2: Projects', () => {
     expect(actions.className).not.toContain('absolute');
     expect(actions.className).toContain('w-28'); // ticket 1259 round 2: New chat and Pin (icons, on hover) and the menu, never over the age
     expect(row.className).not.toContain('pr-12');
-    const path = row.querySelector('[title="/Users/r/projects/checkout-app-with-a-long-folder-name"]') as HTMLElement;
+    const path = row.querySelector('[aria-description="/Users/r/projects/checkout-app-with-a-long-folder-name"]') as HTMLElement;
     expect(path.textContent).toContain('checkout-app-with-a-long-folder-name');
   });
 

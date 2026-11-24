@@ -11,7 +11,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hostRpc, launch, log, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
+import { TIP_OF, hostRpc, launch, log, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? join(tmpdir(), 'idx-colour-shots');
 const DIR = mkdtempSync(join(tmpdir(), 'idx-colour-scratch-'));
@@ -51,10 +51,12 @@ const open = async (ids) => {
 };
 /** What a person sees: the sRGB of each project icon (canvas round trip), and its saturation. */
 const ICONS = `(() => {
+  ${TIP_OF}
   const cv = document.createElement('canvas'); cv.width = cv.height = 1; const g = cv.getContext('2d', { willReadFrequently: true });
   const rgb = (css) => { g.clearRect(0, 0, 1, 1); g.fillStyle = '#000'; g.fillStyle = css; g.fillRect(0, 0, 1, 1); return [...g.getImageData(0, 0, 1, 1).data].slice(0, 3); };
   const sat = ([r, g2, b]) => { const mx = Math.max(r, g2, b), mn = Math.min(r, g2, b); return mx === 0 ? 0 : (mx - mn) / mx; };
-  const read = (root) => [...root.querySelectorAll('svg[data-project-icon]')].map((e) => { const c = rgb(getComputedStyle(e).color); return { slot: e.dataset.projectColour ? Number(e.dataset.projectColour) : null, rgb: c, sat: +sat(c).toFixed(2), title: e.closest('[title]:not([role=tab])')?.getAttribute('title') ?? '' }; });
+  // ticket 1191: the hover text is the kit tooltip on the icon (hovered one at a time), not a browser title.
+  const read = async (root) => { const out = []; for (const e of root.querySelectorAll('svg[data-project-icon]')) { const c = rgb(getComputedStyle(e).color); out.push({ slot: e.dataset.projectColour ? Number(e.dataset.projectColour) : null, rgb: c, sat: +sat(c).toFixed(2), title: await __tipOf(e, 900) }); } return out; };
   return { read };
 })()`;
 // IDX-1259: the header draws no project tabs, so the project icons are read from the sidebar (This project + Other projects, Other projects open).
@@ -107,7 +109,7 @@ try {
   await sleep(500);
   const idRebel = ids[0];
   check('choosing Blue changes the project icon in the sidebar at once', (await tabSlot(C, 'rebel-lekhak')) === '5', await tabSlot(C, 'rebel-lekhak'));
-  const chosenTitle = await C.eval(`document.querySelector('nav[aria-label=Sidebar] svg[data-project-colour="5"]')?.closest('span[title]')?.getAttribute('title') ?? ''`);
+  const chosenTitle = await C.eval(`(() => { ${TIP_OF} return __tipOf(document.querySelector('nav[aria-label=Sidebar] svg[data-project-colour="5"]')); })()`);
   check('...with a hover text that says it is the chosen project colour, not a status', /^Project colour: Blue\./.test(chosenTitle) && /not a status/.test(chosenTitle), chosenTitle);
   const others = (await tabIcons(C)).filter((i) => i.slot === null);
   check('...and the other projects keep the one calm colour', others.length === 4 && new Set(others.map((i) => i.rgb.join(','))).size === 1, others);

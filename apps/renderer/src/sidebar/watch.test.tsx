@@ -49,7 +49,7 @@ describe('Watch list and row mark (ticket 514)', () => {
     renderWithIdx(<Sidebar />, { state: state() });
     expect(screen.queryByRole('region', { name: OBSERVER.copy.aria })).toBeNull();
     const row = screen.getAllByRole('button', { name: /Silent build/ }).map((b) => b.closest('[data-chat-row]')!).find((r) => r.querySelector('[data-observer-mark]'))!;
-    expect(row.querySelector('[data-observer-mark="stuck"]')).toHaveAttribute('title', expect.stringContaining('not why'));
+    expect(row.querySelector('[data-observer-mark="stuck"]')).toHaveAttribute('aria-description', expect.stringContaining('not why')); // ticket 1191: the kit tooltip; the sentence stays the description
     expect(screen.getAllByRole('button', { name: /Fresh work/ })[0]!.closest('[data-chat-row]')!.querySelector('[data-observer-mark]')).toBeNull();
   });
 

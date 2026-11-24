@@ -38,7 +38,8 @@ export function BrowserSideTabs({ tabs, onSelect, onClose, onMenu, onNew, tail }
           const label = tabLabel(t, bar.newTab);
           const detail = tabDetail(t, null);
           return (
-            <div key={t.id} data-side-tab={t.id} data-active={t.active ? '' : undefined} title={t.error?.url ?? t.url}
+            <Tooltip key={t.id} bare label={t.error?.url ?? t.url}>
+            <div data-side-tab={t.id} data-active={t.active ? '' : undefined} aria-description={t.error?.url ?? t.url}
               onContextMenu={(e) => { e.preventDefault(); onMenu(e, t.id); }}
               onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); onClose(t); } }}
               data-reveal-group="" className={cn('group flex min-h-control-sm items-center gap-1 rounded-md pr-0.5 text-xs', t.active ? 'bg-tab-active text-foreground shadow-[inset_2px_0_0_0_var(--idx-foreground)]' : 'text-muted-foreground state-fill hover:text-foreground')}>
@@ -53,6 +54,7 @@ export function BrowserSideTabs({ tabs, onSelect, onClose, onMenu, onNew, tail }
               <IconButton label={bar.closeTab(label)} tabIndex={-1} size="xs" variant="quiet" data-side-tab-close={t.id}
                 data-reveal="" data-shown={t.active ? '' : undefined} className="shrink-0" onClick={() => onClose(t)}><X /></IconButton>
             </div>
+            </Tooltip>
           );
         })}
       </div>

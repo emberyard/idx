@@ -14,6 +14,7 @@ import { CommandPalette } from '../palette/CommandPalette';
 import { SettingsView } from '../settings/SettingsView';
 import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
 import { setSimplerForTest } from '../store/labs';
+import { tipOf } from '../test/tooltip';
 
 // ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests (sidebar/simpler.test.tsx).
 beforeEachLayout(() => setSimplerForTest(false));
@@ -60,7 +61,8 @@ describe('agent identity mark (IDX-474)', () => {
     const name = `Runs on ${CLI_MARK.products[agent]} \u00b7 ${profiles.find((p) => p.id === profileId)!.label}`;
     const mark = screen.getByRole('img', { name });
     expect(mark.querySelector('[data-brand-icon]')).toHaveAttribute('data-brand-icon', agent);
-    expect(mark).toHaveAttribute('title', name);
+    expect(mark).not.toHaveAttribute('title');
+    expect(tipOf(mark)).toBe(name);
     expect(mark).toHaveAttribute('data-cli-mark', agent);
   });
 
@@ -89,7 +91,7 @@ describe('agent mark in every list (IDX-474)', () => {
     renderWithIdx(<SessionRow session={makeSession({ title, profileId: 'grk', kind: 'grok', lastEventAt: Date.now() })} active={false} now={Date.now()} onSelect={() => {}} />, { state: { profiles } });
     const row = screen.getByRole('button', { name: new RegExp(title.slice(0, 20)) }).closest('[data-chat-row]') as HTMLElement;
     const mark = row.querySelector<HTMLElement>('[data-row-leading] [data-cli-mark="grok"]')!;
-    expect(mark.getAttribute('title')).toMatch(/^Runs on Grok Build/);
+    expect(tipOf(mark)).toMatch(/^Runs on Grok Build/);
     expect(mark.className).toContain('shrink-0');
     const titleEl = row.querySelector('[data-row-title]')!;
     expect(mark.compareDocumentPosition(titleEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -112,7 +114,7 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
   it('the tooltip and accessible name say the agent product, the model and the account', () => {
     renderWithIdx(<CliMark always session={makeSession({ profileId: 'personal', kind: 'claude', model: 'opus-x' })} />, { state: { profiles, models } });
     const mark = screen.getByRole('img', { name: 'Runs on Claude · Big Model · Personal' });
-    expect(mark).toHaveAttribute('title', 'Runs on Claude · Big Model · Personal');
+    expect(tipOf(mark)).toBe('Runs on Claude · Big Model · Personal');
   });
 
   it('a model id the list cannot name and a removed account are left out, never guessed', () => {

@@ -23,3 +23,38 @@ it('shows on focus immediately, on hover after a delay, and describes the trigge
   expect(btn).toHaveAttribute('aria-describedby', screen.getByRole('tooltip').id);
   vi.useRealTimers();
 });
+
+// ticket 1191: the kit parts that used to set a browser `title=` show the kit tooltip instead.
+it('bare: the child itself is the anchor, keeps its own handlers and ref, and a blank label shows nothing', () => {
+  const ref = { current: null as HTMLElement | null };
+  const own = vi.fn();
+  const { rerender } = render(<div data-testid="row"><Tooltip bare label="Full text"><span ref={ref} onFocus={own} data-testid="seg">seg</span></Tooltip></div>);
+  const seg = screen.getByTestId('seg');
+  expect(seg.parentElement).toBe(screen.getByTestId('row'));
+  expect(ref.current).toBe(seg);
+  act(() => { seg.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); });
+  expect(own).toHaveBeenCalled();
+  expect(screen.getByRole('tooltip')).toHaveTextContent('Full text');
+  expect(seg).toHaveAttribute('aria-describedby', screen.getByRole('tooltip').id);
+  expect(seg).not.toHaveAttribute('title');
+  rerender(<div data-testid="row"><Tooltip bare label=""><span ref={ref} onFocus={own} data-testid="seg">seg</span></Tooltip></div>);
+  expect(screen.queryByRole('tooltip')).toBeNull();
+});
+
+it('Truncate, StatusGlyph and Fold set no browser title; their hover text is the kit tooltip', async () => {
+  const { Truncate } = await import('./Truncate');
+  const { StatusGlyph } = await import('./StatusGlyph');
+  render(<>
+    <Truncate text="Short" full="Short, and the whole long title" data-testid="t" />
+    <StatusGlyph kind="done" label="Done" title="Finished an hour ago" />
+  </>);
+  const t = screen.getByTestId('t');
+  const g = screen.getByRole('img', { name: 'Done' });
+  expect(t).not.toHaveAttribute('title');
+  expect(g).not.toHaveAttribute('title');
+  act(() => { t.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); });
+  expect(screen.getByRole('tooltip')).toHaveTextContent('Short, and the whole long title');
+  act(() => { t.dispatchEvent(new FocusEvent('focusout', { bubbles: true })); });
+  act(() => { g.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); });
+  expect(screen.getAllByRole('tooltip').some((n) => n.textContent === 'Finished an hour ago')).toBe(true);
+});

@@ -5,7 +5,7 @@ import { type BrowserReport, type BrowserTab, preload } from '../host/preload';
 import { cn } from '../lib/cn';
 import { formatAge } from '../lib/format';
 import { useActions, useIdx } from '../store/context';
-import { Button, EmptyState, IconButton, Row, SearchField, Tooltip } from '../ui';
+import { Button, EmptyState, IconButton, Row, SearchField, Tooltip, Truncate } from '../ui';
 import { type BrowserMode, changedOnDisk, groupReports, isReportTab, reportName, tabForUrl } from './reportsModel';
 
 const COPY = BROWSER_REPORTS.copy;
@@ -124,7 +124,7 @@ function ReportsList({ fill = false, projectId, reports, tabs, activeId, onOpen,
           <p className="px-1.5 py-3 text-xs text-muted-foreground">{COPY.noMatch}</p>
         ) : groups.map((g) => (
           <div key={g.folder} role="group" aria-label={g.folder || COPY.projectRoot} className="mt-1.5 first:mt-0">
-            <div data-report-folder={g.folder} title={g.folder || COPY.projectRoot} className="truncate px-1.5 pb-0.5 pt-1 text-xs text-muted-foreground">{g.folder || COPY.projectRoot}</div>
+            <Truncate data-report-folder={g.folder} text={g.folder || COPY.projectRoot} className="px-1.5 pb-0.5 pt-1 text-xs text-muted-foreground" />
             {g.reports.map((r) => {
               const tab = tabOf(r);
               const changed = changedOnDisk(r, tab);

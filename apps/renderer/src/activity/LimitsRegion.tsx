@@ -11,7 +11,7 @@ import { useAsync } from '../lib/useAsync';
 import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx } from '../store/context';
 import { usePrefs } from '../theme/prefs';
-import { Button, DropdownMenu, EmptyState, IconButton, Input, Skeleton, TextLink, type MenuEntry } from '../ui';
+import { Button, DropdownMenu, EmptyState, IconButton, Input, Skeleton, TextLink, Tooltip, Truncate, type MenuEntry } from '../ui';
 import { BrandIcon } from '../ui/BrandIcon';
 import { checkedHuman, minutesAgo, newestCheck, tightestWindow } from '../usage/barModel';
 import { stripAccounts, type StripAccount, type StripWindow } from '../usage/stripModel';
@@ -40,7 +40,7 @@ function WindowBlock({ w, now }: { w: StripWindow; now: number }) {
   return (
     <li data-usage-window={w.id} data-state={state} className="flex flex-col gap-1.5">
       <span className="flex items-baseline justify-between gap-3">
-        <span className="type-ui" title={w.applies ? `${w.tooltip}. ${w.applies}` : w.tooltip}>{w.label}</span>
+        <Tooltip bare label={w.applies ? `${w.tooltip}. ${w.applies}` : w.tooltip}><span className="type-ui" aria-description={w.applies ? `${w.tooltip}. ${w.applies}` : w.tooltip}>{w.label}</span></Tooltip>
         {w.percent === undefined && !w.reached ? <NotReported /> : <span className="type-ui font-medium tabular-nums" data-testid="activity-limit-percent">{w.percent === undefined ? '' : `${w.percent}%`}</span>}
       </span>
       <WindowMeter w={w} />
@@ -166,7 +166,7 @@ function Card({ c, now, onRecheck, busy, daily }: { c: LimitCard; now: number; o
     <div data-reveal-group="" data-testid="activity-limit-card" data-account={a.id} data-state={c.state} data-kind={c.kind} className="group relative flex min-w-0 flex-col gap-3 overflow-hidden border-t border-border pt-4">
       <header className="flex min-w-0 items-center gap-2">
         {icon ? <BrandIcon id={icon} size="icon" /> : null}
-        <h3 className="min-w-0 truncate header-title" title={a.label}>{a.label}</h3>
+        <h3 className="min-w-0 header-title"><Truncate text={a.label} /></h3>
         {a.label.trim().toLowerCase() === a.cli.trim().toLowerCase() ? null : <span className="shrink-0 type-meta text-muted-foreground" data-testid="activity-limit-cli">{a.cli}</span>}
         <span className="flex-1" />
         {entries.length > 0 ? <span data-reveal="" className="transition-quick">
@@ -175,16 +175,19 @@ function Card({ c, now, onRecheck, busy, daily }: { c: LimitCard; now: number; o
       </header>
       {c.kind === 'plan' ? <WindowList windows={a.windows} now={now} /> : null}
       {c.kind === 'failed' ? (
-        <p data-testid="activity-limit-failed" className="flex items-baseline gap-2 type-meta text-muted-foreground" title={c.failure}>
+        <Tooltip bare label={c.failure ?? ''}>
+        <p data-testid="activity-limit-failed" className="flex items-baseline gap-2 type-meta text-muted-foreground" aria-description={c.failure}>
           <span className="min-w-0">{L.couldnt}</span>
           <span aria-hidden>·</span>
           <TextLink className="shrink-0 align-baseline" disabled={busy} onClick={onRecheck}>{L.tryAgain}</TextLink>
         </p>
+        </Tooltip>
       ) : null}
       {c.kind === 'metered' ? <Metered a={a} daily={daily} now={now} /> : null}
       {editing ? <BalanceEditor id={a.id} onDone={() => setEditing(false)} /> : null}
       {reached ? (
-        <div className="type-meta text-muted-foreground" data-testid="activity-limit-paused" data-inferred title={paused.length === 0 ? undefined : L.pausedWhy}>
+        <Tooltip bare label={paused.length === 0 ? '' : L.pausedWhy}>
+        <div className="type-meta text-muted-foreground" data-testid="activity-limit-paused" data-inferred aria-description={paused.length === 0 ? undefined : L.pausedWhy}>
           {paused.length === 0 ? L.pausedNone : (
             <ul className="flex flex-col gap-0.5">
               {shownPaused.map((s) => (
@@ -196,6 +199,7 @@ function Card({ c, now, onRecheck, busy, daily }: { c: LimitCard; now: number; o
             </ul>
           )}
         </div>
+        </Tooltip>
       ) : null}
       {c.kind === 'plan' && a.check?.ok === false ? <RefreshNote testId="activity-limit-stale" at={a.check.at} now={now} busy={busy} onRetry={onRecheck} /> : null}
     </div>

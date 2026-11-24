@@ -1,0 +1,9 @@
+{
+  "headline": "Hover text uses the app's own tooltip",
+  "new": [
+    "Hover text across the sidebar, Inbox, Projects, Activity, Settings, usage, the side panel, the terminal, review, ship and details now shows in the app's tooltip instead of the browser's slow grey box. A cut-off name shows its full text only while it is cut off."
+  ],
+  "behind": [
+    "The kit has useAnchoredTooltip and a bare Tooltip that anchors to its child, so a flex child keeps its width. The kit guard counts a new native-title rule; what is left (accounts, chat, info, setup, agent runs) is baselined and can only go down."
+  ]
+}

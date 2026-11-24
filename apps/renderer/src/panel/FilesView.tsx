@@ -18,7 +18,7 @@ import { fuzzyScore } from '../lib/fuzzy';
 import { useActions, useClient, useIdx } from '../store/context';
 import { foldMemory } from '../store/foldMemory';
 import { useFoldRegion } from '../store/foldRegions';
-import { AsyncBoundary, Button, DropdownMenu, EmptyState, FoldAllIconButton, IconButton, Input, MiddleText, SkeletonList, TruncatePath, useScopeFolds } from '../ui';
+import { AsyncBoundary, Button, DropdownMenu, EmptyState, FoldAllIconButton, IconButton, Input, MiddleText, SkeletonList, TruncatePath, Tooltip, useScopeFolds } from '../ui';
 import { FileView } from '../details/FileView';
 import { GroupTabs } from './GroupSlot';
 import { useChatTimeline } from '../details/useChatItems';
@@ -341,7 +341,7 @@ function Breadcrumb({ path, onRoot, onFolder }: { path: string; onRoot: () => vo
       {dirs.length > 3 ? [step(lead[0]!, '@max-md/crumb:hidden'), gap, step(lead[1]!, '@max-md/crumb:hidden')] : [...lead.map((d) => step(d, '@max-md/crumb:hidden')), gap]}
       {last ? step(last, '@max-2xs/crumb:hidden') : null}
       {sep}
-      <span aria-current="page" title={path} className="flex min-w-16 flex-1 px-1 font-medium text-foreground"><MiddleText text={name} className="flex-1" /></span>
+      <Tooltip bare label={path}><span aria-current="page" aria-description={path} className="flex min-w-16 flex-1 px-1 font-medium text-foreground"><MiddleText text={name} tip={false} className="flex-1" /></span></Tooltip>
     </nav>
   );
 }

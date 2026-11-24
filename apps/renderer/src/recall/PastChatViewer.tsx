@@ -88,7 +88,7 @@ export function PastChatViewer() {
         {data ? (
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 pt-1 text-sm text-muted-foreground">
             <span className="text-xs font-medium text-foreground">{source.split(' · ')[0]}</span>
-            {data.folder ? <span title={data.folder} className="min-w-0 truncate">{folderName(data.folder)}</span> : null}
+            {data.folder ? <Tooltip bare label={data.folder}><span aria-description={data.folder} className="min-w-0 truncate">{folderName(data.folder)}</span></Tooltip> : null}
             <span aria-hidden>·</span>
             <span>{sourceLine(data.cli, '', data.updatedAt).split(' · ').slice(1).join(' · ')}</span>
             {data.agent ? <span className="text-xs text-muted-foreground">{C.agentTag}</span> : null}

@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installResizeObserver } from '../test/resizeObserver';
 import { splitPath, Truncate, TruncatePath } from './Truncate';
+import { tipOf } from '../test/tooltip';
 
 // jsdom has no layout: fake the two widths the overflow check reads.
 const fakeWidths = (el: Element, scroll: number, client: number) => {
@@ -13,20 +14,22 @@ describe('Truncate', () => {
   let ro: ReturnType<typeof installResizeObserver>;
   afterEach(() => ro.restore());
 
-  it('sets the full text as title only while the text is actually cut off', () => {
+  it('sets the full text as the kit tooltip only while the text is actually cut off', () => {
     ro = installResizeObserver();
     render(<Truncate text="a-rather-long-project-name" />);
     const el = screen.getByText('a-rather-long-project-name');
     // Clamped, never a nowrap pixel cut: that one can end "column …" (a space before the dots).
     expect(el).toHaveClass('line-clamp-1', 'whitespace-normal');
     expect(el).not.toHaveClass('truncate', 'whitespace-nowrap');
-    expect(el).not.toHaveAttribute('title'); // fits (jsdom widths are 0)
+    expect(el).not.toHaveAttribute('title');
+    expect(tipOf(el)).toBeNull(); // fits (jsdom widths are 0)
     fakeWidths(el, 240, 120);
     ro.resizeAll(120);
-    expect(el).toHaveAttribute('title', 'a-rather-long-project-name');
+    expect(tipOf(el)).toBe('a-rather-long-project-name');
+    expect(el).not.toHaveAttribute('title');
     fakeWidths(el, 120, 120);
     ro.resizeAll(120);
-    expect(el).not.toHaveAttribute('title');
+    expect(tipOf(el)).toBeNull();
   });
 
   it('a path keeps its file name: folders ellipsize first, full path on hover when cut', () => {
@@ -37,10 +40,11 @@ describe('Truncate', () => {
     expect(dir).toHaveClass('truncate', 'shrink');
     expect(base).toHaveTextContent('long-file-name.ts');
     expect(base).toHaveClass('shrink-0');
-    expect(container.querySelector('[data-path]')).not.toHaveAttribute('title');
+    expect(tipOf(container.querySelector('[data-path]')!)).toBeNull();
     fakeWidths(dir!, 160, 40);
     ro.resizeAll(40);
-    expect(container.querySelector('[data-path]')).toHaveAttribute('title', 'src/some/deep/folder/long-file-name.ts');
+    expect(tipOf(container.querySelector('[data-path]')!)).toBe('src/some/deep/folder/long-file-name.ts');
+    expect(container.querySelector('[data-path]')).not.toHaveAttribute('title');
   });
 
   it('measures only when its text changes or its box resizes, never on an unrelated parent re-render', () => {

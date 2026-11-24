@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { Row } from './Row';
+import { tipOf } from '../test/tooltip';
 
 it('is one button: Enter and Space run it, the title is its name, and it takes the inset focus ring', async () => {
   const user = userEvent.setup();
@@ -66,7 +67,7 @@ it('a title already cut with a literal ellipsis does not get a second one from t
   const t = container.querySelector('[data-row-title]') as HTMLElement;
   expect(t.textContent).toBe('Earlier note 1: the quiet');
   expect(t.className).toMatch(/\bline-clamp-1\b/);
-  expect(t).toHaveAttribute('title', 'Earlier note 1: the quiet column stays where it was');
+  expect(tipOf(t)).toBe('Earlier note 1: the quiet column stays where it was');
   // With no longer title behind it, a title that ends in dots is the whole title and keeps them.
   render(<Row title="Plain title..." />);
   expect(screen.getByText('Plain title...')).toBeInTheDocument();

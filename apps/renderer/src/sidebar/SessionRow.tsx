@@ -20,7 +20,7 @@ import { type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent
 import type { MoveTo } from './manualOrder';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
-import { Chip, type GlyphKind, type MenuEntry, Row, toast } from '../ui';
+import { Chip, type GlyphKind, type MenuEntry, Row, toast, Tooltip } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { agentOfSession, cliMarkLabel } from '../ui/CliMark';
 import { rowDot } from './rowDot';
@@ -225,6 +225,9 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   // ticket 1328: a chat stopped at a usage limit says "Limit reached · resets Mon 15:30" once (its own reset time), in place of the state word, the account tip and the raw sentence.
   const limitHover = limitLine(session, now);
   const hoverText = [fullName, place ?? '', limitHover || stateWord, limitHover ? '' : limitTip ?? '', modeWord, smartHover, cliName, modelBit ?? '', ...meta.filter((m) => m !== limitHover), chipText, stoppedHint, fullAsk].filter(Boolean).join(' \u00b7 ');
+  // ticket 1191: the chips a squeezed row drops are said in the title's kit tooltip (it was a browser title on the whole row).
+  const baseFull = (leaf ? workerTaskOf(session.id) : undefined) ?? session.titleFull;
+  const yieldedTip = yieldLevel >= 2 && chipText ? chipText : '';
   // ticket 1353: opening a chat from its row (a click or Enter) puts the caret in its message box, so the next key types.
   return (
     // ticket 1164 (K2): the row is the kit `Row` (list, 28): its outer element carries the reorder target, the yield measure and the data hooks; the meta sits on the Row's right edge and the hover actions overlay it.
@@ -232,7 +235,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
       <Row
         variant="list" size="md" selected={active || onScreen} onClick={() => { onSelect(); actions.focusComposer(); }}
         rootRef={rowBtn}
-        rootProps={{ 'data-menu-open': menuOpen || undefined, 'data-chat-row': session.id, 'data-limit-wait': limitWaitAt, 'data-chips-yielded': yieldLevel >= 2 || undefined, 'data-yield': yieldLevel || undefined, title: yieldLevel >= 2 && chipText ? chipText : undefined, ...target } as never}
+        rootProps={{ 'data-menu-open': menuOpen || undefined, 'data-chat-row': session.id, 'data-limit-wait': limitWaitAt, 'data-chips-yielded': yieldLevel >= 2 || undefined, 'data-yield': yieldLevel || undefined, ...target } as never}
         leading={<RowAgentMark session={session} />}
         trailing={
           <RowActions inRow label="Chat actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots}
@@ -240,12 +243,12 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
                     extra: branch?.copy ? [{ kind: 'item', id: 'remove-copy', label: WORKTREE_TASK.copy.remove, icon: Trash2, onSelect: () => useRemoveCopy.getState().open(session.id) }] : [] })} />
         }
         className={cn('group w-full', DROP_LINE)}
-        title={withoutInnerCutMark(title)} titleFull={(leaf ? workerTaskOf(session.id) : undefined) ?? session.titleFull}
+        title={withoutInnerCutMark(title)} titleFull={yieldedTip ? `${baseFull ?? withoutInnerCutMark(title)} \u00b7 ${yieldedTip}` : baseFull}
         meta={
           <span className="inline-flex items-center gap-1.5">
             {showMode && mode ? <ModeBadge info={mode} /> : null}
             {/* Owner (21 Nov): no words on a row at rest; the project of a row listed outside its group shows on hover (and is in the hover text). */}
-            {place ? <span data-row-place className="hidden max-w-24 truncate text-xs text-sidebar-subtle-foreground" title={place}>{place}</span> : null}
+            {place ? <Tooltip bare label={place}><span data-row-place className="hidden max-w-24 truncate text-xs text-sidebar-subtle-foreground">{place}</span></Tooltip> : null}
             {workers.length > 0 ? <span data-reveal-out className="inline-flex pl-2"><NestCount count={workers.length} label={LEAD.nest.countLabel(workers.length)} /></span> : null}
             {/* ticket 1259: the state mark sits at the right edge at rest (title first, like a list of mail); on hover or focus it gives its place to the age and the menu. */}
             {/* Design v5: one state mark at the right at rest and nothing else (the terminal and own-window marks show on hover, in the trail). */}

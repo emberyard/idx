@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { StopConfirm, useStopConfirm } from '../ui/StopConfirm';
 import { Button } from '../ui/Button';
 import { EmptyState } from '../ui/EmptyState';
+import { Tooltip } from '../ui/Tooltip';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
 import { pathOfFileUrl } from './addressInfo';
@@ -51,7 +52,7 @@ function DevServerRow({ projectId, server: s, rowCls, onOpen, remote }: { projec
       {startedBy || s.leaked ? (
         <p className="flex flex-wrap items-center gap-x-2 px-2 text-xs text-muted-foreground">
           {startedBy ? <span data-dev-server-chat className="min-w-0 truncate">{startedBy}</span> : null}
-          {s.leaked ? <span data-dev-server-leaked title={copy.leakedHelp} className="inline-flex items-center gap-1 text-muted-foreground"><TriangleAlert aria-hidden className="size-icon-sm" />{copy.leaked}</span> : null}
+          {s.leaked ? <Tooltip bare label={copy.leakedHelp}><span data-dev-server-leaked aria-description={copy.leakedHelp} className="inline-flex items-center gap-1 text-muted-foreground"><TriangleAlert aria-hidden className="size-icon-sm" />{copy.leaked}</span></Tooltip> : null}
         </p>
       ) : null}
       {confirm.asking ? <StopConfirm className="px-2" question={copy.stopQuestion(hp)} onConfirm={() => void stop()} onCancel={confirm.close} /> : null}

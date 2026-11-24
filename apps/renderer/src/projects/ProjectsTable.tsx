@@ -44,9 +44,11 @@ export function MiddlePath({ path, className }: { path: string; className?: stri
   const head = i > 0 ? shortPath(path.slice(0, i)) + '/' : '';
   const tail = i >= 0 ? path.slice(i + 1) : path;
   return (
-    <span title={path} className={cn('flex w-full min-w-0 text-xs text-muted-foreground', className)}>
-      <span className="min-w-0 truncate">{head}</span><span className="max-w-full shrink-0 truncate">{tail}</span>
-    </span>
+    <Tooltip bare label={path}>
+      <span aria-description={path} className={cn('flex w-full min-w-0 text-xs text-muted-foreground', className)}>
+        <span className="min-w-0 truncate">{head}</span><span className="max-w-full shrink-0 truncate">{tail}</span>
+      </span>
+    </Tooltip>
   );
 }
 
@@ -56,7 +58,7 @@ function StateNote({ card, now, name }: { card: ProjectCard | undefined; now: nu
   if (!card || card.computedAt === null || (card.state === 'active' && !card.suggestArchive)) return null;
   return (
     <span className="flex min-w-0 items-center gap-2 type-caption text-subtle-foreground" data-project-state={card.state}>
-      {card.state === 'active' ? null : <span title={sinceLine(card, now)} className="truncate">{PROJECT_CARDS.copy.states[card.state]}</span>}
+      {card.state === 'active' ? null : <Tooltip bare label={sinceLine(card, now)}><span aria-description={sinceLine(card, now)} className="truncate">{PROJECT_CARDS.copy.states[card.state]}</span></Tooltip>}
       {card.suggestArchive ? (
         <Tooltip label={PROJECT_CARDS.copy.suggestArchiveHint}>
           <TextLink data-project-suggest-archive={card.projectId} aria-label={`${PROJECT_CARDS.copy.suggestArchive}: ${name}`}
@@ -117,12 +119,15 @@ function Row({ r, now, where, active, selected, card, agents, clash, onHover, on
           <SandboxBadge project={i.project} />
           {i.project.pinned ? <Pin aria-label="Pinned" className="size-icon-status shrink-0 text-muted-foreground" /> : null}
         </span>
-        <span data-project-about={aboutState} title={hover || undefined} className="flex min-w-0 items-center gap-1.5 type-caption text-subtle-foreground">
-          {sandbox ? <span data-project-path title={i.project.path} className="shrink-0">{PROJECTS_PAGE.page.sandboxLine}</span>
-            : <span data-project-path title={i.project.path} className="flex min-w-0 shrink"><TruncatePath path={`${shortPath(i.project.path)}${clash && folderIdTail(i.project.path) ? ` ${folderIdTail(i.project.path)}` : ''}`} className="type-caption text-subtle-foreground" /></span>}
+        {/* ticket 1191: one kit tooltip for the line (the card's hover text, then the full path); the parts keep theirs as descriptions. */}
+        <Tooltip bare label={[hover, i.project.path].filter(Boolean).join('\n')}>
+        <span data-project-about={aboutState} aria-description={hover || undefined} className="flex min-w-0 items-center gap-1.5 type-caption text-subtle-foreground">
+          {sandbox ? <span data-project-path aria-description={i.project.path} className="shrink-0">{PROJECTS_PAGE.page.sandboxLine}</span>
+            : <span data-project-path aria-description={i.project.path} className="flex min-w-0 shrink"><TruncatePath path={`${shortPath(i.project.path)}${clash && folderIdTail(i.project.path) ? ` ${folderIdTail(i.project.path)}` : ''}`} className="pointer-events-none type-caption text-subtle-foreground" /></span>}
           {branch ? <><span aria-hidden>·</span><span className="flex min-w-0 max-w-1/3 shrink-0 items-center gap-1"><GitBranch aria-hidden className="size-icon-status shrink-0" /><span className="truncate">{branch}</span></span></> : null}
-          {card?.unsaved ? <><span aria-hidden>·</span><span data-project-unsaved title={unsavedWhy(card).join('; ')} className="shrink-0 text-attn-text">{PROJECT_CARDS.copy.unsaved}</span></> : null}
+          {card?.unsaved ? <><span aria-hidden>·</span><span data-project-unsaved aria-description={unsavedWhy(card).join('; ')} className="shrink-0 text-attn-text">{PROJECT_CARDS.copy.unsaved}</span></> : null}
         </span>
+        </Tooltip>
       </button>
       <StateNote card={card} now={now} name={name} />
       <StatusCell r={r} />

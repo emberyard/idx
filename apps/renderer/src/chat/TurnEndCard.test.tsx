@@ -5,6 +5,7 @@ import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { TurnEndCard } from './TurnEndCard';
+import { tipOf } from '../test/tooltip';
 
 const project = makeProject({ id: 'p1', path: '/tmp/idx/chat-1' });
 const state = { activeProjectId: 'p1', projects: { p1: project } };
@@ -29,7 +30,8 @@ describe('TurnEndCard', () => {
     // ticket 632: the file name first, its folder dim beside it; the full path is the tooltip
     expect(screen.getByText('README.md')).toBeInTheDocument();
     expect(screen.getByText('docs')).toHaveAttribute('data-changed-dir');
-    expect(screen.getByText('README.md')).toHaveAttribute('title', '/private/tmp/idx/chat-1/docs/README.md');
+    expect(screen.getByText('README.md')).not.toHaveAttribute('title');
+    expect(tipOf(screen.getByText('README.md'))).toBe('/private/tmp/idx/chat-1/docs/README.md');
     expect(screen.queryByText(/private/)).toBeNull();
   });
   it('a row opens Diff on that turn, scrolled to that file', async () => {

@@ -27,7 +27,7 @@ export const AUDIT = `(() => {
       const hasText = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
       if (hasText && /(hidden|clip)/.test(s.overflowX) && e.scrollWidth > e.clientWidth + 1) {
         if (s.textOverflow !== 'ellipsis') out.clipped.push(name(e) + ' ' + e.scrollWidth + '>' + e.clientWidth + ' "' + e.textContent.trim().slice(0, 24) + '"');
-        else { e.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })); if (!e.closest('[title]') && !e.querySelector('[title]')) out.notitle.push(name(e) + ' "' + e.textContent.trim().slice(0, 24) + '"'); }
+        else { e.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })); if (!e.closest('[title], [data-kit=truncate], [data-middle-cut], [data-path]') && !e.querySelector('[title]') && !e.getAttribute('aria-description') /* ticket 1191: a kit Truncate / MiddleText / path shows the cut text in the kit tooltip */) out.notitle.push(name(e) + ' "' + e.textContent.trim().slice(0, 24) + '"'); e.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, relatedTarget: document.body })); }
       }
       if (s.overflowX === 'visible' && !fixed && s.display !== 'inline' && s.display !== 'contents') {
         for (const c of e.children) {

@@ -61,7 +61,8 @@ describe('IDX-1215 D14: the terminal control keeps its place', () => {
     expect(group).not.toHaveClass('invisible');
     const cli = within(group).getByRole('radio', { name: CHAT_TERMINAL.copy.cliLabel('Claude') });
     expect(cli).toHaveAttribute('aria-disabled', 'true');
-    expect(cli).toHaveAttribute('title', expect.stringMatching(/\S/));
+    expect(cli).not.toHaveAttribute('title');
+    expect(cli.getAttribute('aria-description')).toMatch(/\S/);
     expect(cli.className).toContain('opacity-(--idx-effect-disabled-opacity)');
   });
   it('the dim is measurable: weaker than the live control and still above the 3:1 icon floor, in both themes and both looks', () => {

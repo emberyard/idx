@@ -469,21 +469,25 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
         )}
         {/* ticket 657: a local file has no word chip; its page icon sits in the field (the words stay for screen readers). */}
         {tag && tag !== 'file' ? (
-          <span data-address-tag={tag} title={BROWSER_LOAD.labelHelp[tag]}
+          <Tooltip bare label={BROWSER_LOAD.labelHelp[tag]}>
+          <span data-address-tag={tag} aria-description={BROWSER_LOAD.labelHelp[tag]}
             className={cn('max-w-address-tag shrink truncate rounded-sm px-1.5 py-0.5 text-xs', tag === 'insecure' ? 'bg-overlay-hover text-foreground' : 'bg-hover text-muted-foreground')}>
             {tag === 'insecure' ? <TriangleAlert aria-hidden className="mr-0.5 inline size-icon-sm align-text-bottom" /> : null}{BROWSER_LOAD.labels[tag]}
           </span>
+          </Tooltip>
         ) : null}
         {/* ticket 760: the slot shrinks (min-w-0, width auto so it can). Clip it: the input's intrinsic width
             otherwise paints over the next button once the bar is at the panel minimum (Annotate, ships On). */}
         <div className="relative flex min-w-0 flex-1 basis-16 overflow-hidden">
-          <Input ref={addressRef} aria-label={bar.address} className={cn('w-auto min-w-0 flex-1', fileShown && 'pl-8 text-transparent')} value={addressFocused ? address : readable(address)} title={address} onChange={(e) => setAddress(e.target.value)} placeholder={bar.addressPlaceholder}
+          <Tooltip bare label={addressFocused ? '' : fileShown ? `${address}\n${TABS.fileHelp}` : address}>
+          <Input ref={addressRef} aria-label={bar.address} aria-description={address} className={cn('w-auto min-w-0 flex-1', fileShown && 'pl-8 text-transparent')} value={addressFocused ? address : readable(address)} onChange={(e) => setAddress(e.target.value)} placeholder={bar.addressPlaceholder}
             onFocus={() => setAddressFocused(true)} onBlur={() => setAddressFocused(false)}
             onContextMenu={(e) => { if (page) { e.preventDefault(); setAddressMenu(true); } }} />
+          </Tooltip>
           {fileShown ? (
             // ticket 657: the file's name always shows; the folder (relative to the project) gives way first. Click = edit the full address.
             <div aria-hidden data-address-display className="pointer-events-none absolute inset-0 flex min-w-0 items-center gap-1.5 pl-2 pr-2 text-sm">
-              <span data-address-tag="file" title={TABS.fileHelp} className="flex shrink-0"><FileText className="size-icon-sm text-muted-foreground" /><span className="sr-only">{BROWSER_LOAD.labels.file}</span></span>
+              <span data-address-tag="file" className="flex shrink-0"><FileText className="size-icon-sm text-muted-foreground" /><span className="sr-only">{BROWSER_LOAD.labels.file}</span></span>
               <span className="flex min-w-0">
                 <span className="min-w-0 truncate text-muted-foreground [direction:rtl]"><bdi>{folderOf(shownUrl, projectPath) ?? ''}</bdi></span>
                 <span className="shrink-0 font-medium text-foreground">{fileNameOf(shownUrl)}</span>

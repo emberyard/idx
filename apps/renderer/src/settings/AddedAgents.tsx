@@ -3,7 +3,7 @@ import { plainError } from '../lib/plainError';
 import { ACP_COPY } from '@idx/protocol/config-acp-agents';
 import type { AcpAgentRow, AcpCatalogRow, AgentInventoryRow } from '@idx/protocol/schemas';
 import { useClient } from '../store/context';
-import { Button, Dialog, Field, Input, Row, Textarea, toast } from '../ui';
+import { Button, Dialog, Field, Input, Row, Textarea, toast, Tooltip } from '../ui';
 import { AccountList, useAccountsRefresh } from './Accounts';
 import { AnotherAccount } from './AnotherAccount';
 import { CliCard } from './CliCard';
@@ -113,7 +113,7 @@ export function AddedAgentCard({ agent, onChanged }: { agent: AcpAgentRow; onCha
     <CliCard id={agent.id} title={agent.name} mark={agent.mark || 'Aa'}
       rows={(
         <div className="flex flex-col gap-1 border-b border-border/70 px-4 py-2 text-xs text-muted-foreground">
-          <p className="truncate text-foreground" title={command}>{command}</p>
+          <Tooltip bare label={command}><p className="truncate text-foreground">{command}</p></Tooltip>
           <p>{agent.installedWhy}</p>
           {agent.note ? <p>{agent.note}</p> : null}
           {env ? <p className="whitespace-pre-wrap">{env}</p> : null}

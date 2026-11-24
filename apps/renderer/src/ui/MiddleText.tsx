@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { fitMiddle, fontOf, measureText, useFontsVersion } from './tabFit';
+import { useAnchoredTooltip } from './Tooltip';
 
 /** Cut `name` to `max` characters in the middle, keeping its start and its extension ("4722216…fb.png"). `max` counts the "…". */
 export function cutMiddle(name: string, max: number, tailChars = 2): string {
@@ -18,7 +19,7 @@ export function cutMiddle(name: string, max: number, tailChars = 2): string {
  * fills the box and no letter is ever half hidden. `reserve` px at the right end are left free (a close button that overlays them).
  * The accessible name is the whole text.
  */
-export function MiddleText({ text, reserve = 0, className }: { text: string; reserve?: number; className?: string }) {
+export function MiddleText({ text, reserve = 0, className, tip: withTip = true }: { text: string; reserve?: number; className?: string; /** ticket 1191: false when a parent already shows the whole text in its own tooltip (a path). */ tip?: boolean }) {
   const box = useRef<HTMLSpanElement>(null);
   const shownRef = useRef<HTMLSpanElement>(null);
   const [shown, setShown] = useState(text);
@@ -51,14 +52,16 @@ export function MiddleText({ text, reserve = 0, className }: { text: string; res
     }
   }, [shown, text, reserve]);
   const cut = shown !== text;
+  const tip = useAnchoredTooltip(cut && withTip ? text : undefined, box);
   // ticket 1345: the sizer (the whole text drawn by a pseudo-element, so it is not in the text content; invisible, no height) makes the box's natural width the WHOLE text's, as a truncating box has: in a
-  // row that sizes by content it gets back its room when the row widens (the cut text alone would keep it narrow). The hover title shows while cut.
+  // row that sizes by content it gets back its room when the row widens (the cut text alone would keep it narrow). The kit tooltip shows the whole text while cut.
   return (
-    <span ref={box} title={cut ? text : undefined} data-middle-cut={cut ? '' : undefined} className={cn('block min-w-0 overflow-hidden whitespace-nowrap', className)}>
+    <span ref={box} {...tip.handlers} aria-describedby={tip.describedBy} data-middle-cut={cut ? '' : undefined} className={cn('block min-w-0 overflow-hidden whitespace-nowrap', className)}>
       {/* Uncut, the text is drawn once and read as is. Cut, the drawn copy is hidden from readers and from a copy (select-none); the whole text is read and copied. */}
       <span ref={shownRef} aria-hidden={cut || undefined} data-middle-text className={cn('inline-block', cut && 'select-none')}>{shown}</span>
       <span aria-hidden data-middle-sizer data-full={text} className="invisible block h-0 overflow-hidden before:content-[attr(data-full)]" />
       {cut ? <span className="sr-only">{text}</span> : null}
+      {tip.node}
     </span>
   );
 }

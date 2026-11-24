@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { LAYOUT, USAGE_ACTIVITY } from '#config';
 import type { ActivityQuery, ActivityResult, ActivityRow, ActivityTotals } from '@idx/protocol/observability';
@@ -92,7 +92,7 @@ describe('Activity page: limits (ticket 1165)', () => {
     expect(within(work).getByRole('button', { name: 'Write the release note' })).toBeInTheDocument();
     // IDX-1183: no CLI reports paused chats; the card says "likely" and says why on hover.
     expect(within(work).getByTestId('activity-limit-paused')).toHaveAttribute('data-inferred');
-    expect(within(work).getByTestId('activity-limit-paused')).toHaveAttribute('title', expect.stringContaining('Inferred by IDX'));
+    expect(within(work).getByTestId('activity-limit-paused')).toHaveAttribute('aria-description', expect.stringContaining('Inferred by IDX'));
     const max = cards().find((x) => x.dataset.account === 'max')!;
     expect(max).toHaveTextContent('Near limit');
     expect(within(max).getAllByTestId('activity-limit-percent')[0]).toHaveTextContent('91%');
@@ -343,8 +343,11 @@ describe('IDX-1183: Activity when no cost is reported', () => {
     renderWithIdx(<ActivityPage />, { client: noCost(), state });
     const table = await screen.findByTestId('activity-by-cli-table');
     const cell = within(table).getAllByText('Not reported')[0]!;
-    expect(cell.closest('[title="Not reported"]')).not.toBeNull();
     expect(cell.className).toContain('sr-only');
+    // ticket 1191: the hover text is the kit tooltip, not a browser title.
+    expect(cell.closest('[title]')).toBeNull();
+    fireEvent.pointerEnter(cell.parentElement!);
+    expect((await screen.findByRole('tooltip', {}, { timeout: 2000 })).textContent).toBe('Not reported');
   });
   it('a failed limit read is not prefixed twice ("Could not read: Could not check")', async () => {
     expect(USAGE_ACTIVITY.page.copy.limits.failed('Could not check. The last figures stay as they were.')).toBe('Could not check. The last figures stay as they were.');

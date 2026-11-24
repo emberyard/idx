@@ -1,0 +1,14 @@
+import { act } from '@testing-library/react';
+
+/**
+ * ticket 1191: the hover text of an element is the kit tooltip, not a `title` attribute. Opens it the way the keyboard does (focus shows it at once),
+ * reads its words, and closes it again. Null when the element owes no tooltip (a line that fits).
+ */
+export function tipOf(el: Element): string | null {
+  // A focus after a pointer press (a test that clicked a menu open) does not show a tooltip; a key press first makes it a keyboard focus again.
+  act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift' })); el.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); });
+  const id = el.getAttribute('aria-describedby')?.split(' ').find((x) => document.getElementById(x)?.getAttribute('role') === 'tooltip');
+  const text = id ? document.getElementById(id)?.textContent ?? null : null;
+  act(() => { el.dispatchEvent(new FocusEvent('focusout', { bubbles: true })); });
+  return text;
+}

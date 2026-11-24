@@ -1,5 +1,5 @@
 import { cn } from '../lib/cn';
-import { Meter } from '../ui';
+import { Meter, Tooltip } from '../ui';
 
 /**
  * ticket 1164 (wave 3, lane K3): a plan window's bar. The kit `Meter` (4 high, ink below the warn line, `attn` from it, `danger` once reached, the words "not reported"
@@ -14,7 +14,7 @@ export function PaceMeter({ percent, evenPace, label, valueText, paceLabel, test
   return (
     <span className={cn('relative block h-1 min-w-8 flex-1', className)}>
       <Meter value={percent === undefined ? null : clampPct(percent)} label={label} valueText={valueText} {...(testId ? { testId } : {})} />
-      {evenPace !== undefined ? <span aria-hidden data-testid={paceTestId} data-pace={evenPace} title={paceLabel} className="absolute inset-y-0 w-px bg-foreground/70" style={{ left: `${clampPct(evenPace)}%` }} /> : null}
+      {evenPace !== undefined ? <Tooltip bare label={paceLabel ?? ''}><span aria-hidden data-testid={paceTestId} data-pace={evenPace} className="absolute inset-y-0 w-px bg-foreground/70" style={{ left: `${clampPct(evenPace)}%` }} /></Tooltip> : null}
     </span>
   );
 }

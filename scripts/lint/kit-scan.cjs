@@ -192,6 +192,7 @@ function classStrings(attrs) {
 }
 
 const strValue = (v) => (v === undefined ? undefined : /^["'](.*)["']$/s.exec(v)?.[1]);
+const NAMED_BY_TITLE = new Set(['iframe', 'webview', 'abbr']);
 const KIT_WITH_CLASS = new Set(['Button', 'IconButton', 'Input', 'Textarea', 'Select', 'SearchField', 'Card', 'Chip', 'Row', 'Notice', 'Badge', 'Meter', 'Table', 'Switch', 'Check', 'Segmented']);
 const OVERRIDE = /(?:^|[\s:!])(?:h-|px-|py-|rounded|bg-|text-(?:xs|sm|base)(?![\w-]))/;
 
@@ -218,6 +219,8 @@ function scanDesktop(src, { inUi = false } = {}) {
     if (/\btablist\b/.test(role)) add('hand-tablist');
     if (/\b(?:progressbar|meter)\b/.test(role)) add('hand-meter');
     if (['button', 'Button', 'IconButton', 'a'].includes(e.name) && a.title !== undefined) add('title-on-control');
+    // ticket 1191: browser hover text on any other element (a span, a cell, a row): the kit tooltip (Tooltip, or Truncate for cut text) says it. An iframe's title is its name.
+    else if (/^[a-z]/.test(e.name) && !NAMED_BY_TITLE.has(e.name) && a.title !== undefined) add('native-title');
     if (KIT_WITH_CLASS.has(e.name) && classStrings(a).some((c) => OVERRIDE.test(c))) add('kit-override');
     if ((e.name === 'Button' || e.name === 'IconButton') && a.variant !== undefined) add('deprecated-variant', literals(a.variant).filter((v) => /^(?:outline|ghost-muted|destructive)$/.test(v)).length);
     if (e.name === 'Badge' && a.tone !== undefined) add('deprecated-variant', literals(a.tone).filter((v) => /^(?:success|warning|error)$/.test(v)).length);

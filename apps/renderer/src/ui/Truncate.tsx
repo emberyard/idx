@@ -1,6 +1,7 @@
 import { memo, type ReactNode, type RefObject, useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { MiddleText } from './MiddleText';
+import { useAnchoredTooltip } from './Tooltip';
 
 const overflows = (el: HTMLElement): boolean => el.scrollWidth > el.clientWidth + 1;
 
@@ -72,11 +73,11 @@ export function withoutCutMark(text: string): string {
   return text.replace(/\s*(?:\u2026|\.{3})$/u, '');
 }
 
-type TruncateProps = { text: string; /** ticket 180: more text than is shown (a chat's uncut title); always the hover title when it differs from `text`. */ full?: string | undefined; /** Two lines wrap; the full title is the tooltip only while the second line still cuts it. */ lines?: 1 | 2; children?: ReactNode; className?: string } & { [k: `data-${string}`]: string | boolean | undefined };
+type TruncateProps = { text: string; /** ticket 180: more text than is shown (a chat's uncut title); always the hover tooltip when it differs from `text`. */ full?: string | undefined; /** Two lines wrap; the full title is the tooltip only while the second line still cuts it. */ lines?: 1 | 2; children?: ReactNode; className?: string } & { [k: `data-${string}`]: string | boolean | undefined };
 
 /**
- * One line that ends in "…" when it does not fit, with the full text as its hover title only while it is
- * actually cut off (a title on text you can already read is noise). Memoised: a parent re-render with the
+ * One line that ends in "…" when it does not fit, with the full text in the kit tooltip only while it is
+ * actually cut off (a tooltip on text you can already read is noise; ticket 1191: the kit tooltip, not the browser title). Memoised: a parent re-render with the
  * same text does not re-render (or re-measure) it.
  */
 export const TRUNCATE_VARIANTS = ['one-line', 'multi-line'] as const;
@@ -91,13 +92,14 @@ export const Truncate = memo(function Truncate({ text, full, lines = 1, children
     check();
     return watchResize(el, check);
   }, [text, className, lines]);
-  const title = full && full !== text ? full : over ? text : undefined;
+  const tipText = full && full !== text ? full : over ? text : undefined;
+  const tip = useAnchoredTooltip(tipText, ref);
   // One ellipsis, from CSS. A string that already ends in dots must not grow a second one when the box also cuts it.
   // A title that fits is shown as written, its own dots included (it is the whole title).
   const shown = over ? text.replace(/(?:\s*(?:\.{3}|\u2026))+\s*$/u, '').trimEnd() : text;
   // Clamped lines, not text-overflow on one nowrap line: a nowrap box cuts at the pixel, so the cut can land
   // after a space and read "column …". A clamped box breaks at a word first, so the dots follow the word.
-  return <span ref={ref} data-kit="truncate" data-variant={lines > 1 ? 'multi-line' : 'one-line'} {...data} title={title} className={cn('min-w-0 text-ellipsis whitespace-normal [overflow-wrap:anywhere]', lines > 1 ? 'line-clamp-2' : 'line-clamp-1', className)}>{children ?? shown}</span>;
+  return <span ref={ref} data-kit="truncate" data-variant={lines > 1 ? 'multi-line' : 'one-line'} {...data} {...tip.handlers} aria-describedby={tip.describedBy} className={cn('min-w-0 text-ellipsis whitespace-normal [overflow-wrap:anywhere]', lines > 1 ? 'line-clamp-2' : 'line-clamp-1', className)}>{children ?? shown}{tip.node}</span>;
 });
 
 /** Splits a path into its folder part (with the trailing slash) and its last segment. */
@@ -112,14 +114,17 @@ export function splitPath(path: string): { dir: string; base: string } {
  * words, stays). Full path on hover while cut off.
  */
 export const TruncatePath = memo(function TruncatePath({ path, className }: { path: string; className?: string }) {
+  const box = useRef<HTMLSpanElement>(null);
   const dirRef = useRef<HTMLSpanElement>(null);
   const baseRef = useRef<HTMLSpanElement>(null);
   const over = useOverflowing([dirRef, baseRef], [path, className]);
   const { dir, base } = splitPath(path);
+  const tip = useAnchoredTooltip(over ? path : undefined, box);
   return (
-    <span title={over ? path : undefined} data-path className={cn('flex min-w-0', className)}>
+    <span ref={box} data-path className={cn('flex min-w-0', className)} {...tip.handlers} aria-describedby={tip.describedBy}>
       {dir ? <span ref={dirRef} className="min-w-0 shrink truncate">{dir}</span> : null}
-      <span ref={baseRef} className="flex min-w-0 max-w-full shrink-0"><MiddleText text={base} className="min-w-0 flex-1" /></span>
+      <span ref={baseRef} className="flex min-w-0 max-w-full shrink-0"><MiddleText text={base} tip={false} className="min-w-0 flex-1" /></span>
+      {tip.node}
     </span>
   );
 });

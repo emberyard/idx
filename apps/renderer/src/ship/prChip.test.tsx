@@ -23,7 +23,8 @@ describe('PR chip and sidebar mark (spec 5.7)', () => {
     const chip = screen.getByTestId('pr-chip');
     expect(chip).toHaveTextContent('#894');
     expect(chip).toHaveTextContent('Checks failing');
-    expect(chip).toHaveAttribute('title', 'PR #894: 2 checks failing');
+    expect(chip).toHaveAttribute('aria-label', 'PR #894: 2 checks failing');
+    expect(chip).not.toHaveAttribute('title');
     expect(chip).toHaveAttribute('data-glyph', 'fail');
   });
 

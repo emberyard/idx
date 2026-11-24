@@ -7,6 +7,7 @@ import { renderWithIdx } from '../test/render';
 import { BackgroundWork, useDismissedJobs } from './BackgroundWork';
 import { backgroundJobs, failedJobs, jobPercent, jobTitle, runningWork, stuckVerdict } from './jobs';
 import type { TaskPart } from './timeline';
+import { tipOf } from '../test/tooltip';
 
 const task = (o: Partial<TaskPart> = {}): TaskPart => ({
   type: 'task', taskId: 'a', toolUseId: 'toolu_A', taskType: 'local_bash', description: 'npm run dev', status: 'running', background: true, startedAt: Date.now() - 65_000, ...o,
@@ -55,7 +56,8 @@ describe('ticket 393: Background work', () => {
     const strip = await openJobs(user);
     const row = strip.querySelector('[data-bg-job="d"]') as HTMLElement;
     expect(row.querySelector('[data-bg-name]')).toHaveTextContent('Console dev server');
-    expect(row.querySelector('[data-bg-name]')?.getAttribute('title')).toContain(sentence);
+    expect(row.querySelector('[data-bg-name]')).not.toHaveAttribute('title');
+    expect(tipOf(row.querySelector('[data-bg-name]')!)).toContain(sentence);
     expect(row.querySelector('[data-bg-meta]')).toHaveTextContent('1m');
     expect(within(row).queryByRole('meter')).toBeNull();
     expect(within(row).getByRole('button', { name: /^Stop/ })).toBeInTheDocument();
@@ -125,7 +127,8 @@ describe('ticket 393: Background work', () => {
     expect(row).not.toHaveTextContent('old SDK line');
     expect(within(row).getByRole('meter')).toHaveAttribute('aria-valuenow', '24');
     expect(row.querySelector('[data-bg-meta]')).toHaveTextContent('12 of 50 · ETA 3m10s');
-    expect(row.querySelector('[data-bg-name]')).toHaveAttribute('title', 'Command: npm run dev');
+    expect(row.querySelector('[data-bg-name]')).not.toHaveAttribute('title');
+    expect(tipOf(row.querySelector('[data-bg-name]')!)).toBe('Command: npm run dev');
     expect(asked[0]).toEqual({ sessionId: 's1', taskId: 'a' });
   });
   it('ticket 945: a running job whose output has not changed for the stuck minutes, with no processor sample, says "No output for …" with Keep waiting', async () => {
@@ -154,7 +157,7 @@ describe('ticket 393: Background work', () => {
     const x = screen.getByTestId('background-work').querySelector('[data-bg-job="detached-x-0"]') as HTMLElement;
     expect(x).toHaveAttribute('data-bg-detached');
     expect(x.querySelector('[data-bg-name]')).toHaveTextContent('pull2');
-    expect(x.querySelector('[data-bg-name]')?.getAttribute('title')).toMatch(/^Command: nohup python3 \/w\/pull2.py > up.log 2>&1\nStarted with & in a shell command/);
+    expect(tipOf(x.querySelector('[data-bg-name]')!)).toMatch(/^Command: nohup python3 \/w\/pull2.py > up.log 2>&1\nStarted with & in a shell command/);
     expect(within(x).getByRole('button', { name: /Stop pull2/ })).toBeInTheDocument();
     const y = screen.getByTestId('background-work').querySelector('[data-bg-job="detached-y-0"]') as HTMLElement;
     expect(within(y).queryByRole('button', { name: /Stop/ })).toBeNull();
@@ -177,7 +180,7 @@ describe('ticket 393: Background work', () => {
     const row = () => strip.querySelector('[data-bg-job="c"]') as HTMLElement;
     expect(row().querySelector('[data-bg-line]')).toHaveTextContent('Checking the login tests');
     expect(row().textContent).not.toMatch(/tokens/);
-    expect(row().querySelector('[data-bg-name]')?.getAttribute('title')).toContain('21.3k tokens');
+    expect(tipOf(row().querySelector('[data-bg-name]')!)).toContain('21.3k tokens');
     act(() => {
       store.setState((st) => ({
         messages: { ...st.messages, s1: st.messages.s1!.map((m) => m.id === 'task:c' ? { ...m, parts: m.parts.map((p) => (p.type === 'task' ? { ...p, summary: undefined } : p)) } : m) },

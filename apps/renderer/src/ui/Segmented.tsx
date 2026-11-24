@@ -1,6 +1,7 @@
 import { type KeyboardEvent, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { Select } from './Select';
+import { Tooltip } from './Tooltip';
 import { Truncate } from './Truncate';
 
 /** `disabled`: cannot be picked right now; `hint` then says why (tooltip). */
@@ -83,14 +84,16 @@ export function Segmented<V extends string>({ label, options, value, onValueChan
       {options.map((o) => {
         const on = o.value === value;
         return (
-          <button key={o.value} ref={(el) => { refs.current[o.value] = el; }} type="button" role="radio" aria-checked={on}
-            tabIndex={o.value === tabStop ? 0 : -1} title={o.hint} aria-label={o.badge ? `${o.label}, ${o.badge}` : undefined} aria-disabled={o.disabled || undefined} onClick={() => { if (!o.disabled) onValueChange(o.value); }}
+          <Tooltip key={o.value} bare label={o.hint ?? ''}>
+          <button ref={(el) => { refs.current[o.value] = el; }} type="button" role="radio" aria-checked={on}
+            tabIndex={o.value === tabStop ? 0 : -1} aria-description={o.hint} aria-label={o.badge ? `${o.label}, ${o.badge}` : undefined} aria-disabled={o.disabled || undefined} onClick={() => { if (!o.disabled) onValueChange(o.value); }}
             className={cn('inline-flex min-w-0 items-center rounded-sm border border-transparent px-2 font-medium whitespace-nowrap transition-quick focus-ring-inset',
               className?.includes('w-full') && 'flex-1 justify-center',
               size === 'xs' ? 'h-control-xs text-xs' : 'h-control-sm text-sm',
               on ? (o.quiet ? 'border-muted-foreground bg-transparent text-foreground-strong' : 'border-muted-foreground bg-overlay-selected text-foreground-strong') : o.disabled ? 'cursor-not-allowed text-muted-foreground opacity-(--idx-effect-disabled-opacity)' : 'text-muted-foreground hover:bg-overlay-hover hover:text-foreground active:bg-overlay-pressed')}>
             {o.badge ? <span className="inline-flex min-w-0 items-center gap-1"><Truncate text={o.label} /><span data-segment-badge className="shrink-0 rounded-sm bg-hover px-1 text-xs tabular-nums text-muted-foreground">{o.badge}</span></span> : <Truncate text={o.label} />}
           </button>
+          </Tooltip>
         );
       })}
     </div>

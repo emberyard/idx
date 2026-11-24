@@ -166,12 +166,12 @@ const ChatRow = memo(function ChatRow({ asks, c, idx, domId, now, active, picked
         </span>
         <span className="flex min-w-0 items-center gap-1.5 type-meta text-muted-foreground">
           {/* ticket 1345: a long project name shares the line (at most half of it) instead of squeezing the preview to a sliver. */}
-          <span className="min-w-0 max-w-[50%] shrink truncate @5xl/list:hidden" title={c.projectName}>{c.projectName}</span>
+          <Tooltip bare label={c.projectName}><span className="min-w-0 max-w-[50%] shrink truncate @5xl/list:hidden">{c.projectName}</span></Tooltip>
           {second ? <><span aria-hidden className="shrink-0 @5xl/list:hidden">·</span><span className={cn('min-w-0 truncate', !hit && asks && (c.session.status === 'error' ? 'text-danger' : 'text-attn-text'))} data-chat-second={hit ? 'hit' : asks ? 'asks' : 'preview'}>{hit ? <><span className="text-accent-text">{C.messageHit}: </span>{hit}</> : second}</span></> : null}
         </span>
       </span>
       {/* Wide list: the project gets its own column, so the line under the title is all preview. */}
-      <span className="hidden w-48 shrink-0 truncate type-meta text-muted-foreground @5xl/list:block @7xl/list:w-64" title={c.projectName}>{c.projectName}</span>
+      <Tooltip bare label={c.projectName}><span className="hidden w-48 shrink-0 truncate type-meta text-muted-foreground @5xl/list:block @7xl/list:w-64">{c.projectName}</span></Tooltip>
       <span className="hidden w-28 shrink-0 truncate type-meta text-muted-foreground @3xl/list:block">{statusWords(c)}</span>
       <span className="w-14 shrink-0 text-right type-meta tabular-nums text-muted-foreground">{formatAge(now - c.lastAt)}</span>
       <span data-reveal="" className="flex shrink-0 items-center gap-0.5 transition-quick" onClick={(e) => e.stopPropagation()}>
