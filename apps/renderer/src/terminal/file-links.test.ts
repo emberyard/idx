@@ -20,4 +20,39 @@ describe('ticket 365: terminal file links', () => {
     link!.activate({ button: 0, metaKey: true } as MouseEvent, link!.text);
     expect(open).toHaveBeenLastCalledWith(ctx, '/w/src/a.ts', 12, 5, true);
   });
+
+  it('IDX-1196: a newer provideLinks drops the older callback', async () => {
+    let first: (v: boolean) => void = () => {};
+    let second: (v: boolean) => void = () => {};
+    let n = 0;
+    const exists = () => new Promise<boolean>((resolve) => { if (n++ === 0) first = resolve; else second = resolve; });
+    const provider = fileLinkProvider(term('error at src/a.ts:12:5 here'), { ctx: () => ctx, resolve: (_c, p) => `/w/${p}`, exists, open: () => {} });
+    const calls: Array<ILink[] | undefined> = [];
+    provider.provideLinks(1, (l) => calls.push(l));
+    provider.provideLinks(1, (l) => calls.push(l));
+    first(true);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(calls).toEqual([]);
+    second(true);
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]?.[0]?.text).toBe('src/a.ts:12:5');
+  });
+
+  it('IDX-1196: a throwing resolve reports no links and does not reject', async () => {
+    const reasons: unknown[] = [];
+    const onRej = (reason: unknown) => { reasons.push(reason); };
+    process.on('unhandledRejection', onRej);
+    try {
+      const provider = fileLinkProvider(term('error at src/a.ts:12:5 here'), {
+        ctx: () => ctx, resolve: () => { throw new Error('bad path'); }, exists: async () => true, open: () => {},
+      });
+      const links = await new Promise<ILink[] | undefined>((resolve, reject) => {
+        provider.provideLinks(1, (l) => resolve(l));
+        setTimeout(() => reject(new Error('callback never ran')), 500);
+      });
+      expect(links).toBeUndefined();
+      await new Promise((r) => setTimeout(r, 0));
+      expect(reasons).toEqual([]);
+    } finally { process.off('unhandledRejection', onRej); }
+  });
 });
