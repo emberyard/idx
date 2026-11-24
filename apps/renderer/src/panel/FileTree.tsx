@@ -123,7 +123,7 @@ function Node({ root, version, node, depth, selected, tabStop, onSelect, onMenu 
         onKeyDown={(e) => { if (!special && onMenu && isContextMenuKey(e)) { e.preventDefault(); onMenu(node.path, e.currentTarget); } }}
         style={{ paddingInlineStart: `calc(var(--idx-size-spacing) * ${2 + depth * 3})` }}
         className={cn(
-          'flex h-control-sm w-full items-center gap-1.5 rounded-md pr-2 text-left text-sm transition-quick focus-ring-inset',
+          'flex min-h-control-sm w-full items-center gap-1.5 rounded-md pr-2 text-left text-sm transition-quick focus-ring-inset',
           special ? 'cursor-default' : 'hover:bg-overlay-hover',
           node.path === selected && 'bg-overlay-selected text-foreground-strong',
           dim && 'text-muted-foreground',

@@ -47,10 +47,10 @@ export function useCappedList<T>(items: readonly T[], opts: { cap: number; text:
 /** A compact filter box for a capped list. */
 export function ListFilter({ value, onChange, label, className }: { value: string; onChange(v: string): void; label: string; className?: string }) {
   return (
-    <div className={cn('flex h-control-sm items-center gap-1.5 rounded-md border border-field-border bg-background px-2', className)}>
+    <div className={cn('flex min-h-control-sm items-center gap-1.5 rounded-md border border-field-border bg-background px-2', className)}>
       <Search aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
       <input type="search" aria-label={label} placeholder={label} value={value} onChange={(e) => onChange(e.target.value)}
-        className="h-full min-w-0 flex-1 bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground" />
+        className="min-w-0 flex-1 bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground" />
     </div>
   );
 }
@@ -61,7 +61,7 @@ export function ShowAllButton({ list, noun, className }: { list: Pick<CappedList
   if (list.expanded && list.matching <= 0) return null;
   return (
     <button type="button" onClick={() => list.setExpanded(!list.expanded)}
-      className={cn('flex h-control-sm items-center px-2 text-left text-xs text-muted-foreground transition-quick hover:text-foreground', className)}>
+      className={cn('flex min-h-control-sm items-center px-2 text-left text-xs text-muted-foreground transition-quick hover:text-foreground', className)}>
       {list.expanded ? 'Show fewer' : `Show all ${list.matching} ${noun}`}
     </button>
   );

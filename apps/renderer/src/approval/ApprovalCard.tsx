@@ -161,7 +161,7 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
 
   const slot = compact ? SLOT_ROW : SLOT;
   const answerRow = state === 'undo' ? (
-        <div data-testid="approval-undo-line" role="status" className={cn('flex min-w-0 items-center justify-end gap-2', compact ? 'ml-auto shrink-0' : 'mt-4 w-full')}>
+        <div data-testid="approval-undo-line" role="status" className={cn('flex min-w-0 flex-wrap items-center justify-end gap-2', compact ? 'ml-auto shrink-0' : 'mt-4 w-full')}>
           <span className="min-w-0 flex-1 text-sm text-muted-foreground">{APPROVAL_FLOW.copy.allowing(flow.secondsLeft(Date.now()))}</span>
           <Button size="md" variant="secondary" data-testid="approval-deny" className={slot} onClick={click('deny')}>{denyLabel}</Button>
           <Button size="md" variant="secondary" data-testid="approval-undo" className={slot} onClick={flow.undo}>{APPROVAL_FLOW.copy.undo}</Button>
@@ -267,7 +267,7 @@ function RowHead({ permission, now, showProject, extra = null }: { permission: P
   return (
     <div data-testid="approval-row-head" className="flex min-h-6 min-w-0 items-center gap-1.5 group-label">
       <RiskLabel tier={tier} hint={hint} />
-      {showProject && project ? <><span aria-hidden className="text-muted-foreground">·</span><span className="shrink-0 text-muted-foreground">{project}</span></> : null}
+      {showProject && project ? <><span aria-hidden className="text-muted-foreground">·</span><span className="min-w-0 max-w-1/3 truncate text-muted-foreground" title={project}>{project}</span></> : null}
       <span aria-hidden className="text-muted-foreground">·</span>
       {session ? <CliMark session={session} /> : null}
       <span className="min-w-0 flex-1 truncate text-muted-foreground">{session ? sessionLabel(session) : NEEDS_YOU.label}</span>
