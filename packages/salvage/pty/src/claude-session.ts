@@ -17,18 +17,28 @@ export interface ClaudeSessionMatch {
 export async function findClaudeSession(o: ClaudeSessionMatch): Promise<{ file: string; sessionId: string } | null> {
   let files: string[]
   try { files = (await readdir(o.sessionsDir)).filter((f) => f.endsWith('.json')).sort() } catch { return null }
+  const floor = o.startedAt - o.startSkewMs
+  let best: { file: string; sessionId: string; startedAt: number } | null = null
   for (const file of files) {
     if (o.claimed.has(file)) continue
+    // Claim before the read. Two polls in one turn otherwise both pass the check and return the same file.
+    o.claimed.add(file)
     try {
       const s = JSON.parse(await readFile(join(o.sessionsDir, file), 'utf8')) as { sessionId?: unknown; cwd?: unknown; startedAt?: unknown }
-      if (typeof s.sessionId === 'string' && s.cwd === o.cwd && typeof s.startedAt === 'number' && s.startedAt > o.startedAt - o.startSkewMs) {
-        return { file, sessionId: s.sessionId }
-      }
+      const started = typeof s.startedAt === 'number' ? s.startedAt : NaN
+      if (typeof s.sessionId !== 'string' || s.cwd !== o.cwd || !(started >= floor)) { o.claimed.delete(file); continue }
+      const closer = best === null
+        || Math.abs(started - o.startedAt) < Math.abs(best.startedAt - o.startedAt)
+        || (Math.abs(started - o.startedAt) === Math.abs(best.startedAt - o.startedAt) && started >= o.startedAt && best.startedAt < o.startedAt)
+      if (!closer) { o.claimed.delete(file); continue }
+      if (best) o.claimed.delete(best.file)
+      best = { file, sessionId: s.sessionId, startedAt: started }
     } catch {
-      // half-written file: next tick will see it complete
+      // half-written file: next tick will see it complete, so it must not stay claimed
+      o.claimed.delete(file)
     }
   }
-  return null
+  return best ? { file: best.file, sessionId: best.sessionId } : null
 }
 
 export interface WatchClaudeSessionOptions extends ClaudeSessionMatch {
@@ -49,8 +59,8 @@ export function watchClaudeSessionId(o: WatchClaudeSessionOptions): SessionWatch
     if (cancelled) return
     attempts++
     const hit = await findClaudeSession(o)
-    if (cancelled) return
-    if (hit) { o.claimed.add(hit.file); settle(hit.sessionId); return }
+    if (cancelled) { if (hit) o.claimed.delete(hit.file); return }
+    if (hit) { settle(hit.sessionId); return }
     if (attempts >= o.maxAttempts) { settle(null); return }
     timer = setTimeout(() => void tick(), o.intervalMs)
   }
