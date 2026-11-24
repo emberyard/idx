@@ -54,7 +54,7 @@ export const PHONE_COMPAT = {
     { id: 'queue.edit', since: '0.1.86', methods: ['session.cancelQueued'] },
     { id: 'review.ship', since: '0.1.82', methods: ['pr.status', 'pr.checks', 'review.get', 'pr.failureReport', 'pr.sendFailure'] },
     // A chat with no project. Macs through 0.1.84 do not list this method; the phone must not call it (NotSupported, never a raw refusal).
-    { id: 'quick.chat', since: '0.1.85', methods: ['session.quickStart'] },
+    { id: 'quick.chat', since: '0.1.87', methods: ['session.quickStart'] },
     // IDX-1247: voice notes turned into text on the Mac. An older Mac does not list it; the phone says "update IDX on the Mac" (or uses the iPhone's own speech).
     { id: 'voice.notes', since: '0.1.89', methods: ['voice.status', 'voice.transcribe'] },
     // IDX-897: chats waiting for a usage limit to reset. An older Mac does not list it; the phone shows no waiting line.
