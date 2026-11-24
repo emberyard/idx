@@ -327,6 +327,7 @@ try {
   check('202: High went to the running CLI as apply_flag_settings effortLevel (session only)', !!applied, applied);
   const chipNow = await until('chip says High', async () => { const t = await M.eval(`document.querySelector('[data-picker=model]')?.innerText ?? ''`); return /High$/.test(t) ? t : null; }, 4000).catch(() => M.eval(`document.querySelector('[data-picker=model]')?.innerText ?? null`));
   check('202: the chat keeps it and the chip says High', /High$/.test(chipNow ?? '') && (await host.call('session.list', { projectId: project.id })).find((x) => x.id === c.id)?.chatOptions?.effort === 'high', { chipNow, stored: (await host.call('session.list', { projectId: project.id })).find((x) => x.id === c.id)?.chatOptions });
+  await M.eval(`document.querySelector('[data-model-tray] [data-model-search]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); // ticket 1388: a pick keeps the picker open
   await send(c, 'hello'); await calm(c); // IDX-310: an empty chat has no title or Chat menu yet; they appear with the first message
   // ticket 632 (menus audit): Fast mode and Output style left the chat menu; the composer's Chat settings carries them.
   await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);

@@ -4,3 +4,4 @@ export function trayGroups(inUseLabel: string): TrayGroup[];
 export function agentMark(agent: string): { pressed: boolean; limit: string | null; label: string } | null;
 export function showAgent(agent: string): boolean;
 export function pickInTray(re: string | null, account?: { id: string; agent: string } | null): boolean;
+export function closeTray(): boolean;

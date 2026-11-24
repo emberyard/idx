@@ -132,7 +132,7 @@ describe('ticket 1388: the start screen is a place in the trail', () => {
     const { store, actions } = setup();
     actions.selectSession('p1', 'b');
     void actions.newChat();
-    expect(store.getState()).toMatchObject({ activeProjectId: null, view: 'chat', homeIn: null });
+    expect(store.getState()).toMatchObject({ activeProjectId: null, view: 'chat', homeIn: 'p1' });
     expect(trail(store)).toEqual(['p1/a', 'p1/b', '~start/null']);
     expect(actions.historyStep(-1)).toBe(true);
     expect(store.getState().activeProjectId).toBe('p1');

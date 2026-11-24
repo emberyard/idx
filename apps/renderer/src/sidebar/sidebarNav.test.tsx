@@ -1,3 +1,4 @@
+import { homeTargetProject } from '../store/selectors';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { GLOSSARY, NEEDS_YOU, SIDEBAR_NAV } from '#config';
@@ -123,7 +124,8 @@ describe('IDX-249 sidebar folds', () => {
     await user.click(nav);
     await waitFor(() => expect(store.getState().activeProjectId).toBeNull());
     expect(store.getState().view).toBe('chat');
-    expect(store.getState().homeIn).toBeNull();
+    expect(store.getState().homeIn).toBe('p1'); // the project in front stays selected in the In row: a chat started there goes to it
+    expect(homeTargetProject(store.getState())).toBe('p1');
   });
 
   it('ticket 1259: New chat always shows its key, with a project in front too (⌘N follows the project in front, ticket 1162)', () => {

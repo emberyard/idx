@@ -1182,8 +1182,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     set({ homeIn: projectId });
   };
 
-  // A project's own window stays on its project. In a main window New chat is always the start screen (no project, with Recent); the In chip picks a
-  // project, and a project's own "New chat" row starts there (ticket 1388).
+  // A project's own window stays on its project. In a main window New chat is always the start screen (with Recent), with the project in front kept
+  // selected in its In row; a project's own "New chat" row starts there too (ticket 1388).
   const openNewChat = () => set((s) => {
     const own = focusedProjectId(s);
     if (own) {
@@ -1193,9 +1193,13 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         draft: { ...s.draft, ...draftDefaults(s, own) },
       };
     }
+    // The project in front stays selected in the start screen's In row (so a chat started there still goes to it); a start screen already open keeps its
+    // choice; with nothing in front (launch, Home, a quick chat) no project is selected.
+    const front = s.activeProjectId ? thisProjectId(s) : null;
+    const keep = front && !isQuickChat(s.projects[front]) ? front : s.activeProjectId ? null : s.homeIn ?? null;
     return {
     activeProjectId: null,
-    homeIn: null,
+    homeIn: keep,
     windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, null),
     view: 'chat',
     composerFocus: s.composerFocus + 1,

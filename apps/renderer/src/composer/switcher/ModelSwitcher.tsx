@@ -3,7 +3,7 @@ import { formatShortcut, relativeAge } from '../../lib/format';
 import { useUsedModelEntries } from '../../chat/usedModels';
 import { CustomModelDialog, nextCustomList } from '../CustomModelDialog';
 import { Check, ChevronDown, SlidersHorizontal, Star } from 'lucide-react';
-import { type KeyboardEvent, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import type { ModelInfo, PermissionMode, Profile } from '../../host/rpc';
 import { MeteredConfirm } from '../../accounts/parts';
@@ -560,6 +560,14 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     return Math.max(S.menuChromePx + S.menuEffortPx + 96, Math.min(S.menuMaxHeightPx, room !== null && room > 0 ? room : S.menuMaxHeightPx));
   });
   const boxH = `min(${boxPx}px, ${S.menuMaxVh}vh)`;
+  // Ticket 1388: the height is the content's (never a blank band under the last row), capped at the maximum, measured once the lists are in (or after a
+  // short wait) and then kept while the menu is open: a shorter filter does not shrink it, a longer list scrolls.
+  const trayRef = useRef<HTMLDivElement>(null);
+  const [frozenH, setFrozenH] = useState<number | null>(null);
+  const measure = () => { const h = trayRef.current?.getBoundingClientRect().height ?? 0; if (h > 0) setFrozenH(Math.ceil(h)); };
+  const everyLoaded = accounts.length > 0 && accounts.every((a) => loadedOf(a.id));
+  useLayoutEffect(() => { if (frozenH === null && everyLoaded && visible.length > 0) measure(); }); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const t = window.setTimeout(measure, 700); return () => window.clearTimeout(t); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const hiddenGroups = groups.filter((g) => shownAccounts(g).length === 0);
   const hiddenCount = hiddenPref.length;
   const filtersOn = quick.length > 0 || hiddenCount > 0;
@@ -607,7 +615,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     <>
       <KitPopover open={!dialogOpen} onOpenChange={(o) => { if (!o) done(); }} anchorRef={anchorRef} label={C.label} side={chatId === null ? 'bottom' : 'top'} align="end"
         initialFocusRef={search} className="overflow-y-hidden p-0">
-        <div id={trayId(scope)} data-model-tray data-menu-width={contentW} data-menu-height={boxPx} style={{ width: panelW, height: boxH }} className="flex max-w-full flex-col text-foreground" onKeyDown={onRootKey}>
+        <div id={trayId(scope)} data-model-tray data-menu-width={contentW} data-menu-height={frozenH ?? boxPx} ref={trayRef} style={{ width: panelW, ...(frozenH !== null ? { height: `min(${frozenH}px, ${boxH})` } : { maxHeight: boxH }) }} className="flex max-w-full flex-col text-foreground" onKeyDown={onRootKey}>
           <div className="shrink-0 border-b border-border px-1 pt-1">
             <SearchField size="sm" value={query} onValueChange={(v) => { setQuery(v); setExpanded(false); }} label={C.searchLabel} placeholder={C.searchPlaceholder}
               className="border-0 has-[:focus-visible]:outline-0" inputRef={search} onKeyDown={onKey} inputProps={{ 'data-model-search': '' } as never} listbox={{ expanded: true, controls: listId, activeId: active ? `${listId}-opt-${active}` : null, combobox: true }} />
