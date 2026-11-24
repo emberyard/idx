@@ -25,7 +25,7 @@ if (typeof window !== 'undefined') {
 let lastClosedAt = -Infinity;
 const warm = (): boolean => Date.now() - lastClosedAt < RENDERER.tooltipWarmMs;
 /**
- * ticket 1191 (review of #1378): one tooltip per window, as the browser `title` did. Anchors nest (a Time lane gap inside the day,
+ * ticket 1191 (review of PR 1378): one tooltip per window, as the browser `title` did. Anchors nest (a Time lane gap inside the day,
  * a CliMark inside a usage row), and each enters on the same pointer move, outer first. The newest ask closes the one before it, so
  * the innermost anchor wins. Module state: the close of the tooltip that is open or about to open.
  */

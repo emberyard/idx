@@ -93,7 +93,7 @@ export const Truncate = memo(function Truncate({ text, full, lines = 1, children
     return watchResize(el, check);
   }, [text, className, lines]);
   const tipText = full && full !== text ? full : over ? text : undefined;
-  // ticket 1191 (review of #1378): words the line does not show stay its accessible description (the old `title` gave that);
+  // ticket 1191 (review of PR 1378): words the line does not show stay its accessible description (the old `title` gave that);
   // the tooltip then adds no aria-describedby, so a screen reader reads them once.
   const tip = useAnchoredTooltip(tipText, ref, { describe: !(full && full !== text) });
   // One ellipsis, from CSS. A string that already ends in dots must not grow a second one when the box also cuts it.

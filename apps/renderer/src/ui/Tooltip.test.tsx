@@ -59,7 +59,7 @@ it('Truncate, StatusGlyph and Fold set no browser title; their hover text is the
   expect(screen.getAllByRole('tooltip').some((n) => n.textContent === 'Finished an hour ago')).toBe(true);
 });
 
-// ticket 1191 (review of #1378): nested anchors (a lane gap inside the day, a CliMark inside a usage row) each get pointerenter.
+// ticket 1191 (review of PR 1378): nested anchors (a lane gap inside the day, a CliMark inside a usage row) each get pointerenter.
 // One tooltip per window, as the browser title did: the inner anchor wins.
 it('nested anchors: hovering the inner one shows exactly one tooltip, the inner one', async () => {
   const { resetTooltipWarmth } = await import('./Tooltip');

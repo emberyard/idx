@@ -34,9 +34,9 @@ const toggle = (id: string) => document.querySelector<HTMLElement>(`[data-nest-t
 /** ticket 1191: hover text is the kit tooltip now (no browser title): point at the element and read the tooltip it names. */
 async function hoverTip(el: Element): Promise<string> {
   fireEvent.pointerEnter(el);
-  await waitFor(() => expect(el.getAttribute('aria-describedby')).toBeTruthy(), { timeout: 3000 });
-  const id = el.getAttribute('aria-describedby')!.split(' ').pop()!;
-  return document.getElementById(id)?.textContent ?? '';
+  // One tooltip per window; a cut title carries its full text as aria-description, so it adds no aria-describedby.
+  await waitFor(() => expect(document.querySelector('[role="tooltip"]')).not.toBeNull(), { timeout: 3000 });
+  return document.querySelector('[role="tooltip"]')?.textContent ?? '';
 }
 
 describe('IDX-1329 the nesting rules (pure)', () => {
@@ -173,6 +173,7 @@ describe('IDX-1329 nesting in the Pinned group, in a window of one project, and 
     renderWithIdx(<Sidebar />, { client: host(taskLinks), state: state(sessions) });
     await waitFor(() => expect(nestOf('lead')).not.toBeNull());
     expect(await hoverTip(chatRow('w2')!.querySelector('[data-row-title]')!)).toBe(taskLinks[0]!.task);
+    expect(chatRow('w2')!.querySelector('[data-row-title]')).toHaveAttribute('aria-description', taskLinks[0]!.task);
   });
 });
 
