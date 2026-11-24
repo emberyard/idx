@@ -132,6 +132,21 @@ describe('Reports tab and Browser tab (ticket 658, ticket 1247: a browser is a b
     expect(localStorage.getItem('idx.browserReports.open.p1')).toBe('0');
   });
 
+  it('IDX-1196: a failed reports fetch stays empty and a live push still fills the list', async () => {
+    const reasons: unknown[] = [];
+    const onRej = (reason: unknown) => { reasons.push(reason); };
+    process.on('unhandledRejection', onRej);
+    vi.mocked(pm().browser.reports).mockRejectedValue(new Error('no reports'));
+    try {
+      await mount([{ ...site, active: true }]);
+      expect(await screen.findByText('No reports yet')).toBeInTheDocument();
+      await new Promise((r) => setTimeout(r, 0));
+      expect(reasons).toEqual([]);
+      act(() => pushReports(REPORTS));
+      expect(await screen.findByRole('list', { name: 'Reports' })).toBeInTheDocument();
+    } finally { process.off('unhandledRejection', onRej); }
+  });
+
   it('no report open: the list is the whole tab (no address bar, no page); no reports at all: it says what Reports is for', async () => {
     await mount([{ ...site, active: true }]);
     await screen.findByTestId('reports-body');
