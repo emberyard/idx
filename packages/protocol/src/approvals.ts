@@ -58,8 +58,21 @@ export function APP_DATA_REASON(what: string, how: 'read' | 'write' | 'line' = '
   if (/(^|[\s/'"=])host\.json\b/.test(t)) return c.connection(verb, PRODUCT_NAME);
   return c.folder(verb, PRODUCT_NAME);
 }
-/** Programs that only print what they are given or what they find (with no write flag). */
-const LOOK_ONLY = new Set(['ls', 'cat', 'head', 'tail', 'wc', 'grep', 'rg', 'egrep', 'fgrep', 'sort', 'uniq', 'echo', 'printf', 'stat', 'file', 'du', 'jq', 'cut', 'tr', 'awk', 'column', 'test', '[', 'true', ':', 'cd', 'pwd', 'tree', 'nl', 'xxd', 'od', 'hexdump', 'shasum', 'md5', 'basename', 'dirname', 'realpath', 'readlink', 'find', 'sed', 'less', 'more', 'bat', 'eza', 'exa', 'fd', 'ag']);
+/**
+ * Programs that only print what they are given or what they find, with no way to write a file or run another program from their own
+ * arguments. Left out on purpose: sort (-o), uniq (2nd file), tree (-o), xxd (-r), awk (system()), sed (w), find (-fprint, -exec).
+ */
+const LOOK_ONLY = new Set(['ls', 'cat', 'head', 'tail', 'wc', 'grep', 'rg', 'egrep', 'fgrep', 'echo', 'printf', 'stat', 'file', 'du', 'jq', 'cut', 'tr', 'column', 'test', '[', 'true', ':', 'cd', 'pwd', 'nl', 'od', 'hexdump', 'shasum', 'md5', 'basename', 'dirname', 'realpath', 'readlink', 'less', 'more']);
+/** sqlite3 dot-commands that write a file, run a program or open another database: `-readonly` does not stop them. */
+const SQLITE_ACTS = /(^|[\s;'"])\.(shell|system|output|once|save|backup|import|load|excel|restore|clone|log|trace|open|read|cd)\b/i;
+/**
+ * IDX-1404: an `sqlite3` call that can only read: `-readonly`, no dot-command that writes or runs something, no start-up file (`-init`),
+ * no `-cmd`. Words as split by `splitCommand` (program first).
+ */
+export function sqliteReadsOnly(words: readonly string[]): boolean {
+  if (!words.includes('-readonly') && !words.includes('--readonly')) return false;
+  return !words.some((w) => w === '-init' || w === '--init' || w === '-cmd' || w === '--cmd' || SQLITE_ACTS.test(w));
+}
 /** IDX-1404: a shell line whose every step only looks (`sqlite3 -readonly`, `ls`, `| head`), with no file written. */
 function onlyReads(line: string): boolean {
   const { segments, substitution } = splitCommand(line);
@@ -69,9 +82,11 @@ function onlyReads(line: string): boolean {
     const w = s.words.filter((x) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(x));
     if (w.length === 0) return true;
     const cmd = (w[0]!.split('/').pop() ?? '').toLowerCase();
-    if (cmd === 'sqlite3') return w.includes('-readonly') || w.includes('--readonly');
-    if (cmd === 'sed') return !w.some((x) => /^-[a-z]*i/.test(x) || x === '--in-place');
-    if (cmd === 'find') return !w.some((x) => ['-delete', '-exec', '-execdir', '-ok', '-okdir'].includes(x));
+    if (cmd === 'sqlite3') return sqliteReadsOnly(w);
+    // awk prints unless its program runs a command or writes: `system(`, `getline`, a `>` or a `| "cmd"` inside it.
+    if (cmd === 'awk') return !w.slice(1).some((x) => !x.startsWith('-F') && /system\s*\(|getline|>|\|\s*"/.test(x));
+    if (cmd === 'sort') return !w.some((x) => /^-[A-Za-z]*o/.test(x) || x.startsWith('--output'));
+    if (cmd === 'uniq') return w.slice(1).filter((x) => !x.startsWith('-')).length <= 1;
     return LOOK_ONLY.has(cmd);
   });
 }

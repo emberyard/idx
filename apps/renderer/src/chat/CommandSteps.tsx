@@ -144,11 +144,11 @@ export function CommandSteps({ command, d, held, expanded = false, calm = false 
 }
 
 /**
- * IDX-1404: the approval card shows the command WHOLE, as the agent wrote it, with its own line breaks: never cut into fragments at `|`
+ * ticket 1404: the approval card shows the command WHOLE, as the agent wrote it, with its own line breaks: never cut into fragments at `|`
  * (the owner saw "| awk", "| tr -s ' '", "| head -8" as separate rows of one read-only query). A long command folds to its first
  * `collapsedLines` lines with "Show the whole command"; Review (`expanded`) shows it all. One red mark when a step deletes or can spend.
  * ticket 753 kept: in a long line, the step Bypass held is pinned above the command with its own reason, so it is not lost among the
- * read-only ones. `pinHeld` false = the card's reason already covers the whole line (IDX's own data): nothing is pinned.
+ * read-only ones. `pinHeld` false = the card's reason already covers the whole line (the app's own data): nothing is pinned.
  */
 export function WholeCommand({ command, d, held, pinHeld = true, expanded = false, calm = false }: { command: string; d: CommandDescription; held?: readonly { text: string; reason: string }[]; pinHeld?: boolean; expanded?: boolean; calm?: boolean }) {
   const [openOwn, setOpen] = useState(false);

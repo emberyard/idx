@@ -1,4 +1,4 @@
-import { approvalForCommand, splitCommand, zoneOf, type JudgeContext, type Segment } from './approvals.js';
+import { approvalForCommand, splitCommand, sqliteReadsOnly, zoneOf, type JudgeContext, type Segment } from './approvals.js';
 import { APPROVALS } from './config.js';
 import { APPROVAL_CARD } from './config-approval-card.js';
 import { cloudAction, splitSteps } from './command-steps.js';
@@ -61,7 +61,7 @@ function segmentTitle(seg: Segment, ctx: JudgeContext | null): string {
   if (cloud) return cloud.verb === 'read' ? T.cloudRead(cloud.provider) : cloud.verb === 'delete' ? T.cloudDelete(cloud.provider) : T.cloud(cloud.provider);
   if (['kill', 'pkill', 'killall'].includes(cmd)) return T.stop;
   // IDX-1404: `sqlite3 -readonly db "select …"` reads a database; any other sqlite3 call may change it.
-  if (cmd === 'sqlite3') return words.includes('-readonly') || words.includes('--readonly') ? T.readDatabase : T.database;
+  if (cmd === 'sqlite3') return sqliteReadsOnly(words) ? T.readDatabase : T.database;
   if (PACKAGERS.includes(cmd)) {
     const p = positional(words, 1, APPROVALS.packagerValueFlags);
     const s0 = p[0] ?? '';
@@ -171,6 +171,9 @@ export function commandTitle(command: string, ctx: JudgeContext | null = null, h
     return { s, rank: RANK[r.level] + (secret ? 0.5 : 0), secret, print: /^Prints/.test(r.reason) };
   };
   type Rated = ReturnType<typeof rate>;
+  // On a tie, a step that says what it is ("Read a database") beats a generic look ("List files").
+  const generic = new Set<string>([T.read, T.search, T.list, T.gitLook, T.setup, T.command]);
+  const scoreOf = (r: Rated): number => r.rank * 2 + (r.secret || !generic.has(segmentTitle(r.s, ctx)) ? 1 : 0);
   const collect = (keepSetup: boolean): { lead: Rated; texts: string[] }[] => {
   const steps: { lead: Rated; texts: string[] }[] = [];
   // `DB=…/idx.db; sqlite3 "$DB"`: the step is judged with the value the line gave the name, as the Bypass classifier does.
@@ -189,7 +192,8 @@ export function commandTitle(command: string, ctx: JudgeContext | null = null, h
     // `xargs rm` at the end of a pipe deletes: it still leads. Other readers only shape what the first stage printed.
     const doers = real.filter((x) => x.stage === 0 || !READERS.includes(base(x.s.words[0] ?? '')) || base(x.s.words[0] ?? '') === 'xargs' || x.s.redirects.length > 0);
     const rated = (doers.length > 0 ? doers : real).map((x) => rate(x.s));
-    const lead = rated.reduce((a, b) => (b.rank > a.rank ? b : a));
+    // The stage that says the most names the step; on a tie the LATER stage wins (`cat secret | curl -d @- …` sends it).
+    const lead = rated.reduce((a, b) => (scoreOf(b) >= scoreOf(a) ? b : a));
     steps.push({ lead, texts: segs.map((x) => x.own) });
   }
   return steps;
@@ -200,9 +204,7 @@ export function commandTitle(command: string, ctx: JudgeContext | null = null, h
   if (steps.length === 0) return T.command;
   // A step Bypass held names the card: it is the reason the card is here.
   const heldSteps = held.length > 0 ? steps.filter((st) => st.texts.some((t) => held.some((h) => h.trim() === t.trim() || h.includes(t)))) : [];
-  // On a tie, a step that says what it is ("Read a database") beats a generic look ("List files").
-  const generic = new Set<string>([T.read, T.search, T.list, T.gitLook, T.setup, T.command]);
-  const score = (st: { lead: Rated }): number => st.lead.rank * 2 + (generic.has(segmentTitle(st.lead.s, ctx)) ? 0 : 1);
+  const score = (st: { lead: Rated }): number => scoreOf(st.lead);
   const best = (list: { lead: Rated; texts: string[] }[]) => list.reduce((a, b) => (score(b) > score(a) ? b : a));
   const heldStep = heldSteps.length > 0 ? best(heldSteps) : undefined;
   // Secrets first: a step that reads or prints a secret names the card, whatever else the line does.

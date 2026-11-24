@@ -10,7 +10,7 @@ import { sessionLabel } from '../store/selectors';
 import { toast } from '../ui';
 import { judgeContextOf } from './riskWord';
 
-/** IDX-1404: a shell request is named by what it does (the card's own title), never by its raw command. */
+/** ticket 1404: a shell request is named by what it does (the card's own title), never by its raw command. */
 function arrivalText(who: string, p: Permission): string {
   const command = p.tool === 'Bash' && typeof (p.input as { command?: unknown } | null)?.command === 'string' ? (p.input as { command: string }).command : null;
   if (!command) return `${who} wants ${askText(p)}`;
