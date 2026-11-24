@@ -25,9 +25,9 @@ describe('ticket 916: Bypass kinds in Settings (Run and tell me by default, Ask 
     const group = (k: keyof typeof BYPASS_HELD.categories) => screen.findByRole('radiogroup', { name: BYPASS_HELD.copy.choiceLabel(BYPASS_HELD.categories[k].label) });
     for (const k of BYPASS_HELD.rowOrder) expect(within(await group(k)).getByRole('radio', { name: BYPASS_HELD.copy.notifyChoice })).toHaveAttribute('aria-checked', 'true');
     expect(document.querySelectorAll('[data-bypass-group]')).toHaveLength(3);
-    expect(document.querySelectorAll('[data-held-category]')).toHaveLength(11);
+    expect(document.querySelectorAll('[data-held-category]')).toHaveLength(12); // IDX-1406: + Touch IDX’s own data
     expect(document.querySelectorAll('[data-setting-key=approvalBypassHeld]')).toHaveLength(1);
-    expect([...document.querySelectorAll('[data-bypass-group]')].map((g) => g.querySelectorAll('[data-held-category]').length)).toEqual([3, 3, 5]);
+    expect([...document.querySelectorAll('[data-bypass-group]')].map((g) => g.querySelectorAll('[data-held-category]').length)).toEqual([3, 3, 6]);
     await user.click(within(await group('publish')).getByRole('radio', { name: BYPASS_HELD.copy.holdChoice }));
     await waitFor(() => expect(sets.at(-1)).toEqual({ approvalBypassHeld: ['publish'] }));
     await user.click(within(await group('spend')).getByRole('radio', { name: BYPASS_HELD.copy.holdChoice }));
