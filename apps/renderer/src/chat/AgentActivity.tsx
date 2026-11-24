@@ -170,7 +170,8 @@ export const isBackgroundReply = (p: NoticePart): boolean => {
 };
 /** The name of a background task from its own task part (the description the agent gave it), when the chat has it. */
 function taskDescription(messages: readonly { parts: readonly { type: string }[] }[] | undefined, taskId: string): string | null {
-  for (const m of messages ?? []) for (const p of m.parts) if (p.type === 'task' && (p as TaskPart).taskId === taskId && (p as TaskPart).description) return (p as TaskPart).description.split('\n')[0]!.trim() || null;
+  // ticket 1404: the agent's own words for the job (kept on the task) before its raw command.
+  for (const m of messages ?? []) for (const p of m.parts) if (p.type === 'task' && (p as TaskPart).taskId === taskId && ((p as TaskPart).purpose || (p as TaskPart).description)) return ((p as TaskPart).purpose ?? (p as TaskPart).description).split('\n')[0]!.trim() || null;
   return null;
 }
 /** A reply's first line that only restates the task it answers ("Background command \"Send the invites…\" completed"). */

@@ -82,7 +82,7 @@ export function jobTitleFrom(task: TaskPart, inputOf: (toolUseId: string) => unk
     const d = input?.description;
     const cmd = typeof input?.command === 'string' ? input.command : undefined;
     if (typeof d === 'string' && d.trim() !== '') return clip(shortJobName(d, cmd), BACKGROUND_WORK.titleMaxChars);
-    // IDX-1404: the starting call is not loaded (only the newest page is): the sentence kept on the task names it.
+    // ticket 1404: the starting call is not loaded (only the newest page is): the sentence kept on the task names it.
     if (input === undefined && task.purpose) return clip(shortJobName(task.purpose, task.description), BACKGROUND_WORK.titleMaxChars);
     // ticket 884: no sentence from the agent: a server or watcher still reads as what it is.
     const e = endlessJob(cmd ?? task.description);
