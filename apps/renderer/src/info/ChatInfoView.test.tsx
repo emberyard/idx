@@ -217,7 +217,7 @@ describe('Details column (v5)', () => {
     expect(a.querySelector('[data-limit-bar]')).not.toBeNull();
   });
 
-  it('IDX-1403: the owner\'s accounts read at a glance: own names, plain window words, a reset on every row, a bar that fills with what is left', () => {
+  it('ticket 1403: the owner\'s accounts read at a glance: own names, plain window words, a reset on every row, a bar that fills with what is left', () => {
     const now = Date.now();
     const D = 86_400_000;
     useAccountMeta.setState({ loaded: true, details: {}, usage: {
@@ -253,10 +253,12 @@ describe('Details column (v5)', () => {
     expect((row('grok').querySelector('[data-limit-fill]') as HTMLElement).style.width).toBe('0%');
   });
 
-  it('IDX-1403: limitRowName keeps the account\'s own name and adds the CLI only when the name lacks it', () => {
+  it('ticket 1403: limitRowName keeps the account\'s own name and adds the CLI only when the name lacks it', () => {
     expect(limitRowName('Claude', 'Main Claude Sub', true)).toBe('Main Claude Sub');
     expect(limitRowName('Claude', 'Work', true)).toBe('Claude \u00b7 Work');
     expect(limitRowName('Claude', 'Work', false)).toBe('Claude');
     expect(limitRowName('Claude', '  ', true)).toBe('Claude');
+    expect(limitRowName('Claude', 'Claudette', true)).toBe('Claude \u00b7 Claudette');
+    expect(limitRowName('Grok', 'my grok (work)', true)).toBe('my grok (work)');
   });
 });

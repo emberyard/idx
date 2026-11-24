@@ -383,7 +383,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   const agy = scene === 'chat-options' || scene === 'agy-new';
   const panes = scene.startsWith('panes-');
   const codex = scene === 'panes-details-total';
-  // IDX-1403: the owner's own set of accounts (three Claude subscriptions and every other agent) for the Details Limits list.
+  // ticket 1403: the owner's own set of accounts (three Claude subscriptions and every other agent) for the Details Limits list.
   const ownerLimits = scene === 'panes-limits';
   const profile = agy
     ? makeProfile({ id: 'personal', label: 'Antigravity', provider: 'gemini', kind: 'antigravity-google' })
@@ -907,7 +907,7 @@ function agentsWork(now: number): Message[] {
   ];
 }
 
-/** IDX-1403: the owner's accounts as he named them, with the readings his Details panel showed on 24 Nov (the chat runs on Main Claude Sub). */
+/** ticket 1403: the owner's accounts as he named them, with the readings his Details panel showed on 24 Nov (the chat runs on Main Claude Sub). */
 function ownerLimitProfiles() {
   const claude = (id: string, label: string) => makeProfile({ id, label, provider: 'claude', kind: 'claude-subscription' });
   const other = (id: string, label: string, provider: string, kind: string) => makeProfile({ id, label, provider, kind } as never);
