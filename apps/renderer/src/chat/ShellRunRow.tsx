@@ -1,6 +1,6 @@
 import { DETAILS, RENDERER, SHELL_MODE } from '#config';
 import { Copy, PanelRight, Square, SquareTerminal } from 'lucide-react';
-import { useContext, useEffect, useRef } from 'react';
+import { useContext, useLayoutEffect, useRef } from 'react';
 import { cn } from '../lib/cn';
 import { copyText } from '../lib/clipboard';
 import { useNow } from '../lib/useNow';
@@ -31,14 +31,20 @@ function endState(p: ShellItem['part'], elapsed: number | null): { word: string;
 /** The tail of what a running command has printed, kept in view as it grows. */
 function LiveOutput({ text }: { text: string }) {
   const ref = useRef<HTMLPreElement>(null);
+  const stick = useRef(true);
   const tail = text.split('\n').slice(-RENDERER.toolOutputPreviewLines * 2).join('\n');
-  useEffect(() => {
+  const onScroll = () => {
     const el = ref.current;
     if (!el) return;
-    if (el.scrollHeight - el.scrollTop - el.clientHeight > 1) el.scrollTop = el.scrollHeight;
-  }, [text]);
+    stick.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 1;
+  };
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || !stick.current) return;
+    el.scrollTop = el.scrollHeight;
+  }, [tail]);
   return (
-    <pre ref={ref} data-output data-live className="max-h-composer-max overflow-y-auto whitespace-pre-wrap wrap-anywhere rounded-md border border-well-border bg-well px-2.5 py-2 type-code text-well-foreground">
+    <pre ref={ref} onScroll={onScroll} data-output data-live className="max-h-composer-max overflow-y-auto whitespace-pre-wrap wrap-anywhere rounded-md border border-well-border bg-well px-2.5 py-2 type-code text-well-foreground">
       <Linkified text={tail} />
     </pre>
   );

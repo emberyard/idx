@@ -1,6 +1,6 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { BACKGROUND_WORK, STUCK_JOBS } from '#config';
+import { BACKGROUND_JOBS, BACKGROUND_WORK, STUCK_JOBS } from '#config';
 import { makeMessage, makeSession } from '../test/fixtures';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
@@ -127,6 +127,24 @@ describe('ticket 393: Background work', () => {
     expect(row.querySelector('[data-bg-meta]')).toHaveTextContent('12 of 50 · ETA 3m10s');
     expect(row.querySelector('[data-bg-name]')).toHaveAttribute('title', 'Command: npm run dev');
     expect(asked[0]).toEqual({ sessionId: 's1', taskId: 'a' });
+  });
+  it('an older tail read cannot replace a newer one', async () => {
+    vi.useFakeTimers();
+    const pending: Array<(v: { lines: string[] }) => void> = [];
+    const client = createFakeHost();
+    client.handlers['session.jobTail'] = () => new Promise<{ lines: string[] }>((resolve) => { pending.push(resolve); });
+    const view = renderWithIdx(<BackgroundWork sessionId="s1" />, { state: state([task()]), client });
+    const toggle = screen.getByTestId('background-work').querySelector('[data-bg-toggle]') as HTMLElement;
+    await act(async () => { fireEvent.click(toggle); await Promise.resolve(); });
+    expect(pending.length).toBeGreaterThanOrEqual(1);
+    await act(async () => { vi.advanceTimersByTime(BACKGROUND_JOBS.tailPollMs); await Promise.resolve(); });
+    expect(pending.length).toBeGreaterThanOrEqual(2);
+    await act(async () => { pending[1]!({ lines: ['fresh tail'] }); await Promise.resolve(); await Promise.resolve(); });
+    expect(screen.getByTestId('background-work').querySelector('[data-bg-tail]')?.textContent).toBe('fresh tail');
+    await act(async () => { pending[0]!({ lines: [] }); await Promise.resolve(); await Promise.resolve(); });
+    expect(screen.getByTestId('background-work').querySelector('[data-bg-tail]')?.textContent).toBe('fresh tail');
+    view.unmount();
+    vi.useRealTimers();
   });
   it('ticket 945: a running job whose output has not changed for the stuck minutes, with no processor sample, says "No output for …" with Keep waiting', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
