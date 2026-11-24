@@ -28,7 +28,7 @@ export function DimmedChip({ label, reason, children, toolbar = false, className
 } & Omit<ComponentProps<'button'>, 'className' | 'children' | 'aria-label' | 'onClick'>) {
   const descId = useId();
   const dim = 'cursor-default text-muted-foreground [&_svg]:text-muted-foreground';
-  const toolbarLook = 'h-control-sm shrink-1000000! gap-1 px-2 text-muted-foreground min-w-(--picker-min)';
+  const toolbarLook = 'min-h-control-sm shrink-1000000! gap-1 px-2 text-muted-foreground min-w-(--picker-min)';
   return (
     <>
       <Tooltip label={reason} {...(toolbar ? {} : { className: 'min-w-0' })}>
