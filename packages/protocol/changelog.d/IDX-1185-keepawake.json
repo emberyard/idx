@@ -1,0 +1,6 @@
+{
+  "new": [
+    "Settings ▸ Phone can keep the Mac awake while it is on the power adapter, so a paired phone can still reach it when nothing is working. It is off until you turn it on, and on battery the Mac sleeps as usual."
+  ],
+  "switches": ["Keep the Mac awake for the phone"]
+}
