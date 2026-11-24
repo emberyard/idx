@@ -519,7 +519,7 @@ function LimitsBlock({ sessionId }: { sessionId: string }) {
               ) : null}
               {own && nearText ? <p data-limit-near className="ml-6.5 type-caption font-normal text-attn-text">{/[.!?]$/.test(nearText) ? nearText : `${nearText}.`}</p> : null}
               {windowLine ? (
-                <p data-limit-window className="ml-6.5 min-w-0 text-caption leading-snug font-normal text-subtle-foreground [overflow-wrap:anywhere]">
+                <p data-limit-window className="ml-6.5 min-w-0 text-caption font-normal text-subtle-foreground [overflow-wrap:anywhere]">
                   {windowLine}
                 </p>
               ) : null}
