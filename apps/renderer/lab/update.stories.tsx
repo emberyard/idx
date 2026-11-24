@@ -9,6 +9,7 @@ import { createIdxStore, type IdxStore } from '../src/store/store';
 import { createFakeHost } from '../src/test/fakeHost';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../src/test/fixtures';
 import { NO_AGENTS, resetCentre, setCentre } from '../src/shell/updateCentreState';
+import { demoPrelude, labDemo } from './screen';
 
 /**
  * IDX-1113: the update centre in the real app. The round button in the sidebar footer, its "Update ready" popover, the one dialog (the app and
@@ -53,12 +54,15 @@ function build(scene: Scene): { host: HostClient; store: IdxStore } {
   const personal = makeProfile({ id: 'personal', label: 'Personal', provider: 'claude', kind: 'claude-subscription' });
   const titles = ['Sidebar overhaul: rows, marks and the usage footer', 'Refund flow for partial captures', 'Dynamic Type at the largest size', 'Typecheck failed after the schema change', 'Release notes for 0.9.2', 'Which port should the preview server use?'];
   const sessions: Session[] = titles.map((t, i) => makeSession({ id: `s${i}`, projectId: `p${i % 3}`, title: t, titleSource: 'user', status: scene === 'waiting' && i === 0 ? 'working' : i === 1 ? 'done' : 'idle', profileId: 'personal', kind: 'claude', model: 'claude-opus', createdAt: ago(900 + i), updatedAt: ago(i * 25 + 2), lastEventAt: ago(i * 25 + 2), lastActivityAt: ago(i * 25 + 2) }));
-  const messages = (sessionId: string) => [
+  const demo = labDemo();
+  const base = (sessionId: string) => [
     makeMessage({ id: `${sessionId}-1`, sessionId, role: 'user', parts: [textPart('can you look at why the rows jump when a reply lands?')], ts: ago(30) }),
     makeMessage({ id: `${sessionId}-2`, sessionId, role: 'assistant', parts: [textPart('The rows re-sort the moment a reply lands, so the one under your pointer moves. I hold the order while the pointer is in the list.')], ts: ago(28) }),
   ];
+  // IDX-1368: demo showcase pictures (capture sets localStorage idx.labDemo=1): an earlier exchange and every project open.
+  const messages = (sessionId: string) => (demo ? [...demoPrelude(now, sessionId), ...base(sessionId)] : base(sessionId));
   const ids = Object.keys(projects);
-  const nav = { ...DEFAULT_NAV, expanded: ['p0'], otherOpen: true };
+  const nav = { ...DEFAULT_NAV, expanded: demo ? ids : ['p0'], otherOpen: true };
   const rows = scene === 'agents-only' ? ONLY : notApplied ? [] : AUTO;
   const host = createFakeHost({
     'project.list': () => Object.values(projects),

@@ -2,10 +2,12 @@ import { CAPTURE_FIXTURE, RENDERER, USAGE_ACTIVITY } from '#config';
 import { TILES } from '@idx/protocol/config-tiles';
 import type { ActivityResult, ActivityRow, ActivityTotals } from '@idx/protocol/observability';
 import { summarizeSpans } from '@idx/protocol/time-ledger';
+import type { AppMemoryItem, OutputFile, ScheduleItem, ScheduleRun } from '@idx/protocol/schemas';
 import type { AccountUsage, Attention, HostClient, Message, Permission, Profile, Project, ProjectCard, Session, LimitResume } from '../src/host/rpc';
 import type { IdxState, IdxStore } from '../src/store/store';
 import { createIdxStore } from '../src/store/store';
 import { createFakeHost } from '../src/test/fakeHost';
+import { DEFAULT_NAV } from '../src/store/nav';
 import { makeMessage, makePermission, makeProfile, makeProject, makeSession, textPart } from '../src/test/fixtures';
 
 /**
@@ -36,6 +38,9 @@ export const PAGE_SCENES = [
   'palette',
   'guide',
   'whats-new',
+  'memory',
+  'scheduled',
+  'outputs',
 ] as const;
 export type PageScene = (typeof PAGE_SCENES)[number];
 
@@ -436,6 +441,31 @@ function worldFor(scene: PageScene): World {
     return listed([repo], sessions, { profiles: [profile, workProfile], messages: { 's-cost-1': answer('s-cost-1') }, openIds: ['p1'], activeSession: { p1: 's-cost-1' } });
   }
 
+  if (scene === 'memory' || scene === 'scheduled' || scene === 'outputs' || scene === 'search') {
+    // IDX-1368: demo pages with several projects and chats behind them (invented content).
+    const docs = project('p4', 'Docs', { lastOpenedAt: now - 3 * HOUR });
+    const billing = project('p5', 'Billing', { lastOpenedAt: now - 5 * HOUR });
+    const m = CAPTURE_FIXTURE.minuteMs;
+    const sessions = [
+      session('s1', 'p1', 'Rewrite the inbox layout', { status: 'working', lastEventAt: now - 2 * m }),
+      session('s2', 'p2', 'Launch post', { kind: 'grok', profileId: 'personal', lastEventAt: now - 3 * HOUR }),
+      session('s3', 'p3', 'Rate limit headers', { lastEventAt: now - 40 * m }),
+      session('s4', 'p4', 'Translate the setup guide', { kind: 'gemini', lastEventAt: now - 2 * HOUR }),
+      session('s5', 'p5', 'Monthly invoice report', { lastEventAt: now - DAY }),
+      session('s6', 'p1', 'Screenshots of the settings pages', { lastEventAt: now - 70 * m }),
+      session('s7', 'p1', 'Push the resize branch', { status: 'needs_you', lastEventAt: now - 4 * m }),
+      session('s8', 'p2', 'Homepage hero with the new type scale', { status: 'working', kind: 'gemini', lastEventAt: now - 3 * m }),
+      session('s9', 'p2', 'Cookie banner wording', { status: 'done', lastEventAt: now - 50 * m }),
+      session('s10', 'p3', 'Retry webhooks with backoff', { status: 'error', kind: 'cursor', lastEventAt: now - 12 * m }),
+      session('s11', 'p3', 'Renew the staging certificate', { status: 'done', kind: 'codex', lastEventAt: now - 80 * m }),
+      session('s12', 'p4', 'Fix broken links in the guide', { status: 'working', kind: 'codex', lastEventAt: now - 6 * m }),
+      session('s13', 'p5', 'Refunds for partial captures', { kind: 'kimi', lastEventAt: now - 2 * DAY }),
+    ];
+    return listed([repo, site, api, docs, billing], sessions, {
+      messages: { s1: answer('s1') }, openIds: ['p1', 'p2', 'p3'], activeProjectId: 'p1', activeSession: { p1: 's1' },
+    });
+  }
+
   // search, palette, guide, what's new: a quiet chat behind the layer
   const quiet = session('s1', 'p1', 'Composer');
   return listed([repo, site], [quiet, session('s2', 'p2', 'Launch post', { kind: 'grok', profileId: 'personal' })], {
@@ -527,15 +557,19 @@ function handlers(scene: PageScene, world: World): Parameters<typeof createFakeH
         })) : []),
       ],
     }),
-    'session.search': () => scene === 'search' ? [{
-      sessionId: 's2', projectId: 'p2', messageId: 'm-search', role: 'assistant' as const, ts: now - 3 * HOUR,
-      snippet: 'Rotate the signing certificate before the release.', matchStart: 18, matchLength: 11, matches: [[18, 11]] as [number, number][], cli: 'grok',
-    }] : [],
-    'recall.search': () => scene === 'search' ? [{
-      id: 'recall-1', cli: 'claude' as const, nativeId: 'c-9', title: 'Certificate rotation', folder: '/tmp/idx-lab/website',
-      startedAt: now - 5 * DAY, updatedAt: now - DAY, agent: false, seq: 4, role: 'user' as const,
-      snippet: 'The signing certificate expires next week.', matches: [[12, 11]] as [number, number][], hits: 2, ts: now - DAY, repeats: [],
-    }] : [],
+    'session.search': () => scene === 'search' ? [
+      { sessionId: 's2', projectId: 'p2', messageId: 'm-search', role: 'assistant' as const, ts: now - 3 * HOUR, snippet: 'Rotate the signing certificate before the release.', matchStart: 19, matchLength: 11, matches: [[19, 11]] as [number, number][], cli: 'grok' },
+      { sessionId: 's3', projectId: 'p3', messageId: 'm-search-2', role: 'user' as const, ts: now - 40 * CAPTURE_FIXTURE.minuteMs, snippet: 'Does the API still accept the old certificate after Friday?', matchStart: 34, matchLength: 11, matches: [[34, 11]] as [number, number][], cli: 'claude' },
+      { sessionId: 's4', projectId: 'p4', messageId: 'm-search-3', role: 'assistant' as const, ts: now - 2 * HOUR, snippet: 'The setup guide now explains how to trust the local certificate.', matchStart: 52, matchLength: 11, matches: [[52, 11]] as [number, number][], cli: 'gemini' },
+      { sessionId: 's5', projectId: 'p5', messageId: 'm-search-4', role: 'assistant' as const, ts: now - DAY, snippet: 'Payments fail when the card network certificate is pinned.', matchStart: 36, matchLength: 11, matches: [[36, 11]] as [number, number][], cli: 'claude' },
+    ] : [],
+    'recall.search': () => scene === 'search' ? [
+      { id: 'recall-1', cli: 'claude' as const, nativeId: 'c-9', title: 'Certificate rotation', folder: '/tmp/idx-lab/website', startedAt: now - 5 * DAY, updatedAt: now - DAY, agent: false, seq: 4, role: 'user' as const, snippet: 'The signing certificate expires next week.', matches: [[12, 11]] as [number, number][], hits: 2, ts: now - DAY, repeats: [] },
+      { id: 'recall-2', cli: 'codex' as const, nativeId: 'x-3', title: 'Renew the staging certificate', folder: '/tmp/idx-lab/api', startedAt: now - 9 * DAY, updatedAt: now - 8 * DAY, agent: false, seq: 2, role: 'assistant' as const, snippet: 'Staging now uses the renewed certificate.', matches: [[30, 11]] as [number, number][], hits: 1, ts: now - 8 * DAY, repeats: [] },
+    ] : [],
+    ...(scene === 'memory' ? memoryHandlers(now) : {}),
+    ...(scene === 'scheduled' ? scheduleHandlers(now) : {}),
+    ...(scene === 'outputs' ? outputHandlers(now) : {}),
   };
 }
 
@@ -544,6 +578,7 @@ export function placeFor(scene: PageScene): Partial<IdxState> {
   const activity = scene.startsWith('activity-');
   const projects = scene.startsWith('projects-') || scene === 'archived';
   const view: IdxState['view'] = scene === 'inbox' || scene === 'inbox-many' || scene === 'inbox-empty' ? 'home'
+    : scene === 'memory' || scene === 'scheduled' || scene === 'outputs' ? scene
     : scene === 'projects-tiles' ? 'tiles'
       : activity ? 'activity'
         : projects ? 'projects'
@@ -570,6 +605,11 @@ export function placeFor(scene: PageScene): Partial<IdxState> {
 export function buildPage(scene: PageScene): { host: HostClient; store: IdxStore } {
   prepLabStorage(scene);
   const world = worldFor(scene);
+  // IDX-1368: demo showcase pictures (capture sets localStorage idx.labDemo=1): every project of the world sits in the sidebar.
+  let demo = false;
+  try { demo = localStorage.getItem('idx.labDemo') === '1'; } catch { /* default story */ }
+  if (demo && world.projects.length > world.openIds.length) world.openIds = world.projects.map((p) => p.id);
+  const demoNav = demo ? { nav: { ...DEFAULT_NAV, expanded: world.openIds.slice(0, 3), otherOpen: true } } : {};
   const host = createFakeHost(handlers(scene, world));
   const place = placeFor(scene);
   const store = createIdxStore('w1', {
@@ -586,6 +626,7 @@ export function buildPage(scene: PageScene): { host: HostClient; store: IdxStore
     ...(world.resumeAt ? { resumeAt: limitWaits(world.resumeAt) } : {}),
     projectCards: Object.fromEntries(world.cards.map((c) => [c.projectId, c])),
     sidebarOpen: true,
+    ...demoNav,
     view: place.view ?? 'chat',
     projectsTab: place.projectsTab ?? 'projects',
     paletteOpen: place.paletteOpen ?? false,
@@ -599,4 +640,78 @@ export function buildPage(scene: PageScene): { host: HostClient; store: IdxStore
 /** The host's wait rows for chats set to continue at a limit reset (chat id -> reset time). */
 function limitWaits(at: Record<string, number> | undefined): Record<string, LimitResume> {
   return Object.fromEntries(Object.entries(at ?? {}).map(([sessionId, t]) => [sessionId, { sessionId, projectId: 'p1', profileId: 'personal', kind: 'claude', at: t, state: 'waiting' as const, source: 'auto' as const, tries: 0, since: 0 }]));
+}
+
+/** IDX-1368: the Memory page of someone who uses several agents (invented notes). */
+function memoryHandlers(now: number): Parameters<typeof createFakeHost>[0] {
+  const item = (id: string, text: string, over: Partial<AppMemoryItem> = {}): AppMemoryItem => ({
+    id, text, scope: 'you', projectId: null, sourceSessionId: null, sourceMessageId: null, sourceTitle: null, sourceAgent: null,
+    createdAt: now - DAY, updatedAt: now - DAY, enabled: true, agents: 'all', origin: 'manual', kind: 'note', ...over,
+  });
+  const you = [
+    item('mem-1', 'Write in short, plain sentences. No jargon in anything a customer reads.', { origin: 'remember', sourceTitle: 'Launch post', sourceAgent: 'Grok', sourceSessionId: 's2', createdAt: now - 3 * DAY }),
+    item('mem-2', 'Run the tests before saying a change is done, and paste the result.', { kind: 'decision', createdAt: now - 6 * DAY }),
+    item('mem-3', 'Use pnpm, never npm, in every project.', { origin: 'import', sourceAgent: 'Claude', createdAt: now - 9 * DAY }),
+    item('mem-4', 'Dates in the UI read like "21 Nov", never 2026-11-21.', { origin: 'suggestion', sourceTitle: 'Screenshots of the settings pages', sourceAgent: 'Claude', sourceSessionId: 's6', createdAt: now - 2 * HOUR }),
+    item('mem-5', 'Ask before pushing to a shared branch.', { kind: 'decision', agents: ['claude', 'codex', 'gemini'], createdAt: now - 12 * DAY }),
+  ];
+  const project = [
+    item('mem-p1', 'The API returns money as whole cents. Never use floats for amounts.', { scope: 'project', projectId: 'p1', kind: 'decision', origin: 'remember', sourceTitle: 'Monthly invoice report', sourceAgent: 'Claude', sourceSessionId: 's5' }),
+    item('mem-p2', 'Screens are checked at 1440 and 2560 wide, dark and light.', { scope: 'project', projectId: 'p1', createdAt: now - 4 * DAY }),
+    item('mem-p3', 'The release branch is cut every Friday at noon.', { scope: 'project', projectId: 'p1', origin: 'suggestion', sourceAgent: 'Gemini', createdAt: now - 5 * DAY }),
+  ];
+  return {
+    'memory.page': (p) => ({
+      items: p.scope === 'project' ? project : you,
+      instructions: p.scope === 'project'
+        ? [{ scope: 'project' as const, path: '~/code/repo/CLAUDE.md', bytes: 6_240, readable: true, reason: null }, { scope: 'project' as const, path: '~/code/repo/AGENTS.md', bytes: 2_180, readable: true, reason: null }]
+        : [{ scope: 'you' as const, path: '~/.claude/CLAUDE.md', bytes: 4_812, readable: true, reason: null }, { scope: 'you' as const, path: '~/.gemini/GEMINI.md', bytes: 1_204, readable: true, reason: null }],
+      imports: [],
+      error: null,
+    }),
+    'memory.pending': () => ({ suggestions: [{ id: 'sug-1', text: 'Keep pull requests under 400 changed lines.', kind: 'note' as const }] }),
+  };
+}
+
+/** IDX-1368: scheduled work with a daily check, a weekday lead run, a try run, a paused one and recent runs. */
+function scheduleHandlers(now: number): Parameters<typeof createFakeHost>[0] {
+  const base = {
+    profileId: 'personal', permissionMode: 'ask' as const, allowWithoutAsking: false, where: 'new' as const, sessionId: null,
+    skipIfRunning: true, stopAfterMinutes: 30, pauseNearLimit: true, catchUp: true, tryCount: null, workerCount: null,
+    paused: false, pauseReason: null, pausedBy: null, createdAt: now - 7 * DAY, updatedAt: now - DAY, needsYou: false,
+  };
+  const items: ScheduleItem[] = [
+    { ...base, id: 'sc-1', projectId: 'p1', kind: 'claude', prompt: 'Run the full test suite and open a short report of anything that fails.', cadence: { kind: 'daily', hour: 7, minute: 30 }, shape: 'one', nextAt: now + 14 * HOUR },
+    { ...base, id: 'sc-2', projectId: 'p3', kind: 'claude', prompt: 'Check the open issues labelled bug, fix the two smallest, and bring the changes back for review.', cadence: { kind: 'weekdays', hour: 9, minute: 0 }, shape: 'lead', workerCount: 3, nextAt: now + 16 * HOUR },
+    { ...base, id: 'sc-3', projectId: 'p2', kind: 'gemini', prompt: 'Write three headline options for the weekly changelog post.', cadence: { kind: 'cron', expr: '0 16 * * 5' }, shape: 'try', tryCount: 3, nextAt: now + 3 * DAY },
+    { ...base, id: 'sc-4', projectId: 'p5', kind: 'codex', prompt: 'Summarise failed card payments since the last run.', cadence: { kind: 'hours', every: 6 }, shape: 'one', nextAt: now + 2 * HOUR, needsYou: true },
+    { ...base, id: 'sc-5', projectId: 'p4', kind: 'claude', prompt: 'Check every link in the docs and list the broken ones.', cadence: { kind: 'daily', hour: 22, minute: 0 }, shape: 'one', paused: true, pausedBy: 'limit', pauseReason: 'Paused near the usage limit. Starts again at the reset.', nextAt: null },
+  ];
+  const runs: ScheduleRun[] = [
+    { id: 'run-1', scheduleId: 'sc-1', startedAt: now - 10 * HOUR, finishedAt: now - 10 * HOUR + 7 * 60_000, state: 'done', reason: null, sessionIds: ['s1'] },
+    { id: 'run-2', scheduleId: 'sc-4', startedAt: now - 4 * HOUR, finishedAt: now - 4 * HOUR + 3 * 60_000, state: 'needs_you', reason: 'Waiting for your answer in the chat.', sessionIds: ['s5'] },
+    { id: 'run-3', scheduleId: 'sc-2', startedAt: now - 8 * HOUR, finishedAt: now - 8 * HOUR + 26 * 60_000, state: 'done', reason: null, sessionIds: ['s3'] },
+    { id: 'run-4', scheduleId: 'sc-5', startedAt: now - DAY, finishedAt: null, state: 'skipped', reason: 'Skipped: the account was near its limit.', sessionIds: [] },
+  ];
+  return { 'schedules.list': () => ({ items, runs, tryN: true, lead: true }) };
+}
+
+/** IDX-1368: files agents made, across projects. */
+function outputHandlers(now: number): Parameters<typeof createFakeHost>[0] {
+  const m = CAPTURE_FIXTURE.minuteMs;
+  const out = (id: string, sessionId: string, projectId: string, chatTitle: string, name: string, kind: OutputFile['kind'], bytes: number, ago: number): OutputFile => ({ id, sessionId, projectId, chatTitle, name, kind, bytes, createdAt: now - ago, sourceGone: false });
+  const files = [
+    out('o1', 's5', 'p5', 'Monthly invoice report', 'october-invoices.md', 'markdown', 18_400, 2 * HOUR),
+    out('o2', 's6', 'p1', 'Screenshots of the settings pages', 'settings-dark.png', 'image', 412_000, 70 * m),
+    out('o3', 's6', 'p1', 'Screenshots of the settings pages', 'settings-light.png', 'image', 398_000, 69 * m),
+    out('o4', 's2', 'p2', 'Launch post', 'launch-post-draft.html', 'html', 9_800, 3 * HOUR),
+    out('o5', 's3', 'p3', 'Rate limit headers', 'rate-limits.pdf', 'pdf', 142_000, 40 * m),
+    out('o6', 's4', 'p4', 'Translate the setup guide', 'setup-guide-de.md', 'markdown', 22_100, 2 * HOUR),
+    out('o7', 's1', 'p1', 'Rewrite the inbox layout', 'inbox-notes.md', 'markdown', 3_200, 12 * m),
+    out('o8', 's5', 'p5', 'Monthly invoice report', 'refunds-to-check.docx', 'document', 31_000, 2 * HOUR),
+  ];
+  return {
+    'output.list': () => files,
+    'output.preview': (p) => ({ id: p.id, kind: 'markdown' as const, name: 'october-invoices.md', sourceGone: false, text: '# October invoices\n\n1,204 invoices sent. 3 refunds to check.\n\n| Plan | Invoices | Total |\n|---|---|---|\n| Team | 812 | $48,720 |\n| Solo | 392 | $7,840 |\n' }),
+  };
 }
