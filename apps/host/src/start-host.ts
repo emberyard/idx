@@ -1051,7 +1051,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const recall = new RecallService({
     dataDir: paths.root, log, now, settings, ...(options.recallHomes ? { homes: options.recallHomes } : {}),
     heldBy: (cli, nativeId) => {
-      if (cli === 'codex') return undefined;
+      // IDX-1405: Codex threads are adopted too (IDX-1167), so a Codex past chat can be held like the rest.
       const held = sessions.heldBy(outsideProviderIds(cli, nativeId));
       return held ? { sessionId: held.id, projectId: held.projectId } : undefined;
     },

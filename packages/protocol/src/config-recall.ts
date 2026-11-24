@@ -9,7 +9,7 @@
  */
 import { PAST_CHAT_TOOLS } from './config.js';
 
-export const RECALL_CLIS = ['claude', 'codex', 'gemini', 'grok', 'cursor', 'antigravity'] as const;
+export const RECALL_CLIS = ['claude', 'codex', 'gemini', 'grok', 'cursor', 'antigravity', 'kimi', 'opencode'] as const;
 export type RecallCliId = (typeof RECALL_CLIS)[number];
 
 export const RECALL = {
@@ -32,6 +32,9 @@ export const RECALL = {
     grok: { env: 'GROK_HOME', dir: '.grok', sessions: 'sessions', history: 'chat_history.jsonl', summary: 'summary.json' },
     cursor: { env: 'CURSOR_CONFIG_DIR', dir: '.cursor', projects: 'projects', transcripts: 'agent-transcripts', chats: 'chats' },
     antigravity: { summaries: ['.gemini', 'antigravity-cli', 'conversation_summaries.db'] as readonly string[] },
+    /** IDX-1405: Kimi Code (`session_index.jsonl` + each session's wire log) and OpenCode (one SQLite file under the XDG data home). */
+    kimi: { env: 'KIMI_CODE_HOME', dir: '.kimi-code' },
+    opencode: { env: 'XDG_DATA_HOME', dir: '.local/share' },
   },
 
   /**
@@ -276,7 +279,7 @@ export const RECALL = {
 
 /** Display names of the CLIs (⌘K rows, the reader, tool answers). */
 export const RECALL_CLI_NAMES: Record<RecallCliId, string> = {
-  claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', antigravity: 'Antigravity',
+  claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', antigravity: 'Antigravity', kimi: 'Kimi', opencode: 'OpenCode',
 };
 
 /** Removes every secret shape from a text. Pure: used before indexing and again on the way out. */

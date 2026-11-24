@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 import { parseGeminiConversation } from '@idx/adapter-gemini';
 import { RECALL, type RecallCliId as RecallCli } from '@idx/protocol/config-recall';
+import { listKimi, listOpenCode, parseKimi, parseOpenCode } from '../outside/stores.js';
 
 /**
  * IDX-920: where each CLI keeps its chats on this Mac, and how one line of each store reads. Shapes verified 4 Nov 2026 on real stores
@@ -23,6 +24,9 @@ export interface RecallHomes {
   gemini: string;
   grok: string;
   cursor: string;
+  /** IDX-1405: Kimi Code's home and OpenCode's XDG data home (absent in an old caller: not read). */
+  kimi?: string | undefined;
+  opencode?: string | undefined;
 }
 
 export function recallHomes(home: string, env: Record<string, string | undefined>): RecallHomes {
@@ -34,7 +38,39 @@ export function recallHomes(home: string, env: Record<string, string | undefined
     gemini: env[s.gemini.env] || home,
     grok: env[s.grok.env] || join(home, s.grok.dir),
     cursor: env[s.cursor.env] || join(home, s.cursor.dir),
+    kimi: env[s.kimi.env] || join(home, s.kimi.dir),
+    opencode: env[s.opencode.env] || join(home, s.opencode.dir),
   };
+}
+
+/**
+ * IDX-1405: Kimi and OpenCode chats for Past chats, every folder, newest first, capped like Chats started elsewhere. Their stores are not
+ * one plain file per chat (Kimi: an index + wire logs; OpenCode: one SQLite file), so the index reads each chat whole, through the same
+ * read-only readers as Chats started elsewhere, and only again when its fingerprint changes.
+ */
+export interface WholeChat { cli: RecallCli; key: string; nativeId: string; folder: string; title: string; startedAt: number; updatedAt: number; fingerprint: string; read(): Promise<Said[]> }
+export async function listWholeChats(h: RecallHomes): Promise<{ chats: WholeChat[]; unreadable: Array<{ cli: RecallCli; reason: string }> }> {
+  const chats: WholeChat[] = [];
+  const unreadable: Array<{ cli: RecallCli; reason: string }> = [];
+  const said = (messages: ReadonlyArray<{ role: string; parts: ReadonlyArray<{ type: string; text?: string }> }>): Said[] => messages.flatMap((m) => {
+    if (m.role !== 'user' && m.role !== 'assistant') return [];
+    const text = m.parts.flatMap((p) => (p.type === 'text' && typeof p.text === 'string' ? [p.text] : [])).join('\n').trim();
+    return text ? [{ role: m.role, text, ts: 0 }] : [];
+  });
+  const stores = { home: h.home, grokHome: h.grok, cursorHome: h.cursor, kimiHome: h.kimi ?? '', opencodeHome: h.opencode ?? '', geminiHome: h.gemini };
+  const add = async (cli: 'kimi' | 'opencode', list: () => Promise<Array<{ nativeId: string; file: string; folder?: string | undefined; title?: string | undefined; firstPrompt?: string | undefined; createdAt?: number | undefined; lastModified: number; fingerprint: string }>>, parse: (file: string) => Promise<{ messages: Array<{ role: string; parts: Array<{ type: string; text?: string }> }> }>) => {
+    try {
+      for (const f of await list()) {
+        chats.push({
+          cli, key: `${cli}:${f.nativeId}`, nativeId: f.nativeId, folder: f.folder ?? '', title: f.title ?? f.firstPrompt ?? '', startedAt: f.createdAt ?? 0,
+          updatedAt: Math.round(f.lastModified), fingerprint: f.fingerprint, read: async () => said((await parse(f.file)).messages as never),
+        });
+      }
+    } catch (err) { unreadable.push({ cli, reason: err instanceof Error ? err.message.slice(0, RECALL.text.reasonChars) : 'unreadable' }); }
+  };
+  if (h.kimi) await add('kimi', () => listKimi(stores, null), parseKimi as never);
+  if (h.opencode) await add('opencode', () => listOpenCode(stores, null), parseOpenCode as never);
+  return { chats, unreadable };
 }
 
 /** One chat file to index. `format` says how its lines read; `whole` = a single JSON document (read whole, capped). */
