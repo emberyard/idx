@@ -147,14 +147,14 @@ describe('plan approval (ExitPlanMode)', () => {
     expect(await within(card).findByRole('heading', { name: 'Plan: add hello.sh' }, { timeout: 5000 })).toBeInTheDocument();
     expect(card).toHaveTextContent('FINAL-LINE');
     expect(card).not.toHaveTextContent('{"plan"');
-    expect(within(card).getByRole('button', { name: /Approve and switch to Accept edits/ })).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: /Approve and switch to Edits only/ })).toBeInTheDocument();
     expect(within(card).getByRole('button', { name: /Approve and switch to Ask first/ })).toBeInTheDocument();
     expect(within(card).getByRole('button', { name: /Keep planning \(tell Claude what to change\)/ })).toBeInTheDocument();
     expect(within(card).queryByRole('button', { name: /Always/ })).toBeNull();
   });
   it('approve choices allow and switch the mode (accept-edits / ask), by click or keys 1 and 2', async () => {
     const { user, client, unmount } = renderWithIdx(<PermissionCard permission={plan} active />);
-    await user.click(screen.getByRole('button', { name: /Approve and switch to Accept edits/ }));
+    await user.click(screen.getByRole('button', { name: /Approve and switch to Edits only/ }));
     expect(answers(client.calls)).toEqual([{ sessionId: 's1', permissionId: 'plan1', decision: 'allow', mode: 'accept-edits' }]);
     unmount();
     const r2 = renderWithIdx(<PermissionCard permission={plan} active />);
@@ -190,7 +190,7 @@ describe('plan approval (ExitPlanMode)', () => {
     const { client } = renderWithIdx(<PermissionCard permission={plan} active />);
     const names = within(screen.getByRole('group', { name: 'Plan approval' })).getAllByRole('button').map((b) => b.textContent);
     expect(names[0]).toMatch(/^Approve and switch to Auto/);
-    expect(names[1]).toMatch(/^Approve and switch to Accept edits/);
+    expect(names[1]).toMatch(/^Approve and switch to Edits only/);
     arm();
     fireEvent.keyDown(window, { key: '1' });
     expect(answers(client.calls)).toEqual([{ sessionId: 's1', permissionId: 'plan1', decision: 'allow', mode: 'auto' }]);

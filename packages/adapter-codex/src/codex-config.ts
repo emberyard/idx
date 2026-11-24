@@ -1,4 +1,4 @@
-import { CODEX_CLI, PERMISSION_MODE_IDS, type PermissionModeId } from '@idx/protocol/config'
+import { CODEX_CLI, PERMISSION_MODE_IDS, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config'
 import type { IdxPermissionMode } from '@idx/protocol/driver'
 import { isObject } from './codex-guards.js'
 import type { JsonObject } from './codex-types.js'
@@ -138,7 +138,8 @@ export function modeRefusal(mode: IdxPermissionMode, gate: CodexGate): string | 
   if (CODEX_CLI.verifiedModes.includes(eff) && !gate.verified) return CODEX_CLI.gate.modeRefused(modeLabel(mode), CODEX_CLI.gate.notVerified)
   return undefined
 }
-const modeLabel = (mode: string): string => (mode === 'accept-edits' ? 'Accept edits' : mode === 'bypass' ? 'Bypass' : mode === 'ask' ? 'Ask first' : mode === 'plan' ? 'Plan only' : mode)
+// IDX-1406: the one mode label table (never a hand copy).
+const modeLabel = (mode: string): string => ((PERMISSION_MODE_IDS as readonly string[]).includes(mode) ? permissionModeInfo(mode as PermissionModeId).label : mode)
 
 /** The mode ids the Mode menu may offer now, plus a `blocked:<kind>` marker per refusal so the menu can say why. */
 export function offeredModes(gate: CodexGate): string[] {

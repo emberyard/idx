@@ -171,7 +171,7 @@ try {
   await tap('[data-testid=new-chat]');
   await until('new chat', () => has('[data-testid=first-message]'), 10000);
   await P.eval(`document.querySelector('details.fold')?.setAttribute('open', '')`);
-  check('New chat offers the agent and the phone modes (Bypass included, Auto and Don\'t ask stay on the Mac)', await P.eval(`(() => { const t = document.body.innerText; return /Claude/.test(t) && /Ask first/.test(t) && /Accept edits/.test(t) && /Plan only/.test(t) && t.includes(${JSON.stringify(GLOSSARY.bypass)}) && !document.querySelector('[data-testid=mode-auto], [data-testid=mode-dont-ask]'); })()`));
+  check('New chat offers the agent and the phone modes (Bypass included, Auto and Don\'t ask stay on the Mac)', await P.eval(`(() => { const t = document.body.innerText; return /Claude/.test(t) && /Ask first/.test(t) && /Edits only/.test(t) && /Plan only/.test(t) && t.includes(${JSON.stringify(GLOSSARY.bypass)}) && !document.querySelector('[data-testid=mode-auto], [data-testid=mode-dont-ask]'); })()`));
   // IDX-679: Bypass asks first (the desktop's wording); Cancel keeps the mode.
   await tap('[data-testid=mode-bypass]');
   await until('bypass confirmation', () => has('[data-testid=bypass-confirm]'), 5000);
