@@ -60,3 +60,9 @@ it('ticket 1388: a mouse move at the same position (the rows scrolled under a st
   fireEvent.mouseMove(b, { clientX: 44, clientY: 52 }); // the pointer moved
   expect(onActiveChange).toHaveBeenCalledWith('b');
 });
+it('moving the pointer over a disabled option does not make it active', () => {
+  const onActiveChange = vi.fn();
+  render(<Listbox id="lb" label="Files" options={[{ id: 'a', label: 'A' }, { id: 'lock', label: 'Locked', disabled: true }]} activeId="a" onActiveChange={onActiveChange} onSelect={() => {}} emptyText="" />);
+  fireEvent.mouseMove(screen.getByRole('option', { name: 'Locked' }), { clientX: 5, clientY: 5 });
+  expect(onActiveChange).not.toHaveBeenCalled();
+});
