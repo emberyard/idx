@@ -168,7 +168,7 @@ export const APPROVAL_CARD = {
      */
     titles: {
       tests: 'Run tests', lint: 'Check the code', types: 'Check types', build: 'Build the project', dev: 'Start the app',
-      script: (name: string) => `Run the ${name} script`, program: 'Run a script', command: 'Run a command', install: 'Install packages', uninstall: 'Remove packages', globalInstall: 'Install a tool on this Mac',
+      script: (name: string) => `Run the ${name} script`, program: 'Run a script', command: 'Run a shell command', readDatabase: 'Read a database', database: 'Change a database', install: 'Install packages', uninstall: 'Remove packages', globalInstall: 'Install a tool on this Mac',
       read: 'Read files', search: 'Search files', list: 'List files', gitLook: 'Look at git changes', gitCommit: 'Commit changes', gitStage: 'Stage changes',
       gitSwitch: 'Switch branch', gitPush: 'Push commits', forcePush: 'Force-push commits', gitPull: 'Pull changes', gitRewrite: 'Rewrite git history',
       discard: 'Throw away changes', gitClean: 'Delete untracked files', deleteBranch: 'Delete a branch', createFolder: 'Create a folder', copy: 'Copy files', move: 'Move files',
@@ -197,6 +197,12 @@ export const APPROVAL_CARD = {
     /** For a tool that is not a shell command: "<agent> wants to use <tool>". */
     tool: (agent: string, tool: string) => `${agent} wants to use ${tool}`,
     showAll: (n: number) => `Show all ${n}`,
+    /** IDX-1404: the quiet notice for a high-risk request that arrives while you type: the chat and the action in words, never the raw command. */
+    arrival: (chat: string, title: string) => `${chat} wants to ${title.charAt(0).toLowerCase()}${title.slice(1)}`,
+    /** IDX-1404: a long command on the card folds to its first lines; this opens and closes the rest. */
+    showCommand: 'Show the whole command',
+    /** IDX-1404: the list of held lines pinned above a long command (its accessible name). */
+    heldPinned: 'Held lines',
     showAllLines: 'Show all',
     showLess: 'Show less',
     copy: 'Copy',

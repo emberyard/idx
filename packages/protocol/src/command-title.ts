@@ -1,12 +1,12 @@
-import { approvalForCommand, splitCommand, zoneOf, type JudgeContext, type Segment } from './approvals.js';
+import { approvalForCommand, splitCommand, sqliteReadsOnly, zoneOf, type JudgeContext, type Segment } from './approvals.js';
 import { APPROVALS } from './config.js';
 import { APPROVAL_CARD } from './config-approval-card.js';
-import { cloudAction } from './command-steps.js';
+import { cloudAction, splitSteps } from './command-steps.js';
 
 /**
  * ticket 1259: the approval card's title, one plain line that says the thing ("Run tests", "Delete build folders"). Shared by the desktop
  * card, the phone web card and the iPhone card, so the three say the same words. A chained command is named by its riskiest step,
- * with "and N more steps". Unknown commands fall back to "Run a command". Never the agent's name: that is the small line above.
+ * with "and N more steps". Unknown commands fall back to "Run a shell command". Never the agent's name: that is the small line above.
  */
 const T = APPROVAL_CARD.copy.titles;
 const RANK = { safe: 0, caution: 1, serious: 2 } as const;
@@ -60,6 +60,8 @@ function segmentTitle(seg: Segment, ctx: JudgeContext | null): string {
   const cloud = cloudAction(words);
   if (cloud) return cloud.verb === 'read' ? T.cloudRead(cloud.provider) : cloud.verb === 'delete' ? T.cloudDelete(cloud.provider) : T.cloud(cloud.provider);
   if (['kill', 'pkill', 'killall'].includes(cmd)) return T.stop;
+  // IDX-1404: `sqlite3 -readonly db "select …"` reads a database; any other sqlite3 call may change it.
+  if (cmd === 'sqlite3') return sqliteReadsOnly(words) ? T.readDatabase : T.database;
   if (PACKAGERS.includes(cmd)) {
     const p = positional(words, 1, APPROVALS.packagerValueFlags);
     const s0 = p[0] ?? '';
@@ -137,32 +139,80 @@ function segmentTitle(seg: Segment, ctx: JudgeContext | null): string {
   return T.command;
 }
 
-/** The plain title for a shell command. `ctx` lets it name "the whole project folder"; without it the title never guesses a folder. */
+/** A step that only sets up the line (`DB=…`, `cd x`, `echo ---`, `set -e`) and writes no file: it never names the card or counts as a step. */
+function setupOnly(s: Segment): boolean {
+  if (s.redirects.some((r) => r !== '/dev/null' && !r.startsWith('&'))) return false;
+  if (s.words.length === 0) return true;
+  if (s.words.every((w) => /^[A-Za-z_][A-Za-z0-9_]*=/.test(w))) return true;
+  return ['cd', 'echo', 'printf', 'true', ':', 'set', 'export', 'sleep'].includes(base(s.words[0]!));
+}
+
+/**
+ * The plain title for a shell command. `ctx` lets it name "the whole project folder"; without it the title never guesses a folder.
+ * IDX-1404: a pipeline (`sqlite3 … | awk … | head -8`) is ONE step: the later stages only shape the output. "and N more steps" counts only
+ * the other separate steps that do something (not set-up lines like `DB=…` or `echo ---`, and not read-only looks).
+ */
 export function commandTitle(command: string, ctx: JudgeContext | null = null, held: readonly string[] = []): string {
-  const { segments, pipeToShell } = splitCommand(command);
+  const { pipeToShell } = splitCommand(command);
   if (pipeToShell) return T.pipeToShell;
   const judgeCtx = ctx ?? { cwd: '/', home: '/' };
-  const real = segments.filter((s) => s.words.length > 0 && !['cd', 'echo', 'true', ':', 'set', 'export'].includes(base(s.words[0]!)) || s.redirects.some((r) => r !== '/dev/null' && !r.startsWith('&')));
-  const steps = real.length > 0 ? real : segments;
-  if (steps.length === 0) return T.command;
-  // Secrets first: a step that reads or prints a secret names the card, whatever else the line does.
-  const rated = steps.map((s) => {
+  // Pipelines: a step whose operator is `|` joins the one before it.
+  const pipelines: string[][] = [];
+  for (const st of splitSteps(command, true)) {
+    if (st.op === '|' && pipelines.length > 0) pipelines[pipelines.length - 1]!.push(st.text);
+    else pipelines.push([st.text]);
+  }
+  // A reader at the end of a pipe (`| tail`, `| grep`) only shows the output: it never names the card.
+  const READERS = ['tail', 'head', 'grep', 'rg', 'wc', 'sort', 'uniq', 'less', 'jq', 'cat', 'tee', 'cut', 'awk', 'sed', 'column', 'tr', 'xargs'];
+  const rate = (s: Segment) => {
     const text = [...s.words].join(' ');
     const r = approvalForCommand(text, judgeCtx);
     const secret = /^(Reads a credential|Touches a credential|Prints a password|Prints your environment)/.test(r.reason);
     return { s, rank: RANK[r.level] + (secret ? 0.5 : 0), secret, print: /^Prints/.test(r.reason) };
-  });
-  // A reader at the end of a pipe (`| tail`, `| grep`) only shows the output: it never names the card.
-  const READERS = ['tail', 'head', 'grep', 'rg', 'wc', 'sort', 'uniq', 'less', 'jq', 'cat', 'tee', 'cut', 'awk', 'sed', 'column'];
-  const main = rated.filter((r) => !READERS.includes(base(r.s.words[0] ?? '')));
-  const pool = main.length > 0 ? main : rated;
+  };
+  type Rated = ReturnType<typeof rate>;
+  // On a tie, a step that says what it is ("Read a database") beats a generic look ("List files").
+  const generic = new Set<string>([T.read, T.search, T.list, T.gitLook, T.setup, T.command]);
+  const scoreOf = (r: Rated): number => r.rank * 2 + (r.secret || !generic.has(segmentTitle(r.s, ctx)) ? 1 : 0);
+  const collect = (keepSetup: boolean): { lead: Rated; texts: string[] }[] => {
+  const steps: { lead: Rated; texts: string[] }[] = [];
+  // `DB=…/idx.db; sqlite3 "$DB"`: the step is judged with the value the line gave the name, as the Bypass classifier does.
+  const vars = new Map<string, string>();
+  const subst = (w: string): string => w.replace(/\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?/g, (m, n: string) => vars.get(n) ?? m);
+  for (const p of pipelines) {
+    const segs = p.flatMap((t, i) => splitCommand(t).segments.map((s) => ({ s: { words: s.words.map(subst), redirects: s.redirects.map(subst) }, own: s.words.join(' '), stage: i })))
+      .filter((x) => x.s.words.length > 0 || x.s.redirects.length > 0);
+    for (const x of segs) {
+      if (x.s.words.length > 0 && x.s.words.every((w) => /^[A-Za-z_][A-Za-z0-9_]*=/.test(w))) {
+        for (const w of x.s.words) { const i = w.indexOf('='); vars.set(w.slice(0, i), w.slice(i + 1)); }
+      }
+    }
+    const real = keepSetup ? segs : segs.filter((x) => !setupOnly(x.s));
+    if (real.length === 0) continue;
+    // `xargs rm` at the end of a pipe deletes: it still leads. Other readers only shape what the first stage printed.
+    const doers = real.filter((x) => x.stage === 0 || !READERS.includes(base(x.s.words[0] ?? '')) || base(x.s.words[0] ?? '') === 'xargs' || x.s.redirects.length > 0);
+    const rated = (doers.length > 0 ? doers : real).map((x) => rate(x.s));
+    // The stage that says the most names the step; on a tie the LATER stage wins (`cat secret | curl -d @- …` sends it).
+    const lead = rated.reduce((a, b) => (scoreOf(b) >= scoreOf(a) ? b : a));
+    steps.push({ lead, texts: segs.map((x) => x.own) });
+  }
+  return steps;
+  };
+  // A line that is only set-up (`echo $GITHUB_TOKEN`) is named by what it does.
+  const found = collect(false);
+  const steps = found.length > 0 ? found : collect(true);
+  if (steps.length === 0) return T.command;
   // A step Bypass held names the card: it is the reason the card is here.
-  const heldStep = held.length > 0 ? pool.find((r) => held.some((h) => h.trim() === r.s.words.join(' ').trim() || h.includes(r.s.words.join(' ')))) : undefined;
-  const top = heldStep ?? pool.reduce((a, b) => (b.rank > a.rank ? b : a));
-  const title = top.secret ? (top.print ? T.printSecret : T.readSecret) : segmentTitle(top.s, ctx);
+  const heldSteps = held.length > 0 ? steps.filter((st) => st.texts.some((t) => held.some((h) => h.trim() === t.trim() || h.includes(t)))) : [];
+  const score = (st: { lead: Rated }): number => scoreOf(st.lead);
+  const best = (list: { lead: Rated; texts: string[] }[]) => list.reduce((a, b) => (score(b) > score(a) ? b : a));
+  const heldStep = heldSteps.length > 0 ? best(heldSteps) : undefined;
+  // Secrets first: a step that reads or prints a secret names the card, whatever else the line does.
+  const top = heldStep ?? best(steps);
+  const title = top.lead.secret ? (top.lead.print ? T.printSecret : T.readSecret) : segmentTitle(top.lead.s, ctx);
   // Other steps that only read (list, search, look at git) feed or check the main one; only steps that do something count as "more".
-  const quiet = new Set<string>([T.read, T.search, T.list, T.gitLook, T.setup]);
+  const quiet = new Set<string>([T.read, T.search, T.list, T.gitLook, T.setup, T.readDatabase]);
   const isQuiet = (t: string): boolean => quiet.has(t) || t.startsWith(T.cloudRead(''));
-  const others = pool.filter((x) => x !== top && !isQuiet(segmentTitle(x.s, ctx))).length;
+  const others = steps.filter((x) => x !== top && !isQuiet(segmentTitle(x.lead.s, ctx))).length;
   return others > 0 ? T.andMore(title, others) : title;
 }
