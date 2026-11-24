@@ -8,7 +8,7 @@ import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
 import { useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
-import { Button, FoldChevron, FoldScopeContext, Skeleton, Truncate, useFold } from '../ui';
+import { Button, FoldChevron, FoldScopeContext, Skeleton, Tooltip, Truncate, useFold } from '../ui';
 
 /** A folder still loading after FILES_PANEL.slowLoadAfterMs says what it is doing (a huge folder can take seconds); never a silent skeleton. */
 export function SlowLoadNote({ className }: { className?: string }) {
@@ -106,6 +106,7 @@ function Node({ root, version, node, depth, selected, tabStop, onSelect, onMenu 
   const mark = isDir ? changed.dirs.has(node.path) : changed.files.has(node.path);
   return (
     <li role="none">
+      <Tooltip bare label={special ? 'Special file (socket, pipe or device): no preview' : ''}>
       <button
         type="button"
         role="treeitem"
@@ -117,7 +118,7 @@ function Node({ root, version, node, depth, selected, tabStop, onSelect, onMenu 
         aria-controls={isDir ? fold.buttonProps['aria-controls'] : undefined}
         aria-selected={node.path === selected}
         aria-disabled={special || undefined}
-        title={special ? 'Special file (socket, pipe or device): no preview' : undefined}
+        aria-description={special ? 'Special file (socket, pipe or device): no preview' : undefined}
         onClick={(e) => { if (special) return; if (isDir) fold.toggle(e); else onSelect(node.path, e.metaKey); }}
         onContextMenu={(e) => { if (special || !onMenu) return; e.preventDefault(); onMenu(node.path, e.currentTarget); }}
         onKeyDown={(e) => { if (!special && onMenu && isContextMenuKey(e)) { e.preventDefault(); onMenu(node.path, e.currentTarget); } }}
@@ -134,10 +135,11 @@ function Node({ root, version, node, depth, selected, tabStop, onSelect, onMenu 
         <Truncate text={node.name} />
         {mark ? (
           isDir
-            ? <span data-changed-mark="dir" title={FILES_PANEL.copy.changedInChatFolder} className="ml-auto size-1.5 shrink-0 rounded-full bg-muted-foreground" />
-            : <span data-changed-mark="file" title={FILES_PANEL.copy.changedInChat} className="ml-auto shrink-0 type-caption font-medium text-muted-foreground">{FILES_PANEL.copy.changedLetter}</span>
+            ? <Tooltip bare label={FILES_PANEL.copy.changedInChatFolder}><span data-changed-mark="dir" role="img" aria-label={FILES_PANEL.copy.changedInChatFolder} className="ml-auto size-1.5 shrink-0 rounded-full bg-muted-foreground" /></Tooltip>
+            : <Tooltip bare label={FILES_PANEL.copy.changedInChat}><span data-changed-mark="file" aria-description={FILES_PANEL.copy.changedInChat} className="ml-auto shrink-0 type-caption font-medium text-muted-foreground">{FILES_PANEL.copy.changedLetter}</span></Tooltip>
         ) : null}
       </button>
+      </Tooltip>
       {open ? <Children root={root} version={version} node={node} depth={depth} selected={selected} tabStop={tabStop} onSelect={onSelect} onMenu={onMenu} panelId={fold.panelProps.id} /> : null}
     </li>
   );

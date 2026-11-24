@@ -1,7 +1,7 @@
 import { Children, type ReactNode, useEffect } from 'react';
 import { cn } from '../lib/cn';
 import { useClient } from '../store/context';
-import { IconButton } from '../ui';
+import { IconButton, Tooltip } from '../ui';
 import { FoldChevron } from '../ui/Fold';
 import { setWorkerLinks } from './nest';
 
@@ -42,7 +42,7 @@ export function NestToggle({ open, label, onToggle, parentId, small = false }: {
 
 /** How many rows are under the parent: the quiet figures a project's chat count uses. */
 export function NestCount({ count, label }: { count: number; label: string }) {
-  return <span data-nest-count={count} role="img" aria-label={label} title={label} className="text-xs tabular-nums text-sidebar-subtle-foreground">{count}</span>;
+  return <Tooltip bare label={label}><span data-nest-count={count} role="img" aria-label={label} className="text-xs tabular-nums text-sidebar-subtle-foreground">{count}</span></Tooltip>;
 }
 
 // A chat row's mark is 14 px wide and starts 8 px inside its control, so the guide drops from the mark's middle. The rows under it start one

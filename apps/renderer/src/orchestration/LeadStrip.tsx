@@ -3,7 +3,7 @@ import { ORCHESTRATION, type ChildState } from '@idx/protocol/config-orchestrati
 import { useState } from 'react';
 import type { OrchRow } from '../host/rpc';
 import { useActions, useClient, useIdx } from '../store/context';
-import { Button, Input, StatusGlyph, Switch, toast, type GlyphKind } from '../ui';
+import { Button, Input, StatusGlyph, Switch, toast, Truncate, type GlyphKind } from '../ui';
 import { useOrchBoard, useOrchestrationOn } from './useBoard';
 
 const WORD = ORCHESTRATION.copy.state;
@@ -79,7 +79,7 @@ export function WorkerRow({ row, onStop, onRerun, onBring, onNote }: {
     <div data-testid="worker-row" data-worker-row={row.childId} data-worker-state={row.state} className="flex flex-col gap-1 border-t border-border px-3 py-1.5">
       <div className="flex min-w-0 items-center gap-2">
         <StatusGlyph kind={glyph(row.state)} label={word(row.state)} />
-        <span className="min-w-0 flex-1 truncate" title={row.task}>{row.task}</span>
+        <Truncate text={row.task} className="min-w-0 flex-1" />
         <span className={`shrink-0 type-meta ${stateClass}`}>{word(row.state)}</span>
       </div>
       {doing ? <p className="truncate pl-5 type-meta text-muted-foreground" data-worker-doing>{doing}</p> : null}

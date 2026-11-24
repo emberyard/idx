@@ -167,7 +167,7 @@ function UserSection({ id }: { id: string }) {
             trigger={(p) => <IconButton {...p} label={C.menu(section.name)} size="xs" variant="quiet"><Ellipsis /></IconButton>} />} />
       )}
       {section.open ? (ids.length === 0 ? (
-        <p data-section-empty className="py-1 pr-2 pl-8 type-meta text-sidebar-subtle-foreground" title={C.emptyHint}>{C.empty}</p>
+        <Tooltip bare label={C.emptyHint}><p data-section-empty aria-description={C.emptyHint} className="py-1 pr-2 pl-8 type-meta text-sidebar-subtle-foreground">{C.empty}</p></Tooltip>
       ) : ids.map((c) => {
         const x = sessions[c]!;
         const p = projects[x.projectId];

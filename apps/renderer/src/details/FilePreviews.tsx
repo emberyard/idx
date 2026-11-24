@@ -80,10 +80,12 @@ export function ImagePreview({ abs }: { abs: string }) {
       </div>
       <div data-testid="image-stage" className="idx-checker min-h-0 flex-1 overflow-auto rounded-md border border-well-border">
         {/* ticket 1247: a click on the picture switches between Fit and actual size (the buttons above still step the zoom). */}
+        <Tooltip bare label={zoom === 'fit' ? C.clickToZoom : C.clickToFit}>
         <img src={fileUrl(abs)} alt={C.imageAlt(basename(abs))} onError={() => setBroken(true)} onLoad={(e) => setNatural(e.currentTarget.naturalWidth)}
-          title={zoom === 'fit' ? C.clickToZoom : C.clickToFit} onClick={() => setZoom(zoom === 'fit' ? 100 : 'fit')} data-testid="image-picture"
+          aria-description={zoom === 'fit' ? C.clickToZoom : C.clickToFit} onClick={() => setZoom(zoom === 'fit' ? 100 : 'fit')} data-testid="image-picture"
           className={cn('m-auto block', zoom === 'fit' ? 'max-h-full max-w-full cursor-zoom-in object-contain' : 'max-w-none cursor-zoom-out')}
           style={zoom !== 'fit' && natural ? { width: `${(natural * zoom) / 100}px` } : undefined} />
+        </Tooltip>
       </div>
     </div>
   );

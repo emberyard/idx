@@ -14,6 +14,7 @@ import { billedModelConfirmed, isBilledModel } from './billedModel';
 import { Composer } from './Composer';
 import { CliPicker } from './Pickers';
 import { buildModelMenu, cursorAutoTarget } from './models';
+import { tipOf } from '../test/tooltip';
 
 /** ticket 472: the CLI chip comes first (CLI, Model, Effort, Mode) on every surface, is fixed once a chat starts, and a billed Cursor model asks once per project. */
 const inc = (v: string) => ({ value: v, displayName: v, description: CURSOR_CLI.copy.includedBadge });
@@ -135,7 +136,8 @@ describe('ticket 472 / ticket 476: the Start card only offers agents that can st
     const row = within(menu).getByRole('menuitemcheckbox', { name: /^Gemini/ });
     expect(row).toHaveAttribute('aria-disabled', 'true');
     expect(row).toHaveTextContent(CLI_CHIP.chatViewOnlyTag);
-    expect(row).toHaveAttribute('title', expect.stringContaining('Gemini'));
+    expect(row).not.toHaveAttribute('title');
+    expect(tipOf(row)).toContain('Gemini');
     for (const name of ['Antigravity', 'Grok', 'Cursor']) expect(within(menu).getByRole('menuitemcheckbox', { name: new RegExp(`^${name}`) })).not.toHaveAttribute('aria-disabled');
     await user.click(within(menu).getByRole('menuitemcheckbox', { name: /^Grok/ }));
     expect(store.getState().draft.profileId).toBe('grok');
@@ -225,7 +227,8 @@ describe('IDX-1183 UX-03: agents the host cannot find are not choices', () => {
     await user.click(screen.getByRole('button', { name: /^Agent: / }));
     expect(await screen.findByText(CLI_READINESS.notInstalledGroup)).toBeInTheDocument();
     const row = screen.getByRole('menuitem', { name: new RegExp(`^${AGENT_CHOICE_LABEL.gemini}`) });
-    expect(row).toHaveAttribute('title', CLI_READINESS.notInstalledRowHint(AGENT_CHOICE_LABEL.gemini));
+    expect(row).not.toHaveAttribute('title');
+    expect(tipOf(row)).toBe(CLI_READINESS.notInstalledRowHint(AGENT_CHOICE_LABEL.gemini));
     expect(screen.getByRole('menuitemcheckbox', { name: new RegExp(`^${AGENT_CHOICE_LABEL.grok}`) })).toBeInTheDocument(); // an installed one stays a choice
     await user.click(row);
     expect(store.getState().draft.profileId).toBe('personal');

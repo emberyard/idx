@@ -1,6 +1,7 @@
 import { render } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import { StatusGlyph, type GlyphKind } from './StatusGlyph';
+import { tipOf } from '../test/tooltip';
 
 // IDX-585: colour alone must never tell approval, input and plan apart.
 const shapeOf = (kind: GlyphKind): string => {
@@ -27,7 +28,7 @@ it('the three approval levels have three different shapes (low = open triangle, 
   expect(serious!.split(':')[1]!.split(' ')).toHaveLength(8);
 });
 it('there is no square and no diamond any more: the question and the plan are told by their label and hover text, not by a second shape', () => {
-  for (const k of ['input', 'plan'] as const) { expect(shapeOf(k)).not.toMatch(/rounded|rotate-45/); expect(render(<StatusGlyph kind={k} label={k} />).container.querySelector('[data-glyph]')?.getAttribute('title')).toBeTruthy(); }
+  for (const k of ['input', 'plan'] as const) { expect(shapeOf(k)).not.toMatch(/rounded|rotate-45/); expect(tipOf(render(<StatusGlyph kind={k} label={k} />).container.querySelector('[data-glyph]')!)).toBeTruthy(); }
 });
 it('serious uses the danger colour, the others do not', () => {
   const cls = (k: GlyphKind) => render(<StatusGlyph kind={k} label={k} />).container.querySelector('svg')?.getAttribute('class') ?? '';
@@ -35,9 +36,10 @@ it('serious uses the danger colour, the others do not', () => {
   expect(cls('approval')).toMatch(/text-attn/);
   expect(cls('approval-safe')).toMatch(/text-attn/);
 });
-it('every kind keeps its data-glyph and a title', () => {
+it('every kind keeps its data-glyph and a hover tooltip (the kit one, not a title)', () => {
   const { container } = render(<StatusGlyph kind="approval-serious" label="Needs you" />);
   const el = container.querySelector('[data-glyph]');
   expect(el?.getAttribute('data-glyph')).toBe('approval-serious');
-  expect(el?.getAttribute('title')).toMatch(/high-risk/);
+  expect(el).not.toHaveAttribute('title');
+  expect(tipOf(el!)).toMatch(/high-risk/);
 });

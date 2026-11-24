@@ -319,7 +319,7 @@ export function PhoneSettings() {
           <PairingQr matrix={pairing.qr} label={C.pairTitle} />
           <div className="flex min-w-0 flex-col gap-2">
             <PairCode code={pairing.code} />
-            {pairing.url.startsWith(PHONE_RELAY.scheme) ? null : <p className="text-2xs break-all text-muted-foreground" title={pairing.url}>{pairing.url.replace(/^https?:\/\//, '')}</p>}
+            {pairing.url.startsWith(PHONE_RELAY.scheme) ? null : <Tooltip bare label={pairing.url}><p className="text-2xs break-all text-muted-foreground">{pairing.url.replace(/^https?:\/\//, '')}</p></Tooltip>}
             <p className="text-xs text-muted-foreground">{C.pairExpires(minutesLeft)}</p>
           </div>
         </div>
@@ -346,7 +346,7 @@ export function PhoneSettings() {
                 )}
                 {/* ticket 1362: a QR with the sealed secret pairs encrypted, so only a plain one gets the warning; an encrypted-listener QR has no address to open. */}
                 {pairing.url.startsWith('http://') && !(pairing.scan && linkSecretOf(pairing.scan)) ? <p className="text-xs text-muted-foreground" data-testid="phone-pair-plain"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{C.pairPlainHttp}</p> : null}
-                {pairing.url.startsWith(PHONE_RELAY.scheme) || sealedOnlyQr || !typed ? null : <p className="text-2xs break-all text-muted-foreground" title={pairing.url}>{pairing.url.replace(/^https?:\/\//, '')}</p>}
+                {pairing.url.startsWith(PHONE_RELAY.scheme) || sealedOnlyQr || !typed ? null : <Tooltip bare label={pairing.url}><p className="text-2xs break-all text-muted-foreground">{pairing.url.replace(/^https?:\/\//, '')}</p></Tooltip>}
                 <p className="text-xs text-muted-foreground">{C.pairExpires(minutesLeft)}</p>
               </div>
             </div>

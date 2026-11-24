@@ -80,7 +80,7 @@ try {
   const key = (k, mods = '') => M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(k)}, ${mods} bubbles: true }))`);
   await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`); await sleep(500);
   await openChat(alpha.id, A.id);
-  const dot = (id) => M.eval(`(() => { const d = document.querySelector('[data-chat-row="${id}"] [role=img]'); return d ? { stopped: d.hasAttribute('data-stopped'), title: d.getAttribute('title'), label: d.getAttribute('aria-label') } : null; })()`);
+  const dot = (id) => M.eval(`(() => { const d = document.querySelector('[data-chat-row="${id}"] [role=img]'); return d ? { stopped: d.hasAttribute('data-stopped'), title: d.getAttribute('aria-description') || d.getAttribute('title'), label: d.getAttribute('aria-label') } : null; })()`);
   const liveInStore = () => T(`return JSON.stringify(Object.keys(s.live).sort())`).then(JSON.parse);
   const rowMenu = async (id) => {
     await key('Escape');

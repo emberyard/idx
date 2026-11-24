@@ -1,6 +1,6 @@
 import { PROJECT_ROLLUP } from '#config';
 import type { Rollup } from '../store/attention';
-import { StatusGlyph } from '../ui';
+import { StatusGlyph, Tooltip } from '../ui';
 
 /**
  * ticket 652: the new-reply roll-up: the same ink dot a chat row shows for an unread finished reply, on the thing that hides those rows
@@ -23,10 +23,12 @@ export function SectionRollup({ rollup }: { rollup: Rollup | null }) {
   const fresh = rollup.fresh ?? (rollup.state === 'new_reply' ? rollup.count : 0);
   const words = [waiting > 0 ? C.waiting(waiting) : '', failed > 0 ? C.failed(failed) : '', fresh > 0 ? C.newReplies(fresh) : ''].filter(Boolean).join(', ');
   return (
-    <span role="img" aria-label={words} title={words} data-rollup={rollup.state} data-rollup-count={rollup.count} className="inline-flex shrink-0 items-center gap-1">
+    <Tooltip bare label={words}>
+    <span role="img" aria-label={words} data-rollup={rollup.state} data-rollup-count={rollup.count} className="inline-flex shrink-0 items-center gap-1">
       {waiting > 0 ? <span data-rollup-dot="waiting" className="size-1.5 rounded-full bg-attn" /> : null}
       {failed > 0 ? <span data-rollup-dot="failed" className="size-1.5 rounded-full bg-error" /> : null}
       {fresh > 0 ? <span data-rollup-dot="fresh" className="size-1.5 rounded-full bg-foreground-strong" /> : null}
     </span>
+    </Tooltip>
   );
 }

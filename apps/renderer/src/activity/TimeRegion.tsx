@@ -7,7 +7,7 @@ import { productName } from '../lib/productName';
 import { useAsync } from '../lib/useAsync';
 import { useIdx, useClient } from '../store/context';
 import { useLab } from '../store/labs';
-import { AsyncBoundary, EmptyState, Fold, SkeletonList } from '../ui';
+import { AsyncBoundary, EmptyState, Fold, SkeletonList, Tooltip, Truncate } from '../ui';
 import { Clock } from 'lucide-react';
 import { HowIUse } from './HowIUse';
 import { HistoryCards } from './DiagnosticsHistory';
@@ -100,10 +100,12 @@ function Body({ s, days, from, to, timelineOn }: { s: TimeSummary; days: number;
 
 function Tile({ id, label, ms, hint }: { id: string; label: string; ms: number; hint: string }) {
   return (
-    <div className="flex min-w-0 flex-col gap-0.5" data-time-tile={id} data-ms={Math.round(ms)} title={hint}>
+    <Tooltip bare label={hint}>
+    <div className="flex min-w-0 flex-col gap-0.5" data-time-tile={id} data-ms={Math.round(ms)} aria-description={hint}>
       <dt className="type-meta text-muted-foreground">{label}</dt>
       <dd className="type-stat tabular-nums">{dur(ms)}</dd>
     </div>
+    </Tooltip>
   );
 }
 
@@ -117,7 +119,7 @@ function Lanes({ days, week, since, gapTitle, showGaps }: { days: TimeDay[]; wee
     <section className="flex flex-col gap-2" aria-label={C.viewTitle}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground" aria-hidden>
         {live.map((k) => <span key={k} className="flex items-center gap-1.5"><span className={`h-1.5 w-3 rounded-full ${LANE_CLASS[k]}`} />{C.lanes[k]}</span>)}
-        {showGaps ? <span className="flex items-center gap-1.5" data-time-legend="gaps" title={gapTitle}><span className={`h-1.5 w-3 rounded-full ${TIME_SERIES_CLASS.gaps}`} />{C.lanes.gaps}</span> : null}
+        {showGaps ? <Tooltip bare label={gapTitle}><span className="flex items-center gap-1.5" data-time-legend="gaps"><span className={`h-1.5 w-3 rounded-full ${TIME_SERIES_CLASS.gaps}`} />{C.lanes.gaps}</span></Tooltip> : null}
         {/* Said once: the line below names whole days before recording; the chip is only for hours of a recorded day. */}
         {before.length === 0 && shown.some((d) => d.lanes.gaps.some((g) => g.cause === 'before')) ? <span className="flex items-center gap-1.5" data-time-legend="before"><span className={`h-1.5 w-3 rounded-sm border border-border ${gapClass('before')}`} />{C.gapCause.before}</span> : null}
       </div>
@@ -147,15 +149,17 @@ function DayLanes({ d, label, lanes, crossesYear }: { d: TimeDay; label: boolean
   const day = activityLaneDay(d.start, crossesYear);
   return (
     <div className="flex items-center gap-2" data-time-day={d.day}>
-      {label ? <span className="w-28 shrink-0 whitespace-nowrap type-meta text-muted-foreground tabular-nums" title={activityDay(d.start)}>{day}</span> : null}
-      <div role="img" aria-label={summary} title={summary} className="relative min-w-0 flex-1 overflow-hidden rounded-md border border-border bg-well px-0 py-1">
-        {d.lanes.gaps.map((g) => <span key={`g${g.s}`} data-time-gap={g.cause} title={`${C.gapCause[g.cause]} · ${dur(g.e - g.s)}`} className={`absolute inset-y-0 ${gapClass(g.cause)}`} style={pos(g.s, g.e)} />)}
+      {label ? <Tooltip bare label={activityDay(d.start)}><span className="w-28 shrink-0 whitespace-nowrap type-meta text-muted-foreground tabular-nums" aria-description={activityDay(d.start)}>{day}</span></Tooltip> : null}
+      <Tooltip bare label={summary}>
+      <div role="img" aria-label={summary} className="relative min-w-0 flex-1 overflow-hidden rounded-md border border-border bg-well px-0 py-1">
+        {d.lanes.gaps.map((g) => <Tooltip key={`g${g.s}`} bare label={`${C.gapCause[g.cause]} · ${dur(g.e - g.s)}`}><span data-time-gap={g.cause} className={`absolute inset-y-0 ${gapClass(g.cause)}`} style={pos(g.s, g.e)} /></Tooltip>)}
         {(lanes.length > 0 ? lanes : LANES).map((k) => (
           <div key={k} className="relative h-1.5 [&+&]:mt-1" data-time-lane={k} data-count={d.lanes[k].length}>
             {d.lanes[k].map(([s, e]) => <span key={s} className={`absolute inset-y-0 rounded-full ${LANE_CLASS[k]}`} style={pos(s, e)} />)}
           </div>
         ))}
       </div>
+      </Tooltip>
     </div>
   );
 }
@@ -170,7 +174,7 @@ function TimeTable({ id, label, rows, name }: { id: string; label: string; rows:
   const H = C.columns;
   const cell = (k: keyof Ms4) => (r: TimeGroupRow) => <span className="text-muted-foreground tabular-nums">{ms(r[k])}</span>;
   const cols: Column<TimeGroupRow>[] = [
-    { id: 'name', label: H.name, width: 'minmax(0,1fr)', sort: (r) => name(r).toLowerCase(), cell: (r) => <span className="block truncate" title={name(r)}>{name(r)}</span> },
+    { id: 'name', label: H.name, width: 'minmax(0,1fr)', sort: (r) => name(r).toLowerCase(), cell: (r) => <Truncate text={name(r)} /> },
     { id: 'focus', label: H.focus, width: '5.5rem', right: true, sort: (r) => r.focus, cell: cell('focus') },
     { id: 'agent', label: H.agent, width: '5.5rem', right: true, sort: (r) => r.agent, cell: cell('agent') },
     { id: 'wait', label: H.wait, width: '5.5rem', right: true, sort: (r) => r.wait, cell: cell('wait') },
@@ -223,7 +227,7 @@ function PerDay({ days, since, gapTitle, showGaps }: { days: TimeDay[]; since: n
     <section className="flex flex-col gap-2" aria-label={T.daily} data-testid="activity-time-perday">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 type-meta text-muted-foreground" aria-hidden>
         {live.map((k) => <span key={k} className="flex items-center gap-1.5"><span className={`h-1.5 w-3 rounded-full ${LANE_CLASS[k]}`} />{C.lanes[k]}</span>)}
-        {showGaps ? <span className="flex items-center gap-1.5" data-time-legend="gaps" title={gapTitle}><span className={`h-1.5 w-3 rounded-full ${TIME_SERIES_CLASS.gaps}`} />{C.lanes.gaps}</span> : null}
+        {showGaps ? <Tooltip bare label={gapTitle}><span className="flex items-center gap-1.5" data-time-legend="gaps"><span className={`h-1.5 w-3 rounded-full ${TIME_SERIES_CLASS.gaps}`} />{C.lanes.gaps}</span></Tooltip> : null}
       </div>
       {before.length > 0 ? (
         <p data-testid="activity-time-before" className="flex items-center gap-2 type-meta text-muted-foreground">
@@ -236,7 +240,8 @@ function PerDay({ days, since, gapTitle, showGaps }: { days: TimeDay[]; since: n
           const isBefore = beforeDays.has(d.day);
           const tip = isBefore ? `${activityDay(d.start)}: ${C.gapCause.before}` : T.perDay(activityDay(d.start), `${C.lanes.you} ${dur(d.focus)}, ${C.lanes.agents} ${dur(d.agent)}, ${C.lanes.waits} ${dur(d.wait)}`);
           return (
-            <li key={d.day} title={tip} aria-label={tip} data-time-day={d.day} data-time-before={isBefore ? '' : undefined} className="relative flex h-full min-w-0 flex-1 flex-col-reverse justify-start">
+            <Tooltip key={d.day} bare label={tip}>
+            <li aria-label={tip} data-time-day={d.day} data-time-before={isBefore ? '' : undefined} className="relative flex h-full min-w-0 flex-1 flex-col-reverse justify-start">
               {isBefore ? <span aria-hidden className={`h-full w-full rounded-t-sm ${gapClass('before')}`} /> : (
                 <div className="flex h-full min-h-0 w-full flex-col-reverse overflow-hidden rounded-t-sm">
                   <span className={LANE_CLASS.you} style={{ height: share(d.focus / peak) }} />
@@ -247,6 +252,7 @@ function PerDay({ days, since, gapTitle, showGaps }: { days: TimeDay[]; since: n
               <span aria-hidden data-axis-day className="absolute -bottom-4 inset-x-0 text-center type-caption text-muted-foreground tabular-nums">{axis[i]!.day}</span>
               {axis[i]!.month ? <span aria-hidden data-axis-month className={`absolute -bottom-8 whitespace-nowrap type-caption text-muted-foreground ${i > days.length - 3 ? 'right-0' : 'left-0'}`}>{axis[i]!.month}</span> : null}
             </li>
+            </Tooltip>
           );
         })}
       </ul>

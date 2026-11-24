@@ -1,9 +1,10 @@
 import { PANES_ASK } from '@idx/protocol/config-panes';
 import { REVIEW } from '@idx/protocol/config-review';
 import { Check, ChevronDown, ChevronRight, Code, MessageSquare, TriangleAlert, Undo2 } from 'lucide-react';
+import type { ReactElement } from 'react';
 import { tildePath } from '../chat/paths';
 import { cn } from '../lib/cn';
-import { Button, IconButton, Tooltip } from '../ui';
+import { Button, IconButton, Tooltip, Truncate } from '../ui';
 import { useBody } from './ctx';
 import { VIEW } from './config';
 import { type FileModel, type HunkModel, revertKeyOf } from './flatten';
@@ -14,10 +15,12 @@ const C = REVIEW.copy;
 export function StatusLetter({ status }: { status: FileModel['status'] }) {
   const s = C.status[status];
   return (
-    <span title={s.word} aria-label={s.word} data-status={status}
+    <Tooltip bare label={s.word}>
+    <span aria-label={s.word} data-status={status}
       className={cn('type-caption inline-grid size-icon shrink-0 place-items-center', status === 'added' ? 'text-success-foreground' : status === 'deleted' ? 'text-diff-del' : 'text-muted-foreground')}>
       {s.letter}
     </span>
+    </Tooltip>
   );
 }
 
@@ -39,12 +42,14 @@ export function Counts({ add, del }: { add: number; del: number }) {
 export function FileName({ fm }: { fm: FileModel }) {
   const name = fm.path.slice(fm.path.lastIndexOf('/') + 1);
   const dir = tildePath(fm.path.slice(0, fm.path.lastIndexOf('/') + 1).replace(/\/$/, ''));
-  if (fm.file.oldPath) return <span data-path className="min-w-0 truncate type-code-inline" title={C.renamedFrom(fm.file.oldPath, fm.path)}>{C.renamedFrom(fm.file.oldPath, fm.path)}</span>;
+  if (fm.file.oldPath) return <Truncate data-path="" text={C.renamedFrom(fm.file.oldPath, fm.path)} className="type-code-inline" />;
   return (
-    <span data-path className="flex min-w-0 items-baseline gap-2" title={tildePath(fm.path)}>
+    <Tooltip bare label={tildePath(fm.path)}>
+    <span data-path className="flex min-w-0 items-baseline gap-2" aria-description={tildePath(fm.path)}>
       <span className="min-w-0 truncate type-code-inline text-foreground">{name}</span>
       {dir ? <span data-path-dir className="min-w-0 shrink-[2] truncate text-left type-meta text-subtle-foreground [direction:rtl]"><bdi>{dir}</bdi></span> : null}
     </span>
+    </Tooltip>
   );
 }
 
@@ -117,7 +122,7 @@ function RefusedNote() {
   return (
     <span role="alert" data-testid="revert-refused" className="flex min-w-0 items-center gap-2 type-meta text-foreground">
       <TriangleAlert aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
-      <span className="min-w-0 truncate" title={C.revertRefused}>{C.revertRefused}</span>
+      <Truncate text={C.revertRefused} />
       {b.scope === 'turn' ? <Button size="sm" variant="secondary" data-testid="show-in-commit" className="shrink-0" onClick={b.act.showInCommit}>{C.showInSinceLastCommit}</Button> : null}
     </span>
   );
@@ -130,6 +135,8 @@ export function HunkHeader({ fm, hunk, accepted, reverted, cursor }: { fm: FileM
   const off = b.readOnly || fm.kind !== 'text';
   const needWs = b.whitespaceHidden;
   const disabledHint = needWs ? C.needWhitespace : undefined;
+  // ticket 1191: the hint is for a disabled button, so the kit tooltip sits on a wrapper (a disabled button takes no pointer).
+  const hinted = (button: ReactElement<Record<string, unknown>>) => (disabledHint ? <Tooltip label={disabledHint}>{button}</Tooltip> : button);
   const label = `change ${hunk.index + 1} of ${fm.hunks.length}`;
   const compact = b.viewportW < VIEW.compactBelow;
   const slot = slotFor(compact);
@@ -155,12 +162,12 @@ export function HunkHeader({ fm, hunk, accepted, reverted, cursor }: { fm: FileM
             ) : accepted || wholeFileOnly ? (
               <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden />
             ) : (
-              <Button size="sm" variant="quiet" disabled={needWs} data-cursor={cursor || undefined} className={cn(slot, reveal)} {...shownAt(cursor)} data-testid="hunk-revert" aria-label={`${C.revert} ${label} in ${fm.path}`} title={disabledHint}
-                onClick={() => b.act.revertHunk(fm, hunk)}><Undo2 />{lbl(C.revert)}</Button>
+              hinted(<Button size="sm" variant="quiet" disabled={needWs} data-cursor={cursor || undefined} className={cn(slot, reveal)} {...shownAt(cursor)} data-testid="hunk-revert" aria-label={`${C.revert} ${label} in ${fm.path}`} aria-description={disabledHint}
+                onClick={() => b.act.revertHunk(fm, hunk)}><Undo2 />{lbl(C.revert)}</Button>)
             )}
-            {reverted ? <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden /> : (
+            {reverted ? <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden /> : hinted(
               <Button size="sm" variant="quiet" aria-pressed={accepted} disabled={needWs} data-cursor={cursor || undefined} className={cn(slot, !accepted && reveal)} {...(!accepted ? shownAt(cursor) : {})} data-testid="hunk-accept"
-                aria-label={`${accepted ? C.unaccept : C.accept} ${label} in ${fm.path}`} title={disabledHint} onClick={() => b.act.acceptHunk(fm, hunk)}>
+                aria-label={`${accepted ? C.unaccept : C.accept} ${label} in ${fm.path}`} aria-description={disabledHint} onClick={() => b.act.acceptHunk(fm, hunk)}>
                 <Check />{lbl(accepted ? C.accepted : C.accept)}
               </Button>
             )}

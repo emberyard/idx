@@ -334,12 +334,12 @@ export function AllowAllSafeButton({ className }: { className?: string }) {
                   checked={flow.ticked[i.id] === true}
                   onChange={() => useFlow.setState((s) => ({ ticked: { ...s.ticked, [i.id]: !s.ticked[i.id] } }))}
                 />
-                <span className="min-w-0 flex-1 truncate" title={[i.project, i.chat, i.what].filter((part) => part !== '').join(' · ')}>
+                <Tooltip bare label={[i.project, i.chat, i.what].filter((part) => part !== '').join(' · ')}><span className="min-w-0 flex-1 truncate">
                   <span className="text-muted-foreground">{i.project ? `${i.project} · ` : ''}</span>
                   <span className="text-foreground">{i.chat}</span>
                   <span className="text-muted-foreground"> · </span>
                   <code className="type-code text-foreground">{i.what}</code>
-                </span>
+                </span></Tooltip>
               </li>
             ))}
           </ul>

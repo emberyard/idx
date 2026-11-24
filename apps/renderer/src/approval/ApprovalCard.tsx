@@ -17,7 +17,7 @@ import { toolSummary } from '../chat/tools';
 import { sessionLabel } from '../store/selectors';
 import { useIdx } from '../store/context';
 import { Button, Tooltip } from '../ui';
-import { useOverflowing } from '../ui/Truncate';
+import { Truncate, useOverflowing } from '../ui/Truncate';
 import { CliMark } from '../ui/CliMark';
 import { useAgentName, AutoAllowNote, denyMessage, HeldLine, KEY, KEYS, KeyHint, PermissionBody, ReasonBox, StoppedNote, useCardKeys } from './parts';
 import { CardFrame, FrameHead, RiskChipView, RiskLabel } from './CardFrame';
@@ -267,10 +267,10 @@ function RowHead({ permission, now, showProject, extra = null }: { permission: P
   return (
     <div data-testid="approval-row-head" className="flex min-h-6 min-w-0 items-center gap-1.5 group-label">
       <RiskLabel tier={tier} hint={hint} />
-      {showProject && project ? <><span aria-hidden className="text-muted-foreground">·</span><span className="min-w-0 max-w-1/3 truncate text-muted-foreground" title={project}>{project}</span></> : null}
+      {showProject && project ? <><span aria-hidden className="text-muted-foreground">·</span><Truncate text={project} className="max-w-1/3 text-muted-foreground" /></> : null}
       <span aria-hidden className="text-muted-foreground">·</span>
       {session ? <CliMark session={session} /> : null}
-      <span className="min-w-0 flex-1 truncate text-muted-foreground" title={session ? sessionLabel(session) : NEEDS_YOU.label}>{session ? sessionLabel(session) : NEEDS_YOU.label}</span>
+      <Truncate text={session ? sessionLabel(session) : NEEDS_YOU.label} className="flex-1 text-muted-foreground" />
       {extra}
       <time data-reveal-rest="" data-testid="approval-row-age" className="shrink-0 tabular-nums text-muted-foreground transition-quick">{formatAge(waited)}</time>
     </div>

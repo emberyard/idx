@@ -7,6 +7,8 @@ import { useIdx } from '../store/context';
 import { isAntigravityAgent } from '../store/profiles';
 import { usePrefs } from '../theme/prefs';
 import { cn } from '../lib/cn';
+import { useRef } from 'react';
+import { useAnchoredTooltip } from './Tooltip';
 
 type MarkSession = Pick<Session, 'kind' | 'profileId'> & { model?: string | undefined };
 
@@ -83,8 +85,12 @@ export function CliMark({ session, agent: given, className, always = false, size
   const defaultId = usePrefs((s) => s.defaultProfileId);
   const colourOn = usePrefs((s) => s.cliMarkColour !== false);
   const agent = given ?? (session ? agentOfSession(session, profiles) : null);
-  if (!agent || (!always && agent === defaultAgent(profiles, defaultId))) return null;
-  const label = session ? cliMarkLabel(agent, session, profiles, models) : CLI_MARK.copy.label(CLI_MARK.products[agent]);
+  const hidden = !agent || (!always && agent === defaultAgent(profiles, defaultId));
+  const label = hidden ? '' : session ? cliMarkLabel(agent, session, profiles, models) : CLI_MARK.copy.label(CLI_MARK.products[agent]);
+  const ref = useRef<HTMLSpanElement>(null);
+  // ticket 1191: the kit tooltip, not the browser title.
+  const tip = useAnchoredTooltip(label, ref);
+  if (hidden) return null;
   const coloured = colourOn && (surface === 'sidebar' || surface === 'panel');
   const brand = brandIconForAgent(agent);
   const painted = brand ? BRAND_COLOUR[brand] : undefined;
@@ -93,9 +99,10 @@ export function CliMark({ session, agent: given, className, always = false, size
     ? <BrandIcon id={brand} size="icon" tone={coloured ? 'auto' : 'mono'} />
     : <span className="type-caption">{CLI_MARK.marks[agent]}</span>;
   return (
-    <span data-cli-mark={agent} data-cli-tone={coloured ? 'colour' : 'mono'} role="img" aria-label={label} title={label}
+    <span data-cli-mark={agent} data-cli-tone={coloured ? 'colour' : 'mono'} role="img" aria-label={label} ref={ref} {...tip.handlers} aria-describedby={tip.describedBy}
       className={cn('inline-flex size-4 shrink-0 select-none items-center justify-center font-medium tracking-normal', words && 'w-auto gap-1', bare ? 'text-muted-foreground' : cn(SIZE[size], !coloured && MONO[surface], ink && INK_TINT[agent]), className)}>
       {words ? <>{icon}{CLI_MARK.products[agent].replace(/ CLI$/, '')}</> : icon}
+      {tip.node}
     </span>
   );
 }

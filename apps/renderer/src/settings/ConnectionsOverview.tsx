@@ -3,6 +3,7 @@ import type { ConnectionsOverview as Overview } from '@idx/protocol/schemas';
 import { useEffect, useState } from 'react';
 import { useClient } from '../store/context';
 import { SettingRow } from './row';
+import { Truncate } from '../ui';
 
 /**
  * Ticket 203 and 1165: the read-only half of Settings > Connections, as settings rows: the tool servers each project saved. It shows the last known
@@ -36,7 +37,7 @@ export function ConnectionsOverview({ reload }: { reload: number }) {
       ))}
       {/* ticket 1327: projects with nothing saved are one row that names them, not a row each. */}
       {none.length === 1 ? <div data-connection-project={none[0]!.id}><SettingRow label={none[0]!.name} help={c.noServers} /></div> : null}
-      {none.length > 1 ? <div data-connection-none={none.length}><SettingRow label={c.noServersIn(none.length)} legacyHelp={<span className="block truncate" title={none.map((p) => p.name).join(', ')}>{none.map((p) => p.name).join(', ')}</span>} /></div> : null}
+      {none.length > 1 ? <div data-connection-none={none.length}><SettingRow label={c.noServersIn(none.length)} legacyHelp={<Truncate text={none.map((p) => p.name).join(', ')} />} /></div> : null}
     </div>
   );
 }

@@ -10,7 +10,7 @@ import { useIsAntigravityChat } from '../antigravity/AntigravityChat';
 import type { ContextMap } from '../host/rpc';
 import { errorMessage } from '../lib/useAsync';
 import { cn } from '../lib/cn';
-import { Meter, Tooltip } from '../ui';
+import { Meter, Tooltip, Truncate } from '../ui';
 import { CacheWarmChip } from '../chat/CacheWarmChip';
 import { formatTokens } from '../lib/format';
 import { EMPTY_MESSAGES } from '../store/store';
@@ -146,7 +146,7 @@ function RingBreakdown({ sessionId, cli, open }: { sessionId: string; cli: keyof
     <ul aria-label={CONTEXT_MAP.barLabel} data-testid="context-ring-rows" className="flex flex-col gap-1">
       {rows.map((row) => (
         <li key={`${row.key}:${row.label}`} data-slice={row.key} className="flex items-baseline justify-between gap-3 text-xs">
-          <span className="min-w-0 truncate text-foreground" title={row.label}>{row.label}</span>
+          <Truncate text={row.label} className="text-foreground" />
           <span className="shrink-0 tabular-nums text-muted-foreground">{row.share}</span>
         </li>
       ))}

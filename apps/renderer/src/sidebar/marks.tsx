@@ -42,9 +42,11 @@ export function ModeBadge({ info }: { info: ModeBadgeInfo; /** Kept so older cal
   const Icon = modeIcon(permissionModeInfo(info.mode).icon);
   // One status-size glyph. The word is the tooltip. No tinted pill, no signal bars, no red shield.
   return (
-    <span data-mode-badge="mode" data-mode={info.mode} role="img" aria-label={info.hint} title={info.label} className="inline-flex shrink-0 text-sidebar-muted-foreground">
-      <Icon aria-hidden className="size-icon-status" />
-    </span>
+    <Tooltip bare label={info.label}>
+      <span data-mode-badge="mode" data-mode={info.mode} role="img" aria-label={info.hint} aria-description={info.label} className="inline-flex shrink-0 text-sidebar-muted-foreground">
+        <Icon aria-hidden className="size-icon-status" />
+      </span>
+    </Tooltip>
   );
 }
 

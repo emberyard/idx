@@ -85,7 +85,7 @@ function Block({ entry, onJump }: { entry: NeedsYouEntry; onJump(): void }) {
         {tier ? <span data-testid="bell-risk" className={cn('inline-flex shrink-0 items-center gap-1 rounded-sm px-1.5 type-caption', TIER_CLASS[tier])}>{tier === 'high' ? <CircleAlert aria-hidden className="size-icon-status" /> : null}{riskWord(tier)}</span> : null}
       </div>
       <p className="mt-1 mb-2 type-meta text-foreground text-pretty line-clamp-2">{sentence}</p>
-      {isApproval ? <code data-testid="bell-command" title={askText(request)} className="mb-2 block truncate rounded-md bg-well px-2 py-1 font-mono type-code text-muted-foreground">{askText(request)}</code> : null}
+      {isApproval ? <Tooltip bare label={askText(request)}><code data-testid="bell-command" className="mb-2 block truncate rounded-md bg-well px-2 py-1 font-mono type-code text-muted-foreground">{askText(request)}</code></Tooltip> : null}
       {answerable ? <Answer entry={entry} onOpen={onJump} /> : (
         <div className="flex justify-end"><Button size="sm" variant="secondary" data-testid="bell-open" onClick={onJump}>{C.openChat}</Button></div>
       )}

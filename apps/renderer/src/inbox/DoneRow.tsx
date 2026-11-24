@@ -5,7 +5,7 @@ import { cn } from '../lib/cn';
 import { formatAge, plainWhen } from '../lib/format';
 import { useActions, useIdx } from '../store/context';
 import { placeOf, sessionLabel } from '../store/selectors';
-import { Button, Row, StatusGlyph } from '../ui';
+import { Button, Row, StatusGlyph, Tooltip } from '../ui';
 import { CliMark } from '../ui/CliMark';
 import { chipWord } from '../ship/model';
 import { usePr } from '../ship/usePr';
@@ -42,14 +42,14 @@ export const DoneRow = memo(function DoneRow({ row, now, active }: { row: DoneMo
         meta={
           <span className="flex items-center gap-2">
             <CliMark session={session} surface="panel" />
-            {row.unread ? <span data-testid="row-unread" role="img" aria-label={C.unread} title={C.unread} className="size-1.5 shrink-0 rounded-full bg-ok" /> : null}
-            <time className="type-caption tabular-nums text-muted-foreground" dateTime={new Date(result.finishedAt).toISOString()} title={plainWhen(result.finishedAt, now)}>{formatAge(Math.max(0, now - result.finishedAt))}</time>
+            {row.unread ? <Tooltip bare label={C.unread}><span data-testid="row-unread" role="img" aria-label={C.unread} className="size-1.5 shrink-0 rounded-full bg-ok" /></Tooltip> : null}
+            <Tooltip bare label={plainWhen(result.finishedAt, now)}><time className="type-caption tabular-nums text-muted-foreground" dateTime={new Date(result.finishedAt).toISOString()} aria-description={plainWhen(result.finishedAt, now)}>{formatAge(Math.max(0, now - result.finishedAt))}</time></Tooltip>
           </span>
         }>
       <div className="flex min-w-0 items-center gap-2 pr-2 pb-1 pl-8 type-meta text-muted-foreground">
         {failed ? <span data-testid="row-failed" className="shrink-0 font-medium text-danger-text">{C.failed}</span> : null}
         {!failed && prWord?.glyph === 'fail' ? <span data-testid="row-checks-failing" className="shrink-0 font-medium text-error-foreground">{prWord.short}</span> : null}
-        <span data-testid="row-outcome" className="min-w-0 truncate" title={result.spokenSummary ?? undefined}>{said}</span>
+        <Tooltip bare label={result.spokenSummary ?? ''}><span data-testid="row-outcome" className="min-w-0 truncate" aria-description={result.spokenSummary && result.spokenSummary !== said ? result.spokenSummary : undefined}>{said}</span></Tooltip>
         {f.count > 0 ? <span data-testid="row-files" className="shrink-0 tabular-nums">{C.files(f.count, f.add, f.del)}</span> : null}
         {/* The slot is always there (Review shows on hover, focus, or while the row is unread), so nothing reflows. */}
         <span className="ml-auto flex shrink-0 items-center">

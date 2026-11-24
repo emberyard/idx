@@ -17,6 +17,7 @@ import { BypassConfirm } from './BypassConfirm';
 import { Composer } from './Composer';
 import { ModePicker } from './Pickers';
 import { openChatOptions } from '../test/composerMenus';
+import { tipOf } from '../test/tooltip';
 
 /**
  * Ticket 1171 (colour lane M): ONE mode scale, drawn the same in every place a mode is shown. This renders every mode in every place and
@@ -141,7 +142,8 @@ describe('every mode in every place (ticket 1171)', () => {
       else {
         expectTone(pbadge!, id, 'sidebar project row');
         expectIcon(pbadge!, id, 'sidebar project row');
-        expect(pbadge).toHaveAttribute('title', GLOSSARY.chip.mode(info(id).label, id));
+        expect(pbadge).not.toHaveAttribute('title');
+        expect(tipOf(pbadge!)).toBe(GLOSSARY.chip.mode(info(id).label, id));
         expect(pbadge).toHaveAttribute('aria-label', `Permission mode: ${info(id).label}. ${info(id).description}`);
         expect(pbadge!.querySelector('[data-mode-bars]')).toBeNull();
       }

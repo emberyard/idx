@@ -13,6 +13,7 @@ import { bigPatch, conflict, file, reviewHost, reviewState, result, smallPatch, 
 import { renderWithIdx } from '../test/render';
 import { useToasts } from '../ui/Toast';
 import { ChangesView, resetScopeMemory } from './ChangesView';
+import { tipOf } from '../test/tooltip';
 
 const C = REVIEW.copy;
 const view = (client = reviewHost(), state = reviewState()) => renderWithIdx(<ChangesView projectId="p1" />, { client, state });
@@ -264,7 +265,8 @@ describe('changes-scope', () => {
     state.messages.s1 = [];
     view(client, state);
     await waitFor(() => expect(screen.getByRole('radio', { name: C.scope.commit })).toHaveAttribute('aria-disabled', 'true'));
-    expect(screen.getByRole('radio', { name: C.scope.commit })).toHaveAttribute('title', C.scopeDisabled.notGit);
+    expect(screen.getByRole('radio', { name: C.scope.commit })).toHaveAttribute('aria-description', C.scopeDisabled.notGit);
+    expect(tipOf(screen.getByRole('radio', { name: C.scope.commit }))).toBe(C.scopeDisabled.notGit);
   });
   it('the turn picker names the turn and asks for it', async () => {
     const state = reviewState();
@@ -377,7 +379,8 @@ describe('hunk-revert and file-revert', () => {
     await waitFor(() => expect((calls(client, 'session.changes').at(-1)!.params as { ignoreWhitespace?: boolean }).ignoreWhitespace).toBe(true));
     expect(screen.getByTestId('hunk-revert')).toBeDisabled();
     expect(screen.getByTestId('hunk-accept')).toBeDisabled();
-    expect(screen.getByTestId('hunk-revert')).toHaveAttribute('title', C.needWhitespace);
+    expect(screen.getByTestId('hunk-revert')).toHaveAttribute('aria-description', C.needWhitespace);
+    expect(tipOf(screen.getByTestId('hunk-revert').closest('span.inline-flex')!)).toBe(C.needWhitespace); // disabled Button: the wrapper span is the hover target
     await user.click(screen.getByTestId('hunk-revert'));
     expect(calls(client, 'session.revert')).toHaveLength(0);
   });
@@ -418,7 +421,8 @@ describe('IDX-1247 one control row, readable paths, no cut-off lines', () => {
     view(reviewHost({ files: [file('/Users/me/other-copy/apps/web/app/page.tsx')] }));
     await ready();
     const head = screen.getByTestId('file-header');
-    expect(head.querySelector('[data-path]')).toHaveAttribute('title', '~/other-copy/apps/web/app/page.tsx');
+    expect(head.querySelector('[data-path]')).toHaveAttribute('aria-description', '~/other-copy/apps/web/app/page.tsx');
+    expect(tipOf(head.querySelector('[data-path]')!)).toBe('~/other-copy/apps/web/app/page.tsx');
     expect(head.querySelector('[data-path-dir]')).toHaveTextContent('~/other-copy/apps/web/app');
     expect(head.querySelector('[data-path-dir]')).toHaveClass('[direction:rtl]');
   });

@@ -1,5 +1,5 @@
 import { MODELS } from '#config';
-import { act, screen } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, beforeEach, afterEach } from 'vitest';
 import { rememberModel } from '../composer/modelPrefs';
 import { makeProfile, makeSession } from '../test/fixtures';
@@ -223,6 +223,14 @@ describe('ticket 422: a chat cut off by a restart', () => {
   });
 });
 
+/** ticket 1191: hover text is the kit tooltip now (no browser title): point at the element and read the tooltip it names. */
+async function hoverTip(el: Element): Promise<string> {
+  fireEvent.pointerEnter(el);
+  await waitFor(() => expect(el.getAttribute('aria-describedby')).toBeTruthy(), { timeout: 3000 });
+  const id = el.getAttribute('aria-describedby')!.split(' ').pop()!;
+  return document.getElementById(id)?.textContent ?? '';
+}
+
 describe('agent mark at the left of the title (IDX-1259)', () => {
   const rowOn = (o: Parameters<typeof makeSession>[0]) => {
     const session = makeSession({ title: 'Row', lastEventAt: Date.now(), lastActivityAt: Date.now(), ...o });
@@ -231,11 +239,11 @@ describe('agent mark at the left of the title (IDX-1259)', () => {
     });
     return screen.getByRole('button', { name: /Row/ }).closest('[data-chat-row]') as HTMLElement;
   };
-  it('a chat on the default agent shows its mark, before the title, and the row name stays the title', () => {
+  it('a chat on the default agent shows its mark, before the title, and the row name stays the title', async () => {
     const r = rowOn({ status: 'idle' });
     const lead = r.querySelector('[data-row-leading]')!;
     expect(lead.querySelector('[data-cli-mark="claude"]')).not.toBeNull();
-    expect(lead.querySelector('[data-cli-mark]')!.getAttribute('title')).toMatch(/^Runs on Claude/);
+    expect(await hoverTip(lead.querySelector('[data-cli-mark]')!)).toMatch(/^Runs on Claude/);
     expect(lead.compareDocumentPosition(r.querySelector('[data-row-title]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole('button', { name: /^Row/ })).toBeInTheDocument();
   });

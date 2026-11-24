@@ -19,6 +19,9 @@
     "hand-card": 2,
     "raw-button": 2
   },
+  "chat/Markdown.tsx": {
+    "native-title": 2
+  },
   "chat/ModeChip.tsx": {
     "hand-chip": 1
   },
@@ -38,9 +41,11 @@
   },
   "chat/SessionHeader.tsx": {
     "kit-override": 1,
+    "native-title": 1,
     "raw-button": 1
   },
   "chat/ToolStep.tsx": {
+    "native-title": 4,
     "raw-button": 1
   },
   "chat/TranscriptRow.tsx": {
@@ -50,7 +55,8 @@
     "hand-chip": 1
   },
   "chat/WorkRow.tsx": {
-    "hand-chip": 1
+    "hand-chip": 1,
+    "native-title": 2
   },
   "chat/branchBadge.tsx": {
     "hand-chip": 1

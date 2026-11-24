@@ -40,7 +40,7 @@ export const WorkingRow = memo(function WorkingRow({ row, now, active, narrow, s
             {step ? <span data-testid="row-step" className="max-w-64 truncate type-meta text-muted-foreground">{step}</span> : null}
             <CliMark session={session} surface="panel" />
             {quiet !== null ? <span data-testid="row-quiet" className="shrink-0 type-caption tabular-nums text-foreground">{C.quiet(formatQuietFor(quiet))}</span> : null}
-            {stalled ? null : <span data-reveal-rest="" data-testid="row-elapsed" className="type-caption tabular-nums text-muted-foreground transition-quick" title={row.exact ? undefined : 'Since the last activity'}>{C.elapsed(elapsed)}</span>}
+            {stalled ? null : <Tooltip bare label={row.exact ? '' : 'Since the last activity'}><span data-reveal-rest="" data-testid="row-elapsed" className="type-caption tabular-nums text-muted-foreground transition-quick" aria-description={row.exact ? undefined : 'Since the last activity'}>{C.elapsed(elapsed)}</span></Tooltip>}
           </span>
         }
         trailing={stalled ? (

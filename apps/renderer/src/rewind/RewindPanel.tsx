@@ -7,7 +7,7 @@ import { startFork } from '../chat/ForkToCli';
 import { chatCli } from '../chat/cliFeatures';
 import { isAntigravityAgent } from '../store/profiles';
 import { EMPTY_MESSAGES } from '../store/store';
-import { Button, Card, Kbd, Listbox, Popover, Radio, RadioGroup, Skeleton, toast } from '../ui';
+import { Button, Card, Kbd, Listbox, Popover, Radio, RadioGroup, Skeleton, toast, Truncate } from '../ui';
 import type { Message, RewindMode, RewindPlan } from '../host/rpc';
 import { useRewind } from './rewindStore';
 import { SnapshotRestore } from './SnapshotRestore';
@@ -230,7 +230,7 @@ function FilePreview({ code }: { code: RewindPlan['code'] }) {
       <p className="mb-1 font-medium">{C.previewTitle}{code.filesChanged.length > 0 ? ` · +${code.insertions} −${code.deletions}` : ''}</p>
       {code.filesChanged.length === 0 ? <p className="text-muted-foreground">{C.previewNone}</p> : (
         <ul className="flex flex-col gap-0.5 font-mono">
-          {shown.map((f) => <li key={f} className="truncate" title={f}>{f}</li>)}
+          {shown.map((f) => <li key={f} className="min-w-0"><Truncate text={f} /></li>)}
           {more > 0 ? <li className="text-muted-foreground">and {more} more</li> : null}
         </ul>
       )}

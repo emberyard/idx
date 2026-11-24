@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { LEAD } from '@idx/protocol/config-lead';
 import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
@@ -30,6 +30,14 @@ const host = (rows = links) => createFakeHost({ 'orchestration.links': () => ({ 
 const chatRow = (id: string) => document.querySelector<HTMLElement>(`[data-chat-row="${id}"]`);
 const nestOf = (id: string) => document.querySelector<HTMLElement>(`[data-nest-list="${id}"]`);
 const toggle = (id: string) => document.querySelector<HTMLElement>(`[data-nest-toggle="${id}"]`)!;
+
+/** ticket 1191: hover text is the kit tooltip now (no browser title): point at the element and read the tooltip it names. */
+async function hoverTip(el: Element): Promise<string> {
+  fireEvent.pointerEnter(el);
+  // One tooltip per window; a cut title carries its full text as aria-description, so it adds no aria-describedby.
+  await waitFor(() => expect(document.querySelector('[role="tooltip"]')).not.toBeNull(), { timeout: 3000 });
+  return document.querySelector('[role="tooltip"]')?.textContent ?? '';
+}
 
 describe('IDX-1329 the nesting rules (pure)', () => {
   it('a worker is listed under its lead; pinned, sectioned, a missing lead or another project keep it a row of its own', () => {
@@ -164,7 +172,8 @@ describe('IDX-1329 nesting in the Pinned group, in a window of one project, and 
     const sessions = { ...base, w1: { ...base.w1, status: 'working' as const }, w2: { ...base.w2, title: 'Update the API docs with the new limit headers and exampl…' } };
     renderWithIdx(<Sidebar />, { client: host(taskLinks), state: state(sessions) });
     await waitFor(() => expect(nestOf('lead')).not.toBeNull());
-    expect(chatRow('w2')!.querySelector('[data-row-title]')).toHaveAttribute('title', taskLinks[0]!.task);
+    expect(await hoverTip(chatRow('w2')!.querySelector('[data-row-title]')!)).toBe(taskLinks[0]!.task);
+    expect(chatRow('w2')!.querySelector('[data-row-title]')).toHaveAttribute('aria-description', taskLinks[0]!.task);
   });
 });
 

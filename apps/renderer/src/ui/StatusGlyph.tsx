@@ -4,6 +4,8 @@ import { Badge } from './Badge';
 import { Check, Gauge, X } from 'lucide-react';
 import { Loader } from './Loader';
 import { cn } from '../lib/cn';
+import { useRef } from 'react';
+import { useAnchoredTooltip } from './Tooltip';
 export type GlyphKind = 'working' | 'approval' | 'approval-safe' | 'approval-serious' | 'input' | 'plan' | 'done' | 'error' | 'idle' | 'running' | 'unread' | 'answer' | 'limit';
 
 /**
@@ -83,9 +85,11 @@ function ApprovalShape({ kind }: { kind: 'approval' | 'approval-safe' | 'approva
   );
 }
 
-/** ticket 230: a glyph alone says nothing, so the hover title says what it means (STATUS_HINTS) unless the caller gives its own. */
+/** ticket 230: a glyph alone says nothing, so the hover tooltip (ticket 1191: the kit tooltip) says what it means (STATUS_HINTS) unless the caller gives its own. */
 export function StatusGlyph({ kind, label, hollow = false, title, quiet = false, mark = 'full', box = 'status' }: { kind: GlyphKind; label: string; hollow?: boolean; title?: string; /** ticket 942: a working mark whose work is not visibly going on stands still (Loader `quiet`). */ quiet?: boolean; /** A list row beside a rail that already names the wait: a dot, not a second alarm shape. The glyph kind stays for assistive tech. */ mark?: 'full' | 'dot'; /** `icon` is the 16 px sidebar stroke in `sidebar-foreground` (working and idle). `status` stays 12 px. */ box?: 'status' | 'icon' }) {
   const dot = mark === 'dot' && !hollow;
+  const ref = useRef<HTMLSpanElement>(null);
+  const tip = useAnchoredTooltip(title ?? STATUS_HINTS[kind], ref);
   const inner = hollow
     ? <span data-glyph-shape="hollow" className="size-2 rounded-full border border-status-idle" />
     : dot ? <span data-glyph-shape="dot" className={kind === 'error' ? 'size-1.5 rounded-full bg-danger' : 'size-1.5 rounded-full bg-attn'} />
@@ -97,9 +101,10 @@ export function StatusGlyph({ kind, label, hollow = false, title, quiet = false,
           : kind === 'working' || kind === 'running' ? <span data-glyph-shape="loader" className="inline-flex"><Loader still={kind === 'running'} quiet={quiet} strokeWidth={box === 'icon' ? 1.5 : undefined} className={box === 'icon' ? 'size-icon text-sidebar-foreground' : 'size-icon-status text-foreground/70'} /></span>
           : <span data-glyph-shape={GLYPH_SHAPE[kind]} className={shape[kind]} />;
   return (
-    <span role="img" aria-label={label} data-kit="status-glyph" data-variant={STATUS_GLYPH_TONE[kind]} title={title ?? STATUS_HINTS[kind]} data-glyph={hollow ? 'stopped' : kind} {...(hollow ? { 'data-stopped': true } : {})} {...(dot ? { 'data-mark': 'dot' } : {})} {...(quiet && (kind === 'working' || kind === 'running') ? { 'data-quiet': true } : {})}
+    <span ref={ref} {...tip.handlers} aria-describedby={tip.describedBy} role="img" aria-label={label} data-kit="status-glyph" data-variant={STATUS_GLYPH_TONE[kind]} data-glyph={hollow ? 'stopped' : kind} {...(hollow ? { 'data-stopped': true } : {})} {...(dot ? { 'data-mark': 'dot' } : {})} {...(quiet && (kind === 'working' || kind === 'running') ? { 'data-quiet': true } : {})}
       className={cn('inline-flex shrink-0 items-center justify-center', box === 'icon' ? 'size-icon text-sidebar-foreground' : 'size-icon-status')}>
       {inner}
+      {tip.node}
     </span>
   );
 }
@@ -110,12 +115,15 @@ export function StatusGlyph({ kind, label, hollow = false, title, quiet = false,
  */
 export function WaitingMark({ count, label, glyph = 'approval', quiet = false }: { count: number; label?: string; /** ticket 591: the shape of the most serious waiting request (chat/risk glyphOfRisk); plain approval when none has a verdict. */ glyph?: GlyphKind;
   /** ticket 636 (audit ATT-01/04): a number only, neutral, no amber: the project tabs (the Needs you list and the chat's row are the loud places). */ quiet?: boolean }) {
-  if (count <= 0) return null;
+  const ref = useRef<HTMLSpanElement>(null);
   const text = label ?? NEEDS_YOU.count(count);
+  const tip = useAnchoredTooltip(quiet && count > 0 ? text : undefined, ref);
+  if (count <= 0) return null;
   if (quiet) {
     return (
-      <span role="img" aria-label={text} title={text} data-glyph="needs-you-count" data-needs-you-count={count} className="inline-flex shrink-0 items-center">
+      <span ref={ref} {...tip.handlers} aria-describedby={tip.describedBy} role="img" aria-label={text} data-glyph="needs-you-count" data-needs-you-count={count} className="inline-flex shrink-0 items-center">
         <Badge tone="neutral">{count}</Badge>
+        {tip.node}
       </span>
     );
   }

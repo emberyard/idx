@@ -6,7 +6,7 @@ import type { McpServer } from '../host/rpc';
 import { errorMessage } from '../lib/useAsync';
 import { plural } from '../lib/format';
 import { useClient } from '../store/context';
-import { Badge, type BadgeTone, Button, DropdownMenu, EmptyState, IconButton, Loader, SkeletonList, Switch, toast } from '../ui';
+import { Badge, type BadgeTone, Button, DropdownMenu, EmptyState, IconButton, Loader, SkeletonList, Switch, toast, Tooltip } from '../ui';
 import { BrandIcon } from '../ui/BrandIcon';
 import { SettingRow } from './row';
 
@@ -81,10 +81,10 @@ export function McpServers({ sessionId, initial, reload = 0, variant = 'list' }:
           const pending = busy === s.name;
           const help = (
             <div className="flex flex-col gap-0.5">
-              <p className={s.error ? 'break-words text-danger-text' : 'break-words'} title={detail(s)}>{s.error ? <CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" /> : null}{detail(s)}</p>
+              <p className={s.error ? 'break-words text-danger-text' : 'break-words'}>{s.error ? <CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" /> : null}{detail(s)}</p>
               {MCP.statusHelp[s.status] ? <p>{MCP.statusHelp[s.status]}</p> : null}
               {s.status === 'connected' && s.toolNames && s.toolNames.length > 0
-                ? <p className="truncate type-code-inline" title={s.toolNames.join(', ')}>{s.toolNames.join(', ')}{s.toolCount > s.toolNames.length ? ', …' : ''}</p> : null}
+                ? <Tooltip bare label={s.toolNames.join(', ')}><p className="truncate type-code-inline">{s.toolNames.join(', ')}{s.toolCount > s.toolNames.length ? ', …' : ''}</p></Tooltip> : null}
             </div>
           );
           return (
@@ -115,8 +115,8 @@ export function McpServers({ sessionId, initial, reload = 0, variant = 'list' }:
             <div className="flex items-center gap-3">
               <BrandIcon id="mcp" size="icon" className="text-muted-foreground" />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium" title={s.name}>{s.name}</p>
-                <p className={s.error ? 'truncate text-xs text-danger-text' : 'truncate text-xs text-muted-foreground'} title={detail(s)}>{s.error ? <CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" /> : null}{detail(s)}</p>
+                <Tooltip bare label={s.name}><p className="truncate text-sm font-medium">{s.name}</p></Tooltip>
+                <Tooltip bare label={detail(s)}><p className={s.error ? 'truncate text-xs text-danger-text' : 'truncate text-xs text-muted-foreground'}>{s.error ? <CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" /> : null}{detail(s)}</p></Tooltip>
               </div>
               <Badge tone={MCP_TONE[s.status] ?? 'neutral'}>{MCP.statusLabels[s.status] ?? s.status}</Badge>
               <div className="flex shrink-0 items-center gap-1">
@@ -126,7 +126,7 @@ export function McpServers({ sessionId, initial, reload = 0, variant = 'list' }:
             </div>
             <p className="text-xs text-muted-foreground">{MCP.statusHelp[s.status] ?? ''}</p>
             {s.status === 'connected' && s.toolNames && s.toolNames.length > 0
-              ? <p className="truncate type-code-inline text-muted-foreground" title={s.toolNames.join(', ')}>{s.toolNames.join(', ')}{s.toolCount > s.toolNames.length ? ', …' : ''}</p> : null}
+              ? <Tooltip bare label={s.toolNames.join(', ')}><p className="truncate type-code-inline text-muted-foreground">{s.toolNames.join(', ')}{s.toolCount > s.toolNames.length ? ', …' : ''}</p></Tooltip> : null}
           </li>
         );
       })}

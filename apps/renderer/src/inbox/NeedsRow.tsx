@@ -200,7 +200,7 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
         {kind !== 'question' && showProject ? <span data-testid="row-project" className="max-w-1/3 shrink-0 truncate">{placeOf(project) || C.noProject}</span> : null}
         {kind !== 'question' ? <CliMark session={session} surface="panel" /> : null}
         {kind !== 'question' ? <TextLink tone="inherit" data-testid="row-title" onClick={open} className="block min-w-0 flex-1 text-left text-foreground no-underline hover:underline"><span className="card-title line-clamp-2 min-w-0 text-pretty">{cardTitle}</span></TextLink> : null}
-        <time data-reveal-rest="" data-testid="row-age" className="inline-flex h-6 shrink-0 items-center self-start text-sm tabular-nums transition-quick" dateTime={new Date(entry.since).toISOString()} title={new Date(entry.since).toLocaleString()}>{formatAge(Math.max(0, now - entry.since))}</time>
+        <Tooltip bare label={new Date(entry.since).toLocaleString()}><time data-reveal-rest="" data-testid="row-age" className="inline-flex h-6 shrink-0 items-center self-start text-sm tabular-nums transition-quick" dateTime={new Date(entry.since).toISOString()} aria-description={new Date(entry.since).toLocaleString()}>{formatAge(Math.max(0, now - entry.since))}</time></Tooltip>
         <Tooltip label={C.menu} className="absolute top-4 right-4">
           <IconButton data-reveal="" size="xs" label={C.menu} data-row-menu aria-haspopup="menu" aria-expanded={menu} className="transition-quick"
             onClick={(e) => { anchor.current = e.currentTarget; setMenu(true); }}><Ellipsis aria-hidden /></IconButton>

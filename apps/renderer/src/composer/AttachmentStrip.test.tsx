@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AttachmentStrip, fileFacts } from './AttachmentStrip';
 import type { Attachment, TextAttachment } from './attachments';
+import { clipEverything, tipOf } from '../test/tooltip';
 
 /** IDX-1196: a chip says what it is, and removing one does not remove its neighbour. */
 
@@ -73,7 +74,12 @@ describe('AttachmentStrip pasted text (IDX-1196)', () => {
 
   it('the preview the chip clips keeps the full preview on hover', () => {
     const preview = 'first line of a long paste that the chip cannot show';
-    render(<AttachmentStrip items={[text('a', `${preview}\nmore`, preview)]} onRemove={() => undefined} />);
-    expect(screen.getByText(preview)).toHaveAttribute('title', preview);
+    const undo = clipEverything();
+    try {
+      render(<AttachmentStrip items={[text('a', `${preview}\nmore`, preview)]} onRemove={() => undefined} />);
+      const line = screen.getByText(preview);
+      expect(line).not.toHaveAttribute('title');
+      expect(tipOf(line)).toBe(preview);
+    } finally { undo(); }
   });
 });
