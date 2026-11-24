@@ -158,6 +158,10 @@ export interface SessionServiceDeps extends HostDeps {
   readonly workChanged?: (() => void) | undefined;
   /** Ticket 1382 (review K-5): the account is at its usage limit now (a rejected window that has not reset). */
   readonly accountAtLimit?: ((profileId: string) => boolean) | undefined;
+  /** Ticket 1384: this agent ('claude', 'codex', 'antigravity', ...) is known to be missing or broken on this Mac. */
+  readonly agentGone?: ((agent: string) => boolean) | undefined;
+  /** Ticket 1384: resolves once the first look at the agents is done (bounded by the caller). */
+  readonly agentsKnown?: (() => Promise<void>) | undefined;
   /** Ticket 1382: chats that carried on by themselves after a launch (the windows show one notice). */
   readonly restartCarriedOn?: ((sessionIds: readonly string[]) => void) | undefined;
   /** IDX-707: the env `!` commands start from (tests pass a fixed fake one; the host leaves it unset = its own env). */
@@ -691,6 +695,8 @@ export class SessionService {
       },
       isAntigravity: (s) => this.isAntigravity(s),
       meteredQuiet: (s) => this.meteredQuiet(s),
+      agentGone: (s) => this.agentGoneFor(s),
+      ...(deps.agentsKnown ? { agentsKnown: deps.agentsKnown } : {}),
       isGeminiTerminal: (s) => hooklessKind(s.kind) && s.handoff !== undefined && !this.isAntigravity(s), // IDX-468: Grok and Cursor terminals have no Claude hooks either
     });
     this.jobs = new BackgroundJobs({
@@ -3497,6 +3503,12 @@ export class SessionService {
     } catch (err) {
       this.deps.log(`session ${sessionId}: could not update saved model ids`, err);
     }
+  }
+
+  /** Ticket 1384: the chat's agent is known to be missing or broken on this Mac (an added ACP agent is not looked at here). */
+  private agentGoneFor(s: Session): boolean {
+    if (!this.deps.agentGone || s.kind === 'shell' || s.kind === 'acp') return false;
+    return this.deps.agentGone(this.agyAgent(s) ? 'antigravity' : s.kind);
   }
 
   /** IDX-68: a chat on a metered account is never woken by IDX on its own (no eager resume at startup). */

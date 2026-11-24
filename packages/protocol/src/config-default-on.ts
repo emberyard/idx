@@ -101,6 +101,8 @@ export interface Capability {
   reason?: string;
   /** Listed, and it stays off until it has been proven. */
   broken?: boolean;
+  /** Ticket 1384: the agent this row offers; an On row says "Not installed" while that agent cannot run on this Mac. */
+  agent?: 'codex' | 'kimi' | 'opencode';
 }
 
 const show = (section: string, key?: string, sectionName?: string): CapShow => ({ kind: 'settings', section, ...(key ? { key } : {}), ...(sectionName ? { sectionName } : {}) });
@@ -113,8 +115,8 @@ export const CAPABILITIES: readonly Capability[] = [
   { id: 'memories', name: 'Suggest memories', line: 'An agent may suggest something to remember. Nothing is kept until you keep it.', group: 'agents', control: { kind: 'setting', key: 'mcpProposeMemory' }, defaultOn: true, show: show('connections', 'mcpProposeMemory') },
   { id: 'project-memory', name: 'Project memory', line: 'A chat can search this project’s chats and text files. It stays on this Mac.', group: 'agents', control: { kind: 'setting', key: 'projectMemory' }, defaultOn: true, show: show('connections', 'projectMemory') },
   { id: 'vectors', name: 'Project memory vectors', line: 'Re-ranks that search with a small hash on this Mac. No cloud model.', group: 'agents', control: { kind: 'lab', labId: 'chats.memory-vectors' }, defaultOn: true, show: show('connections') },
-  { id: 'kimi', name: 'Kimi', line: 'Kimi is in the agent picker.', group: 'agents', control: { kind: 'setting', key: 'kimiEnabled' }, defaultOn: true, show: show('profiles', 'kimiEnabled') },
-  { id: 'opencode', name: 'OpenCode', line: 'OpenCode is in the agent picker.', group: 'agents', control: { kind: 'setting', key: 'opencodeEnabled' }, defaultOn: true, show: show('profiles', 'opencodeEnabled') },
+  { id: 'kimi', agent: 'kimi', name: 'Kimi', line: 'Kimi is in the agent picker.', group: 'agents', control: { kind: 'setting', key: 'kimiEnabled' }, defaultOn: true, show: show('profiles', 'kimiEnabled') },
+  { id: 'opencode', agent: 'opencode', name: 'OpenCode', line: 'OpenCode is in the agent picker.', group: 'agents', control: { kind: 'setting', key: 'opencodeEnabled' }, defaultOn: true, show: show('profiles', 'opencodeEnabled') },
   { id: 'deepseek', name: 'DeepSeek Harness', line: 'Listed with the other agents. A key is needed before a chat can run.', group: 'needs', control: { kind: 'note' }, defaultOn: false, reason: 'Save a DeepSeek key on Accounts before a chat runs.', show: show('profiles') },
   { id: 'gemini-terminal', name: 'Gemini runs commands here', line: 'Gemini’s shell commands run here, after the usual approval.', group: 'agents', control: { kind: 'lab', labId: 'chats.gemini-terminal' }, defaultOn: true, show: show('profiles') },
   { id: 'past-chats', name: 'Chats can look up past chats', line: 'A chat can search and read past chats on this Mac.', group: 'chats', control: { kind: 'setting', key: 'recallTools' }, defaultOn: true, show: show('connections', 'recallTools') },
@@ -150,7 +152,7 @@ export const CAPABILITIES: readonly Capability[] = [
   { id: 'lan', name: 'Home Wi-Fi for the phone', line: 'The phone page would also be reachable on your home network.', group: 'needs', control: { kind: 'phone', field: 'lan' }, defaultOn: false, reason: 'That exposes this Mac on the local network.', show: show('phone') },
   { id: 'away-address', name: 'Away address', line: 'A saved address lets you reach this Mac from elsewhere. You type it yourself.', group: 'needs', control: { kind: 'phone', field: 'away' }, defaultOn: false, reason: 'An address off this Mac needs one explicit yes.', show: show('phone') },
   { id: 'browser-chat', name: 'Browser chat', line: 'A chat page on the phone address. It stays off until you turn it on.', group: 'needs', control: { kind: 'lab', labId: 'desktop.browser' }, defaultOn: false, reason: 'The page is served on the phone address.', show: show('phone') },
-  { id: 'codex', name: 'Codex as an agent', line: 'Codex is in the agent picker, and you approve each change it makes.', group: 'agents', control: { kind: 'lab', labId: 'agents.codex' }, defaultOn: true, show: show('profiles') },
+  { id: 'codex', agent: 'codex', name: 'Codex as an agent', line: 'Codex is in the agent picker, and you approve each change it makes.', group: 'agents', control: { kind: 'lab', labId: 'agents.codex' }, defaultOn: true, show: show('profiles') },
 ];
 
 /** A stored boolean wins. Anything else means the catalogue default. */

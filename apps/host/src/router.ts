@@ -1,3 +1,4 @@
+import type { AgentPresence, PresenceAgent } from './profiles/agent-presence.js';
 import type { IntelService } from './intel/intel-service.js';
 import { emptyActivity } from './usage/usage-activity.js';
 import type { RulesService } from './rules/rules-service.js';
@@ -199,6 +200,8 @@ export interface HostServices {
   shellEnv?: ShellEnvService | undefined;
   /** Host-owned schedules (optional so older test wiring keeps compiling; startHost always passes it). */
   schedules?: ScheduleService | undefined;
+  /** Ticket 1384: which agents can run here (marks `profile.list`). */
+  agentPresence?: AgentPresence | undefined;
   /** The app reports what a browser drive did. Absent when nothing is listening. */
   browserDrive?: { answer(p: BrowserDriveResult): void } | undefined;
 }
@@ -396,7 +399,7 @@ export function registerCoreHandlers(
     const ports = await listChildListenPorts(children.list());
     return { ports: ports.map((row) => ({ port: row.port, pid: row.pid, address: row.address })) };
   });
-  server.handle('profile.list', () => s.profiles.listPublic());
+  server.handle('profile.list', () => { s.agentPresence?.refreshIfStale(); return s.profiles.listPublic(); });
   server.handle('profile.setEnv', (p) => {
     // Leaving the Antigravity chat view would end the live turn and cancel its waiting request: refuse until it is answered.
     if (p.name === AGY_CHAT.personalChatEnv && p.value !== AGY_CHAT.personalChatValue && s.sessions.waitingOnAccount(p.id)) throw new Error(AGY_CHAT.copy.switchOffWaiting);
@@ -858,18 +861,23 @@ export function registerCoreHandlers(
     settingsApplied(p.keys);
     return next;
   });
-  server.handle('claude.check', (p) => s.claudeCli.check({ ignoreSetting: p.ignoreSetting }));
+  // Ticket 1384: a check someone asked for also answers "can this agent run here" (a Detect that ignores the saved path does not).
+  const noted = <T extends { found: boolean }>(agent: PresenceAgent, ignoreSetting: boolean | undefined, check: Promise<T>): Promise<T> => check.then((r) => {
+    if (!ignoreSetting) s.agentPresence?.record(agent, r.found);
+    return r;
+  });
+  server.handle('claude.check', (p) => noted('claude', p.ignoreSetting, s.claudeCli.check({ ignoreSetting: p.ignoreSetting })));
   server.handle('gemini.check', async (p) => {
     // Whose GEMINI_API_KEY counts: the asked profile, else the first Gemini profile; a locked key store counts as none.
     // IDX-68: the built-in Gemini account (your setup) unless asked; never a metered one picked on its own.
     const id = p.profileId ?? ACCOUNTS.defaultIds.gemini;
     const profileEnv = id ? await s.profiles.resolveEnv(id).catch(() => ({})) : {};
-    return s.geminiCli.check({ ignoreSetting: p.ignoreSetting, profileEnv });
+    return noted('gemini', p.ignoreSetting, s.geminiCli.check({ ignoreSetting: p.ignoreSetting, profileEnv }));
   });
   server.handle('grok.check', async (p) => {
     // IDX-458: the built-in Grok account; only the presence of a saved login or XAI_API_KEY is looked at, never its content.
     const profileEnv = await s.profiles.resolveEnv(ACCOUNTS.defaultIds.grok).catch(() => ({}));
-    return s.grokCli.check({ ignoreSetting: p.ignoreSetting, profileEnv });
+    return noted('grok', p.ignoreSetting, s.grokCli.check({ ignoreSetting: p.ignoreSetting, profileEnv }));
   });
   // IDX-1167: read only; starts nothing.
   server.handle('codex.safety', () => {
@@ -887,21 +895,21 @@ export function registerCoreHandlers(
     const id = p.profileId ?? ACCOUNTS.defaultIds.codex;
     const profileEnv = id ? await s.profiles.resolveEnv(id).catch(() => ({})) : {};
     if (!s.codexCli) return { found: false, tried: [], error: CODEX_CLI.notFoundMessage };
-    return s.codexCli.check({ ignoreSetting: p.ignoreSetting, profileEnv });
+    return noted('codex', p.ignoreSetting, s.codexCli.check({ ignoreSetting: p.ignoreSetting, profileEnv }));
   });
   server.handle('kimi.check', async (p) => {
     // IDX-969: the built-in Kimi account unless asked. `--version` and a presence check only: never a login.
     const id = p.profileId ?? ACCOUNTS.defaultIds.kimi;
     const profileEnv = id ? await s.profiles.resolveEnv(id).catch(() => ({})) : {};
     if (!s.kimiCli) return { found: false, tried: [], error: KIMI_CLI.notFoundMessage };
-    return s.kimiCli.check({ ignoreSetting: p.ignoreSetting, profileEnv });
+    return noted('kimi', p.ignoreSetting, s.kimiCli.check({ ignoreSetting: p.ignoreSetting, profileEnv }));
   });
   server.handle('opencode.check', async (p) => {
     // IDX-970: the built-in OpenCode account unless asked. `--version` and a presence check only: never a login.
     const id = p.profileId ?? ACCOUNTS.defaultIds.opencode;
     const profileEnv = id ? await s.profiles.resolveEnv(id).catch(() => ({})) : {};
     if (!s.opencodeCli) return { found: false, tried: [], error: OPENCODE_CLI.notFoundMessage };
-    return s.opencodeCli.check({ ignoreSetting: p.ignoreSetting, profileEnv });
+    return noted('opencode', p.ignoreSetting, s.opencodeCli.check({ ignoreSetting: p.ignoreSetting, profileEnv }));
   });
   server.handle('opencode.providers', () => {
     const path = openCodeConfigPath(process.env);
@@ -918,12 +926,12 @@ export function registerCoreHandlers(
     const id = p.profileId ?? ACCOUNTS.defaultIds.cursor;
     const profileEnv = id ? await s.profiles.resolveEnv(id).catch(() => ({})) : {};
     if (!s.cursorCli) return { found: false, tried: [], error: CURSOR_CLI.notFoundMessage };
-    return s.cursorCli.check({ ignoreSetting: p.ignoreSetting, profileEnv });
+    return noted('cursor', p.ignoreSetting, s.cursorCli.check({ ignoreSetting: p.ignoreSetting, profileEnv }));
   });
   server.handle('dsh.check', async (p) => {
     // IDX-971: `--version` only; a DeepSeek key is looked for (env / credentials file exists), never read.
     if (!s.dshCli) return { found: false, tried: [], keyFound: false, enabled: false, error: DSH_CLI.notFoundMessage };
-    return s.dshCli.check({ ignoreSetting: p.ignoreSetting });
+    return noted('dsh', p.ignoreSetting, s.dshCli.check({ ignoreSetting: p.ignoreSetting }));
   });
   server.handle('claude.defaults', () => s.sessions.claudeDefaults());
   server.handle('shellEnv.status', async () => {
@@ -937,6 +945,7 @@ export function registerCoreHandlers(
     s.claudeCli.invalidate();
     s.geminiCli.invalidate();
     s.grokCli.invalidate();
+    void s.agentPresence?.refresh().catch(() => undefined); // ticket 1384: a new PATH can add or remove an agent
     return status;
   });
   server.handle('browser.driveResult', (p) => { s.browserDrive?.answer(p); return ok; });

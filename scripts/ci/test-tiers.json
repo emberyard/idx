@@ -505,6 +505,18 @@
       {
         "path": "apps/host/test/migration-collision.test.ts",
         "why": "the migration fingerprints: fails when a shipped migration is edited, moved or inserted"
+      },
+      {
+        "path": "apps/renderer/src/guide/InAppGuide.test.tsx",
+        "why": "ticket 1384: docs/KT.md must match the shortcut list, the Settings pages and the Labs list; a docs or Labs line anywhere breaks it, and one-hop never selects it (it broke dev on 23 Nov unseen). 3 s"
+      },
+      {
+        "path": "scripts/ci/product-docs.test.mjs",
+        "why": "ticket 1384: reads docs/FEATURES.md, DECISIONS.md, UX-WRITING.md and the review pack; a docs-only change never selects it. 0.1 s"
+      },
+      {
+        "path": "packages/protocol/test/changelog-fragments.test.ts",
+        "why": "ticket 1384: reads every changelog fragment file; a new fragment is JSON that nothing imports, so one-hop never selects it. 0.4 s"
       }
     ]
   },

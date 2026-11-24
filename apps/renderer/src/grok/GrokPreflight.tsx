@@ -1,16 +1,16 @@
-import { ACCOUNT_KIND_INFO, CLI_READINESS } from '#config';
-import { accountKind } from '../accounts/parts';
+import { CLI_READINESS } from '#config';
 import { useClient, useIdx } from '../store/context';
 import { useAsync } from '../lib/useAsync';
 import { GrokSetupNotice } from './GrokSetupNotice';
-import { type PreflightFold, useReportProblem } from '../home/preflightFold';
+import { type PreflightFold, usePreflightWanted, useReportProblem } from '../home/preflightFold';
 
 /**
  * ticket 475: New chat page, Grok. Shown only when a Grok account exists; hidden when installed and signed in.
  * Missing / signed out: the same inline notice the composer shows (run `grok` once in a terminal; the app never signs in).
  */
 export function GrokPreflight(fold: PreflightFold = {}) {
-  const has = useIdx((s) => s.profiles.some((p) => ACCOUNT_KIND_INFO[accountKind(p)].agent === 'grok'));
+  // Ticket 1384: no probe for a grok that is not installed here or that the person hid (unless the composer is on it).
+  const has = usePreflightWanted('grok', fold.folded);
   if (!has) return null;
   return <GrokPreflightCheck {...fold} />;
 }

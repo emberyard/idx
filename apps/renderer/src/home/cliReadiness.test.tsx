@@ -15,6 +15,7 @@ import { Composer } from '../composer/Composer';
 import { HomeHero } from './HomeHero';
 import { useCliReadiness } from './cliReadinessStore';
 import { CliPicker } from '../composer/Pickers';
+import { sanitizePrefs, usePrefs } from '../theme/prefs';
 
 vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async (c: string) => `<pre>${c}</pre>` }));
 
@@ -228,5 +229,28 @@ describe('IDX-475: composer, Grok and Cursor use the same inline notice as the o
   it('keeps Gemini and Antigravity constants in sync with the shared model', () => {
     expect(GEMINI_CLI.notFoundMessage).toBeTruthy();
     expect(AGY_CHAT.copy.signedOut).toBeTruthy();
+  });
+});
+
+// Ticket 1384: Grok turned off (left out of the model picker) or not installed (the host marked it): the New chat page sends no probe for it.
+describe('no probe for an agent that is hidden or not installed', () => {
+  it('hidden Grok and missing Cursor: no grok.check, no cursor.check, no notice; Claude and Gemini are still checked', async () => {
+    usePrefs.setState(sanitizePrefs({ pickerHidden: ['grok'] }));
+    try {
+      const list = [profiles[0]!, profiles[1]!, profiles[2]!, { ...profiles[3]!, available: false }];
+      const r = renderWithIdx(<HomeHero />, { client: host(), state: { profiles: list, draft: { model: null, mode: 'ask' as const, profileId: 'personal' } } });
+      await settle(r.client, ['claude.check', 'gemini.check']);
+      await new Promise((res) => setTimeout(res, 30));
+      expect(r.client.calls.some((c) => c.method === 'grok.check')).toBe(false);
+      expect(r.client.calls.some((c) => c.method === 'cursor.check')).toBe(false);
+      noNotices();
+    } finally { usePrefs.setState(sanitizePrefs({})); }
+  });
+  it('the agent the composer is on is still checked, even when hidden', async () => {
+    usePrefs.setState(sanitizePrefs({ pickerHidden: ['grok'] }));
+    try {
+      const r = renderWithIdx(<HomeHero />, { client: host(), state: { profiles, draft: { model: null, mode: 'ask' as const, profileId: 'grok' } } });
+      await settle(r.client, ['grok.check']);
+    } finally { usePrefs.setState(sanitizePrefs({})); }
   });
 });

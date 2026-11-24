@@ -219,6 +219,7 @@ export function chatsOf(s: Pick<CoreState, 'sessions'>, projectId: string): Sess
 
 /** The account a phone starts a chat with: the CLI's first account that is not billed per token (else its first). Never Antigravity. */
 export function accountFor(profiles: readonly Profile[], kind: string): Profile | undefined {
-  const mine = profiles.filter((p) => p.provider === kind && !String(p.kind ?? '').startsWith('antigravity'));
+  // Ticket 1384: never an account whose agent is missing or broken on the Mac (the host marks it).
+  const mine = profiles.filter((p) => p.provider === kind && !String(p.kind ?? '').startsWith('antigravity') && p.available !== false);
   return mine.find((p) => !p.metered) ?? mine[0];
 }

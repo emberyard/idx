@@ -719,6 +719,7 @@ export interface EventMap {
   'account.usage': AccountUsage;
   'safety.changed': SafetyPrefsSnapshot;
   'labs.changed': LabsSnapshot;
+  'profiles.changed': { profiles: Profile[] };
   'supervisor.flag': SupervisorFlag;
   'context.changed': ContextChanged;
   /** ticket 624: a phone paired, connected, left or was removed; Settings ▸ Phone changed. */

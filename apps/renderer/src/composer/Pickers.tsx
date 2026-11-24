@@ -429,7 +429,9 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
       // One account: the row is the CLI itself. Several: the CLI is a heading and each account a row under it.
       if (list.length > 1) entries.push({ kind: 'label', id: `head-${provider}`, label: name, glyph: <BrandIcon id={provider} size="icon" /> });
       // ticket 1183 (UX-03): a CLI that is not ready is not a choice: it goes to its own group below, where a row opens setup.
-      if ((notSetUp as readonly string[]).includes(provider) && !list.some((p) => p.id === current?.id)) { later.push({ provider, name, list, missing: missing.includes(provider) }); continue; }
+      // Ticket 1384: the host found this agent missing or broken on this Mac: the same group as a failed check.
+      const gone = list.every((p) => p.available === false) && !list.some((p) => p.id === current?.id);
+      if (gone || ((notSetUp as readonly string[]).includes(provider) && !list.some((p) => p.id === current?.id))) { later.push({ provider, name, list, missing: gone || missing.includes(provider) }); continue; }
       for (const p of list) {
         const note = [
           p.label !== name && list.length === 1 ? p.label : null,

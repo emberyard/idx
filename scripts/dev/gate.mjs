@@ -168,6 +168,9 @@ export function testCommand(g, kind) {
   return ['pnpm', ['exec', 'vitest', 'related', '--run', '--passWithNoTests', ...g.exclude.flatMap((e) => ['--exclude', e]), ...g.targets]];
 }
 
+/** Pure (ticket 1384): the ALWAYS tests that sit in no package (scripts/**): they run with `node --test` from the repo root. */
+export function outsidePackages(paths) { return paths.filter((t) => !inPackage(t)); }
+
 /** Pure: the repo paths of the ALWAYS tests (tiers.always.tests: [{ path, why }]). */
 export function alwaysTests(tiers) { return (tiers.always?.tests ?? []).map((t) => t.path); }
 
@@ -249,6 +252,9 @@ async function main(argv) {
   const always = only ? [] : alwaysTests(tiers);
   if (!only) console.log(`always: ${tiers.always?.name ?? '-'} (${always.length} test file(s), ${(tiers.always?.commands ?? []).length} lint rule(s))`);
   if (!only) for (const cmd of tiers.always?.commands ?? []) await step(`always ${cmd.slice(1).join(' ')}`, () => sh(cmd[0], cmd.slice(1), root));
+  // Ticket 1384: an ALWAYS test outside every package (scripts/**/*.test.mjs) has no package runner, so planTests drops it; it runs here.
+  const loose = outsidePackages(always);
+  if (loose.length) await step(`always node --test: ${loose.length} script test(s)`, () => sh('node', ['--test', ...loose], root));
   const groups = planTests({ files, tests: only ? {} : readTests(root), tiers, safety, aliases, deep: process.env.GATE_RELATED === 'deep', always });
   for (const g of groups) console.log(`tests ${g.dir}: ${g.targets.length} target(s), ${g.exclude.length} daily-only excluded (${g.why.join('; ')})`);
   if (dryRun) for (const g of groups) { const [c, a] = testCommand(g, runnerOf(root, g.dir)); console.log(`   (cd ${g.dir} && ${c} ${a.join(' ')})`); }
