@@ -286,7 +286,7 @@ export function CommandPalette() {
       sc('activity.go', 'Activity', () => actions.openActivity()),
       cmd('memory', APP_MEMORY.copy.pageTitle, () => actions.openMemory()),
       cmd('scheduled', SCHEDULES.copy.palette, () => actions.openScheduled()),
-      cmd('past-chats', 'Past chats', () => actions.openProjects('past')),
+      { ...cmd('past-chats', RECALL.page.title, () => actions.openProjects('past')), hint: RECALL.page.paletteHint, match: RECALL.page.paletteMatch }, // IDX-1405
       // ticket 522: the lessons ledger (Labs ▸ Lessons), on demand only.
       ...(labs.allows(LESSONS.labId, { projectId: st.activeProjectId }) ? [{ ...cmd('lessons', LESSONS.copy.palette, openLessons), hint: LESSONS.copy.paletteHint }] : []),
       // ticket 732: the time ledger's view.

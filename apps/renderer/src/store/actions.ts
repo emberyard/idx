@@ -223,7 +223,8 @@ export interface Actions {
   /** ticket 63 / ticket 113: the Import from terminal… dialog for this project (null closes it). */
   openImport(projectId: string | null, focus?: { cli: OutsideCli; nativeId: string }): void;
   /** ticket 716: a chat started elsewhere: open the chat that holds it, else adopt it (the next send resumes it), then open it. */
-  openOutsideChat(chat: OutsideChat): Promise<boolean>;
+  /** IDX-1405: `quiet` = no error toast (the caller falls back to the Started elsewhere dialog, which says why). */
+  openOutsideChat(chat: Pick<OutsideChat, 'projectId' | 'cli' | 'nativeId'>, opts?: { quiet?: boolean }): Promise<boolean>;
   /**
    * ticket 112 long lists, never a modal: a project's (or quick chats') All chats page in this window's main area; All
    * projects goes to Home's full project list (a project's own window: the ⌘K switcher). null leaves the page.
@@ -2262,10 +2263,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         return null;
       }
     },
-    async openOutsideChat(chat) {
+    async openOutsideChat(chat, opts) {
       const agent: ModeAgent = chat.cli === 'antigravity' ? 'gemini' : chat.cli === 'codex' ? 'claude' : chat.cli; // Codex has no mode memory of its own yet (lane C1 adds it)
       const session = await client.call('outside.open', { projectId: chat.projectId, cli: chat.cli, nativeId: chat.nativeId, permissionMode: modeForProject(chat.projectId, agent) })
-        .catch(fail(OUTSIDE_CHATS.copy.openFailed));
+        .catch(opts?.quiet ? () => undefined : fail(OUTSIDE_CHATS.copy.openFailed));
       if (!session) return false;
       set((s) => ({ sessions: { ...s.sessions, [session.id]: session }, outsideRev: s.outsideRev + 1 }));
       const popped = poppedSession(get(), chat.projectId, session.id);

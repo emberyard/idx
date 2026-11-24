@@ -1,10 +1,10 @@
 import { screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { RECALL, RECALL_CLIS } from '#config';
-import type { RecallHit, RecallStatus } from '../host/rpc';
+import type { RecallFolder, RecallHit, RecallStatus } from '../host/rpc';
 import { closePastChat, usePastChat } from '../recall/pastChat';
 import { createFakeHost } from '../test/fakeHost';
-import { makeProject } from '../test/fixtures';
+import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { PastChatsTab } from './PastChatsTab';
 
@@ -30,6 +30,9 @@ const rowOf = (title: string) => screen.getByText(title).closest('[data-testid="
 const host = (rows: RecallHit[], extra: Record<string, unknown> = {}) => createFakeHost({ 'recall.status': () => status(), 'recall.recent': () => rows, ...extra } as never);
 
 describe('Projects > Past chats (ticket 1165)', () => {
+  // IDX-1405: By folder is the default view now; these tests are about the one list (Newest).
+  beforeEach(() => { localStorage.setItem(RECALL.page.viewKey, 'newest'); });
+  afterEach(() => { localStorage.removeItem(RECALL.page.viewKey); });
   it('lists chats of every CLI newest first, asking the host for 50 of your own chats, with no query', async () => {
     const client = host(six);
     renderWithIdx(<PastChatsTab />, { state: ready, client });
@@ -50,35 +53,47 @@ describe('Projects > Past chats (ticket 1165)', () => {
     await waitFor(() => expect(store.getState().activeProjectId).toBe('p1'));
   });
 
-  it('Resume: a Claude chat in a project is imported there (openImport)', async () => {
-    const { user, store } = renderWithIdx(<PastChatsTab />, { state: ready, client: host([hit('1')]) });
+  it('IDX-1405 Resume: a Claude chat in a project opens in one click (outside.open), no dialog in between', async () => {
+    const client = host([hit('1')], { 'outside.open': () => makeSession({ id: 's-new', projectId: 'p1' }) });
+    const { user, store } = renderWithIdx(<PastChatsTab />, { state: ready, client });
     await user.click(await screen.findByTestId('past-chat-resume'));
-    expect(store.getState().importFor).toBe('p1');
+    await waitFor(() => expect(store.getState().activeProjectId).toBe('p1'));
+    expect(client.calls.find((c) => c.method === 'outside.open')?.params).toMatchObject({ projectId: 'p1', cli: 'claude', nativeId: 'n-1' });
+    expect(store.getState().importFor).toBeNull();
+  });
+
+  it('IDX-1405 Resume: when the host cannot open it, the Started elsewhere dialog opens on that chat (it says why)', async () => {
+    const client = host([hit('1')], { 'outside.open': () => { throw new Error('switch off'); } });
+    const { user, store } = renderWithIdx(<PastChatsTab />, { state: ready, client });
+    await user.click(await screen.findByTestId('past-chat-resume'));
+    await waitFor(() => expect(store.getState().importFor).toBe('p1'));
     expect(store.getState().importFocus).toEqual({ cli: 'claude', nativeId: 'n-1' });
   });
 
   it('Resume: a chat in a folder that is not a project adds the folder, then imports it', async () => {
-    const client = host([hit('1', { folder: '/code/other' })], { 'project.create': () => makeProject({ id: 'p9', name: 'other', kind: 'repo', path: '/code/other' }) });
+    const client = host([hit('1', { folder: '/code/other' })], { 'project.create': () => makeProject({ id: 'p9', name: 'other', kind: 'repo', path: '/code/other' }), 'outside.open': () => makeSession({ id: 's9', projectId: 'p9' }) });
     const { user, store } = renderWithIdx(<PastChatsTab />, { state: ready, client });
     const btn = await screen.findByTestId('past-chat-resume');
     expect(btn).toHaveTextContent('Add project and resume');
     expect(client.calls.some((c) => c.method === 'project.create')).toBe(false);
     await user.click(btn);
-    await waitFor(() => expect(store.getState().importFor).toBe('p9'));
+    await waitFor(() => expect(client.calls.find((c) => c.method === 'outside.open')?.params).toMatchObject({ projectId: 'p9', cli: 'claude', nativeId: 'n-1' }));
     expect(client.calls.filter((c) => c.method === 'project.create').map((c) => c.params)).toEqual([{ path: '/code/other' }]);
+    expect(store.getState().projects.p9).toBeDefined();
   });
 
-  it('a Codex chat is read-only: said on the row, no Resume button at all, Read and Copy resume command stay', async () => {
-    const { user } = renderWithIdx(<PastChatsTab />, { state: ready, client: host([hit('2', { cli: 'codex', nativeId: 'cx-1', title: 'Codex chat' })]) });
+  it('IDX-1405: a Codex chat resumes here too (IDX-1167 adopts Codex threads); Read and Copy resume command stay', async () => {
+    const client = host([hit('2', { cli: 'codex', nativeId: 'cx-1', title: 'Codex chat' })], { 'outside.open': () => makeSession({ id: 's-cx', projectId: 'p1', kind: 'codex' }) });
+    const { user } = renderWithIdx(<PastChatsTab />, { state: ready, client });
     const row = await screen.findByTestId('past-chat-row');
-    expect(within(row).queryByTestId('past-chat-resume')).toBeNull();
-    expect(within(row).getByTestId('past-chat-readonly')).toHaveTextContent('Read only');
-    await user.hover(within(row).getByTestId('past-chat-readonly'));
-    expect(await screen.findByText(RECALL.page.readOnlyWhy('Codex'))).toBeInTheDocument();
+    expect(within(row).queryByTestId('past-chat-readonly')).toBeNull();
     await user.click(within(row).getByRole('button', { name: /^More:/ }));
     expect(await screen.findByRole('menuitem', { name: RECALL.page.copyResume })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
     await user.click(within(row).getByTestId('past-chat-read'));
     expect(usePastChat.getState().open).toMatchObject({ id: '2' });
+    await user.click(within(row).getByTestId('past-chat-resume'));
+    await waitFor(() => expect(client.calls.find((c) => c.method === 'outside.open')?.params).toMatchObject({ projectId: 'p1', cli: 'codex', nativeId: 'cx-1' }));
   });
 
   it('pages by before + beforeId as you scroll: no repeat, stops on a short page', async () => {
@@ -145,5 +160,90 @@ describe('Projects > Past chats (ticket 1165)', () => {
     expect(row).toHaveTextContent('Folder not recorded');
     expect(within(row).getByTestId('past-chat-when')).toHaveTextContent('start not recorded · last 2h');
     expect(row).not.toHaveTextContent('No folder');
+  });
+});
+
+describe('IDX-1405 Past chats by folder (the default view)', () => {
+  afterEach(() => { localStorage.removeItem(RECALL.page.viewKey); });
+  const group = (folder: string, chats: RecallHit[], over: Partial<RecallFolder> = {}): RecallFolder => ({
+    folder, count: chats.length, updatedAt: chats[0]?.updatedAt ?? 0, clis: [...new Set(chats.map((c) => c.cli))], chats, ...over,
+  });
+  const groups = [
+    group('/code/idx', [hit('1', { title: 'Fix the picker' }), hit('2', { cli: 'codex', title: 'Review the diff', nativeId: 'cx-2' })], { count: 9 }),
+    group('/work/stenograph', [hit('3', { cli: 'gemini', title: 'Identity pooling', folder: '/work/stenograph' })]),
+    group('', [hit('4', { cli: 'cursor', title: 'Cursor only', folder: '' })]),
+  ];
+  const fhost = (extra: Record<string, unknown> = {}) => createFakeHost({ 'recall.status': () => status(), 'recall.recent': () => [], 'recall.folders': () => groups, ...extra } as never);
+  const folderOf = (name: string) => screen.getAllByTestId('past-folder').find((f) => f.getAttribute('aria-label') === name) as HTMLElement;
+
+  it('opens grouped by folder: one block per folder, newest folder first, with its name, count, tools and newest chats; no flat list is read', async () => {
+    const client = fhost();
+    renderWithIdx(<PastChatsTab />, { state: ready, client });
+    const blocks = await screen.findAllByTestId('past-folder');
+    expect(blocks.map((b) => b.getAttribute('data-folder'))).toEqual(['/code/idx', '/work/stenograph', '']);
+    expect(client.calls.find((c) => c.method === 'recall.folders')?.params).toEqual({ limit: RECALL.folders.defaultLimit, offset: 0, ownOnly: true });
+    expect(client.calls.some((c) => c.method === 'recall.recent')).toBe(false);
+    const idx = folderOf('idx');
+    expect(within(idx).getByTestId('past-folder-count')).toHaveTextContent('9 chats');
+    expect(within(idx).getAllByTestId('past-chat-row')).toHaveLength(2);
+    expect(within(idx).getByTestId('past-folder-project')).toHaveTextContent(RECALL.page.isProject);
+    expect(within(idx).queryByTestId('past-folder-add')).toBeNull();
+    // A folder that is not a project offers Add as project; one with no recorded folder offers neither.
+    expect(within(folderOf('stenograph')).getByTestId('past-folder-add')).toHaveTextContent(RECALL.page.addAsProject);
+    expect(within(folderOf(RECALL.page.folderNone)).queryByTestId('past-folder-add')).toBeNull();
+    expect(within(folderOf(RECALL.page.folderNone)).queryByTestId('past-folder-project')).toBeNull();
+  });
+
+  it('Add as project is the ordinary project.create for that folder, and nothing else', async () => {
+    const client = fhost({ 'project.create': () => makeProject({ id: 'p7', name: 'stenograph', kind: 'repo', path: '/work/stenograph' }) });
+    const { user, store } = renderWithIdx(<PastChatsTab />, { state: ready, client });
+    await screen.findAllByTestId('past-folder');
+    await user.click(within(folderOf('stenograph')).getByTestId('past-folder-add'));
+    await waitFor(() => expect(store.getState().projects.p7).toBeDefined());
+    expect(client.calls.filter((c) => c.method === 'project.create').map((c) => c.params)).toEqual([{ path: '/work/stenograph' }]);
+    expect(client.calls.some((c) => c.method === 'outside.open')).toBe(false);
+    // Now a project: its rows say Resume, not "Add project and resume".
+    await waitFor(() => expect(within(folderOf('stenograph')).getByTestId('past-chat-resume')).toHaveTextContent(RECALL.page.resume));
+  });
+
+  it('Show all lists that one folder exactly (newest first); All folders goes back', async () => {
+    const client = fhost({ 'recall.recent': () => [hit('1'), hit('5'), hit('6')] });
+    const { user } = renderWithIdx(<PastChatsTab />, { state: ready, client });
+    await screen.findAllByTestId('past-folder');
+    await user.click(within(folderOf('idx')).getByTestId('past-folder-all'));
+    await waitFor(() => expect(client.calls.find((c) => c.method === 'recall.recent')?.params).toEqual({ limit: RECALL.recent.defaultLimit, folder: '/code/idx', exact: true, ownOnly: true }));
+    expect(await screen.findAllByTestId('past-chat-row')).toHaveLength(3);
+    await user.click(screen.getByTestId('past-folders-back'));
+    expect(await screen.findAllByTestId('past-folder')).toHaveLength(3);
+  });
+
+  it('Newest switches to the one list and is remembered; words in the box always search', async () => {
+    const client = fhost({ 'recall.recent': () => [hit('1')], 'recall.search': () => [hit('3', { cli: 'gemini', title: 'Gemini chat' })] });
+    const { user, unmount } = renderWithIdx(<PastChatsTab />, { state: ready, client });
+    await screen.findAllByTestId('past-folder');
+    await user.click(screen.getByRole('radio', { name: RECALL.page.view.newest }));
+    expect(await screen.findAllByTestId('past-chat-row')).toHaveLength(1);
+    expect(screen.queryByTestId('past-folder')).toBeNull();
+    expect(localStorage.getItem(RECALL.page.viewKey)).toBe('newest');
+    unmount();
+    renderWithIdx(<PastChatsTab />, { state: ready, client: fhost({ 'recall.recent': () => [hit('1')] }) });
+    expect(await screen.findAllByTestId('past-chat-row')).toHaveLength(1);
+    localStorage.removeItem(RECALL.page.viewKey);
+    const c2 = fhost({ 'recall.search': () => [hit('3', { cli: 'gemini', title: 'Gemini chat' })] });
+    const r2 = renderWithIdx(<PastChatsTab />, { state: ready, client: c2 });
+    await r2.findAllByTestId('past-folder');
+    await r2.user.type(r2.getAllByRole('searchbox', { name: /Search past chats/ }).at(-1)!, 'pool');
+    await waitFor(() => expect(c2.calls.some((c) => c.method === 'recall.search')).toBe(true));
+  });
+
+  it('a full page offers Show more folders, which asks for the next page by offset', async () => {
+    const many = Array.from({ length: RECALL.folders.defaultLimit }, (_, i) => group(`/f/${i}`, [hit(`g${i}`, { folder: `/f/${i}` })]));
+    const client = fhost({ 'recall.folders': (p: { offset?: number }) => (p.offset ? [group('/f/last', [hit('z', { folder: '/f/last' })])] : many) });
+    const { user } = renderWithIdx(<PastChatsTab />, { state: ready, client });
+    await waitFor(() => expect(screen.getAllByTestId('past-folder')).toHaveLength(RECALL.folders.defaultLimit));
+    await user.click(screen.getByTestId('past-folders-more'));
+    await waitFor(() => expect(screen.getAllByTestId('past-folder')).toHaveLength(RECALL.folders.defaultLimit + 1));
+    expect(client.calls.filter((c) => c.method === 'recall.folders').at(-1)?.params).toMatchObject({ offset: RECALL.folders.defaultLimit });
+    expect(screen.queryByTestId('past-folders-more')).toBeNull();
   });
 });
