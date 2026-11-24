@@ -152,7 +152,7 @@ fetch('report.html').then(function(r){if(!r.ok)throw new Error('report');return 
 `;
 }
 
-const CHROME_FLAGS = ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=1', '--no-first-run', '--disable-extensions', '--allow-file-access-from-files'];
+const CHROME_FLAGS = ['--headless=new', '--use-mock-keychain', '--password-store=basic', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=1', '--no-first-run', '--disable-extensions', '--allow-file-access-from-files'];
 
 function run(chrome, args, workDir) {
   const profile = mkdtempSync(join(workDir, 'chrome-profile-'));
