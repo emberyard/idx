@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { appendFileSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -7,7 +7,7 @@ import { RECALL, scrubSecrets } from '@idx/protocol/config-recall';
 import { readLinesFrom } from '../src/recall/lines.js';
 import { RecallIndex } from '../src/recall/recall-index.js';
 import { recallHomes } from '../src/recall/sources.js';
-import { appendClaudeTurn, buildCorpus, claudeChat, FAKE_KEY, QUERIES } from './fixtures/recall-corpus.js';
+import { appendClaudeTurn, buildCorpus, claudeChat, cursorChat, FAKE_KEY, QUERIES } from './fixtures/recall-corpus.js';
 
 const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
@@ -221,5 +221,78 @@ describe('IDX-1165 past chats list (recall.recent)', () => {
     expect(own.length).toBeLessThan(idx.recent({ limit: RECALL.recent.maxLimit }).length);
     const folder = codex[0]!.folder;
     if (folder) expect(idx.recent({ folder: folder.slice(1, -1).toUpperCase(), limit: RECALL.recent.maxLimit }).some((h) => h.id === codex[0]!.id)).toBe(true);
+  });
+});
+
+describe('IDX-1405 past chats by folder (recall.folders)', () => {
+  it('groups every chat by folder, the folder with the newest chat first, with its count, tools and newest chats', async () => {
+    const { home, idx } = await setup();
+    const touched = snapshot(home);
+    const all = idx.recent({ limit: RECALL.recent.maxLimit });
+    const groups = idx.folders({ limit: RECALL.folders.maxLimit });
+    // Every chat is in exactly one folder group; counts add up.
+    expect(groups.reduce((n, g) => n + g.count, 0)).toBe(all.length);
+    expect(new Set(groups.map((g) => g.folder)).size).toBe(groups.length);
+    // Newest folder first; each folder's newest time is its newest chat's.
+    expect(groups.map((g) => g.updatedAt)).toEqual([...groups.map((g) => g.updatedAt)].sort((a, b) => b - a));
+    for (const g of groups) {
+      const mine = all.filter((h) => h.folder === g.folder);
+      expect(g.count).toBe(mine.length);
+      expect(g.updatedAt).toBe(Math.max(...mine.map((h) => h.updatedAt)));
+      expect(g.chats.map((h) => h.id)).toEqual(mine.slice(0, RECALL.folders.chatsEach).map((h) => h.id));
+      expect([...g.clis].sort()).toEqual([...new Set(mine.map((h) => h.cli))].sort());
+    }
+    expect(groups.some((g) => g.folder === '/work/idx')).toBe(true);
+    expect(snapshot(home)).toEqual(touched);
+  });
+
+  it('pages by offset; tool and own-chats filters apply to the folders and their chats', async () => {
+    const { idx } = await setup();
+    const all = idx.folders({ limit: RECALL.folders.maxLimit });
+    const paged = [...idx.folders({ limit: 2 }), ...idx.folders({ limit: 2, offset: 2 }), ...idx.folders({ limit: RECALL.folders.maxLimit, offset: 4 })];
+    expect(paged.map((g) => g.folder)).toEqual(all.map((g) => g.folder));
+    const codex = idx.folders({ cli: 'codex', limit: RECALL.folders.maxLimit });
+    expect(codex.reduce((n, g) => n + g.count, 0)).toBe(3);
+    expect(codex.every((g) => g.clis.join() === 'codex' && g.chats.every((h) => h.cli === 'codex'))).toBe(true);
+    expect(idx.folders({ ownOnly: true, limit: RECALL.folders.maxLimit }).every((g) => g.chats.every((h) => !h.agent))).toBe(true);
+  });
+
+  it('"Show all" asks for one folder exactly: a sibling whose path starts the same is not in it', async () => {
+    const root = scratch();
+    const home = join(root, 'home');
+    claudeChat(home, { id: 'c-app', cwd: '/work/app', day: 1, turns: [['First app question', 'Answer one']] });
+    claudeChat(home, { id: 'c-app-old', cwd: '/work/app-old', day: 2, turns: [['Old app question', 'Answer two']] });
+    const idx = new RecallIndex(join(root, 'recall.db'));
+    await idx.pass(recallHomes(home, {}));
+    expect(idx.recent({ folder: '/work/app', limit: 10 }).map((h) => h.folder).sort()).toEqual(['/work/app', '/work/app-old']); // a part of the path, as before
+    expect(idx.recent({ folder: '/work/app', exact: true, limit: 10 }).map((h) => h.folder)).toEqual(['/work/app']);
+    const groups = idx.folders({});
+    expect(groups.map((g) => [g.folder, g.count]).sort()).toEqual([['/work/app', 1], ['/work/app-old', 1]]);
+    expect(groups[0]!.updatedAt).toBeGreaterThan(groups[1]!.updatedAt);
+    idx.close();
+  });
+
+  it('a Cursor chat is listed under the folder its meta.json names (the transcript folder name is lossy); Grok\'s opening line has no <user_query> tags', async () => {
+    const root = scratch();
+    const home = join(root, 'home');
+    const id = '33333333-3333-4333-8333-333333333333';
+    cursorChat(home, { id, slug: 'Users-me-my-app', turns: [['Fix the totals', 'Done']] });
+    mkdirSync(join(home, '.cursor', 'chats', 'abc123', id), { recursive: true });
+    writeFileSync(join(home, '.cursor', 'chats', 'abc123', id, 'meta.json'), JSON.stringify({ schemaVersion: 1, hasConversation: true, cwd: '/Users/me/my-app' }));
+    const other = '44444444-4444-4444-8444-444444444444';
+    cursorChat(home, { id: other, slug: 'x', turns: [['No meta here', 'ok']] });
+    const g = join(home, '.grok', 'sessions', encodeURIComponent('/work/grok'), 'k1');
+    mkdirSync(g, { recursive: true });
+    writeFileSync(join(g, 'chat_history.jsonl'), `${JSON.stringify({ type: 'user', prompt_index: 0, content: '<user_query>Dedupe the lead sheet</user_query>' })}\n${JSON.stringify({ type: 'assistant', content: 'Deduped.' })}\n`);
+    writeFileSync(join(g, 'summary.json'), JSON.stringify({ generated_title: 'Dedupe', info: { id: 'k1', cwd: '/work/grok' } }));
+    const idx = new RecallIndex(join(root, 'recall.db'));
+    await idx.pass(recallHomes(home, {}));
+    const all = idx.recent({ limit: 10 });
+    expect(all.find((h) => h.nativeId === id)?.folder).toBe('/Users/me/my-app');
+    expect(all.find((h) => h.nativeId === other)?.folder).toBe('');
+    expect(idx.folders({}).find((f) => f.folder === '/Users/me/my-app')?.count).toBe(1);
+    const grok = all.find((h) => h.cli === 'grok')!;
+    expect(grok.snippet).toBe('Dedupe the lead sheet');
+    idx.close();
   });
 });
