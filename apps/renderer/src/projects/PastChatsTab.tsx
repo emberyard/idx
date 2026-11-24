@@ -162,6 +162,8 @@ export function PastChatsTab() {
   const filters = useMemo(() => ({ ...(cli !== 'all' ? { cli } : {}), ...(folder ? { folder: folder.path } : {}), ...(ownOnly ? { ownOnly: true } : {}) }), [cli, folder, ownOnly]);
   // ticket 1405: By folder shows folders when there are no words and no folder chosen; words or a folder show the one list.
   const grouped = view === 'folder' && !query && folder === null;
+  const groupedRef = useRef(grouped);
+  groupedRef.current = grouped;
   const recentExtra = folder?.exact ? { exact: true } : {};
   const load = useCallback(async (more: boolean, current: readonly RecallHit[]) => {
     if (loading.current) return;
@@ -174,12 +176,12 @@ export function PastChatsTab() {
         const last = more ? current.at(-1) : undefined;
         page = await client.call('recall.recent', { limit: RECALL.recent.defaultLimit, ...filters, ...recentExtra, ...(last ? { before: last.updatedAt, beforeId: last.id } : {}) });
       }
-      if (mine !== gen.current) return;
+      if (mine !== gen.current || groupedRef.current) return;
       setRows((r) => (more ? [...r, ...page.filter((h) => !r.some((x) => x.id === h.id))] : page));
       setDone(query ? true : page.length < RECALL.recent.defaultLimit);
       setPhase('ready');
     } catch {
-      if (mine === gen.current) setPhase('error');
+      if (mine === gen.current && !groupedRef.current) setPhase('error');
     } finally { loading.current = false; }
   }, [client, query, filters, folder?.exact]); // eslint-disable-line react-hooks/exhaustive-deps
   // A new search or filter starts again from the newest; the index finishing a build refreshes it too.
@@ -195,12 +197,14 @@ export function PastChatsTab() {
     const mine = offset === 0 ? ++groupGen.current : groupGen.current;
     try {
       const page = await client.call('recall.folders', { limit: RECALL.folders.defaultLimit, offset, ...groupFilters });
-      if (mine !== groupGen.current) return;
+      if (mine !== groupGen.current || !groupedRef.current) return;
       setGroups((g) => (offset === 0 ? page : [...g, ...page.filter((f) => !g.some((x) => x.folder === f.folder))]));
       setGroupsDone(page.length < RECALL.folders.defaultLimit);
       setPhase('ready');
     } catch {
-      if (mine === groupGen.current) setPhase('error');
+      if (mine !== groupGen.current || !groupedRef.current) return;
+      // A later page failing keeps the folders already shown.
+      if (offset > 0) toast({ title: P.failed, tone: 'error' }); else setPhase('error');
     }
   }, [client, groupFilters]);
   useEffect(() => { if (!grouped) return; setPhase('loading'); setGroupsDone(false); void loadGroups(0); }, [grouped, loadGroups, state === 'ready' || state === undefined]); // eslint-disable-line react-hooks/exhaustive-deps
