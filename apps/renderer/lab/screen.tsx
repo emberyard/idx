@@ -291,10 +291,69 @@ function buildBusySidebar(): { host: HostClient; store: IdxStore } {
     connection: 'open', projects, profiles: [personal, work, gemini], windowProjectIds: ids, activeProjectId: 'p1',
     sessions: Object.fromEntries(sessions.map((x) => [x.id, x])), activeSessionByProject: active, nav,
     permissions: { a2: [permission], b3: [permission2] }, attention, sidebarOpen: true, view: 'chat',
-    messages: { a1: [] }, messagesLoad: { a1: { status: 'ready', error: null } },
+    messages: { a1: labDemo() ? demoPrelude(now, 'a1') : [] }, messagesLoad: { a1: { status: 'ready', error: null } },
     draft: { model: 'claude-opus', mode: 'ask', profileId: 'work' },
   });
   return { host, store };
+}
+
+/** IDX-1368: the demo showcase pictures. Only when the capture sets localStorage `idx.labDemo` = 1, so every default story
+ *  stays exactly as it was. Adds five more projects with chats in mixed states, and an earlier exchange in a short chat. */
+export const labDemo = (): boolean => { try { return localStorage.getItem('idx.labDemo') === '1'; } catch { return false; } };
+type DemoState = 'working' | 'needs_you' | 'error' | 'done' | 'idle';
+function demoWorld(now: number) {
+  const ago = (min: number) => now - min * CAPTURE_FIXTURE.minuteMs;
+  const proj = (id: string, name: string, min: number) => makeProject({ id, name, path: `/private/tmp/idx-lab/${name.toLowerCase().replace(/\W+/g, '-')}`, kind: 'repo', createdAt: now - CAPTURE_FIXTURE.dayMs, lastOpenedAt: ago(min) });
+  const projects = { d2: proj('d2', 'Website', 6), d3: proj('d3', 'API', 15), d4: proj('d4', 'Billing', 40), d5: proj('d5', 'Mobile app', 90), d6: proj('d6', 'Docs', 200) };
+  const rows: Array<[string, string, string, DemoState, number, string]> = [
+    ['x1', 'p1', 'Rewrite the inbox layout', 'working', 2, 'claude'],
+    ['x2', 'p1', 'Push the resize branch', 'needs_you', 4, 'claude'],
+    ['x3', 'p1', 'Release notes for 2.4', 'done', 30, 'codex'],
+    ['x4', 'd2', 'Homepage hero with the new type scale', 'working', 3, 'gemini'],
+    ['x5', 'd2', 'Lighthouse score on mobile', 'needs_you', 7, 'grok'],
+    ['x6', 'd2', 'Cookie banner wording', 'done', 50, 'claude'],
+    ['x7', 'd3', 'Rate limit headers', 'working', 5, 'codex'],
+    ['x8', 'd3', 'Retry webhooks with backoff', 'error', 12, 'cursor'],
+    ['x9', 'd3', 'Renew the staging certificate', 'done', 80, 'claude'],
+    ['x10', 'd4', 'Monthly invoice report', 'needs_you', 9, 'claude'],
+    ['x11', 'd4', 'Refunds for partial captures', 'idle', 140, 'kimi'],
+    ['x12', 'd5', 'Dynamic Type at the largest size', 'working', 11, 'claude'],
+    ['x13', 'd5', 'Haptics on send and allow', 'done', 300, 'opencode'],
+    ['x14', 'd6', 'Translate the setup guide', 'idle', 400, 'gemini'],
+  ];
+  const sessions = rows.map(([id, projectId, title, status, min, kind]) => makeSession({
+    id, projectId, title, status, profileId: 'personal', kind: kind as never, titleSource: 'user',
+    createdAt: ago(min + 5), updatedAt: ago(min), lastEventAt: ago(min), lastActivityAt: ago(min),
+  }));
+  const permissions = {
+    x2: [makePermission({ id: 'px2', sessionId: 'x2', tool: 'Bash', input: { command: 'git push origin feat/resize' }, ts: ago(4), risk: { level: 'caution', reason: 'Pushes commits' } })],
+    x10: [makePermission({ id: 'px10', sessionId: 'x10', tool: 'Bash', input: { command: 'node scripts/invoices.mjs --month 10' }, ts: ago(9), risk: { level: 'safe', reason: 'Runs a script' } })],
+  };
+  const attention = [
+    { sessionId: 'x2', projectId: 'p1', kind: 'permission', since: ago(4) },
+    { sessionId: 'x5', projectId: 'd2', kind: 'question', since: ago(7) },
+    { sessionId: 'x10', projectId: 'd4', kind: 'permission', since: ago(9) },
+    { sessionId: 'x8', projectId: 'd3', kind: 'error', since: ago(12), summary: 'Tests failed' },
+    { sessionId: 'x3', projectId: 'p1', kind: 'done', since: ago(30) },
+  ];
+  return { projects, ids: Object.keys(projects), sessions, permissions, attention, nav: { ...DEFAULT_NAV, expanded: ['p1', 'd2', 'd3'], otherOpen: true } };
+}
+/** An earlier exchange, so a short demo chat reads like real work: steps, a table and changed files. */
+export function demoPrelude(now: number, sessionId: string): Message[] {
+  const t = (min: number) => now - min * CAPTURE_FIXTURE.minuteMs;
+  return [
+    makeMessage({ id: 'dp-u1', sessionId, role: 'user', parts: [textPart('The listing page jumps when new rows arrive. Find out why and fix it, then check it on the small phone size.')], ts: t(18) }),
+    makeMessage({ id: 'dp-a1', sessionId, role: 'assistant', ts: t(16), parts: [
+      { type: 'tool_use', id: 'dp-r1', name: 'Read', input: { file_path: '/private/tmp/idx-lab/repo/src/listing.ts' } },
+      { type: 'tool_result', id: 'dp-r1', output: 'export function rank(list) {', isError: false },
+      { type: 'tool_use', id: 'dp-g1', name: 'Grep', input: { pattern: 'onRowsChanged', path: 'src' } },
+      { type: 'tool_result', id: 'dp-g1', output: 'src/listing.ts:41\nsrc/row.tsx:12', isError: false },
+      { type: 'tool_use', id: 'dp-b1', name: 'Bash', input: { command: 'pnpm test -- listing', description: 'Run the listing tests' } },
+      { type: 'tool_result', id: 'dp-b1', output: 'Tests  14 passed (14)', isError: false },
+      textPart('Found two causes and fixed both.\n\n| Cause | Fix |\n| --- | --- |\n| Rows re-sort on every update | Keep the anchor row still while the pointer is in the list |\n| Pictures load without a height | Reserve the height from the thumbnail size |\n\nChecked at the small phone size: nothing moves. **14 tests pass.**'),
+      { type: 'files_changed', files: [{ path: 'src/listing.ts', add: 18, del: 6 }, { path: 'src/row.tsx', add: 7, del: 2 }, { path: 'src/listing.test.ts', add: 24, del: 0 }], diff: true },
+    ] as never }),
+  ];
 }
 
 function build(scene: LabScene): { host: HostClient; store: IdxStore } {
@@ -341,7 +400,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   const thread = scene === 'thread' || scene === 'thread-running' || scene === 'thread-bgjob' || panes;
   const sidebar = scene === 'sidebar';
   const session = makeSession({
-    id: 's1', projectId: 'p1', profileId: 'personal', title: thread ? 'Step pictures jump and overlap in the running chat' : 'Composer',
+    id: 's1', projectId: 'p1', profileId: 'personal', title: thread ? 'Step pictures jump and overlap in the running chat' : labDemo() ? 'Listing page: keep rows still' : 'Composer',
     kind: offChat ? 'grok' as never : agy || carried ? 'gemini' : codex ? 'codex' : 'claude',
     ...(offChat ? { profileId: 'grok', model: 'grok-code', title: 'Tidy the upload tests' } : {}),
     ...(carried ? { profileId: 'gemini', model: 'gemini-argon', title: 'Fix the flaky upload test (continued)' } : localNames ? { profileId: 'ollama', model: LOCAL_CURRENT, title: 'Try the local coder on the upload test' } : sw ? { profileId: 'work', model: scene === 'reply-model' ? 'fable' : 'sonnet', chatOptions: { effort: 'high' as never }, title: 'Fix the flaky upload test' } : {}),
@@ -369,8 +428,10 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     makeSession({ id: 'r3', projectId: 'p1', title: 'Release notes for 0.1.88', status: 'done', createdAt: ago(CAPTURE_FIXTURE.dayMs * 3), updatedAt: ago(CAPTURE_FIXTURE.dayMs * 3), lastEventAt: ago(CAPTURE_FIXTURE.dayMs * 3), lastActivityAt: ago(CAPTURE_FIXTURE.dayMs * 3) }),
   ] : [];
   const groups = groupFixture(scene, now);
-  const sessions = [session, ...sidebarSessions, ...recentSessions, ...groups.sessions];
-  const projects = sidebar || fresh ? { p1: project, p2: project2 } : { p1: project };
+  const demo = labDemo() && !sidebar ? demoWorld(now) : null;
+  const sessions = [session, ...sidebarSessions, ...recentSessions, ...groups.sessions, ...(demo?.sessions ?? [])];
+  const projects = { ...(sidebar || fresh ? { p1: project, p2: project2 } : { p1: project }), ...(demo?.projects ?? {}) };
+  const winIds = sidebar ? ['p1', 'p2'] : ['p1', ...(demo?.ids ?? [])];
   const sidebarAttention = [{ sessionId: 's4', projectId: 'p1', kind: 'done' as const, since: ago(180_000) }];
   const user = makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('Make the message box flat and keep the time on the row.')], ts: now - CAPTURE_FIXTURE.twoMinMs });
   const assistant = makeMessage({
@@ -401,7 +462,8 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart(`${carriedPack('s0')}\nAdd a test for the 30 second cap.`)], ts: now - CAPTURE_FIXTURE.twoMinMs }),
     makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('Added a test that drives five failed tries and checks the waits: 1, 2, 4, 8 and then 16 seconds, never above 30.')], ts: now - CAPTURE_FIXTURE.minuteMs }),
   ] : null;
-  const messages = scene === 'carry-draft' ? [] : scene === 'reply-model' ? replyModelMessages(now) : carriedMessages ?? (fresh ? [] : isAgentsScene(scene) ? agentsWork(now) : thread ? [...threadMessages(now, scene === 'thread-running'), ...(panes ? paneWork(now, codex) : []), ...(scene === 'thread-bgjob' ? [makeMessage({ id: 'task-done:b1:', sessionId: 's1', role: 'system', parts: [{ type: 'notice', kind: 'task_done', taskId: 'b1', title: 'Background job ended: python serve.py', detail: 'Its exit code is not known: it ran in the background, so only its end can be seen.', tone: 'info' }] as never, ts: now - 1000 })] : [])] : limitWait ? [user, assistant, limitNote] : [user, assistant]);
+  const baseMessages = scene === 'carry-draft' ? [] : scene === 'reply-model' ? replyModelMessages(now) : carriedMessages ?? (fresh ? [] : isAgentsScene(scene) ? agentsWork(now) : thread ? [...threadMessages(now, scene === 'thread-running'), ...(panes ? paneWork(now, codex) : []), ...(scene === 'thread-bgjob' ? [makeMessage({ id: 'task-done:b1:', sessionId: 's1', role: 'system', parts: [{ type: 'notice', kind: 'task_done', taskId: 'b1', title: 'Background job ended: python serve.py', detail: 'Its exit code is not known: it ran in the background, so only its end can be seen.', tone: 'info' }] as never, ts: now - 1000 })] : [])] : limitWait ? [user, assistant, limitNote] : [user, assistant]);
+  const messages = demo && !carried && baseMessages.length > 0 && baseMessages.length <= 3 ? [...demoPrelude(now, 's1'), ...baseMessages] : baseMessages;
   if (panes) seedPanes(scene, now);
   const approval = scene in COMMAND ? scene as keyof typeof COMMAND : null;
   const command = approval ? COMMAND[approval] : null;
@@ -439,7 +501,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     });
   }
   const host = createFakeHost({
-    'project.list': () => (sidebar ? [project, project2] : [project]),
+    'project.list': () => (sidebar ? [project, project2] : demo ? Object.values(projects) : [project]),
     ...(missing ? { 'settings.get': () => ({ agentsOff: ['grok'], agentsOffMigrated: true }) as never } : {}),
     'profile.list': () => (missing ? missingProfiles() : sw ? switchProfiles(localNames) : limitWait ? limitProfiles : [profile]),
     ...(sw ? { 'context.pack': () => ({ chatId: 's1', text: carriedPack('s1'), chars: 9_200, budget: 64_000, entries: 0, turns: 7, omittedTurns: 3, transcriptPath: null }) } : {}),
@@ -451,8 +513,8 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     ...(sw || missing ? { 'session.models': (p: { sessionId?: string; profileId?: string }) => switchModels(p.profileId ?? (carried ? 'gemini' : localNames ? 'ollama' : 'personal')) as never } : {}),
     'window.list': () => [{
       id: 'w1', kind: 'project', bounds: { x: 0, y: 0, width: CAPTURE_FIXTURE.width, height: CAPTURE_FIXTURE.height },
-      projectIds: sidebar ? ['p1', 'p2'] : ['p1'], activeProjectId: 'p1',
-      layout: { sidebarOpen: scene !== 'sidebar-hidden', activeSessionByProject: sidebar ? { p1: 's5', p2: 's6' } : { p1: fresh ? null : 's1' }, rightPanel: 'closed', windowRole: 'detached', ...(sidebar ? { nav: { ...DEFAULT_NAV, expanded: ['p1', 'p2'] } } : {}) },
+      projectIds: winIds, activeProjectId: 'p1',
+      layout: { sidebarOpen: scene !== 'sidebar-hidden', activeSessionByProject: sidebar ? { p1: 's5', p2: 's6' } : { p1: fresh ? null : 's1' }, rightPanel: 'closed', windowRole: 'detached', ...(sidebar ? { nav: { ...DEFAULT_NAV, expanded: ['p1', 'p2'] } } : demo ? { nav: demo.nav } : {}) },
     } as never],
     'session.list': () => sessions,
     'session.messages': () => ({ messages, pendingPermissions: permission ? [permission] : isAgentsScene(scene) ? [agentsAsk(now)] : [] }),
@@ -477,23 +539,23 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
         limited: { kind: 'projects' as const }, state: 'off' as const, projects: [], cap: null,
       }],
     }),
-    'attention.list': () => (deckAttention ?? (sidebar ? sidebarAttention as never : permission ? [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: permission.ts }] as never : [])),
+    'attention.list': () => [...(deckAttention ?? (sidebar ? sidebarAttention as never : permission ? [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: permission.ts }] as never : [])), ...(demo?.attention ?? [])] as never,
   });
   const store = createIdxStore('w1', {
     connection: 'open',
     projects,
     profiles: missing ? missingProfiles() : sw ? switchProfiles(localNames) : limitWait ? limitProfiles : [profile, ...groups.profiles],
-    windowProjectIds: sidebar ? ['p1', 'p2'] : ['p1'],
+    windowProjectIds: winIds,
     ...(groups.columns ? { columns: { p1: groups.columns } } : {}),
     activeProjectId: 'p1',
     ...(scene === 'claude-missing' ? { claudeNotice: { key: 'p1', cli: 'claude' as const } } : {}),
     sessions: Object.fromEntries(sessions.map((s) => [s.id, s])),
     activeSessionByProject: sidebar ? { p1: 's5', p2: 's6' } : { p1: fresh ? null : 's1' },
-    ...(sidebar ? { nav: { ...DEFAULT_NAV, expanded: ['p1', 'p2'], otherOpen: true } } : {}),
+    ...(sidebar ? { nav: { ...DEFAULT_NAV, expanded: ['p1', 'p2'], otherOpen: true } } : demo ? { nav: demo.nav } : {}),
     messages: { s1: messages, ...groups.messages },
     messagesLoad: { s1: { status: 'ready', error: null }, ...Object.fromEntries(Object.keys(groups.messages).map((k) => [k, { status: 'ready' as const, error: null }])) },
-    permissions: deckWait ? { r1: [deckWait] } : permission ? { s1: [permission] } : isAgentsScene(scene) ? { s1: [agentsAsk(now)] } : groups.permissions,
-    attention: deckAttention ?? (sidebar ? sidebarAttention as never : permission ? [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: permission.ts }] as never : groups.attention as never),
+    permissions: { ...(demo?.permissions ?? {}), ...(deckWait ? { r1: [deckWait] } : permission ? { s1: [permission] } : isAgentsScene(scene) ? { s1: [agentsAsk(now)] } : groups.permissions) },
+    attention: [...(deckAttention ?? (sidebar ? sidebarAttention as never : permission ? [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: permission.ts }] as never : groups.attention as never)), ...(demo?.attention ?? [])] as never,
     sidebarOpen: scene !== 'sidebar-hidden',
     view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' || scene === 'all-chats' || scene === 'all-chats-saved' ? 'projects' : scene === 'quiet' || scene === 'inbox-approval' ? 'home' : 'chat',
     settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : scene === 'picker-settings' || scene === 'off-accounts' ? 'profiles' : scene === 'missing-capabilities' || scene === 'off-capabilities' ? 'capabilities' as never : 'general',
@@ -811,31 +873,31 @@ function groupLayouts(scene: LabScene): Record<string, PaneLayout> {
 const isAgentsScene = (scene: LabScene): boolean => scene === 'panes-agents' || scene === 'panes-agents-run';
 
 /** What a request from one of the agents looks like: its step waits on the person. */
-const agentsAsk = (now: number): Permission => makePermission({ id: 'ag-ask', sessionId: 's1', tool: 'Bash', title: 'Run the Unipile check with your saved key?', toolUseId: 'ag-n-step', input: { command: 'unipile check' }, ts: now - 30_000 });
+const agentsAsk = (now: number): Permission => makePermission({ id: 'ag-ask', sessionId: 's1', tool: 'Bash', title: 'Run the docs link check?', toolUseId: 'ag-n-step', input: { command: 'pnpm docs:links' }, ts: now - 30_000 });
 
 /** One reply that started six agents: two working, one waiting on the person, one stopped by the person's own rule, two done. */
 function agentsWork(now: number): Message[] {
   const use = (id: string, description: string, prompt: string): Part => ({ type: 'tool_use', id, name: 'Agent', input: { description, subagent_type: 'general-purpose', prompt } }) as Part;
   const task = (id: string, o: Record<string, unknown>): Message => makeMessage({ id: `task:${id}`, sessionId: 's1', role: 'system', ts: now - 60_000,
     parts: [{ type: 'task', taskId: `k-${id}`, toolUseId: id, taskType: 'local_agent', status: 'running', background: true, startedAt: now - 60_000, ...o }] as never });
-  const ASK = 'Run one sync of the outreach console now and report its summary and any errors. Check channel health for Maya\'s LinkedIn, WhatsApp and Gmail, which were disconnected on 18 Nov. Build three lists per workspace, Sam and Maya separately: accepted connections never messaged, replies not answered, follow-ups due today. Read only: never send, invite or message anyone.';
-  const RULE = 'PreToolUse:Agent hook error: [/Users/r/.claude/require_subtask.sh]: Create the Jira sub-task first: ~/.config/claude-jira/job.py start PARENT "summary" EST ETA, then put the key in the agent prompt.';
+  const ASK = 'Run the full test suite on the release branch and report each failure with its file and line. Keep the dev server running while you work.';
+  const RULE = 'PreToolUse:Agent hook error: [/Users/r/.claude/require_ticket.sh]: Create a ticket first, then put its key in the agent prompt.';
   return [
-    makeMessage({ id: 'ag-u', sessionId: 's1', role: 'user', parts: [textPart('Check new replies, the open items and today\'s reach-outs. Update the console first, in the background.')], ts: now - 120_000 }),
+    makeMessage({ id: 'ag-u', sessionId: 's1', role: 'user', parts: [textPart('Get the 2.4 release ready: tests, open bugs, release notes and the docs. Start the test run first, in the background.')], ts: now - 120_000 }),
     makeMessage({ id: 'ag-a', sessionId: 's1', role: 'assistant', ts: now - 100_000, parts: [
-      textPart('The console synced 10 minutes ago. I\'ve split the rest across six agents; two are done.'),
-      use('ag-s', 'Console refresh + due lists', ASK), use('ag-w', 'Unanswered replies, last 7 days', 'Read console.db and list threads with no answer in the last 7 days.'),
-      use('ag-w2', 'Follow-up drafts for Maya\'s leads', 'Draft follow-ups for the accepted connections never messaged.'), use('ag-n', 'LinkedIn channel health', 'Check the LinkedIn channel with the saved key.'),
-      use('ag-f', 'Statements from email', 'Find this month\'s statements in email.'), use('ag-d', 'Jira open items', 'List the open Jira items.'),
+      textPart('The test run started 10 minutes ago. I\'ve split the rest across six agents; two are done.'),
+      use('ag-s', 'Release branch tests', ASK), use('ag-w', 'Open bugs, last 7 days', 'List bugs opened in the last 7 days that have no fix yet.'),
+      use('ag-w2', 'Release notes draft', 'Draft release notes from the merged pull requests.'), use('ag-n', 'Docs link check', 'Check every link in the docs.'),
+      use('ag-f', 'Changelog screenshots', 'Take the changelog screenshots, dark and light.'), use('ag-d', 'Open items for 2.4', 'List the open items for the 2.4 release.'),
     ] as never }),
-    makeMessage({ id: 'ag-sub-n', sessionId: 's1', role: 'assistant', parentToolUseId: 'ag-n', ts: now - 95_000, parts: [{ type: 'tool_use', id: 'ag-n-step', name: 'Bash', input: { command: 'unipile check' } }] as never }),
+    makeMessage({ id: 'ag-sub-n', sessionId: 's1', role: 'assistant', parentToolUseId: 'ag-n', ts: now - 95_000, parts: [{ type: 'tool_use', id: 'ag-n-step', name: 'Bash', input: { command: 'pnpm docs:links' } }] as never }),
     makeMessage({ id: 'tool:ag-s', sessionId: 's1', role: 'tool', ts: now - 98_000, parts: [{ type: 'tool_result', id: 'ag-s', output: RULE, isError: true }] as never }),
-    task('ag-w', { description: 'Unanswered replies, last 7 days', summary: 'Reading console.db \u00b7 14 threads so far', tokens: 88_000, toolUses: 6, startedAt: now - 48_000 }),
-    task('ag-w2', { description: 'Follow-up drafts for Maya\'s leads', summary: 'Writing draft 3 of 9', tokens: 52_000, toolUses: 4, startedAt: now - 72_000 }),
-    task('ag-n', { description: 'LinkedIn channel health', tokens: 19_000, toolUses: 1, startedAt: now - 125_000 }),
-    task('ag-f', { description: 'Statements from email', status: 'completed', summary: 'Done \u00b7 6 files found', tokens: 140_000, durationMs: 220_000, endedAt: now - 30_000, startedAt: now - 250_000 }),
-    task('ag-d', { description: 'Jira open items', status: 'completed', summary: 'Done \u00b7 12 open, 3 overdue', tokens: 64_000, durationMs: 242_000, endedAt: now - 20_000, startedAt: now - 262_000 }),
-    makeMessage({ id: 'tool:ag-f', sessionId: 's1', role: 'tool', ts: now - 30_000, parts: [{ type: 'tool_result', id: 'ag-f', output: 'Done \u00b7 6 files found', isError: false }] as never }),
+    task('ag-w', { description: 'Open bugs, last 7 days', summary: 'Reading the bug list \u00b7 14 so far', tokens: 88_000, toolUses: 6, startedAt: now - 48_000 }),
+    task('ag-w2', { description: 'Release notes draft', summary: 'Writing section 3 of 9', tokens: 52_000, toolUses: 4, startedAt: now - 72_000 }),
+    task('ag-n', { description: 'Docs link check', tokens: 19_000, toolUses: 1, startedAt: now - 125_000 }),
+    task('ag-f', { description: 'Changelog screenshots', status: 'completed', summary: 'Done \u00b7 6 pictures saved', tokens: 140_000, durationMs: 220_000, endedAt: now - 30_000, startedAt: now - 250_000 }),
+    task('ag-d', { description: 'Open items for 2.4', status: 'completed', summary: 'Done \u00b7 12 open, 3 overdue', tokens: 64_000, durationMs: 242_000, endedAt: now - 20_000, startedAt: now - 262_000 }),
+    makeMessage({ id: 'tool:ag-f', sessionId: 's1', role: 'tool', ts: now - 30_000, parts: [{ type: 'tool_result', id: 'ag-f', output: 'Done \u00b7 6 pictures saved', isError: false }] as never }),
     makeMessage({ id: 'tool:ag-d', sessionId: 's1', role: 'tool', ts: now - 20_000, parts: [{ type: 'tool_result', id: 'ag-d', output: 'Done \u00b7 12 open, 3 overdue', isError: false }] as never }),
   ];
 }
