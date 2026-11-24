@@ -24,6 +24,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFil
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, clickButton, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, settled, sleep, until, openProject, livePorts } from './lib.mjs';
+import { pickInTray } from './picker-dom.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-draft-'));
 mkdirSync(OUT, { recursive: true });
@@ -64,14 +65,18 @@ const chip = (M, kind) => kind === 'profile'
   ? M.eval(`(() => { const s = window.__idxTest.getState(); const p = (s.profiles ?? []).find((x) => x.id === s.draft.profileId); return p ? p.label : (document.querySelector('[data-picker=model]')?.getAttribute('data-cli') ?? null); })()`)
   : M.eval(`document.querySelector('[data-picker=${kind}]')?.getAttribute('aria-label') ?? null`);
 const chipEnabled = (M, kind) => M.eval(`(() => { const b = document.querySelector('[data-picker=${kind === 'profile' ? 'model' : kind}]'); return !!b && !b.disabled; })()`);
-/** Opens a chip's menu and clicks the first row whose text matches `re`. */
+/**
+ * Opens a chip's menu and clicks the first row whose text matches `re`. For 'profile', `re` is the account (a profile.list row): ticket 1379
+ * (#1335) removed the account rail, so its agent's mark narrows the model tray and that account's first model row picks it.
+ */
 async function pick(M, kind, re) {
   await M.eval(`document.querySelector('[data-picker=${kind === 'profile' ? 'model' : kind}]').click()`);
-  const ok = await until(`${kind} menu row ${re}`, () => M.eval(`(() => { const r = [...document.querySelectorAll('[role^=menuitem], [role=option], [data-switch-account]')].find((e) => new RegExp(${JSON.stringify(re)}).test(e.innerText)); if (r) { r.click(); return true; } return false; })()`), 6000);
+  const account = kind === 'profile' ? { id: re.id, agent: re.provider } : null;
+  const ok = await until(`${kind} menu row ${account ? re.label : re}`, () => M.eval(`(${pickInTray})(${JSON.stringify(account ? null : re)}, ${JSON.stringify(account)})`), 6000);
   await sleep(250);
   return ok;
 }
-const rows = (M, kind) => M.eval(`(async () => { document.querySelector('[data-picker=${kind === 'profile' ? 'model' : kind}]').click(); await new Promise((r) => setTimeout(r, 400)); const t = [...document.querySelectorAll('[role^=menuitem], [role=option], [data-switch-account]')].map((e) => e.innerText.replace(/\\s+/g, ' ')); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await new Promise((r) => setTimeout(r, 200)); return t; })()`);
+const rows = (M, kind) => M.eval(`(async () => { document.querySelector('[data-picker=${kind === 'profile' ? 'model' : kind}]').click(); await new Promise((r) => setTimeout(r, 400)); const t = [...document.querySelectorAll('[role^=menuitem], [role=option]')].map((e) => e.innerText.replace(/\\s+/g, ' ')); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await new Promise((r) => setTimeout(r, 200)); return t; })()`);
 async function sendText(M, text) {
   await M.eval(`document.querySelector('textarea[aria-label=Message]').focus()`);
   await M.send('Input.insertText', { text });
@@ -129,17 +134,17 @@ try {
   const labels = [];
   const note = async (what) => labels.push({ what, profile: await chip(M, 'profile'), model: await chip(M, 'model'), mode: await chip(M, 'mode') });
   await note('start');
-  await pick(M, 'profile', geminiAcct.label);
+  await pick(M, 'profile', geminiAcct);
   await note('→ Gemini');
   const geminiRows = await rows(M, 'model');
   check('draft → Gemini: the model list is Gemini\'s (Default model + early), none of Claude\'s, and the old Auto row is gone', geminiRows.some((r) => /^Default model/.test(r)) && !geminiRows.some((r) => /^Auto\b/.test(r)) && !geminiRows.some((r) => /Fake Large/.test(r)), geminiRows);
   await pick(M, 'mode', 'Plan');
   await note('→ Plan');
-  await pick(M, 'profile', claudeAcct.label);
+  await pick(M, 'profile', claudeAcct);
   await note('→ Claude');
   const claudeRows = await rows(M, 'model');
   check('draft → Claude: the model list is Claude\'s, none of Gemini\'s', claudeRows.length > 0 && !claudeRows.some((r) => /gemini/i.test(r)), claudeRows);
-  await pick(M, 'profile', geminiAcct.label);
+  await pick(M, 'profile', geminiAcct);
   await pick(M, 'mode', 'Ask');
   await note('→ Gemini again');
   check('draft: chips follow every switch (no blank or stale chip)', labels.every((l) => l.profile && l.model && l.mode) && labels[2].mode !== labels[0].mode, labels);
@@ -189,9 +194,9 @@ try {
   // ---------- 5b. ticket 176: a started Gemini chat never shows the other agent's remembered model ----------
   check('New chat (Claude pick remembered, then Gemini without picking a model)', await newChatIn(M, alpha.id));
   await sleep(700);
-  await pick(M, 'profile', claudeAcct.label);
+  await pick(M, 'profile', claudeAcct);
   await pick(M, 'model', 'Fake Large'); // Claude's remembered model in this project
-  await pick(M, 'profile', geminiAcct.label);
+  await pick(M, 'profile', geminiAcct);
   const draftChip = await chip(M, 'model');
   await sendText(M, 'hello gemini no model');
   const s2b = await until('session without a model', async () => (await allSessions()).find((s) => ![s1.id, s2.id].includes(s.id) && s.kind === 'gemini'), 15000);
@@ -204,7 +209,7 @@ try {
   // ---------- 6. Claude with a picked model ----------
   check('New chat (Claude)', await newChatIn(M, alpha.id));
   await sleep(700);
-  await pick(M, 'profile', claudeAcct.label);
+  await pick(M, 'profile', claudeAcct);
   await pick(M, 'model', 'Fake Large');
   await pick(M, 'mode', 'Plan'); // IDX-330: a new chat starts in the mode last used with THAT agent; Claude's Plan is picked here, not carried over from Gemini
   const claudeChip = await chip(M, 'model');

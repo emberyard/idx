@@ -15,6 +15,7 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, clickButton, clickProjectNewChat, hostRpc, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { pickInTray } from './picker-dom.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-startfault-'));
 mkdirSync(OUT, { recursive: true });
@@ -50,8 +51,7 @@ const procs = (name) => execFileSync('ps', ['-axo', 'pid=,command='], { encoding
 
 async function pick(M, kind, re) {
   return until(`${kind} menu row ${re}`, () => M.eval(`(() => {
-    const row = [...document.querySelectorAll('[role^=menuitem], [role=option], [data-switch-account]')].find((e) => new RegExp(${JSON.stringify(re)}).test(e.innerText));
-    if (row) { row.click(); return true; }
+    if ((${pickInTray})(${JSON.stringify(re)})) return true; // ticket 1379: also narrows by an agent mark, then picks its first row
     const t = document.querySelector('[data-picker=${kind === 'profile' ? 'model' : kind}]');
     if (t && !t.disabled && t.getAttribute('aria-expanded') !== 'true') t.click();
     return false;

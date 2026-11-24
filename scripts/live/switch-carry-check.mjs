@@ -16,6 +16,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, clickButton, clickProjectNewChat, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
+import { pickInTray } from './picker-dom.mjs';
 
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-switchcarry-')));
 const PORTS = await livePorts(['cdp', 'inspector']);
@@ -49,9 +50,8 @@ const pick = async (M, kind, re) => {
   await M.eval(`window.__idxMoreOpened = false; document.querySelector('[data-picker=${kind === 'profile' ? 'model' : kind}]').click()`);
   // ticket 793: Auto and Don't ask sit under More modes, so open that group once when the row is not on the top list.
   const ok = await until(`${kind} menu row ${re}`, () => M.eval(`(() => {
-    const rows = () => [...document.querySelectorAll('[role^=menuitem], [role=option], [data-switch-account]')];
-    const hit = rows().find((e) => new RegExp(${JSON.stringify(re)}).test((e.innerText || '').trim()));
-    if (hit) { hit.click(); return true; }
+    const rows = () => [...document.querySelectorAll('[role^=menuitem], [role=option]')];
+    if ((${pickInTray})(${JSON.stringify(re)})) return true; // ticket 1379: also narrows by an agent mark, then picks its first row
     if (!window.__idxMoreOpened) {
       const more = rows().find((e) => /^More modes/.test((e.innerText || '').trim()));
       if (more) { window.__idxMoreOpened = true; more.click(); }
