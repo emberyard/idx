@@ -101,6 +101,13 @@ export function fitModelName(text: string, avail: number, measure: (s: string) =
 }
 
 /** The canvas font of an element (built from its parts: the computed `font` shorthand can be empty), with its letter spacing after a "|". */
+/**
+ * Ticket 1402: the room a cut text has. `clientWidth` is rounded DOWN, so a box exactly as wide as its text (47.05 px for "Claude") read 47
+ * and the text was cut ("Cl…de", "Op…5.5") with nothing actually missing. The pixel it can drop is given back; a text that really runs past
+ * the box is still caught by the drawn-width check after the fit.
+ */
+export const roomOf = (el: Element, reserve = 0): number => el.clientWidth + 1 - reserve;
+
 export function fontOf(el: Element): string {
   const cs = getComputedStyle(el);
   const font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`.trim();

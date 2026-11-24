@@ -44,7 +44,7 @@ const profiles = acct ? SCENE_PROFILES : [
 ];
 const session = makeSession({
   id: 's1', projectId: 'p1', profileId: acct ? 'claude-dubmate' : 'personal', title: acct ? 'Project overview questions' : 'Composer',
-  ...(acct ? { model: 'claude-opus-5-5', chatOptions: { effort: 'medium' } } : {}),
+  ...(acct ? { model: q.get('model') ?? 'claude-opus-5-5', chatOptions: { effort: 'medium' } } : {}),
   permissionMode: scene === 'bypass' ? 'bypass' : 'accept-edits',
   status: 'idle', createdAt: now - CAPTURE_FIXTURE.hourMs, updatedAt: now - CAPTURE_FIXTURE.minuteMs, lastEventAt: now - CAPTURE_FIXTURE.minuteMs,
 });

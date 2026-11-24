@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
-import { fitMiddle, fontOf, measureText, useFontsVersion } from './tabFit';
+import { fitMiddle, fontOf, measureText, roomOf, useFontsVersion } from './tabFit';
 import { useAnchoredTooltip } from './Tooltip';
 
 /** Cut `name` to `max` characters in the middle, keeping its start and its extension ("4722216…fb.png"). `max` counts the "…". */
@@ -30,7 +30,7 @@ export function MiddleText({ text, reserve = 0, className, tip: withTip = true }
     if (!el) return undefined;
     const fit = () => {
       if (el.clientWidth <= 0) { setShown(text); return; }
-      avail.current = el.clientWidth - reserve;
+      avail.current = roomOf(el, reserve);
       const font = fontOf(el);
       setShown(fitMiddle(text, avail.current, (s) => measureText(s, font)));
     };
@@ -43,8 +43,9 @@ export function MiddleText({ text, reserve = 0, className, tip: withTip = true }
   useLayoutEffect(() => {
     const el = box.current; const t = shownRef.current;
     if (!el || !t || el.clientWidth <= 0) return;
-    const excess = t.offsetWidth - (el.clientWidth - reserve);
-    if (excess > 0.5 && shown.length > 3) {
+    // Fractional widths on both sides (ticket 1402): a rounded offsetWidth against a rounded-down clientWidth read 1 px of overflow that was not there.
+    const excess = t.getBoundingClientRect().width - (el.getBoundingClientRect().width - reserve);
+    if (excess > 0.25 && shown.length > 3) {
       const font = fontOf(el);
       avail.current -= Math.ceil(excess);
       const next = fitMiddle(text, avail.current, (s) => measureText(s, font));
