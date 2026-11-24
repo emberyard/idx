@@ -41,7 +41,7 @@ export function InlineEdit({ value, label, onDone, className }: InlineEditProps)
       onBlur={() => finish(true)}
       onClick={(e) => e.stopPropagation()}
       className={cn(
-        'h-control-sm min-w-0 rounded-md border border-field-border bg-transparent px-2 text-sm text-foreground transition-quick', FIELD_HOVER,
+        'min-h-control-sm min-w-0 rounded-md border border-field-border bg-transparent px-2 text-sm text-foreground transition-quick', FIELD_HOVER,
         'focus-ring',
         className,
       )}
