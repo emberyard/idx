@@ -56,6 +56,11 @@ describe('GeminiStatusTracker (agy patterns, strings from the agy 1.3.3 binary)'
     const t = a()
     expect(t.onOutput('Press esc to interrupt generation.', 5)).toBe('working')
   })
+  it('a working marker split across chunks still matches the window', () => {
+    const t = a()
+    expect(t.onOutput('Press esc to inter', 1)).toBeNull()
+    expect(t.onOutput('rupt generation.', 2)).toBe('working')
+  })
   it.each([
     'Run this command?\n  ls -la\n> Yes, allow tool call\n  No, cancel',
     'Allow creation of this file?\n src/a.ts\n Yes, allow creation\n No, deny creation',

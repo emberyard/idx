@@ -195,6 +195,24 @@ describe('RollbackController (IDX-708)', () => {
     expect(order.slice(1)).toEqual(['confirmStop', 'stop', 'restore:idx-20261028T100000000Z-pre-migration-v28.db', 'quit']);
   });
 
+  it('a failed shutdown after the download puts the updater back and does not install', async () => {
+    const { c, order, u } = make({ stopEverything: async () => { order.push('stop'); throw new Error('supervisor'); } });
+    const r = await c.install('0.1.55');
+    expect(r).toEqual({ ok: false, message: 'supervisor' });
+    expect(u.allowDowngrade).toBe(false);
+    expect(u.autoDownload).toBe(true);
+    expect(u.calls.filter((x) => x.startsWith('feed:')).at(-1)).toMatch(/^feed:github:/);
+    expect(order).toContain('resume');
+    expect(u.calls.some((x) => x.startsWith('quitAndInstall'))).toBe(false);
+  });
+
+  it('guided rollback does not quit when stopping the app fails', async () => {
+    const { c, order } = make({ stopEverything: async () => { order.push('stop'); throw new Error('supervisor'); } });
+    expect(await c.restoreAndQuit('0.1.55')).toEqual({ ok: false, message: 'supervisor' });
+    expect(order).not.toContain('quit');
+    expect(order).not.toContain('relaunch');
+  });
+
   it('a dev build without the test feed explains and does nothing', async () => {
     const dev = devRollback();
     expect(await dev.info()).toEqual({ state: 'unavailable', reason: 'dev', message: ROLLBACK.copy.unavailableDev });
