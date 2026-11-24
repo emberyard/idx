@@ -5,7 +5,7 @@ import { DAY_MS } from '@idx/protocol/config';
 import { holdsSecret, RECALL, RECALL_CLI_NAMES, scrubSecrets, type RecallCliId as RecallCli } from '@idx/protocol/config-recall';
 import { LIBRARY } from '@idx/protocol/config-search';
 import type { PastChatTools } from '@idx/protocol/driver';
-import type { HostSettings, RecallHit, RecallRead, RecallReadParams, RecallRecentParams, RecallSearchParams, RecallStatus } from '@idx/protocol/schemas';
+import type { HostSettings, RecallFolder, RecallFoldersParams, RecallHit, RecallRead, RecallReadParams, RecallRecentParams, RecallSearchParams, RecallStatus } from '@idx/protocol/schemas';
 import { RecallSearchParams as SearchSchema, RecallCli as CliSchema } from '@idx/protocol/schemas';
 import { notFound } from '../errors.js';
 import { RecallIndex, type PassResult, type RecallLine, type SearchLinesArgs } from './recall-index.js';
@@ -152,6 +152,13 @@ export class RecallService {
     const idx = this.index();
     if (!idx) return [];
     return idx.recent(p).map((h) => this.withHeld(h));
+  }
+
+  /** IDX-1405: Past chats by folder (read-only like recent). */
+  folders(p: RecallFoldersParams): RecallFolder[] {
+    const idx = this.index();
+    if (!idx) return [];
+    return idx.folders(p).map((f) => ({ ...f, chats: f.chats.map((h) => this.withHeld(h)) }));
   }
 
   private withHeld(h: RecallHit): RecallHit {

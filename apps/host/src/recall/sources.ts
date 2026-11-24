@@ -148,12 +148,23 @@ export async function listChatFiles(h: RecallHomes): Promise<{ files: ChatFile[]
       }
     }),
     guard('cursor', async () => {
+      // IDX-1405: the transcript's folder name is lossy; each chat's `chats/<md5 of folder>/<id>/meta.json` carries its `cwd` (read-only, capped like every list).
+      const folders = new Map<string, string>();
+      const chats = join(h.cursor, S.cursor.chats);
+      for (const hash of await names(chats)) {
+        for (const id of await names(join(chats, hash))) {
+          const meta = join(chats, hash, id, 'meta.json');
+          const st = await statOf(meta);
+          if (!st || st.size > RECALL.limits.metaBytes) continue;
+          try { const j: unknown = JSON.parse(await readFile(meta, 'utf8')); if (isObj(j) && typeof j.cwd === 'string' && j.cwd) folders.set(id, j.cwd); } catch { /* not this chat */ }
+        }
+      }
       const root = join(h.cursor, S.cursor.projects);
       for (const slug of await names(root)) {
         const tr = join(root, slug, S.cursor.transcripts);
         for (const id of await names(tr)) {
           const p = id.endsWith('.jsonl') ? join(tr, id) : join(tr, id, `${id}.jsonl`);
-          const f = await fileOf({ cli: 'cursor', path: p, format: 'cursor', whole: false, nativeId: stripExt(id), folder: '', agent: false });
+          const f = await fileOf({ cli: 'cursor', path: p, format: 'cursor', whole: false, nativeId: stripExt(id), folder: folders.get(stripExt(id)) ?? '', agent: false });
           if (f) files.push(f);
         }
       }
@@ -299,11 +310,15 @@ export function geminiWhole(text: string): LineOut[] {
   return [{ meta: { nativeId: conv.sessionId, startedAt: head ? tsOf(head[1]) || undefined : undefined }, said }];
 }
 
+const QUERY = /<user_query>\s*([\s\S]*?)\s*<\/user_query>/;
 export function grokLine(line: string): LineOut | undefined {
   const d = parse(line);
   if (!d) return undefined;
   if (d.type === 'user' && d.synthetic_reason === undefined) {
-    const text = stripNoise(textOfContent(d.content));
+    // IDX-1405: Grok wraps what was typed in <user_query> (its adapter unwraps it the same way); a list showed the tags.
+    const raw = textOfContent(d.content);
+    const m = QUERY.exec(raw);
+    const text = stripNoise(m ? m[1]! : raw);
     return text ? { said: [{ role: 'user', text, ts: 0 }] } : undefined;
   }
   if (d.type === 'assistant') {
@@ -313,7 +328,6 @@ export function grokLine(line: string): LineOut | undefined {
   return undefined;
 }
 
-const QUERY = /<user_query>\s*([\s\S]*?)\s*<\/user_query>/;
 export function cursorLine(line: string): LineOut | undefined {
   const d = parse(line);
   if (!d || (d.role !== 'user' && d.role !== 'assistant')) return undefined;
