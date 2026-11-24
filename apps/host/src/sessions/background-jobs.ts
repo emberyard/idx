@@ -120,7 +120,7 @@ function signature(command: string): string[] {
 const outputLine = /Output is being written to: (\S+?)\.?(\s|$)/;
 
 interface Watched { sessionId: string; messageId: string; pid: number }
-interface Pending { sessionId: string; command: string; ts: number }
+interface Pending { sessionId: string; command: string; ts: number; /** IDX-1404: the call's own sentence. */ purpose?: string }
 
 /**
  * IDX-398 / IDX-399 / IDX-403 (host side): background jobs beyond the SDK's own task events.
@@ -150,9 +150,10 @@ export class BackgroundJobs {
   observe(sessionId: string, m: Message): void {
     for (const p of m.parts) {
       if (p.type === 'tool_use' && BACKGROUND_JOBS.shellTools.includes(p.name)) {
-        const input = (p.input ?? {}) as { command?: unknown; run_in_background?: unknown };
+        const input = (p.input ?? {}) as { command?: unknown; run_in_background?: unknown; description?: unknown };
         // The SDK tracks run_in_background itself (task events); only a command it does not track is ours.
-        if (typeof input.command === 'string' && input.run_in_background !== true && /&/.test(input.command)) this.pending.set(p.id, { sessionId, command: input.command, ts: m.ts });
+        const purpose = typeof input.description === 'string' && input.description.trim() !== '' ? input.description.trim() : undefined;
+        if (typeof input.command === 'string' && input.run_in_background !== true && /&/.test(input.command)) this.pending.set(p.id, { sessionId, command: input.command, ts: m.ts, ...(purpose ? { purpose } : {}) });
       } else if (p.type === 'tool_result' && this.pending.has(p.id)) {
         const call = this.pending.get(p.id)!;
         this.pending.delete(p.id);
@@ -198,6 +199,8 @@ export class BackgroundJobs {
       if (pid === undefined && job.pid === undefined) pid = await this.match(job.command, call.ts);
       const part: TaskPart = {
         type: 'task', taskId, toolUseId, taskType: BACKGROUND_JOBS.taskType, description: job.command,
+        // IDX-1404: one job per call keeps the call's sentence; several jobs from one line are told apart by their commands.
+        ...(call.purpose && jobs.length === 1 ? { purpose: call.purpose } : {}),
         status: pid === undefined ? 'completed' : 'running', background: true, startedAt: call.ts, detached: true,
         ...(pid !== undefined ? { pid } : { endedAt: this.d.now(), exitUnknown: true }),
         ...(logPath ? { outputFile: logPath } : {}),
@@ -304,7 +307,7 @@ export class BackgroundJobs {
 
   /** The quiet row that says a detached job ended (its exit code is not known), and the attention report. */
   private ended(sessionId: string, part: TaskPart, messageId: string, reason?: string): void {
-    const name = plainCommand(part.description);
+    const name = part.purpose ?? plainCommand(part.description);
     this.d.history?.jobEnd(part.taskId, 'ended', this.d.now());
     let detail: string = BACKGROUND_JOBS.copy.endedDetail;
     if (this.survives(sessionId)) {

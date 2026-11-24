@@ -711,7 +711,7 @@ export class SessionService {
         const s = this.store.getSession(sessionId);
         if (!s || s.archived) return;
         // IDX-403: a failed job needs the person (error); a finished one is only the quiet New reply mark.
-        if (outcome === 'failed') this.deps.attention.raise(s, 'error', BACKGROUND_JOBS.copy.failed(plainCommand(task.description.split('\n')[0] ?? '') || task.taskType));
+        if (outcome === 'failed') this.deps.attention.raise(s, 'error', BACKGROUND_JOBS.copy.failed(task.purpose ?? (plainCommand(task.description.split('\n')[0] ?? '') || task.taskType)));
         else if (outcome === 'completed' || outcome === 'ended') this.deps.attention.raise(s, 'done');
       },
       log: (msg) => deps.log(msg),
