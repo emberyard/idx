@@ -17,6 +17,13 @@ if (raw.status !== 0) {
   process.exit(1);
 }
 
+// ticket 1386: no workflow job may run on a GitHub-hosted runner.
+const hosted = spawnSync(process.execPath, [join(root, 'scripts/ci/no-hosted-runners.mjs')], { stdio: 'inherit' });
+if (hosted.status !== 0) {
+  console.error('lint failed: a workflow could run on a GitHub-hosted runner');
+  process.exit(1);
+}
+
 function walk(dir) {
   for (const name of readdirSync(dir)) {
     if (name === 'node_modules' || name.startsWith('.')) continue;

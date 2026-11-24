@@ -1,5 +1,7 @@
 import { AGENT_CHOICE_LABEL, MODEL_MENU, MODEL_SWITCHER, USAGE_STRIP, TERMINAL, OPEN_MODE, type OpenModeId, OPEN_LINKS, type OpenLinkMode, FILE_OPEN, type FileOpenMode, OPEN_PLACE, type OpenKind, type OpenTab, type OpenLinkWay, DETAIL_LEVEL, DETAIL_LEVEL_IDS, type DetailLevelId, CHAT_LIST, CHAT_SECTIONS, CHAT_WIDTH, CHAT_WIDTH_IDS, SIDEBAR_ITEM_IDS, SIDEBAR_LAYOUT, type ChatWidthId, DEFAULT_TRUST_LEVEL, SAFETY_PREFS, DISPLAY, DISPLAY_SIZE_IDS, type DisplaySizeId, EDITOR_IDS, TRUST_LEVEL_IDS, type TrustLevelId, trustLevelMode, type EditorChoice, type GeminiSignIn, PERMISSION_MODE_IDS, PROJECT_ACCENT, RENDERER, RUN_SHELL, NEW_CHAT_CLI, grokContextWindow, type GrokContextWindow, SHORTCUT_LEARNING, resolveAboutChars, resolveAttachErrors, resolveChatListPerProject, resolveEndOfTurnSeconds, resolveEndOfTurnSteps, resolveStuckMinutes, resolveRecapMinutes, TUNING, resolveTuning, type StartCliId, type AgentChoice } from '#config';
 import { create } from 'zustand';
+import { appIdentity, type BuildFlavor } from '@idx/protocol/config';
+import { productName } from '../lib/productName';
 
 /** Ticket 1370: a stored list of picker filter keys, small and clean (the same rule as `cleanKeys` in composer/switcher/pickerScope.ts). */
 const cleanKeys = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length <= 200))].slice(0, MODEL_SWITCHER.scopeMaxKeys) : []);
@@ -346,13 +348,21 @@ const RETIRED_PREF_KEYS = ['showProjectTabs', 'projectTabsChosen', 'sidebarOrder
  * default cannot be told from a choice. Rule: a key the person set from this build on is in `prefsChosen` and keeps its value; a key
  * not listed keeps a stored value that differs from the old default (he changed it, so it stays), and only a stored value equal to
  * the old default follows the new one.
+ * Ticket 1385: only where a build with the old default ever ran (`oldDefaultOn`). Every stable release (0.1.67 to 0.1.88) shipped shortcut
+ * hints on; only Nightly and dev builds of 21 to 23 Nov had them off. So on the stable app a stored Off was always the person's choice and stays.
  */
-export const FLIPPED_PREFS = { showShortcutHints: { was: false } } as const satisfies Partial<Record<keyof Prefs, { was: unknown }>>;
-export function sanitizePrefs(raw: unknown): Prefs {
+export const FLIPPED_PREFS = { showShortcutHints: { was: false, oldDefaultOn: ['nightly', 'dev'] } } as const satisfies Partial<Record<keyof Prefs, { was: unknown; oldDefaultOn: readonly BuildFlavor[] }>>;
+/** The flavor of this window's app, from the product name main reports (stable when there is no desktop bridge). */
+export function prefsFlavor(): BuildFlavor {
+  const name = productName();
+  return name === appIdentity('nightly').productName ? 'nightly' : name === appIdentity('dev').productName ? 'dev' : 'prod';
+}
+export function sanitizePrefs(raw: unknown, flavor: BuildFlavor = prefsFlavor()): Prefs {
   const out: Record<string, unknown> = { ...sanitizeKnown(raw) };
   for (const k of RETIRED_PREF_KEYS) delete out[k];
   const chosen = new Set(out.prefsChosen as string[]);
   for (const [k, f] of Object.entries(FLIPPED_PREFS)) {
+    if (!(f.oldDefaultOn as readonly BuildFlavor[]).includes(flavor)) continue;
     if (!chosen.has(k) && out[k] === f.was) out[k] = (DEFAULT_PREFS as unknown as Record<string, unknown>)[k];
   }
   return out as unknown as Prefs;

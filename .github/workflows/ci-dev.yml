@@ -1,0 +1,68 @@
+name: CI dev
+
+# ticket 1386: pull requests into dev, on the owner's Mac Studio runner only (see ci.yml). Seconds-long checks only: the no-hosted-runners
+# guard, the changelog fragment and the docs pack. No install, no typecheck, no test suites: merges into dev go through the local gate
+# script (scripts/dev/gate.mjs) on this same Mac, and repeating it here would double the Mac's load. Full suites run on main (ci.yml).
+# Docs-only pull requests do not start a run (paths-ignore). Branch protection requires checks only on main, so a skipped run here
+# blocks nothing.
+on:
+  pull_request:
+    branches: [dev]
+    types: [opened, edited, synchronize, reopened]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - 'LICENSE'
+      - '.gitignore'
+
+permissions:
+  contents: read
+
+# One group per pull request; a newer push cancels the run in progress, so agent-speed pushes never queue a backlog.
+concurrency:
+  group: ci-dev-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  ticket-key:
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: PR title has a Jira key
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if printf '%s' "$PR_TITLE" | grep -Eq '\b[A-Z][A-Z0-9]+-[0-9]+\b'; then
+            echo "ok: $PR_TITLE"
+          else
+            echo "::error::PR title must contain a Jira key like IDX-83: $PR_TITLE"; exit 1
+          fi
+
+  # Same name as the required check on main. No install, no secrets, read-only token. Plain node from the Mac (nvm, see mac-toolchain.sh).
+  gate:
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Toolchain already on the Mac (node from nvm; nothing downloaded)
+        run: bash scripts/ci/mac-toolchain.sh
+      - name: No job can run on a GitHub-hosted runner
+        run: |
+          node scripts/ci/no-hosted-runners.mjs
+          node --test scripts/ci/no-hosted-runners.test.mjs
+      - name: Changelog fragment for the ticket
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          node scripts/ci/fragment-check.mjs --title "$PR_TITLE" --branch "$HEAD_REF" --base "$BASE_REF"
+          node scripts/release-notes.ts --check
+      - name: Docs pack
+        run: node --test scripts/ci/product-docs.test.mjs

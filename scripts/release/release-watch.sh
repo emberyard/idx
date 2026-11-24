@@ -171,8 +171,9 @@ if [ "$WAIT_GATE" = 1 ] && [ "$REG_OK" = 1 ] && [ "$CONCL" = success ]; then
     hb "WAIVED: publishing with --skip-regression (promote.sh has no waiver; the coordinator never uses this flag)"
     bash "$HERE/publish-draft.sh" "$TAG" --skip-regression || true
   elif [ "$PARALLEL" = 1 ]; then
-    hb "gate green and release/regression success: asking promote.yml"
-    gh workflow run promote.yml --repo "$REPO" -f tag="$TAG" || bash "$HERE/promote.sh" "$TAG" || true
+    # ticket 1386: promote.sh locally. promote.yml is manual and inert (confirm=run, dry run by default), so a dispatch would publish nothing.
+    hb "gate green and release/regression success: running promote.sh"
+    bash "$HERE/promote.sh" "$TAG" || true
   else
     hb "gate green and release/regression success: publishing the draft (the build left it as a draft)"
     bash "$HERE/publish-draft.sh" "$TAG" || true

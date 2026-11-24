@@ -27,6 +27,7 @@ import { join } from 'node:path';
 import { ROOT, clickButton, hold, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 import { press, pressNamed } from './dogfood-lib.mjs';
 import { GLOSSARY } from '../../packages/protocol/src/config.ts';
+import { pickInTray } from './picker-dom.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-grok-'));
 mkdirSync(OUT, { recursive: true });
@@ -71,16 +72,16 @@ const newChatIn = (M, projectId) => M.eval(`(() => {
 })()`);
 async function menuRows(M, kind) {
   return M.eval(`(async () => { document.querySelector('[data-picker=${kind === 'profile' ? 'model' : kind}]').click(); await new Promise((r) => setTimeout(r, 400));
-    const t = [...document.querySelectorAll('[role^=menuitem], [role=option], [data-switch-account]')].map((e) => e.innerText.split('\\n')[0].trim()); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return t; })()`);
+    const t = [...document.querySelectorAll('[role^=menuitem], [role=option]')].map((e) => e.innerText.split('\\n')[0].trim()); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return t; })()`);
 }
 // IDX-710 / IDX-711: every row of a picker's menu with its state (first line, dimmed, second line). `more` also opens the
 // "More models (N)" drill-down in place and returns its rows (the Back row left out) as `sub`.
 async function menuDetail(M, kind, more = false) {
   return M.eval(`(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-    const rows = () => [...document.querySelectorAll('[role=menu] [role^=menuitem], [data-model-tray] [role=option], [data-switch-account]')].map((e) => { const [first, ...rest] = e.innerText.split('\\n').map((x) => x.trim()).filter(Boolean); return { text: first ?? '', disabled: e.getAttribute('aria-disabled') === 'true', desc: rest.join(' ') }; });
+    const rows = () => [...document.querySelectorAll('[role=menu] [role^=menuitem], [data-model-tray] [role=option]')].map((e) => { const [first, ...rest] = e.innerText.split('\\n').map((x) => x.trim()).filter(Boolean); return { text: first ?? '', disabled: e.getAttribute('aria-disabled') === 'true', desc: rest.join(' ') }; });
     document.querySelector('[data-picker=${kind === 'profile' ? 'model' : kind}]').click(); await wait(400);
     const top = rows(); let sub = null;
-    if (${more}) { const m = [...document.querySelectorAll('[role=menu] [role^=menuitem], [data-model-tray] [role=option], [data-switch-account]')].find((e) => /^More models \\(\\d+\\)/.test(e.innerText)); if (m) { m.click(); await wait(300); sub = rows().filter((r) => !/^Back/.test(r.text)); } }
+    if (${more}) { const m = [...document.querySelectorAll('[role=menu] [role^=menuitem], [data-model-tray] [role=option]')].find((e) => /^More models \\(\\d+\\)/.test(e.innerText)); if (m) { m.click(); await wait(300); sub = rows().filter((r) => !/^Back/.test(r.text)); } }
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await wait(150); return { top, sub }; })()`);
 }
 // IDX-464: a new chat's composer can still be the previous chat's for a moment (its textarea is on screen, its picker is disabled and
@@ -88,8 +89,7 @@ async function menuDetail(M, kind, more = false) {
 // enabled and collapsed, and picks the row once the menu has it. Clicking only a collapsed picker also never toggles an open menu shut.
 async function pick(M, kind, re) {
   const ok = await until(`${kind} menu row ${re}`, () => M.eval(`(() => {
-    const row = [...document.querySelectorAll('[role^=menuitem], [role=option], [data-switch-account]')].find((e) => new RegExp(${JSON.stringify(re)}).test(e.innerText));
-    if (row) { row.click(); return true; }
+    if ((${pickInTray})(${JSON.stringify(re)})) return true; // ticket 1379: also narrows by an agent mark, then picks its first row
     const t = document.querySelector('[data-picker=${kind === 'profile' ? 'model' : kind}]');
     if (t && !t.disabled && t.getAttribute('aria-expanded') !== 'true') t.click();
     return false;

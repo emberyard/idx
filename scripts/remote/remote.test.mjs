@@ -263,6 +263,6 @@ test('parity: the gate runs the same commands as the CI workflow', () => {
     assert.ok(ci.includes(c), `ci.yml still runs: ${c}`);
     assert.ok(cmds.includes(c), `the remote gate runs: ${c}`);
   }
-  assert.ok(ci.includes('pnpm --filter @idx/renderer exec vitest run --shard=${{ matrix.shard }}/4'));
+  assert.ok(ci.includes('pnpm --filter @idx/renderer exec vitest run')); // ticket 1386: one runner, so the whole renderer suite in one step
   assert.ok(cmds.includes('pnpm --filter @idx/renderer exec vitest run --shard=1/4'));
 });
