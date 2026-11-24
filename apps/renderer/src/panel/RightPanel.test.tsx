@@ -12,7 +12,7 @@ import { GroupContext, GroupTabs, useCloseGroupWhenEmpty, useGroup } from './Gro
 import { detailsMemory, resetDetailsMemoryForTests } from '../details/detailsMemory';
 import { AppShell } from '../shell/AppShell';
 
-beforeEach(() => { usePaneStore.setState({ byChat: {}, sizes: {} }); });
+beforeEach(() => { usePaneStore.setState({ byChat: {}, sizes: {}, detailsWidth: null }); localStorage.removeItem(PANES.detailsWidthKey); });
 const inProject = { activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1' }) } };
 const stack = (id: string, tabs: string[], active = tabs[0]!) => ({ id, size: 1, tabs, active });
 const views = { files: <p>files view</p>, browser: <p>browser view</p>, diff: <p>diff view</p>, terminal: <p>terminal view</p>, reports: <p>reports view</p>, details: <p>opened view</p>, info: <p>details view</p> };
@@ -177,8 +177,32 @@ it('the Details column is its own region with its own scroll, and the panel show
   renderWithIdx(<DetailsColumn views={views} />, { state: inProject });
   const col = screen.getByRole('region', { name: 'Details' });
   expect(col).toHaveAttribute('data-details-column');
-  expect(col.className).toContain('w-details-col');
+  expect(col.style.width).toBe(`${PANES.detailsWidth}px`);
   expect(within(col).getByText('details view')).toBeInTheDocument();
+});
+
+it('IDX-1403: the Details column resizes from its left edge, stays in bounds, is remembered on this Mac, and a double-click puts the default back', () => {
+  renderWithIdx(<DetailsColumn views={views} />, { state: inProject });
+  const col = screen.getByRole('region', { name: 'Details' });
+  const edge = within(col).getByRole('separator', { name: 'Resize Details' });
+  // Left edge of a right-hand column: Left arrow makes it wider.
+  fireEvent.keyDown(edge, { key: 'ArrowLeft' });
+  expect(col.style.width).toBe(`${PANES.detailsWidth + 16}px`);
+  expect(localStorage.getItem(PANES.detailsWidthKey)).toBe(String(PANES.detailsWidth + 16));
+  fireEvent.keyDown(edge, { key: 'End' });
+  expect(col.style.width).toBe(`${PANES.detailsMax}px`);
+  fireEvent.keyDown(edge, { key: 'Home' });
+  expect(col.style.width).toBe(`${PANES.detailsMin}px`);
+  fireEvent.doubleClick(edge);
+  expect(col.style.width).toBe(`${PANES.detailsWidth}px`);
+  expect(localStorage.getItem(PANES.detailsWidthKey)).toBeNull();
+});
+
+it('IDX-1403: Details alone (no chat beside it) fills its place and has no resize edge', () => {
+  renderWithIdx(<DetailsColumn views={views} alone />, { state: inProject });
+  const col = screen.getByRole('region', { name: 'Details' });
+  expect(within(col).queryByRole('separator')).toBeNull();
+  expect(col.style.width).toBe('');
 });
 
 it('Details beside the chat: a shell with a Details node draws it as a column between the chat and the panes, not inside the panel', () => {

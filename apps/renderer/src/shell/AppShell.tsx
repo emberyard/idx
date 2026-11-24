@@ -1,6 +1,6 @@
 import { selectPanelOpen } from '../store/selectors';
 import { LAYOUT, PANES, RENDERER } from '#config';
-import { paneKey, usePaneStore } from '../panes/paneStore';
+import { paneKey, useDetailsWidth, usePaneStore } from '../panes/paneStore';
 import { hasPane } from '../panes/paneLayout';
 import { groupKinds } from '../panes/tiling';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
@@ -41,7 +41,8 @@ export function AppShell({ topBar, sidebar, main, panel, details }: { topBar: Re
   const docked = sidebarWanted ? sidebarWidth : 0;
   const wantsGroups = groupKinds(layoutHere).length > 0 || askedTab !== 'info';
   const wantsDetails = hasPane(layoutHere, 'info') || askedTab === 'info';
-  const placement = panePlacement(windowWidth, docked, rightOpen && wantsDetails && !!details, rightOpen && wantsGroups);
+  const detailsW = useDetailsWidth(); // IDX-1403: the width the person dragged Details to
+  const placement = panePlacement(windowWidth, docked, rightOpen && wantsDetails && !!details, rightOpen && wantsGroups, detailsW);
   const maximizedNow = useIdx((s) => s.panelMaximized);
   const detailsOn = rightOpen && wantsDetails && !!details && placement === 'dock' && !maximizedNow;
   // A narrow window, or a maximized panel, has no column beside the chat: the panel carries Details too, so Details alone still has a place to show.
@@ -77,14 +78,14 @@ export function AppShell({ topBar, sidebar, main, panel, details }: { topBar: Re
   // ticket 1181 (1b-12): the next launch's placeholder is drawn at this width (or without a sidebar).
   useEffect(() => { if (wide) writeBootLayout({ sidebarOpen, sidebar: sidebarWidth }); }, [wide, sidebarOpen, sidebarWidth]);
   // The panes' width: what the person dragged for this chat, else a share of the room beside the sidebar. The chat column keeps `PANES.chatMin`.
-  const detailsPx = detailsOn ? PANES.detailsWidth : 0;
+  const detailsPx = detailsOn ? detailsW : 0;
   const pb = paneAreaBounds(windowWidth, docked + detailsPx);
   const chatKey = paneLayout;
   const savedWidth = usePaneStore((st) => (chatKey ? st.sizes[chatKey]?.panel : undefined));
   const panelDefault = clamp((windowWidth - docked) * PANES.areaShare, pb);
   // ticket 1331: the rule asks "would the panes fit beside the chat?", whether or not they are open now. Asked of the open state alone,
   // putting the panel away made room (so it came back), which took the room away (so it left again): a loop that blanked the app.
-  useNarrowKeepsChat(panePlacement(windowWidth, docked, wantsDetails && !!details, wantsGroups), panelOpen, `${windowWidth}|${docked}`);
+  useNarrowKeepsChat(panePlacement(windowWidth, docked, wantsDetails && !!details, wantsGroups, detailsW), panelOpen, `${windowWidth}|${docked}`);
   const panelWidth = clamp(savedWidth ?? sizes.panel ?? panelDefault, pb);
   // ticket 1181 (1b-5..7): the width snaps once; whatever moved because of it (the chat column and its box, the header's left group) slides from
   // where it was by transform, with the same duration and curve as the surface that came or went. Nothing animates a width.

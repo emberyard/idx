@@ -131,7 +131,7 @@ export function paneAreaBounds(windowWidth: number, besides: number): Bounds {
  * Where the panes go: beside the chat (`dock`) while the chat keeps `PANES.chatMin` next to Details (when open) and the smallest pane area (when
  * there are groups), else in the chat's place (`replace`, with a way back). From `LAYOUT.rightPanel.splitMinWindow` wide only.
  */
-export function panePlacement(windowWidth: number, sidebarWidth: number, details: boolean, groups: boolean): 'dock' | 'replace' {
-  const need = (details ? PANES.detailsWidth : 0) + (groups ? LAYOUT.rightPanel.min : 0);
+export function panePlacement(windowWidth: number, sidebarWidth: number, details: boolean, groups: boolean, detailsWidth: number = PANES.detailsWidth): 'dock' | 'replace' {
+  const need = (details ? detailsWidth : 0) + (groups ? LAYOUT.rightPanel.min : 0);
   return windowWidth >= LAYOUT.rightPanel.splitMinWindow && windowWidth - sidebarWidth - need >= PANES.chatMin ? 'dock' : 'replace';
 }

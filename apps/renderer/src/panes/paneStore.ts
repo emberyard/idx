@@ -48,7 +48,26 @@ function readSizes(): Record<string, PaneSizes> {
   }
 }
 
+/** IDX-1403: the Details width the person dragged (one for the whole Mac), or null for the default. */
+function readDetailsWidth(): number | null {
+  try {
+    const n = Number(localStorage.getItem(PANES.detailsWidthKey));
+    return Number.isFinite(n) && n > 0 ? n : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The Details column's width: what was dragged, kept inside its bounds, else the default. */
+export const detailsWidthOf = (px: number | null): number => (px === null ? PANES.detailsWidth : Math.round(Math.min(PANES.detailsMax, Math.max(PANES.detailsMin, px))));
+
+/** The Details column's width now (see detailsWidthOf). */
+export const useDetailsWidth = (): number => usePaneStore((s) => detailsWidthOf(s.detailsWidth));
+
 interface PaneStore {
+  /** IDX-1403: the Details column's dragged width (null = the default), on this Mac. */
+  detailsWidth: number | null;
+  setDetailsWidth(px: number | null): void;
   /** Sizes the person dragged, per chat (the same key as the layout). */
   sizes: Record<string, PaneSizes>;
   setPanelWidth(key: string, px: number | null): void;
@@ -75,6 +94,16 @@ const saveSizes = (sizes: Record<string, PaneSizes>): void => {
 
 export const usePaneStore = create<PaneStore>((set, get) => ({
   sizes: readSizes(),
+  detailsWidth: readDetailsWidth(),
+  setDetailsWidth: (px) => {
+    const next = px === null ? null : detailsWidthOf(px);
+    if (get().detailsWidth === next) return;
+    set({ detailsWidth: next });
+    try {
+      if (next === null) localStorage.removeItem(PANES.detailsWidthKey);
+      else localStorage.setItem(PANES.detailsWidthKey, String(next));
+    } catch { /* not remembered */ }
+  },
   setPanelWidth: (key, px) => {
     const cur = get().sizes[key] ?? {};
     if ((cur.panel ?? null) === px) return;
