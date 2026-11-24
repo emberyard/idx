@@ -1,5 +1,5 @@
 import { CLI_READINESS, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, DSH_CLI, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, MODE_MENU, MODE_JUDGE, PERMISSION_MODES, MODEL_MENU, MODE_RISK, CHAT_OPTIONS, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, codexPermissionModes, opencodePermissionModes, grokPermissionModes, agyPermissionModes, AGY_MODES, permissionModeInfo, permissionModeDescription, unavailableModes , AGENT_FEATURES, APPROVAL_CONTROL, CLI_FEATURES } from '#config';
-import { BYPASS_ASKS_CHOOSE, BYPASS_HELD } from '@idx/protocol/config-bypass';
+import { BYPASS_HELD, bypassAsksSentence } from '@idx/protocol/config-bypass';
 import { CHAT_SURFACE } from '@idx/protocol/config-chatstd';
 import { brandIconForAgent } from '@idx/protocol/brand-icons';
 import { BrandIcon } from '../ui/BrandIcon';
@@ -260,7 +260,8 @@ const ASKING_MODES: readonly string[] = ['ask', 'accept-edits', 'plan', 'bypass'
 export function askGapRows(agent: string, mode: string, claudeAllowRules: number): MenuEntry[] {
   if (!ASKING_MODES.includes(mode)) return [];
   const row = (label: string): MenuEntry[] => [{ kind: 'separator', id: 'ask-gap-sep' }, { kind: 'label', id: 'ask-gap', label }];
-  if (agent === 'claude') return claudeAllowRules > 0 ? row(AGENT_FEATURES.copy.claudeAllowRules(claudeAllowRules)) : [];
+  // ticket 1406: the Claude allow-rules line only where a card can come up for a command (Ask first, Edits only).
+  if (agent === 'claude') return claudeAllowRules > 0 && (mode === 'ask' || mode === 'accept-edits') ? row(AGENT_FEATURES.copy.claudeAllowRules(claudeAllowRules)) : [];
   const c = (APPROVAL_CONTROL as Readonly<Record<string, { state: string }>>)[agent];
   if (!c || c.state === 'controlled') return [];
   const name = (CLI_FEATURES.names as Readonly<Record<string, string>>)[agent] ?? agent;
@@ -288,6 +289,7 @@ export function ModePicker() {
   void rememberOn;
   const fromSettings = !hasChat && !alwaysBypass && source === 'claude-settings' ? claudeMode : null;
   const seen = usePrefs((p) => p.runWithoutAskingSeen);
+  const moreInMenu = usePrefs((p) => p.moreModesInMenu);
   const [arm, setArm] = useState(false);
   const held = useHostSettings().data?.approvalBypassHeld ?? BYPASS_HELD.defaultHeld;
   const describe = (id: PermissionMode) => permissionModeDescription(id, chatAgent, held);
@@ -299,8 +301,7 @@ export function ModePicker() {
   }, [hasChat, allowed, mode, store]);
   const info = { ...permissionModeInfo(mode), description: describe(mode) };
   const memo = source === 'project' || source === 'last' ? ` (${MODE_MEMORY.from[source]})` : '';
-  const chooseHold = mode === 'bypass' && held.length === 0 ? ` ${BYPASS_ASKS_CHOOSE} is in this menu.` : '';
-  const title = `Permission mode: ${info.label}. ${info.description}${chooseHold}${fromSettings === mode ? ` (${FROM_CLAUDE_SETTINGS})` : memo}${info.dangerous && memo ? ` ${MODE_MEMORY.bypassInherited}` : ''}`;
+  const title = `Permission mode: ${info.label}. ${info.description}${fromSettings === mode ? ` (${FROM_CLAUDE_SETTINGS})` : memo}${info.dangerous && memo ? ` ${MODE_MEMORY.bypassInherited}` : ''}`;
   // The first time this install turns the mode on, the confirm stays inside this menu. After that it applies at once.
   const choose = (next: PermissionMode) => {
     if (next !== 'bypass') setArm(false);
@@ -313,17 +314,27 @@ export function ModePicker() {
     setArm(false);
     void actions.setMode('bypass');
   };
+  // ticket 1406: one short line under every mode (Antigravity keeps its own words; Run without asking with kinds held names them). No tooltip
+  // repeats it, and no "Choose what to hold" link: holding is an opt-in in Settings ▸ Data and privacy.
+  const isExtra = (id: string) => (MODE_MENU.extra as readonly string[]).includes(id);
+  // Other CLIs keep their own true words for a mode (Cursor's Smart Auto, Gemini's default); Claude reads the short table.
+  const lineOf = (id: PermissionMode): string => {
+    if (antigravity) return describe(id);
+    if (id === 'bypass') return held.length > 0 ? bypassAsksSentence(held) : MODE_MENU.lines.bypass;
+    return chatAgent === 'claude' ? MODE_MENU.lines[id] : describe(id);
+  };
   const modeRow = (m: (typeof PERMISSION_MODES)[number]): MenuEntry => ({
-    kind: 'item', id: m.id, label: m.label, icon: modeIcon(m.icon),
-    tooltip: m.id === fromSettings ? `${describe(m.id)} · ${FROM_CLAUDE_SETTINGS}` : describe(m.id),
+    kind: 'item', id: m.id, label: m.label, icon: modeIcon(m.icon), description: m.id === fromSettings ? `${lineOf(m.id)} · ${MODE_MENU.fromClaude}` : lineOf(m.id),
     ...(m.id === 'bypass' && !seen && !alwaysBypass && m.id !== mode ? { keepOpen: true } : {}),
-    ...(m.id === 'bypass' ? { description: describe(m.id) } : {}),
-    ...(m.id === 'bypass' && held.length === 0 ? { extra: <TextLink data-testid="bypass-choose-hold" onClick={(e) => { e.stopPropagation(); actions.openSettings('permissions', { reveal: { key: 'approvalBypassHeld' } }); }}>{BYPASS_ASKS_CHOOSE}</TextLink> } : {}),
+    // ticket 1406: a chat on a mode the menu no longer lists says where it lives, as a link that opens that switch.
+    ...(!moreInMenu && isExtra(m.id) && !antigravity ? { extra: <TextLink data-testid="mode-advanced-link" onClick={(e) => { e.stopPropagation(); actions.openSettings('permissions', { reveal: { key: 'moreModesInMenu' } }); }}>{MODE_MENU.advancedNote}</TextLink> } : {}),
     ...(MODE_RISK.caution.includes(m.id) ? { tag: antigravity ? `${MODE_RISK.cautionTag} · ${AGY_MODES.autoTag}` : MODE_RISK.cautionTag } : {}),
     checked: m.id === mode, onSelect: () => choose(m.id),
   });
   const offered = (id: string) => allowed.includes(id) || id === mode;
-  const extra = PERMISSION_MODES.filter((m) => (MODE_MENU.extra as readonly string[]).includes(m.id) && offered(m.id)).map(modeRow);
+  // ticket 1406: Auto and Don't ask are in the menu only with the Advanced switch on; a chat already on one shows that row, checked, with the note.
+  const extra = moreInMenu ? PERMISSION_MODES.filter((m) => isExtra(m.id) && offered(m.id)).map(modeRow) : [];
+  const current = !moreInMenu && isExtra(mode) ? PERMISSION_MODES.filter((m) => m.id === mode).map(modeRow) : [];
   return (
     <>
       <DropdownMenu label="Permissions · this chat" side="top"
@@ -336,9 +347,10 @@ export function ModePicker() {
           ] : []),
           { kind: 'label', id: 'perm-title', label: 'Permissions · this chat' },
           ...PERMISSION_MODES.filter((m) => (MODE_MENU.primary as readonly string[]).includes(m.id) && offered(m.id)).map(modeRow),
+          ...current,
           ...(extra.length > 0 ? [{ kind: 'item', id: 'more-modes', label: MODE_MENU.more, icon: Ellipsis, submenu: extra, onSelect: () => undefined } as MenuEntry] : []),
           // ticket 562 / ticket 711: a mode this CLI cannot do stays in the list, dimmed, with the reason (never faked, never hidden).
-          ...unavailableModes(chatAgent, allowed, agentModes ?? undefined).filter((u) => u.id !== mode).map((u): MenuEntry => ({
+          ...unavailableModes(chatAgent, allowed, agentModes ?? undefined).filter((u) => u.id !== mode && (moreInMenu || !isExtra(u.id))).map((u): MenuEntry => ({
             kind: 'item', id: u.id, label: permissionModeInfo(u.id).label, description: u.reason, disabled: true, onSelect: () => undefined,
           })),
           // Where the app's mode does not cover every command, the menu says so plainly (never a silent gap).

@@ -45,7 +45,10 @@ export const AGENT_FEATURES = {
   copy: {
     askYes: 'A risky command came to you as an approval card in a real check.',
     /** The mode menu's line in a Claude chat that asks (never the rules themselves, only how many). */
-    claudeAllowRules: (n: number): string => `Your Claude allow rules still apply: ${n} ${n === 1 ? 'rule' : 'rules'}. Those commands run without a card.`,
+    // IDX-1406: one quiet line, only in Ask first and Edits only.
+    claudeAllowRules: (n: number): string => `${n} Claude allow ${n === 1 ? 'rule runs' : 'rules run'} without asking`,
+    /** IDX-1406: the same fact in Settings ▸ Trust & permissions ▸ Advanced. */
+    claudeAllowRulesHelp: 'From your Claude settings. Those commands never show a card, in any mode.',
     askClaude: 'Asks, except for commands your own Claude allow rules already permit; those run without a card, as in the Claude terminal.',
     askUnchecked: (name: string): string => `Not checked yet that ${name} asks before every command, so the app does not promise it.`,
     askNot: (name: string): string => `${name} runs commands without asking the app in this setup.`,

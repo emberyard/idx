@@ -217,8 +217,8 @@ describe('ticket 98: a new chat shows the chosen agent’s real models and modes
     expect(within(ctray).queryByRole('option', { name: /Gemini 3\.1/ })).toBeNull();
     await user.keyboard('{Escape}');
     await user.click(screen.getByRole('button', { name: /^Mode:/ }));
-    expect(modeLabels()).toEqual(['Ask first', 'Accept edits', 'Plan only', 'Run without asking']);
-    expect(screen.getByRole('menuitem', { name: 'More modes' })).toBeInTheDocument();
+    expect(modeLabels()).toEqual(['Ask first', 'Edits only', 'Plan only', 'Run without asking']);
+    expect(screen.queryByRole('menuitem', { name: 'More modes' })).toBeNull(); // ticket 1406: four modes, no More modes by default
   });
 
   it('plan is offered only when the agent reports it', async () => {

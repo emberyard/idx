@@ -2396,7 +2396,7 @@ export const PERMISSION_ANSWER = {
    */
   planChoices: [
     { id: 'auto', label: 'Approve and switch to Auto', mode: 'auto' },
-    { id: 'auto-edits', label: 'Approve and switch to Accept edits', mode: 'accept-edits' },
+    { id: 'auto-edits', label: 'Approve and switch to Edits only', mode: 'accept-edits' },
     { id: 'manual', label: 'Approve and switch to Ask first', mode: 'ask' },
     { id: 'keep', label: 'Keep planning', mode: null },
   ],
@@ -2531,7 +2531,7 @@ export const GLOSSARY = {
   banned: [
     /quick chat/i, /All projects/, /projects home/i, /show archived/i, /view archived/i, /\bArchived \(/, /archived chats in this/i,
     /(?:from|under|in) Archived\b/, /Open project(?:…|\\u2026)/, /['"`]From Yantra/, /Add projects from Yantra/, /full access/i, /open here/i, /ask something quick/i, /keep (?:it )?as (?:a )?project/i, /['"`]Idle['"`]/, /\bIdle: ready/,
-    /config directory/i, /share your setup/i, /\bLog in\b/,
+    /config directory/i, /share your setup/i, /\bLog in\b/, /Accept edits/, // IDX-1406: the mode is Edits only
   ] as readonly RegExp[],
 } as const;
 
@@ -3162,7 +3162,7 @@ export const MODE_ROW_PREFIX = 'Mode:';
 /** Picker order (Rahul, IDX-12): Ask first, Accept edits, Auto, Don't ask, Plan only, Bypass. */
 export const PERMISSION_MODES: readonly PermissionModeInfo[] = [
   { id: 'ask', label: 'Ask first', icon: 'shield-question', description: 'Asks before edits and commands your settings do not allow', step: 1, dangerous: false },
-  { id: 'accept-edits', label: 'Accept edits', icon: 'file-pen', description: 'Approves file edits; asks for commands and anything outside the project', step: 2, dangerous: false },
+  { id: 'accept-edits', label: 'Edits only', icon: 'file-pen', description: 'Approves file edits; asks for commands and anything outside the project', step: 2, dangerous: false },
   { id: 'auto', label: 'Auto', icon: 'shield-half', description: 'A classifier approves safe calls and asks when it is unsure', step: 3, dangerous: false },
   { id: 'dont-ask', label: "Don't ask", icon: 'shield-x', description: 'Never asks, and denies anything that was not approved ahead of time', step: 1, dangerous: false },
   { id: 'plan', label: 'Plan only', icon: 'list-checks', description: 'Plans the work and does not run tools', step: 0, dangerous: false },
@@ -3178,13 +3178,30 @@ export const MODE_BARS = 4;
  * red is a failed chat, an error, or a destructive confirm. The icon, the word and the bars say which mode it is.
  */
 /**
- * IDX-793: the mode menu shows Ask first, Accept edits, Plan only and Bypass.
- * Auto and Don't ask stay available under More modes (a CLI that can do them). A mode the CLI cannot do stays dimmed in the main list.
+ * IDX-793: the mode menu shows Ask first, Edits only, Plan only and Run without asking.
+ * IDX-1406 (owner, 25 Nov: "why so complex"): those four are the whole menu, each with one short line. Auto and Don't ask leave it: they
+ * come back under More modes only with Settings ▸ Data and privacy ▸ Advanced ▸ `moreModesInMenu` on. A chat already on one keeps
+ * it and the menu shows that row, checked, with `advancedNote`. Nothing stored changes. A mode the CLI cannot do stays dimmed in the list.
  */
 export const MODE_MENU = {
   more: 'More modes',
   primary: ['ask', 'accept-edits', 'plan', 'bypass'] as const,
   extra: ['auto', 'dont-ask'] as const,
+  /** IDX-1406: the one short line under each mode in the menu. Run without asking with kinds held reads `bypassAsksSentence` instead. */
+  lines: {
+    ask: 'Asks before edits and commands',
+    'accept-edits': 'Runs edits, asks before commands',
+    plan: 'Plans the work, runs nothing',
+    bypass: 'Runs everything, never asks',
+    auto: 'A classifier approves safe calls',
+    'dont-ask': 'Runs only what you allowed ahead of time',
+  } as Readonly<Record<PermissionModeId, string>>,
+  /** IDX-1406: the link under a mode the menu no longer lists, when a chat is on it (opens the switch). */
+  advancedNote: 'Listed in Settings ▸ Data and privacy ▸ Advanced',
+  /** IDX-1406: said after a mode's line when a new chat's mode came from the person's Claude settings file. */
+  fromClaude: 'from your Claude settings',
+  /** IDX-1406: Settings ▸ Trust & permissions ▸ Advanced (the switch's own words are its home in config-settings-homes, `moreModesInMenu`). */
+  advancedSection: 'Advanced',
 } as const;
 
 /**
@@ -9023,7 +9040,7 @@ export const SHORTCUTS = [
   { id: 'composer.newline', keys: ['shift+enter'], label: 'New line', scope: 'composer' },
   { id: 'composer.history', keys: ['up', 'down'], label: 'Previous / next prompt', scope: 'composer' },
   // IDX-351: the CLI's own keys, verified against its interactive-mode doc: Shift+Tab cycles the permission mode; Esc Esc and Ctrl+C clear the draft (↑ brings it back; Ctrl+C on an empty box while a turn runs asks to stop).
-  { id: 'composer.cycleMode', keys: ['shift+tab'], label: 'Cycle the permission mode: Ask first, Accept edits, Plan only', scope: 'composer' },
+  { id: 'composer.cycleMode', keys: ['shift+tab'], label: 'Cycle the permission mode: Ask first, Edits only, Plan only', scope: 'composer' },
   { id: 'composer.acceptNextStep', keys: ['tab'], label: 'Put the first next-step chip in the box (never sends)', scope: 'composer' },
   { id: 'composer.clearDraft', keys: ['esc'], label: 'Press Esc twice with text in the message box to clear it (↑ brings it back)', scope: 'composer' },
   // IDX-352: Ctrl+R searches earlier prompts (the CLI's reverse search): type to filter, ↑↓ choose, ↵ or Tab puts it in the box (never sends), Esc keeps your draft, Ctrl+R again goes to the next older match.

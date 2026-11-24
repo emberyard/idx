@@ -162,7 +162,7 @@ function Toggles() {
         </Line>
       ))}
       <Line name="Segmented">
-        {(['sm', 'xs'] as const).map((s) => <Cell key={s} label={s}><Segmented label="Mode" size={s} value="b" onValueChange={noop} options={[{ value: 'a', label: 'Ask' }, { value: 'b', label: 'Accept edits' }, { value: 'c', label: 'Plan' }, { value: 'd', label: 'Run without asking', disabled: true }]} /></Cell>)}
+        {(['sm', 'xs'] as const).map((s) => <Cell key={s} label={s}><Segmented label="Mode" size={s} value="b" onValueChange={noop} options={[{ value: 'a', label: 'Ask' }, { value: 'b', label: 'Edits only' }, { value: 'c', label: 'Plan' }, { value: 'd', label: 'Run without asking', disabled: true }]} /></Cell>)}
         <Cell label="hover" force="hover"><Segmented label="Mode" value="a" onValueChange={noop} options={[{ value: 'a', label: 'Ask' }, { value: 'b', label: 'Plan' }]} /></Cell>
       </Line>
       <Line name="Tabs">

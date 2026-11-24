@@ -676,12 +676,12 @@ try {
     // IDX-1162 (1d50a3be0): a started chat hides the account chip (the header names the CLI). IDX-1176: that name is the header CLI mark ("Runs on Claude").
     const chips = await M.eval(`JSON.stringify([...document.querySelectorAll('[data-chat-column]')].map((c) => ((c.querySelector('[data-cli-mark]')?.getAttribute('aria-label') ?? '') + ' ' + (c.querySelector('[data-pickers]')?.innerText ?? '')).replace(/\\s+/g, ' ').trim()))`).then(JSON.parse);
     // IDX-791: the model chip says "Default model" (the old model word "Auto" moved to the mode menu only).
-    // Each column keeps its own CLI, model and account: the seeded Claude chat is Accept edits, the fresh Claude
+    // Each column keeps its own CLI, model and account: the seeded Claude chat is Edits only, the fresh Claude
     // chat is Ask first, and Gemini names its own API-key account. None of them may show the other CLI's account.
     const ownModel = (c) => c.includes('Default model') && !/\bAuto\b/.test(c);
     check('columns: Claude and Gemini chats side by side show their own model and account chips', chips.length === 3
-      && chips[0].includes('Claude') && ownModel(chips[0]) && chips[0].includes('Accept edits') && !chips[0].includes('Gemini') && !chips[0].includes('Ask first')
-      && chips[1].includes('Claude') && ownModel(chips[1]) && chips[1].includes('Ask first') && !chips[1].includes('Gemini') && !chips[1].includes('Accept edits')
+      && chips[0].includes('Claude') && ownModel(chips[0]) && chips[0].includes('Edits only') && !chips[0].includes('Gemini') && !chips[0].includes('Ask first')
+      && chips[1].includes('Claude') && ownModel(chips[1]) && chips[1].includes('Ask first') && !chips[1].includes('Gemini') && !chips[1].includes('Edits only')
       && chips[2].includes('Gemini') && ownModel(chips[2]) && chips[2].includes('Gemini API key (fake)') && !chips[2].includes('Claude'), chips);
     // Two live sessions streaming at once: each column keeps its own transcript while both take a message every beat.
     await act('focusColumn', 0, { composer: true }); await sleep(300);

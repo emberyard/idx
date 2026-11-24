@@ -5,8 +5,10 @@ import { askGapRows } from './Pickers';
 const label = (rows: ReturnType<typeof askGapRows>) => rows.find((r) => r.kind === 'label') as { label?: string } | undefined;
 
 describe('the mode menu says where Ask first does not cover every command', () => {
-  it('a Claude chat with allow rules: says how many still run without a card, in every mode that asks', () => {
-    for (const mode of ['ask', 'accept-edits', 'plan', 'bypass']) expect(label(askGapRows('claude', mode, 27))?.label, mode).toBe(AGENT_FEATURES.copy.claudeAllowRules(27));
+  it('a Claude chat with allow rules: one quiet line, only in Ask first and Edits only (ticket 1406)', () => {
+    for (const mode of ['ask', 'accept-edits']) expect(label(askGapRows('claude', mode, 27))?.label, mode).toBe(AGENT_FEATURES.copy.claudeAllowRules(27));
+    for (const mode of ['plan', 'bypass']) expect(askGapRows('claude', mode, 27), mode).toEqual([]);
+    expect(AGENT_FEATURES.copy.claudeAllowRules(27)).toBe('27 Claude allow rules run without asking');
     expect(askGapRows('claude', 'ask', 0)).toEqual([]);
     expect(askGapRows('claude', 'auto', 27)).toEqual([]);
   });

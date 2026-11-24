@@ -148,7 +148,8 @@ try {
   const modes = (await menuDetail(M, 'mode')).top;
   const live = modes.filter((m) => !m.disabled).map((m) => m.text);
   const dontAsk = modes.find((m) => /Don.t ask/.test(m.text));
-  check('Grok mode menu: Ask first, Accept edits, Plan only and Bypass to pick; Auto is under More modes; Don\'t ask stays dimmed with the terminal-only reason', ['Ask first', 'Accept edits', 'Plan only', GLOSSARY.bypass, 'More modes'].every((m) => live.includes(m)) && !live.includes('Auto') && !live.some((m) => /Don.t ask/.test(m)) && dontAsk?.disabled === true && /only in its terminal/.test(dontAsk.desc), modes);
+  // IDX-1406: four modes and nothing else by default (Auto and Don't ask come back only with Settings ▸ Trust ▸ Advanced).
+  check('Grok mode menu: Ask first, Edits only, Plan only and Run without asking; no More modes, no Auto, no Don\'t ask', ['Ask first', 'Edits only', 'Plan only', GLOSSARY.bypass].every((m) => live.includes(m)) && !live.includes('More modes') && !live.includes('Auto') && !dontAsk, modes);
   const models0 = await menuRows(M, 'model');
   check('IDX-532: Grok model menu on a brand-new chat already lists the CLI\'s models (Default model, nothing of Claude\'s, never "No models listed", the Auto row is gone)', models0.some((m) => m === 'Default model') && !models0.some((m) => m === 'Auto') && models0.some((m) => /Fake Grok A/.test(m)) && models0.some((m) => /Fake Grok B/.test(m)) && !models0.some((m) => /Fake Large|Opus|Sonnet|No models listed/.test(m)), models0);
   const modelSearch = await M.eval(`(async () => { document.querySelector('[data-picker=model]').click(); await new Promise((r) => setTimeout(r, 300)); const m = document.querySelector('[role=menu]'); const s = m?.querySelector('[data-model-search]'); const effortEl = [...(m?.querySelectorAll('[role=menuitem]') ?? [])].find((e) => /^Effort\\b/.test((e.innerText || '').trim())); const effort = effortEl ? effortEl.innerText.replace(/\\s+/g, ' ').trim() : null; document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return { placeholder: s?.placeholder ?? null, effort }; })()`);
@@ -174,6 +175,7 @@ try {
   check('after the chat started the model menu lists the CLI\'s models', models1.some((m) => /Fake Grok A/.test(m)) && models1.some((m) => /Fake Grok B/.test(m)), models1);
   const chipStarted = await chip(M, 'model');
   check('IDX-470: after the first send the chip still reads "Model: Default model" (same word before and after, never Auto)', chipStarted === 'Model: Default model' && chipStarted === chipDraft, chipStarted);
+  await M.eval(`__idxTest.prefs.getState().update({ moreModesInMenu: true }); 0`); // IDX-1406: Auto is listed only with Settings ▸ Advanced on
   const grokModes = await M.eval(`(async () => { document.querySelector('[data-picker=mode]').click(); await new Promise((r) => setTimeout(r, 400)); const more = [...document.querySelectorAll('[role=menuitem]')].find((e) => e.innerText.startsWith('More modes')); if (more) { more.click(); await new Promise((r) => setTimeout(r, 300)); } const t = [...document.querySelectorAll('[role=menuitemcheckbox]')].map((e) => e.textContent); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return t; })()`);
   check('IDX-470: Grok\'s Auto line is Grok\'s own, not Claude\'s classifier', grokModes.some((t) => /^Auto/.test(t) && /Grok/.test(t)) && !grokModes.some((t) => /classifier/i.test(t)), grokModes);
   const msgs = await host.call('session.messages', { id: s.id });
