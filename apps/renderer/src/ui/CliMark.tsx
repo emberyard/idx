@@ -10,7 +10,7 @@ import { cn } from '../lib/cn';
 
 type MarkSession = Pick<Session, 'kind' | 'profileId'> & { model?: string | undefined };
 
-/** Chat kinds that draw a CLI mark. Codex and DeepSeek carry one, the same as the other adapters (IDX-1192). */
+/** Chat kinds that draw a CLI mark. Codex and DeepSeek carry one, the same as the other adapters (ticket 1192). */
 const MARKED: ReadonlySet<string> = new Set(['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh']);
 
 /** ticket 474: which CLI a chat runs on: its kind, except that a Gemini-family chat on an Antigravity account is Antigravity. A terminal-only `shell` chat has none. */
