@@ -32,6 +32,11 @@ export const readPs = (): Promise<PsRow[]> => new Promise((resolve) => {
 
 const PTY_HELPER = 'spawn-helper';
 
+/** Signal 0. EPERM (and anything other than ESRCH) still counts as alive; only a missing leader is dead. */
+function leaderAlive(pid: number): boolean {
+  try { process.kill(pid, 0); return true; } catch (err) { return (err as NodeJS.ErrnoException).code !== 'ESRCH'; }
+}
+
 /** `file` is one whole argv token, bounded by the start, a space, or the end. A longer path (`/usr/bin/nodejs`, `/bin/shared`) is not a match. */
 function hasWholeArg(command: string, file: string): boolean {
   if (!file) return false;
@@ -139,13 +144,16 @@ export function trackedPtySpawn(inner: SpawnFn, graceMs: number = CHAT_PROCESSES
     children.add({ pid, kind: 'pty', file: req.file, startedAt: Date.now(), ...(req.env.IDX_TERMINAL_ID ? { terminalId: req.env.IDX_TERMINAL_ID } : {}) });
     let exited = false;
     let killTimer: ReturnType<typeof setTimeout> | undefined;
-    pty.onExit(() => {
+    const markExited = (): void => {
       exited = true;
       if (killTimer) clearTimeout(killTimer);
       killTimer = undefined;
       // The shell is gone; a job it left in its session group goes too only if it still runs as the recorded shell.
       children.remove(pid);
-    });
+    };
+    pty.onExit(() => { markExited(); });
+    // Exit can win before this listener exists (a pty does not replay it). A dead leader must not stay registered.
+    if (!leaderAlive(pid)) markExited();
     const out: PtyLike = {
       get pid() { return pty.pid; },
       write: (d) => pty.write(d),
@@ -153,7 +161,7 @@ export function trackedPtySpawn(inner: SpawnFn, graceMs: number = CHAT_PROCESSES
       onData: (cb) => pty.onData(cb),
       onExit: (cb) => pty.onExit(cb),
       kill: (s) => {
-        pty.kill(s);
+        try { pty.kill(s); } catch { /* already dead: still arm the grace kill below */ }
         // A kill that already reaped the shell must not leave the grace timer behind. A second kill replaces the first.
         if (exited) return;
         if (killTimer) clearTimeout(killTimer);

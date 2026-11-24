@@ -1,5 +1,6 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { z } from 'zod';
+import { nodeAtomicIo, writeAtomic, type AtomicIo } from '../atomic-write';
 import { WINDOW_PLACE } from '@idx/protocol/config';
 import type { Rect } from './bounds';
 import type { SavedWindow } from './types';
@@ -43,9 +44,9 @@ export function readWindowRoster(file: string): WindowRosterEntry[] {
   }
 }
 
-export function writeWindowRoster(file: string, entries: readonly WindowRosterEntry[]): void {
+export function writeWindowRoster(file: string, entries: readonly WindowRosterEntry[], io: AtomicIo = nodeAtomicIo): void {
   try {
-    writeFileSync(file, JSON.stringify(entries));
+    writeAtomic(file, JSON.stringify(entries), io);
   } catch {
     // Best effort: the host rows still restore the windows; only the last unsaved place is lost.
   }

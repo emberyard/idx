@@ -1,0 +1,11 @@
+{
+  "headline": "A closed page that failed to load reopens the address you asked for.",
+  "behind": [
+    "Sending a saved annotation again no longer says the screenshot failed.",
+    "A menu still covers the page when a still of it cannot be taken.",
+    "Arrow keys move past Show more in the file tree.",
+    "A file watch that is still starting is turned off once it starts, including after the Files tab closes.",
+    "A failed accept reloads the marks the host kept, and a new hunk hash is not ignored.",
+    "A closed terminal does not keep writing, resizing, or remembering paths from output that arrives late."
+  ]
+}

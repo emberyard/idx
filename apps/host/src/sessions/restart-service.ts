@@ -230,10 +230,11 @@ export class RestartService {
     this.claudeUp.delete(terminalId);
     const armed = this.armed.get(sessionId);
     if (!armed) return;
-    const mark = armed.terminalId === terminalId ? armed.mark : undefined;
+    const mark = armed.mark;
     armed.cancel();
-    // The tab closed before the note was typed. Put the mark back, the same way a CLI that never starts does.
-    if (mark) this.restoreMark(sessionId, mark);
+    // Nothing was typed (the ready-cap would have put the mark back; cancel drops that timer).
+    this.restoreMark(sessionId, mark);
+    this.p.log(`session ${sessionId}: the terminal ended before the restart note was typed; Continue is available again`);
   }
 
   private restoreMark(sessionId: string, mark: NonNullable<Session['restartInterrupt']>): void {

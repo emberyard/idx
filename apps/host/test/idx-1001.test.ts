@@ -50,7 +50,7 @@ describe('IDX-1001 retention and backups', () => {
   it('keeps the newest backup of each schema and every pre-migration backup, and drops old asides', () => {
     const dir = scratch();
     const bdir = join(dir, DB_SAFETY.backupDir);
-    const header = Buffer.from('SQLite format 3\0');
+    const header = Buffer.alloc(4096); Buffer.from('SQLite format 3\0', 'latin1').copy(header); header.writeUInt16BE(4096, 16);
     const put = (name: string) => writeFileSync(join(bdir, name), header);
     mkdirSync(bdir);
     put(backupFileName(1_000, 'daily', 50));
