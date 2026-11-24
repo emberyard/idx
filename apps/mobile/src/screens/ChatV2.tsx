@@ -103,6 +103,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const [queued, setQueued] = useState<readonly string[]>(() => phoneOutbox.replay(id));
   const [refreshing, setRefreshing] = useState(false);
   const remember = (t: string) => { phoneOutbox.enqueue(id, t); setQueued(phoneOutbox.replay(id)); };
+  useEffect(() => { setQueued(phoneOutbox.replay(id)); }, [id]);
   const [names, setNames] = useState<Record<string, string>>({});
   const [showJump, setShowJump] = useState(false);
   const stick = useRef(true);
@@ -265,16 +266,28 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const pickCamera = async () => {
     try { const got = await pickers.current.camera(); if (got) void attach.add([got]); } catch (e) { attach.setNotice(rpcReason(e instanceof Error ? e.message : String(e)).text); }
   };
+  // A queued line stays first in the outbox until the Mac took it or refused it: a send cut by a drop (or the app being closed)
+  // is still there to send next time, in its place, never moved behind later lines and never lost.
   useEffect(() => {
     if (!online || queued.length === 0 || flushing.current) return;
-    const next = phoneOutbox.shift(id);
-    setQueued(phoneOutbox.replay(id));
-    if (!next) return;
+    const sessionId = id;
+    const next = phoneOutbox.replay(sessionId)[0];
+    if (next === undefined) return;
     flushing.current = true;
-    void submit(next).finally(() => { flushing.current = false; });
-    // submit is recreated each render; the queue length is the trigger.
+    setSending(true);
+    setError(null);
+    void conn.call('session.send', { id: sessionId, input: { text: next } }).then(
+      () => { phoneOutbox.clearFailed(sessionId); return null; },
+      (e: unknown) => (e instanceof Error ? e.message : String(e)),
+    ).then((raw) => {
+      if (raw !== null && isReachabilityError(raw)) return; // still offline: it stays first and the next reconnect sends it
+      if (phoneOutbox.replay(sessionId)[0] === next) phoneOutbox.shift(sessionId);
+      if (raw !== null) { setError(raw); phoneOutbox.markFailed(sessionId); }
+      setQueued(phoneOutbox.replay(sessionId));
+    }).finally(() => { flushing.current = false; setSending(false); });
+    // the queue length, the chat and being online are the triggers.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [online, queued.length]);
+  }, [online, queued.length, id]);
   // A failed run: the plain sentence is on the failed step above; here are the two ways on.
   const failed = session?.status === 'error' && !working;
   const retry = () => {

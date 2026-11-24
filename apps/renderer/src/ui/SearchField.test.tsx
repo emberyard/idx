@@ -31,6 +31,29 @@ it('the search box fills the field so the hit target is the control, not the tex
   render(<SearchField label="Find" value="" onValueChange={() => {}} size="sm" />);
   expect(screen.getByRole('searchbox', { name: 'Find' }).className).toMatch(/\bh-full\b/);
 });
+it('Escape still clears when the caller handles keys, and input props cannot replace the field', async () => {
+  const user = userEvent.setup();
+  const onKeyDown = vi.fn();
+  const inputKey = vi.fn();
+  const onValueChange = vi.fn();
+  render(<SearchField label="Find" value="hi" onValueChange={onValueChange} onKeyDown={onKeyDown} inputProps={{ 'data-browser-search': '', onKeyDown: inputKey, value: 'nope' }} />);
+  const box = screen.getByRole('searchbox', { name: 'Find' }) as HTMLInputElement;
+  expect(box).toHaveAttribute('data-browser-search', '');
+  expect(box.value).toBe('hi');
+  await user.click(box);
+  await user.keyboard('{Escape}');
+  expect(onValueChange).toHaveBeenCalledWith('');
+  expect(onKeyDown).not.toHaveBeenCalled();
+  expect(inputKey).not.toHaveBeenCalled();
+});
+it('an empty box still delivers Escape to the caller', async () => {
+  const user = userEvent.setup();
+  const onKeyDown = vi.fn();
+  render(<SearchField label="Find" value="" onValueChange={() => {}} onKeyDown={onKeyDown} />);
+  await user.click(screen.getByRole('searchbox', { name: 'Find' }));
+  await user.keyboard('{Escape}');
+  expect(onKeyDown).toHaveBeenCalledTimes(1);
+});
 it('draws the ring on its frame, and a loader while it searches', () => {
   const { container } = render(<SearchField label="Find" value="" onValueChange={() => {}} loading />);
   expect(container.querySelector('[data-kit="search-field"]')!.className).toMatch(/\bfocus-ring-within\b/);

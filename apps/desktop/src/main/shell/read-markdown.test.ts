@@ -14,6 +14,7 @@ describe('IDX-917 readMarkdown (markdown notes outside a project)', () => {
     await writeFile(join(dir, 'big.md'), 'x'.repeat(FILES.readMaxBytes + 1));
     await mkdir(join(dir, 'folder.md'));
     await symlink(join(dir, 'secret.txt'), join(dir, 'link.md'));
+    await symlink(join(dir, 'note.md'), join(dir, 'ok.md'));
   });
   afterAll(async () => { await rm(dir, { recursive: true, force: true }); });
 
@@ -28,5 +29,9 @@ describe('IDX-917 readMarkdown (markdown notes outside a project)', () => {
   });
   it('says too large instead of reading a big file', async () => {
     expect(await readMarkdown(join(dir, 'big.md'))).toEqual({ kind: 'too_large', size: FILES.readMaxBytes + 1 });
+  });
+  it('follows a markdown symlink and refuses a link to another kind of file', async () => {
+    expect(await readMarkdown(join(dir, 'link.md'))).toBeNull();
+    expect(await readMarkdown(join(dir, 'ok.md'))).toEqual({ kind: 'text', text: '# Hello\n' });
   });
 });
