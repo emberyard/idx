@@ -14,11 +14,15 @@
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
+import { REAL_SCENE_NAMES } from './scene-names.mjs';
 import { hostRpc, launch, livePorts, openAllProjects, rendererFor, sleep, until } from '../live/lib.mjs';
 
-const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-real-app-'));
+// IDX-1245: the UI sweep imports this file (scripts/ui-sweep/sweep.mjs --only real); then argv is the sweep's, not ours.
+const direct = process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
+const OUT = (direct ? process.argv[2] : undefined) ?? mkdtempSync(join(tmpdir(), 'idx-real-app-'));
 mkdirSync(OUT, { recursive: true });
 const DIR = mkdtempSync(join(tmpdir(), 'idx-real-app-scratch-'));
 const PORTS = await livePorts(['cdp', 'inspector']);
@@ -202,10 +206,16 @@ try {
           await sleep(250);
           await M.eval(`document.querySelectorAll('[data-toast-region] button[aria-label="Dismiss"]').forEach((b) => b.click())`);
           await sleep(150);
-          const file = join(OUT, `after-${scene}-${t}-${w}.png`);
-          await M.shot(file);
-          console.log(file);
-          if (afterShot) await afterShot(scene, t, w);
+          if (process.env.REAL_APP_SHOTS !== '0') {
+            const file = join(OUT, `after-${scene}-${t}-${w}.png`);
+            await M.shot(file);
+            console.log(file);
+            if (afterShot) await afterShot(scene, t, w);
+          }
+          // IDX-1245: the UI sweep probes each frame here.
+          if (typeof globalThis.__realAppOnFrame === 'function') {
+            await globalThis.__realAppOnFrame({ scene, theme: t, width: w, height: h, page: M });
+          }
         }
       }
     } catch (err) {
@@ -345,6 +355,7 @@ try {
     'inbox', 'activity', 'projects', 'command-palette',
     'long-title', 'long-message',
   ];
+  if (captured.join('\n') !== REAL_SCENE_NAMES.join('\n')) throw new Error('capture scenes drifted from scripts/capture/scene-names.mjs');
   writeFileSync(join(OUT, 'manifest.json'), JSON.stringify({ out: OUT, data: DIR, scenes: captured, failures, sizes: SIZES, themes: THEMES }, null, 2));
   console.log(`done ${OUT}`);
   if (failures.length) {
@@ -354,4 +365,4 @@ try {
 } finally {
   if (run) await Promise.race([run.close(), sleep(8000)]);
 }
-process.exit(process.exitCode ?? 0);
+if (direct) process.exit(process.exitCode ?? 0);
