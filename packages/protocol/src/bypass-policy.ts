@@ -98,9 +98,10 @@ function verdictOf(rawTool: string, rawInput: unknown, ctx: WalkContext): Bypass
   }
   if (tool === 'Bash' && typeof input.command === 'string') return bashVerdict(input.command, ctx, 0);
   const j = judgeTool(rawTool, rawInput, ctx);
-  // IDX-1334: IDX's own data (its connection file, secrets key, database) is always held, whatever kinds are set to hold.
-  if (j.ruleId === 'app.data') return held('always-ask', `${tool} app data`, j.reason, j);
+  // The person's own "Always ask for this kind" comes first (IDX-1406 review: it must also cover app data).
   if ((ctx.alwaysAsk ?? []).includes(j.ruleId)) return held('always-ask', j.ruleId, 'You asked to always be asked for this kind', j);
+  // IDX-1334 / IDX-1406: IDX's own data (its connection file, secrets key, database) is its own kind, held only when the person chose it.
+  if (j.ruleId === 'app.data') return held('app-data', `${tool} app data`, j.reason, j);
   const path = typeof input.file_path === 'string' ? input.file_path : typeof input.path === 'string' ? input.path : typeof input.notebook_path === 'string' ? input.notebook_path : '';
   if (j.ruleId === 'write.safeguard' || j.ruleId === 'write.dotfile') return held('guardrail', `${tool} ${shortPath(path, ctx)}`, j.reason, j);
   if (j.ruleId === 'write.outside') return held('write-outside', `${tool} ${shortPath(path, ctx)}`, j.reason, j);
@@ -129,8 +130,13 @@ function bashVerdict(raw: string, outer: WalkContext, depth: number): BypassVerd
   // IDX-916: `rm${IFS}-rf${IFS}~/x` is `rm -rf ~/x` to the shell.
   const command = raw.replace(/\$\{IFS\}|\$IFS(?![A-Za-z0-9_])/g, ' ');
   let ctx: WalkContext = { ...outer, line: command };
-  // IDX-1334: a line that names IDX's own data anywhere (a substitution or quote included) is always held.
-  if (namesAppData(command)) return held('always-ask', 'app data', APP_DATA_REASON(command), { ruleId: 'app.data', level: 'serious' });
+  // IDX-1334 / IDX-1406: a line that acts on IDX's own data (a substitution or quoted path included; never here-doc text, echo words or
+  // comments) is the app-data kind: held only when the person chose it, otherwise it runs and is reported like any risky kind.
+  if (namesAppData(command)) {
+    if ((ctx.alwaysAsk ?? []).includes('app.data')) return held('always-ask', 'app.data', 'You asked to always be asked for this kind', { ruleId: 'app.data', level: 'serious' });
+    const v = held('app-data', 'app data', APP_DATA_REASON(command), { ruleId: 'app.data', level: 'serious' });
+    if (stopAt(v, ctx)) return v;
+  }
   // IDX-916: a here-doc body fed to a program (`python3 - <<'PY'`, `cat > f <<EOF`) is text for it, not shell steps; a shell's body is kept.
   const { segments, pipeToShell } = splitCommand(withoutTextHeredocs(command));
   if (pipeToShell) {
@@ -166,8 +172,8 @@ function bashVerdict(raw: string, outer: WalkContext, depth: number): BypassVerd
       ? { level: v.level, ruleId: v.ruleId, reason: v.reason } : j;
     if (!worst || rank(pick.level) > rank(worst.level)) worst = pick;
   }
-  // `$( … )` and back-ticks run too: each one is judged as a line of its own.
-  for (const inner of substitutions(command)) {
+  // `$( … )` and back-ticks run too: each one is judged as a line of its own. IDX-1406: not inside a quoted here-doc (`<<'EOF'`), whose text the shell never expands.
+  for (const inner of substitutions(withoutQuotedTextHeredocs(command))) {
     const v = bashVerdict(inner, ctx, depth + 1);
     if (stopAt(v, ctx)) return v;
   }
@@ -308,9 +314,10 @@ function pipesIntoInterpreter(cmd: string): boolean {
 }
 
 /** IDX-916: the here-docs of a line: the program reading each one and its body. */
-function heredocs(cmd: string): { head: string; interpreter: string | null; body: string; start: number; end: number }[] {
-  const out: { head: string; interpreter: string | null; body: string; start: number; end: number }[] = [];
-  const re = /<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1/g;
+function heredocs(cmd: string): { head: string; interpreter: string | null; body: string; start: number; end: number; quoted: boolean; closed: boolean }[] {
+  const out: { head: string; interpreter: string | null; body: string; start: number; end: number; quoted: boolean; closed: boolean }[] = [];
+  // IDX-1406 review: never a here-string `<<<` or a shift `a<<b` inside `$(( ))`.
+  const re = /(?<![<\w$])<<(?!<)-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1/g;
   for (let m = re.exec(cmd); m; m = re.exec(cmd)) {
     const lineStart = cmd.lastIndexOf('\n', m.index) + 1;
     const nl = cmd.indexOf('\n', m.index);
@@ -321,7 +328,7 @@ function heredocs(cmd: string): { head: string; interpreter: string | null; body
     const head = cmd.slice(lineStart, nl);
     const before = head.slice(0, head.indexOf(m[0]));
     const prog = base(headWords(before.split(/[;&|]/).pop() ?? '')[0] ?? '');
-    out.push({ head, interpreter: /^(python[\d.]*|node|perl|ruby)$/.test(prog) ? prog : null, body: close ? rest.slice(0, close.index) : rest, start: nl + 1, end });
+    out.push({ head, interpreter: /^(python[\d.]*|node|perl|ruby)$/.test(prog) ? prog : null, body: close ? rest.slice(0, close.index) : rest, start: nl + 1, end, quoted: m[1] !== '', closed: close !== null });
     re.lastIndex = end;
   }
   return out;
@@ -332,7 +339,17 @@ function withoutTextHeredocs(cmd: string): string {
   let out = cmd;
   for (const h of heredocs(cmd).reverse()) {
     const shell = /(^|[;&|(]\s*)(sudo\s+)?((ba|z|da|k)?sh|eval|source)\b/.test(h.head) || /\|\s*(sudo\s+)?(ba|z|da|k)?sh\b/.test(h.head);
-    if (!shell) out = out.slice(0, h.start) + out.slice(h.end);
+    if (!shell && h.closed) out = out.slice(0, h.start) + out.slice(h.end);
+  }
+  return out;
+}
+
+/** IDX-1406: the line without the bodies of quoted text here-docs (`cat > f <<'EOF'`): the shell runs no `$( )` or back-tick in them. */
+function withoutQuotedTextHeredocs(cmd: string): string {
+  let out = cmd;
+  for (const h of heredocs(cmd).reverse()) {
+    const shell = /(^|[;&|(]\s*)(sudo\s+)?((ba|z|da|k)?sh|eval|source)\b/.test(h.head) || /\|\s*(sudo\s+)?(ba|z|da|k)?sh\b/.test(h.head);
+    if (h.quoted && h.closed && !shell && h.interpreter === null && !/\|/.test(h.head.slice(h.head.indexOf('<<')))) out = out.slice(0, h.start) + out.slice(h.end);
   }
   return out;
 }
@@ -775,5 +792,5 @@ function ghVerdict(rest: readonly string[], j: Judgement): BypassVerdict | null 
   return held('publish', `gh ${group} ${action}`, `gh ${group} ${action}: ${group === 'release' ? 'publishes a release' : group === 'workflow' ? 'starts or changes a GitHub workflow' : 'changes a repository on GitHub'}`, { ruleId: 'publish', level: 'serious' });
 }
 
-/** IDX-1404: a hold for IDX's own data (IDX-1334): its reason sentence covers the whole line, so the card pins no single step. */
-export const isAppDataHold = (key: string | undefined): boolean => key !== undefined && /^always-ask:(.+ )?app data$/.test(key);
+/** IDX-1404: a hold for IDX's own data (IDX-1334; IDX-1406: its own `app-data` kind, `always-ask:` kept for old log rows): its reason sentence covers the whole line, so the card pins no single step. */
+export const isAppDataHold = (key: string | undefined): boolean => key !== undefined && /^(always-ask|app-data):(.+ )?app data$/.test(key);

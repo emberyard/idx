@@ -107,8 +107,8 @@ describe('IDX-1166 nothing existing changed', () => {
     expect(PHONE_REMOTE.modes).toEqual(['ask', 'accept-edits', 'plan', 'bypass']);
     expect(BYPASS_HELD.defaultHeld).toEqual([]);
     expect(BYPASS_HELD.protectedBranches).toEqual(['main', 'master', 'trunk', 'develop', 'production', 'prod', 'HEAD']);
-    expect(BYPASS_HELD.rowOrder).toEqual(['publish', 'secret', 'force-push', 'delete-outside', 'spend', 'remote-delete', 'system', 'guardrail', 'write-outside', 'pipe-to-shell', 'download']);
-    expect(Object.keys(BYPASS_HELD.categories)).toEqual(['publish', 'spend', 'secret', 'force-push', 'delete-outside', 'remote-delete', 'write-outside', 'system', 'guardrail', 'pipe-to-shell', 'download', 'always-ask']);
+    expect(BYPASS_HELD.rowOrder).toEqual(['publish', 'secret', 'force-push', 'delete-outside', 'spend', 'remote-delete', 'system', 'guardrail', 'write-outside', 'pipe-to-shell', 'download', 'app-data']); // IDX-1406
+    expect(Object.keys(BYPASS_HELD.categories)).toEqual(['publish', 'spend', 'secret', 'force-push', 'delete-outside', 'remote-delete', 'write-outside', 'system', 'guardrail', 'pipe-to-shell', 'download', 'app-data', 'always-ask']); // IDX-1406: app data became an opt-in kind
     expect(BYPASS_HELD.allowedExamples).toContain('pushing a feature branch (also with --force), gh pr create / merge / comment');
     expect(Object.entries(TRUST_LEVELS).map(([k, v]) => [k, v.mode])).toEqual([['careful', 'ask'], ['balanced', 'accept-edits'], ['full', 'bypass']]);
     expect(SNAPSHOTS.defaultExcludes).toContain('!.env.example');
