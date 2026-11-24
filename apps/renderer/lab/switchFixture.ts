@@ -137,11 +137,12 @@ export function replyModelMessages(now: number): Message[] {
  * Ticket 1384: a Mac that has only Claude and Gemini (Grok turned off, no Codex, no Ollama). Every built-in agent still has its account
  * row; the host marks the ones it cannot run (`available: false`). Invented names.
  */
-export const MISSING_SCENES: readonly string[] = ['missing-new', 'missing-picker', 'missing-capabilities', 'missing-notice'];
+export const MISSING_SCENES: readonly string[] = ['missing-new', 'missing-picker', 'missing-capabilities', 'missing-notice', 'off-accounts', 'off-chat', 'off-capabilities'];
 export const missingProfiles = (): Profile[] => [
   makeProfile({ id: 'personal', label: 'Personal', provider: 'claude', kind: 'claude-subscription' }),
   makeProfile({ id: 'gemini', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' }),
   ...([['codex', 'Codex', 'codex-default'], ['grok', 'Grok', 'grok-default'], ['cursor', 'Cursor', 'cursor-default'], ['kimi', 'Kimi', 'kimi-default'], ['opencode', 'OpenCode', 'opencode-default'], ['dsh', 'DeepSeek Harness', 'dsh-default']] as const)
-    .map(([id, label, kind]) => makeProfile({ id, label, provider: id, kind, available: false } as never)),
+    // Ticket 1387: Grok is installed but switched off by the person; the others are not installed.
+    .map(([id, label, kind]) => makeProfile({ id, label, provider: id, kind, available: false, ...(id === 'grok' ? { off: true } : {}) } as never)),
   makeProfile({ id: 'agy', label: 'Antigravity', provider: 'gemini', kind: 'antigravity-default', available: false } as never),
 ];

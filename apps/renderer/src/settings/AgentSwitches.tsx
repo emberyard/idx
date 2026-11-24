@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { Profile } from '../host/rpc';
 import { useActions, useIdx } from '../store/context';
 import { kindInfo } from '../store/profiles';
-import { Switch } from '../ui';
+import { Switch, TextLink } from '../ui';
 import { Section, SettingRow, useHostSettings } from './row';
 
 type Agent = (typeof SWITCHABLE_AGENTS)[number];
@@ -49,17 +49,19 @@ export function AgentSwitches() {
           const missing = !isOff && profiles.filter((p) => kindInfo(p).agent === agent).every((p) => p.available === false);
           return (
             <li key={agent} data-agent-switch={agent} data-agent-state={isOff ? 'off' : missing ? 'missing' : 'on'}>
-              <SettingRow label={nameOf(agent)} help={isOff ? AGENT_PRESENCE.offShort(nameOf(agent)) : missing ? AGENT_PRESENCE.notInstalledLine(nameOf(agent)) : undefined} onActivate={() => { void set(agent, isOff); }} disabled={!host.ready}>
+              <SettingRow label={nameOf(agent)} help={isOff ? AGENT_PRESENCE.offShort(nameOf(agent)) : missing ? AGENT_PRESENCE.notInstalledLine(nameOf(agent)) : undefined} {...(missing ? {} : { onActivate: () => { void set(agent, isOff); } })} disabled={!host.ready}>
                 <span className="flex items-center gap-3">
                   {missing ? <span className="type-meta text-muted-foreground">{AGENT_PRESENCE.notInstalledShort}</span> : null}
-                  <Switch aria-label={AGENT_PRESENCE.switchLabel(nameOf(agent))} checked={!isOff} disabled={!host.ready} onChange={(e) => { void set(agent, e.target.checked); }} />
+                  {/* A Not installed agent never shows its switch in the On look: dimmed and off, with How to add (the same rule as the capabilities page). */}
+                  <Switch aria-label={AGENT_PRESENCE.switchLabel(nameOf(agent))} checked={!isOff && !missing} disabled={!host.ready || missing} {...(missing ? { 'data-not-installed': '' } : {})} onChange={(e) => { void set(agent, e.target.checked); }} />
+                  {missing ? <TextLink data-how-to-add onClick={() => { const fold = document.querySelector<HTMLElement>('[data-fold="clis-not-installed"]'); if (fold && !fold.hasAttribute('data-open')) fold.querySelector<HTMLElement>('[data-fold-head] button')?.click(); (document.querySelector<HTMLElement>(`[data-cli-card="${agent}"]`) ?? fold)?.scrollIntoView?.({ block: 'start' }); }}>{AGENT_PRESENCE.howToAdd}</TextLink> : null}
                 </span>
               </SettingRow>
             </li>
           );
         })}
       </ul>
-      {note ? <p role="status" data-last-off className="px-4 pb-2 type-meta text-attn-text">{note}</p> : null}
+      {note ? <p role="status" data-last-off className="px-4 pb-2 type-meta text-foreground">{note}</p> : null}
     </Section>
   );
 }

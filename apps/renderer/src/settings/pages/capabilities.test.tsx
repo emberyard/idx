@@ -73,6 +73,28 @@ describe('What IDX can do', () => {
     expect(row('kimi')).toHaveAttribute('data-capability-state', 'on');
   });
 
+  // Ticket 1387: a Not installed row can never be read as on: its switch is off and dimmed, with How to add beside it.
+  it('a Not installed row shows its switch off and disabled, and How to add opens Agents and accounts', async () => {
+    const client = host();
+    const profiles = [makeProfile({ id: 'personal', label: 'Personal' }), makeProfile({ id: 'cx', label: 'Codex', provider: 'codex' as never, kind: 'codex-default' as never, available: false } as never)];
+    const r = renderWithIdx(<HostSettingsProvider><Capabilities /></HostSettingsProvider>, { client, state: { view: 'settings', settingsSection: 'capabilities', profiles } as never });
+    await waitFor(() => expect(row('codex')).toHaveAttribute('data-capability-state', 'missing'));
+    const sw = row('codex').querySelector('[role="switch"], input[type="checkbox"]') as HTMLInputElement;
+    expect(sw).not.toBeChecked();
+    expect(sw).toBeDisabled();
+    const link = row('codex').querySelector('[data-how-to-add]') as HTMLElement;
+    expect(link).toHaveTextContent(AGENT_PRESENCE.howToAdd);
+    await r.user.click(link);
+    expect(r.store.getState().settingsSection).toBe('profiles');
+  });
+
+  it('an agent switched off in Agents and accounts reads Off here, not On', async () => {
+    const client = host({ agentsOff: ['kimi'] });
+    const profiles = [makeProfile({ id: 'personal', label: 'Personal' }), makeProfile({ id: 'kimi', label: 'Kimi', provider: 'kimi' as never, kind: 'kimi-default' as never, available: false, off: true } as never)];
+    renderWithIdx(<HostSettingsProvider><Capabilities /></HostSettingsProvider>, { client, state: { view: 'settings', settingsSection: 'capabilities', profiles } as never });
+    await waitFor(() => expect(row('kimi')).toHaveAttribute('data-capability-state', 'off'));
+  });
+
   it('a stored off stays off, and turning a switch off writes that off', async () => {
     const client = host({ recallTools: false, bridgeOff: true });
     const { user } = renderWithIdx(<HostSettingsProvider><Capabilities /></HostSettingsProvider>, { client, state: { view: 'settings', settingsSection: 'capabilities' } });

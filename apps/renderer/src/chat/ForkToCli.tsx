@@ -23,7 +23,8 @@ export const useForkTo = create<{ sessionId: string | null; open(sessionId: stri
 }));
 
 /** The accounts a chat can be handed to: every chat-view account (Antigravity runs only in a terminal: no box to put a pack in). */
-export const forkTargets = (profiles: readonly Profile[]): Profile[] => profiles.filter((p) => !isAntigravity(p));
+/** Ticket 1387: a hand-off never goes to an agent that is switched off or not installed. */
+export const forkTargets = (profiles: readonly Profile[]): Profile[] => profiles.filter((p) => !isAntigravity(p) && p.available !== false);
 const cliName = (provider: string): string => CLI_MARK.names[provider as keyof typeof CLI_MARK.names] ?? provider;
 
 /** Opens the fork draft: the parent's project, a New chat on `profileId` (and `model`), the pack in the box, the link marked for the first send. */

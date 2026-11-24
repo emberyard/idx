@@ -81,6 +81,7 @@ export function stripAccounts(
     const u = usage[p.id];
     // Ticket 1384: an agent that is not installed here has no card, unless it still holds a reading (it was used before).
     if (!u && p.available === false) continue;
+    if (p.off === true) continue; // Ticket 1387: switched off = no usage card, even with an old reading
     if (!u && !details[p.id] && capabilitiesOf(p).usageStyle !== 'plan-windows' && usageAbsentCommand(cliNameOf(p)) === undefined) continue;
     const base = { id: p.id, label: p.label, cli: cliNameOf(p), asOf: u?.updatedAt, check: u?.check };
     if (capabilitiesOf(p).usageStyle !== 'plan-windows') { out.push({ ...base, reported: false, planWindows: false, windows: [] }); continue; }
