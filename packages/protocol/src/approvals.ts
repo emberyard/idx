@@ -86,7 +86,7 @@ function onlyReads(line: string): boolean {
     // awk prints unless its program runs a command or writes: `system(`, `getline`, a `>` or a `| "cmd"` inside it.
     if (cmd === 'awk') return !w.slice(1).some((x) => !x.startsWith('-F') && /system\s*\(|getline|>|\|\s*"/.test(x));
     if (cmd === 'sort') return !w.some((x) => /^-[A-Za-z]*o/.test(x) || x.startsWith('--output'));
-    if (cmd === 'uniq') return w.slice(1).filter((x) => !x.startsWith('-')).length <= 1;
+    if (cmd === 'uniq') return w.slice(1).filter((x) => x === '-' || !x.startsWith('-')).length <= 1;
     return LOOK_ONLY.has(cmd);
   });
 }
