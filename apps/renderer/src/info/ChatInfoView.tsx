@@ -9,7 +9,7 @@ import { CircleAlert, Copy, FileText, FolderOpen, Gauge, Image as ImageIcon, Shi
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import type { ContextMap, McpServer } from '../host/rpc';
 import { useAccountMeta, planOf, resetText, shortEmail } from '../accounts/meta';
-import { accountTag, agentNameOf } from '../accounts/shortName';
+import { accountTag, agentNameOf, withAccount } from '../accounts/shortName';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
 import { useBranchBadge, shortBranch, isOwnCopyBranch } from '../chat/branchBadge';
 import { copyText } from '../lib/clipboard';
@@ -31,7 +31,6 @@ import { setUsagePanelOpen } from '../usage/usagePanel';
 import { capabilitiesOf, useAccountCapabilities } from '../accounts/capabilities';
 import { agentOfSession, CliMark } from '../ui/CliMark';
 import { agentLine } from '../agentruns/agentName';
-import { accountTag, withAccount } from '../accounts/shortName';
 import { RunsBlock } from '../agentruns/RunsBlock';
 import { liveStepText } from '../chat/ToolStep';
 import { Button, Fold, IconButton, Loader, Meter, Row as KitRow, Switch, TextLink, Tooltip, Truncate, toast } from '../ui';

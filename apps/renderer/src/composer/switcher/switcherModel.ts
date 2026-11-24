@@ -87,19 +87,22 @@ export function pickerProfiles(profiles: readonly Profile[], currentId: string |
 }
 
 /** Ticket 1402: each account of one agent gets its short name, unique among them ("Main", "Second", "Dubmate"). */
-const withShort = (list: SwitchAccount[], agentName: string): SwitchAccount[] => {
-  const names = accountShortNames(list, agentName);
+const withShort = (list: SwitchAccount[], agentName: string, all: readonly Profile[] = []): SwitchAccount[] => {
+  // Named among EVERY account of the agent (not only the ones offered here), so the picker and the chip always say the same name.
+  const acp = list[0]?.agent === 'acp' ? (list[0].profile.config?.acpAgentId ?? null) : null;
+  const same = all.filter((p) => kindInfo(p).agent === list[0]?.agent && (list[0]?.agent !== 'acp' || (p.config?.acpAgentId ?? p.id) === (acp ?? list[0]?.id)));
+  const names = accountShortNames([...list, ...same.filter((p) => !list.some((a) => a.id === p.id))], agentName);
   return list.map((a) => ({ ...a, short: names[a.id] ?? a.label }));
 };
 
 /** Every agent with at least one account, in rail order; agents that are not set up on this Mac go last. */
-export function agentGroups(profiles: readonly Profile[], usage: Record<string, AccountUsage | undefined>, notReady: readonly string[], now: number, when: (at: number) => string, reaches?: Readonly<Record<string, LimitReach | null>>): AgentGroup[] {
+export function agentGroups(profiles: readonly Profile[], usage: Record<string, AccountUsage | undefined>, notReady: readonly string[], now: number, when: (at: number) => string, reaches?: Readonly<Record<string, LimitReach | null>>, allProfiles: readonly Profile[] = profiles): AgentGroup[] {
   const groups: AgentGroup[] = [];
   const known = (id: string): LimitReach | null | undefined => (reaches && id in reaches ? reaches[id] : undefined);
   for (const agent of AGENT_ORDER) {
     const list = profiles.filter((p) => kindInfo(p).agent === agent);
     if (list.length === 0) continue;
-    groups.push({ agent, name: AGENT_CHOICE_LABEL[agent], accounts: withShort(list.map((p) => switchAccount(p, usage[p.id], now, when, known(p.id))), AGENT_CHOICE_LABEL[agent]), ready: !notReady.includes(agent) });
+    groups.push({ agent, name: AGENT_CHOICE_LABEL[agent], accounts: withShort(list.map((p) => switchAccount(p, usage[p.id], now, when, known(p.id))), AGENT_CHOICE_LABEL[agent], allProfiles), ready: !notReady.includes(agent) });
   }
   const added = new Map<string, Profile[]>();
   for (const p of profiles) {
@@ -113,7 +116,7 @@ export function agentGroups(profiles: readonly Profile[], usage: Record<string, 
     groups.push({
       agent: 'acp', acpId, name: first.config?.acpName ?? first.label,
       ...(mark ? { mark } : {}),
-      accounts: withShort(list.map((p) => switchAccount(p, usage[p.id], now, when, known(p.id))), first.config?.acpName ?? first.label),
+      accounts: withShort(list.map((p) => switchAccount(p, usage[p.id], now, when, known(p.id))), first.config?.acpName ?? first.label, allProfiles),
       ready: !notReady.includes('acp'),
     });
   }
@@ -207,16 +210,19 @@ export function groupResults(rows: readonly PickRow[], multi: (agent: AgentChoic
  * accounts, the row of the account in view (`viewOf`) stands for the model; another account's row stays only when the account in view does
  * not list that model. Order is kept.
  */
-export function oneRowPerModel(rows: readonly PickRow[], viewOf: (agent: AgentChoice, accountId: string) => string | null): PickRow[] {
+export function oneRowPerModel(rows: readonly PickRow[], groupOf: (r: PickRow) => { group: string; view: string | null } | null): PickRow[] {
+  // Run it AFTER the filters: a model whose row of the account in view was filtered out keeps the first row that is left (never none).
+  const keyOf = (r: PickRow, g: { group: string }): string => `${g.group}|${r.auto ? '\u0000auto' : r.value}`;
   const inView = new Set<string>();
-  for (const r of rows) if (viewOf(r.agent, r.accountId) === r.accountId) inView.add(`${r.agent}|${r.auto ? '\u0000auto' : r.value}`);
-  const seen = new Set<string>();
+  for (const r of rows) { const g = groupOf(r); if (g && g.view === r.accountId) inView.add(keyOf(r, g)); }
+  const taken = new Set<string>();
   return rows.filter((r) => {
-    const view = viewOf(r.agent, r.accountId);
-    const k = `${r.agent}|${r.auto ? '\u0000auto' : r.value}`;
-    if (view !== null && view !== r.accountId && inView.has(k)) return false;
-    if (seen.has(`${k}|${r.accountId}`)) return false;
-    seen.add(`${k}|${r.accountId}`);
+    const g = groupOf(r);
+    if (!g) return true;
+    const k = keyOf(r, g);
+    if (inView.has(k)) return g.view === r.accountId;
+    if (taken.has(k)) return false;
+    taken.add(k);
     return true;
   });
 }

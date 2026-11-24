@@ -91,6 +91,35 @@ describe('ticket 1402 three accounts of one agent', () => {
     expect(await screen.findByTestId('switch-warning')).toBeInTheDocument();
   });
 
+  it('review: "Has quota left" on while the chat is on a full account still finds the model, once', async () => {
+    const st = { ...base, activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', model: 'opus', profileId: 'main' }) } } as never;
+    const { usePrefs } = await import('../../theme/prefs');
+    act(() => { usePrefs.getState().update({ pickerInclude: ['quota'] as never }); });
+    try {
+      const { user } = renderWithIdx(<Composer />, { client: host(), state: st });
+      await openModelTray(user);
+      await user.keyboard('opus');
+      const tray = screen.getByRole('dialog', { name: C.label });
+      const opus = within(tray).getAllByRole('option').filter((o) => (o.textContent ?? '').startsWith('Opus 5.5'));
+      expect(opus).toHaveLength(1);
+    } finally {
+      act(() => { usePrefs.getState().update({ pickerInclude: [] }); });
+    }
+  });
+
+  it('review: Switch agent at a limit opens on the suggested account; choosing the chat\'s own account in the row shows its list', async () => {
+    const { user } = renderWithIdx(<Composer />, { client: host(), state: started() });
+    await screen.findByRole('button', { name: /^Model: / });
+    act(() => { useSwitcher.getState().open('s1', 'search', 'second'); });
+    const tray = await screen.findByRole('dialog', { name: C.label });
+    const row = within(tray).getByRole('group', { name: C.accountRow('Claude') });
+    expect(within(row).getByRole('button', { name: /^Second/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(tray).getAllByRole('option')[0]!.id).toContain('-opt-second:');
+    await user.click(within(row).getByRole('button', { name: /^Dubmate/ }));
+    expect(within(row).getByRole('button', { name: /^Dubmate/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(tray).getAllByRole('option').every((o) => o.id.includes('-opt-dub:'))).toBe(true);
+  });
+
   it('an agent with one account shows no account row and no account on the chip', async () => {
     const one = { ...base, profiles: [dub, gem], activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', model: 'opus', profileId: 'dub' }) } } as never;
     const { user } = renderWithIdx(<Composer />, { client: host(), state: one });

@@ -229,7 +229,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   // Ticket 1384: agents not installed (or not working) on this Mac are not offered; one quiet "Add an agent" below says where to set one up.
   const offered = useMemo(() => pickerProfiles(profiles, currentId), [profiles, currentId]);
   const railProfiles = useMemo(() => (offerProfile ? [...offered.shown, offerProfile] : offered.shown), [offered, offerProfile]);
-  const groups = useMemo(() => agentGroups(railProfiles, usage, notReady, now, (at) => whenText(at, now), reaches), [railProfiles, usage, notReady, now, reaches]);
+  const groups = useMemo(() => agentGroups(railProfiles, usage, notReady, now, (at) => whenText(at, now), reaches, profiles), [railProfiles, usage, notReady, now, reaches, profiles]);
   const accounts = useMemo(() => groups.flatMap((g) => g.accounts), [groups]);
   const multi = (agent: string) => (groups.find((g) => g.agent === agent)?.accounts.length ?? 0) > 1;
 
@@ -311,9 +311,10 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   };
   const groupOfAccount = (id: string | undefined): AgentGroup | undefined => groups.find((g) => g.accounts.some((a) => a.id === id));
   // The account whose models open the list: the suggested one (Switch agent at a limit), else the chat's own; under a chip, that agent's account in view.
+  const homeGroup = groupOfAccount(suggested?.id ?? currentId ?? accounts[0]?.id);
   const railAccount: SwitchAccount | undefined = chipGroup
     ? viewAccount(chipGroup)
-    : suggested ?? accounts.find((a) => a.id === currentId) ?? accounts[0];
+    : (homeGroup && shownAccounts(homeGroup).length > 1 ? viewAccount(homeGroup) : undefined) ?? suggested ?? accounts.find((a) => a.id === currentId) ?? accounts[0];
   const rail = railAccount?.id ?? 'fav';
   /** "Claude · Work · 14% left": an account as a quiet heading inside the list (only when its agent has several). */
   const accountHeading = (a: SwitchAccount): string => [a.cliName, a.short ?? a.label, limitShort(a.limit).text].filter(Boolean).join(' \u00b7 ');
@@ -324,12 +325,12 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const scopeState: ScopeState = reveal ? { include: scopeQ.include, hidden: scopeQ.exclude } : { include: [...quick, ...scopeQ.include], hidden: [...hiddenPref, ...scopeQ.exclude] };
   const searchResult = useMemo(() => {
     if (!searching) return { shown: [], left: 0 };
-    const ranked = oneRowPerModel(searchRows(allRows, scopeQ.text, (x) => (pinned.includes(x.value) ? 2 : recent.includes(x.value) ? 1 : 0)), (agent, id) => {
-      if (agent === 'acp') return null;
-      const g = groupOfAccount(id);
-      return g && shownAccounts(g).length > 1 ? viewAccount(g)?.id ?? null : null;
+    const scoped = applyScope(searchRows(allRows, scopeQ.text, (x) => (pinned.includes(x.value) ? 2 : recent.includes(x.value) ? 1 : 0)), scopeState, accountOf);
+    const shown = oneRowPerModel(scoped.shown, (x) => {
+      const g = groupOfAccount(x.accountId);
+      return g && g.accounts.length > 1 ? { group: groupKey(g), view: viewAccount(g)?.id ?? null } : null;
     });
-    const r = applyScope(ranked, scopeState, accountOf);
+    const r = { shown, left: scoped.left };
     if (!chipGroup || reveal) return r;
     const inChip = r.shown.filter((x) => chipGroup.accounts.some((a) => a.id === x.accountId));
     return { shown: inChip, left: r.left + r.shown.length - inChip.length };
@@ -353,6 +354,8 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const sections: RowSection[] = useMemo(() => {
     // ticket 1370: starred models first, then recent ones, inside each match tier.
     if (searching) return groupResults(searchResult.shown, multi);
+    // An agent's mark with every account of it hidden: nothing to list (never another agent's starred models under its mark).
+    if (chipGroup && !railAccount) return [];
     if (!railAccount) return groupResults(favouriteRows(rowsBy, groups, pinned, currentId), multi);
     const menu = menus.get(railAccount.id)!;
     // A short list (up to COMPACT_MAX rows) is drawn whole, in its sections: there is nothing more behind "All <agent> models".
@@ -687,12 +690,13 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
                   const lim = limitShort(a.limit);
                   const inUse = a.id === currentId;
                   return (
-                    <Tooltip key={a.id} label={C.accountTip(a.label, a.limit.text, inUse)}>
-                      <Button variant="ghost" size="sm" aria-pressed={a.id === stripView?.id} data-account-pick={a.id} data-in-use={inUse || undefined}
-                        onClick={() => pickAccount(a, stripGroup)}
-                        className={cn('h-7 gap-1.5 px-2 font-normal text-muted-foreground', a.id === stripView?.id && 'bg-overlay-selected text-foreground')}>
+                    <Tooltip key={a.id} label={C.accountTip(a.label, a.limit.text, inUse ? 'inUse' : !stripGroup.accounts.some((x) => x.id === currentId) ? 'show' : chatId === null ? 'use' : 'move')}>
+                      {/* The kit marks the account in view (aria-pressed: the selected fill and strong text); no colour of our own. */}
+                      <Button variant="quiet" size="sm" aria-pressed={a.id === stripView?.id} data-account-pick={a.id} data-in-use={inUse || undefined}
+                        aria-label={C.accountName(a.short ?? a.label, lim.text, inUse)}
+                        onClick={() => pickAccount(a, stripGroup)} className="max-w-full gap-1.5">
                         {inUse ? <Check aria-hidden className="size-icon-sm shrink-0" /> : null}
-                        <span className="whitespace-nowrap font-medium">{a.short ?? a.label}</span>
+                        <span className="max-w-40 truncate font-medium">{a.short ?? a.label}</span>
                         {lim.text ? <span data-account-limit className={cn('whitespace-nowrap', lim.hot ? 'text-attn-text' : 'text-subtle-foreground')}>{lim.text}</span> : null}
                       </Button>
                     </Tooltip>
