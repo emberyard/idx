@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makePermission, makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
-import { ChatInfo, limitRowName } from './ChatInfoView';
+import { ChatInfo } from './ChatInfoView';
 import { useAccountMeta } from '../accounts/meta';
 
 beforeEach(() => { try { localStorage.clear(); } catch { /* none */ } });
@@ -209,7 +209,7 @@ describe('Details column (v5)', () => {
     expect(rows).toHaveLength(2);
     const a = section('Limits').querySelector('[data-limits-account="a"]')!;
     const b = section('Limits').querySelector('[data-limits-account="b"]')!;
-    expect(within(a as HTMLElement).getByText('Claude \u00b7 Personal')).toBeInTheDocument();
+    expect(within(a as HTMLElement).getByText('Personal')).toBeInTheDocument();
     expect(a.querySelector('[data-limit-value]')).toHaveTextContent(/^26% left$/);
     expect(a.querySelector('[data-limit-value]')).toHaveAttribute('data-low');
     expect(b.querySelector('[data-limit-value]')).toHaveTextContent(/^60% left$/);
@@ -237,9 +237,12 @@ describe('Details column (v5)', () => {
       makeProfile({ id: 'grok', label: 'Grok', provider: 'grok', kind: 'grok-default' } as never),
     ] }) });
     const row = (id: string) => section('Limits').querySelector(`[data-limits-account="${id}"]`) as HTMLElement;
-    // The account's own name, not "Claude · Main Claude Sub" cut to "Claude · Main…".
-    expect(within(row('second')).getByText('Second Claude Sub')).toBeInTheDocument();
-    expect(within(row('dub')).getByText('Claude Dubmate')).toBeInTheDocument();
+    // The account's short name (ticket 1402's one rule; the mark says Claude), not "Claude · Main Claude Sub" cut to "Claude · Main…".
+    expect(within(row('main')).getByText('Main')).toBeInTheDocument();
+    expect(within(row('second')).getByText('Second')).toBeInTheDocument();
+    expect(within(row('dub')).getByText('Dubmate')).toBeInTheDocument();
+    // One account of an agent: the agent's name.
+    expect(within(row('grok')).getByText('Grok')).toBeInTheDocument();
     // What is left is the whole figure; the window and its reset are the line under it, on every account, not only the one in use.
     expect(row('second').querySelector('[data-limit-value]')).toHaveTextContent(/^89% left$/);
     expect(row('second').querySelector('[data-limit-window]')).toHaveTextContent(/^Weekly limit · Resets /);
@@ -251,14 +254,5 @@ describe('Details column (v5)', () => {
     expect((row('agy').querySelector('[data-limit-fill]') as HTMLElement).style.width).toBe('54%');
     expect(row('grok').querySelector('[data-limit-value]')).toHaveTextContent(/^0% left$/);
     expect((row('grok').querySelector('[data-limit-fill]') as HTMLElement).style.width).toBe('0%');
-  });
-
-  it('ticket 1403: limitRowName keeps the account\'s own name and adds the CLI only when the name lacks it', () => {
-    expect(limitRowName('Claude', 'Main Claude Sub', true)).toBe('Main Claude Sub');
-    expect(limitRowName('Claude', 'Work', true)).toBe('Claude \u00b7 Work');
-    expect(limitRowName('Claude', 'Work', false)).toBe('Claude');
-    expect(limitRowName('Claude', '  ', true)).toBe('Claude');
-    expect(limitRowName('Claude', 'Claudette', true)).toBe('Claude \u00b7 Claudette');
-    expect(limitRowName('Grok', 'my grok (work)', true)).toBe('my grok (work)');
   });
 });
