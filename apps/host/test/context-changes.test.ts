@@ -60,4 +60,24 @@ describe('IDX-757 context snapshots', () => {
     expect(svc.view('s1')?.current?.slices).toBeNull();
     env.cleanup();
   });
+
+  it('two snapshots taken in the same millisecond both stay, so the previous reading is still there', async () => {
+    const env = makeTestEnv();
+    const svc = new ContextChanges({
+      db: env.deps.db, now: () => 5_000, log: () => undefined,
+      allowed: () => true,
+      tokens: () => ({ used: 1, max: 2 }),
+      map: async () => null,
+      memoryIds: () => [],
+      summary: async () => null,
+      cli: () => 'claude',
+    });
+    expect(await svc.take('s1', 'turn')).toBe(true);
+    expect(await svc.take('s1', 'compaction')).toBe(true);
+    const rows = env.deps.db.prepare('SELECT COUNT(*) AS n FROM context_snapshots WHERE session_id = ?').get('s1') as { n: number };
+    expect(rows.n).toBe(2);
+    expect(svc.view('s1')?.previous?.reason).toBe('turn');
+    expect(svc.view('s1')?.current?.reason).toBe('compaction');
+    env.cleanup();
+  });
 });

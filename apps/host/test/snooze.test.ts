@@ -6,7 +6,7 @@ import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { WebSocket } from 'ws';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AttentionService } from '../src/attention/attention-service.js';
 import { migrations } from '../src/db/database.js';
 import { SnoozeService } from '../src/snooze/snooze-service.js';
@@ -46,6 +46,28 @@ describe('SnoozeService', () => {
     });
     return { svc, attention, heard, byId };
   };
+
+  it('arms the timer even when the opening check throws', () => {
+    vi.useFakeTimers();
+    try {
+      env = makeTestEnv();
+      seedProject(env.deps.db);
+      const s = sessionFixture({});
+      env.deps.db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, created_at, updated_at, last_event_at) VALUES (?, 'p1', 'personal', 'claude', 't', 'idle', 1, 1, 1)`).run(s.id);
+      const now = env.deps.now();
+      env.deps.db.prepare('INSERT INTO chat_snoozes (session_id, project_id, wake_at, since) VALUES (?, ?, ?, ?)').run(s.id, 'p1', now - 1, now);
+      const svc = new SnoozeService({
+        db: env.deps.db, now: env.deps.now, session: () => s,
+        markNewReply: () => { throw new Error('mark failed'); },
+        changed: () => { throw new Error('changed failed'); },
+      });
+      const before = vi.getTimerCount();
+      expect(() => svc.start()).not.toThrow();
+      expect(vi.getTimerCount()).toBeGreaterThan(before);
+      svc.stop();
+      expect(vi.getTimerCount()).toBe(before);
+    } finally { vi.useRealTimers(); }
+  });
 
   it('keeps one row per chat, newest wins, and announces every change', () => {
     const { svc, heard } = make();
