@@ -9,6 +9,7 @@ import { CircleAlert, Copy, FileText, FolderOpen, Gauge, Image as ImageIcon, Shi
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import type { ContextMap, McpServer } from '../host/rpc';
 import { useAccountMeta, planOf, resetText, shortEmail } from '../accounts/meta';
+import { accountTag, agentNameOf } from '../accounts/shortName';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
 import { useBranchBadge, shortBranch, isOwnCopyBranch } from '../chat/branchBadge';
 import { copyText } from '../lib/clipboard';
@@ -449,19 +450,6 @@ function bindingWindow(a: ReturnType<typeof stripAccounts>[number]): { pct: numb
 /** Under this share left, a plan's reading turns amber (the one hue a limit may wear). */
 const LOW_LEFT = 30;
 
-/**
- * ticket 1403: the name an account goes by on a Limits row. One account of a CLI: the CLI's name. Several: the account's own name, which already
- * says the CLI when the person put it there ("Main Claude Sub"), else "Claude · Work". The mark beside it names the CLI either way.
- */
-export function limitRowName(agentName: string, accountLabel: string, several: boolean): string {
-  if (!several) return agentName;
-  const label = accountLabel.trim();
-  if (label === '') return agentName;
-  // A whole word only: "Claudette" is not "Claude".
-  const says = new RegExp(`(^|[^\\p{L}\\p{N}])${agentName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}\\p{N}])`, 'iu').test(label);
-  return says ? label : `${agentName} \u00b7 ${label}`;
-}
-
 /** ticket 1403: one word for a week on every Limits row: Claude's "This week" and Grok's or Antigravity's "Weekly limit" read alike. */
 const limitWindowName = (label: string): string => label.replace(/^This week\b/, USAGE_LIMIT_LABELS.weekly);
 
@@ -487,7 +475,6 @@ function LimitsBlock({ sessionId }: { sessionId: string }) {
     return account || perUse ? [{ profile: p, account, perUse }] : [];
   }), [profiles, strip, profileId]);
   if (rows.length === 0) return null;
-  const same = (agent: string) => profiles.filter((p) => kindInfo(p).agent === agent).length > 1;
   const several = strip.filter((a) => a.planWindows).length > 1;
   return (
     <Block id="limits" title={CHAT_INFO.sections.limits}
@@ -495,7 +482,8 @@ function LimitsBlock({ sessionId }: { sessionId: string }) {
       <ul className="flex flex-col gap-3">
         {rows.map(({ profile: p, account, perUse }) => {
           const agent = kindInfo(p).agent;
-          const name = limitRowName(AGENT_CHOICE_LABEL[agent], p.label, same(agent));
+          // ticket 1403 / 1402: the one short account name used everywhere ("Main", "Dubmate"; the mark beside it says the agent), the agent's name when it has one account.
+          const name = accountTag(p, profiles) ?? agentNameOf(p);
           const own = p.id === profileId;
           const win = account?.planWindows ? bindingWindow(account) : null;
           const left = win ? Math.max(0, 100 - win.pct) : null;
@@ -508,7 +496,7 @@ function LimitsBlock({ sessionId }: { sessionId: string }) {
             <li key={p.id} data-limits-account={p.id} data-active={own || undefined} className="flex flex-col gap-1">
               <div className="flex min-w-0 items-center gap-2.5 type-meta">
                 <span aria-hidden className="inline-grid size-icon-sm shrink-0 place-items-center [&_svg]:size-icon-sm">{agent === 'acp' ? <span className="type-caption">{(p.config?.acpMark || 'Aa').slice(0, 2)}</span> : <BrandIcon id={agent} size="icon" />}</span>
-                <Truncate text={name} className={cn('min-w-0 flex-1', own ? 'font-medium text-foreground' : 'text-foreground')} />
+                <Truncate text={name} full={`${agentNameOf(p)} \u00b7 ${p.label}`} className={cn('min-w-0 flex-1', own ? 'font-medium text-foreground' : 'text-foreground')} />
                 {value ? <span data-limit-value data-low={low || undefined} className={cn('shrink-0 text-caption tabular-nums', left !== null ? 'font-medium' : 'font-normal', low ? 'text-attn-text' : left !== null ? 'text-foreground' : 'text-muted-foreground')}>{value}</span> : null}
               </div>
               {win ? (
