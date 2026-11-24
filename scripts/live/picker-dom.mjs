@@ -2,8 +2,10 @@
 // (`[data-switch-account]`, `[data-switch-suggest]`, `[data-in-use]`, `[data-limit]`). What the suites read instead:
 //   - a slim row of agent marks, `[data-model-tray] [data-switch-agent=<agent>]` (aria-label = the agent's name, aria-pressed when it
 //     narrows the list), with a `[data-limit-mark=<tone>]` dot when one of its accounts is limited or low;
-//   - an account with siblings is a quiet group heading over its models ("Claude · Work · 80% left"); Switch agent opens with the suggested
-//     account as the first heading and its first model highlighted (aria-selected);
+//   - ticket 1402: an agent with several accounts shows ONE model list, of the account in view, under an account row
+//     (`[data-account-row]`, one `[data-account-pick=<id>]` button per account: its short name, `[data-account-limit]`, aria-pressed = in
+//     view, `data-in-use` = the chat's own); Switch agent opens with the suggested account in view, its list under the heading
+//     "Claude · Work · 80% left" and its first model highlighted (aria-selected);
 //   - a model row's DOM id ends in `-opt-<accountId>:<model>`, and the chat's current row carries the "In use" check.
 // Each export is a plain page function: suites pass it to M.eval as `(${fn})(args)`, and the renderer test runs the same function on the
 // real picker (apps/renderer/src/composer/switcher/livePickerDom.test.tsx), so a later markup change fails a fast test, not only a live run.
@@ -23,6 +25,20 @@ export function trayGroups(inUseLabel) {
       inUse: rows.some((o) => !!o.querySelector(`[aria-label="${inUseLabel}"]`)),
       firstSelected: rows[0]?.getAttribute('aria-selected') === 'true',
       rows: rows.map(text),
+    };
+  });
+}
+
+/** Ticket 1402: the open tray's account row: each account's id, short name, limit words, whether it is in view and whether the chat uses it. */
+export function accountRow() {
+  const row = document.querySelector('[data-model-tray] [data-account-row]');
+  if (!row) return [];
+  const text = (e) => String(e?.innerText ?? e?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  return [...row.querySelectorAll('[data-account-pick]')].map((b) => {
+    const lim = b.querySelector('[data-account-limit]');
+    return {
+      id: b.getAttribute('data-account-pick'), name: text(b.querySelector('.font-medium')), limit: text(lim),
+      hot: !!lim && /attn/.test(lim.className), pressed: b.getAttribute('aria-pressed') === 'true', inUse: b.hasAttribute('data-in-use'),
     };
   });
 }
@@ -67,6 +83,10 @@ export function pickInTray(re, account) {
     if (!tray) return false;
     const mine = [...tray.querySelectorAll('[role=option]')].find((o) => enabled(o) && (o.id || '').includes(`-opt-${account.id}:`));
     if (mine) { mine.click(); closeTray(); return true; }
+    // Ticket 1402: the account row switches in one click (a started chat: the account-move warning takes the tray's place).
+    const pick = tray.querySelector(`[data-account-row] [data-account-pick="${account.id}"]`);
+    if (pick && pick.getAttribute('aria-pressed') !== 'true') { pick.click(); return !document.querySelector('[data-model-tray]'); }
+    if (pick) return false;
     const mark = tray.querySelector(`[data-switch-agent="${account.agent}"]`);
     if (mark && mark.getAttribute('aria-pressed') !== 'true') mark.click();
     return false;

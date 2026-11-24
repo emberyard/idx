@@ -5,3 +5,6 @@ export function agentMark(agent: string): { pressed: boolean; limit: string | nu
 export function showAgent(agent: string): boolean;
 export function pickInTray(re: string | null, account?: { id: string; agent: string } | null): boolean;
 export function closeTray(): boolean;
+/** Ticket 1402: one account of the open tray's account row. */
+export interface AccountRowItem { id: string; name: string; limit: string; hot: boolean; pressed: boolean; inUse: boolean }
+export function accountRow(): AccountRowItem[];
