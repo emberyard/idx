@@ -450,21 +450,23 @@ function bindingWindow(a: ReturnType<typeof stripAccounts>[number]): { pct: numb
 const LOW_LEFT = 30;
 
 /**
- * IDX-1403: the name an account goes by on a Limits row. One account of a CLI: the CLI's name. Several: the account's own name, which already
+ * ticket 1403: the name an account goes by on a Limits row. One account of a CLI: the CLI's name. Several: the account's own name, which already
  * says the CLI when the person put it there ("Main Claude Sub"), else "Claude · Work". The mark beside it names the CLI either way.
  */
 export function limitRowName(agentName: string, accountLabel: string, several: boolean): string {
   if (!several) return agentName;
   const label = accountLabel.trim();
   if (label === '') return agentName;
-  return label.toLowerCase().includes(agentName.toLowerCase()) ? label : `${agentName} \u00b7 ${label}`;
+  // A whole word only: "Claudette" is not "Claude".
+  const says = new RegExp(`(^|[^\\p{L}\\p{N}])${agentName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}\\p{N}])`, 'iu').test(label);
+  return says ? label : `${agentName} \u00b7 ${label}`;
 }
 
-/** IDX-1403: one word for a week on every Limits row: Claude's "This week" and Grok's or Antigravity's "Weekly limit" read alike. */
+/** ticket 1403: one word for a week on every Limits row: Claude's "This week" and Grok's or Antigravity's "Weekly limit" read alike. */
 const limitWindowName = (label: string): string => label.replace(/^This week\b/, USAGE_LIMIT_LABELS.weekly);
 
 /**
- * One row for each account (IDX-1403, read at a glance): its mark and name on the first line with what is left at the right; a 3 px bar that
+ * One row for each account (ticket 1403, read at a glance): its mark and name on the first line with what is left at the right; a 3 px bar that
  * fills with what is LEFT (the same thing the words say, so an empty plan shows an empty track, not a loud full bar); then one plain line with
  * the window and its reset on every account. A key-billed account says how it is billed; an account with no reading shows its name only.
  */
@@ -519,9 +521,10 @@ function LimitsBlock({ sessionId }: { sessionId: string }) {
               {windowLine ? (
                 <p data-limit-window className="ml-6.5 min-w-0 text-caption leading-snug font-normal text-subtle-foreground [overflow-wrap:anywhere]">
                   {windowLine}
-                  {own ? <>{' '}<ContinueWithAccount sessionId={sessionId} label={CHAT_INFO.limits.switchAccount} link /></> : null}
                 </p>
               ) : null}
+              {/* ticket 1403: its own line, so it never wraps away from a stray "·" under a long reset line. */}
+              {own && win ? <p className="ml-6.5 type-caption font-normal"><ContinueWithAccount sessionId={sessionId} label={CHAT_INFO.limits.switchAccount} link /></p> : null}
             </li>
           );
         })}

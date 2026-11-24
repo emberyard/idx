@@ -2793,7 +2793,7 @@ export const CHAT_INFO = {
     payPerUse: 'Pay per use',
     /** IDX-1403: the figure at the right of a Limits row. The window and its reset are the line under it ("Weekly limit · Resets Fri 3:30"). */
     left: (pct: number): string => `${pct}% left`,
-    switchAccount: 'switch account',
+    switchAccount: 'Switch account',
     resets: (when: string): string => `Resets ${when}`,
     reached: 'Limit reached',
     open: 'Every account',
@@ -6900,6 +6900,8 @@ export const USAGE_READERS = {
     command: 'cursor-agent',
     source: 'cursor usage',
     pools: { plan: 'Plan', cursor: 'Cursor Models', other: 'Other Models', onDemand: 'On-demand' },
+    /** The ids the Cursor reader gives its billing-cycle pools (ticket 1403: never labelled "Weekly" though they end in `_weekly`). */
+    windowIds: ['plan_weekly', 'cursor_models_weekly', 'other_models_weekly'] as const,
     /** The dashboard rejects cookie reads that do not come from its own site. */
     site: 'https://cursor.com',
     signedOut: 'Cursor is not signed in. Run cursor-agent login in a terminal.',
@@ -7060,7 +7062,7 @@ export function usageLimitLabel(id: string, resetsAt?: number): { role: UsageLim
     // IDX-1403: "claude_and_gpt_models_weekly" read "claude And Gpt Models" on the Details Limits row. One plain name for every model group.
     // Antigravity's bucket is a real week; Cursor's pools (Plan, Cursor Models, Other Models) run on its billing cycle, so they never say "Weekly".
     const name = modelGroupName(id.slice(0, -'_weekly'.length));
-    const cursorPool = (Object.values(USAGE_READERS.cursor.pools) as string[]).includes(name);
+    const cursorPool = (USAGE_READERS.cursor.windowIds as readonly string[]).includes(id);
     return { role: 'weekly', label: cursorPool ? name : `${USAGE_LIMIT_LABELS.weekly} \u00b7 ${name}`, short: name, tooltip: raw };
   }
   if (id === 'seven_day' || id.startsWith('seven_day') || id === 'weekly') {
