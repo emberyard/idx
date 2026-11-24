@@ -8,7 +8,7 @@ const dub = makeProfile({ id: 'd', label: 'Claude Dubmate', kind: 'claude-keycha
 const gem = makeProfile({ id: 'g', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' });
 const agy = makeProfile({ id: 'a', label: 'Antigravity Google', provider: 'gemini', kind: 'antigravity-google' });
 
-describe('IDX-1402 account tag beside a model', () => {
+describe('ticket 1402 account tag beside a model', () => {
   it('names the account only when its agent has several, by its short name', () => {
     const all = [main, second, dub, gem, agy];
     expect(accountTag(dub, all)).toBe('Dubmate');

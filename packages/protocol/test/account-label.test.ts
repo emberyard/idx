@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accountShortName, accountShortNames } from '../src/account-label';
+import { accountShortName, accountShortNames } from '../src/account-label.js';
 
 describe('IDX-1402 account short names', () => {
   it("the owner's three Claude accounts read Main, Second and Dubmate", () => {

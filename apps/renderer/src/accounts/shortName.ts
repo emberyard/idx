@@ -4,7 +4,7 @@ import type { Profile } from '../host/rpc';
 import { kindInfo } from '../store/profiles';
 
 /**
- * IDX-1402: the account names the app shows beside a model. One rule everywhere (composer chip, model picker, chat header, Details
+ * ticket 1402: the account names the app shows beside a model. One rule everywhere (composer chip, model picker, chat header, Details
  * "Agents in this chat", the reply's model line, the limits list): an agent with one account needs no account name; an agent with several
  * names each by its short name ("Main", "Second", "Dubmate"), unique among that agent's accounts.
  */
