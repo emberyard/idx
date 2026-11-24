@@ -10,7 +10,7 @@ import { foldMemory } from './foldMemory';
 import { detailsMemory } from '../details/detailsMemory';
 import { preloadMarkdown } from '../chat/LazyMarkdown';
 import { preload } from '../host/preload';
-import type { HostClient, Message, Project, SessionEvent, Snooze, LimitResume } from '../host/rpc';
+import type { HostClient, Message, Project, SessionEvent, Snooze, LimitResume, Profile } from '../host/rpc';
 import { DEFAULT_SIZES } from '../shell/layout';
 import { agentOf, modeForProject } from './modes';
 import { preferredModel } from '../composer/modelPrefs';
@@ -21,6 +21,7 @@ import { useTilesStore } from './tiles';
 import { noteSignals } from './liveSignal';
 import { adoptFromMain, shouldAdoptWindowEcho } from './adoptEcho';
 import { applyProjectChanged, applySessionEvents, applyWindowChanged } from './reduce';
+import { migratePickerHidden } from './agentSwitch';
 import { failed, navFromSaved, type History, type IdxState, type IdxStore, LOADING, READY } from './store';
 import { columnsFromSaved } from './columns';
 import { setTryRuns } from '../compare/tryHide';
@@ -288,16 +289,7 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     client.on('attention.changed', ({ items }) => set({ attention: items })),
     client.on('snooze.changed', ({ items }) => set({ snoozes: snoozeMap(items) })),
     // Ticket 1384: an agent found or gone on this Mac re-marks the account list.
-    client.on('profiles.changed', ({ profiles }) => set((s) => {
-      const list = sortProfiles(profiles);
-      const cur = list.find((p) => p.id === s.draft.profileId);
-      if (!cur || !isUnavailable(cur)) return { profiles: list };
-      // The new chat in front was on an agent that is gone now: it moves to one that runs, and says so once.
-      const next = list.find((p) => p.id === newChatAccount(list, s.activeProjectId).id);
-      if (!next) return { profiles: list };
-      const note = AGENT_PRESENCE.fellBack(AGENT_CHOICE_LABEL[agentChoiceOf(cur)], AGENT_CHOICE_LABEL[agentChoiceOf(next)]);
-      return { profiles: list, draft: { ...s.draft, profileId: next.id, model: null, modelAgent: undefined, mode: modeForProject(s.activeProjectId, agentOf(next.provider)), switchNote: note } };
-    })),
+    client.on('profiles.changed', ({ profiles }) => set((s) => profilesPatch(s, profiles))),
     client.on('limitResume.changed', ({ items }) => set({ resumeAt: Object.fromEntries(items.map((x) => [x.sessionId, x])) })),
     // Ticket 1382: chats that carried on by themselves after a launch: one notice, with the list of active chats behind it.
     client.on('restart.carriedOn', (c) => { if (get().windowKind !== 'view') showCarriedOn(c, openActive); }),
@@ -466,6 +458,12 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     if (get().windowKind !== 'view') void takeReturned(client, store);
     // Ticket 1382: a window that opened after the carry-on pass still gets its one notice.
     if (get().windowKind !== 'view') void client.call('session.restartCarriedOn', {}).then((c) => showCarriedOn(c, openActive), () => undefined);
+    // Ticket 1387: an agent hidden in the model picker before becomes switched off, once (an older host without the setting: nothing).
+    if (get().windowKind !== 'view') void migratePickerHidden(client).then(async (moved) => {
+      if (moved.length === 0) return;
+      const list = await client.call('profile.list', {});
+      set((s) => profilesPatch(s, list));
+    }).catch(() => undefined);
   } catch (e) {
     set({ boot: failed(e) });
   }
@@ -493,4 +491,18 @@ export async function refresh(client: HostClient, store: IdxStore): Promise<void
   } catch {
     // The connection dropped again; the next reconnect retries.
   }
+}
+
+/**
+ * Ticket 1384/1387: a new account list (the host re-sent it, or this window asked after a switch). When the new chat in front was on
+ * an agent that is now missing or switched off, it moves to one that runs and says so once.
+ */
+export function profilesPatch(s: Pick<IdxState, 'draft' | 'activeProjectId'>, profiles: readonly Profile[]): Partial<IdxState> {
+  const list = sortProfiles([...profiles]);
+  const cur = list.find((p) => p.id === s.draft.profileId);
+  if (!cur || !isUnavailable(cur)) return { profiles: list };
+  const next = list.find((p) => p.id === newChatAccount(list, s.activeProjectId).id);
+  if (!next || isUnavailable(next)) return { profiles: list };
+  const note = AGENT_PRESENCE.fellBack(AGENT_CHOICE_LABEL[agentChoiceOf(cur)], AGENT_CHOICE_LABEL[agentChoiceOf(next)]);
+  return { profiles: list, draft: { ...s.draft, profileId: next.id, model: null, modelAgent: undefined, mode: modeForProject(s.activeProjectId, agentOf(next.provider)), switchNote: note } };
 }

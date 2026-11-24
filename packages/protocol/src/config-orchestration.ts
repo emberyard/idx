@@ -102,6 +102,7 @@ export const ORCHESTRATION = {
     machineFull: 'Too many workers are running on this Mac. This one waits in the queue.',
     gone: 'That worker is not here any more.',
     // Ticket 1384
+    agentOff: (name: string) => `${name} is switched off. Turn it on in Settings, or start the worker on another agent.`,
     agentGone: (name: string) => `${name} is not installed on this Mac. Start the worker on another agent.`,
     metered: 'That account is billed per token. Confirm it first.',
     quota: 'That account is near its usage limit. Choose another account or confirm.',

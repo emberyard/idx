@@ -79,7 +79,7 @@ export function switchAccount(p: Profile, usage: AccountUsage | undefined, now: 
 export function pickerProfiles(profiles: readonly Profile[], currentId: string | null): { shown: Profile[]; missing: AgentChoice[] } {
   const shown = profiles.filter((p) => p.available !== false || p.id === currentId);
   const have = new Set(shown.map((p) => kindInfo(p).agent));
-  const gone = new Set(profiles.filter((p) => p.available === false && !have.has(kindInfo(p).agent)).map((p) => kindInfo(p).agent));
+  const gone = new Set(profiles.filter((p) => p.available === false && p.off !== true && !have.has(kindInfo(p).agent)).map((p) => kindInfo(p).agent));
   return { shown, missing: AGENT_ORDER.filter((a) => gone.has(a)) };
 }
 

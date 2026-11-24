@@ -7701,7 +7701,39 @@ export const AGENT_PRESENCE = {
   /** Settings › What the app can do, for an agent row that is on but cannot run here. */
   notInstalledState: 'Not installed',
   notInstalledLine: (name: string) => `Available when ${name} is installed on this Mac.`,
+  /** Ticket 1387: the link beside a dimmed Not installed switch. */
+  howToAdd: 'How to add',
+  /** Ticket 1387: Settings › Agents and accounts, one switch per agent. */
+  switchesTitle: 'Agents on this Mac',
+  switchesHelp: 'An agent that is off is never looked for, offered or run. Its chats stay readable. Turning it on brings everything back.',
+  switchLabel: (name: string) => `${name} on or off`,
+  notInstalledShort: 'Not installed',
+  /** The line in a chat (and on the phone) whose agent is switched off, with a link to Settings. */
+  offLine: (name: string) => `${name} is switched off. Turn it on in Settings to continue.`,
+  offLink: 'Open Settings',
+  offShort: (name: string) => `${name} is switched off.`,
+  /** A chat whose agent is not installed here (desktop and phone). */
+  missingLine: (name: string) => `${name} is not installed on this Mac. Install it to continue this chat.`,
+  /** The phone says "on the Mac": the switch lives there. */
+  phoneOffLine: (name: string) => `${name} is switched off on the Mac. Turn it on there to continue.`,
+  phoneMissingLine: (name: string) => `${name} is not installed on the Mac.`,
+  /** Not a block: said under the switch when the last agent that works is switched off. */
+  lastOff: (name: string) => `${name} was the last agent on. New chats need one agent on.`,
+  /** New chat, when no agent is on. */
+  allOff: 'Every agent is switched off. Turn one on to start a chat.',
 } as const;
+
+/** Ticket 1387: whether the person switched this agent off (the host also counts the Labs Codex switch and the old Kimi and OpenCode switches). */
+export function agentSwitchedOff(s: { agentsOff?: readonly string[] | undefined; kimiEnabled?: boolean | undefined; opencodeEnabled?: boolean | undefined } | null | undefined, agent: string): boolean {
+  if (!s) return false;
+  if (s.agentsOff?.includes(agent)) return true;
+  if (agent === 'kimi') return s.kimiEnabled === false;
+  if (agent === 'opencode') return s.opencodeEnabled === false;
+  return false;
+}
+
+/** Ticket 1387: the agents with an on/off switch, in the order Settings lists them. */
+export const SWITCHABLE_AGENTS = ['claude', 'codex', 'gemini', 'antigravity', 'grok', 'cursor', 'kimi', 'opencode', 'dsh'] as const;
 
 export const CODEX_CLI = {
   /** The empty folder the promptless model-list and limits probe runs in, under the data root. */

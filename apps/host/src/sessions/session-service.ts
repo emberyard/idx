@@ -107,7 +107,7 @@ import type { UsageLedger } from '../usage/usage-ledger.js';
 import { scheduledJobs } from '@idx/protocol/scheduled';
 import type { MemoryDelivery } from '@idx/protocol/app-memory';
 import { copyWanted } from '@idx/protocol/config-worktree';
-import { SMART_TITLES, ENV_PHONE_DEFAULT_OFF, APPROVALS, CLI_BRIDGE, BACKGROUND_JOBS, TASK_ENDS, SCHEDULED_WORK, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, RESTART_RESUME, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
+import { AGENT_PRESENCE, AGENT_CHOICE_LABEL, SMART_TITLES, ENV_PHONE_DEFAULT_OFF, APPROVALS, CLI_BRIDGE, BACKGROUND_JOBS, TASK_ENDS, SCHEDULED_WORK, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, RESTART_RESUME, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 
 /** IDX-625: where a chat works. `host` is a value now so a later remote host is data, not a rewrite. */
@@ -162,6 +162,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly agentGone?: ((agent: string) => boolean) | undefined;
   /** Ticket 1384: resolves once the first look at the agents is done (bounded by the caller). */
   readonly agentsKnown?: (() => Promise<void>) | undefined;
+  /** Ticket 1387: the person switched this agent off. No process starts for it; smart titles never use it. */
+  readonly agentOff?: ((agent: string) => boolean) | undefined;
   /** Ticket 1382: chats that carried on by themselves after a launch (the windows show one notice). */
   readonly restartCarriedOn?: ((sessionIds: readonly string[]) => void) | undefined;
   /** IDX-707: the env `!` commands start from (tests pass a fixed fake one; the host leaves it unset = its own env). */
@@ -640,7 +642,7 @@ export class SessionService {
     });
     this.smartTitles = new SmartTitles({
       now: () => this.deps.now(),
-      engine: () => this.deps.settings?.get().smartTitles ?? smartTitleDefault(process.env),
+      engine: () => { const e = this.deps.settings?.get().smartTitles ?? smartTitleDefault(process.env); return e === 'gemini' && this.deps.agentOff?.('gemini') === true ? 'off' : e; }, // Ticket 1387: never a switched-off agent
       complete: (input) => completeFor(this.deps.settings?.get().smartTitles ?? smartTitleDefault(process.env), input),
       getSession: (id) => this.store.getSession(id),
       messagesSince: (id, after) => this.store.messagesSince(id, after),
@@ -1162,6 +1164,8 @@ export class SessionService {
     if (session.archived) throw conflict('Session is archived');
     // IDX-77: one writer at a time: while the chat continues in a terminal, IDX never writes to it.
     if (session.handoff) throw conflict(CHAT_SYNC.lockedMessage);
+    const off = this.agentOffFor(session); // Ticket 1387: a chat on a switched-off agent stays readable; nothing is sent
+    if (off) throw conflict(AGENT_PRESENCE.offLine(AGENT_CHOICE_LABEL[off as keyof typeof AGENT_CHOICE_LABEL] ?? off));
     // IDX-63/77: never write on top of turns a terminal (or another app) added; reload them first (and restart a stale CLI).
     await this.syncFromStore(id);
     // IDX-77: a baseline before IDX's first turn, so rows another writer adds during it are read back at turn end.
@@ -3506,6 +3510,25 @@ export class SessionService {
   }
 
   /** Ticket 1384: the chat's agent is known to be missing or broken on this Mac (an added ACP agent is not looked at here). */
+  /** Ticket 1387: after a switch, stop the idle processes of switched-off agents (a working turn is left to finish). Returns the ids stopped. */
+  async stopSwitchedOff(): Promise<string[]> {
+    const stopped: string[] = [];
+    for (const id of [...this.live.keys()]) {
+      const s = this.store.getSession(id);
+      if (!s || !this.agentOffFor(s) || s.status === 'working') continue;
+      await this.stop(id).catch(() => undefined);
+      stopped.push(id);
+    }
+    return stopped;
+  }
+
+  /** Ticket 1387: the chat's agent is switched off (Settings › Agents and accounts). */
+  private agentOffFor(s: Session): string | null {
+    if (!this.deps.agentOff || s.kind === 'shell' || s.kind === 'acp') return null;
+    const agent = this.agyAgent(s) ? 'antigravity' : s.kind;
+    return this.deps.agentOff(agent) ? agent : null;
+  }
+
   private agentGoneFor(s: Session): boolean {
     if (!this.deps.agentGone || s.kind === 'shell' || s.kind === 'acp') return false;
     return this.deps.agentGone(this.agyAgent(s) ? 'antigravity' : s.kind);
@@ -3607,6 +3630,8 @@ export class SessionService {
 
   private async launchOnce(session: Session, from: LaunchFrom): Promise<void> {
     if (session.kind === 'codex') this.requireCodex(session.projectId); // IDX-1167: no Codex process while the switch is Off
+    const off = this.agentOffFor(session); // Ticket 1387: no process for an agent the person switched off
+    if (off) throw invalid(AGENT_PRESENCE.offLine(AGENT_CHOICE_LABEL[off as keyof typeof AGENT_CHOICE_LABEL] ?? off));
     await loginEnvReady(); // IDX-96: every driver (Claude, Gemini ACP, agy) spawns with the merged login env
     const cliPath = await this.ensureCli(session.kind);
     let existing = this.live.get(session.id);
