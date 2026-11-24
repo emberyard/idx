@@ -308,7 +308,7 @@ export class RecallIndex {
 
   /** IDX-1405: Kimi and OpenCode, read whole through their read-only readers, again only when a chat's fingerprint changes. */
   private async wholeChats(h: RecallHomes, out: PassResult): Promise<void> {
-    const { chats, unreadable } = await listWholeChats(h);
+    const { chats, unreadable, complete } = await listWholeChats(h);
     for (const u of unreadable) if (!out.unreadable.some((x) => x.cli === u.cli)) out.unreadable.push(u);
     const seen = new Set<string>();
     for (const c of chats) {
@@ -317,6 +317,7 @@ export class RecallIndex {
       const fp = `fp:${sha1(c.fingerprint)}`;
       const got = this.db.prepare('SELECT id, group_key FROM chats WHERE key = ?').get(c.key) as { id: number; group_key: string } | undefined;
       if (got && got.group_key === fp) continue;
+      await yieldNow(RECALL.limits.yieldMs); // one chat at a time, the host's other work goes first
       let said: Said[];
       try { said = await c.read(); } catch (err) {
         if (!out.unreadable.some((x) => x.cli === c.cli)) out.unreadable.push({ cli: c.cli, reason: err instanceof Error ? err.message.slice(0, RECALL.text.reasonChars) : 'unreadable' });
@@ -335,9 +336,9 @@ export class RecallIndex {
           .run(c.folder, oneLine(scrubSecrets(c.title || first), RECALL.text.titleChars), oneLine(first, RECALL.text.firstPromptChars), c.startedAt, c.updatedAt, texts.length, fp, id);
       })();
     }
-    const failed = new Set(unreadable.map((u) => u.cli));
+    // Only a store that listed fine and completely can say a chat is gone (a busy, broken or capped store keeps its rows).
     for (const r of this.db.prepare("SELECT id, key, cli FROM chats WHERE cli IN ('kimi', 'opencode')").all() as Array<{ id: number; key: string; cli: RecallCli }>) {
-      if (!seen.has(r.key) && !failed.has(r.cli)) this.dropChat(r.id);
+      if (!seen.has(r.key) && complete.has(r.cli)) this.dropChat(r.id);
     }
   }
 

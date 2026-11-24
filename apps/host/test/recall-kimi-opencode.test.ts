@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { RECALL } from '@idx/protocol/config-recall';
+import { OUTSIDE_CHATS } from '@idx/protocol/config';
 import { RecallIndex } from '../src/recall/recall-index.js';
 import { recallHomes } from '../src/recall/sources.js';
 
@@ -72,5 +73,28 @@ describe('IDX-1405 Kimi and OpenCode in Past chats', () => {
     await idx.pass(recallHomes(home, {}));
     expect(idx.recent({ limit: 10 }).map((h) => h.nativeId).sort()).toEqual(['k-one', 'oc-1']);
     idx.close();
+  });
+
+  it('a store that cannot be read keeps its chats and is named; one past the size cap is listed by its title, never loaded', async () => {
+    const { root, home, db } = stores();
+    const idx = new RecallIndex(join(root, 'recall.db'));
+    await idx.pass(recallHomes(home, {}));
+    expect(idx.recent({ limit: 10 }).length).toBe(3);
+    // OpenCode's file is replaced by something that is not a database (mid-write, a new format): nothing is dropped.
+    writeFileSync(db, 'not a database');
+    const r = await idx.pass(recallHomes(home, {}));
+    expect(r.unreadable.map((u) => u.cli)).toContain('opencode');
+    expect(idx.recent({ cli: 'opencode', limit: 10 }).map((h) => h.nativeId)).toEqual(['oc-1']);
+    idx.close();
+    // A Kimi wire log over the cap: title only.
+    const big = stores();
+    const wire = join(big.home, '.kimi-code', 'sessions', 'wd_k-one', 'k-one', 'agents', 'main', 'wire.jsonl');
+    writeFileSync(wire, `${readFileSync(wire, 'utf8')}${' '.repeat(OUTSIDE_CHATS.maxParseBytes + 1)}\n`);
+    const idx2 = new RecallIndex(join(big.root, 'recall.db'));
+    await idx2.pass(recallHomes(big.home, {}));
+    const one = idx2.recent({ limit: 10 }).find((h) => h.nativeId === 'k-one')!;
+    expect(idx2.read({ id: one.id })?.messages.map((m) => m.text)).toEqual(['Kimi question about PLOVER-21']);
+    expect(idx2.search({ query: 'answer' }).some((h) => h.nativeId === 'k-one')).toBe(false);
+    idx2.close();
   });
 });

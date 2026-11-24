@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 import { parseGeminiConversation } from '@idx/adapter-gemini';
 import { RECALL, type RecallCliId as RecallCli } from '@idx/protocol/config-recall';
-import { listKimi, listOpenCode, parseKimi, parseOpenCode } from '../outside/stores.js';
+import { listKimi, listOpenCode, opencodeDbPath, parseKimi, parseOpenCode } from '../outside/stores.js';
+import { OUTSIDE_CHATS } from '@idx/protocol/config';
 
 /**
  * IDX-920: where each CLI keeps its chats on this Mac, and how one line of each store reads. Shapes verified 4 Nov 2026 on real stores
@@ -49,28 +50,52 @@ export function recallHomes(home: string, env: Record<string, string | undefined
  * read-only readers as Chats started elsewhere, and only again when its fingerprint changes.
  */
 export interface WholeChat { cli: RecallCli; key: string; nativeId: string; folder: string; title: string; startedAt: number; updatedAt: number; fingerprint: string; read(): Promise<Said[]> }
-export async function listWholeChats(h: RecallHomes): Promise<{ chats: WholeChat[]; unreadable: Array<{ cli: RecallCli; reason: string }> }> {
+/** The outcome of listing one whole-chat store: `complete` = every chat it has was listed (under the cap), so one missing from it is gone. */
+export interface WholeList { chats: WholeChat[]; unreadable: Array<{ cli: RecallCli; reason: string }>; complete: Set<RecallCli> }
+export async function listWholeChats(h: RecallHomes): Promise<WholeList> {
   const chats: WholeChat[] = [];
   const unreadable: Array<{ cli: RecallCli; reason: string }> = [];
+  const complete = new Set<RecallCli>();
   const said = (messages: ReadonlyArray<{ role: string; parts: ReadonlyArray<{ type: string; text?: string }> }>): Said[] => messages.flatMap((m) => {
     if (m.role !== 'user' && m.role !== 'assistant') return [];
     const text = m.parts.flatMap((p) => (p.type === 'text' && typeof p.text === 'string' ? [p.text] : [])).join('\n').trim();
     return text ? [{ role: m.role, text, ts: 0 }] : [];
   });
   const stores = { home: h.home, grokHome: h.grok, cursorHome: h.cursor, kimiHome: h.kimi ?? '', opencodeHome: h.opencode ?? '', geminiHome: h.gemini };
-  const add = async (cli: 'kimi' | 'opencode', list: () => Promise<Array<{ nativeId: string; file: string; folder?: string | undefined; title?: string | undefined; firstPrompt?: string | undefined; createdAt?: number | undefined; lastModified: number; fingerprint: string }>>, parse: (file: string) => Promise<{ messages: Array<{ role: string; parts: Array<{ type: string; text?: string }> }> }>) => {
+  type Listed = { nativeId: string; file: string; folder?: string | undefined; title?: string | undefined; firstPrompt?: string | undefined; createdAt?: number | undefined; lastModified: number; fingerprint: string; size: number; storeCount?: number | undefined };
+  const add = async (cli: 'kimi' | 'opencode', probe: () => Promise<'absent' | 'ok'>, list: () => Promise<Listed[]>, parse: (file: string) => Promise<{ messages: Array<{ role: string; parts: Array<{ type: string; text?: string }> }> }>, tooBig: (f: Listed) => boolean) => {
     try {
-      for (const f of await list()) {
+      // The readers return nothing both for "no store" and "store could not be read": probe first, so a busy or broken store never
+      // reads as "every chat is gone" (its rows stay; it is named as unreadable).
+      if ((await probe()) === 'absent') { complete.add(cli); return; }
+      const listed = await list();
+      for (const f of listed) {
+        const title = f.title ?? f.firstPrompt ?? '';
         chats.push({
-          cli, key: `${cli}:${f.nativeId}`, nativeId: f.nativeId, folder: f.folder ?? '', title: f.title ?? f.firstPrompt ?? '', startedAt: f.createdAt ?? 0,
-          updatedAt: Math.round(f.lastModified), fingerprint: f.fingerprint, read: async () => said((await parse(f.file)).messages as never),
+          cli, key: `${cli}:${f.nativeId}`, nativeId: f.nativeId, folder: f.folder ?? '', title, startedAt: f.createdAt ?? 0,
+          updatedAt: Math.round(f.lastModified), fingerprint: f.fingerprint,
+          // A chat over the size cap is listed by its title only (as Chats started elsewhere does), never loaded whole.
+          read: async () => (tooBig(f) ? (title ? [{ role: 'user' as const, text: title, ts: 0 }] : []) : said((await parse(f.file)).messages as never)),
         });
       }
+      if (listed.length < OUTSIDE_CHATS.scanLimit) complete.add(cli); // at the cap, older chats are simply not listed: none is dropped
     } catch (err) { unreadable.push({ cli, reason: err instanceof Error ? err.message.slice(0, RECALL.text.reasonChars) : 'unreadable' }); }
   };
-  if (h.kimi) await add('kimi', () => listKimi(stores, null), parseKimi as never);
-  if (h.opencode) await add('opencode', () => listOpenCode(stores, null), parseOpenCode as never);
-  return { chats, unreadable };
+  if (h.kimi) {
+    const indexFile = join(h.kimi, 'session_index.jsonl');
+    await add('kimi', async () => { if (!(await statOf(indexFile))) return 'absent'; await readFile(indexFile, { encoding: 'utf8', flag: 'r' }).then(() => undefined); return 'ok'; },
+      () => listKimi(stores, null), parseKimi as never, (f) => f.size > OUTSIDE_CHATS.maxParseBytes);
+  }
+  if (h.opencode) {
+    const dbFile = opencodeDbPath(stores);
+    await add('opencode', async () => {
+      if (!(await statOf(dbFile))) return 'absent';
+      const db = new Database(dbFile, { readonly: true, fileMustExist: true });
+      try { db.prepare('SELECT COUNT(*) FROM session_v2').get(); } finally { db.close(); }
+      return 'ok';
+    }, () => listOpenCode(stores, null), parseOpenCode as never, (f) => (f.storeCount ?? 0) > RECALL.limits.maxWholeChatMessages);
+  }
+  return { chats, unreadable, complete };
 }
 
 /** One chat file to index. `format` says how its lines read; `whole` = a single JSON document (read whole, capped). */

@@ -44,6 +44,8 @@ export const RECALL = {
    * `maxWholeFileBytes` is skipped and named.
    */
   limits: {
+    /** IDX-1405: an OpenCode chat with more messages than this is listed by its title only (never loaded whole). */
+    maxWholeChatMessages: 5000,
     /** IDX-1405: a Cursor chat's meta.json bigger than this is not read for its folder. */
     metaBytes: 64 * 1024,
     chunkBytes: 1 << 20,
