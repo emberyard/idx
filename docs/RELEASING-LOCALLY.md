@@ -54,3 +54,43 @@ Shipped assets (arm64 only, as before): `IDX-<v>-arm64.dmg`, `.dmg.blockmap`, `I
 - Choose the `main` option above and the commit to ship.
 - Run `local-publish.sh <version> --yes-publish`, then `promote.sh <version>` when satisfied.
 - Anything that asks for a password or Apple 2FA (none is needed today).
+
+## GitHub Actions on the owner's Mac Studio only (prepared, off)
+
+Ticket 1386. Actions is OFF on `emberyard/idx` and on the org (`enabled_repositories: none`) since 21 Nov. The workflow files are ready for the day it is switched on, and then every job runs on the self-hosted runner `mac-studio-emberyard` (org runner group "Default", labels `self-hosted, macOS, ARM64`), never on a GitHub-hosted machine. Self-hosted runner minutes are free per GitHub's billing page (read 24 Nov 2026: https://docs.github.com/en/billing/concepts/product-billing/github-actions).
+
+| Workflow | Trigger | Jobs (check names) | What runs |
+|---|---|---|---|
+| `ci-dev.yml` | PR into `dev` (not docs-only) | `ticket-key`, `gate` | the changelog fragment, the docs pack, then `scripts/dev/gate.mjs` (the local merge gate's light tier) on the test merge |
+| `ci.yml` | PR into `main`, push to `main` | `ticket-key` (PR), `gate` | the full suite: static release checks, typecheck, build, headless smoke, every test suite; promotion checks on a PR |
+| `release.yml`, `promote.yml`, `nightly.yml` | `workflow_dispatch` only, `confirm=run` | as before | inert: releases are `local-release.sh` / `local-publish.sh` / `promote.sh`, the Nightly is the launchd updater |
+
+Rules, enforced by `scripts/ci/no-hosted-runners.mjs` (gate always set, `pnpm lint`): `runs-on` exactly `[self-hosted, macOS, ARM64]`; no reusable-workflow jobs, runner matrices, containers or services; no artifacts, no actions cache, no `actions/setup-*` or `pnpm/action-setup` (`scripts/ci/mac-toolchain.sh` uses nvm's node and corepack's pnpm with the network off); a `timeout-minutes` on every job; top-level `permissions: contents: read`; no `pull_request_target`; no secrets in PR jobs. Heavy steps go through `scripts/ci/heavy.sh` (nice 10, capped workers, HOME and TMPDIR in the job's temp folder, refuses to run outside the runner's work folder or in `~/idx-wt/nightly`; set `IDX_SLOT_SH` in the runner's `.env` to share the heavy-job slots). One runner runs one job at a time: CI waits while another job holds it.
+
+The guard only checks the files on the branch. A pull request that edits a workflow back to `ubuntu-latest` would run that edit before any check fails it, so the org setting in step 1 below is the real lock.
+
+### Switch on, in order (each with its undo)
+
+| # | Step | Command or place | Undo |
+|---|---|---|---|
+| 1 | Org: disable standard GitHub-hosted runners | Org Settings, Actions, General, "Standard hosted runners": Disable for all repositories (Team and Enterprise plans; emberyard is on Enterprise). Changelog 25 Jun 2026: https://github.blog/changelog/2026-06-25-more-control-over-your-github-hosted-runners | same page, enable |
+| 2 | Budgets at $0 with a hard stop: Actions, and Packages (shares the storage allowance) | Org (or enterprise) Billing & Licensing, Budgets and alerts, New budget, Product-level, Actions, $0, tick "Stop usage when budget limit is reached"; same for Packages. https://docs.github.com/en/billing/how-tos/set-up-budgets | delete the budget |
+| 3 | Delete the old Linux caches (21 entries, 11.3 GB, all `node-cache-Linux-x64-pnpm-*` from 20-21 Nov) | `gh cache delete --all -R emberyard/idx` | none needed |
+| 4 | Runner group: only this repo, never public repos | `gh api -X PATCH orgs/emberyard/actions/runner-groups/1 -f visibility=selected -F allows_public_repositories=false` then `gh api -X PUT orgs/emberyard/actions/runner-groups/1/repositories/1413548678` | `-f visibility=all` |
+| 5 | Org: allow Actions for this repo only | `gh api -X PUT orgs/emberyard/actions/permissions -f enabled_repositories=selected -f allowed_actions=selected` then `gh api -X PUT orgs/emberyard/actions/permissions/repositories/1413548678` | `gh api -X PUT orgs/emberyard/actions/permissions -f enabled_repositories=none` |
+| 6 | Repo: enable, GitHub-owned actions only (the workflows use `actions/checkout` only) | `gh api -X PUT repos/emberyard/idx/actions/permissions -F enabled=true -f allowed_actions=selected` then `gh api -X PUT repos/emberyard/idx/actions/permissions/selected-actions -F github_owned_allowed=true -F verified_allowed=false` | `gh api -X PUT repos/emberyard/idx/actions/permissions -F enabled=false` |
+| 7 | Prove it: open a small PR into dev, then `gh run list -R emberyard/idx -L 3` and `gh api repos/emberyard/idx/actions/runs/<id>/jobs --jq '.jobs[] \| [.name,.runner_name,.conclusion]'`: every job must name `mac-studio-emberyard` | | step 6 undo |
+
+Turn off at any time with the step 6 undo (or step 5 for the whole org). Nothing else needs changing.
+
+Never make this runner available to a public repository: a public repo's pull request can run any code on the owner's Mac. `emberyard/idx-releases` is public. Check: `gh api orgs/emberyard/actions/runner-groups --jq '.runner_groups[] | [.id,.name,.visibility,.allows_public_repositories]'` must show `false` for every group (24 Nov 2026: group 1 "Default", visibility `all`, `false`, holds `mac-studio-emberyard`; group 3 inherited from the enterprise, `false`, no runners).
+
+### What can still cost money once it is on
+
+| Item | How it stays at $0 |
+|---|---|
+| Hosted runner minutes | none in the files (guard); step 1 blocks the labels; step 2 stops usage at $0 |
+| Actions cache storage (10 GB per repo included, $0.07/GB-month above, only when the repo limit is raised above 10 GB) | no `actions/cache` or `cache:`; old caches deleted in step 3; repo limit stays 10 GB |
+| Artifact storage (shared with Packages, $0.25/GB-month above the allowance) | no `upload-artifact` (guard); budget in step 2 |
+| GitHub Packages | none published (0 packages, 24 Nov); budget in step 2 |
+| Logs | not billed storage on the billing page |

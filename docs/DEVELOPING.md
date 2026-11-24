@@ -379,7 +379,7 @@ These are the entry points a release or a live run calls. Each directory has mor
 - `scripts/live/nightly.sh` — Nightly full live run on `origin/main` in `~/idx-nightly`.
 - `scripts/live/stop-all.sh` — Stop the affected runner and its child processes.
 - `node scripts/live/record-coverage.mjs` — Refresh `coverage-map.json`. Refuses when the load is above 8.
-- `node scripts/headless/smoke.mjs` — Headless host smoke. CI runs it on Ubuntu. Guide: `docs/headless-host.md`.
+- `node scripts/headless/smoke.mjs` — Headless host smoke. CI on main runs it on the owner's Mac runner. Guide: `docs/headless-host.md`.
 - `scripts/headless/docker-smoke.sh` — The same proof in a container.
 - `node scripts/compat/snapshot.mjs` — Phone protocol snapshot. `--check` is a release cheap check.
 - `node scripts/batch/land.mjs` — Merge a list of pull requests into one worktree and open one pull request.
@@ -600,7 +600,7 @@ GitHub Actions is off for good (owner's order, 21 Nov 2026); every check runs on
 | Daily | `scripts/dev/daily.sh <report> [--sweep]` | nothing; the report is the result |
 | Before a stable release | `scripts/dev/pre-stable.sh` (lists it) | the stable release |
 
-Which test runs where is one file, `scripts/ci/test-tiers.json`: the safety set (blocking, per change when its paths change), the always set (blocking, on every change: lint rules and tree-reading tests) and the daily-only groups (never per change, except the tests the always set names). A full local run is `pnpm typecheck && pnpm test && pnpm build`; on a busy Mac run it through the daily script instead. The workflow files under `.github/workflows/` stay in the repo until the owner decides about self-hosted runners; nothing runs them.
+Which test runs where is one file, `scripts/ci/test-tiers.json`: the safety set (blocking, per change when its paths change), the always set (blocking, on every change: lint rules and tree-reading tests) and the daily-only groups (never per change, except the tests the always set names). A full local run is `pnpm typecheck && pnpm test && pnpm build`; on a busy Mac run it through the daily script instead. GitHub Actions stays off. The workflow files are prepared for the owner's Mac Studio runner only (ticket 1386): `ci-dev.yml` runs this per-change gate on pull requests into dev, `ci.yml` the full suite on main, and release, promote and nightly are manual and inert. No job may run on a GitHub-hosted machine: `node scripts/ci/no-hosted-runners.mjs` (always set and `pnpm lint`) fails if one could. How to switch Actions on and off, and what can still cost money: `docs/RELEASING-LOCALLY.md`.
 
 ## Remote runs: the full gate on throwaway cloud boxes (IDX-868)
 
@@ -650,7 +650,7 @@ nothing created. Who ran it: `IDX_AGENT_NAME`, else the CLI session id, else the
 and `ticket=none` without one).
 
 **What does not run remotely.** iOS simulators and anything Xcode, code signing and notarizing (the Mac runner keeps them), and the live
-Electron suites (`pnpm live:*`). No script in this tree starts those suites on Linux. `.github/workflows/platform.yml` is manual (`workflow_dispatch`) and runs `pnpm typecheck` and `pnpm test` on Ubuntu and Windows, with `continue-on-error: true`. It does not start Electron. Heavy local work still goes through the heavy-job lock.
+Electron suites (`pnpm live:*`). No script in this tree starts those suites on Linux. The Linux and Windows workflow (`platform.yml`) was removed with the ban on GitHub-hosted runners (ticket 1386); run Linux checks on a remote box (above). Heavy local work still goes through the heavy-job lock.
 
 **Fault drill.** `IDX_REMOTE_FAULT=refuse-delete` makes the first box's deletes fail on purpose: the run prints the loud block, the ledger
 marks the box and its cost unverified, and `pnpm remote:sweep --yes` removes it.
@@ -1535,7 +1535,7 @@ Account env values (e.g. `GEMINI_API_KEY` from Settings ▸ Accounts) are never 
 
 `node apps/host/dist/main.js --headless --data <dir> --bind <addr>` runs the host with no app window (Linux first). Binds
 loopback or a Tailscale address only; keys go to the Secret Service (`secret-tool`) or, loudly labelled, an owner-only key
-file; a systemd user unit is in `apps/host/deploy/`. CI runs `scripts/headless/smoke.mjs` on Ubuntu;
+file; a systemd user unit is in `apps/host/deploy/`. CI on main runs `scripts/headless/smoke.mjs` on the owner's Mac runner;
 `scripts/headless/docker-smoke.sh [keyring]` is the same proof in a container. Full guide: `docs/headless-host.md`.
 
 ## Licence status

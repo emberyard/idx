@@ -66,7 +66,7 @@ A coverage map older than 30 days is also called stale. Selection then uses the 
 
 ## Linux
 
-No script in this tree starts a live Electron suite on Linux. `.github/workflows/platform.yml` is manual (`workflow_dispatch`). Its jobs are "Linux typecheck and unit tests" and "Windows typecheck and unit tests" (`pnpm typecheck` and `pnpm test`, `continue-on-error: true`). They do not start Electron.
+No script in this tree starts a live Electron suite on Linux. The Linux and Windows workflow (`platform.yml`) was removed with the ban on GitHub-hosted runners (ticket 1386).
 
 ## What a failure means
 
