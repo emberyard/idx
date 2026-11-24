@@ -2,7 +2,7 @@ import { modelMatchMarks } from '@idx/protocol/model-search';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { Marked } from './Listbox';
-import { fitModelName, fontOf, measureText, useFontsVersion } from './tabFit';
+import { fitModelName, fontOf, measureText, roomOf, useFontsVersion } from './tabFit';
 
 /**
  * ticket 1370: one line of a model name that is never unreadable. When it does not fit, the MIDDLE goes and the end stays whole (the tag, size
@@ -20,7 +20,7 @@ export function ModelName({ text, query, className }: { text: string; query?: st
     if (!el) return undefined;
     const fit = () => {
       if (el.clientWidth <= 0) { setShown(text); return; }
-      avail.current = el.clientWidth;
+      avail.current = roomOf(el);
       const font = fontOf(el);
       setShown(fitModelName(text, avail.current, (s) => measureText(s, font)));
     };

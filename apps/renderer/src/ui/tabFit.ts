@@ -101,6 +101,25 @@ export function fitModelName(text: string, avail: number, measure: (s: string) =
 }
 
 /** The canvas font of an element (built from its parts: the computed `font` shorthand can be empty), with its letter spacing after a "|". */
+/**
+ * Ticket 1402: the room a cut text has, in fractional layout pixels. `clientWidth` is rounded DOWN, so a box exactly as wide as its text
+ * (47.05 px for "Claude", measured in the real app) read 47 and the text was cut ("Cl…de", "Op…5.5") with nothing actually missing. The
+ * computed width is the layout width (never scaled by a transform, unlike getBoundingClientRect), minus padding and border when it
+ * includes them. `ROOM_SLACK_PX` absorbs the canvas-vs-layout rounding noise only (a quarter pixel never hides a letter).
+ */
+export const ROOM_SLACK_PX = 0.25;
+export function roomOf(el: Element, reserve = 0): number {
+  const cs = getComputedStyle(el);
+  const w = parseFloat(cs.width);
+  if (Number.isFinite(w) && w > 0) {
+    const edge = cs.boxSizing !== 'content-box' ? ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth'].reduce((sum, k) => sum + (parseFloat(cs[k as 'paddingLeft']) || 0), 0) : 0;
+    return w - edge - reserve + ROOM_SLACK_PX;
+  }
+  // No computed width (a test DOM): the drawn width, else the rounded one.
+  const r = el.getBoundingClientRect().width;
+  return (r > 0 ? r : el.clientWidth) - reserve + ROOM_SLACK_PX;
+}
+
 export function fontOf(el: Element): string {
   const cs = getComputedStyle(el);
   const font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`.trim();

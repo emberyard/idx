@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { hostRpc, killLeftovers, launch, livePorts, log, openProject, quiet, rendererFor, results, sleep, until } from './lib.mjs';
 import { LIMIT_CONTINUE_COPY } from '../../packages/protocol/src/config-limit-continue.ts';
 import { MODEL_SWITCHER } from '../../packages/protocol/src/config.ts';
-import { agentMark, pickInTray, showAgent, trayGroups } from './picker-dom.mjs';
+import { accountRow, agentMark, pickInTray, showAgent, trayGroups } from './picker-dom.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-claudeaccts-'));
 mkdirSync(OUT, { recursive: true });
@@ -55,8 +55,9 @@ const boot = async () => {
 // Ticket 1379 (#1335): one column. The Claude mark narrows the list; each Claude account is then a heading ("Claude · Work · 80% left") over its
 // models, and the chat's current row carries the "In use" check. Read through picker-dom.mjs (also run on the real picker by a renderer test).
 const groups = () => M.eval(`(${trayGroups})(${q(MODEL_SWITCHER.copy.current)})`);
-const accountGroup = (gs, account) => gs.find((g) => g.accounts.includes(account.id) || g.label.split(' \u00b7 ')[1] === account.label);
-const claudeGroups = async () => { await until('Claude mark', () => M.eval(`(${showAgent})('claude')`), 5000); return until('Claude accounts as headings', async () => { const gs = await groups(); return gs.filter((g) => /^Claude \u00b7 /.test(g.label)).length >= 2 ? gs : null; }, 5000); };
+// Ticket 1402: an agent with several accounts lists its models ONCE, under an account row (one button per account with its limit, the
+// chat's own marked in use); read through picker-dom.mjs `accountRow`.
+const claudeAccounts = async () => { await until('Claude mark', () => M.eval(`(${showAgent})('claude')`), 5000); return until('Claude account row', async () => { const r = await M.eval(`(${accountRow})()`); return r.length >= 2 ? r : null; }, 5000); };
 
 try {
   // 1. First launch: the scan, then the two accounts.
@@ -105,13 +106,14 @@ try {
     await shot(`after-limit-chat-${z.n}.png`);
     // The picker from the model chip: one row per Claude account, each with its own state.
     await closeTray(); await M.eval(`document.querySelector('[data-picker=model]')?.click(); 0`); await until('tray', trayOpen, 5000);
-    const rows = await claudeGroups();
+    const rows = await claudeAccounts();
     const mark = await M.eval(`(${agentMark})('claude')`);
-    const st = accountGroup(rows, studio);
-    const wk = accountGroup(rows, work);
-    check(`${z.n}: the picker lists Studio and Work as their own headings`, !!st && !!wk, rows.map((g) => g.label));
-    check(`${z.n}: Studio's heading says Limit reached (never its old 61% left), holds the row in use, and the Claude mark has the limit dot`, /Limit reached/.test(st?.label ?? '') && !/61%/.test(st?.label ?? '') && st?.inUse === true && mark?.limit === 'limited', { st, mark });
-    check(`${z.n}: Work's heading shows Work's own percent`, /80% left/.test(wk?.label ?? '') && !/Limit reached/.test(wk?.label ?? ''), wk);
+    const st = rows.find((a) => a.id === studio.id);
+    const wk = rows.find((a) => a.id === work.id);
+    const listed = (await groups()).flatMap((g) => g.accounts);
+    check(`${z.n}: the picker's account row lists Studio and Work, and the models once (Studio's only)`, !!st && !!wk && listed.every((id) => id === studio.id), { rows, listed });
+    check(`${z.n}: Studio says Limit reached in amber (never its old 61% left), is in use, and the Claude mark has the limit dot`, /Limit reached/.test(st?.limit ?? '') && st?.hot === true && !/61%/.test(st?.limit ?? '') && st?.inUse === true && mark?.limit === 'limited', { st, mark });
+    check(`${z.n}: Work shows Work's own percent`, /80% left/.test(wk?.limit ?? '') && !/Limit reached/.test(wk?.limit ?? ''), wk);
     await shot(`after-picker-${z.n}.png`);
     await closeTray();
     // Switch agent: Work first, pre-selected, labelled with its agent, name and room.
