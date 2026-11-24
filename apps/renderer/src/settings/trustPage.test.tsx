@@ -39,7 +39,7 @@ describe('IDX-1165 Trust: layout only', () => {
     for (const k of keys) expect(document.querySelectorAll(`[data-setting-key="${k}"]`), k).toHaveLength(1);
     const sections = [...document.querySelectorAll('[data-settings-section]')].map((s) => s.getAttribute('data-settings-section'));
     expect(sections).toEqual(['New chats start in', 'When I’m away', 'When a chat runs without asking', 'Shell commands', 'Always allowed', 'Files IDX changed', 'Agents on this Mac']);
-    expect(document.querySelectorAll('[data-held-category]')).toHaveLength(11);
+    expect(document.querySelectorAll('[data-held-category]')).toHaveLength(12); // IDX-1406: + Touch IDX’s own data
   });
 
   it('a fresh install shows the defaults: Last used, every Run without asking kind Run and tell me, wait for me, Never (IDX-1183), cautious off', async () => {

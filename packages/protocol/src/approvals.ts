@@ -45,9 +45,69 @@ const appFile = new RegExp(APPROVALS.appDataFiles, 'i');
 const appLine = new RegExp(APPROVALS.appDataLine, 'i');
 /** IDX-1334: the reason shown when a request touches IDX's own data. */
 export const APP_DATA_REASON = (what: string): string => `Touches ${PRODUCT_NAME}'s own data (its connection file, secrets key or database): ${what}`;
-/** IDX-1334: a command line that names IDX's own data anywhere (a secret file of the app, or a data folder on its own). */
+/**
+ * IDX-1334: a command line that names IDX's own data (a secret file of the app, or a data folder on its own).
+ * IDX-1406: only in what the line acts on (`actionText`): a brief written with `cat > f <<EOF` that mentions the database, an
+ * `echo "never touch idx.db"` or a `# comment` is text, not an action. Paths in arguments, redirects, variables and `$( )` still count.
+ */
 export function namesAppData(command: string): boolean {
-  return appLine.test(command.toLowerCase().replace(/\\ /g, ' '));
+  return appLine.test(actionText(command).toLowerCase().replace(/\\ /g, ' '));
+}
+
+/** Programs whose here-doc body is run, not just written somewhere: the body is part of what the line does. */
+const HEREDOC_RUNNERS = /^(?:(?:ba|z|da|k)?sh|fish|eval|source|\.|python[\d.]*|node|perl|ruby|deno|bun|sqlite3|psql|mysql|osascript|sudo|env|xargs|ssh)$/;
+/** Programs whose words are only text they print. */
+const TEXT_PROGRAMS = new Set(['echo', 'printf', ':']);
+
+/** IDX-1406: the line with the bodies of here-docs that only feed text to a program (`cat > f <<EOF`, `tee f <<EOF`) left out. */
+function withoutTextHeredocBodies(cmd: string): string {
+  const re = /<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1/g;
+  let out = '';
+  let from = 0;
+  for (let m = re.exec(cmd); m; m = re.exec(cmd)) {
+    const nl = cmd.indexOf('\n', m.index);
+    if (nl < 0) break;
+    const lineStart = cmd.lastIndexOf('\n', m.index) + 1;
+    const before = cmd.slice(lineStart, m.index);
+    const step = (before.split(/&&|\|\||[;&|(]/).pop() ?? '').trim().split(/\s+/).filter((w) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w));
+    const prog = (step[0] ?? '').split('/').pop() ?? '';
+    const rest = cmd.slice(nl + 1);
+    const close = new RegExp(`^\\t*${m[2]}$`, 'm').exec(rest);
+    const end = close ? nl + 1 + close.index : cmd.length;
+    // An unquoted delimiter (`<<EOF`) still expands `$( )` and back-ticks in the body: those stay, the plain text goes.
+    if (!HEREDOC_RUNNERS.test(prog)) { out += cmd.slice(from, nl + 1) + (m[1] === '' ? (cmd.slice(nl + 1, end).match(/\$\([^)]*\)|`[^`]*`/g) ?? []).join('\n') + '\n' : ''); from = end; }
+    re.lastIndex = end;
+  }
+  return out + cmd.slice(from);
+}
+
+/** IDX-1406: the line with shell comments left out (`#` that starts a word, outside quotes, to the end of its line). */
+function withoutComments(cmd: string): string {
+  let out = '';
+  let quote: string | null = null;
+  for (let i = 0; i < cmd.length; i++) {
+    const c = cmd[i]!;
+    if (quote) { if (c === quote) quote = null; else if (c === '\\' && quote === '"') { out += c + (cmd[i + 1] ?? ''); i++; continue; } out += c; continue; }
+    if (c === '\\') { out += c + (cmd[i + 1] ?? ''); i++; continue; }
+    if (c === '\'' || c === '"') { quote = c; out += c; continue; }
+    if (c === '#' && (i === 0 || /[\s;&|(]/.test(cmd[i - 1]!))) { while (i < cmd.length && cmd[i] !== '\n') i++; out += '\n'; continue; }
+    out += c;
+  }
+  return out;
+}
+
+/**
+ * IDX-1406: what a shell line acts on, as text: every step's words and redirect targets, without the bodies of text here-docs,
+ * comments, and the words `echo` / `printf` only print (their redirect targets, and any `$( )` in them, stay).
+ */
+export function actionText(command: string): string {
+  const { segments } = splitCommand(withoutComments(withoutTextHeredocBodies(command)));
+  return segments.map((s) => {
+    const lead = s.words.findIndex((w) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w));
+    const prog = lead < 0 ? '' : (s.words[lead]!.split('/').pop() ?? '');
+    const words = TEXT_PROGRAMS.has(prog) ? [...s.words.slice(0, lead), ...s.words.slice(lead).filter((w) => /\$\(|`/.test(w))] : s.words;
+    return [...words, ...s.redirects].join(' ');
+  }).join('\n');
 }
 
 type Zone = 'app-data' | 'credential' | 'safeguard' | 'dotfile' | 'project' | 'scratch' | 'cli-scratch' | 'home' | 'outside' | 'unknown';

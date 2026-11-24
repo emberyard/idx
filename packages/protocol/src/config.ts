@@ -14,7 +14,7 @@
  */
 
 /** What a held request is, in one word. `learnable` = "Stop asking for this in this project" may be offered after enough Allows. */
-export type HeldCategory = 'publish' | 'secret' | 'spend' | 'force-push' | 'delete-outside' | 'remote-delete' | 'system' | 'guardrail' | 'write-outside' | 'pipe-to-shell' | 'download' | 'always-ask';
+export type HeldCategory = 'publish' | 'secret' | 'spend' | 'force-push' | 'delete-outside' | 'remote-delete' | 'system' | 'guardrail' | 'write-outside' | 'pipe-to-shell' | 'download' | 'app-data' | 'always-ask';
 
 /** The kinds the setting `approvalBypassHeld` can switch ("always ask" is the person's own list and is always held). */
 export type SettableHeld = Exclude<HeldCategory, 'always-ask'>;
@@ -33,6 +33,8 @@ export const BYPASS_HELD = {
     guardrail: { label: 'Change a safeguard', examples: 'Hooks, agent instruction files, your shell start-up file.', learnable: true },
     'pipe-to-shell': { label: 'Run a downloaded script', examples: 'A download piped straight into a shell.', learnable: true },
     download: { label: 'Download a model', examples: 'ollama pull.', learnable: true },
+    // IDX-1406 (was IDX-1334: always held): opt-in like every other kind. Matches only what a command acts on, never here-doc text, echo / printf words or comments.
+    'app-data': { label: 'Touch IDX’s own data', examples: 'Its database, connection file or secrets key.', learnable: true },
     'always-ask': { label: 'A kind you asked to always be asked for', examples: 'Settings ▸ Diagnostics ▸ Approvals ▸ Always ask for this kind', learnable: false },
   } as Readonly<Record<HeldCategory, { label: string; examples: string; learnable: boolean }>>,
   /**
@@ -41,12 +43,12 @@ export const BYPASS_HELD = {
    */
   defaultHeld: [] as readonly SettableHeld[],
   /** IDX-916: the order of the per-kind rows in Settings ▸ Trust & permissions ▸ Bypass (the five that cost the most first). */
-  rowOrder: ['publish', 'secret', 'force-push', 'delete-outside', 'spend', 'remote-delete', 'system', 'guardrail', 'write-outside', 'pipe-to-shell', 'download'] as readonly SettableHeld[],
-  /** IDX-1165 (wave 4): the 11 kinds grouped by how bad a surprise is, in the order Settings ▸ Trust lists them. The order within a group is `rowOrder`'s. */
+  rowOrder: ['publish', 'secret', 'force-push', 'delete-outside', 'spend', 'remote-delete', 'system', 'guardrail', 'write-outside', 'pipe-to-shell', 'download', 'app-data'] as readonly SettableHeld[],
+  /** IDX-1165 (wave 4): the 12 kinds (IDX-1406: + app-data) grouped by how bad a surprise is, in the order Settings ▸ Trust lists them. The order within a group is `rowOrder`'s. */
   groups: [
     { id: 'money', label: 'Money and secrets', kinds: ['spend', 'secret', 'publish'] },
     { id: 'undo', label: 'Can’t undo', kinds: ['force-push', 'remote-delete', 'delete-outside'] },
-    { id: 'outside', label: 'Reaches outside', kinds: ['write-outside', 'system', 'guardrail', 'pipe-to-shell', 'download'] },
+    { id: 'outside', label: 'Reaches outside', kinds: ['write-outside', 'system', 'guardrail', 'pipe-to-shell', 'download', 'app-data'] },
   ] as readonly { id: string; label: string; kinds: readonly SettableHeld[] }[],
   /** IDX-916: how to undo each kind after it ran, in plain words (the notice and the email say it). Empty = nothing IDX can suggest. */
   undo: {
@@ -62,6 +64,7 @@ export const BYPASS_HELD = {
     'write-outside': '',
     'pipe-to-shell': '',
     download: 'Delete the model if you did not want it (ollama rm <name>).',
+    'app-data': '',
     'always-ask': '',
   } as Readonly<Record<HeldCategory, string>>,
   /** IDX-916: how notices are batched so a busy chat never floods the phone or the inbox. */
@@ -229,6 +232,7 @@ export const BYPASS_ASK_PHRASE: Readonly<Record<SettableHeld, string>> = {
   'write-outside': 'writing outside your home folder',
   'pipe-to-shell': 'running a downloaded script',
   download: 'downloading a model',
+  'app-data': 'touching IDX’s own data',
 };
 
 /** The sentence when the held list is empty, and the quiet link beside it. */
