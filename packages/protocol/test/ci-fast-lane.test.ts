@@ -133,13 +133,11 @@ describe('ci-dev.yml light gate wiring (ticket 1386)', () => {
     expect(workflow).toContain('cancel-in-progress: true');
     expect(workflow).toContain("paths-ignore:\n      - 'docs/**'");
   });
-  it('the gate job checks the fragment, then runs the local merge gate on the test merge (HEAD^1 = the dev commit)', () => {
+  it('the gate job runs only the seconds-long checks: guard, fragment, docs pack; no install, typecheck or suites (the local gate does those)', () => {
     const j = job('gate');
-    expect(j).toContain('node scripts/ci/fragment-check.mjs');
-    expect(j).toContain('node scripts/release-notes.ts --check');
-    expect(j).toContain('bash scripts/ci/heavy.sh node scripts/dev/gate.mjs --base HEAD^1 --title "$PR_TITLE" --branch "$HEAD_REF"');
-    expect(j).toMatch(/uses: actions\/checkout@v7\n        with:\n          fetch-depth: 2\n/);
-    expect(j).not.toMatch(/pnpm -r [^\n]* test\b/);
+    for (const c of ['node scripts/ci/no-hosted-runners.mjs', 'node scripts/ci/fragment-check.mjs', 'node scripts/release-notes.ts --check', 'node --test scripts/ci/product-docs.test.mjs']) expect(j).toContain(c);
+    for (const c of ['pnpm install', 'typecheck', 'gate.mjs', 'vitest', 'heavy.sh']) expect(j).not.toContain(c);
+    expect(j).toContain('timeout-minutes: 5');
     expect(j).not.toContain('secrets.');
   });
   it('a pull request into main still takes the full lane (classifier), so the promotion gate is unchanged', async () => {

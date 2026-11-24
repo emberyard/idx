@@ -1,10 +1,8 @@
 name: CI dev
 
-# ticket 1386: pull requests into dev, on the owner's Mac Studio runner only (see ci.yml). The light tier: the same checks the local merge
-# gate runs (scripts/dev/gate.mjs: ticket key, incremental typecheck of the changed packages and their dependents, the tests one hop from
-# the changed files, the safety entries whose paths changed, the always set of tree guards incl. scripts/ci/no-hosted-runners.mjs), plus
-# the changelog fragment. Full suites run on main only (ci.yml). Day-to-day merges into dev still go through the local gate script; this
-# workflow reports the same result on the pull request, nothing more.
+# ticket 1386: pull requests into dev, on the owner's Mac Studio runner only (see ci.yml). Seconds-long checks only: the no-hosted-runners
+# guard, the changelog fragment and the docs pack. No install, no typecheck, no test suites: merges into dev go through the local gate
+# script (scripts/dev/gate.mjs) on this same Mac, and repeating it here would double the Mac's load. Full suites run on main (ci.yml).
 # Docs-only pull requests do not start a run (paths-ignore). Branch protection requires checks only on main, so a skipped run here
 # blocks nothing.
 on:
@@ -41,20 +39,23 @@ jobs:
             echo "::error::PR title must contain a Jira key like IDX-83: $PR_TITLE"; exit 1
           fi
 
-  # Same name as the required check on main. No secrets; read-only token; the checkout is the test merge of the PR onto dev
-  # (HEAD^1 = the dev commit it merges onto), as the local gate checks a local merge.
+  # Same name as the required check on main. No install, no secrets, read-only token. Plain node from the Mac (nvm, see mac-toolchain.sh).
   gate:
     runs-on: [self-hosted, macOS, ARM64]
-    timeout-minutes: 30
+    timeout-minutes: 5
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 2
+          fetch-depth: 1
           persist-credentials: false
-      - name: Toolchain already on the Mac (node from nvm, pnpm from corepack; nothing downloaded)
+      - name: Toolchain already on the Mac (node from nvm; nothing downloaded)
         run: bash scripts/ci/mac-toolchain.sh
+      - name: No job can run on a GitHub-hosted runner
+        run: |
+          node scripts/ci/no-hosted-runners.mjs
+          node --test scripts/ci/no-hosted-runners.test.mjs
       - name: Changelog fragment for the ticket
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
@@ -65,11 +66,3 @@ jobs:
           node scripts/release-notes.ts --check
       - name: Docs pack
         run: node --test scripts/ci/product-docs.test.mjs
-      - name: Install (pnpm store on the runner's disk)
-        run: pnpm install --frozen-lockfile --prefer-offline
-      - name: Light gate (same as the local merge gate)
-        env:
-          PR_TITLE: ${{ github.event.pull_request.title }}
-          HEAD_REF: ${{ github.event.pull_request.head.ref }}
-          RELATED_JOBS: '2'
-        run: bash scripts/ci/heavy.sh node scripts/dev/gate.mjs --base HEAD^1 --title "$PR_TITLE" --branch "$HEAD_REF"

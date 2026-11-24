@@ -311,14 +311,13 @@
       [
         "node",
         "scripts/ci/no-hosted-runners.mjs"
-      ],
-      [
-        "node",
-        "--test",
-        "scripts/ci/no-hosted-runners.test.mjs"
       ]
     ],
     "tests": [
+      {
+        "path": "scripts/ci/no-hosted-runners.test.mjs",
+        "why": "ticket 1386: every workflow job runs only on the owner's Mac runner; the guard's rules and the repo's workflows. 0.1 s"
+      },
       {
         "path": "scripts/live/sleep-check.test.mjs",
         "why": "scans every live script for fixed pauses (IDX-1195); it was daily-only, so 11 landed on dev unseen. 0.3 s"

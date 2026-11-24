@@ -80,7 +80,7 @@ export function line(name, ok, ms, fix) {
 export const CI_JOBS = {
   // ticket 1386: the GitHub workflows (ci.yml for main, ci-dev.yml for dev) are two jobs each, on the owner's Mac runner only.
   'ticket-key': 'step "PR title has a Jira key" (reads the open PR title with gh; skipped when there is no PR yet)',
-  gate: 'into dev: the changelog fragment plus scripts/dev/gate.mjs (the local merge gate); into main: the full suite. check:pr PASSED means the dev gate would be green',
+  gate: 'into dev: the no-hosted-runners guard, the changelog fragment and the docs pack (the local merge gate does the rest); into main: the full suite',
 };
 
 /** Pure: `--base x`, `--base=x`, `--rebase`, `--no-fetch`, `--build`, `--full`. Unknown flags are reported, not ignored. */

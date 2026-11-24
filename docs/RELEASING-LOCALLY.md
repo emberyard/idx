@@ -61,7 +61,7 @@ Ticket 1386. Actions is OFF on `emberyard/idx` and on the org (`enabled_reposito
 
 | Workflow | Trigger | Jobs (check names) | What runs |
 |---|---|---|---|
-| `ci-dev.yml` | PR into `dev` (not docs-only) | `ticket-key`, `gate` | the changelog fragment, the docs pack, then `scripts/dev/gate.mjs` (the local merge gate's light tier) on the test merge |
+| `ci-dev.yml` | PR into `dev` (not docs-only) | `ticket-key`, `gate` | seconds-long checks only: the no-hosted-runners guard, the changelog fragment, the docs pack. Typecheck and tests stay in the local merge gate (`scripts/dev/gate.mjs`) so the Mac does not run them twice |
 | `ci.yml` | PR into `main`, push to `main` | `ticket-key` (PR), `gate` | the full suite: static release checks, typecheck, build, headless smoke, every test suite; promotion checks on a PR |
 | `release.yml`, `promote.yml`, `nightly.yml` | `workflow_dispatch` only, `confirm=run` | as before | inert: releases are `local-release.sh` / `local-publish.sh` / `promote.sh`, the Nightly is the launchd updater |
 

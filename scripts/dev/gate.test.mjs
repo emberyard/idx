@@ -69,10 +69,9 @@ test('IDX-1332: the always set runs whatever changed: every tree guard and migra
   for (const g of tiers.daily.filter((d) => /wording guards|look guards|kit guards|source guards/.test(d.group))) for (const t of g.tests) assert.ok(always.includes(t), `${t} is a tree guard but not in always`);
   for (const t of ['apps/host/test/db.test.ts', 'apps/host/test/migration-collision.test.ts', 'apps/renderer/src/lib/tokenGuard.test.ts', 'apps/renderer/src/ui/rawControls.test.ts']) assert.ok(always.includes(t));
   assert.ok(tiers.always.commands.some((c) => c.join(' ') === 'node scripts/lint/raw-controls.mjs'));
-  // ticket 1386: the no-hosted-runners guard and its test run on every change (a test outside apps/ and packages/ must be a command:
-  // planTests only groups package tests)
+  // ticket 1386: the no-hosted-runners guard runs on every change, and its test is in the always set
   assert.ok(tiers.always.commands.some((c) => c.join(' ') === 'node scripts/ci/no-hosted-runners.mjs'));
-  assert.ok(tiers.always.commands.some((c) => c.join(' ') === 'node --test scripts/ci/no-hosted-runners.test.mjs'));
+  assert.ok(always.includes('scripts/ci/no-hosted-runners.test.mjs'));
   // a change that touches one unrelated doc still runs them
   const groups = planTests({ files: ['docs/KT.md'], tests: {}, tiers, safety: [], always });
   const r = groups.find((x) => x.dir === 'apps/renderer');
