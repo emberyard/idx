@@ -76,6 +76,14 @@ export function closeTray() {
  * - else `re`: a menu row or model row whose text matches; else the agent mark whose name matches, then that agent's first enabled row.
  */
 export function pickInTray(re, account) {
+  // Ticket 1402: a page function is sent as its own source (`(${pickInTray})(…)`), so it cannot call closeTray: that call threw a
+  // ReferenceError the suites' polls read as "not yet", and every pick timed out (live:claudeaccts "Work row", live:acctui, live:draft).
+  const closeTray = () => {
+    const open = document.querySelector('[data-model-tray]');
+    if (!open) return false;
+    (open.querySelector('[data-model-search]') ?? open).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    return true;
+  };
   const tray = document.querySelector('[data-model-tray]');
   const enabled = (o) => o.getAttribute('aria-disabled') !== 'true';
   const text = (e) => String(e.innerText ?? e.textContent ?? '').trim();
@@ -85,7 +93,9 @@ export function pickInTray(re, account) {
     if (mine) { mine.click(); closeTray(); return true; }
     // Ticket 1402: the account row switches in one click (a started chat: the account-move warning takes the tray's place).
     const pick = tray.querySelector(`[data-account-row] [data-account-pick="${account.id}"]`);
-    if (pick && pick.getAttribute('aria-pressed') !== 'true') { pick.click(); return !document.querySelector('[data-model-tray]'); }
+    // The click either asks the account-move warning (a started chat), takes the account (a new chat) or shows its models (another agent);
+    // only the last needs a row pick on the next poll.
+    if (pick && pick.getAttribute('aria-pressed') !== 'true') { const act = pick.getAttribute('data-account-act'); pick.click(); return act !== 'show'; }
     if (pick) return false;
     const mark = tray.querySelector(`[data-switch-agent="${account.agent}"]`);
     if (mark && mark.getAttribute('aria-pressed') !== 'true') mark.click();

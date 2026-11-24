@@ -689,10 +689,11 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
                 {stripAccounts.map((a) => {
                   const lim = limitShort(a.limit);
                   const inUse = a.id === currentId;
+                  const act = inUse ? 'inUse' as const : !stripGroup.accounts.some((x) => x.id === currentId) ? 'show' as const : chatId === null ? 'use' as const : 'move' as const;
                   return (
-                    <Tooltip key={a.id} label={C.accountTip(a.label, a.limit.text, inUse ? 'inUse' : !stripGroup.accounts.some((x) => x.id === currentId) ? 'show' : chatId === null ? 'use' : 'move')}>
+                    <Tooltip key={a.id} label={C.accountTip(a.label, a.limit.text, act)}>
                       {/* The kit marks the account in view (aria-pressed: the selected fill and strong text); no colour of our own. */}
-                      <Button variant="quiet" size="sm" aria-pressed={a.id === stripView?.id} data-account-pick={a.id} data-in-use={inUse || undefined}
+                      <Button variant="quiet" size="sm" aria-pressed={a.id === stripView?.id} data-account-pick={a.id} data-account-act={act} data-in-use={inUse || undefined}
                         aria-label={C.accountName(a.short ?? a.label, lim.text, inUse)}
                         onClick={() => pickAccount(a, stripGroup)} className="max-w-full gap-1.5">
                         {inUse ? <Check aria-hidden className="size-icon-sm shrink-0" /> : null}

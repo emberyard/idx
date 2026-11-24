@@ -104,7 +104,8 @@ try {
   await until('warning again', () => M.eval(`!!document.querySelector('[data-testid=switch-warning]')`), 5000);
   await dlgBtn('^Continue with it$');
   check('Continue moves the chat to Switch B (by hand)', await until('moved', async () => (await sessOf(chat.id)).profileId === accB.id, 15000).catch(() => false));
-  check('and the button now names Switch B', await until('button renamed', () => M.eval(`new RegExp('^' + ${JSON.stringify(CLI_CHIP.ariaPrefix)} + ': Claude · Switch B').test(document.querySelector('button[data-picker=profile]')?.getAttribute('aria-label') ?? '')`), 8000).catch(() => false));
+  // Ticket 1402: the account button is gone (ticket 1266); the model chip names the account by its short name ("Model: … · Switch B").
+  check('and the model chip now names Switch B', await until('chip renamed', () => M.eval(`/^Model: .+ \u00b7 Switch B$/.test(document.querySelector('button[data-picker=model]')?.getAttribute('aria-label') ?? '')`), 8000).catch(() => false));
 
   // ---------- 2. the terminal line carries --mcp-config for a Share-my-setup account ----------
   const termId = 'acctui-term-b';
