@@ -10,7 +10,7 @@ import { renderWithIdx } from '../test/render';
 import { DetailsColumn, PanesFollowChat, RightPanel, withoutEmptyOpened } from './RightPanel';
 import { GroupContext, GroupTabs, useCloseGroupWhenEmpty, useGroup } from './GroupSlot';
 import { detailsMemory, resetDetailsMemoryForTests } from '../details/detailsMemory';
-import { AppShell } from '../shell/AppShell';
+import { AppShell, DetailsFitContext } from '../shell/AppShell';
 
 beforeEach(() => { usePaneStore.setState({ byChat: {}, sizes: {}, detailsWidth: null }); localStorage.removeItem(PANES.detailsWidthKey); });
 const inProject = { activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1' }) } };
@@ -182,7 +182,8 @@ it('the Details column is its own region with its own scroll, and the panel show
 });
 
 it('ticket 1403: the Details column resizes from its left edge, stays in bounds, is remembered on this Mac, and a double-click puts the default back', () => {
-  renderWithIdx(<DetailsColumn views={views} />, { state: inProject });
+  const Fit = () => { const w = usePaneStore((st) => st.detailsWidth); return <DetailsFitContext.Provider value={{ width: w ?? PANES.detailsWidth, max: PANES.detailsMax }}><DetailsColumn views={views} /></DetailsFitContext.Provider>; };
+  renderWithIdx(<Fit />, { state: inProject });
   const col = screen.getByRole('region', { name: 'Details' });
   const edge = within(col).getByRole('separator', { name: 'Resize Details' });
   // Left edge of a right-hand column: Left arrow makes it wider.
@@ -196,6 +197,14 @@ it('ticket 1403: the Details column resizes from its left edge, stays in bounds,
   fireEvent.doubleClick(edge);
   expect(col.style.width).toBe(`${PANES.detailsWidth}px`);
   expect(localStorage.getItem(PANES.detailsWidthKey)).toBeNull();
+});
+
+it('ticket 1403: Details with no room from the shell (inside the panel, a chat in a row of chats) keeps the default width and has no edge', () => {
+  usePaneStore.setState({ detailsWidth: 480 });
+  renderWithIdx(<DetailsColumn views={views} />, { state: inProject });
+  const col = screen.getByRole('region', { name: 'Details' });
+  expect(within(col).queryByRole('separator')).toBeNull();
+  expect(col.style.width).toBe(`${PANES.detailsWidth}px`);
 });
 
 it('ticket 1403: Details alone (no chat beside it) fills its place and has no resize edge', () => {

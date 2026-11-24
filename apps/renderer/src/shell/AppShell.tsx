@@ -15,10 +15,17 @@ import { writeBootLayout } from './BootSkeleton';
 import { SidebarBand } from './TopBar';
 import { SidebarRail } from '../sidebar/SidebarRail';
 import { useReadingFrame } from '../lib/readingFrame';
-import { clamp, DEFAULT_SIZES, paneAreaBounds, panePlacement, sidebarBounds, sidebarDragValue, sidebarWidthFor } from './layout';
+import { clamp, DEFAULT_SIZES, detailsFit, detailsRoom, paneAreaBounds, panePlacement, sidebarBounds, sidebarDragValue, sidebarWidthFor } from './layout';
 
 /** `panelReplaces`: the window is too narrow for chat and panel side by side, so the open panel takes the chat's place (R2-63/64). */
 interface ShellCtx { wide: boolean; /** ticket 1183 (R2A2): under the wide breakpoint the sidebar is the icon rail (docked, 56 px); the full sidebar opens over the page. */ rail: boolean; overlayOpen: boolean; setOverlayOpen(o: boolean | ((o: boolean) => boolean)): void; panelReplaces: boolean }
+/**
+ * ticket 1403: the Details column beside the chat gets its width and drag limit from the shell (which knows the room). Anywhere else (inside
+ * the panel, or a chat group in a row of chats) there is no value: Details is drawn at the default width with no drag edge.
+ */
+export const DetailsFitContext = createContext<{ width: number; max: number } | null>(null);
+export const useDetailsFit = (): { width: number; max: number } | null => useContext(DetailsFitContext);
+
 const ShellContext = createContext<ShellCtx>({ wide: true, rail: false, overlayOpen: false, setOverlayOpen: () => {}, panelReplaces: false });
 export const useShell = () => useContext(ShellContext);
 
@@ -41,7 +48,10 @@ export function AppShell({ topBar, sidebar, main, panel, details }: { topBar: Re
   const docked = sidebarWanted ? sidebarWidth : 0;
   const wantsGroups = groupKinds(layoutHere).length > 0 || askedTab !== 'info';
   const wantsDetails = hasPane(layoutHere, 'info') || askedTab === 'info';
-  const detailsW = useDetailsWidth(); // ticket 1403: the width the person dragged Details to
+  // ticket 1403: Details at the width the person dragged it to, kept inside the room beside the chat.
+  const detailsDragged = useDetailsWidth();
+  const detailsMax = Math.max(PANES.detailsMin, Math.min(PANES.detailsMax, detailsRoom(windowWidth, docked, rightOpen && wantsGroups)));
+  const detailsW = detailsFit(detailsDragged, detailsMax);
   const placement = panePlacement(windowWidth, docked, rightOpen && wantsDetails && !!details, rightOpen && wantsGroups, detailsW);
   const maximizedNow = useIdx((s) => s.panelMaximized);
   const detailsOn = rightOpen && wantsDetails && !!details && placement === 'dock' && !maximizedNow;
@@ -139,7 +149,7 @@ export function AppShell({ topBar, sidebar, main, panel, details }: { topBar: Re
             {asideFullHeight ? null : aside}
           </div>
         </div>
-        {detailsOn ? details : null}
+        {detailsOn ? <DetailsFitContext.Provider value={{ width: detailsW, max: detailsMax }}>{details}</DetailsFitContext.Provider> : null}
         {/* ticket 1247 r2: a docked panel runs the full window height beside the column, so its header sits on the chat header's line. */}
         {asideFullHeight ? aside : null}
         </div>

@@ -128,6 +128,22 @@ export function paneAreaBounds(windowWidth: number, besides: number): Bounds {
 }
 
 /**
+ * ticket 1403: the room Details may take beside the chat: the window minus the sidebar, the chat's minimum and (when panes are open) the
+ * smallest pane area. A drag never goes past it, so widening Details can never hide the chat.
+ */
+export function detailsRoom(windowWidth: number, sidebarWidth: number, groups: boolean): number {
+  return windowWidth - sidebarWidth - PANES.chatMin - (groups ? LAYOUT.rightPanel.min : 0);
+}
+
+/**
+ * The width Details is drawn at: the dragged width while the room allows it, never under the default (or the dragged width when that is
+ * smaller), so a narrow window places the panes exactly as it did when Details was a fixed column.
+ */
+export function detailsFit(dragged: number, room: number): number {
+  return Math.round(Math.max(Math.min(PANES.detailsWidth, dragged), Math.min(dragged, room)));
+}
+
+/**
  * Where the panes go: beside the chat (`dock`) while the chat keeps `PANES.chatMin` next to Details (when open) and the smallest pane area (when
  * there are groups), else in the chat's place (`replace`, with a way back). From `LAYOUT.rightPanel.splitMinWindow` wide only.
  */
