@@ -1,4 +1,5 @@
-// IDX-844: the CI lane classifier (scripts/ci/classify-changes.mjs) and the shipped `gate` script in .github/workflows/ci.yml.
+// IDX-844: the CI lane classifier (scripts/ci/classify-changes.mjs; the local gate tooling uses it). ticket 1386: the GitHub workflows
+// are two jobs each now (ticket-key, gate) on the owner's Mac runner; their wiring is pinned at the end of this file.
 // A mistake here lets untested code merge, so every "must stay full" shape is pinned.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -11,6 +12,7 @@ const lib = (await import(new URL('../../../scripts/ci/classify-changes.mjs', im
 const guardMap = (await import(new URL('../../../scripts/ci/guard-map.mjs', import.meta.url).href) as any).loadGuardMap(new URL('../../../', import.meta.url).pathname);
 const release = (await import(new URL('../../../scripts/release/release.mjs', import.meta.url).href)) as any;
 const workflow = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
+const devWorkflow = readFileSync(join(ROOT, '.github/workflows/ci-dev.yml'), 'utf8');
 
 const V = '0.1.73';
 const PREV = '0.1.72';
@@ -243,152 +245,33 @@ describe('classify-changes dev lane (IDX-1113)', () => {
   });
 });
 
-// The gate script as shipped in ci.yml, run for real with each combination of job results.
-describe('ci.yml gate script (IDX-844)', () => {
-  const gate = (() => {
-    const at = workflow.indexOf('\n  gate:');
-    const run = workflow.indexOf('        run: |\n', at);
-    const body = workflow.slice(run + '        run: |\n'.length);
-    return body.split('\n').map((l) => l.replace(/^ {10}/, '')).join('\n');
-  })();
-  const results = ['success', 'failure', 'cancelled', 'skipped'];
-  const run = (env: Record<string, string>) => {
-    const merged: Record<string, string> = { PATH: process.env.PATH ?? '', LIGHT: 'false', RLIGHT: 'false', GUARDS: '', REGRESSION: 'false', LIGHT_JOB: 'skipped', RLIGHT_JOB: 'skipped', GUARDS_JOB: 'skipped', PROMO: 'skipped', FRAG: 'skipped', BASE_REF: '', ...env };
-    // The loop below varies CHECK and LIGHT_JOB. The build jobs must follow them unless a case sets them apart.
-    if (!Object.prototype.hasOwnProperty.call(env, 'CHECK_BUILD')) merged.CHECK_BUILD = merged.CHECK ?? '';
-    if (!Object.prototype.hasOwnProperty.call(env, 'LIGHT_BUILD')) merged.LIGHT_BUILD = merged.LIGHT_JOB ?? 'skipped';
-    return spawnSync('bash', ['-ec', gate], { env: merged, encoding: 'utf8' }).status;
-  };
-  const pass = (e: Record<string, string>) => run(e) === 0;
-
-  it('passes in exactly four shapes and fails every other combination', () => {
-    const allowed = (e: any) => {
-      if (e.CHANGES !== 'success') return e.CHECK === 'success' && e.RENDER === 'success' && e.FAST_JOB === 'skipped';
-      if (e.HEAVY === 'true' && e.FAST === 'false') return e.CHECK === 'success' && e.RENDER === 'success' && e.FAST_JOB === 'skipped';
-      if (e.HEAVY === 'false' && e.FAST === 'false') return e.CHECK === 'skipped' && e.RENDER === 'skipped' && e.FAST_JOB === 'skipped';
-      if (e.HEAVY === 'false' && e.FAST === 'true') return e.CHECK === 'skipped' && e.RENDER === 'skipped' && e.FAST_JOB === 'success';
-      return false;
-    };
-    let passes = 0;
-    for (const CHANGES of ['success', 'failure', 'skipped'])
-      for (const HEAVY of ['true', 'false', ''])
-        for (const FAST of ['true', 'false', ''])
-          for (const CHECK of results)
-            for (const RENDER of results)
-              for (const FAST_JOB of results) {
-                const e = { CHANGES, HEAVY, FAST, CHECK, RENDER, FAST_JOB };
-                const got = pass(e);
-                if (got !== allowed(e)) throw new Error(`gate ${got ? 'passed' : 'failed'} for ${JSON.stringify(e)}`);
-                if (got) passes++;
-              }
-    expect(passes).toBeGreaterThan(0);
-  }, 120_000);
-
-  it('the named dangerous cases', () => {
-    const fastLane = { CHANGES: 'success', HEAVY: 'false', FAST: 'true', CHECK: 'skipped', RENDER: 'skipped' };
-    expect(pass({ ...fastLane, FAST_JOB: 'success' })).toBe(true);
-    expect(pass({ ...fastLane, FAST_JOB: 'failure' })).toBe(false);
-    expect(pass({ ...fastLane, FAST_JOB: 'skipped' })).toBe(false); // fast job skipped by accident
-    expect(pass({ ...fastLane, FAST_JOB: 'cancelled' })).toBe(false);
-    expect(pass({ ...fastLane, FAST_JOB: '' })).toBe(false);
-    expect(pass({ CHANGES: 'success', HEAVY: 'true', FAST: 'true', CHECK: 'success', RENDER: 'success', FAST_JOB: 'success' })).toBe(false); // contradictory outputs
-    expect(pass({ CHANGES: 'failure', HEAVY: '', FAST: '', CHECK: 'skipped', RENDER: 'skipped', FAST_JOB: 'skipped' })).toBe(false);
-    const light = { CHANGES: 'success', HEAVY: 'false', FAST: 'false', LIGHT: 'true', REGRESSION: 'false', CHECK: 'skipped', RENDER: 'skipped', FAST_JOB: 'skipped', PROMO: 'skipped' };
-    expect(pass({ ...light, LIGHT_JOB: 'success' })).toBe(true);
-    expect(pass({ ...light, LIGHT_JOB: 'failure' })).toBe(false);
-    expect(pass({ ...light, LIGHT_JOB: 'skipped' })).toBe(false);
-    // IDX-1169: with the renderer in the light test list, every shard job must have succeeded too.
-    const lightR = { ...light, LIGHT_JOB: 'success', RLIGHT: 'true' };
-    expect(pass({ ...lightR, RLIGHT_JOB: 'success' })).toBe(true);
-    for (const r of ['failure', 'cancelled', 'skipped', '']) expect(pass({ ...lightR, RLIGHT_JOB: r })).toBe(false);
-    expect(pass({ ...light, LIGHT_JOB: 'success', RLIGHT: 'false', RLIGHT_JOB: 'success' })).toBe(false); // ran when not asked for: contradictory
-    expect(pass({ ...light, LIGHT_JOB: 'success', RLIGHT: 'false', RLIGHT_JOB: 'skipped' })).toBe(true);
-    // IDX-1188: the cross-package guard job must succeed exactly when the classifier named guards
-    const lightG = { ...light, LIGHT_JOB: 'success', RLIGHT: 'false', RLIGHT_JOB: 'skipped', GUARDS: 'apps/renderer/src/accounts/capabilities.test.tsx' };
-    expect(pass({ ...lightG, GUARDS_JOB: 'success' })).toBe(true);
-    for (const r of ['failure', 'cancelled', 'skipped', '']) expect(pass({ ...lightG, GUARDS_JOB: r })).toBe(false);
-    expect(pass({ ...lightG, GUARDS: '', GUARDS_JOB: 'success' })).toBe(false);
-    expect(pass({ ...lightG, GUARDS: '', GUARDS_JOB: 'skipped' })).toBe(true);
-    expect(pass({ CHANGES: 'success', HEAVY: 'true', FAST: 'false', CHECK: 'success', RENDER: 'success', FAST_JOB: 'skipped', GUARDS_JOB: 'success' })).toBe(false);
-    // a renderer shard job that ran on any other lane is not a valid shape
-    expect(pass({ CHANGES: 'success', HEAVY: 'true', FAST: 'false', CHECK: 'success', RENDER: 'success', FAST_JOB: 'skipped', RLIGHT_JOB: 'success' })).toBe(false);
-    const promo = { CHANGES: 'success', HEAVY: 'true', FAST: 'false', LIGHT: 'false', REGRESSION: 'true', CHECK: 'success', RENDER: 'success', FAST_JOB: 'skipped', LIGHT_JOB: 'skipped' };
-    expect(pass({ ...promo, PROMO: 'success' })).toBe(true);
-    expect(pass({ ...promo, PROMO: 'skipped' })).toBe(false);
-    expect(pass({ ...promo, PROMO: 'failure' })).toBe(false);
-    // Typecheck and build are their own jobs. A red build must not ride through on a green test job.
-    const full = { CHANGES: 'success', HEAVY: 'true', FAST: 'false', LIGHT: 'false', REGRESSION: 'false', CHECK: 'success', RENDER: 'success', FAST_JOB: 'skipped', LIGHT_JOB: 'skipped', PROMO: 'skipped' };
-    expect(pass({ ...full, CHECK_BUILD: 'failure' })).toBe(false);
-    expect(pass({ ...full, CHECK_BUILD: 'skipped' })).toBe(false);
-    expect(pass({ ...full, CHECK_BUILD: 'success' })).toBe(true);
-    expect(pass({ ...light, LIGHT_JOB: 'success', LIGHT_BUILD: 'failure' })).toBe(false);
-    expect(pass({ ...light, LIGHT_JOB: 'success', LIGHT_BUILD: 'skipped' })).toBe(false);
-    expect(pass({ ...light, LIGHT_JOB: 'success', LIGHT_BUILD: 'success' })).toBe(true);
-    // IDX-1207: a pull request into dev needs the changelog-fragment job green; anywhere else that job must not have run.
-    const lightDev = { ...light, LIGHT_JOB: 'success', LIGHT_BUILD: 'success', BASE_REF: 'dev' };
-    expect(pass({ ...lightDev, FRAG: 'success' })).toBe(true);
-    for (const r of ['failure', 'cancelled', 'skipped', '']) expect(pass({ ...lightDev, FRAG: r })).toBe(false);
-    expect(pass({ ...full, CHECK_BUILD: 'success', BASE_REF: 'dev', FRAG: 'failure' })).toBe(false); // the full lane into dev too
-    expect(pass({ ...full, CHECK_BUILD: 'success', BASE_REF: 'dev', FRAG: 'success' })).toBe(true);
-    expect(pass({ ...full, CHECK_BUILD: 'success', BASE_REF: 'main', FRAG: 'success' })).toBe(false); // ran where it never should
-    expect(pass({ ...full, CHECK_BUILD: 'success', BASE_REF: 'main', FRAG: 'skipped' })).toBe(true);
+// ticket 1386: branch protection on main requires `gate` and `ticket-key` from the GitHub Actions app, and Release / promote.sh read the
+// `gate` check run on the tagged main commit. Both workflows report exactly those two job names, on the self-hosted Mac only.
+describe('ci.yml and ci-dev.yml wiring (ticket 1386)', () => {
+  const jobs = (y: string) => [...y.slice(y.indexOf('\njobs:')).matchAll(/^  ([a-z][a-z0-9-]*):\s*$/gm)].map((m) => m[1]).sort();
+  it('each workflow has exactly the two required job names, no name: override, on the Mac runner', () => {
+    for (const y of [workflow, devWorkflow]) {
+      expect(jobs(y)).toEqual(['gate', 'ticket-key']);
+      expect(y).not.toMatch(/^    name:/m);
+      expect(y.split('runs-on: [self-hosted, macOS, ARM64]').length - 1).toBe(2);
+    }
   });
-});
-
-describe('ci.yml wiring (IDX-844)', () => {
-  it('the fast job needs changes, runs only on fast=true, and gate needs it', () => {
-    expect(workflow).toMatch(/\n  release-bump-fast:\n    needs: \[changes\]\n    if: needs\.changes\.result == 'success' && needs\.changes\.outputs\.fast == 'true'\n/);
-    expect(workflow).toMatch(/\n  gate:\n    needs: \[changes, check, check-build, renderer-test, release-bump-fast, light, light-build, renderer-test-light, guards, promotion-regression, changelog-fragment\]\n/);
-    expect(workflow).toContain("needs.changes.outputs.light == 'true'");
-    // IDX-1169: the light lane's renderer tests are sharded 4 ways like the full lane's, and run only when asked for.
-    expect(workflow).toMatch(/\n  renderer-test-light:\n    needs: \[changes\]\n    if: needs\.changes\.result == 'success' && needs\.changes\.outputs\.light == 'true' && needs\.changes\.outputs\.renderer == 'true'\n/);
-    expect(workflow).toMatch(/\n  guards:\n    needs: \[changes\]\n    if: needs\.changes\.result == 'success' && needs\.changes\.outputs\.light == 'true' && needs\.changes\.outputs\.guards != ''\n/);
-    expect(workflow).toContain('node scripts/ci/run-guards.mjs "$GUARDS"');
-    // IDX-1207: the full lane runs the whole renderer suite in 4 shards; the light lane runs the related renderer tests in 4 shards.
-    expect(workflow.split('vitest run --shard=${{ matrix.shard }}/4').length - 1).toBe(1);
-    expect(workflow).toContain('node scripts/ci/related-tests.mjs --files "$RUNNER_TEMP/ci-files.txt" --packages "$PACKAGES" --only @idx/renderer --shard ${{ matrix.shard }}/4');
-    expect(workflow).toContain('node scripts/ci/promotion-check.mjs');
+  it('ci.yml covers pull requests into main and pushes to main; the push is never cancelled', () => {
+    expect(workflow).toMatch(/\non:\n  pull_request:\n    branches: \[main\]\n/);
+    expect(workflow).toMatch(/\n  push:\n    branches: \[main\]\n/);
+    expect(workflow).toContain("cancel-in-progress: ${{ github.event_name == 'pull_request' }}");
+  });
+  it('the main gate runs the full suite, the static release checks, and the promotion checks on a pull request', () => {
+    for (const c of ['pnpm typecheck', 'pnpm build', 'node scripts/headless/smoke.mjs', "--filter '!@idx/renderer' test", 'pnpm --filter @idx/renderer exec vitest run', 'node scripts/release-notes.ts --check', 'node scripts/check-readme-version.mjs', 'node scripts/check-personal-strings.mjs', 'node scripts/check-rollback-schemas.mjs', 'pnpm drift:fakes', 'node scripts/compat/snapshot.mjs --check', 'pnpm live:stale', 'node scripts/ci/no-hosted-runners.mjs']) expect(workflow).toContain(c);
+    const promo = workflow.indexOf('node scripts/ci/promotion-check.mjs');
+    expect(workflow.slice(workflow.lastIndexOf('- name:', promo), promo)).toContain("if: github.event_name == 'pull_request'");
     expect(workflow).not.toContain('regression.sh');
   });
-
-  it('typecheck and build are separate jobs from the tests (IDX-1174: the desktop build rewrites the notices file for Linux)', () => {
-    const lightJob = workflow.slice(workflow.indexOf('\n  light:\n'), workflow.indexOf('\n  light-build:\n'));
-    expect(lightJob).toContain('node scripts/ci/related-tests.mjs');
-    expect(lightJob).not.toContain('"${with_deps[@]}" build');
-    const lightBuild = workflow.slice(workflow.indexOf('\n  light-build:\n'), workflow.indexOf('\n  guards:\n'));
-    expect(lightBuild).toContain('"${build_args[@]}" typecheck');
-    expect(lightBuild).toContain('"${with_deps[@]}" build');
-    expect(lightBuild.indexOf('typecheck')).toBeLessThan(lightBuild.indexOf('"${with_deps[@]}" build'));
-    const checkJob = workflow.slice(workflow.indexOf('\n  check:\n'), workflow.indexOf('\n  check-build:\n'));
-    expect(checkJob).toContain("--filter '!@idx/renderer' test");
-    expect(checkJob).not.toContain('run: pnpm build');
-    expect(checkJob).not.toContain('run: pnpm typecheck');
-    const checkBuild = workflow.slice(workflow.indexOf('\n  check-build:\n'), workflow.indexOf('\n  renderer-test:\n'));
-    expect(checkBuild.indexOf('run: pnpm typecheck')).toBeGreaterThan(0);
-    expect(checkBuild.indexOf('run: pnpm build')).toBeGreaterThan(checkBuild.indexOf('run: pnpm typecheck'));
-    expect(checkBuild.indexOf('scripts/headless/smoke.mjs')).toBeGreaterThan(checkBuild.indexOf('run: pnpm build'));
-  });
-
-  it('heavy jobs still run whenever changes did not succeed or said heavy', () => {
-    const cond = "if: always() && (needs.changes.result != 'success' || needs.changes.outputs.heavy == 'true')";
-    expect(workflow.split(cond).length - 1).toBe(4); // check, check-build, renderer-test, and the non-blocking appearance job (IDX-1154)
-  });
-
-  it('the changes job calls the classifier and exports heavy and fast', () => {
-    expect(workflow).toContain('node scripts/ci/classify-changes.mjs');
-    expect(workflow).toContain('fast: ${{ steps.paths.outputs.fast }}');
-    expect(workflow).toContain('heavy: ${{ steps.paths.outputs.heavy }}');
-  });
-
-  it('the fast job runs the guard tests, and they exist', () => {
-    const fast = workflow.slice(workflow.indexOf('\n  release-bump-fast:'), workflow.indexOf('\n  light:'));
-    expect(fast).toContain('pnpm --filter @idx/protocol test');
-    expect(fast).not.toContain('test/changelog.test.ts');
-    // The phone ship test lives in the protocol suite. The fast lane used to name ten files and skip this one.
-    expect(readFileSync(join(ROOT, 'packages/protocol/test/review-ship.test.ts'), 'utf8').length).toBeGreaterThan(0);
-    for (const f of ['src/notices/notices.test.ts', 'src/main/packaging.test.ts']) {
-      expect(workflow).toContain(f);
-      expect(readFileSync(join(ROOT, 'apps/desktop', f), 'utf8').length).toBeGreaterThan(0);
+  it('ticket-key needs no checkout and no rights', () => {
+    for (const y of [workflow, devWorkflow]) {
+      const j = y.slice(y.indexOf('\n  ticket-key:\n'), y.indexOf('\n  gate:\n'));
+      expect(j).toContain('permissions: {}');
+      expect(j).not.toContain('actions/checkout');
     }
   });
 });

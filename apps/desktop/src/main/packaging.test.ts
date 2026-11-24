@@ -212,7 +212,9 @@ describe('release pipeline hardening', () => {
     expect(nightly).toContain('no channel file');
     expect(nightly).toContain('scripts/ci/check-nightly-feed.mjs');
     expect(nightly).not.toContain('ASSETS=(apps/desktop/release/*"$VERSION"*arm64* apps/desktop/release/latest');
-    expect(nightly).toContain("github.event_name != 'schedule' || vars.NIGHTLY_PUBLISH == 'true'");
+    // ticket 1386: manual only (the launchd updater builds the Nightly); a run needs confirm=run.
+    expect(nightly).not.toMatch(/\n  schedule:/);
+    expect(nightly).toContain('[ "$CONFIRM" = run ]');
     expect(nightly).toContain('scripts/ci/nightly-version.mjs');
     expect(nightly).toContain('TAG="v$NIGHTLY_VERSION"');
     expect(nightly).not.toContain('TAG="nightly-');

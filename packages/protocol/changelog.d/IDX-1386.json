@@ -1,0 +1,5 @@
+{
+  "behind": [
+    "CI is prepared to run only on the owner's Mac Studio runner: every workflow job is self-hosted, a guard (scripts/ci/no-hosted-runners.mjs) fails the gate and the lint if any job could run on a GitHub-hosted machine, and release, promote and nightly are manual only. GitHub Actions itself stays off."
+  ]
+}

@@ -57,12 +57,14 @@ test('result lines: FAIL carries the fix command', () => {
   assert.match(line('x', 'skip', 0), /^SKIP/);
 });
 
-test('every job in ci.yml has a local counterpart in CI_JOBS, and no stale entries', () => {
-  const yml = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
-  const jobsBlock = yml.slice(yml.indexOf('\njobs:'));
-  const names = [...jobsBlock.matchAll(/^  ([a-z][a-z0-9-]*):\s*$/gm)].map((m) => m[1]);
-  assert.ok(names.includes('appearance') && names.includes('renderer-test-light') && names.includes('gate'));
-  assert.deepEqual(names.sort(), Object.keys(CI_JOBS).sort());
+test('every job in ci.yml and ci-dev.yml has a local counterpart in CI_JOBS, and no stale entries', () => {
+  const names = new Set();
+  for (const f of ['ci.yml', 'ci-dev.yml']) {
+    const yml = readFileSync(new URL(`../../.github/workflows/${f}`, import.meta.url), 'utf8');
+    for (const m of yml.slice(yml.indexOf('\njobs:')).matchAll(/^  ([a-z][a-z0-9-]*):\s*$/gm)) names.add(m[1]);
+  }
+  assert.ok(names.has('gate') && names.has('ticket-key'));
+  assert.deepEqual([...names].sort(), Object.keys(CI_JOBS).sort());
 });
 
 test('arguments: --base (two spellings), --rebase, --no-fetch, --build, --full; unknown ones are reported', () => {
