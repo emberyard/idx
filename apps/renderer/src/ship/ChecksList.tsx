@@ -24,12 +24,12 @@ export function ChecksList({ checks, unavailable }: { checks: readonly PrCheck[]
         const d = seconds(c);
         const glyph = c.bucket === 'pass' ? 'pass' : c.bucket === 'pending' ? 'pending' : c.bucket === 'fail' || c.bucket === 'cancel' ? 'fail' : null;
         return (
-          <li key={`${c.name}:${i}`} data-testid="check-row" data-bucket={c.bucket} className="flex h-row-slim min-w-0 items-center gap-2 text-sm">
+          <li key={`${c.name}:${i}`} data-testid="check-row" data-bucket={c.bucket} className="flex min-h-row-slim min-w-0 items-center gap-2 text-sm">
             {glyph ? <CheckGlyph kind={glyph} /> : <span aria-hidden className="size-icon-status shrink-0" />}
-            <span className="w-16 shrink-0 text-muted-foreground">{SHIP_UI.checkWord[c.bucket]}</span>
+            <span className="min-w-16 shrink-0 whitespace-nowrap text-muted-foreground">{SHIP_UI.checkWord[c.bucket]}</span>
             <span className="min-w-0 flex-1 truncate text-foreground" title={c.name}>{c.name}</span>
             {c.workflow ? <span className="hidden min-w-0 max-w-40 truncate text-muted-foreground @md:inline" title={c.workflow}>{c.workflow}</span> : null}
-            <span className="w-14 shrink-0 text-right tabular-nums text-muted-foreground">{d === null ? '' : SHIP_UI.duration(d)}</span>
+            <span className="min-w-14 shrink-0 whitespace-nowrap text-right tabular-nums text-muted-foreground">{d === null ? '' : SHIP_UI.duration(d)}</span>
             {c.link ? <Button size="sm" variant="quiet" onClick={() => void preload().openExternal(c.link)}>{REVIEW.copy.checksList.open}</Button> : <span className="w-10 shrink-0" />}
           </li>
         );

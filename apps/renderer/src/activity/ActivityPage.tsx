@@ -104,9 +104,9 @@ export function ActivityPage() {
   ];
 
   return (
-    <div ref={scroller} className="scrollbar-gutter-stable @container h-0 min-h-0 flex-1 overflow-y-auto overscroll-contain" data-testid="activity-page">
+    <div ref={scroller} className="scrollbar-gutter-stable @container h-0 min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain" data-testid="activity-page">
       <div className="sticky top-0 layer-sticky border-b border-border bg-background py-2">
-       <div data-page-column style={{ maxWidth: column }} className="mx-auto flex min-h-12 px-page-gutter flex-wrap items-center gap-x-3 gap-y-2">
+       <div data-page-column style={{ maxWidth: column }} className="mx-auto flex min-h-12 w-full min-w-0 flex-wrap items-center px-page-gutter gap-x-3 gap-y-2">
         <h1 className="page-title">{H.title}</h1>
         <span className="flex-1" />
         <Segmented label={A.copy.rangeLabel} value={filters.range} onValueChange={(range) => { set({ range, offset: 0 }); setAnchor(Date.now()); if (range === 'custom') setRangeOpen(true); }} options={A.ranges.map((r) => ({ value: r.id, label: r.label }))} />
@@ -117,7 +117,7 @@ export function ActivityPage() {
         <DropdownMenu label={H.title} entries={entries} align="end" trigger={(p) => <IconButton {...p} label={H.more} size="sm" variant="quiet" data-testid="activity-menu"><Ellipsis /></IconButton>} />
        </div>
       </div>
-      <div ref={columnRef} data-page-column data-testid="activity-column" style={{ maxWidth: column }} className="mx-auto flex w-full flex-col gap-10 px-page-gutter pt-6 pb-12">
+      <div ref={columnRef} data-page-column data-testid="activity-column" style={{ maxWidth: column }} className="mx-auto flex w-full min-w-0 flex-col gap-10 px-page-gutter pt-6 pb-12">
         <StatTiles query={query} nonce={nonce} />
         {nothing ? <ActivityTeach /> : null}
         {split !== null ? (

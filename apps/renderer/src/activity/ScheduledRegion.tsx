@@ -47,7 +47,7 @@ function Row({ item, session, project, now, onCancel }: { item: ScheduledItem; s
           <span className="truncate">{project?.name ?? C.noProject}</span>
         </span>
       </button>
-      <span className="flex min-w-0 max-w-[45%] shrink-0 flex-col items-end">
+      <span className="flex min-w-0 max-w-[45%] shrink flex-col items-end">
         <span className="block truncate text-right type-code text-muted-foreground" title={j.prompt}>{j.prompt.slice(0, P.promptChars)}</span>
         <span className="block text-right type-meta text-muted-foreground tabular-nums">{kindWord(j)} · {j.nextAt === null ? C.nextUnknown : `in ${leftText(j.nextAt - now)}`}</span>
       </span>
