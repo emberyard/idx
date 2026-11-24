@@ -1,5 +1,5 @@
 import { orderByProjectNewest } from '@idx/protocol/attention-inbox';
-import { URGENT_ATTENTION_KINDS, type BypassFacts } from '@idx/protocol/config';
+import { AGENT_CHOICE_LABEL, AGENT_PRESENCE, URGENT_ATTENTION_KINDS, type BypassFacts } from '@idx/protocol/config';
 import { naturalCompare } from '@idx/protocol/chat-facts';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { phoneBadgeCount } from '@idx/protocol/phone-badge';
@@ -222,4 +222,17 @@ export function accountFor(profiles: readonly Profile[], kind: string): Profile 
   // Ticket 1384: never an account whose agent is missing or broken on the Mac (the host marks it).
   const mine = profiles.filter((p) => p.provider === kind && !String(p.kind ?? '').startsWith('antigravity') && p.available !== false);
   return mine.find((p) => !p.metered) ?? mine[0];
+}
+
+/**
+ * Ticket 1387: the plain line a phone shows on a chat whose agent cannot run (switched off on the Mac, or not installed there), in place
+ * of a failed send and its start error. Null when the agent runs, or the account is unknown (an older Mac never marks it).
+ */
+export function agentLineFor(profiles: readonly Profile[], profileId: string | undefined | null): { state: 'off' | 'missing'; line: string } | null {
+  if (!profileId) return null;
+  const p = profiles.find((x) => x.id === profileId);
+  if (!p || p.available !== false || p.provider === 'acp') return null;
+  const agent = String(p.kind ?? '').startsWith('antigravity') ? 'antigravity' : p.provider;
+  const name = (AGENT_CHOICE_LABEL as Readonly<Record<string, string>>)[agent] ?? agent;
+  return p.off === true ? { state: 'off', line: AGENT_PRESENCE.phoneOffLine(name) } : { state: 'missing', line: AGENT_PRESENCE.phoneMissingLine(name) };
 }

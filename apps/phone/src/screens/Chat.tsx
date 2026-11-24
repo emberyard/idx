@@ -4,7 +4,7 @@ import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { repairReplays } from '@idx/protocol/replay-repair';
 import type { Message } from '@idx/protocol/schemas';
-import { bypassAskNeeded, bypassFlag, isReachabilityError, phoneShip, rememberBypass, queueSend, stepTitleNow, voiceStatusWords } from '@idx/phone-core';
+import { agentLineFor, bypassAskNeeded, bypassFlag, isReachabilityError, phoneShip, rememberBypass, queueSend, stepTitleNow, voiceStatusWords } from '@idx/phone-core';
 import { VOICE_NOTES, joinVoiceText } from '@idx/protocol/config-voice';
 import { featureSince } from '@idx/protocol/config-compat';
 import { VoiceLane, VoiceMic, canRecord, readSendStraightAway, useVoiceNote } from '../parts/VoiceNote';
@@ -133,6 +133,9 @@ export function ChatScreen({ id }: { id: string }) {
   const [picking, setPicking] = useState(() => new URLSearchParams(window.location.search).get('preview') === 'mode');
   const [pickingModel, setPickingModel] = useState(false);
   const accountId = session?.profileId;
+  // Ticket 1387: a chat whose agent is switched off on the Mac or not installed there: one plain line instead of a failed send.
+  const phoneProfiles = usePhone((s) => s.profiles);
+  const agentLine = useMemo(() => agentLineFor(phoneProfiles, accountId), [phoneProfiles, accountId]);
   const models = useV2((s) => (accountId ? s.models[accountId] : undefined));
   useEffect(() => { if (pickingModel && accountId) void loadModels(conn, accountId); }, [pickingModel, accountId, conn]);
   useEffect(() => {
@@ -293,7 +296,7 @@ export function ChatScreen({ id }: { id: string }) {
   };
   const send = async () => {
     const t = text.trim();
-    if (!t || sending) return;
+    if (!t || sending || agentLine) return;
     if (!online) {
       const next = enqueue(readOutbox(), id, t);
       if ((next[id]?.length ?? 0) === queued.length) { setError(W.composer.queueFull); return; }
@@ -490,7 +493,8 @@ export function ChatScreen({ id }: { id: string }) {
       {atEnd ? null : <BareButton className="jump" data-testid="jump-latest" onClick={() => { stick.current = true; setAtEnd(true); list.current?.scrollTo({ top: list.current.scrollHeight }); }}>{W.jumpLatest}</BareButton>}
       {pending.length > 0 && !replyOpen ? <BareButton className="reply-instead" data-testid="reply-instead" onClick={() => setReplyOpen(true)}>{W.composer.replyInstead}</BareButton> : null}
       {session?.permissionMode === 'bypass' && !noticeOff ? <BypassOnce held={safety.bypassHeld} onDismiss={() => { dismissBypassNotice(projectId); setNoticeOff(true); }} /> : null}
-      <form className="composer" ref={formRef} hidden={pending.length > 0 && !replyOpen} onSubmit={(e) => { e.preventDefault(); void send(); }}>
+      {agentLine ? <p className="agent-line" role="status" data-agent-line={agentLine.state}>{agentLine.line}</p> : null}
+      <form className="composer" ref={formRef} hidden={(pending.length > 0 && !replyOpen) || agentLine !== null} onSubmit={(e) => { e.preventDefault(); void send(); }}>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
         {!online ? <p className="composer-note" role="status" data-testid="composer-offline">{queued.length > 0 ? W.composer.queued(queued.length) : W.composer.offline}</p> : queued.length > 0 ? <p className="composer-note" role="status" data-testid="composer-queued">{W.composer.queued(queued.length)}</p> : null}
         {/* IDX-1256: one raised box. The field on top; the bar under it: + (add) at the left, what the chat runs on, then the mic and Send.

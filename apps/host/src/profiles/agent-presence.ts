@@ -61,6 +61,12 @@ export class AgentPresence {
     return this.running;
   }
 
+  /** Ticket 1387: an agent was switched on or off. Re-send the list at once, then look at the agents that are on (a turned-on one is checked again). */
+  switched(): void {
+    this.d.changed?.();
+    void this.refresh().catch(() => undefined);
+  }
+
   /** Look again when the last look is older than the stale time; never waits for it. */
   refreshIfStale(): void {
     const now = (this.d.now ?? Date.now)();

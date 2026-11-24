@@ -83,7 +83,13 @@ function Rows({ read, onToggle }: { read: Read; onToggle(cap: Capability, next: 
   const notHere = (cap: Capability): boolean => {
     if (!cap.agent) return false;
     const mine = profiles.filter((p) => p.provider === cap.agent);
-    return mine.length > 0 && mine.every((p) => p.available === false);
+    return mine.length > 0 && mine.every((p) => p.available === false && p.off !== true);
+  };
+  // Ticket 1387: switched off in Agents and accounts reads Off here too (one switch, one answer).
+  const switchedOff = (cap: Capability): boolean => {
+    if (!cap.agent) return false;
+    const mine = profiles.filter((p) => p.provider === cap.agent);
+    return mine.length > 0 && mine.every((p) => p.off === true);
   };
   return (
     <>
@@ -92,18 +98,21 @@ function Rows({ read, onToggle }: { read: Read; onToggle(cap: Capability, next: 
           <ul aria-label={CAPABILITIES_PAGE.groups[group]}>
             {/* ticket 1327: the switch of an agent that is held (HELD_AGENTS) is not offered. */}
             {CAPABILITIES.filter((c) => c.group === group && !(c.control.kind === 'lab' && labHeld(c.control.labId))).map((cap) => {
-              const state = capState(cap, read);
+              const state = switchedOff(cap) ? 'off' : capState(cap, read);
               const locked = cap.control.kind === 'always' || cap.control.kind === 'note';
-              const checked = state === 'on' || state === 'always';
               const missing = state === 'on' && notHere(cap);
+              // Ticket 1387: a Not installed row never shows its switch in the On look: dimmed, off, with How to add beside it.
+              const checked = !missing && (state === 'on' || state === 'always');
               const help = missing ? AGENT_PRESENCE.notInstalledLine(cap.name.replace(/ as an agent$/, '')) : cap.line;
               return (
                 <li key={cap.id} data-capability={cap.id} data-capability-state={missing ? 'missing' : state}>
                   <SettingRow label={cap.name} help={help}>
                     <span className="flex items-center gap-3">
                       <span className={state === 'needs' ? 'type-meta text-attn-text' : 'type-meta text-muted-foreground'}>{missing ? AGENT_PRESENCE.notInstalledState : CAPABILITIES_PAGE.states[state]}</span>
-                      <Switch aria-label={cap.name} checked={checked} disabled={locked} onChange={(e) => onToggle(cap, e.target.checked)} />
-                      <TextLink aria-label={`${CAPABILITIES_PAGE.showMe}: ${cap.name}`} onClick={() => showCapability(cap, actions, projectId)}>{CAPABILITIES_PAGE.showMe}</TextLink>
+                      <Switch aria-label={cap.name} checked={checked} disabled={locked || missing} {...(missing ? { 'data-not-installed': '' } : {})} onChange={(e) => onToggle(cap, e.target.checked)} />
+                      {missing
+                        ? <TextLink data-how-to-add aria-label={`${AGENT_PRESENCE.howToAdd}: ${cap.name}`} onClick={() => actions.openSettings('profiles')}>{AGENT_PRESENCE.howToAdd}</TextLink>
+                        : <TextLink aria-label={`${CAPABILITIES_PAGE.showMe}: ${cap.name}`} onClick={() => showCapability(cap, actions, projectId)}>{CAPABILITIES_PAGE.showMe}</TextLink>}
                     </span>
                   </SettingRow>
                 </li>
@@ -195,7 +204,11 @@ export function Capabilities() {
   };
   const onToggle = (cap: Capability, next: boolean): void => {
     if (cap.control.kind === 'phone' && cap.control.field === 'away' && next) { actions.openSettings('phone'); return; }
-    void writeCapability(client, cap, next, (body) => { void host.patch(body as never); }, setPhone);
+    // Ticket 1387: turning an agent row on here also lifts its switch in Agents and accounts (one switch, one answer).
+    const off = (host.data?.agentsOff ?? []) as string[];
+    const lift = next && cap.agent && off.includes(cap.agent) ? { agentsOff: off.filter((a) => a !== cap.agent) } : null;
+    void writeCapability(client, cap, next, (body) => { void host.patch({ ...(body as object), ...(lift ?? {}) } as never).then(() => actions.refreshProfiles()); }, setPhone);
+    if (lift && cap.control.kind !== 'setting') void host.patch(lift as never).then(() => actions.refreshProfiles());
   };
   return (
     <Sections>

@@ -63,6 +63,8 @@ export function childEnv(base: Readonly<Record<string, string | undefined>>, lau
 
 export interface AccountServiceDeps {
   profiles: ProfileService;
+  /** Ticket 1387: the person switched this agent off; its accounts are never warmed. */
+  agentOff?: ((agent: string) => boolean) | undefined;
   claudePath(): Promise<string>;
   geminiPath(): Promise<string>;
   /** IDX-459: the Cursor pre-flight (`--version` + `status`, never a login) under the account's env. Absent = Cursor status is unknown. */
@@ -731,6 +733,7 @@ export class AccountService {
     for (const p of this.d.profiles.list()) {
       if (ids && !ids.includes(p.id)) continue;
       const kind = this.d.profiles.kind(p.id);
+      if (this.d.agentOff?.(ACCOUNT_KIND_INFO[kind].agent) === true) continue; // Ticket 1387
       if (ACCOUNT_KIND_INFO[kind].agent === 'antigravity') continue; // never started in the background: agy talks to Google
       const cliAgent = ACCOUNT_KIND_INFO[kind].agent;
       if (cliAgent === 'grok' || cliAgent === 'cursor' || cliAgent === 'kimi' || cliAgent === 'opencode' || cliAgent === 'codex') {

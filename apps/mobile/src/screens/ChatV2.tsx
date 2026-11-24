@@ -5,12 +5,13 @@ import { PERF_ON, perfCount } from '../perfCount';
 import { Animated, FlatList, KeyboardAvoidingView, Platform, RefreshControl, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { File, Paths } from 'expo-file-system';
-import { commentRef, foldLabel, isReachabilityError, rpcReason, repairReplays, modelLabel, phoneCard, stepTitle, sticksToEnd, stepTitleNow, threadItems, toolCardsOf, pxFromEnd, type Connection, type RowPiece, type ThreadItem, type ToolCardData } from '@idx/phone-core';
+import { agentLineFor, commentRef, foldLabel, isReachabilityError, rpcReason, repairReplays, modelLabel, phoneCard, stepTitle, sticksToEnd, stepTitleNow, threadItems, toolCardsOf, pxFromEnd, type Connection, type RowPiece, type ThreadItem, type ToolCardData } from '@idx/phone-core';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_CHAT_V2, PHONE_REMOTE, PERMISSION_MODES, UNITS, type PermissionModeId } from '@idx/protocol/config';
 import { Approval } from '../chat/Approval';
 import { Composer } from '../chat/Composer';
+import { AgentLine } from '../chat/AgentLine';
 import { decisionScroll } from './decisionScroll';
 import { NextWaiting } from '../chat/NextWaiting';
 import { RpcNote } from '../chat/RpcNote';
@@ -83,6 +84,9 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const project = useApp((x) => (session ? x.projects.find((p) => p.id === session.projectId) : undefined));
   const chat = useApp((x) => x.chats[id]);
   const safety = useApp((x) => x.safety);
+  // Ticket 1387: switched off on the Mac, or not installed there: one plain line instead of a send that fails.
+  const appProfiles = useApp((x) => x.profiles);
+  const agentLine = useMemo(() => agentLineFor(appProfiles, session?.profileId), [appProfiles, session?.profileId]);
   const online = useApp((x) => x.conn === 'online');
   // A New reply mark or a failed run's item: opening the chat clears it (ticket 1375: a failed run then sits in Recent, marked Failed).
   const unread = useApp((x) => x.attention.some((a) => a.sessionId === id && SEEN_ON_OPEN.has(a.kind)));
@@ -244,7 +248,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const send = async () => {
     const t = text.trim();
     const ids = attach.ids;
-    if ((!t && ids.length === 0) || sending || attach.busy) return;
+    if ((!t && ids.length === 0) || sending || attach.busy || agentLine) return;
     sendHaptic();
     if (!online) {
       // A picture cannot wait in the outbox: it is on the Mac only once it has been put there.
@@ -377,7 +381,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
           <JumpButton visible={showJump} label={C.jumpLatest} bottom={SPACE.md} onPress={() => { stick.current = true; setShowJump(false); toEnd(true); }} />
         </View>
         <View ref={composerRef} onLayout={measureCardGap} style={{ paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }}>
-          <Composer compact autoFocus={shotFocus} value={text} onChangeText={setText} placeholder={A.messagePlaceholder}
+          {agentLine ? <AgentLine line={agentLine.line} state={agentLine.state} /> : <Composer compact autoFocus={shotFocus} value={text} onChangeText={setText} placeholder={A.messagePlaceholder}
             onSend={() => void send()} sendEnabled={sendEnabled} sendLabel={offline ? CN.offline : A.send}
             working={!!working} onStop={stop} optionsLabel={CN.options} onOptions={() => setAttachOpen(true)} attachments={<AttachStrip items={attach.items} notice={attach.notice} onRemove={attach.remove} />}
             chips={[
@@ -387,7 +391,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
             ]}
             micSlot={macVoice === false ? undefined : <VoiceMic v={voice} />}
             voice={voice.st.phase === 'recording' || voice.st.phase === 'working' ? <VoiceRow v={voice} /> : undefined}
-            notice={notice} />
+            notice={notice} />}
         </View>
         </View>
       </KeyboardAvoidingView>

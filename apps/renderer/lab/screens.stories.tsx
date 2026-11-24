@@ -36,6 +36,10 @@ export const MissingAgentsNewChat: Story = scene('missing-new');
 export const MissingAgentsPicker: Story = scene('missing-picker');
 export const MissingAgentsCapabilities: Story = scene('missing-capabilities');
 export const MissingAgentsNotice: Story = scene('missing-notice');
+/** Ticket 1387: Grok switched off, no Codex: the switches, a chat on Grok, and the dimmed Not installed row. */
+export const OffSwitchAccounts: Story = scene('off-accounts');
+export const OffSwitchChat: Story = scene('off-chat');
+export const OffSwitchCapabilities: Story = scene('off-capabilities');
 /** IDX-1370: a local server account with many long model names (invented demo names): the whole list, a search, a typo, nothing found. */
 export const ModelLocalLong: Story = scene('model-local');
 export const ModelLocalSearch: Story = scene('model-local-search');

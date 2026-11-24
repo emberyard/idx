@@ -34,6 +34,8 @@ export interface OrchestrationDeps {
   accounts: () => GateAccount[];
   /** Ticket 1384: this agent is known to be missing or broken on this Mac (a worker is never started on it). */
   agentGone?: ((cli: string) => boolean) | undefined;
+  /** Ticket 1387: the person switched this agent off (a worker never starts on it). */
+  agentOff?: ((cli: string) => boolean) | undefined;
   /** Add a row to the main chat (the summary card). */
   post: (mainId: string, message: Message) => void;
   changed: (mainId: string) => void;
@@ -124,6 +126,7 @@ export class OrchestrationService {
       return a.provider === p.cli || a.id === p.profileId;
     });
     // Ticket 1384: never a worker on an agent that is not installed here; the lead is told in one line and can pick another.
+    if (p.cli !== 'acp' && this.d.agentOff?.(p.cli)) throw new RpcError(RpcErrorCode.Conflict, ORCHESTRATION.errors.agentOff((AGENT_CHOICE_LABEL as Readonly<Record<string, string>>)[p.cli] ?? p.cli));
     if (p.cli !== 'acp' && this.d.agentGone?.(p.cli)) throw new RpcError(RpcErrorCode.Conflict, ORCHESTRATION.errors.agentGone((AGENT_CHOICE_LABEL as Readonly<Record<string, string>>)[p.cli] ?? p.cli));
     // Without a named account: the first of the agent's accounts that can run a worker (an Antigravity account is skipped for Gemini).
     const wanted = p.profileId ?? pickWorkerAccount(p.cli, accounts).account?.id ?? main.profileId;

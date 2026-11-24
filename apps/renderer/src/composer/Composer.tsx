@@ -1,3 +1,4 @@
+import { AgentStateLine, AllAgentsOffLine, agentLineShown, everyAgentOff } from '../chat/AgentStateLine';
 import { AGENT_ACTIVITY, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, MENU_DANGER, PERMISSION_MODES, RENDERER, REWIND, SENDING, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, codexPermissionModes, opencodePermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor } from '#config';
 import { HighRiskArrivals } from '../approval/HighRiskArrivals';
 import { StartFailure } from '../startfailure/StartFailure';
@@ -157,6 +158,9 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const chatLimit = useChatLimit(sessionId ?? null);
   const limitReached = chatLimit.reach !== null;
   const accountId = useIdx((s) => (sessionId ? s.sessions[sessionId]?.profileId : null) ?? s.draft.profileId ?? null);
+  // Ticket 1387: a chat on an agent that is switched off or not installed shows one plain line, never the start error.
+  const allOff = useIdx((s) => everyAgentOff(s.profiles));
+  const agentGone = useIdx((s) => agentLineShown(accountId ? s.profiles.find((p) => p.id === accountId) : undefined));
   /** ticket 199: the first approval or question waiting on this chat (typing is still allowed: see SendChoice). */
   const waitingCard = useIdx((s) => (sessionId ? s.permissions[sessionId]?.[0] : undefined));
   const pending = waitingCard !== undefined;
@@ -546,6 +550,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const correctPlan = correctionPlan(kind);
   const canCorrect = correctLab.allows({ projectId }) && midTurn && !shell && correctPlan.ok && (text.trim() !== '' || att.items.length > 0);
   const submit = async (mode: SendMode, confirmed = false, correction = false) => {
+    if (sessionId && agentGone) return; // Ticket 1387: the line above says why; nothing is sent
     if (startingChat) return; // keep the text; Send comes back once the new chat is in front
     if (handedOff) return; // ticket 77: the terminal holds this chat (the text stays for after Return to chat)
     if (editingRef.current) { await finishEdit(); return; } // ticket 358: Enter while the editor holds the draft takes its text back first; a second Enter sends
@@ -831,7 +836,11 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     <div className={cn('mx-auto w-full px-gutter pb-4', readingWidth)}>
       <HighRiskArrivalsMemo />
       {/* On Home the pre-flight above shows the same notice (re-checked), so it is not repeated here. */}
-      {handedOff && sessionId ? (
+      {sessionId && agentGone ? (
+        <AgentStateLine profileId={accountId} />
+      ) : !sessionId && allOff ? (
+        <AllAgentsOffLine />
+      ) : handedOff && sessionId ? (
         <div role="status" data-testid="handoff-banner" className="mb-2 flex items-center gap-2 rounded-lg border border-border bg-muted px-3 py-2 text-xs text-muted-foreground">
           <SquareTerminal aria-hidden className="size-icon-sm shrink-0" />
           <span className="min-w-0 flex-1"><span className="font-medium text-foreground">{CHAT_SYNC.bannerTitle}</span> · {CHAT_SYNC.bannerDetail}</span>

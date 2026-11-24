@@ -146,7 +146,7 @@ export function useLimitTip(profileId: string | null | undefined, model?: string
 export function switchTargets(profiles: readonly Profile[], current: Profile | undefined, signInOnly = false): Profile[] {
   if (!current) return [];
   const agent = kindInfo(current).agent;
-  return profiles.filter((p) => p.id !== current.id && kindInfo(p).agent === agent && (!signInOnly || kindInfo(p).signIn));
+  return profiles.filter((p) => p.id !== current.id && p.available !== false && kindInfo(p).agent === agent && (!signInOnly || kindInfo(p).signIn));
 }
 
 /** "Notify me when it resets" choices made this run: key -> the reset time the reminder was set for. */
