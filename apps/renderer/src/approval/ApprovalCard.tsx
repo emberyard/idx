@@ -270,7 +270,7 @@ function RowHead({ permission, now, showProject, extra = null }: { permission: P
       {showProject && project ? <><span aria-hidden className="text-muted-foreground">·</span><span className="shrink-0 text-muted-foreground">{project}</span></> : null}
       <span aria-hidden className="text-muted-foreground">·</span>
       {session ? <CliMark session={session} /> : null}
-      <span className="min-w-0 flex-1 truncate text-muted-foreground">{session ? sessionLabel(session) : NEEDS_YOU.label}</span>
+      <span className="min-w-0 flex-1 truncate text-muted-foreground" title={session ? sessionLabel(session) : NEEDS_YOU.label}>{session ? sessionLabel(session) : NEEDS_YOU.label}</span>
       {extra}
       <time data-reveal-rest="" data-testid="approval-row-age" className="shrink-0 tabular-nums text-muted-foreground transition-quick">{formatAge(waited)}</time>
     </div>

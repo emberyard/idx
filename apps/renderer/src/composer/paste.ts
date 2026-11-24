@@ -52,7 +52,7 @@ export function composeMessage(body: string, pasted: readonly { text: string }[]
 export function pasteSummary(text: string): { lines: number; preview: string } {
   const first = text.split('\n').find((l) => l.trim()) ?? '';
   const preview = first.trim().length > COMPOSER.pastePreviewChars ? `${first.trim().slice(0, COMPOSER.pastePreviewChars)}…` : first.trim();
-  return { lines: lineCount(text.replace(/\n$/, '')), preview };
+  return { lines: lineCount(text), preview };
 }
 
 /** Inserts `insert` over the selection [start, end) and returns the new value and caret. */
