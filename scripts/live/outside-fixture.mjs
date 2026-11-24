@@ -120,7 +120,7 @@ export function writeOutsideFixture(home, cwd, base = Date.parse('2026-10-30T10:
 
 /**
  * IDX-1405: chats in MANY folders for the Past chats "By folder" view (several projects and folders that are not projects, long names).
- * `folders` = [{ path, chats: [{ cli: 'claude'|'codex'|'gemini'|'grok'|'cursor', title, ageH }] }]. Every word is made up; ids are derived
+ * `folders` = [{ path, chats: [{ cli: 'claude'|'codex'|'gemini'|'grok'|'cursor'|'kimi'|'opencode', title, ageH }] }]. Every word is made up; ids are derived
  * from the folder and the chat's place so two folders never share one. Writes under `home` only (a scratch HOME).
  */
 export function writeEverywhereFixture(home, folders, base = Date.parse('2026-11-24T18:00:00Z')) {
@@ -130,6 +130,8 @@ export function writeEverywhereFixture(home, folders, base = Date.parse('2026-11
     return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
   };
   const geminiProjects = {};
+  const kimiIndex = [];
+  const opencodeRows = [];
   folders.forEach((f, fi) => {
     const cwd = f.path;
     mkdirSync(cwd, { recursive: true });
@@ -168,6 +170,17 @@ export function writeEverywhereFixture(home, folders, base = Date.parse('2026-11
           { type: 'user', prompt_index: 0, content: `<user_query>${ask}</user_query>` },
           { type: 'assistant', content: 'Done; the fixture answer.', tool_calls: [] },
         ]), at);
+      } else if (c.cli === 'kimi') {
+        // IDX-1405: Kimi Code 0.20 shapes (session_index.jsonl + state.json + agents/main/wire.jsonl).
+        const dir = join(home, '.kimi-code', 'sessions', `wd_${fi}`, id);
+        put(join(dir, 'state.json'), JSON.stringify({ createdAt: iso(at - 60_000), updatedAt: iso(at), title: c.title, lastPrompt: ask }), at);
+        put(join(dir, 'agents', 'main', 'wire.jsonl'), jsonl([
+          { type: 'context.append_message', message: { role: 'user', content: [{ type: 'text', text: ask }] }, time: 1 },
+          { type: 'context.append_loop_event', event: { type: 'content.part', turnId: '0', step: 1, part: { type: 'text', text: 'Done; the fixture answer.' } }, time: 2 },
+        ]), at);
+        kimiIndex.push({ sessionId: id, sessionDir: dir, workDir: cwd });
+      } else if (c.cli === 'opencode') {
+        opencodeRows.push({ id, cwd, title: c.title, ask, at });
       } else if (c.cli === 'cursor') {
         const cdir = join(home, '.cursor', 'chats', createHash('md5').update(cwd).digest('hex'), id);
         put(join(cdir, 'meta.json'), JSON.stringify({ schemaVersion: 1, createdAtMs: at - 60_000, hasConversation: true, updatedAtMs: at, cwd }), at);
@@ -179,4 +192,19 @@ export function writeEverywhereFixture(home, folders, base = Date.parse('2026-11
     });
   });
   if (Object.keys(geminiProjects).length) put(join(home, '.gemini', 'projects.json'), JSON.stringify({ projects: geminiProjects }, null, 2));
+  if (kimiIndex.length) put(join(home, '.kimi-code', 'session_index.jsonl'), jsonl(kimiIndex));
+  if (opencodeRows.length) {
+    // OpenCode 2.2 shapes: one SQLite file, tables session_v2 + session_message.
+    const file = join(home, '.local', 'share', 'opencode', 'opencode.db');
+    mkdirSync(dirname(file), { recursive: true });
+    const db = new Database(file);
+    db.exec(`CREATE TABLE session_v2 (id text PRIMARY KEY, project_id text, parent_id text, directory text NOT NULL, title text, time_created integer, time_updated integer, time_archived integer);
+      CREATE TABLE session_message (id text PRIMARY KEY, session_id text NOT NULL, type text NOT NULL, seq integer NOT NULL, time_created integer, time_updated integer, data text NOT NULL);`);
+    for (const r of opencodeRows) {
+      db.prepare('INSERT INTO session_v2 VALUES (?,?,?,?,?,?,?,?)').run(r.id, 'fixture', null, r.cwd, r.title, r.at - 60_000, r.at, null);
+      db.prepare('INSERT INTO session_message VALUES (?,?,?,?,?,?,?)').run(`${r.id}-u`, r.id, 'user', 1, r.at - 60_000, r.at - 60_000, JSON.stringify({ text: r.ask }));
+      db.prepare('INSERT INTO session_message VALUES (?,?,?,?,?,?,?)').run(`${r.id}-a`, r.id, 'assistant', 2, r.at, r.at, JSON.stringify({ content: [{ type: 'text', text: 'Done; the fixture answer.' }] }));
+    }
+    db.close();
+  }
 }

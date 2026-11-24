@@ -34,6 +34,8 @@ export interface Found {
   /** What the parse cache is keyed on. */
   fingerprint: string;
   size: number;
+  /** IDX-1405: the folder the chat ran in (set by the readers that can list every folder: `cwd` null). */
+  folder?: string | undefined;
 }
 
 export interface Parsed { messages: DriverMessage[] }
@@ -236,16 +238,17 @@ export async function parseCursor(file: string): Promise<Parsed> {
  */
 const TAGS = /[\u{E0000}-\u{E007F}]/gu;
 const clean = (s: unknown): string | undefined => (typeof s === 'string' ? s.replace(TAGS, '').trim() || undefined : undefined);
-export async function listKimi(h: StoreHomes, cwd: string): Promise<Array<Found & { file: string }>> {
+export async function listKimi(h: StoreHomes, cwd: string | null): Promise<Array<Found & { file: string }>> {
   const out: Array<Found & { file: string }> = [];
-  const forms = new Set(await cwdForms(cwd));
+  // IDX-1405: `cwd` null = every folder (Past chats); the caps are the same.
+  const forms = cwd === null ? null : new Set(await cwdForms(cwd));
   let index: string;
   try { index = await readFile(join(h.kimiHome, 'session_index.jsonl'), 'utf8'); } catch { return []; }
   for (const line of index.split('\n')) {
     if (!line.trim()) continue;
     let r: unknown;
     try { r = JSON.parse(line); } catch { continue; }
-    if (!isObj(r) || typeof r.sessionId !== 'string' || typeof r.sessionDir !== 'string' || typeof r.workDir !== 'string' || !forms.has(r.workDir)) continue;
+    if (!isObj(r) || typeof r.sessionId !== 'string' || typeof r.sessionDir !== 'string' || typeof r.workDir !== 'string' || (forms !== null && !forms.has(r.workDir))) continue;
     if (out.some((o) => o.nativeId === r.sessionId)) continue;
     const dir = r.sessionDir;
     const file = join(dir, 'agents', 'main', 'wire.jsonl');
@@ -258,7 +261,7 @@ export async function listKimi(h: StoreHomes, cwd: string): Promise<Array<Found 
     const last = Number.isFinite(updated) ? Math.max(updated, st.mtimeMs) : st.mtimeMs;
     out.push({
       cli: 'kimi', nativeId: r.sessionId, lastModified: last, ...(Number.isFinite(created) ? { createdAt: created } : {}),
-      title: clean(s.title), firstPrompt: clean(s.lastPrompt), countUnit: 'messages', readable: true, fingerprint: `${last}:${st.size}`, size: st.size, file,
+      title: clean(s.title), firstPrompt: clean(s.lastPrompt), countUnit: 'messages', readable: true, fingerprint: `${last}:${st.size}`, size: st.size, file, folder: r.workDir,
     });
   }
   return newest(out);
@@ -381,25 +384,26 @@ const withOpenCodeDb = <T>(file: string, f: (db: Database.Database) => T): T | u
   let db: Database.Database | undefined;
   try { db = new Database(file, { readonly: true, fileMustExist: true }); return f(db); } catch { return undefined; } finally { try { db?.close(); } catch { /* closed */ } }
 };
-export async function listOpenCode(h: StoreHomes, cwd: string): Promise<Array<Found & { file: string }>> {
+export async function listOpenCode(h: StoreHomes, cwd: string | null): Promise<Array<Found & { file: string }>> {
   const file = opencodeDbPath(h);
   const st = await statOf(file);
   if (!st) return [];
-  const forms = await cwdForms(cwd);
+  // IDX-1405: `cwd` null = every folder (Past chats); the row cap is the same.
+  const forms = cwd === null ? null : await cwdForms(cwd);
   const rows = withOpenCodeDb(file, (db) => {
-    const marks = forms.map(() => '?').join(',');
-    return db.prepare(`SELECT s.id, s.title, s.time_created AS created, s.time_updated AS updated,
+    const marks = (forms ?? []).map(() => '?').join(',');
+    return db.prepare(`SELECT s.id, s.title, s.directory AS dir, s.time_created AS created, s.time_updated AS updated,
         (SELECT json_extract(m.data, '$.text') FROM session_message m WHERE m.session_id = s.id AND m.type = 'user' ORDER BY m.seq LIMIT 1) AS first,
         (SELECT COUNT(*) FROM session_message m WHERE m.session_id = s.id AND m.type IN ('user','assistant')) AS n
-      FROM session_v2 s WHERE s.parent_id IS NULL AND s.time_archived IS NULL AND s.directory IN (${marks}) ORDER BY s.time_updated DESC LIMIT ?`)
-      .all(...forms, OUTSIDE_CHATS.scanLimit) as Array<{ id: string; title: string | null; created: number; updated: number; first: string | null; n: number }>;
+      FROM session_v2 s WHERE s.parent_id IS NULL AND s.time_archived IS NULL ${forms === null ? '' : `AND s.directory IN (${marks})`} ORDER BY s.time_updated DESC LIMIT ?`)
+      .all(...(forms ?? []), OUTSIDE_CHATS.scanLimit) as Array<{ id: string; title: string | null; dir: string | null; created: number; updated: number; first: string | null; n: number }>;
   });
   const out: Array<Found & { file: string }> = [];
   for (const r of rows ?? []) {
     if (r.n === 0) continue; // a session OpenCode made at start and never used
     out.push({
       cli: 'opencode', nativeId: r.id, lastModified: r.updated, createdAt: r.created, title: r.title?.trim() || undefined, firstPrompt: r.first?.trim() || undefined,
-      storeCount: r.n, countUnit: 'messages', readable: true, fingerprint: `${r.updated}:${r.n}`, size: st.size, file: `${file}#${r.id}`,
+      storeCount: r.n, countUnit: 'messages', readable: true, fingerprint: `${r.updated}:${r.n}`, size: st.size, file: `${file}#${r.id}`, folder: r.dir ?? undefined,
     });
   }
   return newest(out);
