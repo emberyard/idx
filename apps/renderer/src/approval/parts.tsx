@@ -21,8 +21,11 @@ import { toolSummary } from '../chat/tools';
 /* ticket 1163: the small parts every approval card shares (moved out of chat/PermissionCard.tsx, which re-exports them). */
 
 /** Keys come from the shortcut table (Settings ▸ Shortcuts lists the same ones). */
-const keyOf = (id: 'permission.allow' | 'permission.always' | 'permission.deny'): string => shortcutInfo(id).keys[0] ?? '';
-export const KEYS = { allow: keyOf('permission.allow'), always: keyOf('permission.always'), deny: keyOf('permission.deny') } as const;
+export const KEYS = {
+  allow: shortcutInfo('permission.allow').keys[0] ?? '',
+  always: shortcutInfo('permission.always').keys[0] ?? '',
+  deny: shortcutInfo('permission.deny').keys[0] ?? '',
+} as const;
 export function KeyHint({ keys, tone = 'default' }: { keys: string; tone?: 'default' | 'on-primary' }) {
   return <span data-key-hint><Kbd keys={keys} size="sm" tone={tone} /></span>;
 }
