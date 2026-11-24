@@ -46,11 +46,11 @@ export function CommentBox({ target }: { target: DraftTarget }) {
   const range = target.endLine > target.line ? `lines ${target.line}-${target.endLine}` : `line ${target.line}`;
   return (
     <div data-testid="comment-box" className="flex h-full flex-col gap-2 border-y border-border bg-card px-3 py-2" style={{ width: b.viewportW }}>
-      <span className="type-meta text-muted-foreground">{`${target.path}, ${range}${target.side === 'old' ? ' (removed lines)' : ''}`}</span>
+      <span className="min-w-0 break-all type-meta text-muted-foreground">{`${target.path}, ${range}${target.side === 'old' ? ' (removed lines)' : ''}`}</span>
       <textarea ref={ref} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKeyDown} aria-label={C.commentPlaceholder} placeholder={C.commentPlaceholder}
         rows={Math.min(VIEW.draft.maxLines, Math.max(VIEW.draft.minLines, lines))}
         className="type-ui min-h-0 w-full flex-1 resize-none rounded-md border border-input bg-input/40 px-2 py-1 text-foreground placeholder:text-subtle-foreground focus-ring" />
-      <div className="flex h-control-xs items-center justify-end gap-2">
+      <div className="flex min-h-control-xs flex-wrap items-center justify-end gap-2">
         {asking ? (
           <>
             <span role="alertdialog" aria-label={C.discardComment} className="type-meta text-foreground">{C.discardComment}</span>

@@ -76,10 +76,11 @@ export class SnoozeService {
   }
 
   start(): void {
-    this.tick();
     if (this.timer) return;
+    // Arm first. A throw from the opening check must not leave later wake times with no timer.
     this.timer = setInterval(() => { try { this.tick(); } catch { /* the next check retries */ } }, SNOOZE.checkMs);
     this.timer.unref?.();
+    try { this.tick(); } catch { /* the next check retries */ }
   }
 
   stop(): void {

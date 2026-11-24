@@ -99,14 +99,14 @@ function Item({ a, now, compact = false, profile, plan }: { a: StripAccount; now
   const tip = sidebarUsageTip(measure, plan);
   const figure = w.reached ? S.limitWord : w.percent !== undefined ? S.used(w.percent) : S.notReported;
   return (
-    <span data-bar-account={a.id} className="flex min-w-0 shrink-0 items-center gap-1.5">
+    <span data-bar-account={a.id} className="flex min-w-0 items-center gap-1.5">
       {compact ? (
         <>
           <span data-testid="usage-measure" className="min-w-0 truncate text-foreground" title={tip}>{measure}</span>
           <Meter variant="ring" value={w.percent === undefined ? null : clampPct(w.percent)} label={tip} valueText={w.percent === undefined ? S.notReported : S.used(w.percent)} />
         </>
       ) : (
-        <span className="max-w-24 truncate text-foreground" title={a.label}>{a.label}</span>
+        <span className="min-w-0 max-w-24 truncate text-foreground" title={a.label}>{a.label}</span>
       )}
       {compact ? null : (
         <>
@@ -180,10 +180,10 @@ export function UsageBar() {
     return `${a.label} ${w?.percent !== undefined ? USAGE_STRIP.copy.usedOf(w.percent, w.short ?? S.planWord) : S.notReported}`;
   }).join(', ');
   return (
-    <div data-testid="thin-usage-bar" role="group" aria-label={C.barAria} className="app-no-drag flex h-control-sm shrink-0 items-center gap-2 border-t border-border bg-sidebar px-3 text-xs text-muted-foreground">
+    <div data-testid="thin-usage-bar" role="group" aria-label={C.barAria} className="app-no-drag flex min-h-control-sm shrink-0 items-center gap-2 border-t border-border bg-sidebar px-3 text-xs text-muted-foreground">
       <Tooltip label={C.open} className="flex min-w-0 flex-1">
       <button ref={anchor} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={`${C.open}. ${summary}`} onClick={() => setUsagePanelOpen(!open)}
-        className={cn('flex h-control-xs min-w-0 w-full flex-1 items-center gap-2 overflow-hidden whitespace-nowrap rounded-md text-left state-fill hover:text-foreground focus-ring px-1')}>
+        className={cn('flex min-h-control-xs min-w-0 w-full flex-1 items-center gap-2 overflow-hidden whitespace-nowrap rounded-md text-left state-fill hover:text-foreground focus-ring px-1')}>
         {anyPercent ? <span className="shrink-0">{C.used}</span> : null}
         {shown.map((a) => {
           const profile = profiles.find((p) => p.id === a.id);
@@ -214,7 +214,7 @@ function UsagePanel({ accounts, profiles, now, bestName, checked, busy, onRefres
   const quiet = accounts.filter(isQuiet);
   const [quietOpen, setQuietOpen] = useState(false);
   return (
-    <div data-testid="usage-bar-panel" className="grid w-full items-center gap-x-2 gap-y-0.5 p-1 text-xs text-foreground" style={{ gridTemplateColumns: USAGE_ROW_COLUMNS }}>
+    <div data-testid="usage-bar-panel" className="grid w-full min-w-0 items-center gap-x-2 gap-y-0.5 overflow-x-auto p-1 text-xs text-foreground" style={{ gridTemplateColumns: USAGE_ROW_COLUMNS }}>
       <p className="col-span-full flex h-7 items-center justify-between gap-2">
         <span className="type-ui font-medium">{C.panelTitle}</span>
         <IconButton label="Refresh" tooltip size="xs" variant="quiet" disabled={busy} onClick={onRefresh}>

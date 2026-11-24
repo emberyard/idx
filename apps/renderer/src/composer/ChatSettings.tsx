@@ -307,7 +307,7 @@ export function ChatSettingsChip({ compact = true }: { compact?: boolean; /** Ke
       <Tooltip label={title}>
       <Button ref={anchor} type="button" variant="ghost" aria-label={name} aria-description={title} aria-haspopup="dialog" aria-expanded={open} data-testid="chat-settings-chip"
         onClick={() => (open ? close() : setOpen(true))}
-        className="h-control-xs gap-1 px-1.5 text-xs text-muted-foreground">
+        className="min-h-control-xs gap-1 px-1.5 text-xs text-muted-foreground">
         <SlidersHorizontal className={view.rows.some((r) => r.tone === 'danger') ? 'text-danger-text' : view.rows.some((r) => r.tone === 'attn') ? 'text-attn-text' : undefined} />{compact ? null : <span data-picker-label className="truncate">{CHAT_SETTINGS.chip}</span>}
       </Button>
       </Tooltip>
