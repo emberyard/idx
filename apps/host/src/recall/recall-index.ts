@@ -8,7 +8,7 @@ import { LIBRARY } from '@idx/protocol/config-search';
 import type { RecallFolder, RecallFoldersParams, RecallHit, RecallMessage, RecallRead, RecallRecentParams, RecallSearchParams } from '@idx/protocol/schemas';
 import { restrictDatabaseFiles } from '../db/database.js';
 import { readHead, readLinesFrom } from './lines.js';
-import { geminiWhole, grokSummary, LINE_READERS, listAgySummaries, listChatFiles, type ChatFile, type LineMeta, type LineOut, type RecallHomes, type Said } from './sources.js';
+import { geminiWhole, grokSummary, LINE_READERS, listAgySummaries, listChatFiles, listWholeChats, type ChatFile, type LineMeta, type LineOut, type RecallHomes, type Said } from './sources.js';
 
 /**
  * IDX-920: the past-chats index. Its own SQLite file (a cache: dropped and rebuilt when its version changes), owner-only. Tables:
@@ -175,6 +175,7 @@ export class RecallIndex {
         this.db.prepare('DELETE FROM files WHERE path = ?').run(gone.path);
       }
       this.summaries(h);
+      await this.wholeChats(h, out);
       this.db.prepare("INSERT INTO meta (k, v) VALUES ('lastPassAt', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").run(String(Date.now()));
     }
     return out;
@@ -303,6 +304,42 @@ export class RecallIndex {
       })();
     }
     for (const r of this.db.prepare("SELECT id, key FROM chats WHERE cli = 'antigravity'").all() as Array<{ id: number; key: string }>) if (!seen.has(r.key)) this.dropChat(r.id);
+  }
+
+  /** IDX-1405: Kimi and OpenCode, read whole through their read-only readers, again only when a chat's fingerprint changes. */
+  private async wholeChats(h: RecallHomes, out: PassResult): Promise<void> {
+    const { chats, unreadable, complete } = await listWholeChats(h);
+    for (const u of unreadable) if (!out.unreadable.some((x) => x.cli === u.cli)) out.unreadable.push(u);
+    const seen = new Set<string>();
+    for (const c of chats) {
+      if (this.stopped) return;
+      seen.add(c.key);
+      const fp = `fp:${sha1(c.fingerprint)}`;
+      const got = this.db.prepare('SELECT id, group_key FROM chats WHERE key = ?').get(c.key) as { id: number; group_key: string } | undefined;
+      if (got && got.group_key === fp) continue;
+      await yieldNow(RECALL.limits.yieldMs); // one chat at a time, the host's other work goes first
+      let said: Said[];
+      try { said = await c.read(); } catch (err) {
+        if (!out.unreadable.some((x) => x.cli === c.cli)) out.unreadable.push({ cli: c.cli, reason: err instanceof Error ? err.message.slice(0, RECALL.text.reasonChars) : 'unreadable' });
+        continue;
+      }
+      out.read++;
+      let budget = RECALL.limits.maxDocChars * RECALL.limits.batchRows;
+      const texts = said.map((m) => ({ ...m, text: scrubSecrets(m.text).slice(0, RECALL.limits.maxDocChars) })).filter((m) => { budget -= m.text.length; return m.text.length > 0 && budget >= 0; });
+      const first = texts.find((m) => m.role === 'user')?.text ?? '';
+      this.db.transaction(() => {
+        let id = got?.id;
+        if (id === undefined) id = Number(this.db.prepare('INSERT INTO chats (key, cli, native_id, path) VALUES (?, ?, ?, ?)').run(c.key, c.cli, c.nativeId, '').lastInsertRowid);
+        this.db.prepare('DELETE FROM msg WHERE chat = ?').run(id);
+        texts.forEach((m, i) => this.db.prepare('INSERT INTO msg (chat, seq, role, ts, text) VALUES (?, ?, ?, ?, ?)').run(id, i, m.role, m.ts || c.updatedAt, m.text));
+        this.db.prepare('UPDATE chats SET folder = ?, title = ?, first_prompt = ?, started = ?, updated = ?, n = ?, group_key = ? WHERE id = ?')
+          .run(c.folder, oneLine(scrubSecrets(c.title || first), RECALL.text.titleChars), oneLine(first, RECALL.text.firstPromptChars), c.startedAt, c.updatedAt, texts.length, fp, id);
+      })();
+    }
+    // Only a store that listed fine and completely can say a chat is gone (a busy, broken or capped store keeps its rows).
+    for (const r of this.db.prepare("SELECT id, key, cli FROM chats WHERE cli IN ('kimi', 'opencode')").all() as Array<{ id: number; key: string; cli: RecallCli }>) {
+      if (!seen.has(r.key) && complete.has(r.cli)) this.dropChat(r.id);
+    }
   }
 
   // ------------------------------------------------------------------ search and read
