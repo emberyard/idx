@@ -112,3 +112,13 @@ describe('IDX-1189 old phone wire', () => {
     expect(shapeWireForPhone(chat, '0.1.84')).toBe(chat);
   });
 });
+
+describe('IDX-1406: the new held kind app-data never reaches an older strict phone', () => {
+  const answer = { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, defaultMode: null, bypassHeld: ['publish', 'app-data'] };
+  it('a phone older than the release that knows it gets the list without app-data; the rest is unchanged', async () => {
+    const { shapeWireForPhone: shape, APP_DATA_HELD_ON_THE_PHONE_SINCE: since } = await import('../src/phone/old-phone-wire.js');
+    for (const v of ['0.1.82', '0.1.89', undefined]) expect(shape(answer, v)).toEqual({ ...answer, bypassHeld: ['publish'] });
+    expect(shape(answer, since)).toBe(answer);
+    expect(answer.bypassHeld).toEqual(['publish', 'app-data']);
+  });
+});

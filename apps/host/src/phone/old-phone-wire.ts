@@ -356,8 +356,30 @@ function rewrite(value: unknown, inList: boolean, entries: readonly OldPhoneWire
  * Inbound phone requests are never passed through here, so the mapping grants no new call.
  */
 export function shapeWireForPhone(value: unknown, appVersion: string | undefined): unknown {
+  const v = phoneKnowsSince(appVersion, APP_DATA_HELD_ON_THE_PHONE_SINCE) ? value : withoutNewHeldKinds(value);
   const entries = entriesFor(appVersion);
-  if (entries.length === 0) return value;
-  const shaped = rewrite(value, false, entries);
-  return shaped === DROP ? value : shaped;
+  if (entries.length === 0) return v;
+  const shaped = rewrite(v, false, entries);
+  return shaped === DROP ? v : shaped;
+}
+
+/**
+ * IDX-1406: the held kind "app-data" (Touch IDX's own data) is new; an older phone decodes `bypassHeld` with a closed list and would
+ * reject the whole answer. It is left out of the list for such a phone, which then simply does not name it. A phone never writes the list.
+ */
+export const APP_DATA_HELD_ON_THE_PHONE_SINCE = '0.1.90';
+const NEW_HELD_KINDS: readonly string[] = ['app-data'];
+function withoutNewHeldKinds(value: unknown): unknown {
+  if (Array.isArray(value)) { let changed = false; const next = value.map((x) => { const y = withoutNewHeldKinds(x); if (y !== x) changed = true; return y; }); return changed ? next : value; }
+  if (value === null || typeof value !== 'object') return value;
+  let changed = false;
+  const out: Record<string, unknown> = {};
+  for (const [k, child] of Object.entries(value as Record<string, unknown>)) {
+    let next = child;
+    if ((k === 'bypassHeld' || k === 'approvalBypassHeld') && Array.isArray(child) && child.some((x) => NEW_HELD_KINDS.includes(x as string))) next = child.filter((x) => !NEW_HELD_KINDS.includes(x as string));
+    else next = withoutNewHeldKinds(child);
+    if (next !== child) changed = true;
+    out[k] = next;
+  }
+  return changed ? out : value;
 }
