@@ -54,9 +54,9 @@ const clamp = (n: number, lo: number, hi: number): number => Math.min(hi, Math.m
 
 export const defaultBudgetConfig = (): BudgetConfig => ({ ...CHAT_PROCESSES.budget });
 
-/** IDX-1445: the fewest live chats Automatic keeps at normal pressure: `floorChatsSmall` on a Mac with `smallMacGb` or less, else `floorChats`. */
+/** IDX-1445: the fewest live chats Automatic keeps at normal pressure: `floorChatsSmall` on a Mac with `smallMacGb` or less (or RAM unknown: the careful answer), else `floorChats`. */
 export function floorFor(totalBytes: number, cfg: BudgetConfig = defaultBudgetConfig()): number {
-  return totalBytes > 0 && totalBytes <= cfg.smallMacGb * GB * 1.001 ? cfg.floorChatsSmall : cfg.floorChats;
+  return totalBytes <= cfg.smallMacGb * GB * 1.001 ? cfg.floorChatsSmall : cfg.floorChats;
 }
 
 export function computeBudget(i: BudgetInput, cfg: BudgetConfig = defaultBudgetConfig()): Budget {
