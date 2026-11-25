@@ -199,6 +199,7 @@ try {
     // Two chats start a turn that never ends (working), one more is idle.
     // Not the first Claude chat: section 4 resumes that one and counts its messages.
     const claudes = chats.filter((c) => c.kind === 'claude');
+    if (claudes.length < 4) throw new Error(`--mac8 needs at least 4 Claude chats (got ${claudes.length}); use --chats 6 or more`);
     const busy = claudes.slice(1, 3);
     for (const c of busy) await host.call('session.send', { id: c.id, input: { text: '!hold busy' } });
     await until('two busy chats working', async () => {
