@@ -33,7 +33,12 @@ export function startPreviewBridge(upstream: { address: string; port: number; to
   const lanes = new Map<string, number>();
   const tokenByPort = new Map<number, string>();
   const server = http.createServer((req, res) => {
-    const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+    let url: URL;
+    try { url = new URL(req.url ?? '/', 'http://127.0.0.1'); } catch {
+      res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' });
+      res.end('Bad request');
+      return;
+    }
     const parsed = parseLane(url.pathname, lanes);
     if (!parsed) {
       res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
@@ -49,7 +54,8 @@ export function startPreviewBridge(upstream: { address: string; port: number; to
     });
   });
   server.on('upgrade', (req, socket, head) => {
-    const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+    let url: URL;
+    try { url = new URL(req.url ?? '/', 'http://127.0.0.1'); } catch { socket.destroy(); return; }
     const parsed = parseLane(url.pathname, lanes);
     if (!parsed) { socket.destroy(); return; }
     const path = `${REMOTE_HOST.previewPrefix}${parsed.port}${parsed.rest}${url.search}`;
