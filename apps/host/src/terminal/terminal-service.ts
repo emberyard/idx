@@ -115,6 +115,8 @@ interface Entry {
   launch: TerminalLaunch | undefined
   restored: { savedAt: number; launch?: TerminalLaunch | undefined } | undefined
   saveTimer: ReturnType<typeof setTimeout> | null
+  /** IDX-1446: when IDX last launched or resumed an agent CLI in this tab (open with a Claude launch, or Resume / Run again). */
+  agentAt?: number | undefined
   /** Last probe said the tty is reading a secret (echo off, canonical): the quit flush skips scrollback too. */
   secret: boolean
   closed: boolean
@@ -202,6 +204,7 @@ export class TerminalService {
     const launch = e?.restored?.launch ?? (again && e?.launch?.type === 'claude-handoff' ? e.launch : undefined)
     if (!e || !launch) return
     e.restored = undefined
+    e.agentAt = this.#now()
     const plan = await planLaunch({ terminalId: id, projectId: e.projectId, cwd: e.cwd, cols: e.cols, rows: e.rows, launch }, this.#launchDeps(), id)
     if (plan.launchLine === undefined || this.#terms.get(id) !== e) return
     // IDX-68: the restored tab's account env goes on the line, as for a fresh launch.
@@ -308,10 +311,16 @@ export class TerminalService {
    * not run its saved command yet does not count.
    */
   agentTabs(): Array<{ id: string; pid: number }> {
-    const out: Array<{ id: string; pid: number }> = []
+    return this.tabs().filter((t) => t.agentLaunch).map(({ id, pid }) => ({ id, pid }))
+  }
+
+  /** IDX-1446: every open tab with its shell pid, whether IDX runs an agent CLI in it, and when it launched one (for the budget). */
+  tabs(): Array<{ id: string; pid: number; agentLaunch: boolean; agentAt: number }> {
+    const out: Array<{ id: string; pid: number; agentLaunch: boolean; agentAt: number }> = []
     for (const e of this.#terms.values()) {
-      if (e.closed || e.restored?.launch !== undefined) continue
-      if (e.launch?.type === 'claude' || e.launch?.type === 'claude-handoff') out.push({ id: e.id, pid: e.pty.pid })
+      if (e.closed) continue
+      const agentLaunch = e.restored?.launch === undefined && (e.launch?.type === 'claude' || e.launch?.type === 'claude-handoff')
+      out.push({ id: e.id, pid: e.pty.pid, agentLaunch, agentAt: e.agentAt ?? e.createdAt })
     }
     return out
   }

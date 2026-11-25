@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHAT_PROCESSES } from '@idx/protocol/config';
-import { chatSlots, computeBudget, defaultBudgetConfig, floorFor, parsePressureLevel, parseVmStat, ResourceBudget, shouldWarnLowMemory, type MachineState } from '../src/proc/resource-budget.js';
+import { chatSlots, computeBudget, countedTabs, defaultBudgetConfig, floorFor, isAgentCommand, parseProcRows, parsePressureLevel, parseVmStat, ResourceBudget, shouldWarnLowMemory, terminalTrees, type ProcRow, type MachineState } from '../src/proc/resource-budget.js';
 import { pickStops } from '../src/sessions/chat-lifecycle.js';
 
 const MB = 1024 * 1024;
@@ -214,12 +214,45 @@ describe('Claude terminals count in the budget (IDX-1446, bug-bash #21)', () => 
     expect(chatSlots(2, 9)).toBe(1);
   });
 
-  it('ResourceBudget reads the agent tabs and their memory at each refresh', async () => {
-    let tabs = [{ pid: 11 }, { pid: 12 }];
-    const b = new ResourceBudget({ machine: async () => mac(8, 3.5), chats: async () => [], terminals: () => tabs, terminalMemory: async (pids) => pids.map(() => ({ rssBytes: 300 * MB })) });
+  it('ResourceBudget counts a tab while an agent CLI runs in it (also typed by hand), or just after IDX launched one', async () => {
+    let now = 1_000_000;
+    let tabs = [{ pid: 11, agentLaunch: true, agentAt: now }, { pid: 12, agentLaunch: false, agentAt: 0 }, { pid: 13, agentLaunch: false, agentAt: 0 }];
+    let agentIn = new Set([12]); // 12: `claude` typed by hand in a plain shell; 11: IDX launched claude, not up yet
+    const b = new ResourceBudget({ machine: async () => mac(8, 3.5), chats: async () => [], now: () => now, terminals: () => tabs,
+      terminalTrees: async (pids) => pids.map((pid) => ({ pid, rssBytes: 300 * MB, agent: agentIn.has(pid) })) });
+    expect((await b.refresh()).agentTerminals).toBe(2);
+    expect([...b.agentTabPids()]).toEqual([12]);
+    now += CHAT_PROCESSES.terminalAgentGraceMs; // the grace is over and the CLI in tab 11 never showed up (the person quit it)
+    expect((await b.refresh()).agentTerminals).toBe(1);
+    agentIn = new Set([11, 12]);
     expect((await b.refresh()).agentTerminals).toBe(2);
     tabs = [];
     expect((await b.refresh()).agentTerminals).toBe(0);
+  });
+
+  it('a tab is followed through its process tree: memory of the shell and everything under it, agent by file name', () => {
+    const rows: ProcRow[] = [
+      { pid: 100, ppid: 1, rssKb: 4_000, command: '/bin/zsh --login' },
+      { pid: 101, ppid: 100, rssKb: 300_000, command: 'node /usr/local/bin/claude --resume x' },
+      { pid: 102, ppid: 101, rssKb: 50_000, command: 'node /mcp/server.js' },
+      { pid: 200, ppid: 1, rssKb: 4_000, command: '/bin/zsh --login' },
+      { pid: 201, ppid: 200, rssKb: 9_000, command: 'vim notes-about-claude.md' },
+      { pid: 300, ppid: 1, rssKb: 4_000, command: '/bin/zsh --login' },
+      { pid: 301, ppid: 300, rssKb: 280_000, command: '/Users/me/.local/bin/claude' },
+    ];
+    expect(terminalTrees([100, 200, 300, 999], rows)).toEqual([
+      { pid: 100, rssBytes: 354_000 * 1024, agent: true },
+      { pid: 200, rssBytes: 13_000 * 1024, agent: false },
+      { pid: 300, rssBytes: 284_000 * 1024, agent: true },
+    ]);
+    expect(isAgentCommand('claude')).toBe(true);
+    expect(isAgentCommand('grep claude log.txt')).toBe(false);
+    expect(parseProcRows('  101   100 300000 node /usr/local/bin/claude\n')).toEqual([{ pid: 101, ppid: 100, rssKb: 300_000, command: 'node /usr/local/bin/claude' }]);
+  });
+
+  it('countedTabs: sampled agent tabs, plus IDX launches inside the grace', () => {
+    const t = [{ pid: 1, agentLaunch: true, agentAt: 0 }, { pid: 2, agentLaunch: true, agentAt: 90_000 }, { pid: 3, agentLaunch: false, agentAt: 100_000 }];
+    expect(countedTabs(t, new Set([3]), 100_000).map((x) => x.pid)).toEqual([2, 3]);
   });
 
   it('warns before another agent starts only at critical pressure with the limit full, once per cooldown', () => {

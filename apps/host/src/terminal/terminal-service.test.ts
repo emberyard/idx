@@ -43,6 +43,7 @@ describe('TerminalService', () => {
     expect(svc.agentTabs().every((t) => typeof t.pid === 'number')).toBe(true)
     svc.close('c1')
     expect(svc.agentTabs().map((t) => t.id)).toEqual(['c2'])
+    expect(svc.tabs().map((t) => [t.id, t.agentLaunch]).sort()).toEqual([['c2', true], ['cmd', false], ['shell', false]])
   })
 
   it('spawns a login shell at the requested size with profile env', async () => {
@@ -276,9 +277,12 @@ describe('TerminalService persistence (IDX-69)', () => {
     await new Promise((r2) => setTimeout(r2, 20))
     expect(last().written).toEqual([]) // nothing auto-runs
     expect(pause).not.toHaveBeenCalled() // the chat keeps its driver until the user asks
+    expect(second.agentTabs()).toEqual([]) // IDX-1446: a restored tab is a plain shell until Resume: not an agent yet
     // Reattach (window reload) still says restored, until Resume is used.
     expect((await second.open(params, { persist: true })).restored).toBeDefined()
+    clock = 5_000
     await second.rerun('t1')
+    expect(second.tabs()).toMatchObject([{ id: 't1', agentLaunch: true, agentAt: 5_000 }]) // IDX-1446: Resume starts an agent: it counts from now
     expect(pause).toHaveBeenCalledWith('s1', 't1')
     expect(last().written).toEqual(['command claude --resume prov-1\r'])
     expect((await second.open(params, { persist: true })).restored).toBeUndefined()

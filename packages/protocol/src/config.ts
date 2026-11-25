@@ -9545,6 +9545,8 @@ export const CHAT_PROCESSES = {
   envEmptyChatIdleMs: 'IDX_EMPTY_CHAT_IDLE_MS',
   /** Test-only: a JSON file `{ system?: { totalMb, availableMb, pressure, perChatMb }, config?: partial budget }` re-read at every refresh, to pretend another machine. */
   envBudgetSimFile: 'IDX_CHAT_BUDGET_SIM_FILE',
+  /** IDX-1446: test override of `lowMemory.cooldownMs` (live harnesses only). */
+  envLowMemoryCooldownMs: 'IDX_LOW_MEMORY_COOLDOWN_MS',
   /**
    * IDX-1446: Claude terminal chats (and chats handed to their terminal) count in the same live limit: idle chat CLIs stop to
    * make room; a terminal or a busy chat is never stopped. While memory pressure is critical and the agents running already
@@ -9556,6 +9558,13 @@ export const CHAT_PROCESSES = {
     body: 'Another agent will make it slower. Stop the chats and Claude terminals you are not using; busy chats keep running.',
     open: "See what's running",
   },
+  /**
+   * IDX-1446: a terminal tab counts as an agent while one of these CLIs runs anywhere in its process tree (checked at each budget
+   * refresh: argv[0] or argv[1] by file name, so `node …/claude` counts), or for `terminalAgentGraceMs` after IDX launched or
+   * resumed an agent in it (the CLI may not be up yet). A shell where `claude` was typed by hand counts too.
+   */
+  terminalAgentCommands: ['claude', 'codex', 'gemini', 'grok', 'cursor-agent', 'kimi', 'opencode'] as readonly string[],
+  terminalAgentGraceMs: 30_000,
   /** IDX-1446: Settings ▸ Diagnostics: how many Claude terminals share the limit. */
   terminalsShare: (n: number): string => (n === 1 ? '1 Claude terminal counts toward it.' : `${n} Claude terminals count toward it.`),
 } as const;

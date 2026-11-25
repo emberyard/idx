@@ -158,13 +158,58 @@ export function shouldWarnLowMemory(b: Pick<Budget, 'pressure' | 'maxLive'>, age
   return b.pressure === 'critical' && agents >= b.maxLive && now - lastWarnedAt >= cooldownMs;
 }
 
-/** IDX-1446: resident memory of each process group whose leader pid is given (the agent terminal tabs' shells), from `ps`. */
-export async function readGroupMemory(pids: readonly number[], ps: () => Promise<PsRow[]> = readPs): Promise<Array<{ rssBytes: number }>> {
-  if (pids.length === 0) return [];
-  const want = new Set(pids);
-  const byGroup = new Map<number, number>();
-  for (const r of await ps()) if (want.has(r.pgid)) byGroup.set(r.pgid, (byGroup.get(r.pgid) ?? 0) + r.rssKb * UNITS.kb);
-  return pids.filter((p) => byGroup.has(p)).map((p) => ({ rssBytes: byGroup.get(p)! }));
+/** IDX-1446: one `ps` row with its parent (a shell's job runs in its own process group, so a tab is followed by parent links). */
+export interface ProcRow { pid: number; ppid: number; rssKb: number; command: string }
+export function parseProcRows(out: string): ProcRow[] {
+  const rows: ProcRow[] = [];
+  for (const line of out.split('\n')) {
+    const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/.exec(line);
+    if (m) rows.push({ pid: Number(m[1]), ppid: Number(m[2]), rssKb: Number(m[3]), command: m[4] ?? '' });
+  }
+  return rows;
+}
+const readProcRows = (): Promise<ProcRow[]> => new Promise((resolve) => {
+  execFile('ps', ['-axo', 'pid=,ppid=,rss=,command='], { maxBuffer: CHAT_PROCESSES.psMaxBytes, timeout: CHAT_PROCESSES.budget.readTimeoutMs }, (err, stdout) => resolve(err ? [] : parseProcRows(stdout)));
+});
+
+const RUNNERS = ['node', 'bun', 'deno'];
+const fileName = (t: string): string => t.slice(t.lastIndexOf('/') + 1);
+/** IDX-1446: argv[0] is one of the agent CLIs by file name (`claude`), or argv[1] is and argv[0] runs scripts (`node /usr/local/bin/claude`). */
+export function isAgentCommand(command: string, names: readonly string[] = CHAT_PROCESSES.terminalAgentCommands): boolean {
+  const [a = '', b = ''] = command.split(' ');
+  return names.includes(fileName(a)) || (RUNNERS.includes(fileName(a)) && names.includes(fileName(b)));
+}
+
+export interface TerminalTree { pid: number; rssBytes: number; agent: boolean }
+/** IDX-1446: for each tab's shell pid, the memory of the shell and every process under it, and whether an agent CLI runs there. */
+export function terminalTrees(shellPids: readonly number[], rows: readonly ProcRow[]): TerminalTree[] {
+  const kids = new Map<number, ProcRow[]>();
+  for (const r of rows) { const k = kids.get(r.ppid); if (k) k.push(r); else kids.set(r.ppid, [r]); }
+  const byPid = new Map(rows.map((r) => [r.pid, r]));
+  const out: TerminalTree[] = [];
+  for (const pid of shellPids) {
+    const root = byPid.get(pid);
+    if (!root) continue;
+    let rss = 0;
+    let agent = false;
+    const seen = new Set<number>();
+    const stack = [root];
+    while (stack.length > 0) {
+      const r = stack.pop()!;
+      if (seen.has(r.pid)) continue;
+      seen.add(r.pid);
+      rss += r.rssKb * UNITS.kb;
+      if (r.pid !== pid && isAgentCommand(r.command)) agent = true;
+      for (const k of kids.get(r.pid) ?? []) stack.push(k);
+    }
+    out.push({ pid, rssBytes: rss, agent });
+  }
+  return out;
+}
+
+/** IDX-1446: the tabs that count as an agent now: an agent CLI seen in the tab's tree at the last sample, or launched by IDX within the grace. */
+export function countedTabs<T extends { pid: number; agentLaunch: boolean; agentAt: number }>(tabs: readonly T[], sampledAgentPids: ReadonlySet<number>, now: number, graceMs: number = CHAT_PROCESSES.terminalAgentGraceMs): T[] {
+  return tabs.filter((t) => sampledAgentPids.has(t.pid) || (t.agentLaunch && now - t.agentAt < graceMs));
 }
 
 /** Test-only: pretend another machine (env `IDX_CHAT_BUDGET_SIM_FILE`, a JSON file re-read at each refresh). */
@@ -173,10 +218,11 @@ export interface BudgetSim { system?: { totalMb?: number; availableMb?: number; 
 export interface ResourceBudgetDeps {
   machine?: () => Promise<MachineState>;
   chats?: () => Promise<Array<{ kind: string; rssBytes: number }>>;
-  /** IDX-1446: the agent terminal tabs now (pid = the shell's process group); absent = none. */
-  terminals?: () => ReadonlyArray<{ pid: number }>;
-  /** Their memory (tests); default reads `ps`. */
-  terminalMemory?: (pids: readonly number[]) => Promise<Array<{ rssBytes: number }>>;
+  /** IDX-1446: every terminal tab now (shell pid, whether IDX launched an agent in it, and when); absent = none. */
+  terminals?: () => ReadonlyArray<{ pid: number; agentLaunch: boolean; agentAt: number }>;
+  /** Their process trees (tests); default reads `ps` with parent links. */
+  terminalTrees?: (pids: readonly number[]) => Promise<TerminalTree[]>;
+  now?: () => number;
   /** Re-read at each refresh; may change the machine or config while the host runs. */
   sim?: (() => BudgetSim | undefined) | undefined;
   log?: ((m: string) => void) & { debug?: (m: string) => void };
@@ -187,6 +233,9 @@ export class ResourceBudget {
   private latest: Budget;
   private timer: ReturnType<typeof setInterval> | null = null;
   private lastLogged = '';
+  #agentPids: ReadonlySet<number> = new Set();
+  /** IDX-1446: shell pids of the tabs where an agent CLI ran at the last sample (with `countedTabs` for the live count). */
+  agentTabPids(): ReadonlySet<number> { return this.#agentPids; }
   constructor(private readonly deps: ResourceBudgetDeps = {}) {
     // Until the first read: the machine's RAM with the reserve and share assumed free, the estimate per chat.
     const cfg = defaultBudgetConfig();
@@ -202,9 +251,13 @@ export class ResourceBudget {
     const sample = ++this.#sample;
     const sim = this.deps.sim?.();
     const cfg = { ...defaultBudgetConfig(), ...(sim?.config ?? {}) };
-    const tabPids = (this.deps.terminals?.() ?? []).map((t) => t.pid);
-    const [real, chats, tabs] = await Promise.all([(this.deps.machine ?? readMachine)(), (this.deps.chats ?? readChatMemory)(), (this.deps.terminalMemory ?? readGroupMemory)(tabPids)]);
+    const allTabs = this.deps.terminals?.() ?? [];
+    const readTrees = this.deps.terminalTrees ?? (async (pids: readonly number[]) => (pids.length === 0 ? [] : terminalTrees(pids, await readProcRows())));
+    const [real, chats, trees] = await Promise.all([(this.deps.machine ?? readMachine)(), (this.deps.chats ?? readChatMemory)(), readTrees(allTabs.map((t) => t.pid))]);
     if (sample !== this.#sample) return this.latest;
+    this.#agentPids = new Set(trees.filter((t) => t.agent).map((t) => t.pid));
+    const counted = new Set(countedTabs(allTabs, this.#agentPids, (this.deps.now ?? Date.now)()).map((t) => t.pid));
+    const tabs = trees.filter((t) => counted.has(t.pid));
     const s = sim?.system;
     const machine: MachineState = {
       totalBytes: s?.totalMb !== undefined ? s.totalMb * MB : real.totalBytes,

@@ -6,7 +6,7 @@ import { showLowMemoryNotice } from './lowMemoryNotice';
 
 const GB = 1024 ** 3;
 
-describe('low memory (IDX-1446, bug-bash #21)', () => {
+describe('low memory (ticket 1446, bug-bash #21)', () => {
   it('one warning toast names how many agents run and links to Running now, only in the focused window', () => {
     useToasts.setState({ items: [] });
     const open = vi.fn();

@@ -28,6 +28,6 @@ export interface ChatLifecycleSettings {
   maxLive(): number;
   /** Where the two numbers come from, for Settings ▸ Diagnostics. */
   view?(): { automatic: boolean; pressure: 'normal' | 'warn' | 'critical'; totalBytes: number; availableBytes: number; perChatBytes: number; maxBytes: number; agentTerminals?: number };
-  /** IDX-1446: a new agent is about to start (a chat CLI or a Claude terminal): the host may warn when memory is critical. */
-  beforeAgentStart?(): void;
+  /** IDX-1446: a new agent is starting (a chat CLI, or an agent in a terminal tab): the host may warn when memory is critical. `not` = that agent itself, left out of the count. */
+  agentStarting?(not: { sessionId?: string; terminalId?: string }): void;
 }

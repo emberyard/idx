@@ -64,4 +64,14 @@ describe('IDX-1446: Claude terminals count in the live limit (real host)', () =>
     expect(lows).toHaveLength(1);
     expect(FakePty.spawned).toHaveLength(3);
   });
+
+  it('a plain shell at critical memory never warns (it starts no agent)', async () => {
+    const c = await boot('critical');
+    const lows: unknown[] = [];
+    c.on('memory.low', (e) => lows.push(e));
+    await c.call('terminal.open', claudeTab('c1'));
+    await c.call('terminal.open', { terminalId: 'sh', projectId: P, cwd: dataDir, cols: 100, rows: 30 });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(lows).toEqual([]);
+  });
 });
