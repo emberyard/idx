@@ -236,6 +236,25 @@
       "scans": [
         "apps/desktop/src/"
       ]
+    },
+    {
+      "test": "packages/protocol/test/settings-one-list.test.ts",
+      "scans": [
+        "apps/renderer/src/",
+        "apps/host/src/",
+        "apps/desktop/src/",
+        "apps/phone/src/",
+        "packages/phone-core/src/",
+        "packages/protocol/src/",
+        "packages/adapter-claude/src/",
+        "packages/adapter-codex/src/",
+        "packages/adapter-cursor/src/",
+        "packages/adapter-dsh/src/",
+        "packages/adapter-gemini/src/",
+        "packages/adapter-grok/src/",
+        "packages/adapter-kimi/src/",
+        "packages/adapter-opencode/src/"
+      ]
     }
   ],
   "notGuards": {

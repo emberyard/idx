@@ -1,4 +1,5 @@
-import { readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { LABS } from '../src/config.js';
@@ -70,6 +71,42 @@ describe('one Settings list (IDX-1441)', () => {
       }
     }
     expect([...new Set(bad)]).toEqual([]);
+  });
+});
+
+/** Source files of the apps and agent packages, tests, stories and build output left out. */
+function sourceFiles(dir: string, out: string[] = []): string[] {
+  for (const name of readdirSync(dir)) {
+    if (name === 'node_modules' || name === 'dist' || name === 'out' || name === 'test' || name === 'lab') continue;
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) sourceFiles(p, out);
+    else if (/\.(ts|tsx|mjs)$/.test(name) && !/\.(test|stories)\./.test(name) && name !== 'changelog.ts') out.push(p); // shipped release notes are history
+  }
+  return out;
+}
+
+describe('one Settings list in the apps (IDX-1441)', () => {
+  it('every "Settings > X" in a string the apps show names a row that is on screen', () => {
+    const root = fileURLToPath(new URL('../../../', import.meta.url));
+    const dirs = ['apps/renderer/src', 'apps/host/src', 'apps/desktop/src', 'apps/phone/src', 'packages/phone-core/src', 'packages/protocol/src',
+      ...readdirSync(join(root, 'packages')).filter((d) => d.startsWith('adapter-')).map((d) => `packages/${d}/src`)];
+    const bad: string[] = [];
+    for (const dir of dirs) {
+      let files: string[] = [];
+      try { files = sourceFiles(join(root, dir)); } catch { continue; }
+      for (const file of files) {
+        readFileSync(file, 'utf8').split('\n').forEach((line, i) => {
+          if (/^\s*(\/\/|\*|\/\*|\{\/\*)/.test(line)) return; // a comment
+          const at = line.search(/['"`][^'"`]*\bSettings ?(?:>|\u25B8|\u203A)/);
+          if (at < 0) return;
+          for (const after of settingsPhrases(line.slice(at))) {
+            if (after.startsWith('${') || LABELS.some((label) => after.startsWith(label)) || NOT_OURS.some((w) => after.startsWith(w))) continue;
+            bad.push(`${file.slice(root.length)}:${i + 1}: Settings > ${after.slice(0, 40)}`);
+          }
+        });
+      }
+    }
+    expect(bad).toEqual([]);
   });
 });
 

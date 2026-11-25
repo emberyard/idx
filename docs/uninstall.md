@@ -1,6 +1,6 @@
 # Uninstalling IDX and removing its data
 
-**Short version:** open **Help ▸ Uninstall IDX…** (or **Settings ▸ Data & privacy**), choose **Remove all IDX data…**,
+**Short version:** open **Help ▸ Uninstall IDX…** (or **Settings ▸ Data and privacy**), choose **Remove all IDX data…**,
 type `IDX` and choose **Quit and remove**. IDX quits, then deletes everything below. Then drag **IDX** from
 Applications to the Bin.
 
