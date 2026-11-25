@@ -79,7 +79,7 @@ function fileIcon(path: string): LucideIcon {
 function tabInfo(items: ReturnType<typeof useChatTimeline>, ref: ItemRef, root: string, pictures: Readonly<Record<string, number>>, messages: readonly Message[]): { label: string; tip: string; Icon: LucideIcon } {
   // ticket 1338: a file needs no transcript: its name and path are its reference.
   if (ref.kind === 'file') return { label: fileTabName(ref.id, pictures[ref.id]), tip: ref.id, Icon: fileIcon(ref.id) };
-  // IDX-1410: a job's log is named after the job.
+  // ticket 1410: a job's log is named after the job.
   if (ref.kind === 'job') {
     const t = chatTasks(messages).find((x) => x.taskId === ref.id);
     const name = t ? jobTitle(t, messages) : BACKGROUND_WORK.untitled;

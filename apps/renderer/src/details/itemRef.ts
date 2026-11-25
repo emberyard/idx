@@ -6,7 +6,7 @@ import { DETAILS } from '#config';
  *
  * Kinds: `agent` (an Agent call), `output` (a long or failed tool result), `diff` (an Edit / Write call), `plan` (ExitPlanMode),
  * `todos` (the chat's checklist; its one id is `DETAILS.todosLatestId`, so it updates in place), `file` (an absolute path: Preview, Source, Changes),
- * `job` (IDX-1410: a background job's log, by its task id; the host reads the job's own file, live while it runs).
+ * `job` (ticket 1410: a background job's log, by its task id; the host reads the job's own file, live while it runs).
  */
 export const ITEM_KINDS = ['agent', 'output', 'diff', 'plan', 'todos', 'file', 'job'] as const;
 export type ItemKind = (typeof ITEM_KINDS)[number];

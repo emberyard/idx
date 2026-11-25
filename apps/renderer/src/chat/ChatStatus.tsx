@@ -92,7 +92,7 @@ function TaskRow({ task, sessionId, messages, now, nested = false, onOpened }: {
         {task.taskType === 'local_agent' && task.toolUseId ? (
           <IconButton label={`Open ${task.description || taskKind(task)} in Details`} size="xs" variant="quiet" onClick={() => { details.open({ kind: 'agent', id: task.toolUseId! }); onOpened?.(); }}><PanelRight /></IconButton>
         ) : null}
-        {/* IDX-1410: a job's output opens as its log in Details, never in another app. */}
+        {/* ticket 1410: a job's output opens as its log in Details, never in another app. */}
         {file ? (
           <IconButton label={`${BACKGROUND_WORK.viewLog}: ${task.description || taskKind(task)}`} size="xs" variant="quiet" data-task-view-log onClick={() => { details.open({ kind: 'job', id: task.taskId }); onOpened?.(); }}><FileText /></IconButton>
         ) : null}

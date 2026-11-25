@@ -9,7 +9,7 @@ import { copyText } from '../lib/clipboard';
 import { uiPlatform } from '../lib/format';
 import { useActions, useIdx } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
-import { Button, StatusGlyph } from '../ui';
+import { Button, StatusGlyph, Tooltip, Truncate } from '../ui';
 import { LinesViewer } from './LinesViewer';
 
 type LogReason = 'no_file' | 'refused' | 'unreadable' | 'failed' | null;
@@ -36,7 +36,7 @@ function scrollerOf(el: HTMLElement | null): HTMLElement | null {
 }
 
 /**
- * IDX-1410: "View log" opens the job's output here, never in another app (a `.output` file has no app on macOS). The host reads only the
+ * ticket 1410: "View log" opens the job's output here, never in another app (a `.output` file has no app on macOS). The host reads only the
  * job's own file in the project or a scratch folder (`session.jobTail` with `full`); this view reads nothing itself. While the job runs the
  * log is asked for again every `tailPollMs` and the view stays at its end unless the person scrolled up. Copy, Copy path and Reveal in Finder
  * are the quiet secondary actions; focus never moves.
@@ -109,16 +109,18 @@ export function JobLogView({ chat, taskId }: { chat: string; taskId: string }) {
       <div data-job-log-head className="sticky top-0 layer-sticky -mx-3 -mt-3 flex min-w-0 flex-col gap-2 bg-background px-3 pt-3 pb-2">
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex min-w-0 items-center gap-2">
-          <h2 data-testid="item-title" className="min-w-0 truncate card-title" title={task.description || title}>{title}</h2>
+          <h2 data-testid="item-title" className="min-w-0 card-title"><Truncate text={title} full={task.description && task.description !== title ? task.description : undefined} /></h2>
           <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground"><StatusGlyph kind={state.glyph} label={state.label} />{state.label}</span>
-          {running ? <span data-job-log-live className="shrink-0 text-xs text-muted-foreground" title={followingShown ? BACKGROUND_WORK.log.following : undefined}>{BACKGROUND_WORK.log.live}</span> : null}
+          {running ? <Tooltip label={BACKGROUND_WORK.log.following}><span data-job-log-live data-following={followingShown || undefined} className="shrink-0 text-xs text-muted-foreground">{BACKGROUND_WORK.log.live}</span></Tooltip> : null}
         </div>
         {/* The file name always shows; a long folder is what gets cut. */}
         {file ? (
-          <p data-job-log-path className="flex min-w-0 type-code-inline text-xs text-muted-foreground" title={file}>
-            <span className="min-w-0 truncate">{file.slice(0, file.lastIndexOf('/') + 1)}</span>
-            <span className="shrink-0">{file.slice(file.lastIndexOf('/') + 1)}</span>
-          </p>
+          <Tooltip label={file}>
+            <p data-job-log-path className="flex min-w-0 type-code-inline text-xs text-muted-foreground">
+              <span className="min-w-0 truncate">{file.slice(0, file.lastIndexOf('/') + 1)}</span>
+              <span className="shrink-0">{file.slice(file.lastIndexOf('/') + 1)}</span>
+            </p>
+          </Tooltip>
         ) : null}
       </div>
       {file ? (

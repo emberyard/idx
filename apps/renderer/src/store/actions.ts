@@ -289,7 +289,7 @@ export interface Actions {
   stopTask(sessionId: string, taskId: string): Promise<void>;
   /** ticket 399: the last lines of a running background job's output; empty when there are none (or the host cannot say). ticket 758: `cpu` is the host's latest sample. */
   jobTail(sessionId: string, taskId: string): Promise<{ lines: string[]; cpu: { pct: number; quietMs: number } | null }>;
-  /** IDX-1410: the job's log for Details (the host reads only the job's own file); `reason` says why there is none. Never throws. */
+  /** ticket 1410: the job's log for Details (the host reads only the job's own file); `reason` says why there is none. Never throws. */
   jobLog(sessionId: string, taskId: string): Promise<{ lines: string[]; reason: 'no_file' | 'refused' | 'unreadable' | 'failed' | null; truncated: boolean }>;
   /**
    * ticket 357: run a command typed in shell mode (`!`). False = it did not start (the reason is a toast: shell mode off, an approval waiting, too many running).

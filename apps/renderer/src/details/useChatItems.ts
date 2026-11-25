@@ -32,7 +32,7 @@ export function resolveItem(items: readonly TimelineItem[], ref: ItemRef): Resol
   if (ref.kind === 'agent') { const item = resolveAgent(items, ref); return item ? { kind: 'agent', item } : undefined; }
   if (ref.kind === 'todos') return { kind: 'todos' };
   if (ref.kind === 'file') return { kind: 'file', path: ref.id };
-  // IDX-1410: the view finds the job in the chat itself (its row can arrive after the tab was restored).
+  // ticket 1410: the view finds the job in the chat itself (its row can arrive after the tab was restored).
   if (ref.kind === 'job') return { kind: 'job', taskId: ref.id };
   const hit = findCall(items, ref.id);
   return hit ? { kind: ref.kind, call: hit.call, live: hit.live } : undefined;

@@ -146,7 +146,7 @@ export const useDismissedJobs = create<{ ids: string[]; dismiss(id: string): voi
 
 /** ticket 644: a job that failed, in the chat that started it: the failed mark, its name, when it ended, its last line (or its error), output and Dismiss. */
 function FailedJob({ task, sessionId, messages, now }: { task: TaskPart; sessionId: string; messages: readonly Message[]; now: number }) {
-  // IDX-1410: View log opens the log in Details (a `.output` file has no app on macOS; it is never handed to one).
+  // ticket 1410: View log opens the log in Details (a `.output` file has no app on macOS; it is never handed to one).
   const details = useDetails(sessionId);
   const dismiss = useDismissedJobs((s) => s.dismiss);
   const title = jobTitle(task, messages);
