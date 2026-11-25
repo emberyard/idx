@@ -324,10 +324,20 @@ export function isToolboxTool(name: string): boolean {
   return name === TOOLBOX.skillsList || name === TOOLBOX.skillLoad || name.startsWith(TOOLBOX.prefix);
 }
 
-/** Tools one chat should see. `chatOff` is the item ids that chat turned off. */
-export function exposeTools(items: readonly ToolboxItem[], agent: string, chatOff: readonly string[]): ExposedTool[] {
+/**
+ * IDX-1411: a project-scoped item belongs to its own project's chats only; a user (global) item is visible everywhere.
+ * Stricter than the slash-command list on purpose: a project item with a project id is hidden from a chat with no project too.
+ */
+export function inChatProject(item: ToolboxItem, chatProjectId: string | null | undefined): boolean {
+  if (item.scope !== 'project' || !item.projectId) return true;
+  return item.projectId === chatProjectId;
+}
+
+/** Tools one chat should see. `chatOff` is the item ids that chat turned off; `projectId` is the chat's project (null for none). */
+export function exposeTools(items: readonly ToolboxItem[], agent: string, chatOff: readonly string[], projectId: string | null | undefined): ExposedTool[] {
   const off = new Set(chatOff);
   const gateway = agentGetsGateway(agent);
+  items = items.filter((i) => inChatProject(i, projectId));
   const servers = gateway ? items.filter((i) => i.kind === 'server' && !i.secretStore && i.transport === 'stdio' && agentOn(i, agent) && !off.has(i.id)) : [];
   const slugs = assignSlugs(servers.map((s) => ({ id: s.id, name: s.name })));
   const tools: ExposedTool[] = [];
