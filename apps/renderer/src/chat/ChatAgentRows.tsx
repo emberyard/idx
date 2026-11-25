@@ -40,17 +40,15 @@ function ChatAgentRow({ p, now }: { p: ChatAgentProc; now: number }) {
         {isBrand(p.cli) ? <BrandIcon id={p.cli} size="icon" /> : <SquareTerminal className="size-icon-sm" />}
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="flex min-w-0 items-center gap-2">
-          <Truncate text={p.name} full={hover} data-chat-agent-name className="min-w-0 flex-1 text-foreground" />
+        {/* The name has the whole width (Details is narrow); state, time and the last status line share the second line. */}
+        <Truncate text={p.name} full={hover} data-chat-agent-name className="min-w-0 text-foreground" />
+        <span className="flex min-w-0 items-center gap-1.5">
           <span data-chat-agent-word className={cn('shrink-0 tabular-nums', running ? 'text-foreground' : 'text-subtle-foreground')}>{stateWords(p, now)}</span>
-          <span className="shrink-0 tabular-nums">{ran}</span>
+          <span className="shrink-0 tabular-nums">· {ran}</span>
+          {p.statusLine ? (
+            <Truncate text={`· ${p.statusLine}`} full={`${CHAT_AGENTS.copy.lastStatus}${p.statusAt !== undefined ? ` (${formatAge(Math.max(0, now - p.statusAt))})` : ''}: ${p.statusLine}`} data-chat-agent-status className="min-w-0 flex-1" />
+          ) : !p.alive ? <Truncate text={`· ${CHAT_AGENTS.copy.endedNote}`} className="min-w-0 flex-1 text-subtle-foreground" /> : null}
         </span>
-        {p.statusLine ? (
-          <span className="flex min-w-0 items-center gap-2">
-            <Truncate text={p.statusLine} full={`${CHAT_AGENTS.copy.lastStatus}: ${p.statusLine}`} data-chat-agent-status className="min-w-0 flex-1" />
-            {p.statusAt !== undefined ? <span className="shrink-0 tabular-nums text-subtle-foreground">{formatAge(Math.max(0, now - p.statusAt))}</span> : null}
-          </span>
-        ) : !p.alive ? <span className="text-subtle-foreground">{CHAT_AGENTS.copy.endedNote}</span> : null}
         {p.statusPath || p.alive ? (
           <span className="flex min-w-0 items-center gap-1">
             {p.statusPath ? <Button size="sm" variant="quiet" data-chat-agent-log onClick={() => editor.open(p.statusPath!)}>{CHAT_AGENTS.copy.openLog}</Button> : null}

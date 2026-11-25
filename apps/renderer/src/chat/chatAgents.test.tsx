@@ -39,7 +39,7 @@ describe('IDX-1399 agents a chat started on its own', () => {
     const block = screen.getByRole('region', { name: 'Agents in this chat' });
     const rows = block.querySelectorAll('[data-chat-agent]');
     expect([...rows].map((r) => [r.getAttribute('data-chat-agent'), r.getAttribute('data-chat-agent-state')])).toEqual([['700', 'working'], ['720', 'working'], ['710', 'finished']]);
-    expect(within(rows[0] as HTMLElement).getByText('09:20 found 3 issues')).toBeInTheDocument();
+    expect(rows[0]!.querySelector('[data-chat-agent-status]')).toHaveTextContent('09:20 found 3 issues');
     expect(within(rows[0] as HTMLElement).getByRole('button', { name: CHAT_AGENTS.copy.openLog })).toBeInTheDocument();
     expect(within(rows[0] as HTMLElement).getByRole('button', { name: `${CHAT_AGENTS.copy.stop} Security audit lane 700` })).toBeInTheDocument();
     // An ended program has no Stop.

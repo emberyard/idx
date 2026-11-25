@@ -142,7 +142,7 @@ try {
 
   if (!BEFORE) {
     step('stop the job');
-    const job = f2.rows.find((r) => /watch-ci/.test(r.text));
+    const job = f2.rows.find((r) => /ci-watch/.test(r.text));
     const jobPid = Number(job?.pid);
     await M.eval(`document.querySelector('[data-info-block=agents] [data-chat-agent="${jobPid}"] [data-chat-agent-stop]')?.click(); 0`);
     await sleep(500);
