@@ -18,6 +18,7 @@ export * from './compare.js';
 export * from './labs.js';
 export * from './cli-bridge.js';
 export * from './snooze.js';
+export * from './chat-agents.js';
 export * from './limit-resume.js';
 export * from './agent-updates.js';
 export * from './acp-agents.js';
