@@ -694,7 +694,7 @@ describe('IDX-1271 orchestration over the agent server', () => {
     expect(await ok(as('s3', 'idx_chat_send', { chatId: 's1', text: 'same mode' }))).toMatchObject({ chatId: 's1' });
     // No verified caller gets the same ceiling (Ask first) unless "Act for me" is on.
     mode('s1', 'bypass');
-    expect(await err(b.call('idx_chat_send', { chatId: 's1', text: 'owner' }), 'not_allowed')).toBeTruthy();
+    expect(await err(b.call('idx_chat_send', { chatId: 's1', text: 'owner' }), 'not_allowed')).toContain(CONTROL_GROUPS.dangerous.label);
     on(r, 'dangerous');
     expect(await ok(b.call('idx_chat_send', { chatId: 's1', text: 'owner' }))).toMatchObject({ chatId: 's1' });
     r.settings.set({ [CONTROL_GROUPS.dangerous.setting]: false });
@@ -708,6 +708,13 @@ describe('IDX-1271 orchestration over the agent server', () => {
     expect(await ok(as('s3', 'idx_chat_create', { projectId: P1, cli: 'gemini' }))).toMatchObject({ cli: 'gemini' });
     expect(r.app.calls.filter((c) => c.method === 'session.create').at(-1)!.params).not.toHaveProperty('profileId');
     expect(await ok(as('s3', 'idx_chat_create', { projectId: P1, cli: 'claude' }))).toMatchObject({ cli: 'claude' });
+    // An unverified caller of idx_chat_create gets the same controlled-account check.
+    r.app.firstProfiles = [];
+    r.app.fail['profile.list'] = new Error('down');
+    expect(await err(b.call('idx_chat_create', { projectId: P1, cli: 'claude' }), 'not_allowed')).toContain('could not read its accounts');
+    expect(await err(b.call('idx_chat_create', { projectId: P1, cli: 'claude', accountId: 'nope' }), 'not_allowed')).toBeTruthy();
+    delete r.app.fail['profile.list'];
+    expect(await err(b.call('idx_chat_create', { projectId: P1, cli: 'claude', accountId: 'nope' }), 'not_found')).toBeTruthy();
     // No account named = the default account session.create uses (not a pick by label); a named one must exist and belong to that CLI.
     r.app.firstProfiles = [];
     on(r, 'orchestrate');

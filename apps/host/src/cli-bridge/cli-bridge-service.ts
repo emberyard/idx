@@ -665,12 +665,9 @@ export class CliBridge {
     const ceiling = await this.modeCeiling(sw, caller);
     // IDX-1411: an agent starts chats only on agents whose approvals the app controls, as idx_worker_start does. No account named = the
     // default account session.create would use; that one must be controlled. Nothing is picked by label.
-    let account: string | undefined;
-    if (caller) {
-      const named = typeof a.accountId === 'string' ? a.accountId : undefined;
-      await this.controlledAccount(a.cli as string, named ?? DEFAULT_PROFILE_ID, named !== undefined);
-      account = named;
-    } else if (typeof a.accountId === 'string') account = a.accountId;
+    const named = typeof a.accountId === 'string' ? a.accountId : undefined;
+    await this.controlledAccount(a.cli as string, named ?? DEFAULT_PROFILE_ID, named !== undefined);
+    const account = named;
     const asked = typeof a.mode === 'string' ? a.mode : DEFAULT_MODE;
     const mode = ceiling ? stricterMode(asked, ceiling) : asked;
     void claimed;
@@ -703,7 +700,7 @@ export class CliBridge {
     // No verified caller gets the default (Ask first) unless "Act for me" is on; a Plan chat's earlier mode is not stored, so Plan counts as Plan.
     const ceiling = await this.modeCeiling(sw, verified);
     const target = x.permissionMode ?? DEFAULT_MODE;
-    if (ceiling && stricterMode(target, ceiling) !== stricterMode(target, target)) throw new ControlError('not_allowed', CONTROL_COPY.targetMorePermissive);
+    if (ceiling && stricterMode(target, ceiling) !== stricterMode(target, target)) throw new ControlError('not_allowed', verified ? CONTROL_COPY.targetMorePermissive : CONTROL_COPY.targetNeedsActForMe);
     this.brake('send');
     const r = await this.rpc()('session.send', { id: chatId, input: { text, ...(delivery ? { delivery } : {}) } });
     this.record({ key: 'idx_chat_send', tool: 'idx_chat_send', what: `Sent a message (${text.length} characters)`, caller, group: 'chats' });

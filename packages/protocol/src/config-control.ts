@@ -363,6 +363,7 @@ export const CONTROL_COPY = {
   accountsUnknown: 'The app could not read its accounts, so it cannot check this one. Try again.',
   accountUnusable: 'That account is switched off or not available on this Mac.',
   /** IDX-1411: an agent's message into a chat that may do more than the sender may give. */
+  targetNeedsActForMe: `That chat may do more without asking than the default allows. Turn on "${CONTROL_GROUPS.dangerous.label}" in Settings to send to it from here.`,
   targetMorePermissive: 'That chat is allowed to do more without asking than this chat may hand out. Ask the person to send it.',
   needsMetered: 'That account is billed per token and this project has not been confirmed for it. The person confirms it once in the app.',
   bypassNeedsDangerous: `Starting or switching a chat to Run without asking needs "${CONTROL_GROUPS.dangerous.label}".`,
