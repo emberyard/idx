@@ -31,6 +31,14 @@ export interface SupervisorDeps {
   isPidAlive(pid: number): boolean;
   killPid(pid: number, signal: NodeJS.Signals): void;
   ping(endpoint: HostEndpoint): Promise<boolean>;
+  /**
+   * IDX-1411: before this desktop's own full token is sent to the port a lockfile names, the listener must prove it is host `pid` on `port`
+   * and holds that token (it answers a nonce with an HMAC over nonce, port and pid; nothing secret travels). Absent or false: the host is not
+   * adopted (it is stopped and a new one spawned), and a spawned host that cannot prove itself is killed.
+   */
+  /** IDX-1411: is this pid really an IDX host (its command line names the host entry)? Absent or false: it is never signalled. */
+  isHostPid?: ((pid: number) => Promise<boolean>) | undefined;
+  proveHost?: ((port: number, pid: number, token: string) => Promise<boolean>) | undefined;
   now(): number;
   log: Log;
   /** IDX-67: the host went down unexpectedly (crash, kill, unresponsive) and a restart is scheduled. */
@@ -45,6 +53,7 @@ export interface SupervisorDeps {
 }
 
 const STRAY_POLL_MS = 100;
+const PROVE_POLL_MS = 100;
 
 export interface SupervisorOptions {
   baseMs: number;
@@ -59,6 +68,8 @@ export interface SupervisorOptions {
   clockJumpMs: number;
   /** IDX-49: "asleep" yet timers ran on time this long = the 'resume' event was missed: resume anyway. */
   suspendMaxAwakeMs: number;
+  /** IDX-1411: how long a freshly spawned host may take to prove itself after it wrote its lockfile (default 10 s, retried every 100 ms). */
+  proveDeadlineMs?: number | undefined;
 }
 
 
@@ -93,13 +104,30 @@ export class HostSupervisor {
   private resolveFirst: ((endpoint: HostEndpoint) => void) | null = null;
   private readonly firstReady: Promise<HostEndpoint>;
 
+  /** The token this desktop owns (given to a host it spawned on stdin); a lockfile's own `token` is only a fallback when none is wired. */
+  private tokenFor(lock: HostLock): string {
+    const mine = this.deps.hostToken?.();
+    return mine !== undefined && mine !== '' ? mine : (lock.token ?? '');
+  }
+
   private endpointOf(lock: HostLock): HostEndpoint {
-    return { port: lock.port, token: lock.token ?? this.deps.hostToken?.() ?? '' };
+    return { port: lock.port, token: this.tokenFor(lock) };
+  }
+
+  /**
+   * IDX-1411: this desktop's token goes only to a listener that proves it is host `lock.pid` on `lock.port` and holds the token. A token
+   * written in the lockfile (an older host) is never trusted: nothing proves who wrote it.
+   */
+  private async prove(port: number, pid: number): Promise<boolean> {
+    const mine = this.deps.hostToken?.();
+    if (mine === undefined || mine === '') return true; // nothing to leak: the ping carries no secret of ours
+    if (this.deps.proveHost === undefined) return false;
+    try { return await this.deps.proveHost(port, pid, mine); } catch { return false; }
   }
 
   /** IDX-1334: a live host this desktop cannot talk to (it holds the data folder): SIGTERM, wait out the grace, then SIGKILL. */
   private async stopStray(pid: number): Promise<void> {
-    this.deps.log('info', `host pid=${pid} from an earlier run cannot be adopted (its token is not on disk); stopping it`);
+    this.deps.log('info', `host pid=${pid} from an earlier run cannot be adopted (it did not prove it holds this desktop's token); stopping it`);
     this.deps.killPid(pid, 'SIGTERM');
     for (let waited = 0; this.deps.isPidAlive(pid) && waited < this.opts.stopGraceMs; waited += STRAY_POLL_MS) {
       await new Promise<void>((r) => { setTimeout(r, STRAY_POLL_MS); });
@@ -143,13 +171,18 @@ export class HostSupervisor {
   async start(): Promise<HostEndpoint> {
     const lock = await this.deps.readLock();
     const alive = lock !== null && this.deps.isPidAlive(lock.pid);
-    if (lock && alive && (await this.deps.ping(this.endpointOf(lock)))) {
+    if (lock && alive && (await this.prove(lock.port, lock.pid)) && (await this.deps.ping(this.endpointOf(lock)))) {
       this.deps.log('info', `adopting running host pid=${lock.pid} port=${lock.port}`);
       this.adoptedPid = lock.pid;
       this.markReady(this.endpointOf(lock));
       return this.endpointOf(lock);
     }
-    if (lock && alive && lock.token === undefined && lock.pid !== process.pid) await this.stopStray(lock.pid);
+    if (lock && alive && lock.pid !== process.pid) {
+      // IDX-1411: a pid read from host.json is signalled only when it really is an IDX host; anything else makes the lock stale.
+      const isHost = this.deps.isHostPid === undefined ? false : await this.deps.isHostPid(lock.pid).catch(() => false);
+      if (isHost) await this.stopStray(lock.pid);
+      else this.deps.log('warn', `host.json names pid=${lock.pid}, which is not an IDX host; treating the lockfile as stale and not signalling it`);
+    }
     void this.spawnOnce();
     return this.firstReady;
   }
@@ -300,7 +333,35 @@ export class HostSupervisor {
       child.kill('SIGKILL'); // exit handler schedules the restart
       return;
     }
-    this.markReady(this.endpointOf(lock));
+    // IDX-1411: host.json is a file any process of this user can write. Before the token goes to lock.port, that port must prove it is the
+    // child we spawned. Wall-clock deadline (not attempts x timeout); every attempt re-reads host.json and needs it to name the child.
+    const deadline = Date.now() + (this.opts.proveDeadlineMs ?? 10_000);
+    let proven: HostLock | null = null;
+    let known: HostLock = lock;
+    while (proven === null && Date.now() < deadline) {
+      let fresh: HostLock | null = null;
+      try { fresh = await this.deps.readLock(); } catch { fresh = null; }
+      if (fresh !== null) known = fresh;
+      if (known.pid === (child.pid ?? lock.pid)) {
+        const left = deadline - Date.now();
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const ok = await Promise.race([
+          this.prove(known.port, known.pid),
+          new Promise<boolean>((resolve) => { timer = setTimeout(() => { resolve(false); }, Math.max(left, 0)); }),
+        ]);
+        if (timer !== undefined) clearTimeout(timer);
+        if (ok) proven = known;
+      }
+      if (this.child !== child || this.stopping) return;
+      if (proven === null && Date.now() < deadline) await new Promise<void>((r) => { setTimeout(r, Math.min(PROVE_POLL_MS, Math.max(deadline - Date.now(), 0))); });
+      if (this.child !== child || this.stopping) return;
+    }
+    if (proven === null) {
+      this.deps.log('error', `host pid=${child.pid ?? '?'} lockfile port ${known.port} did not prove it is the host; killing`);
+      child.kill('SIGKILL'); // exit handler schedules the restart
+      return;
+    }
+    this.markReady(this.endpointOf(proven));
   }
 
   private onExit(child: ChildLike, reason: string, code: number | null = null): void {

@@ -1083,7 +1083,9 @@ export const SENDING = {
   },
   /** The one state line that does not depend on the agent. */
   state: {
-    waitingCard: `${QUEUED_WORD} · Needs you on the card; the agent reads it right after`,
+    /** IDX-1407: what a message queued behind a card waits for. The row itself offers Skip the card and send now (and Use as the answer). */
+    waitingCard: `${QUEUED_WORD} · waits for your answer on the card`,
+    waitingQuestion: `${QUEUED_WORD} · waits for your answer to the question`,
     /** IDX-689: what a message queued with Send waits for, said plainly (Claude reads it only when the running step ends). */
     waitingStep: (step: string, time: string | null) => `${QUEUED_WORD} · waits for the current step: ${step}${time ? ` · ${time}` : ''}`,
     waitingStepHint: 'Send now moves that step to the background (it keeps running).',
@@ -1130,7 +1132,11 @@ export const SENDING = {
     busy: 'The next message is being sent right now. Try again in a moment.',
     gone: 'That message is no longer waiting.',
   },
-  /** The choice offered when a message is typed while an approval or a question is waiting. */
+  /**
+   * The choice offered when a message is typed while an approval or a question is waiting. IDX-1407: with a QUESTION waiting, Enter confirms
+   * Skip the card and send now (a new message is a new instruction; the owner was left with notes stuck behind a question); with an
+   * approval waiting, Enter keeps Send anyway. The same Skip and Use as the answer sit on a message already queued behind a card.
+   */
   blocked: {
     approvalTitle: 'Needs you: the card above.',
     questionTitle: 'Needs you: the question above.',
@@ -1141,6 +1147,17 @@ export const SENDING = {
     useAsAnswerDetail: 'Sends your text as the answer to the question.',
     skipCard: 'Skip the card and send now',
     skipCardDetail: 'Dismisses the card (nothing is approved) and sends this next.',
+    /**
+     * IDX-1407: the CLIs whose Send now dismisses a waiting card (never approves it) AND can turn a queued message into Send now. Claude only:
+     * the 'now' dismissal was verified against the real binary (CLAUDE_PARITY, 15 Oct 2026) and only its driver has `promoteQueued`. Codex,
+     * Cursor and the others keep Send anyway on Enter and get no Skip on a queued message.
+     */
+    skipClis: ['claude'] as readonly string[],
+    /** IDX-1407: on a message already queued behind a card. */
+    skipQueuedDetail: 'Dismisses the card (nothing is approved) and the agent reads this message now.',
+    answerQueuedDetail: 'Answers the question with this message. The agent gets it once, as the answer.',
+    answerFailed: "Couldn't use it as the answer",
+    answerBack: 'The question is still waiting. Your message is back in the message box.',
   },
   /** Why a message came back to the message box. */
   returned: {
@@ -1158,6 +1175,8 @@ export const SENDING = {
   },
   /** The message box while an approval or a question waits: typing is allowed, it is held for after the answer. */
   waitingPlaceholder: 'Add a note for after you answer',
+  /** IDX-1407: a question waits in a chat whose CLI can skip it: Enter Enter skips the question and sends. */
+  waitingQuestionPlaceholder: 'Answer the question, or type to skip it and send',
 } as const;
 
 /**

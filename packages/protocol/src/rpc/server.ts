@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { HOST_RPC_SCOPE } from '../config.js';
 import { APP_SCHEME } from '../config-desktop.js';
 import { REMOTE_HOST } from '../config-remote-host.js';
+import { HOST_PROOF, hostProof } from '../host-proof.js';
 import { healthOk, parsePreviewPath, previewUpstreamPath } from '../remote-host.js';
 import { proxyHttp, proxyUpgrade } from '../preview-proxy.js';
 import { events, type EventName, type EventPayload } from '../schemas/events.js';
@@ -221,6 +222,10 @@ export async function startRpcServer(opts: RpcServerOptions): Promise<RpcServer>
     if (req.method === 'GET' && url.pathname === REMOTE_HOST.healthPath) {
       const body = { ...(opts.health?.() ?? { ok: true }) };
       delete body.token;
+      // IDX-1411: a caller that sent a nonce is shown that this host holds the full token (HMAC, the token never leaves).
+      const nonce = url.searchParams.get(HOST_PROOF.param);
+      const listening = req.socket.localPort;
+      if (nonce !== null && HOST_PROOF.noncePattern.test(nonce) && listening !== undefined) body[HOST_PROOF.field] = hostProof(opts.token, nonce, listening, process.pid);
       if (!healthOk(JSON.stringify(body))) body.ok = body.ok === true;
       sendJson(res, body.ok === true ? 200 : 503, body);
       return;
