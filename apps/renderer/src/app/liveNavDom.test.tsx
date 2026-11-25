@@ -5,7 +5,14 @@ import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { createIdxStore } from '../store/store';
 // The page functions the live suites run in the real app to get around (IDX-1433): scripts/live/nav.mjs wraps them.
-import { chatShown, closePanes, goChat, goNewChat, goSettings, leaveSettings, newChatShown, openPane, openProjects, settingsShown, where } from '../../../../scripts/live/nav-dom.mjs';
+import * as NAV from '../../../../scripts/live/nav-dom.mjs';
+
+// Run each function the way nav.mjs sends it to the page: as source text, `(${fn})(args)`, with no module scope. A helper the function
+// leans on outside its own body (a module-level function or constant) throws here exactly as it would in the live app.
+type Fn = (...a: never[]) => unknown;
+const inPage = <F extends Fn>(fn: F) => ((...args: Parameters<F>) => new Function(`return (${fn.toString()})(...arguments)`)(...args)) as F;
+const { chatShown, closePanes, goChat, goNewChat, goSettings, leaveSettings, newChatShown, openPane, openProjects, settingsShown, where } =
+  Object.fromEntries(Object.entries(NAV).map(([k, f]) => [k, inPage(f as Fn)])) as unknown as typeof NAV;
 
 /**
  * IDX-1433: live suites used to click their way around by visible words, and every rename broke a dozen of them at once without
@@ -46,7 +53,7 @@ describe('live navigation (scripts/live/nav-dom.mjs) on the real App', () => {
     await waitFor(() => expect(where().panes).toEqual([]));
 
     ev(() => goSettings('profiles'));
-    await waitFor(() => expect(settingsShown('profiles')).toBe(true));
+    await waitFor(() => expect(settingsShown('profiles')).toBe(true), { timeout: 8000 }); // Settings is a lazy chunk
     expect(where().settingsSection).toBe('profiles');
     ev(() => leaveSettings());
     await waitFor(() => expect(where().view).not.toBe('settings'));

@@ -2,21 +2,9 @@
 // row, an "In:" row, a panel tablist); every rename or layout change broke a dozen suites at once and nobody noticed. These go through
 // the Dev window's own store and actions (`window.__idxTest`, app/DevTestHook.tsx) and the stable data attributes, never through words.
 //
-// Each export is a plain page function, like picker-dom.mjs: a suite passes it to the renderer as `(${fn})(args)` (or uses the
+// Each export is a SELF-CONTAINED plain page function (no module-level helpers: it runs as `(${fn})()` in the page), like picker-dom.mjs: a suite passes it to the renderer as `(${fn})(args)` (or uses the
 // node-side wrappers in nav.mjs), and the renderer test apps/renderer/src/app/liveNavDom.test.tsx runs the same functions on the real
 // app, so a change that would break a live run fails a fast unit test first.
-
-/** The window's test hook, or a clear error when the build is not a Dev build or the window has not mounted yet. */
-function hook() {
-  const t = window.__idxTest;
-  if (!t || typeof t.getState !== 'function') throw new Error('nav-dom: window.__idxTest is missing (not a Dev build, or the window is not ready)');
-  return t;
-}
-
-/** The chat in front of the window (per project; the no-project page keeps its own under ''). */
-function current(s) {
-  return s.activeSessionByProject?.[s.activeProjectId ?? ''] ?? null;
-}
 
 /** Where the window is: its view, the Settings page, the project in front, the chat in front, which panes are open. Nothing is changed. */
 export function where() {
@@ -28,7 +16,7 @@ export function where() {
     view: s.view,
     settingsSection: s.view === 'settings' ? s.settingsSection : null,
     projectId: s.activeProjectId ?? null,
-    sessionId: current(s),
+    sessionId: (s.activeSessionByProject?.[s.activeProjectId ?? ''] ?? null),
     composer: !!document.querySelector('form[aria-label=Composer]'),
     settings: !!document.querySelector('[data-settings-layout]'),
     panes: [...document.querySelectorAll('[data-panel-toggle][aria-pressed=true]')].map((b) => b.getAttribute('data-panel-toggle')),
@@ -40,7 +28,7 @@ export function where() {
  * A chat of a project whose chats the window has not loaded yet needs its `projectId` (openChat loads them).
  */
 export function goChat(sessionId, projectId) {
-  const t = hook();
+  const t = window.__idxTest; if (!t || typeof t.getState !== 'function') throw new Error('nav-dom: window.__idxTest is missing (not a Dev build, or the window is not ready)');
   const st = t.getState();
   const pid = st.sessions?.[sessionId]?.projectId ?? projectId ?? null;
   if (!pid && !st.sessions?.[sessionId]) return { ok: false, reason: `chat ${sessionId} is not in the store (pass its projectId)` };
@@ -54,13 +42,13 @@ export function chatShown(sessionId) {
   const t = window.__idxTest;
   if (!t) return false;
   const s = t.getState();
-  if (s.view !== 'chat' || current(s) !== sessionId) return false;
+  if (s.view !== 'chat' || (s.activeSessionByProject?.[s.activeProjectId ?? ''] ?? null) !== sessionId) return false;
   return !!document.querySelector('form[aria-label=Composer]') || !!document.querySelector('[data-terminal-id], .xterm');
 }
 
 /** Opens Settings on a target id (a SettingsTarget: 'profiles', 'rules', 'permissions', 'labs', 'general', ...; aliases resolve as in the app). */
 export function goSettings(target, query) {
-  const t = hook();
+  const t = window.__idxTest; if (!t || typeof t.getState !== 'function') throw new Error('nav-dom: window.__idxTest is missing (not a Dev build, or the window is not ready)');
   t.actions.openSettings(target, query ? { query } : undefined);
   return { ok: true };
 }
@@ -75,14 +63,14 @@ export function settingsShown(section) {
 
 /** Leaves Settings back to where it was opened from. */
 export function leaveSettings() {
-  const t = hook();
+  const t = window.__idxTest; if (!t || typeof t.getState !== 'function') throw new Error('nav-dom: window.__idxTest is missing (not a Dev build, or the window is not ready)');
   if (t.getState().view === 'settings') t.actions.closeSettings();
   return { ok: true };
 }
 
 /** Opens a New chat draft, in a project (made the one in front) or with no project. Creates nothing on the host (a draft until the first send). */
 export function goNewChat(projectId) {
-  const t = hook();
+  const t = window.__idxTest; if (!t || typeof t.getState !== 'function') throw new Error('nav-dom: window.__idxTest is missing (not a Dev build, or the window is not ready)');
   const st = t.getState();
   if (projectId && !st.projects?.[projectId]) return { ok: false, reason: `project ${projectId} is not in the store` };
   if (projectId && !st.windowProjectIds.includes(projectId)) t.setState({ windowProjectIds: [...st.windowProjectIds, projectId] });
@@ -96,7 +84,7 @@ export function newChatShown() {
   const t = window.__idxTest;
   if (!t) return false;
   const s = t.getState();
-  return s.view === 'chat' && !current(s) && !!document.querySelector('form[aria-label=Composer]');
+  return s.view === 'chat' && !(s.activeSessionByProject?.[s.activeProjectId ?? ''] ?? null) && !!document.querySelector('form[aria-label=Composer]');
 }
 
 /** Opens one right-side pane ('files', 'diff', 'terminal', 'browser', 'info', 'agents') by its toggle, closing the others first when `only`. */
@@ -117,7 +105,7 @@ export function closePanes() {
 
 /** Opens every listed project as a tab (IDX-415: the sidebar lists only those), keeps the one in front. Returns how many are open. */
 export function openProjects() {
-  const t = hook();
+  const t = window.__idxTest; if (!t || typeof t.getState !== 'function') throw new Error('nav-dom: window.__idxTest is missing (not a Dev build, or the window is not ready)');
   const st = t.getState();
   const ids = Object.values(st.projects ?? {}).filter((p) => !p.archived && !(p.kind === 'sandbox' && p.quick !== false)).map((p) => p.id);
   t.setState({ windowProjectIds: [...new Set([...st.windowProjectIds, ...ids])] });
