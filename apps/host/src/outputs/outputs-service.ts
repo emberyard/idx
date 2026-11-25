@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, isAbsolute, join, resolve, sep } from 'node:path';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { scrubSecrets } from '@idx/protocol/config-recall';
@@ -37,6 +37,8 @@ export class OutputsService {
     dataDir: string;
     now: () => number;
     log: (m: string, e?: unknown) => void;
+    /** Tests only: what opens a file. Default is macOS `open`. */
+    opener?: ((path: string) => Promise<void>) | undefined;
   }) {}
 
   /** Copy each allowed file that sits inside one of `roots`. Never throws. */
@@ -134,8 +136,11 @@ export class OutputsService {
   }
 
   async open(id: string): Promise<{ ok: true }> {
-    const path = this.livingPath(id);
-    await new Promise<void>((resolvePromise, reject) => { execFile('open', [path], (err) => (err ? reject(err) : resolvePromise())); });
+    // IDX-1411: the desktop's open guard does not see this path. A link named report.html that points at a script would be handed to the OS
+    // as that script (Terminal runs an executable one). Resolve every link; open only a real document with no execute bit.
+    const path = this.openable(this.livingPath(id));
+    const opener = this.d.opener ?? ((p: string) => new Promise<void>((resolvePromise, reject) => { execFile('open', [p], (err) => (err ? reject(err) : resolvePromise())); }));
+    await opener(path);
     return { ok: true };
   }
 
@@ -144,6 +149,16 @@ export class OutputsService {
     if (row.project_id === '00000000-0000-4000-8000-000000000000') throw new RpcError(RpcErrorCode.Conflict, OUTPUTS.copy.noProject);
     const path = existsSync(row.source_path) ? row.source_path : row.copy_path;
     return { projectId: row.project_id, name: row.name, text: outputContinueText(row.name, path, (row.excerpt ?? '').slice(0, OUTPUTS.continueExcerpt)) };
+  }
+
+  /** The path with every link resolved, when it is a regular, non-executable file of an output kind; else a Conflict. */
+  private openable(path: string): string {
+    let real: string;
+    let mode: number;
+    let isFile: boolean;
+    try { real = realpathSync(path); const st = statSync(real); mode = st.mode; isFile = st.isFile(); } catch { throw new RpcError(RpcErrorCode.NotFound, OUTPUTS.copy.missing); }
+    if (!isFile || (mode & 0o111) !== 0 || outputKind(basename(real)) === null) throw new RpcError(RpcErrorCode.Conflict, OUTPUTS.copy.refusedOpen);
+    return real;
   }
 
   private livingPath(id: string): string {
@@ -171,8 +186,10 @@ export class OutputsService {
     if (!kind) return;
     const abs = isAbsolute(rawPath) ? rawPath : resolve(roots[0] ?? '', rawPath);
     if (!existsSync(abs)) return;
-    if (!insideAny(roots, abs)) return;
-    const st = statSync(abs);
+    // IDX-1411: the file itself, links resolved, must be inside the folder and be a document too. A link out of the folder is not copied.
+    const real = realInside(roots, abs);
+    if (real === null || outputKind(basename(real)) === null) return;
+    const st = statSync(real);
     if (!st.isFile() || st.size > OUTPUTS.maxBytes || st.size <= 0) return;
     const id = createHash('sha1').update(`${sessionId}\0${abs}`).digest('hex');
     const prev = this.d.db.prepare('SELECT source_mtime, copy_path FROM chat_outputs WHERE session_id = ? AND source_path = ?').get(sessionId, abs) as { source_mtime: number | null; copy_path: string } | undefined;
@@ -181,8 +198,8 @@ export class OutputsService {
     const dir = join(this.d.dataDir, OUTPUTS.dirName, id);
     mkdirSync(dir, { recursive: true });
     const copy = join(dir, safe);
-    copyFileSync(abs, copy);
-    const excerpt = textExcerpt(abs, kind);
+    copyFileSync(real, copy);
+    const excerpt = textExcerpt(real, kind);
     this.d.db.prepare(`INSERT INTO chat_outputs (id, session_id, project_id, chat_title, source_path, name, kind, bytes, copy_path, excerpt, source_mtime, created_at)
       VALUES (@id, @session_id, @project_id, @chat_title, @source_path, @name, @kind, @bytes, @copy_path, @excerpt, @source_mtime, @created_at)
       ON CONFLICT(session_id, source_path) DO UPDATE SET
@@ -195,16 +212,17 @@ export class OutputsService {
   }
 }
 
-function insideAny(roots: readonly string[], file: string): boolean {
-  let target = file;
-  try { target = resolve(file); } catch { return false; }
+/** `file` with every link resolved when it lies inside one of `roots` (also resolved); else null. */
+function realInside(roots: readonly string[], file: string): string | null {
+  let real: string;
+  try { real = realpathSync(file); } catch { return null; }
   for (const root of roots) {
     if (!root) continue;
-    let base = root;
-    try { base = existsSync(root) ? resolve(root) : resolve(root); } catch { continue; }
-    if (target === base || target.startsWith(base.endsWith(sep) ? base : base + sep)) return true;
+    let base: string;
+    try { base = realpathSync(root); } catch { continue; }
+    if (real === base || real.startsWith(base.endsWith(sep) ? base : base + sep)) return real;
   }
-  return false;
+  return null;
 }
 
 function textExcerpt(path: string, kind: OutputKind): string | null {

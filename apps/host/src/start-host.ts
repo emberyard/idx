@@ -823,7 +823,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   sessions = new SessionService({
     appMemory,
     chatLaunch,
-    toolboxHandsServer: (kind) => toolboxRef.current?.handsServer(kind) === true,
+    toolboxHandsServer: (kind, chatId) => toolboxRef.current?.handsServer(kind, chatId) === true,
     toolboxCommands: (kind, projectId) => toolboxRef.current?.commands(kind, projectId) ?? [],
     ship: shipStore,
     jobHistory: history,
