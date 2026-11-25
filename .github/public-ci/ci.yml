@@ -1,0 +1,37 @@
+# DISABLED BY DEFAULT. Template for the FUTURE public repo only.
+# It lives outside .github/workflows/ on purpose: GitHub never runs it here, and the
+# no-hosted-runners guard (ticket 1386) stays green.
+# To turn it on, the owner copies this file into the PUBLIC repo's .github/workflows/.
+# Never copy it into this private repo.
+name: ci
+on:
+  pull_request:
+    branches: [main, dev]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    # GitHub-hosted on purpose: a fork can never reach a self-hosted runner.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # pnpm version comes from package.json "packageManager".
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      # NOT YET PROVEN on ubuntu-latest: run it once by hand (workflow_dispatch) in the public repo first.
+      # The private CI builds before testing and sets ELECTRON_SKIP_BINARY_DOWNLOAD=1; some desktop tests read
+      # macOS files or branch on darwin. `pnpm test` runs every workspace package's `test` script (apps/desktop's
+      # also runs scripts/dev and scripts/live unit tests); the root scripts/ci tests are not included.
+      # The Electron live suites, signing and notarizing are never part of this job.
+      - run: pnpm test
