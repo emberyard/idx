@@ -359,6 +359,9 @@ export const CONTROL_COPY = {
   rateLimited: (seconds: number) => `Too many calls. Try again in ${seconds} s.`,
   tooBig: 'The answer is too big. Ask for fewer rows (limit) or one item.',
   selfTarget: 'A chat cannot do this to itself.',
+  /** IDX-1411: the account list could not be read, or the account cannot be used. */
+  accountsUnknown: 'The app could not read its accounts, so it cannot check this one. Try again.',
+  accountUnusable: 'That account is switched off or not available on this Mac.',
   /** IDX-1411: an agent's message into a chat that may do more than the sender may give. */
   targetMorePermissive: 'That chat is allowed to do more without asking than this chat may hand out. Ask the person to send it.',
   needsMetered: 'That account is billed per token and this project has not been confirmed for it. The person confirms it once in the app.',

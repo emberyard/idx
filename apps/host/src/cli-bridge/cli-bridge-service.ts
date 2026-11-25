@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { AGENT_CHOICE_LABEL, CLI_BRIDGE, PRODUCT_NAME, PROTOCOL_VERSION, UNITS, type AgentChoice } from '@idx/protocol/config';
+import { AGENT_CHOICE_LABEL, CLI_BRIDGE, DEFAULT_PROFILE_ID, PRODUCT_NAME, PROTOCOL_VERSION, UNITS, type AgentChoice } from '@idx/protocol/config';
 import {
   CONTROL_COPY, CONTROL_GROUP_IDS, CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, ORCH_MCP, PROJECT_MEMORY, SCOPED_COPY, SCOPED_REFUSED_TOOLS, controlChatState, stricterMode,
   type ControlGroup, type SettingRow,
 } from '@idx/protocol/config-control';
 import { ORCHESTRATION } from '@idx/protocol/config-orchestration';
 import { LEAD, isLeadGate } from '@idx/protocol/config-lead';
-import { approvalAgentOf, pickWorkerAccount } from '@idx/protocol/config-approval-control';
+import { approvalAgentOf, approvalControlOf, pickWorkerAccount } from '@idx/protocol/config-approval-control';
 import { PANES_DRIVE } from '@idx/protocol/config-panes';
 import type { BrowserDriveAsk, BrowserDriveOp, BrowserDriveResult } from '@idx/protocol/browser-drive';
 import { CONTROL_TOOLS, controlTool, type ControlTool } from '@idx/protocol/control-tools';
@@ -663,17 +663,14 @@ export class CliBridge {
     const rpc = this.rpc();
     if (a.mode === 'bypass' && !sw.dangerous) throw new ControlError('switch_off', CONTROL_COPY.bypassNeedsDangerous);
     const ceiling = await this.modeCeiling(sw, caller);
-    // IDX-1411: an agent starts chats only on agents whose approvals the app controls, as idx_worker_start does (an Antigravity account is refused).
-    let account: string | undefined = typeof a.accountId === 'string' ? a.accountId : undefined;
+    // IDX-1411: an agent starts chats only on agents whose approvals the app controls, as idx_worker_start does. No account named = the
+    // default account session.create would use; that one must be controlled. Nothing is picked by label.
+    let account: string | undefined;
     if (caller) {
-      const profiles = await rpc('profile.list', {}).catch(() => []);
-      const picked = pickWorkerAccount(a.cli as string, profiles, account);
-      if (picked.control !== 'controlled') {
-        const agent = approvalAgentOf(a.cli as string, picked.account?.kind ?? null);
-        throw new ControlError('not_allowed', ORCH_MCP.notControlled(agent ? AGENT_CHOICE_LABEL[agent as AgentChoice] ?? agent : (a.cli as string), picked.control));
-      }
-      account = picked.account?.id ?? account;
-    }
+      const named = typeof a.accountId === 'string' ? a.accountId : undefined;
+      await this.controlledAccount(a.cli as string, named ?? DEFAULT_PROFILE_ID, named !== undefined);
+      account = named;
+    } else if (typeof a.accountId === 'string') account = a.accountId;
     const asked = typeof a.mode === 'string' ? a.mode : DEFAULT_MODE;
     const mode = ceiling ? stricterMode(asked, ceiling) : asked;
     void claimed;
@@ -703,11 +700,10 @@ export class CliBridge {
     const x = await this.session(chatId);
     if (x.archived) throw new ControlError('conflict', 'That chat is archived. Undo the archive (idx_undo) or start a new chat.');
     // IDX-1411: the same ceiling as a new chat (modeCeiling): an agent's text runs under the target's own mode, so never into a more permissive one.
-    if (verified) {
-      const ceiling = await this.modeCeiling(sw, verified);
-      const target = x.permissionMode ?? DEFAULT_MODE;
-      if (ceiling && stricterMode(target, ceiling) !== stricterMode(target, target)) throw new ControlError('not_allowed', CONTROL_COPY.targetMorePermissive);
-    }
+    // No verified caller gets the default (Ask first) unless "Act for me" is on; a Plan chat's earlier mode is not stored, so Plan counts as Plan.
+    const ceiling = await this.modeCeiling(sw, verified);
+    const target = x.permissionMode ?? DEFAULT_MODE;
+    if (ceiling && stricterMode(target, ceiling) !== stricterMode(target, target)) throw new ControlError('not_allowed', CONTROL_COPY.targetMorePermissive);
     this.brake('send');
     const r = await this.rpc()('session.send', { id: chatId, input: { text, ...(delivery ? { delivery } : {}) } });
     this.record({ key: 'idx_chat_send', tool: 'idx_chat_send', what: `Sent a message (${text.length} characters)`, caller, group: 'chats' });
@@ -863,12 +859,34 @@ export class CliBridge {
     if (wait !== null) throw new ControlError('rate_limited', CONTROL_COPY.rateLimited(Math.ceil(wait / UNITS.secondMs)), wait);
   }
 
+  /** IDX-1411: the account must exist, belong to this agent when named, be on and usable, and be one whose approvals the app controls. */
+  private async controlledAccount(cli: string, id: string, named: boolean): Promise<{ id: string; kind?: string | null | undefined }> {
+    const profiles = await this.rpc()('profile.list', {}).catch(() => []);
+    if (profiles.length === 0) throw new ControlError('not_allowed', CONTROL_COPY.accountsUnknown);
+    const account = profiles.find((p) => p.id === id);
+    if (!account || (named && account.provider !== cli)) throw new ControlError('not_found', CONTROL_COPY.notFound('account', clip(id, L.echoIdChars)));
+    if (account.available === false || (account as { off?: boolean }).off === true) throw new ControlError('not_allowed', CONTROL_COPY.accountUnusable);
+    const control = approvalControlOf(cli, account.kind ?? null);
+    if (control !== 'controlled') {
+      const agent = approvalAgentOf(cli, account.kind ?? null);
+      throw new ControlError('not_allowed', ORCH_MCP.notControlled(agent ? AGENT_CHOICE_LABEL[agent as AgentChoice] ?? agent : cli, control));
+    }
+    return account;
+  }
+
   /** One worker. `record` is false for a batch, which records once. */
   private async startOne(w: Record<string, unknown>, caller: string, o: NonNullable<CliBridgeDeps['orchestration']>, record = true): Promise<Data> {
     this.takeStart(caller);
     const cli = w.cli as string;
-    const profiles = await this.rpc()('profile.list', {}).catch(() => []);
-    const { account, control } = pickWorkerAccount(cli, profiles, typeof w.accountId === 'string' ? w.accountId : undefined);
+    const all = await this.rpc()('profile.list', {}).catch(() => []);
+    if (all.length === 0) throw new ControlError('not_allowed', CONTROL_COPY.accountsUnknown);
+    const wanted = typeof w.accountId === 'string' ? w.accountId : undefined;
+    const named = wanted !== undefined ? all.find((p) => p.id === wanted) : undefined;
+    if (wanted !== undefined && (!named || named.provider !== cli)) throw new ControlError('not_found', CONTROL_COPY.notFound('account', clip(wanted, L.echoIdChars)));
+    // Never picked on its own: a metered, switched-off or unavailable account.
+    const usable = all.filter((p) => p.metered !== true && p.available !== false && (p as { off?: boolean }).off !== true);
+    if (named && (named.available === false || (named as { off?: boolean }).off === true)) throw new ControlError('not_allowed', CONTROL_COPY.accountUnusable);
+    const { account, control } = pickWorkerAccount(cli, wanted !== undefined ? all : usable, wanted);
     if (control !== 'controlled') {
       const agent = approvalAgentOf(cli, account?.kind ?? null);
       throw new ControlError('not_allowed', ORCH_MCP.notControlled(agent ? AGENT_CHOICE_LABEL[agent as AgentChoice] ?? agent : cli, control));

@@ -692,17 +692,40 @@ describe('IDX-1271 orchestration over the agent server', () => {
     expect(await ok(as('s3', 'idx_chat_send', { chatId: 's2', text: 'stricter target' }))).toMatchObject({ chatId: 's2' }); // plan is stricter than ask
     mode('s1', 'ask');
     expect(await ok(as('s3', 'idx_chat_send', { chatId: 's1', text: 'same mode' }))).toMatchObject({ chatId: 's1' });
-    // The owner's own agent (no verified chat) is not limited by this rule.
+    // No verified caller gets the same ceiling (Ask first) unless "Act for me" is on.
     mode('s1', 'bypass');
+    expect(await err(b.call('idx_chat_send', { chatId: 's1', text: 'owner' }), 'not_allowed')).toBeTruthy();
+    on(r, 'dangerous');
     expect(await ok(b.call('idx_chat_send', { chatId: 's1', text: 'owner' }))).toMatchObject({ chatId: 's1' });
+    r.settings.set({ [CONTROL_GROUPS.dangerous.setting]: false });
     // idx_chat_create: Antigravity is not controlled, like idx_worker_start.
     r.app.firstProfiles = [{ id: 'anti', label: 'Antigravity', provider: 'gemini', env: {}, kind: 'antigravity-default', metered: false }];
     const created = () => r.app.calls.filter((c) => c.method === 'session.create').length;
     const c0 = created();
     expect(await err(as('s3', 'idx_chat_create', { projectId: P1, cli: 'gemini', accountId: 'anti', message: 'go' }), 'not_allowed')).toBe(ORCH_MCP.notControlled('Antigravity', 'not_controlled'));
-    expect(await err(as('s3', 'idx_chat_create', { projectId: P1, cli: 'gemini', message: 'go' }), 'not_allowed')).toBe(ORCH_MCP.notControlled('Antigravity', 'not_controlled'));
     expect(created()).toBe(c0);
+    // No account named: the default account is used, as before (never the first one listed), and it is controlled.
+    expect(await ok(as('s3', 'idx_chat_create', { projectId: P1, cli: 'gemini' }))).toMatchObject({ cli: 'gemini' });
+    expect(r.app.calls.filter((c) => c.method === 'session.create').at(-1)!.params).not.toHaveProperty('profileId');
     expect(await ok(as('s3', 'idx_chat_create', { projectId: P1, cli: 'claude' }))).toMatchObject({ cli: 'claude' });
+    // No account named = the default account session.create uses (not a pick by label); a named one must exist and belong to that CLI.
+    r.app.firstProfiles = [];
+    on(r, 'orchestrate');
+    expect(await err(as('s3', 'idx_chat_create', { projectId: P1, cli: 'claude', accountId: 'nope' }), 'not_found')).toBeTruthy();
+    expect(await err(as('s3', 'idx_chat_create', { projectId: P1, cli: 'gemini', accountId: 'personal' }), 'not_found')).toBeTruthy();
+    expect(await err(as('s3', 'idx_worker_start', { cli: 'claude', task: 'x', accountId: 'nope' }), 'not_found')).toBeTruthy();
+    // Off or unavailable accounts are refused; a metered account is never picked for a worker.
+    r.app.firstProfiles = [{ id: 'gem', label: 'Aaa', provider: 'gemini', env: {}, kind: 'gemini-default', metered: true }];
+    const d0 = delegated.length;
+    await as('s3', 'idx_worker_start', { cli: 'gemini', task: 'x' }); // refused or started on another account, never on the metered one
+    expect(delegated.slice(d0).every((w) => (w as { profileId?: string }).profileId !== 'gem')).toBe(true);
+    r.app.firstProfiles = [{ id: 'gem2', label: 'G', provider: 'gemini', env: {}, kind: 'gemini-default', metered: false, available: false }];
+    expect(await err(as('s3', 'idx_chat_create', { projectId: P1, cli: 'gemini', accountId: 'gem2' }), 'not_allowed')).toContain('not available');
+    // An empty or failing account list refuses instead of failing open.
+    r.app.fail['profile.list'] = new Error('down');
+    expect(await err(as('s3', 'idx_chat_create', { projectId: P1, cli: 'claude' }), 'not_allowed')).toContain('could not read its accounts');
+    expect(await err(as('s3', 'idx_worker_start', { cli: 'claude', task: 'x' }), 'not_allowed')).toContain('could not read its accounts');
+    delete r.app.fail['profile.list'];
   });
 
   it('idx_swarm: state with waiting reason and limit reset, plain-word activity, elapsed time, lead, machine load; mine, state, since and pages', async () => {
