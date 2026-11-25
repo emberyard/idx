@@ -57,6 +57,32 @@ describe('ticket 1399 agents a chat started on its own', () => {
     expect(calls).toEqual([{ sessionId: 's1', pid: 700 }]);
   });
 
+  it('IDX-1421: Open log shows the STATUS.log inside IDX (the Logs view under the row), never the Mac\'s own app', async () => {
+    const reads: unknown[] = [];
+    const opened: unknown[] = [];
+    const client = createFakeHost({
+      'mcp.status': () => ({ sessionId: null, servers: [] }) as never,
+      'chatAgents.readLog': (p: unknown) => { reads.push(p); return { found: true, text: '09:00 start\n09:20 found 3 issues\nDONE', bytes: 40, cut: false }; },
+      'editor.open': (p: unknown) => { opened.push(p); return {}; },
+    } as never);
+    const { user, container } = renderWithIdx(<ChatInfo sessionId="s1" />, { client, state: state([lane(700)]) });
+    const open = screen.getByRole('button', { name: CHAT_AGENTS.copy.openLog });
+    expect(open).toHaveAttribute('aria-expanded', 'false');
+    await user.click(open);
+    const view = await screen.findByTestId('log-viewer');
+    expect(container.querySelector('[data-chat-agent-logview]')).toContainElement(view);
+    const lines = await screen.findByTestId('log-viewer-lines');
+    expect([...lines.querySelectorAll('[data-log-line]')].map((l) => l.textContent)).toEqual(['09:00 start', '09:20 found 3 issues', 'DONE']);
+    expect(reads).toEqual([{ sessionId: 's1', pid: 700 }]);
+    expect(opened).toEqual([]);
+    // One file: no picker; Show in Finder is the way out.
+    expect(screen.queryByTestId('log-viewer-pick')).toBeNull();
+    expect(within(view).getByRole('button', { name: /Show in Finder/ })).toBeInTheDocument();
+    // The same button closes it.
+    await user.click(screen.getByRole('button', { name: CHAT_AGENTS.copy.hideLog }));
+    expect(screen.queryByTestId('log-viewer')).toBeNull();
+  });
+
   it('a quiet status file reads "Quiet for N min"; the background strip counts the running ones', () => {
     renderWithIdx(<BackgroundWork sessionId="s1" />, { client: host(), state: state([lane(700), lane(730, { statusAt: now - CHAT_AGENTS.quietAfterMs - 5 * 60_000 }), lane(710, { alive: false, endedAt: now })]) });
     expect(screen.getByTestId('background-work')).toHaveTextContent('2 running');

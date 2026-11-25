@@ -554,6 +554,7 @@ export interface RpcMap {
   /** ticket 1399: programs the chats started on their own. */
   'chatAgents.list': { params: Empty; result: ChatAgentProc[] };
   'chatAgents.stop': { params: { sessionId: string; pid: number }; result: { stopped: boolean } };
+  'chatAgents.readLog': { params: { sessionId: string; pid: number }; result: { found: boolean; text: string; bytes: number; cut: boolean } };
   'snooze.set': { params: { sessionId: string; wakeAt: number | null }; result: Snooze[] };
   'snooze.wake': { params: { sessionId: string; quiet?: boolean }; result: { ok: true } };
   /** ticket 516: comments on Browser pages (Labs Annotate), kept per page address by the host. */

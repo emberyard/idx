@@ -321,6 +321,7 @@ export function registerCoreHandlers(
   // IDX-1399: without the service (old test wiring) the list is empty and nothing stops.
   server.handle('chatAgents.list', () => s.chatAgents?.list() ?? []);
   server.handle('chatAgents.stop', async (p) => ({ stopped: (await s.chatAgents?.stop(p.sessionId, p.pid)) ?? false }));
+  server.handle('chatAgents.readLog', (p) => s.chatAgents?.readLog(p.sessionId, p.pid) ?? { found: false, text: '', bytes: 0, cut: false });
   server.handle('snooze.set', (p) => snooze().set(p.sessionId, p.wakeAt));
   // IDX-516: comments on Browser pages (Labs > Annotate).
   const annotations = (): AnnotationService => { if (!s.annotations) throw new RpcError(RpcErrorCode.Conflict, 'Annotate is not available'); return s.annotations; };

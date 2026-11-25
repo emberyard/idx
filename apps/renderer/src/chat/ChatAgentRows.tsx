@@ -1,19 +1,23 @@
 import { CHAT_AGENTS, UNITS } from '#config';
 import { BRAND_ICON_IDS, type BrandIconId } from '@idx/protocol/brand-icons';
 import { SquareTerminal } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import type { ChatAgentProc } from '../host/rpc';
-import { useEditor } from '../lib/editor';
+import { preload } from '../host/preload';
 import { formatAge, formatDuration } from '../lib/format';
 import { cn } from '../lib/cn';
 import { useActions } from '../store/context';
 import { BrandIcon } from '../ui/BrandIcon';
 import { Button, StopConfirm, Truncate, toast, useStopConfirm } from '../ui';
+import { LogViewer, type LogSource } from '../settings/LogViewer';
 import { chatAgentState } from './chatAgents';
 
 /*
  * ticket 1399: one row per program the chat started on its own (a detached agent CLI or a job carrying the chat's id): its name (the prompt
  * start, else the folder), CLI mark, state (Working / Quiet for N min / Finished / Ended) and time, the last line of its STATUS.log, Open log
  * and Stop (one SIGTERM to that pid, after a confirm). Used by Details ▸ Agents in this chat and the background strip.
+ * IDX-1421 (owner, 25 Nov): Open log shows the STATUS.log under the row in IDX's own Logs view (read by the host, redacted; Refresh, Copy,
+ * Show in Finder as the fallback) instead of handing a `.log` to the Mac's own app (Console).
  */
 const isBrand = (id: string | undefined): id is BrandIconId => id !== undefined && (BRAND_ICON_IDS as readonly string[]).includes(id);
 
@@ -28,8 +32,15 @@ export function stateWords(p: ChatAgentProc, now: number): string {
 
 function ChatAgentRow({ p, now }: { p: ChatAgentProc; now: number }) {
   const actions = useActions();
-  const editor = useEditor();
   const stop = useStopConfirm();
+  const [logOpen, setLogOpen] = useState(false);
+  const statusPath = p.statusPath;
+  const source = useMemo<LogSource | undefined>(() => (statusPath ? {
+    key: `${p.sessionId}:${p.pid}:${statusPath}:${p.statusAt ?? 0}`,
+    label: p.name,
+    read: () => actions.readChatAgentLog(p.sessionId, p.pid),
+    reveal: () => { void Promise.resolve().then(() => preload().revealInFinder(statusPath)).catch(() => {}); },
+  } : undefined), [actions, p.sessionId, p.pid, p.name, statusPath, p.statusAt]);
   const { state } = chatAgentState(p, now);
   const ran = formatDuration(Math.max(0, (p.alive ? now : (p.endedAt ?? now)) - p.startedAt));
   const hover = CHAT_AGENTS.copy.hover(p.program, p.folder ?? null);
@@ -51,10 +62,11 @@ function ChatAgentRow({ p, now }: { p: ChatAgentProc; now: number }) {
         </span>
         {p.statusPath || p.alive ? (
           <span className="flex min-w-0 items-center gap-1">
-            {p.statusPath ? <Button size="sm" variant="quiet" data-chat-agent-log onClick={() => editor.open(p.statusPath!)}>{CHAT_AGENTS.copy.openLog}</Button> : null}
+            {p.statusPath ? <Button size="sm" variant="quiet" data-chat-agent-log aria-expanded={logOpen} onClick={() => setLogOpen((o) => !o)}>{logOpen ? CHAT_AGENTS.copy.hideLog : CHAT_AGENTS.copy.openLog}</Button> : null}
             {p.alive ? <Button ref={stop.trigger} size="sm" variant="quiet" data-chat-agent-stop aria-expanded={stop.asking} aria-label={`${CHAT_AGENTS.copy.stop} ${p.name}`} onClick={stop.ask}>{CHAT_AGENTS.copy.stopAsk}</Button> : null}
           </span>
         ) : null}
+        {logOpen && source ? <div data-chat-agent-logview className="mt-1 min-w-0"><LogViewer source={source} /></div> : null}
         {stop.asking ? (
           <StopConfirm destructive initialFocus="cancel" question={CHAT_AGENTS.copy.confirmStop(p.name, ran)} onCancel={stop.close}
             onConfirm={() => { stop.close(); void actions.stopChatAgent(p.sessionId, p.pid).then((ok) => { toast(ok ? { title: CHAT_AGENTS.copy.stopped, tone: 'neutral' } : { title: CHAT_AGENTS.copy.notStopped, tone: 'error' }); }); }} />
