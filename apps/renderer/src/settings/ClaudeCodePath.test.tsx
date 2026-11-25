@@ -40,7 +40,7 @@ describe('Settings ▸ Claude Code path (IDX-47)', () => {
       'settings.get': () => ({ sandboxCleanupDays: 14, claudePath: saved }),
       'settings.set': (p) => { saved = p.claudePath ?? saved; return { sandboxCleanupDays: 14, claudePath: saved }; },
       'claude.check': (): ClaudeCheck => (saved
-        ? { found: false, signedIn: null, tried: [saved, '/x'], ignoredPath: saved, error: 'Claude Code not found — install it or set its path in Settings' }
+        ? { found: false, signedIn: null, tried: [saved, '/x'], ignoredPath: saved, error: 'Claude not found — install it or set its path in Settings' }
         : { found: true, path: '/a/claude', source: 'common', version: '2.1.0', signedIn: null, tried: [] }),
     });
     const { user } = open(client);
@@ -63,9 +63,9 @@ describe('Settings ▸ Claude Code path (IDX-47)', () => {
 
 describe('verifier defect 4: a skipped path is named even when nothing is found', () => {
   it('status line', () => {
-    expect(claudeStatusLine({ found: false, signedIn: null, tried: ['/nope/claude'], ignoredPath: '/nope/claude', error: 'Claude Code not found — install it or set its path in Settings' }))
+    expect(claudeStatusLine({ found: false, signedIn: null, tried: ['/nope/claude'], ignoredPath: '/nope/claude', error: 'Claude not found — install it or set its path in Settings' }))
       .toBe('/nope/claude is set as the path but is not an executable, so it was skipped.');
-    expect(claudeStatusLine({ found: false, signedIn: null, tried: ['/nope/claude'], error: 'Claude Code not found — install it or set its path in Settings' }))
+    expect(claudeStatusLine({ found: false, signedIn: null, tried: ['/nope/claude'], error: 'Claude not found — install it or set its path in Settings' }))
       .toBe(CLI_PATH.missingHere);
   });
 });

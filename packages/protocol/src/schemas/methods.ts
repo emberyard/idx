@@ -233,6 +233,8 @@ export const DbBackupStatus = z.object({
   dir: z.string(), keep: z.number().int(), keepDefault: z.number().int(), keepMin: z.number().int(), keepMax: z.number().int(),
   shortenDays: z.number().int(), shortenDefault: z.number().int(), shortenMin: z.number().int(), shortenMax: z.number().int(),
   backups: z.array(BackupInfoSchema), asides: z.number().int().nonnegative(), dbBytes: z.number().int().nonnegative(),
+  /** IDX-1443: every byte in the backups folder (named copies, the spare maintenance copy). Older hosts leave it out. */
+  totalBytes: z.number().int().nonnegative().optional(),
   appSchema: z.number().int().nonnegative().optional(),
   maintenance: z.object({ at: z.number(), messages: z.number().int().nonnegative(), permissions: z.number().int().nonnegative(), compact: z.boolean() }).nullable().optional(),
 });

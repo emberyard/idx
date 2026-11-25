@@ -79,7 +79,7 @@ export const USAGE_TIMELINE = {
     blurb: 'Which parts of the app you use, when you are active, and where things got in the way. Counted on this Mac from what IDX already keeps. Nothing is sent anywhere.',
     countingSince: (day: string) => `Counting since ${day}`,
     notCountingYet: 'Counting starts when this switch is on. Nothing from before is guessed.',
-    recordingOff: 'Recording is off (Settings > About and updates > Diagnostics > Usage ledger), so nothing new is counted.',
+    recordingOff: 'Recording is off (Settings > Data and privacy > Recorded activity), so nothing new is counted.',
     labOff: 'Turn on Settings > Labs > Usage timeline to see this page.',
     heatmapTitle: 'When you are active',
     heatmapBlurb: 'Your own time in IDX (a window in front, with input), by weekday and hour.',

@@ -512,7 +512,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     'limitResume.list': () => (limitWait ? [{ sessionId: 's1', projectId: 'p1', profileId: 'personal', kind: 'claude', at: limitAt, state: 'waiting' as const, source: 'auto' as const, tries: 0, since: now }] : []),
     // ticket 1268: the mic's tooltip names the engine the Mac would use.
     'voice.status': () => ({ ready: true, engine: 'local' as const, reason: null, maxSeconds: 300, maxBytes: 10_485_760, chunkBytes: 524_288 }),
-    ...(scene === 'claude-missing' ? { 'claude.check': () => ({ found: false, signedIn: null, tried: Array.from({ length: 20 }, (_, i) => `/opt/tools/place-${i + 1}/bin/claude`), error: 'Claude Code not found' }) } : {}),
+    ...(scene === 'claude-missing' ? { 'claude.check': () => ({ found: false, signedIn: null, tried: Array.from({ length: 20 }, (_, i) => `/opt/tools/place-${i + 1}/bin/claude`), error: 'Claude not found' }) } : {}),
     'account.models': (p: { id: string }) => (sw || missing ? { models: switchModels(p.id), source: 'cli' as const } : { models: [{ value: 'claude-opus', displayName: 'Claude Opus', isDefault: true }], source: 'cli' as const }) as never,
     ...(sw || missing ? { 'session.models': (p: { sessionId?: string; profileId?: string }) => switchModels(p.profileId ?? (carried ? 'gemini' : localNames ? 'ollama' : 'personal')) as never } : {}),
     'window.list': () => [{

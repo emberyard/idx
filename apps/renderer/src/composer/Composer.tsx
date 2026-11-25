@@ -1,5 +1,5 @@
 import { AgentStateLine, AllAgentsOffLine, agentLineShown, everyAgentOff } from '../chat/AgentStateLine';
-import { AGENT_ACTIVITY, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, MENU_DANGER, PERMISSION_MODES, RENDERER, REWIND, SENDING, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, codexPermissionModes, opencodePermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor } from '#config';
+import { AGENT_ACTIVITY, SEND_HOLD, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, MENU_DANGER, PERMISSION_MODES, RENDERER, REWIND, SENDING, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, codexPermissionModes, opencodePermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor } from '#config';
 import { HighRiskArrivals } from '../approval/HighRiskArrivals';
 import { StartFailure } from '../startfailure/StartFailure';
 import { armLimitReminder, useChatLimit, whenText } from '../accounts/limit';
@@ -12,6 +12,7 @@ import { CORRECT_COURSE, composeBrief, correctionPlan } from '@idx/protocol/conf
 import { openCompare } from '../compare/CompareDialog';
 import { useLab } from '../store/labs';
 import { ContextReviewAboveSend } from '../chat/ContextReviewCard';
+import { useCliReadiness } from '../home/cliReadinessStore';
 import { type FormEvent, type KeyboardEvent, memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useNarrowerThan } from '../lib/useElementWidth';
@@ -227,6 +228,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const [shell, setShell] = useState(() => decodeBox(initial.current?.text ?? '').shell);
   const [text, setText] = useState(() => blankless(decodeBox(initial.current?.text ?? '').text));
   const textRef = useRef(text);
+  /** ticket 1436: the text whose send was held once because the CLI is not set up (a second Enter sends it). */
+  const heldFor = useRef<string | null>(null);
   textRef.current = text;
   const tryWays = useCallback(() => { if (projectId) openCompare(projectId, textRef.current); }, [projectId]);
   const shellRef = useRef(shell);
@@ -561,6 +564,19 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     // State still holds the text until the next paint. A second submit in this same turn must see the box as already taken.
     const body = textRef.current.trim();
     if (!body && att.itemsRef.current.length === 0) return;
+    // ticket 1436: a new chat whose CLI the notice above found missing or signed out is not started (it could only fail, three ways at
+    // once). The text stays; the notice with its fix (Install, Sign in) is pointed at. A second Enter sends anyway (the check can be wrong).
+    if (!sessionId && useCliReadiness.getState().blocked && heldFor.current !== body && !body.startsWith('/')) {
+      heldFor.current = body;
+      useCliReadiness.setState({ held: true });
+      const box = document.querySelector<HTMLElement>('[data-preflights]');
+      if (box) {
+        box.scrollIntoView({ block: 'nearest' });
+        box.dataset.attention = '1';
+        window.setTimeout(() => { delete box.dataset.attention; }, SEND_HOLD.ringMs);
+      }
+      return;
+    }
     const held = chatLimit.reach;
     if (held && sessionId && projectId && held.resetsAt !== undefined) {
       await armLimitReminder({

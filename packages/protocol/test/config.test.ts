@@ -50,7 +50,7 @@ describe('claude driver config', () => {
     expect(c.CLAUDE_CLI.loginShellTimeoutMs).toBeGreaterThan(0);
     expect(c.CLAUDE_CLI.authStatusArgs).toEqual(['auth', 'status', '--json']);
     expect(c.CLAUDE_CLI.loginArgs).toEqual(['auth', 'login']);
-    expect(c.CLAUDE_CLI.notFoundMessage).toBe('Claude Code not found — install it or set its path in Settings');
+    expect(c.CLAUDE_CLI.notFoundMessage).toBe('Claude not found — install it or set its path in Settings');
     expect(c.expandHome('~/.local/bin', '/Users/me')).toBe('/Users/me/.local/bin');
     expect(c.expandHome('/opt/x', '/Users/me')).toBe('/opt/x');
   });

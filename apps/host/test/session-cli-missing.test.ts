@@ -35,7 +35,7 @@ describe('Claude Code missing (IDX-46)', () => {
     expect(env.sessions.list()).toEqual([]);
   });
 
-  it('send on a never-prompted session: typed error, "Claude Code not found", never "Resume failed"; works once installed', async () => {
+  it('send on a never-prompted session: typed error, "Claude not found", never "Resume failed"; works once installed', async () => {
     const c = cli('/a/claude');
     env = makeSessionEnv({ claudeCli: c, autoReply: true });
     const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
