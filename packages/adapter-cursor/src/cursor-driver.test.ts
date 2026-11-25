@@ -148,6 +148,26 @@ describe('CursorAcpDriver against the fake cursor-agent', () => {
     expect(s.log().filter((l) => l.event === 'permission_answer').every((l) => (l.outcome as { optionId: string }).optionId === 'allow-once')).toBe(true)
   })
 
+  it('IDX-1411: an earlier Always on `git push` does not skip the chat\'s ship hold; without the hold it still auto-allows', async () => {
+    const s = setup()
+    const { d, ev } = s.make()
+    await start(d)
+    await d.send({ text: '!permission git push origin HEAD' })
+    await until('card', () => ev.permissions.length === 1)
+    d.answerPermission(ev.permissions[0]!.id, { decision: 'always' })
+    await until('done', () => d.status === 'done')
+    await d.send({ text: '!permission git push origin HEAD' })
+    await until('answered by memory', () => s.log().filter((l) => l.event === 'permission_answer').length === 2)
+    expect(ev.permissions).toHaveLength(1)
+    await until('idle', () => d.status === 'done')
+    d.setShipHold((_tool, input) => ((input as { command?: string }).command?.startsWith('git push') ? 'held' : null))
+    await d.send({ text: '!permission git push origin HEAD' })
+    await until('held push reaches the host', () => ev.permissions.length === 2)
+    d.answerPermission(ev.permissions[1]!.id, { decision: 'deny' })
+    await until('done again', () => d.status === 'done')
+    expect(s.log().filter((l) => l.event === 'permission_answer')).toHaveLength(3)
+  })
+
   it('IDX-739: Bypass hands every request to the host (which allows all but the held list; no --force); Accept edits only edits', async () => {
     const b = setup()
     const bd = b.make()

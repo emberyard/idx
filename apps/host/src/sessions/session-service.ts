@@ -75,6 +75,7 @@ const toSlashCommands = (list: readonly CommandInfo[]): SlashCommand[] => list.m
 import { TurnSnapshots } from './turn-snapshots.js';
 import { ReviewService } from '../review/review-service.js';
 import type { ShipStore } from '../git/ship-store.js';
+import { shipHoldReason } from '../git/ship-hold.js';
 import { REVIEW } from '@idx/protocol/config-review';
 import { SnapshotService, type TurnOwner } from '../snapshots/snapshot-service.js';
 import type { SnapReason } from '../snapshots/shadow-store.js';
@@ -3554,6 +3555,16 @@ export class SessionService {
     if (this.deps.labs?.allows(CODEX_CLI.labId, { projectId }) !== true) throw invalid(CODEX_CLI.gate.off);
   }
 
+  /** IDX-1411: a driver that answers from its own "Always allow" memory asks the chat's ship hold first (a failing lookup holds, like the Claude path). */
+  private withShipHold<D extends SessionDriver>(sessionId: string, driver: D): D {
+    driver.setShipHold?.((tool, input) => {
+      let held = true;
+      try { held = this.deps.ship?.get(sessionId)?.shipHold === true; } catch { /* a failing lookup holds a push rather than letting it through */ }
+      return shipHoldReason(held, tool, input);
+    });
+    return driver;
+  }
+
   private factoryFor(kind: SessionKind): DriverFactory {
     const factory = this.deps.drivers[kind];
     if (!factory) throw invalid(`No driver registered for ${kind} sessions`);
@@ -3640,7 +3651,7 @@ export class SessionService {
       await this.stop(session.id);
       existing = undefined;
     }
-    const entry = existing ?? this.attach(session.id, this.factoryFor(session.kind)(session.id));
+    const entry = existing ?? this.attach(session.id, this.withShipHold(session.id, this.factoryFor(session.kind)(session.id)));
     entry.cliPath = cliPath;
     const opts: StartOptions = {
       cwd: this.cwdFor(session),

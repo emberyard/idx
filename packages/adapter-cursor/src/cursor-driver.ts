@@ -101,6 +101,13 @@ export class CursorAcpDriver implements SessionDriver {
   /** A model Cursor runs that is not in the included set and could not be switched: sends are refused (never billed silently). */
   #blocked: string | undefined
   #alwaysAllowed = new Set<string>()
+  #shipHold: ((tool: string, input: unknown) => string | null) | undefined
+  /** IDX-1411: the host's ship-hold check; a held request is never answered from the Always memory or an auto-approve rule. */
+  setShipHold(check: (tool: string, input: unknown) => string | null): void { this.#shipHold = check }
+  #shipHeld(tool: string, input: unknown): boolean {
+    if (!this.#shipHold) return false
+    try { return this.#shipHold(tool, input) !== null } catch { return true }
+  }
 
   constructor(sessionId: string, deps: CursorDeps) {
     this.sessionId = sessionId
@@ -417,9 +424,9 @@ export class CursorAcpDriver implements SessionDriver {
     this.#trackTool(turn, req.toolCall)
     const kind = req.toolCall.kind
     const key = `${kind ?? 'other'}:${req.toolCall.title ?? req.toolCall.toolCallId}`
-    if (this.#alwaysAllowed.has(key) || autoApproves(this.#mode, kind)) return Promise.resolve(permissionOutcome(req.options, { decision: 'allow' }))
-    const id = (this.#d.newId ?? randomUUID)()
     const { name, input } = presentTool(req.toolCall)
+    if (!this.#shipHeld(name, input) && (this.#alwaysAllowed.has(key) || autoApproves(this.#mode, kind))) return Promise.resolve(permissionOutcome(req.options, { decision: 'allow' }))
+    const id = (this.#d.newId ?? randomUUID)()
     const permission: DriverPermission = {
       id, sessionId: this.sessionId, tool: name, input, suggestions: [], toolUseId: req.toolCall.toolCallId,
       title: req.toolCall.title, displayName: name,

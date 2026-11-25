@@ -270,6 +270,31 @@ describe('AcpHarnessDriver', () => {
     expect(ev.permissions).toHaveLength(3)
   })
 
+  it('IDX-1411: an earlier Always on `git push` does not skip the chat\'s ship hold (a held push is a card again); without the hold it still auto-allows', async () => {
+    const a = agent()
+    const options = [{ optionId: 'once', kind: 'allow_once', name: 'Allow once' }, { optionId: 'always', kind: 'allow_always', name: 'Always allow' }]
+    a.on('session/prompt', () => undefined)
+    const { d, ev } = make(a)
+    await d.start({ cwd: '/tmp', mode: 'ask', profileEnv: {} })
+    await d.send({ text: 'ship it' })
+    const push = (id: string) => a.request('session/request_permission', { sessionId: 'sess-1', options, toolCall: { toolCallId: id, title: 'Running: git push origin HEAD', kind: 'execute', rawInput: { command: 'git push origin HEAD' } } })
+    const first = push('p1')
+    await until('card', () => ev.permissions.length === 1)
+    d.answerPermission(ev.permissions[0]!.id, { decision: 'always' })
+    await first
+    expect(await push('p2')).toEqual({ outcome: { outcome: 'selected', optionId: 'once' } }) // no hold: the memory answers
+    expect(ev.permissions).toHaveLength(1)
+    let held = true
+    d.setShipHold((_tool, input) => (held && (input as { command?: string }).command?.startsWith('git push') ? 'held' : null))
+    const third = push('p3')
+    await until('held push reaches the host', () => ev.permissions.length === 2)
+    d.answerPermission(ev.permissions[1]!.id, { decision: 'deny' })
+    expect(((await third) as { outcome: unknown }).outcome).not.toEqual({ outcome: 'selected', optionId: 'once' }) // the host decided (deny), not the memory
+    held = false
+    expect(await push('p4')).toEqual({ outcome: { outcome: 'selected', optionId: 'once' } })
+    expect(ev.permissions).toHaveLength(2)
+  })
+
   it('IDX-1002: OpenCode shell with only a cwd is the same placeholder, and the command on the next update is what Always remembers', async () => {
     const a = agent()
     const options = [{ optionId: 'once', kind: 'allow_once', name: 'Allow once' }, { optionId: 'always', kind: 'allow_always', name: 'Always allow' }]
