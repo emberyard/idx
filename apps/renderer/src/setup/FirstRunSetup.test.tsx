@@ -34,8 +34,8 @@ describe('ticket 517: first-run setup card', () => {
     expect(dlg.querySelector('[data-install-command]')).toBeNull();
     // one ready CLI = nothing to choose
     expect(within(dlg).queryByRole('radiogroup')).toBeNull();
-    await waitFor(() => expect(client.calls.some((c) => c.method === 'toolbox.scan')).toBe(true));
-    expect(client.calls.map((c) => c.method).filter((m) => !m.endsWith('.check') && m !== 'toolbox.scan' && m !== 'account.claudeSignIns')).toEqual([]); // IDX-1340: names-only, read-only
+    // ticket 1437: the card only reads the agents' checks (no imports scan, no sign-ins list on the card any more).
+    expect(client.calls.map((c) => c.method).filter((m) => !m.endsWith('.check'))).toEqual([]);
     await user.click(within(dlg).getByRole('button', { name: /^Add another agent/ }));
     expect(dlg.querySelector('[data-cli="grok"]')?.getAttribute('data-state')).toBe('missing');
     expect(dlg.querySelector('[data-cli="grok"]')).toHaveTextContent(FIRST_RUN.copy.state['missing']!);
@@ -95,5 +95,35 @@ describe('ticket 517: first-run setup card', () => {
     const c = renderWithIdx(<FirstRunSetup />, { client: host() });
     expect(document.querySelector('[data-first-run]')).toBeNull();
     c.unmount();
+  });
+});
+
+describe('tickets 1437 + 1438: one short welcome card', () => {
+  it('shows agents, one action and a link to Settings; no switch catalogue', async () => {
+    const { user, store } = renderWithIdx(<FirstRunSetup />, { client: host(), state: ready });
+    const dlg = await screen.findByRole('dialog');
+    await waitFor(() => expect(dlg.querySelector('[data-cli="claude"]')).not.toBeNull());
+    const words = (dlg.textContent ?? '').split(/\s+/).filter(Boolean).length;
+    expect(words).toBeLessThan(120);
+    expect(within(dlg).queryByText(/Let agents talk to/)).toBeNull();
+    await user.click(within(dlg).getByRole('button', { name: FIRST_RUN.copy.moreInSettings }));
+    expect(usePrefs.getState().firstRunSeen).toBe(true);
+    expect(store.getState()).toMatchObject({ view: 'settings', settingsSection: 'capabilities' });
+  });
+  it('a signed-in Codex is in Your agents', async () => {
+    const client = host();
+    client.handlers['codex.check'] = () => ({ found: true, binary: 'codex', version: '0.170.0', signedIn: true, tried: [] }) as never;
+    renderWithIdx(<FirstRunSetup />, { client, state: ready });
+    const dlg = await screen.findByRole('dialog');
+    await waitFor(() => expect(dlg.querySelector('[data-cli="codex"]')?.getAttribute('data-state')).toBe('ok'));
+  });
+  it('two ready agents on a fresh install: no Last used; the first ready one is chosen and kept', async () => {
+    const { user } = renderWithIdx(<FirstRunSetup />, { client: host({ grok: { found: true, version: '1.0.0', auth: 'cli', tried: [] } }), state: ready });
+    const dlg = await screen.findByRole('dialog');
+    const claude = await within(dlg).findByRole('radio', { name: 'Claude' });
+    expect(within(dlg).queryByRole('radio', { name: FIRST_RUN.copy.lastUsed })).toBeNull();
+    expect(claude).toHaveAttribute('aria-checked', 'true');
+    await user.click(within(dlg).getByRole('button', { name: FIRST_RUN.copy.skip }));
+    expect(usePrefs.getState().newChatCli).toBe('claude');
   });
 });

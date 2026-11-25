@@ -2312,11 +2312,11 @@ export const CLAUDE_CLI = {
   logoutArgs: ['auth', 'logout'] as readonly string[],
   installDocsUrl: 'https://code.claude.com/docs/en/setup',
   /** Shown inline in the composer and on Home when no usable `claude` was found. */
-  notFoundMessage: 'Claude Code not found — install it or set its path in Settings',
+  notFoundMessage: 'Claude not found — install it or set its path in Settings',
   /** Shown inline when `claude` runs but is not signed in. */
-  signedOutMessage: 'Claude Code is not signed in — sign in to start chatting',
+  signedOutMessage: 'Claude is not signed in — sign in to start chatting',
   /** Where a signed-out notice says it found the CLI. */
-  signedOutDetail: (version: string | undefined, path: string | undefined): string => `Claude Code ${version ?? ''} found at ${path ?? ''}.`,
+  signedOutDetail: (version: string | undefined, path: string | undefined): string => `Claude ${version ?? ''} found at ${path ?? ''}.`,
   /** The notice's re-check button. */
   checkAgain: 'Check again',
   /** Diagnostics only (never the Home or composer notice): the fold header over the places the last check looked. */
@@ -16450,6 +16450,9 @@ export const FIRST_RUN = {
     installYourself: 'Install it yourself, then Check again.',
     defaultHeading: 'New chats start with',
     lastUsed: 'Last used',
+    /** ticket 1437: everything else that used to sit on the card (switches, imports, sign-ins) is one link away. */
+    moreInSettings: 'More in Settings',
+    moreHint: 'Switches, imports and extra accounts live in Settings.',
     dataHeading: 'Where your data lives',
     dataHint: 'Chats, settings and backups stay in this folder on this Mac.',
     dataUnknown: 'Shown in Settings ▸ Diagnostics.',
