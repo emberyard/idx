@@ -10,7 +10,7 @@ import { buildReport } from './build.mjs';
 
 export const WINDOW_DAYS = 14;
 export const ACTIONS_ALLOWANCE_USD = 300;
-export const JIRA_SITE = 'https://only4values.atlassian.net';
+export const JIRA_SITE = process.env.IDX_JIRA_SITE ?? 'https://only4values.atlassian.net';
 export const JIRA_EMAIL = 'rahul@only4values.com';
 export const REPOS = ['emberyard/idx', 'emberyard/idx-releases'];
 

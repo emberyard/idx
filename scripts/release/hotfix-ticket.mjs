@@ -82,7 +82,7 @@ export async function main(argv) {
   if (!o.version || !o.sha) { console.error('usage: hotfix-ticket.mjs --version X --sha S --suites a,b [--log path] [--relates IDX-n] [--dry-run]'); return 2; }
   const payload = buildPayload({ version: o.version, sha: o.sha, suites: o.suites, logPath: o.log, published: !o.unpublished, project: process.env.JIRA_PROJECT ?? 'IDX', ...(process.env.JIRA_ASSIGNEE ? { assignee: process.env.JIRA_ASSIGNEE } : {}) });
   if (o.dry) { console.log(JSON.stringify(payload, null, 2)); return 0; }
-  const site = process.env.JIRA_SITE ?? 'https://only4values.atlassian.net';
+  const site = process.env.JIRA_SITE ?? process.env.IDX_JIRA_SITE ?? 'https://only4values.atlassian.net';
   const email = process.env.JIRA_EMAIL ?? execFileSync('git', ['config', 'user.email'], { encoding: 'utf8' }).trim();
   let token;
   try { token = readFileSync(process.env.JIRA_TOKEN_FILE ?? join(homedir(), '.atlassian-token'), 'utf8').trim(); } catch { token = ''; }
