@@ -267,7 +267,7 @@ export async function takeReturned(client: HostClient, store: IdxStore, sessionI
 
 /** ticket 698: the host's snooze list by chat id. */
 const snoozeMap = (items: readonly Snooze[]): Record<string, Snooze> => Object.fromEntries(items.map((x) => [x.sessionId, x]));
-/** IDX-1399: the host's list grouped by chat. */
+/** ticket 1399: the host's list grouped by chat. */
 export const chatAgentsMap = (items: readonly ChatAgentProc[]): Record<string, ChatAgentProc[]> => {
   const out: Record<string, ChatAgentProc[]> = {};
   for (const x of items) (out[x.sessionId] ??= []).push(x);
@@ -294,7 +294,7 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     }),
     client.on('attention.changed', ({ items }) => set({ attention: items })),
     client.on('snooze.changed', ({ items }) => set({ snoozes: snoozeMap(items) })),
-    // IDX-1399: programs the chats started on their own (the host scans; windows never do).
+    // ticket 1399: programs the chats started on their own (the host scans; windows never do).
     client.on('chatAgents.changed', ({ items }) => { if (Array.isArray(items)) set({ chatAgents: chatAgentsMap(items) }); }),
     // Ticket 1384: an agent found or gone on this Mac re-marks the account list.
     client.on('profiles.changed', ({ profiles }) => set((s) => profilesPatch(s, profiles))),
@@ -375,7 +375,7 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
   // ticket 708: Settings ▸ Labs switches (host-owned, broadcast to every window).
   offs.push(startLabsFeed(client));
   set({ boot: LOADING });
-  // IDX-1399: an older host has no such method: nothing is listed then.
+  // ticket 1399: an older host has no such method: nothing is listed then.
   void client.call('chatAgents.list', {}).then((items) => { if (Array.isArray(items)) set({ chatAgents: chatAgentsMap(items) }); }, () => undefined);
   try {
     const [projects, windows, attention, rawProfiles, snoozes, resumeAt] = await Promise.all([

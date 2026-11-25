@@ -134,7 +134,7 @@ export interface IdxState {
   attention: AttentionItem[];
   /** ticket 698: snoozed chats by chat id (the host's `chat_snoozes`, pushed by `snooze.changed`). */
   snoozes: Record<string, Snooze>;
-  /** IDX-1399: programs each chat started on its own (detached agents and jobs carrying its id), by chat id, pushed by `chatAgents.changed`. */
+  /** ticket 1399: programs each chat started on its own (detached agents and jobs carrying its id), by chat id, pushed by `chatAgents.changed`. */
   chatAgents: Record<string, ChatAgentProc[]>;
   /** Tickets 800 and 897: chats set to continue at a limit reset, by chat id (the host's `limit_resumes`, pushed by `limitResume.changed`). */
   resumeAt: Record<string, LimitResume>;

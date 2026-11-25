@@ -135,7 +135,7 @@ function StatusBlock({ sessionId }: { sessionId: string }) {
   const limit = useIdx((s) => latestLimit(s.messages[sessionId] ?? EMPTY_MESSAGES));
   const now = useNow(limit?.resetsAt ? USAGE_STRIP.tickMs : 0);
   const items = useChatTimeline(sessionId);
-  // IDX-1399: agents and jobs this chat started on its own; while any runs, an idle chat never reads Ready.
+  // ticket 1399: agents and jobs this chat started on its own; while any runs, an idle chat never reads Ready.
   const ownAgents = useChatAgents(sessionId);
   const agentsRunning = useMemo(() => runningChatAgents(ownAgents).length, [ownAgents]);
   const step = useMemo(() => {
@@ -233,7 +233,7 @@ function AgentsBlock({ sessionId }: { sessionId: string }) {
   const legs = useMemo(() => (JSON.parse(legsKey) as EarlierLeg[]).reverse(), [legsKey]);
   // The model that answers here now: the latest reply's own model, else the chat's pick.
   const nowModel = useIdx((s) => latestUsage(s.messages[sessionId] ?? [])?.model ?? s.sessions[sessionId]?.model ?? null);
-  // IDX-1399: what this chat started on its own, under the lead (one clock while any runs).
+  // ticket 1399: what this chat started on its own, under the lead (one clock while any runs).
   const own = useChatAgents(sessionId);
   const now = useNow(own.some((p) => p.alive) ? RENDERER.clockTickMs : 0);
   if (!session) return null;

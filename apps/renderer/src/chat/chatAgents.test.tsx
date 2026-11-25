@@ -11,7 +11,7 @@ import { BackgroundWork } from './BackgroundWork';
 import { CHAT_AGENTS } from '#config';
 
 /*
- * IDX-1399 (owner, 25 Nov: "I never know what's happening"): a lead chat that started a security audit and a fix lane as detached `claude -p`
+ * ticket 1399 (owner, 25 Nov: "I never know what's happening"): a lead chat that started a security audit and a fix lane as detached `claude -p`
  * processes showed "Ready… Nothing needs you" and no trace of them. Programs the host found carrying the chat's id now show in Details
  * under the lead, count in the background strip, and keep the chat Working.
  */
@@ -30,7 +30,7 @@ const state = (agents: ChatAgentProc[]) => ({
 });
 const host = () => createFakeHost({ 'mcp.status': () => ({ sessionId: null, servers: [] }) as never });
 
-describe('IDX-1399 agents a chat started on its own', () => {
+describe('ticket 1399 agents a chat started on its own', () => {
   it('Details: the top line says "1 agent working", never "Ready… Nothing needs you", and lists each under the lead', () => {
     renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(), state: state([lane(700), lane(710, { statusLine: 'DONE', alive: false, endedAt: now }), lane(720, { kind: 'job', cli: undefined, name: 'writer', statusLine: undefined, statusPath: undefined })]) });
     const status = screen.getByRole('region', { name: 'Status' });

@@ -11,7 +11,7 @@ import { Button, StopConfirm, Truncate, toast, useStopConfirm } from '../ui';
 import { chatAgentState } from './chatAgents';
 
 /*
- * IDX-1399: one row per program the chat started on its own (a detached agent CLI or a job carrying the chat's id): its name (the prompt
+ * ticket 1399: one row per program the chat started on its own (a detached agent CLI or a job carrying the chat's id): its name (the prompt
  * start, else the folder), CLI mark, state (Working / Quiet for N min / Finished / Ended) and time, the last line of its STATUS.log, Open log
  * and Stop (one SIGTERM to that pid, after a confirm). Used by Details ▸ Agents in this chat and the background strip.
  */

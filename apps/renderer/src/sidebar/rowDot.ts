@@ -42,7 +42,7 @@ export function rowDot(f: RowDotFacts): RowDot {
   if (f.status === 'error') return base.hollow ? { kind: 'idle', label: base.label, blocker: false, hollow: true } : { kind: 'error', label: base.label, blocker: false };
   if (f.startFailed) return { kind: 'error', label: f.failedLabel, blocker: true };
   const kind = look.glyph;
-  // IDX-1399: an idle chat whose own agents still run reads Working (its row is not Ready while work it started goes on).
+  // ticket 1399: an idle chat whose own agents still run reads Working (its row is not Ready while work it started goes on).
   const label = f.attn.state === 'new_reply' ? ATTENTION_STATE.states.new_reply.word : f.attn.state === 'running' && f.status !== 'working' ? ATTENTION_STATE.states.running.word : base.label;
   // Ticket 1183 (R3-25): a plan limit is one fact (footer meter and header pill). It does not paint a dot on every chat row.
   void f.limitTip;

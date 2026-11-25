@@ -31,7 +31,7 @@ export interface AttentionFacts {
   parked: boolean;
   /** ticket 698: snoozed (a snooze never hides a chat that needs you or works: those states win above). */
   snoozed?: boolean | undefined;
-  /** IDX-1399: programs this chat started on its own are still running (a detached lane, a job): the chat reads Working. */
+  /** ticket 1399: programs this chat started on its own are still running (a detached lane, a job): the chat reads Working. */
   agentsRunning?: boolean | undefined;
 }
 

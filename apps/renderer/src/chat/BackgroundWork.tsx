@@ -216,7 +216,7 @@ export function BackgroundWork({ sessionId }: { sessionId: string }) {
     }
     return out;
   }, [messages]);
-  // IDX-1399: agents and jobs this chat started on its own (detached, found by the chat id they carry) count here too.
+  // ticket 1399: agents and jobs this chat started on its own (detached, found by the chat id they carry) count here too.
   const ownAll = useChatAgents(sessionId);
   const own = useMemo(() => runningChatAgents(ownAll), [ownAll]);
   const now = useNow(jobs.length + own.length > 0 ? RENDERER.clockTickMs : AGENT_ACTIVITY.idleTickMs);

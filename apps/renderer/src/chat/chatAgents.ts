@@ -4,7 +4,7 @@ import { useIdx } from '../store/context';
 import type { IdxState } from '../store/store';
 
 /*
- * IDX-1399: programs a chat started on its own (the host's `chatAgents` scan: detached agent CLIs and jobs carrying the chat's id). One
+ * ticket 1399: programs a chat started on its own (the host's `chatAgents` scan: detached agent CLIs and jobs carrying the chat's id). One
  * state per program from the protocol's rule (DONE as the last status line = finished; gone = ended; a status file not written for a while
  * = quiet), so every surface (Details, the background strip, the sidebar row, the status line) says the same thing.
  */

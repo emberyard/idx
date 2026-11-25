@@ -149,7 +149,7 @@ export function RunningTray({ sessionId, open: openProp, onOpenChange, anchor: a
   const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
   const tasks = useMemo(() => chatTasks(messages), [messages]);
   const running = useMemo(() => runningWork(messages, working), [messages, working]);
-  // IDX-1399: what the chat started on its own counts in the same number as the foot list.
+  // ticket 1399: what the chat started on its own counts in the same number as the foot list.
   const ownAll = useChatAgents(sessionId);
   const own = useMemo(() => runningChatAgents(ownAll), [ownAll]);
   const footVisible = useFootInView(sessionId);

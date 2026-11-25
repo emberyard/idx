@@ -551,7 +551,7 @@ export interface RpcMap {
   'acpAgents.add': { params: { catalogId?: string; name?: string; command?: string; args?: string; env?: string; homeEnv?: string }; result: AcpAgentRow };
   'acpAgents.remove': { params: { id: string }; result: { ok: true } };
   'snooze.list': { params: Empty; result: Snooze[] };
-  /** IDX-1399: programs the chats started on their own. */
+  /** ticket 1399: programs the chats started on their own. */
   'chatAgents.list': { params: Empty; result: ChatAgentProc[] };
   'chatAgents.stop': { params: { sessionId: string; pid: number }; result: { stopped: boolean } };
   'snooze.set': { params: { sessionId: string; wakeAt: number | null }; result: Snooze[] };
