@@ -103,8 +103,8 @@ export function ProjectTrustDialog() {
 
 /**
  * ticket 170 / ticket 623: a project that is not on Careful may have its folder marked trusted for Claude Code and Gemini, so their
- * own "do you trust this folder" dialogs never appear. The host returns what it would change and, with Settings 'Ask first' off (default, IDX-851), has already applied it quietly
- * (backup + Files IDX changed, with Undo); with it on nothing is written until the person answers, and OtherFileAskBar shows it inline in a chat of that project (ticket 643). Once per project per window; only for folders the user added.
+ * own "do you trust this folder" dialogs never appear. The host returns what it would change and, with Settings 'Ask first' off (the default since ticket 851), has already applied it quietly
+ * (backup + the changed-files list, with Undo); with it on nothing is written until the person answers, and OtherFileAskBar shows it inline in a chat of that project (ticket 643). Once per project per window; only for folders the user added.
  */
 export function TrustEffects() {
   const client = useClient();
