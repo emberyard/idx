@@ -1,7 +1,8 @@
 import { FlaskConical, TriangleAlert } from 'lucide-react';
 import { AUTO_PARK, LABS, type LabState } from '#config';
 import { labAlreadyDrawn, labHeld, labHome, type LabHome } from '@idx/protocol/config-default-on';
-import { lookLabelOf } from '@idx/protocol/config-settings-look';
+import { SETTINGS_LOOK, SETTINGS_PAGES, lookLabelOf } from '@idx/protocol/config-settings-look';
+import { useSettingsLook } from './look';
 import type { LabRow } from '@idx/protocol/schemas';
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { LAB_EXTRAS, useAutoParkPreview } from './labExtras';
@@ -24,7 +25,10 @@ export function LabsSettings() {
   const actions = useActions();
   const rows = (snapshot?.features ?? []).filter((f) => !f.retired && !labHeld(f.id));
   const own = rows.filter((f) => labHome(f.id) === 'labs');
-  const homes = [...new Set(rows.map((f) => labHome(f.id)).filter((h): h is LabHome => h !== 'labs'))];
+  // Grouped in the order of the Settings list, so Labs reads like the list beside it.
+  const order = SETTINGS_LOOK.items.map((item) => item.id as string);
+  const homes = [...new Set(rows.map((f) => labHome(f.id)).filter((h): h is LabHome => h !== 'labs'))]
+    .sort((a, b) => order.indexOf(SETTINGS_PAGES[a].look) - order.indexOf(SETTINGS_PAGES[b].look));
   return (
     <Sections>
       {load === 'unreachable' ? <p role="status" className="type-meta text-muted-foreground"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{LABS.copy.unreachable}</p> : null}
@@ -40,7 +44,7 @@ export function LabsSettings() {
       {homes.map((home) => {
         const page = lookLabelOf(home);
         return (
-          <Section key={home} name={LABS.copy.placedSection(page)} menu={[{ kind: 'item', id: `open-${home}`, label: LABS.copy.openPage(page), onSelect: () => actions.openSettings(home) }]}>
+          <Section key={home} name={LABS.copy.placedSection(page)} more={<TextLink data-lab-open={home} onClick={() => { useSettingsLook.getState().set(SETTINGS_PAGES[home].look); actions.openSettings(home); }}>{LABS.copy.openPage(page)}</TextLink>}>
             <ul aria-label={LABS.copy.placedSection(page)} data-lab-home={home}>{rows.filter((f) => labHome(f.id) === home).map((r) => <LabItem key={r.id} row={r} />)}</ul>
           </Section>
         );

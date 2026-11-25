@@ -61,7 +61,7 @@ describe('IDX-1165 L1: Data, Labs, About', () => {
   }
 
   it('IDX-1440: Labs lists every Labs switch; a switch placed on another page sits under that page with a way there (Codex: Agents and accounts)', async () => {
-    await page('labs');
+    const { store } = await page('labs');
     await waitFor(() => expect(document.querySelectorAll('[data-lab]').length).toBeGreaterThan(0));
     const rows = document.querySelectorAll('[data-lab]');
     const listed = [...rows].map((li) => li.getAttribute('data-lab'));
@@ -71,6 +71,9 @@ describe('IDX-1165 L1: Data, Labs, About', () => {
     expect(labStaysInLabs('agents.codex')).toBe(false);
     expect(document.querySelector('[data-lab-home="profiles"] [data-lab="agents.codex"]')).not.toBeNull();
     expect(screen.getByRole('region', { name: LABS.copy.placedSection('Agents and accounts') })).toBeInTheDocument();
+    expect(screen.getAllByText(LABS.copy.limitedNote)).toHaveLength(1);
+    const groups = [...document.querySelectorAll('[data-lab-home]')].map((g) => g.getAttribute('data-lab-home'));
+    expect(groups.indexOf('profiles')).toBeLessThan(groups.indexOf('data'));
     // Ticket 1383: Codex is not held any more, so Settings search finds its switch on Accounts and agents.
     expect(labEntries([{ id: 'agents.codex', name: 'Codex as an agent', state: 'off' }]).map((e) => e.page)).toEqual(['profiles']);
     for (const li of rows) {
@@ -78,7 +81,8 @@ describe('IDX-1165 L1: Data, Labs, About', () => {
       const on = (li as HTMLElement).getAttribute('data-lab-state') !== 'off';
       expect(within(li as HTMLElement).queryByRole('button', { name: 'Limited to…' }) !== null).toBe(on);
     }
-    expect(screen.getAllByText(LABS.copy.limitedNote)).toHaveLength(1);
+    await act(async () => { screen.getByRole('button', { name: LABS.copy.openPage('Agents and accounts') }).click(); });
+    expect(store.getState().settingsSection).toBe('profiles');
   });
 
   it('Data: Record usage and time writes usageTracking through settings.set', async () => {
