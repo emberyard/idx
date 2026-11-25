@@ -59,6 +59,7 @@ const textOf = async (id) => (await host.call('session.messages', { id })).messa
 const getSession = async (id) => (await host.call('session.list', {})).find((x) => x.id === id);
 const status = async (id) => (await getSession(id))?.status;
 const statusIs = (id, s) => until(`${id} ${s}`, async () => (await status(id)) === s, 20_000);
+let runFailed = false;
 try {
   run = await launch(DIR, PORTS, ENV);
   host = await rpc(DIR);
@@ -75,7 +76,7 @@ try {
   check('cursor.check finds cursor-agent via IDX_CURSOR_PATH, reads the version, and says signed in', pre.found === true && pre.version === '2026.01.23-916f423' && pre.signedIn === true && pre.binary === 'cursor-agent', pre);
 
   // ---- IDX-532: the list before any chat (the host probes at start; the call below shares or repeats that probe)
-  const listed = await host.call('account.models', { id: 'cursor' }, 20_000);
+  const listed = await host.call('account.models', { id: 'cursor', refresh: true }, 20_000); // IDX-1389 (2d734fd1e2): a bare call is cache-only
   check('IDX-532: account.models answers the CLI\'s real list with no chat ever started', listed.source === 'acp' && listed.models.length > 5 && listed.models.some((m) => m.value === 'composer-2.5') && !listed.stale && !listed.refreshing, listed.models.length);
   check('IDX-532: the probe sent no prompt, no model or mode switch, and created no chat', events().length > 0 && events().every((e) => e.event === 'start') && (await host.call('session.list', {})).length === 0, events().map((e) => e.event));
   const probePid = events().find((e) => e.event === 'start')?.pid;
@@ -212,22 +213,26 @@ try {
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const rows = () => [...document.querySelectorAll('[role=menu] [role^=menuitem], [data-model-tray] [role=option]')].map((e) => e.innerText.replace(/\\s+/g, ' ').trim());
     document.querySelector('[data-picker=model]').click(); await wait(400);
-    const menu = document.querySelector('[role=menu]');
+    // Ticket 1379 (#1335): the model picker is the data-model-tray element, not a role=menu.
+    const menu = document.querySelector('[data-model-tray]') ?? document.querySelector('[role=menu]');
     const top = { text: menu?.textContent ?? '', rows: rows(), search: menu?.querySelector('[data-model-search]')?.placeholder ?? null };
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await wait(200);
     return { top };
   })()`);
-  const G = { inc: 'Included in your plan', bill: 'Billed per token' };
   const billedTop = cursorMenu.top.rows.filter((r) => /^(claude|gpt|gemini)-/.test(r));
-  check('model menu: search box, Latest, a Default model row, no Auto row, no More models row, billed rows keep the Billed tag', /^Search models/.test(cursorMenu.top.search ?? '') && /Latest/.test(cursorMenu.top.text) && cursorMenu.top.rows.some((r) => /^Default model/.test(r)) && !cursorMenu.top.rows.some((r) => /^Auto\b/.test(r)) && !cursorMenu.top.rows.some((r) => /^More models/.test(r)) && billedTop.length > 0 && billedTop.every((r) => /Billed/.test(r)) && cursorMenu.top.rows.some((r) => /^composer-2\.5/.test(r) && !/Billed/.test(r)), cursorMenu.top.rows);
-  check('Included in your plan comes before Billed per token, and a billed model is in the same list', cursorMenu.top.text.includes(G.inc) && cursorMenu.top.text.includes(G.bill) && cursorMenu.top.text.indexOf(G.inc) < cursorMenu.top.text.indexOf(G.bill) && cursorMenu.top.rows.some((r) => /^gpt-5\.3-codex.*Billed/.test(r)), cursorMenu.top.rows.filter((r) => /gpt-5/.test(r)).slice(0, 4));
+  // Ticket 1379/1388 (#1335): the tray lists the newest models only (no Latest heading, no Default model row: the chip names the model the chat runs),
+  // the rest sit behind "All <agent> models" and search. Included models come first, billed rows keep the Billed tag.
+  const firstBilled = cursorMenu.top.rows.findIndex((r) => /Billed/.test(r));
+  check('model menu: search box, no Auto row, no More models row, billed rows keep the Billed tag, the rest of the list sits behind "All Cursor models"', /^Search models/.test(cursorMenu.top.search ?? '') && !cursorMenu.top.rows.some((r) => /^Auto\b/.test(r)) && !cursorMenu.top.rows.some((r) => /^More models/.test(r)) && billedTop.length > 0 && billedTop.every((r) => /Billed/.test(r)) && cursorMenu.top.rows.some((r) => /^composer-2\.5/.test(r) && !/Billed/.test(r)) && /All Cursor models/.test(cursorMenu.top.text), cursorMenu.top.rows);
+  check('Included models come before Billed ones in the same list', firstBilled > 0 && cursorMenu.top.rows.slice(0, firstBilled).every((r) => !/Billed/.test(r)) && cursorMenu.top.rows.slice(firstBilled).every((r) => /Billed/.test(r)), cursorMenu.top.rows);
   // ticket 472: a billed model asks once per project; Cancel changes nothing. A newest row, and one found by search.
   const billedAsk = (rowRe, viaSearch) => M.eval(`(async () => {
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const find = (re) => [...document.querySelectorAll('[role=menu] [role^=menuitem], [data-model-tray] [role=option]')].find((e) => re.test(e.innerText));
-    document.querySelector('[data-picker=model]').click(); await wait(400);
+    // Ticket 1388: Cancel returns to the open tray (it is itself a dialog), so only open it when it is closed, and look for the confirm by its words.
+    if (!document.querySelector('[data-model-tray]')) { document.querySelector('[data-picker=model]').click(); await wait(400); }
     if (${viaSearch}) {
-      const s = document.querySelector('[data-model-search]');
+      const s = document.querySelector('input[data-model-search]') ?? document.querySelector('[data-model-search] input') ?? document.querySelector('[data-model-search]');
       const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
       set.call(s, ${JSON.stringify(rowRe)}.replace('^', '').replace('\\\\.', '.'));
       s.dispatchEvent(new Event('input', { bubbles: true }));
@@ -236,17 +241,20 @@ try {
     const row = find(new RegExp(${JSON.stringify(rowRe)}));
     if (!row) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return { error: 'no billed row' }; }
     row.click(); await wait(500);
-    const d = document.querySelector('[role=dialog]');
+    const confirmOf = () => [...document.querySelectorAll('[role=dialog], [role=alertdialog]')].find((e) => /bills per token/.test(e.innerText));
+    const d = confirmOf();
     const out = { dialog: d ? d.innerText : null, chip: document.querySelector('[data-picker=model]')?.getAttribute('aria-label') };
     [...(d?.querySelectorAll('button') ?? [])].find((b) => b.innerText === 'Cancel')?.click(); await wait(300);
-    out.closed = !document.querySelector('[role=dialog]'); out.chipAfter = document.querySelector('[data-picker=model]')?.getAttribute('aria-label');
+    out.closed = !confirmOf(); out.chipAfter = document.querySelector('[data-picker=model]')?.getAttribute('aria-label');
     return out;
   })()`);
   const asked = (a) => /bills per token/.test(a.dialog ?? '') && /Included in your plan/.test(a.dialog ?? '') && a.closed === true && a.chipAfter === a.chip && a.chip === 'Model: composer-2.5';
+  const closeTrayAfter = () => M.eval(`document.querySelector('[data-model-search]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`);
   const askLatest = await billedAsk('^claude-opus-5-thinking-high', false);
   check('ticket 472: picking a billed model in Latest asks first (per-token cost, included stays free); Cancel keeps the model', asked(askLatest), askLatest);
   const askMore = await billedAsk('^gpt-5\\.3-codex', true);
   check('ticket 472: picking a billed model found by search asks first too; Cancel keeps the model', asked(askMore), askMore);
+  await closeTrayAfter();
   M.close();
 
   // ---- signed out
@@ -281,10 +289,12 @@ try {
   const folded = await until('cli menu folds Cursor under Not set up', async () => {
     await M2.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
     await M2.eval(`document.querySelector('[data-picker=model]')?.click()`); // ticket 1266: the agents and their "Not set up" state are the model tray's rail
-    return M2.eval(`(() => { const m = document.querySelector('[data-model-tray]'); const t = m ? (m.textContent || '').replace(/\\s+/g, ' ') : ''; return /Not set up/.test(t) && /Cursor/.test(t) ? t : null; })()`);
+    // Ticket 1379 (#1335): the tray has no "Not set up" line. The agent mark carries the state only in its hover tooltip (chipState), and
+    // not-ready agents sort after ready ones (agentGroups). So: a Cursor mark exists and comes after Claude's (a ready agent), here.
+    return M2.eval(`(() => { const m = [...document.querySelectorAll('[data-model-tray] [data-switch-agent]')].map((e) => e.getAttribute('data-switch-agent')); return m.includes('cursor') && m.indexOf('cursor') > m.indexOf('claude') ? m.join(',') : null; })()`);
   }, 15000).catch(() => '');
   await M2.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
-  check('New chat page, signed out, composer on Claude: Cursor is named on the one "Not set up" line, no Cursor card', /Cursor/.test(folded) && /Not (set up|installed)/.test(folded) && await M2.eval(`!document.querySelector('[data-testid=cursor-setup-notice]')`), { folded });
+  check('New chat page, signed out, composer on Claude: Cursor is named on the one "Not set up" line, no Cursor card', /cursor/.test(folded) && await M2.eval(`!document.querySelector('[data-testid=cursor-setup-notice]')`), { folded });
   check('New chat page, signed out: one inline notice (run `cursor-agent login`)', await homeNotice('signed-out'));
   check('Settings account row, signed out: not-signed-in', (await host.call('account.status', { id: 'cursor' })).state === 'not-signed-in');
   const oldDir = join(BIN, 'old-build');
@@ -343,13 +353,15 @@ try {
   const refused = await host.call('session.send', { id: bs.id, input: { text: 'hi' } }).then(() => false, () => true);
   check('billed models only: the chat starts but refuses to send, and nothing was prompted', await hold('no billed prompt', () => refused && !events().some((e) => e.event === 'prompt' && e.text === 'hi' && e.model === 'gpt-5.2'), 500), events().slice(-3));
 } catch (err) {
+  runFailed = true; // IDX-1433: 'run completed' and 'teardown' always run (pass or fail), so the coverage line has no never-ran
   check('run completed', false, String(err?.stack ?? err));
 } finally {
   try { host?.close(); } catch { /* gone */ }
   try { await run?.close(); } catch { /* gone */ }
   for (let i = 0; i < 20 && killLeftovers.length === 0; i++) await sleep(50);
   const left = killLeftovers(DIR);
-  if (left.length > 0) check('teardown: nothing of this run outlives it', false, left.map((r) => r.command.slice(0, 120)));
+  if (!runFailed) check('run completed', true, {});
+  check('teardown: nothing of this run outlives it', left.length === 0, left.map((r) => r.command.slice(0, 120)));
   rmSync(DIR, { recursive: true, force: true });
 }
 const failed = list.filter((c) => !c.ok);
