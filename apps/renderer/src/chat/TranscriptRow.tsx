@@ -11,6 +11,7 @@ import { useRewind } from '../rewind/rewindStore';
 import { DROP_LINE } from '../sidebar/reorder';
 import { liveReorder } from '../lib/liveReorder';
 import { movedQueue, queueFromKey, queueKey, type QueueMove } from './queueOrder';
+import { parseQuestions } from './toolSteps';
 import { useNow } from '../lib/useNow';
 import { NoticeRow } from './AgentActivity';
 import { AwayChoiceRow } from './AwayChoiceRow';
@@ -105,7 +106,13 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
   const [drop, setDrop] = useState<'above' | 'below' | null>(null);
   // ticket 199: say plainly where the message is. The app holds it (the agent cannot read one mid-turn), the agent holds it behind a
   // card that still waits for the user's answer, or it was sent into the running turn / as Send now.
-  const waitingCard = useIdx((s) => (s.permissions[sessionId]?.length ?? 0) > 0);
+  const card = useIdx((s) => s.permissions[sessionId]?.[0]);
+  const waitingCard = card !== undefined;
+  // ticket 1407: a message queued behind a card is never stuck there: its row offers Skip the card and send now (the card is dismissed,
+  // nothing approved) and, for a one-question card, Use as the answer. Only where the agent itself holds the message (Claude steers);
+  // a message the app holds (Gemini) goes after the turn and has Edit / Cancel.
+  const questionCard = card !== undefined && (card.isQuestion === true || card.tool === 'AskUserQuestion');
+  const oneQuestion = questionCard && parseQuestions(card.input).length === 1;
   const kind = useIdx((s) => s.sessions[sessionId]?.kind);
   const words = sendingCopyFor(kind);
   // ticket 689: a message sent with Send into a steering agent (Claude) is read only when the running step ends. Say which step, for how long,
@@ -127,7 +134,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
   const now = useNow(steering || heldHere ? RENDERER.clockTickMs : 0);
   const waitingStep = steering && wait?.step != null && item.queuedAs !== 'now' ? wait.step : null;
   const state = item.heldBy === 'host' ? (heldHere && wait?.turnSince != null ? words.state.heldFor(formatDuration(Math.max(0, now - wait.turnSince))) : words.state.held)
-    : waitingCard ? SENDING.state.waitingCard
+    : waitingCard ? (questionCard ? SENDING.state.waitingQuestion : SENDING.state.waitingCard)
     : words.mode === 'native-queue' ? words.state.queued(item.queuePosition)
     : item.queuedAs === 'now' ? words.state.sentNow
     // The running step is already the status line. The queue says Queued once.
@@ -140,6 +147,13 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
   const sendNow = () => {
     setBusy(true);
     void actions.promoteQueued(sessionId, item.id).finally(() => setBusy(false));
+  };
+  const behindCard = waitingCard && kind !== undefined && SENDING.blocked.skipClis.includes(kind) && item.heldBy !== 'host';
+  // Use as the answer carries text only: a message with pictures keeps Skip (nothing of it is dropped).
+  const textOnly = (item.images?.length ?? 0) === 0;
+  const answerWith = () => {
+    setBusy(true);
+    void actions.answerWithQueued(sessionId, item.id).finally(() => setBusy(false));
   };
   const withdraw = (edit: boolean) => {
     setBusy(true);
@@ -216,6 +230,14 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
         ) : null}
         {/* ticket 839: every waiting line explains itself on hover, for every CLI: why it waits and what the keys do about it. */}
         {queuedTitle ? <Tooltip label={queuedTitle} className="min-w-0 max-w-full">{queuedState}</Tooltip> : queuedState}
+        {behindCard ? (
+          <>
+            <Tooltip label={SENDING.blocked.skipQueuedDetail}><Button size="sm" variant="secondary" data-queued-skip="" disabled={busy} aria-description={SENDING.blocked.skipQueuedDetail} onClick={sendNow}>{SENDING.blocked.skipCard}</Button></Tooltip>
+            {oneQuestion && textOnly && words.withdrawable ? (
+              <Tooltip label={SENDING.blocked.answerQueuedDetail}><Button size="sm" variant="quiet" data-queued-answer="" disabled={busy} aria-description={SENDING.blocked.answerQueuedDetail} onClick={answerWith}>{SENDING.blocked.useAsAnswer}</Button></Tooltip>
+            ) : null}
+          </>
+        ) : null}
         {nowOffered ? (
           <Tooltip label={SENDING.queuedNow.title}><Button size="sm" variant="quiet" data-queued-now={nowDue ? 'shown' : 'held'} aria-hidden={nowDue ? undefined : true} tabIndex={nowDue ? undefined : -1}
             className={cn(!nowDue && 'invisible')} disabled={busy || !nowDue} aria-description={SENDING.queuedNow.title} onClick={sendNow}>{SENDING.queuedNow.label}</Button></Tooltip>
