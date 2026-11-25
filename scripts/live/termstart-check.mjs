@@ -82,11 +82,12 @@ try {
   const card = await M.eval(`document.querySelector('[data-testid=terminal-draft]').innerText`);
   check('the card is titled "New chat in terminal" and says in one line that Gemini is chat view only', /New chat in terminal/.test(card) && card.includes(GEMINI_TERMINAL_START.card.split(':')[0]), card);
   await M.eval(`document.querySelector('[data-picker=profile]').click()`);
-  const rows = await until('cli menu rows', () => M.eval(`(() => { const rows = [...document.querySelectorAll('[role=menu] [role^=menuitem]')].map((e) => { const desc = e.getAttribute('aria-describedby'); const extra = desc ? (document.getElementById(desc)?.textContent || '') : (e.getAttribute('title') || ''); return { t: ((e.textContent || '') + ' ' + extra).replace(/\\s+/g, ' ').trim(), dis: e.getAttribute('aria-disabled') }; }); return rows.some((r) => r.t.startsWith('Gemini')) ? rows : null; })()`), 8000);
+  const rows = await until('cli menu rows', () => M.eval(`(() => { const rows = [...document.querySelectorAll('[role=menu] [role^=menuitem]')].map((e) => { const desc = e.getAttribute('aria-describedby'); const extra = desc ? (document.getElementById(desc)?.textContent || '') : (e.getAttribute('title') || ''); return { t: ((e.textContent || '') + ' ' + extra).replace(/\\s+/g, ' ').trim(), dis: e.getAttribute('aria-disabled') }; }); return rows.some((r) => r.t.startsWith('Grok')) && rows.some((r) => r.t.startsWith('Cursor')) ? rows : null; })()`), 8000);
   const row = (n) => rows.find((r) => r.t.startsWith(n));
   const gem = row('Gemini');
   const chatViewOnly = gem?.dis === 'true' && /Chat view only/.test(gem.t) && gem.t.includes(GEMINI_TERMINAL_START.reason);
-  const notInstalled = /Not installed/.test(gem?.t ?? '') && gem?.dis !== 'false';
+  // IDX-1384: an agent that is not on this Mac stays out of the menu, so Gemini may be absent (not pickable either way); the card still says it is chat view only.
+  const notInstalled = !gem || (/Not installed/.test(gem.t ?? '') && gem.dis !== 'false');
   check('CLI menu lists Grok and Cursor as pickable, Gemini as "Chat view only" with its reason', row('Grok')?.dis == null && row('Cursor')?.dis == null && (chatViewOnly || notInstalled) && card.includes(GEMINI_TERMINAL_START.card), { gem, grok: row('Grok'), cursor: row('Cursor') });
   check('the Start card says once that the CLI asks to trust the folder and IDX does not answer', /asks to trust the folder/.test(card) && /does not answer/.test(card), card);
   await shot('start-card-menu.png');
