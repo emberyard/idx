@@ -61,7 +61,7 @@ export const JIRA_LINKS = {
     loadTicket: (key: string): string => `Load ${key} from Jira`,
     loadTicketHelp: 'Reads the title and description (read-only) and puts them in the message box. Nothing is sent.',
     loading: (key: string): string => `Loading ${key}…`,
-    notConfigured: 'Add your Jira site, email and token in Settings ▸ Connections to load tickets.',
+    notConfigured: 'Add your Jira site, email and token in Settings ▸ Toolbox to load tickets.',
     openSettings: 'Open Connections',
     failed: (key: string, why: string): string => `Couldn't load ${key}: ${why}`,
     chipHelp: (key: string, summary: string | null): string => (summary ? `${key}: ${summary}\nOpen the ticket in your browser` : `Open ${key} in your browser`),

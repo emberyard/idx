@@ -1,4 +1,6 @@
 import { SHORTCUTS } from './config.js';
+import type { SettingsEntryId } from './config-settings-homes.js';
+import { SETTINGS_PAGES, settingsPath } from './config-settings-look.js';
 
 /**
  * ticket 540: "How I use <product>". A local-only look at the person's own use of the app: which features they use, when they are
@@ -22,11 +24,8 @@ const PANELS: readonly FeatureRow[] = [
   { id: 'page.home', group: 'menu', label: 'Inbox' },
 ];
 
-const SETTINGS_PAGES: readonly [string, string][] = [
-  ['general', 'General'], ['chats', 'Chats'], ['permissions', 'Trust & permissions'], ['appearance', 'Appearance'], ['profiles', 'Accounts'],
-  ['connections', 'Connections'], ['phone', 'Phone'], ['shortcuts', 'Shortcuts'], ['archive', 'Archive'], ['data', 'Data'], ['time', 'Time'],
-  ['usage', 'Usage'], ['diagnostics', 'Diagnostics'], ['rules', 'Working rules'], ['context', 'Context'], ['labs', 'Labs'], ['about', 'About'],
-];
+/** IDX-1441: the stored Settings pages and their names come from the one Settings list (`SETTINGS_PAGES`, config-settings-look.ts). */
+const SETTINGS_PAGE_ROWS: readonly [string, string][] = (Object.keys(SETTINGS_PAGES) as SettingsEntryId[]).map((id) => [id, settingsPath(id).replace(/^Settings > /, '')]);
 
 /** A shortcut's feature id: `shortcut.` + its SHORTCUTS id, kept inside the ledger's id pattern (lower case, `-` for anything else). */
 export const shortcutFeatureId = (id: string): string => `shortcut.${id.toLowerCase().replace(/[^a-z0-9.-]/g, '-')}`;
@@ -41,7 +40,7 @@ export const USAGE_TIMELINE = {
   /** The registry: panels, menu items and pages by hand, shortcuts read from `SHORTCUTS` so a new shortcut joins by itself. */
   features: [
     ...PANELS,
-    ...SETTINGS_PAGES.map(([s, label]): FeatureRow => ({ id: settingsFeatureId(s), group: 'settings', label: `Settings > ${label}` })),
+    ...SETTINGS_PAGE_ROWS.map(([s, label]): FeatureRow => ({ id: settingsFeatureId(s), group: 'settings', label: `Settings > ${label}` })),
     ...SHORTCUTS.map((s): FeatureRow => ({ id: shortcutFeatureId(s.id), group: 'shortcut', label: s.label })),
     ...SHORTCUTS.filter((s) => 'menuLabel' in s).map((s): FeatureRow => ({ id: menuFeatureId(s.id), group: 'menu', label: `Menu bar: ${(s as { menuLabel?: string }).menuLabel ?? s.label}` })),
   ] as readonly FeatureRow[],
@@ -80,7 +79,7 @@ export const USAGE_TIMELINE = {
     blurb: 'Which parts of the app you use, when you are active, and where things got in the way. Counted on this Mac from what IDX already keeps. Nothing is sent anywhere.',
     countingSince: (day: string) => `Counting since ${day}`,
     notCountingYet: 'Counting starts when this switch is on. Nothing from before is guessed.',
-    recordingOff: 'Recording is off (Settings > Diagnostics > Usage ledger), so nothing new is counted.',
+    recordingOff: 'Recording is off (Settings > Data and privacy > Recorded activity), so nothing new is counted.',
     labOff: 'Turn on Settings > Labs > Usage timeline to see this page.',
     heatmapTitle: 'When you are active',
     heatmapBlurb: 'Your own time in IDX (a window in front, with input), by weekday and hour.',

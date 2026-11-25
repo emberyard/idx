@@ -21,7 +21,7 @@ describe('Settings list', () => {
     renderWithIdx(ui, { state: { view: 'settings' } });
     const nav = screen.getByRole('navigation', { name: 'Settings' });
     expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual([
-      CAPABILITIES_PAGE.label, 'Agents and accounts', 'Limits', 'Chats', 'Memory and instructions', 'Toolbox', 'Phone', 'Voice', 'Notifications', 'Appearance', 'Data and privacy', 'Labs', 'About and updates',
+      CAPABILITIES_PAGE.label, 'Agents and accounts', 'Trust and permissions', 'Limits', 'Chats', 'Memory and instructions', 'Toolbox', 'Phone', 'Voice', 'Notifications', 'Appearance', 'Data and privacy', 'Labs', 'About and updates',
     ]);
     expect(nav.textContent ?? '').not.toMatch(/\b(MCP|CLI|bypass)\b/);
   });

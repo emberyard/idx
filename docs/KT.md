@@ -36,35 +36,39 @@ How IDX is built, where the words live, how to run a live test, and how a releas
 - Voice notes from the phone (`phone.voice-notes`) ships on
 - Keep the Mac awake for the phone (`phone.keep-awake`) ships off
 
-### Settings, full list
+### Settings, the list on screen (SETTINGS_LOOK)
 
 - What IDX can do (`capabilities`)
-- General (`general`)
+- Agents and accounts (`agents`)
+- Trust and permissions (`trust`)
+- Limits (`limits`)
+- Chats (`chats`)
+- Memory and instructions (`memory`)
+- Toolbox (`toolbox`)
+- Phone (`phone`)
+- Voice (`voice`)
 - Notifications (`notifications`)
 - Appearance (`appearance`)
-- Keyboard (`shortcuts`)
-- Accounts & agents (`profiles`)
-- Connections (`connections`)
+- Data and privacy (`privacy`)
+- Labs (`labs`)
+- About and updates (`updates`)
+
+### Settings pages by stored id (SETTINGS_PAGES)
+
+- What IDX can do (`capabilities`)
+- Chats (`general`)
+- Notifications (`notifications`)
+- Appearance (`appearance`)
+- Keyboard shortcuts (`shortcuts`)
+- Agents and accounts (`profiles`)
+- Toolbox (`connections`)
 - Phone (`phone`)
-- Rules & memory (`rules`)
-- Trust (`permissions`)
-- Data (`data`)
+- Memory and instructions (`rules`)
+- Trust and permissions (`permissions`)
+- Data and privacy (`data`)
 - Labs (`labs`)
 - Diagnostics (`diagnostics`)
-- About (`about`)
-
-### Settings, shorter list
-
-- General (`general`)
-- Notifications (`notifications`)
-- Appearance (`appearance`)
-- Keyboard (`shortcuts`)
-- Accounts & agents (`profiles`)
-- Connections (`connections`)
-- Phone (`phone`)
-- Rules & memory (`rules`)
-- Trust (`permissions`)
-- Data (`data`)
+- About and updates (`about`)
 
 ### Keys the guide names
 

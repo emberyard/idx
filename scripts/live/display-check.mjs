@@ -33,7 +33,8 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { AUDIT, CATS } from './layout-audit.mjs';
 import { ROOT, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, step as libStep, stallWatch, until, openAllProjects, livePorts } from './lib.mjs';
-import { CHAT_WIDTH, LAYOUT, MIN_TARGET_PX, MIN_TEXT_PX, READING_FRAME, SETTINGS_NAV, TOP_BAR } from '../../packages/protocol/src/config.ts';
+import { CHAT_WIDTH, LAYOUT, MIN_TARGET_PX, MIN_TEXT_PX, READING_FRAME, TOP_BAR } from '../../packages/protocol/src/config.ts';
+import { lookLabelOf } from '../../packages/protocol/src/config-settings-look.ts';
 import { size as TOKEN_SIZE } from '../../packages/tokens/src/tokens.ts';
 
 const args = process.argv.slice(2);
@@ -356,7 +357,7 @@ try {
   // In a narrow window the Settings list is a drawer: open it, pick the section, and (IDX app fix) it closes itself again.
   const settingsPage = (label) => async () => { await key(',', 'metaKey: true,'); await sleep(600); await clickNav(`^${label}`); await sleep(300); };
   // Simpler nav is ten sections. Shortcuts is its own section. Archive opens from a row on Data. Connections is a tab under Accounts, Diagnostics under About.
-  const PAGES = flag('--quick') ? ['Appearance'] : ['General', 'Chats', 'Trust', 'Appearance', 'Accounts', 'Phone', 'Rules', 'Data', 'Labs', 'About'];
+  const PAGES = flag('--quick') ? ['Appearance'] : ['Chats', 'Trust and permissions', 'Appearance', 'Agents and accounts', 'Phone', 'Memory and instructions', 'Data and privacy', 'Labs', 'About and updates'];
   const openTab = async (sectionRe, tabRe) => {
     await key(',', 'metaKey: true,'); await sleep(600); await clickNav(sectionRe); await sleep(400);
     await click(tabRe, '[role=tab]'); await sleep(300);
@@ -491,9 +492,9 @@ try {
       await sleep(500);
       return opened && chosen;
     };
-    // IDX-1165 labels, read from the Settings list (profiles is "Accounts & agents" since tonight, shortcuts is "Keyboard").
-    const navLabel = (id) => SETTINGS_NAV.entries.find((e) => e.id === id).label;
-    for (const label of [navLabel('profiles'), navLabel('appearance'), navLabel('data'), navLabel('shortcuts')]) {
+    // IDX-1441: labels read from the one Settings list (the rows a stored page opens on).
+    const navLabel = (id) => lookLabelOf(id);
+    for (const label of [navLabel('profiles'), navLabel('appearance'), navLabel('data'), navLabel('permissions')]) {
       const chosen = await pick(label);
       const bad = await layoutAudit().catch((e) => [`audit failed: ${e}`]);
       const shows = await M.eval(`(() => { const b = [...document.querySelectorAll('button')].find((x) => /^Settings page:/i.test(x.getAttribute('aria-label') || '')); return b ? b.getAttribute('aria-label') : ''; })()`);

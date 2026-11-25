@@ -3,7 +3,7 @@ import { PRODUCT_NAME } from './config.js';
 /**
  * IDX-549: database safety. Safe backups of idx.db, the checks at startup, and the Recovery screen. One new file (not
  * config.ts) so parallel work on other tables does not collide. Browser-safe: no node built-ins.
- * Every number here is a default; the one the person can change (how many backups to keep) has Reset in Settings > Data.
+ * Every number here is a default; the one the person can change (how many backups to keep) has Reset in Settings > Data and privacy.
  */
 
 /** What a startup check found wrong. `shrunk`, `backup-failed` and `restore-failed` are warnings: the person may open anyway. */
@@ -180,7 +180,7 @@ export const DB_SAFETY = {
 
 const exit = (label: string, hint = '') => ({ label, hint });
 
-/** Every word of the Recovery screen and the Settings > Data backup card, in one place. */
+/** Every word of the Recovery screen and the Settings > Data and privacy backup card, in one place. */
 export const DB_RECOVERY = {
   kinds: {
     empty: { title: 'Your chats file is empty', reason: `${PRODUCT_NAME} found idx.db with no data in it (0 bytes). It did not start a blank copy, so nothing is overwritten.`, warn: false },
