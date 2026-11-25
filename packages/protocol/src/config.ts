@@ -6817,7 +6817,7 @@ export const ABOUT = {
     licenceLabel: 'Licence',
     licenceHelp: 'Open source under the MIT License.',
     /** The row's More text: what the licence is and whose copyright. */
-    licenceMore: (name: string, copyright: string): string => `${name} is open source software under the MIT License. ${copyright}.`,
+    licenceMore: (name: string, copyright: string, licence: string): string => `${name} is open source software under the ${licence}. ${copyright}.`,
     licenceText: 'Licence text',
     noticesLabel: 'Third-party notices',
     noticesHelp: 'Packages bundled in the app, with their licences.',

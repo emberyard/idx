@@ -37,7 +37,7 @@ function AppLicence() {
   const fold = useFold('app-licence', false, { memory: { value: memo, set: setMemo } });
   return (
     <>
-      <SettingRow label={ABOUT.page.licenceLabel} help={ABOUT.page.licenceHelp} more={ABOUT.page.licenceMore(productName(), ABOUT.copyright)}>
+      <SettingRow label={ABOUT.page.licenceLabel} help={ABOUT.page.licenceHelp} more={ABOUT.page.licenceMore(productName(), ABOUT.copyright, ABOUT.licence.name)}>
         <Badge>{ABOUT.licence.spdx}</Badge>
       </SettingRow>
       <div className="px-4 pb-2">

@@ -26,11 +26,12 @@ Never run a real `claude /login`, `gemini`, `agy` or any other sign-in from a te
    "Claude Code".
 6. Write a plain-words description: what changed, how you proved it, and how to roll it back.
 
-Workflows for a first-time contributor run after a maintainer approves them.
+CI runs on GitHub-hosted runners only, after a maintainer approves the workflow for a first-time contributor. The
+maintainers track work in an internal tracker; when we merge your pull request we may add its key to the title.
 
 ## Sign your commits (DCO)
 
-Every commit must carry a `Signed-off-by` line. It certifies the
+Please sign off every commit with a `Signed-off-by` line; we check for it before merging. It certifies the
 [Developer Certificate of Origin 1.1](https://developercertificate.org/): that you wrote the change, or otherwise have
 the right to submit it under the project's MIT licence.
 
