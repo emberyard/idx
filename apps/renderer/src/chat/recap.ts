@@ -46,38 +46,38 @@ export function replyExcerpt(text: string): string {
   return cutLine(lines.slice(0, RECAP.replyLines).join(' '), RECAP.replyChars);
 }
 
-/** One short line of the card. `markdown` is model or person text that may contain inline marks. */
-export interface RecapLine { id: string; label: string; text: string; markdown?: boolean }
+/** One short fact of the card: a label, plain words, and (optional) hover text with the detail. */
+export interface RecapLine { id: string; label: string; text: string; hover?: string }
 
 const baseName = (p: string): string => p.split(/[/\\]/).pop() || p;
 
-/** Changed line: the count, then a few file names (the rest as a count). */
-export function changedDetail(f: ChatRecap): string | null {
+/** Changed line: the count and the lines added and removed over the whole chat; the newest file names go in the hover text. */
+export function changedDetail(f: ChatRecap): { text: string; hover: string } | null {
   if (f.files.count === 0) return null;
-  const summary = RECAP.copy.files(f.files.count, f.files.add, f.files.del);
-  const names = f.files.paths.slice(-3).map(baseName);
-  const more = f.files.count - names.length;
-  return names.length === 0 ? summary : `${summary}: ${names.join(', ')}${more > 0 ? ` +${more}` : ''}`;
+  const names = f.files.paths.slice(-RECAP.hoverNames).reverse().map(baseName);
+  return { text: RECAP.copy.files(f.files.count, f.files.add, f.files.del), hover: RECAP.copy.changedNames(names, f.files.count - names.length) };
 }
 
 /**
- * Up to `RECAP.maxLines` lines: what was done, which files changed, decisions (ticket and pull request), what is still open,
- * then whose turn or how long it has been idle when a line is free. There is no model prompt; these are the stored quotes.
+ * ticket 1409: the card's lead line: whose turn it is in the one status vocabulary (Finished, Needs you, Error). No known state = no lead
+ * line (missing data never reads as "nothing waits on you"). Never a quote: the owner read "Done: Yes, people have tried" (a fragment
+ * of a reply) and his own typed message as "Still open".
  */
-export function recapLines(v: RecapView, extra: { changed: string | null; state: string | null; idle: string }): RecapLine[] {
+export function recapLead(state: string | null): string | null {
+  return state;
+}
+
+/**
+ * ticket 1409: the facts under the lead line, only counts and names the chat itself produced: files changed in this chat, then the
+ * ticket and pull request it names. No quotes of the person or the reply (the latest turn summary and the transcript sit right above).
+ */
+export function recapLines(v: RecapView, extra: { changed: { text: string; hover: string } | null }): RecapLine[] {
   const C = RECAP.copy;
   const out: RecapLine[] = [];
-  if (v.lastReply) out.push({ id: 'done', label: C.doneLine, text: v.lastReply });
-  else if (v.started) out.push({ id: 'started', label: C.started, text: v.started });
-  if (extra.changed) out.push({ id: 'changed', label: C.changed, text: extra.changed });
-  const decisions: string[] = [];
-  if (v.ticket) decisions.push(v.ticket);
-  if (v.pr) decisions.push(v.pr.merged ? `${v.pr.label} · ${C.merged}` : `${v.pr.label} · ${C.prOpen}`);
-  if (decisions.length > 0) out.push({ id: 'decisions', label: C.decisions, text: decisions.join(' · ') });
-  // ticket 925: an empty or punctuation-only last message is not an open item; with none, the card says so instead of quoting "??".
-  out.push({ id: 'open', label: C.stillOpen, text: v.lastAsked ?? C.nothingOpen });
-  if (out.length < RECAP.maxLines) out.push({ id: 'idle', label: C.idle, text: extra.idle });
-  if (extra.state && out.length < RECAP.maxLines) out.push({ id: 'state', label: C.state, text: extra.state });
+  if (extra.changed) out.push({ id: 'changed', label: C.changedInChat, text: extra.changed.text, hover: extra.changed.hover });
+  if (v.ticket && v.pr) out.push({ id: 'decisions', label: `${C.ticket} · ${C.pr}`, text: `${v.ticket} · ${v.pr.label} ${v.pr.merged ? C.merged : C.prOpen}` });
+  else if (v.ticket) out.push({ id: 'decisions', label: C.ticket, text: v.ticket });
+  else if (v.pr) out.push({ id: 'decisions', label: C.pr, text: `${v.pr.label} ${v.pr.merged ? C.merged : C.prOpen}` });
   return out.slice(0, RECAP.maxLines);
 }
 

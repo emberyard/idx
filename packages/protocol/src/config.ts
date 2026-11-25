@@ -12108,6 +12108,17 @@ export const ACCOUNTS = {
      */
     riskyKeys: ['env', 'headers', 'apiKeyHelper', 'awsAuthRefresh', 'awsCredentialExport', 'gcpAuthRefresh'] as readonly string[],
     riskyKeyPattern: /^forceLogin|key|token|secret|password|credential|helper|refresh|export/i,
+    /**
+     * IDX-1418: settings keys whose direct children are NAMES of things (plugin ids, marketplace names), not setting names, so the key-name
+     * scan skips those names and still scans their values. Measured 25 Nov 2026: the plugin id `ui-tokenize@…` matched `token` and the
+     * whole `enabledPlugins` block was left out of the copy, so an added account started with 0 of 19 plugins on.
+     */
+    idMaps: ['enabledPlugins', 'extraKnownMarketplaces'] as readonly string[],
+    /**
+     * IDX-1418: a VALUE that looks like it holds a credential (tested only, never read out or logged): a key or token flag or query
+     * parameter, a Bearer/Basic value, or user:password in a URL. An MCP server whose remaining values match is left out whole.
+     */
+    secretValuePattern: /(api[-_]?key|token|secret|password|passwd|bearer\s|basic\s|authorization)|:\/\/[^/\s:@]+:[^/\s@]+@/i,
     copy: {
       heading: 'Shares with your setup',
       modes: { share: GLOSSARY.shareMySetup, clean: 'Start clean', selected: 'Choose what to share' } as Record<'share' | 'clean' | 'selected', string>,
@@ -12139,7 +12150,8 @@ export const ACCOUNTS = {
       pluginsUnconfirmed: 'Not confirmed here: the agent\'s list commands do not show seeded plugins, so check inside a chat.',
       pluginsMissing: 'You have no plugins folder yet.',
       mcpOn: 'Your MCP servers are written to a small file in this account\'s folder at each start and passed to Claude Code.',
-      mcpLeft: (names: string) => `Left out because they hold a sign-in (env or headers): ${names}.`,
+      mcpLeft: (names: string) => `Shared without their sign-in keys (headers and secret-looking env are left out): ${names}. If one needs its key, add that server to this account with the key.`,
+      mcpOut: (names: string) => `Left out whole because a setting still looks like a key: ${names}.`,
       mcpNone: 'You have no MCP servers of your own to share.',
       geminiSettingsPending: 'Copied from your settings the next time this account starts.',
       geminiSettingsOwn: (names: string) => `Kept as this account\'s own: ${names}.`,
@@ -14646,26 +14658,22 @@ export const RECAP = {
   handoffTurns: 3,
   handoffTurnChars: 600,
   handoffFilesMax: 10,
+  /** IDX-1409: how many of the newest file names the card's Changed line lists in its hover text. */
+  hoverNames: 10,
   copy: {
     title: 'Where this chat stands',
-    started: 'Started',
-    lastAsked: 'Last you asked',
-    lastReply: 'Last reply',
-    doneLine: 'Done',
-    decisions: 'Decisions',
-    stillOpen: 'Still open',
     /** A pull request the chat named and did not merge. */
     prOpen: 'not merged',
-    changed: 'Changed',
-    state: 'State',
-    idle: 'Idle for',
     ticket: 'Ticket',
     pr: 'PR',
     merged: 'merged',
-    files: (n: number, add: number, del: number) => `${n === 1 ? '1 file' : `${n} files`} +${add} −${del}`,
-    noReply: 'No reply with text yet.',
-    /** ticket 925: Still open when the last message held nothing to do ("??", "ok"). */
-    nothingOpen: 'Nothing open',
+    /** IDX-1409: the label says the count covers the whole chat, not the last reply. */
+    changedInChat: 'Changed in this chat',
+    files: (n: number, add: number, del: number) => `${n === 1 ? '1 file' : `${n.toLocaleString('en-US')} files`} · +${add.toLocaleString('en-US')} −${del.toLocaleString('en-US')}`,
+    /** IDX-1409: the hover text of the Changed line: the newest file names, then how many more. */
+    changedNames: (names: readonly string[], more: number) => `${names.join(', ')}${more > 0 ? ` and ${more} more` : ''}`,
+    /** IDX-1409: the header's quiet time, e.g. "Idle 16h". */
+    idleFor: (age: string) => `Idle ${age}`,
     /** ticket 925: a finished reply, quiet: Needs you is only for an approval, a question, an error or a limit. */
     finished: 'Finished',
     continue: 'Continue here',
@@ -14677,7 +14685,7 @@ export const RECAP = {
     doneHelp: 'Archives the chat. Restore it from Projects ▸ All chats ▸ Archived. Nothing is deleted.',
     continueHelp: 'Hides this card; the chat goes on as it is.',
     settingLabel: 'Chat recap',
-    settingHelp: 'Opening a chat that has been idle for a while shows where it stands: what you first and last asked, the last reply (quoted, not rewritten), files changed, whose turn it is, and the ticket or pull request it names. Rules only, no model.',
+    settingHelp: 'Opening a chat that has been idle for a while shows where it stands: whose turn it is, how long it has been idle, the files it changed, the ticket or pull request it names and how big it has grown. Rules only, no model.',
     minutesLabel: 'Show it after this many idle minutes',
     minutesHelp: 'A chat idle for less than this opens without the card.',
     invalid: (min: number, max: number) => `A whole number from ${min} to ${max}.`,
@@ -15164,11 +15172,12 @@ export const REOPEN_COST = {
   bigTokens: 200_000,
   copy: {
     /** ticket 925: plain and short sentences. */
-    cold: (tokens: string) => `Continuing here re-reads about ${tokens} tokens.`,
+    /** IDX-1409: say what happens and why it matters: after the cache has gone cold the next message re-reads the whole context. */
+    cold: (tokens: string) => `After this long a break, your next message here re-reads about ${tokens} tokens from scratch, which uses more of your plan or budget.`,
     warm: (tokens: string) => `About ${tokens} tokens in context.`,
     unknown: (cli: string) => `Size not reported by ${cli}`,
-    compacted: 'It was compacted once.',
-    bigNote: 'Starting fresh with notes reads far less.',
+    compacted: 'It was compacted once already.',
+    bigNote: 'Start fresh with notes carries over short notes and a link back instead.',
   },
 } as const;
 
@@ -16657,6 +16666,14 @@ export const ACCOUNT_DIAGNOSE = {
       folderUnreadable: { title: 'The account folder cannot be read', next: (path: string): string => `Open ${path} in Finder, check you own it and can open it, then Diagnose again. IDX will not change its permissions.` },
       folderNotFolder: { title: 'The account folder is a file, not a folder', next: (path: string): string => `Move or rename the file at ${path}, then Diagnose again. IDX will not touch it.` },
       linkBroken: { title: (label: string): string => `Shared link broken: ${label}`, next: (label: string): string => `Press Repair to link ${label} to your own copy again.`, nextNoSource: (label: string, source: string): string => `Your own ${label} is not at ${source} any more. Put it back there, or choose Start clean under Shares with your setup.`, willDo: (target: string, source: string): string => `Replace the dead link ${target} with a link to ${source}. Nothing is deleted except the dead link.` },
+      setupGap: {
+        title: (plugins: number, mcp: number): string => `${[plugins > 0 ? `${plugins} ${plugins === 1 ? 'plugin' : 'plugins'}` : '', mcp > 0 ? `${mcp} MCP ${mcp === 1 ? 'server' : 'servers'}` : ''].filter(Boolean).join(' and ')} from your setup ${plugins + mcp === 1 ? 'is' : 'are'} not in this account`,
+        next: (names: string): string => `Press Repair to bring them in: ${names}. Sign-in keys (env, headers) stay out.`,
+        more: (shown: string, n: number): string => `${shown} and ${n} more`,
+        withoutKeysTitle: (n: number): string => `${n} MCP ${n === 1 ? 'server' : 'servers'} shared without ${n === 1 ? 'its' : 'their'} sign-in keys`,
+        withoutKeysNext: (names: string): string => `${names} came over without their keys (env secrets, headers), so they may not connect. If one needs its key, add that server to this account with the key.`,
+        willDo: (settings: string, mcp: string): string => `Turn the missing plugins on in ${settings} (what this account set itself is kept; its own file is backed up first) and rewrite ${mcp} with your MCP servers, sign-in keys left out. Your own files are only read.`,
+      },
       linkMissing: { title: (label: string): string => `Shared link missing: ${label}`, next: (label: string): string => `Press Repair to link ${label} to your own copy.`, willDo: (target: string, source: string): string => `Make a link ${target} pointing to ${source}. An existing file there is never replaced.` },
       cliMissing: { title: 'The agent is not installed', next: (cli: string): string => `Install ${cli}, or set its path on Accounts (the box above the account list), then Diagnose again.` },
       signedOut: { title: 'Signed out', next: 'Choose Sign in on this account row. It opens the agent\'s own login; IDX never sees your password.' },

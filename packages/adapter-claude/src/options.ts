@@ -4,6 +4,7 @@ import { isAbsolute, resolve } from 'node:path';
 import { bypassVerdict, type BypassVerdict } from '@idx/protocol/bypass-policy';
 import type { HeldCategory } from '@idx/protocol/config-bypass';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
+import { REVIEW } from '@idx/protocol/config-review';
 import { createSdkMcpServer, tool, type HookCallback, type Options, type PermissionMode } from '@anthropic-ai/claude-agent-sdk';
 import type { ChatOptions, IdxPermissionMode, IdxServerSpec, PastChatTools } from '@idx/protocol/driver';
 import { RECALL, RECALL_CLIS } from '@idx/protocol/config-recall';
@@ -168,7 +169,16 @@ export function realOrSelf(p: string): string {
  */
 export function bypassHoldHook(cwd: string, policy?: BuildOptionsInput['bypassPolicy'], home: string = homedir(), resolvePath: (p: string) => string = realOrSelf, onRan?: BuildOptionsInput['onBypassRan']): HookCallback {
   return async (input) => {
-    if (input.hook_event_name !== 'PreToolUse' || input.permission_mode !== 'bypassPermissions') return { continue: true };
+    if (input.hook_event_name !== 'PreToolUse') return { continue: true };
+    // IDX-1411: the ship hold applies in EVERY mode. Outside Bypass a settings allow rule approves the call before `canUseTool` is asked
+    // (Agent SDK "How permissions are evaluated": hooks run first, allow rules resolve at step 5, and hooks also run for allow-rule calls),
+    // so the host's own check on the permission request never sees it.
+    if (input.permission_mode !== 'bypassPermissions') {
+      let held: string | null = null;
+      try { held = policy?.().shipHold?.(input.tool_name, input.tool_input) ?? null; } catch { held = REVIEW.shipHoldReason; /* a failing lookup holds: it must never let a push run */ }
+      if (held === null) return { continue: true };
+      return { continue: true, hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: held } };
+    }
     // IDX-916: the defaults (no kind held: Bypass never asks) also when the host's settings cannot be read.
     let p: NonNullable<ReturnType<NonNullable<BuildOptionsInput['bypassPolicy']>>> = { askSecrets: true, alwaysAsk: [], heldCategories: BYPASS_HELD.defaultHeld };
     try { if (policy) p = policy(); } catch { /* the defaults */ }
