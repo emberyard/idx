@@ -66,6 +66,12 @@ const install = (name, src) => {
   chmodSync(join(BIN, name), 0o755);
 };
 install('claude', 'fake-claude-sdk.mjs');
+// IDX-1446: Claude terminal tabs run `claude` from the login shell's PATH: a fake TUI there, first (chats use IDX_CLAUDE_PATH above).
+const TBIN = join(DIR, 'tbin');
+mkdirSync(TBIN, { recursive: true });
+writeFileSync(join(TBIN, 'claude'), `#!/bin/sh\nexec "${process.execPath}" "${join(ROOT, 'scripts/live/fake-claude.mjs')}" "$@"\n`);
+chmodSync(join(TBIN, 'claude'), 0o755);
+for (const rc of ['.zshenv', '.zprofile', '.zshrc']) writeFileSync(join(DIR, 'home', rc), `export PATH="${TBIN}:$PATH"\n`);
 install('gemini', 'fake-gemini-acp.mjs');
 const CLAUDE_LOG = join(DIR, 'fake-claude.jsonl');
 const GEMINI_LOG = join(DIR, 'fake-gemini.jsonl');
@@ -115,7 +121,7 @@ let host;
 /** Host RPC with a deadline: a call that never answers fails the run instead of hanging it. */
 const rpc = async (dir) => {
   const h = await hostRpc(dir);
-  return { close: h.close, call: (m, p, ms = 30_000) => Promise.race([h.call(m, p), new Promise((_, j) => setTimeout(() => j(new Error(`${m}: no answer in ${ms} ms`)), ms))]) };
+  return { close: h.close, on: h.on, call: (m, p, ms = 30_000) => Promise.race([h.call(m, p), new Promise((_, j) => setTimeout(() => j(new Error(`${m}: no answer in ${ms} ms`)), ms))]) };
 };
 try {
   // ================= 1. launch =================
@@ -222,6 +228,35 @@ try {
     const heldLive = await hold('busy chats keep running', () => liveChatGroups().length === 2, CHECK_MS * 3);
     check('mac8: the two busy chats are never stopped, even over the limit', stillWorking && heldLive, { live: liveChatGroups().length, statuses: busy.map((b) => l.find((s) => s.id === b.id)?.status) });
     for (const b of busy) await host.call('processes.stop', { sessionId: b.id }).catch(() => undefined);
+    sim({});
+    // IDX-1446: Claude terminal tabs take places of the same limit. Three chats live, then two Claude terminals: one chat slot is left.
+    for (const c of claudes.slice(3, 6)) await host.call('session.send', { id: c.id, input: { text: 'back for the terminal check' } });
+    await until('three chat CLIs live', () => (liveChatGroups().length === 3 ? true : null), 30_000).catch(() => null);
+    numbers.mac8BeforeTerminals = { live: liveChatGroups().length };
+    const lows = [];
+    const offLow = host.on('memory.low', (p) => lows.push(p));
+    const tabs = [];
+    for (let i = 0; i < 2; i++) tabs.push((await host.call('terminal.open', { projectId: project.id, cwd: proj, cols: 100, rows: 30, launch: { type: 'claude' } })).terminalId);
+    const shared = await until('terminals take their places', async () => { const v = await view(); return v.maxLive === 1 && v.budget.agentTerminals === 2 ? v : null; }, 20_000).catch(async () => view());
+    numbers.mac8Terminals = { maxLive: shared.maxLive, agentTerminals: shared.budget.agentTerminals };
+    check('mac8: two Claude terminals take 2 of the 3 places: 1 chat place left (was: terminals outside the limit)', shared.maxLive === 1 && shared.budget.agentTerminals === 2, numbers.mac8Terminals);
+    const made = await until('idle chat CLIs stop for the terminals', () => (liveChatGroups().length <= 1 ? liveChatGroups().length : null), 20_000).catch(() => liveChatGroups().length);
+    numbers.mac8AfterTerminals = { live: liveChatGroups().length };
+    check('mac8: opening the terminals stops idle chat CLIs down to the 1 place left; the terminals keep running', made <= 1 && (await host.call('processes.list', {})).terminals.count >= 2, numbers.mac8AfterTerminals);
+    check('mac8: no low-memory warning while pressure is normal', lows.length === 0, { lows });
+    // Critical: the agents running fill the limit, so one more Claude terminal warns first (once) and still opens.
+    sim({ pressure: 'critical', availableMb: 1024 });
+    await until('critical again', async () => ((await view()).budget.pressure === 'critical' ? true : null), 20_000).catch(() => null);
+    tabs.push((await host.call('terminal.open', { projectId: project.id, cwd: proj, cols: 100, rows: 30, launch: { type: 'claude' } })).terminalId);
+    await until('low-memory warning', () => (lows.length > 0 ? true : null), 10_000).catch(() => null);
+    numbers.mac8LowMemory = { warnings: lows };
+    check('mac8: at critical, starting one more agent sends one low-memory warning with the number running; the terminal still opens', lows.length === 1 && lows[0].agents >= 2 && (await host.call('processes.list', {})).terminals.count >= 3, { lows, terminals: (await host.call('processes.list', {})).terminals.count });
+    const c0 = claudes[4];
+    await host.call('session.send', { id: c0.id, input: { text: 'one more chat at critical' } });
+    await until('reply at critical', async () => ((await host.call('session.messages', { id: c0.id })).messages.filter((m) => m.role === 'assistant').length >= 3 ? true : null), 30_000).catch(() => null);
+    check('mac8: within the cooldown a second start does not warn again (and the chat still answers)', lows.length === 1, { lows });
+    offLow();
+    for (const t of tabs) await host.call('terminal.close', { terminalId: t }).catch(() => undefined);
     sim({});
     const recovered = await until('limit recovers to 3', async () => ((await view()).maxLive === 3 ? view() : null), 20_000).catch(async () => view());
     check('mac8: when pressure ends the limit comes back to 3', recovered.maxLive === 3 && recovered.budget.pressure === 'normal', { maxLive: recovered.maxLive, pressure: recovered.budget.pressure });
