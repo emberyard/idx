@@ -89,9 +89,8 @@ export function FirstRunSetup() {
   // ticket 1438: what the default picker shows; a stored choice that is not a ready agent (the stock "Last used") reads as the first ready one.
   const startWith: StartCliId | undefined = (ready as readonly StartCliId[]).includes(choice) ? choice : ready[0];
   const close = (): void => {
-    markCapabilitiesSeen();
-    // The card showed `startWith` as chosen when there was a choice: keep that, so the first chat opens on what the card said.
-    usePrefs.getState().update({ firstRunSeen: true, ...(ready.length > 1 && startWith && startWith !== choice ? { newChatCli: startWith } : {}) });
+    // ticket 1438: a fresh install starts new chats on a ready agent (the one shown chosen, or the only one), never "Last used" of nothing.
+    usePrefs.getState().update({ firstRunSeen: true, ...(startWith && startWith !== choice ? { newChatCli: startWith } : {}) });
   };
   const pick = (id: StartCliId): void => usePrefs.getState().update({ newChatCli: id });
   return (
@@ -123,7 +122,7 @@ export function FirstRunSetup() {
         {/* ticket 1437: the card is one short screen. Switches, imports and extra accounts are one link away, not 40 rows here. */}
         <p data-first-run-more className="text-muted-foreground">
           {C.moreHint}{' '}
-          <Button size="sm" variant="quiet" onClick={() => { close(); actions.openSettings('capabilities'); }}>{C.moreInSettings}</Button>
+          <Button size="sm" variant="quiet" onClick={() => { markCapabilitiesSeen(); close(); actions.openSettings('capabilities'); }}>{C.moreInSettings}</Button>
         </p>
         {/* ticket 925: one way to close (Skip for now) and one next step a first run needs (a first project); ticket 1183: the only filled button. */}
         <div className="-mx-4 -mb-4 flex justify-end gap-2 px-4 py-3">

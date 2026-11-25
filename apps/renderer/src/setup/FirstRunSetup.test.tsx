@@ -72,7 +72,7 @@ describe('ticket 517: first-run setup card', () => {
     expect(dlg.querySelector('[data-cli="claude"] [data-install-command]')).toHaveTextContent(FIRST_RUN.install.claude!);
     await user.click(within(dlg).getByRole('button', { name: FIRST_RUN.copy.skip }));
     expect(usePrefs.getState().firstRunSeen).toBe(true);
-    expect(usePrefs.getState().newChatCli).toBe('last');
+    expect(usePrefs.getState().newChatCli).toBe('last'); // nothing ready: nothing to choose
   });
   it('a signed-out agent is shown as such and not offered', async () => {
     renderWithIdx(<FirstRunSetup />, { client: host({ claude: { found: true, version: '2.1.295', signedIn: false, tried: [] } }), state: ready });
