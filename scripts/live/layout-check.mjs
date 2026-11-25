@@ -278,9 +278,15 @@ try {
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', metaKey: true, bubbles: true }))`);
   await sleep(800);
   // IDX-737: Simpler IDX (On) has 9 sections with tabs; Chats is new, Time opens from Diagnostics. Advanced folds are opened so their rows are audited too, at 1440 and 3840 as well.
+  // IDX-1433 (review): old ids are aliases now (settings/routes.ts): chats -> general, context -> rules, notices -> about; archive and time leave
+  // Settings (the Archive tab of Projects, the Time region of Activity). Each is waited for where it really lands; one that does not open fails.
+  const LANDS = { chats: 'general', context: 'rules', notices: 'about' };
+  const PLACES = { archive: `['archive', 'projects'].includes(window.__idxTest.getState().view)`, time: `window.__idxTest.getState().view === 'activity'` };
   for (const page of ['general', 'chats', 'permissions', 'appearance', 'shortcuts', 'profiles', 'connections', 'phone', 'rules', 'context', 'data', 'archive', 'about', 'diagnostics', 'time', 'labs', 'notices']) {
-    // IDX-1433: nav.settings waits until that page is really drawn; a page that no longer exists is logged, not audited as another page.
-    try { await nav.settings(M, page); } catch (e) { log('no settings page', page, String(e.message).slice(0, 120)); continue; }
+    try {
+      if (PLACES[page]) { await M.eval(`window.__idxTest.actions.openSettings(${JSON.stringify(page)})`); await until(`${page} view`, () => M.eval(PLACES[page]), 10000); }
+      else await nav.settings(M, page, { section: LANDS[page] ?? page });
+    } catch (e) { check(`settings page ${page} opens`, false, String(e.message).slice(0, 160)); continue; }
     await sleep(700);
     await M.eval(`document.querySelectorAll('[data-advanced-toggle][aria-expanded=false]').forEach((b) => b.click())`);
     await sleep(300);

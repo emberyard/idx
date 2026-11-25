@@ -197,7 +197,7 @@ const REPEATS = `(() => {
   }
   // IDX-1433: the v5 message box strip (IDX-1259, f12f51caf1, composer/ContextStrip.tsx) names the project and where the chat runs on purpose, beside
   // the top bar's crumb and host chip; one copy there plus one elsewhere is the drawing, not a repeat. Two in the chrome outside the strip still fail.
-  const byDesign = (where) => where.length === 2 && where.some((w) => w.startsWith('strip:'));
+  const byDesign = (where) => where.length === 2 && where.filter((w) => w.startsWith('strip:')).length === 1 && where.some((w) => w === 'strip:project' || w === 'strip:where');
   const cliNamed = new Set(['Claude', 'Gemini CLI', 'Antigravity', 'Grok Build', 'Cursor CLI']);
   return [...seen].filter(([t, where]) => where.length > 1 && !(cliNamed.has(t) && where.length === 2) && !byDesign(where)).map(([t, where]) => t.slice(0, 50) + ' x' + where.length + ' (' + where.slice(0, 3).join(', ') + ')');
 })()`;
@@ -352,10 +352,11 @@ try {
   // IDX-1433: the Archive and Projects pages are views of their own now (openArchive / openBrowser); a screen after them must not inherit them.
   const reset = async () => { await M.eval(`(() => { const t = window.__idxTest; if (t && ['archive', 'projects'].includes(t.getState().view)) t.setState({ view: 'chat' }); })()`).catch(() => undefined); await M.eval(`document.querySelectorAll('[data-panel-toggle][aria-pressed=true]').forEach((b) => b.click())`).catch(() => undefined); await key('Escape'); if (!(await click('^Back to chats')) && (await M.eval(`!!document.querySelector('[data-settings-layout]')`))) { await click('^Toggle sidebar$'); await sleep(400); await click('^Back to chats'); } await sleep(300); await key('Escape'); await M.eval(`document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`); await M.eval(`document.querySelectorAll('[role=status] button[aria-label=Dismiss]').forEach((b) => b.click())`); await sleep(200); };
   // In a narrow window the Settings list is a drawer: open it, pick the section, and (IDX app fix) it closes itself again.
-  const settingsPage = (target) => async () => { await openSettings(target); };
+  const settingsPage = (target, look) => async () => { await openSettings(target); if (look) { await M.eval(`document.querySelector('[data-testid=settings-nav-${look}]')?.click()`); await sleep(300); } };
   // Simpler nav is ten sections. Shortcuts is its own section. Archive opens from a row on Data. Connections is a tab under Accounts, Diagnostics under About.
   // IDX-1433: the page list is the Settings list itself (SETTINGS_LOOK.items, IDX-1441), one screen per stored page it opens on.
-  const LOOK_ITEMS = SETTINGS_LOOK.items.filter((x) => !x.devOnly).filter((x, i, a) => a.findIndex((y) => y.section === x.section) === i);
+  // IDX-1433 (review): one screen per list row, not per stored page: Limits, Voice and Notifications share stored pages with other rows.
+  const LOOK_ITEMS = SETTINGS_LOOK.items.filter((x) => !x.devOnly);
   const PAGES = flag('--quick') ? LOOK_ITEMS.filter((i) => i.id === 'appearance') : LOOK_ITEMS;
   /** An approval card of the open chat: the tool card with its Allow / Deny buttons (not an auto-allowed note). */
   const cardUp = () => M.eval(`(() => { /* IDX-955: a serious request leads with Deny and offers Review, not Allow (#753) */ return !!document.querySelector('[data-testid=approval-allow],[data-testid=approval-review]') && !!document.querySelector('[data-testid=approval-deny]'); })()`);
@@ -374,7 +375,9 @@ try {
       await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(main.id)}, ${JSON.stringify(liveG.id)})`);
       await until('gemini approval card', cardUp, 12000).catch(() => null);
     }, { card: true }],
-    ['terminal-view', async () => { await openChat('chat-claude'); await openPane('terminal'); }],
+    // IDX-1433 (review): 'terminal-view' (the chat shown as its CLI's terminal, the old Chat | Terminal switch) is now Show terminal (⌥⌘.), which
+    // hands the conversation to a real `claude --resume` TUI; this suite's fake Claude is the SDK one, not a TUI, so that screen is left to
+    // live:termstart and live:terminals. It had become a copy of chat+terminal under another name.
     ['chat+terminal', async () => { await openChat('chat-claude'); await openPane('terminal'); }],
     ['chat+files', async () => { await openChat('chat-claude'); await openPane('files'); }],
     ['chat+diff', async () => { await openChat('chat-claude'); await openPane('diff'); }],
@@ -386,7 +389,7 @@ try {
     ['shortcuts', settingsPage('shortcuts')],
     ['connections', settingsPage('connections')],
     ['diagnostics', settingsPage('diagnostics')],
-    ...PAGES.map((p) => [`settings-${p.id}`, settingsPage(p.section)]),
+    ...PAGES.map((p) => [`settings-${p.id}`, settingsPage(p.section, p.id)]),
   ];
   const setDisplay = async (name) => {
     await reset(); await openSettings('appearance');
@@ -791,8 +794,8 @@ try {
     const div = await M.eval(`(() => { const h = document.querySelector('[role=separator][aria-label^="Resize chats 1 and 2"]'); const b = h?.getBoundingClientRect(); if (!b) return null;
       const y = b.top + b.height / 2; const on = (x) => { const e = document.elementFromPoint(x, y); return e === h || !!h.contains(e); };
       let x = null; for (let i = 0; i <= 8; i++) { const xi = b.left + (b.width * i) / 8; if (on(xi)) { x = xi; break; } }
-      const c = document.elementFromPoint(b.left + b.width / 2, y);
-      return { x: x ?? b.left + b.width / 2, y, reachable: x !== null, box: [Math.round(b.left), Math.round(b.width)], centre: c ? c.tagName.toLowerCase() + (c.dataset.chatColumn !== undefined ? '[chat ' + c.dataset.chatColumn + ']' : '') + '.' + String(c.className).split(' ').slice(0, 4).join('.') : null, cols: [...document.querySelectorAll('[data-chat-column]')].map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; }) }; })()`);
+      const c = document.elementFromPoint(b.left + b.width / 2, y); const centreRole = c && (c === h || h.contains(c)) ? 'separator' : null;
+      return { x: x ?? b.left + b.width / 2, y, reachable: x !== null, centreRole, box: [Math.round(b.left), Math.round(b.width)], centre: c ? c.tagName.toLowerCase() + (c.dataset.chatColumn !== undefined ? '[chat ' + c.dataset.chatColumn + ']' : '') + '.' + String(c.className).split(' ').slice(0, 4).join('.') : null, cols: [...document.querySelectorAll('[data-chat-column]')].map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; }) }; })()`);
     if (div) {
       const z = await M.eval('outerWidth / innerWidth');
       const mouse = (type, x, y) => M.send('Input.dispatchMouseEvent', { type, x: x * z, y: y * z, button: 'left', buttons: 1, clickCount: 1 });
@@ -802,6 +805,8 @@ try {
       // IDX-1433: what was under the pointer and the handle's value, so a drag that does nothing says why.
       const sep = await M.eval(`(() => { const h = document.querySelector('[role=separator][aria-label^="Resize chats 1 and 2"]'); const at = document.elementFromPoint(${div.x}, ${div.y}); return { hit: at === h || !!h?.contains(at) ? 'handle' : (at ? at.tagName.toLowerCase() + '.' + String(at.className).split(' ').slice(0, 3).join('.') : null), now: h?.getAttribute('aria-valuenow'), max: h?.getAttribute('aria-valuemax') }; })()`).catch(() => null);
       check('columns: dragging the divider gives the left column more width and the right less, none under the minimum', moved[0].w > before[0].w + 20 && moved[1].w < before[1].w - 20 && moved[1].w >= COLS.minWidth - 1 && Math.abs(moved[0].w + moved[1].w - before[0].w - before[1].w) < 3, { before: before.map((c) => c.w), moved: moved.map((c) => c.w), sep, div });
+      // IDX-1433 (review), IDX-1487: the drag above starts where the handle can be hit; a person aims at its middle, so that must be the handle too.
+      check('columns: the middle of the divider between two chats is the divider (a person can grab it where it is drawn)', div.centre !== null && /separator|resize/.test(String(div.centreRole ?? '')), { centre: div.centre, box: div.box, cols: div.cols });
     } else check('columns: a divider exists between two columns', false, null);
     await setCols(['chat-claude'], 0);
     await T(`const p = s.activeProjectId; const c = { ...s.columns }; delete c[p]; t.setState({ columns: c }); return 1`);

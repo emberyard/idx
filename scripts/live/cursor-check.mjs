@@ -26,6 +26,8 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, clickButton, hold, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { CLI_MARK, MODEL_SWITCHER } from '../../packages/protocol/src/config.ts';
+const NOT_READY = (cli) => MODEL_SWITCHER.copy.cannot.notReady(CLI_MARK.names[cli]);
 
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-cursor-scratch-')));
 const PORTS = await livePorts(['cdp', 'inspector']);
@@ -287,14 +289,13 @@ try {
   };
   await M2.eval(`window.__idxTest.setState((s) => ({ activeProjectId: null, draft: { ...s.draft, profileId: null }, claudeCheckNonce: s.claudeCheckNonce + 1 }))`);
   const folded = await until('cli menu folds Cursor under Not set up', async () => {
-    await M2.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
-    await M2.eval(`document.querySelector('[data-picker=model]')?.click()`); // ticket 1266: the agents and their "Not set up" state are the model tray's rail
-    // Ticket 1379 (#1335): the tray has no "Not set up" line. The agent mark carries the state only in its hover tooltip (chipState), and
-    // not-ready agents sort after ready ones (agentGroups). So: a Cursor mark exists and comes after Claude's (a ready agent), here.
-    return M2.eval(`(() => { const m = [...document.querySelectorAll('[data-model-tray] [data-switch-agent]')].map((e) => e.getAttribute('data-switch-agent')); return m.includes('cursor') && m.indexOf('cursor') > m.indexOf('claude') ? m.join(',') : null; })()`);
+    await M2.eval(`document.querySelector('[data-model-tray]') || document.querySelector('[data-picker=model]')?.click()`); // ticket 1266: the agents and their "Not set up" state are the model tray's rail
+    // IDX-1433 (review): the mark's place in the rail proved nothing (AGENT_ORDER already puts it after Claude). Pressing a not-set-up agent's mark
+    // shows MODEL_SWITCHER.copy.cannot.notReady in the tray (switcherModel.ts: blocked, notReady): that is the state a person reads.
+    return M2.eval(`(() => { const t = document.querySelector('[data-model-tray]'); const m = t?.querySelector('[data-switch-agent=cursor]'); if (!m) return null; if (m.getAttribute('aria-pressed') !== 'true') { m.click(); return null; } return (t.innerText || '').includes(${JSON.stringify(NOT_READY('cursor'))}) ? 'cursor: ' + ${JSON.stringify(NOT_READY('cursor'))} : null; })()`);
   }, 15000).catch(() => '');
   await M2.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
-  check('New chat page, signed out, composer on Claude: Cursor is named on the one "Not set up" line, no Cursor card', /cursor/.test(folded) && await M2.eval(`!document.querySelector('[data-testid=cursor-setup-notice]')`), { folded });
+  check('New chat page, signed out, composer on Claude: the tray says Cursor is not set up on this Mac, no Cursor card', /cursor/.test(folded) && await M2.eval(`!document.querySelector('[data-testid=cursor-setup-notice]')`), { folded });
   check('New chat page, signed out: one inline notice (run `cursor-agent login`)', await homeNotice('signed-out'));
   check('Settings account row, signed out: not-signed-in', (await host.call('account.status', { id: 'cursor' })).state === 'not-signed-in');
   const oldDir = join(BIN, 'old-build');

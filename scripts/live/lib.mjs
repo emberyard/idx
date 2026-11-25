@@ -65,6 +65,9 @@ export function notRunChecks(source, ranNames) {
 }
 
 function callerScript() {
+  // The script node was started with is the suite (IDX-1433 review: a helper module calling results() must not be read instead).
+  const main = process.argv[1];
+  if (main && /\.mjs$/.test(main) && !main.endsWith('/scripts/live/lib.mjs')) return main;
   const lines = String(new Error().stack ?? '').split('\n').slice(1);
   for (const l of lines) {
     const m = /(file:\/\/[^\s)]+?\.mjs)(?::\d+){0,2}\)?\s*$/.exec(l.trim());

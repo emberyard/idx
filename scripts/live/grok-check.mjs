@@ -26,7 +26,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, clickButton, hold, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 import { press, pressNamed } from './dogfood-lib.mjs';
-import { GLOSSARY } from '../../packages/protocol/src/config.ts';
+import { CHAT_ACTIONS, CLI_MARK, GLOSSARY, MODEL_SWITCHER } from '../../packages/protocol/src/config.ts';
+const NOT_READY = (cli) => MODEL_SWITCHER.copy.cannot.notReady(CLI_MARK.names[cli]);
 import { pickInTray, effortRow, pickEffort, closeTray } from './picker-dom.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-grok-'));
@@ -442,7 +443,12 @@ try {
   // IDX-1259 (SessionHeader, chat.showTerminal): in the bar the Chat | Terminal switch shows only while the chat is a terminal (the way back); the way in is
   // the chat action Show terminal (⌥⌘., CHAT_ACTIONS.showTerminal). So: no way back is shown yet, and the key is what offers the terminal.
   const onChat = (await surface('Back to chat')) === null && (await surface('Show as Grok')) === null && (await surface('Grok CLI')) === null;
-  check('5b: the chat is shown as a chat (no way back yet) and Show terminal is the way in (⌥⌘.)', onChat, { onChat });
+  // IDX-1433 (review): also prove the way in is offered: the chat menu (header ⋯, or its More group) lists Show terminal, enabled.
+  const findShow = `[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((e) => (e.innerText || '').trim().startsWith(${JSON.stringify(CHAT_ACTIONS.showTerminal.label)}))`;
+  await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
+  const offered = await until('Show terminal in the chat menu', () => M.eval(`(() => { const e = ${findShow}; if (e) return e.getAttribute('aria-disabled') === 'true' ? 'dimmed' : 'enabled'; const more = [...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => /^More$/.test((x.innerText || '').trim())); if (more && !window.__idxMoreOpen) { window.__idxMoreOpen = true; more.click(); } return null; })()`), 5000).catch(() => null);
+  await M.eval(`window.__idxMoreOpen = false; document.querySelectorAll('[role=menu]').forEach((m) => m.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))`); await sleep(300);
+  check('5b: the chat is shown as a chat (no way back yet) and Show terminal is the way in (⌥⌘.)', onChat && offered === 'enabled', { onChat, offered });
   check('5b: before the switch the chat\'s Grok process is running', acpProcs().length === 1, acpProcs());
   const termBefore = events().filter((e) => e.event === 'terminal').length;
   await press(M, '.', { mods: 5, code: 'Period', vk: 190 }); // ⌥⌘. = chat.showTerminal
@@ -496,10 +502,13 @@ try {
     const draft0 = await M.eval(`window.__idxTest.getState().draft.profileId`);
     await M.eval(`window.__idxTest.setState((s) => ({ activeProjectId: null, draft: { ...s.draft, profileId: null }, claudeCheckNonce: s.claudeCheckNonce + 1 }))`);
     await M.eval(`document.querySelector('[data-picker=model]')?.click()`); // ticket 1266: the agents and their "Not set up" state are the model tray's rail
-    // Ticket 1379 (#1335): the tray has no "Not set up" line; the state is the agent mark's hover tooltip and not-ready agents sort after ready ones.
-    const folded = await until('cli menu names Grok', () => M.eval(`(() => { const m = [...document.querySelectorAll('[data-model-tray] [data-switch-agent]')].map((e) => e.getAttribute('data-switch-agent')); return m.includes('grok') && m.indexOf('grok') > m.indexOf('claude') ? m.join(',') : null; })()`), 8000).catch(() => '');
+    const folded = await until('tray says Grok is not set up', () => {
+    // IDX-1433 (review): the mark's place in the rail proved nothing (AGENT_ORDER already puts it after Claude). Pressing a not-set-up agent's mark
+    // shows MODEL_SWITCHER.copy.cannot.notReady in the tray (switcherModel.ts: blocked, notReady): that is the state a person reads.
+      return M.eval(`(() => { const t = document.querySelector('[data-model-tray]'); const m = t?.querySelector('[data-switch-agent=grok]'); if (!m) return null; if (m.getAttribute('aria-pressed') !== 'true') { m.click(); return null; } return (t.innerText || '').includes(${JSON.stringify(NOT_READY('grok'))}) ? 'grok: ' + ${JSON.stringify(NOT_READY('grok'))} : null; })()`);
+    }, 8000).catch(() => '');
     await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
-    check('New chat page, signed out, composer on Claude: Grok is named on the one "Not set up" line, no Grok card', /grok/.test(folded) && await M.eval(`!document.querySelector('[data-testid=grok-setup-notice]')`), { folded });
+    check('New chat page, signed out, composer on Claude: the tray says Grok is not set up on this Mac, no Grok card', /grok/.test(folded) && await M.eval(`!document.querySelector('[data-testid=grok-setup-notice]')`), { folded });
     await M.eval(`window.__idxTest.setState((s) => ({ draft: { ...s.draft, profileId: ${JSON.stringify(grok.id)} }, claudeCheckNonce: s.claudeCheckNonce + 1 }))`);
     check('New chat page, signed out: one inline notice (run `grok` once)', await until('Home grok signed-out', () => M.eval(`document.querySelector('[data-testid=grok-setup-notice]')?.getAttribute('data-kind') === 'signed-out'`), 15000).then(() => true, () => false));
     if (process.argv[2]) { mkdirSync(process.argv[2], { recursive: true }); await M.shot(join(process.argv[2], 'grok-home-signed-out.png')).catch(() => undefined); }
