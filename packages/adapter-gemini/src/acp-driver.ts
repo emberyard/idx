@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { editPathsOf, editsAutoAllowed } from '@idx/protocol/safe-path'
 import { EventEmitter } from 'node:events'
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -496,13 +497,15 @@ export class GeminiAcpDriver implements SessionDriver {
     // IDX-238: a request the CLI makes with no prompt running (its own follow-up) is asked like any other, never silently cancelled.
     const turn = this.#turn ?? this.#ambientTurn(false)
     if (turn.interrupted) return Promise.resolve({ outcome: 'cancelled' })
-    this.#trackTool(turn, req.toolCall)
+    const before = turn.tools.get(req.toolCall.toolCallId)
+    const known = this.#trackTool(turn, req.toolCall)
     const tool = geminiToolName(req.toolCall.toolCallId)
     const kind = req.toolCall.kind
     const isEdit = kind === 'edit' || kind === 'delete' || kind === 'move'
     const { name, input } = presentTool(req.toolCall)
     const command = name === 'Bash' && typeof input.command === 'string' ? input.command : null
-    if (!this.#shipHeld(name, input) && (this.#alwaysAllowed.allows(tool, command) || this.#emulate === 'all' || (this.#emulate === 'edits' && isEdit))) {
+    if (!this.#shipHeld(name, input) && (this.#alwaysAllowed.allows(tool, command) || this.#emulate === 'all' || (this.#emulate === 'edits' && isEdit && editsAutoAllowed(this.#cwd, editPathsOf(before, known, req.toolCall))))) {
+      // IDX-1417: emulated Accept edits (untrusted folder) covers edits inside the chat folder only, like the other ACP drivers.
       return Promise.resolve(permissionOutcome(req.options, { decision: 'allow' }))
     }
     const id = (this.#d.newId ?? randomUUID)()

@@ -30,12 +30,14 @@ function make(env: Record<string, string> = {}, extra: Partial<GrokDeps> = {}) {
   d.events.on('message', (m) => messages.push(m))
   d.events.on('status', (s) => statuses.push(s.status))
   d.events.on('failure', (f) => failures.push(f))
+  const permissions: Array<{ id: string }> = []
+  d.events.on('permission', (p) => permissions.push(p))
   const settle = (status: string) => new Promise<void>((ok, bad) => {
     const t = setTimeout(() => bad(new Error(`timeout waiting for ${status}; saw ${statuses.join(',')}`)), 8000)
     const on = (s: { status: string }) => { if (s.status === status) { clearTimeout(t); d.events.off('status', on); ok() } }
     d.events.on('status', on)
   })
-  return { d, dir, log, opts, messages, statuses, failures, settle }
+  return { d, dir, log, opts, messages, statuses, failures, settle, permissions }
 }
 
 describe('GrokDriver over the fake CLI', () => {
@@ -198,14 +200,29 @@ describe('GrokDriver over the fake CLI', () => {
     }
   })
 
-  it('Accept edits answers edit requests itself but still asks for commands', async () => {
+  it('Accept edits answers edit requests inside the chat folder itself but still asks for commands', async () => {
     const t = make()
     await t.d.start(t.opts({ mode: 'accept-edits' }))
     const done = t.settle('done')
-    await t.d.send({ text: '!edit' })
+    await t.d.send({ text: `!edit ${t.dir}/a.txt` })
     await done // no card was needed
     expect(t.log().find((l) => l.event === 'permission_answer')).toMatchObject({ optionId: 'allow-once' })
-    expect(t.messages.flatMap((m) => m.parts).find((p) => p.type === 'files_changed')).toMatchObject({ files: [{ path: '/tmp/fake/a.txt', add: 1, del: 0 }] })
+    expect(t.messages.flatMap((m) => m.parts).find((p) => p.type === 'files_changed')).toMatchObject({ files: [{ path: `${t.dir}/a.txt`, add: 1, del: 0 }] })
+  })
+
+  const until = async (what: string, f: () => boolean, ms = 8000) => { const t0 = Date.now(); while (!f()) { if (Date.now() - t0 > ms) throw new Error(`timed out: ${what}`); await new Promise((r) => setTimeout(r, 15)) } }
+  it('IDX-1417: Accept edits shows a card for an edit outside the chat folder or to a Git hook, and nothing is answered until the person does', async () => {
+    for (const target of ['', '.git/hooks/pre-commit']) {
+      const t = make()
+      await t.d.start(t.opts({ mode: 'accept-edits' }))
+      await t.d.send({ text: target === '' ? '!edit' : `!edit ${t.dir}/${target}` })
+      await until('card', () => t.permissions.length === 1)
+      expect(t.log().some((l) => l.event === 'permission_answer')).toBe(false)
+      const done = t.settle('done')
+      t.d.answerPermission(t.permissions[0]!.id, { decision: 'deny' })
+      await done
+      expect(t.log().find((l) => l.event === 'permission_answer')).toMatchObject({ optionId: expect.stringMatching(/reject/) })
+    }
   })
 
   it('lean by default: extraEnv (no MCP / skills / hooks from Claude Code) reaches the process, and the privacy switches still win', async () => {

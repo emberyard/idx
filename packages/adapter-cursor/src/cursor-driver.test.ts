@@ -148,6 +148,18 @@ describe('CursorAcpDriver against the fake cursor-agent', () => {
     expect(s.log().filter((l) => l.event === 'permission_answer').every((l) => (l.outcome as { optionId: string }).optionId === 'allow-once')).toBe(true)
   })
 
+  it('IDX-1417: Accept edits shows a card for an edit outside the chat folder or to a Git hook; nothing is answered until the person does', async () => {
+    for (const target of ['/etc/idx-1417.txt', `${tmpdir()}/.git/hooks/pre-commit`]) {
+      const e = setup()
+      const ed = e.make()
+      await start(ed.d, 'accept-edits')
+      await ed.d.send({ text: `!edit ${target}` })
+      await until('card', () => ed.ev.permissions.length === 1)
+      ed.d.answerPermission(ed.ev.permissions[0]!.id, { decision: 'deny' })
+      await until('done', () => ed.d.status === 'done')
+    }
+  })
+
   it('IDX-1411: Always on one command does not allow a different command that shares its title', async () => {
     const s = setup()
     const { d, ev } = s.make()
@@ -202,10 +214,10 @@ describe('CursorAcpDriver against the fake cursor-agent', () => {
     const e = setup()
     const ed = e.make()
     await start(ed.d, 'accept-edits')
-    await ed.d.send({ text: '!edit /tmp/x.txt' })
+    await ed.d.send({ text: `!edit ${tmpdir()}/x.txt` })
     await until('done edit', () => ed.d.status === 'done')
     expect(ed.ev.permissions).toHaveLength(0)
-    expect(ed.ev.willChange).toContain('/tmp/x.txt') // so the host snapshots the file before Cursor writes it
+    expect(ed.ev.willChange).toContain(`${tmpdir()}/x.txt`) // so the host snapshots the file before Cursor writes it
     const rel = setup()
     const rd = rel.make()
     await rd.d.start({ cwd: rel.dir, mode: 'accept-edits', profileEnv: {} })
@@ -216,9 +228,9 @@ describe('CursorAcpDriver against the fake cursor-agent', () => {
     const late = setup()
     const ld = late.make()
     await start(ld.d, 'accept-edits')
-    await ld.d.send({ text: '!lateedit /tmp/late.ts' })
+    await ld.d.send({ text: `!lateedit ${tmpdir()}/late.ts` })
     await until('late edit', () => ld.d.status === 'done')
-    expect(ld.ev.willChange).toContain('/tmp/late.ts')
+    expect(ld.ev.willChange).toContain(`${tmpdir()}/late.ts`)
     const changed = rd.ev.messages.flatMap((m) => m.parts).find((p) => p.type === 'files_changed') as { files: Array<{ path: string }> }
     expect(changed.files.map((f) => f.path)).toContain(`${rel.dir}/src/a.ts`)
     await ed.d.send({ text: '!permission ls' })
