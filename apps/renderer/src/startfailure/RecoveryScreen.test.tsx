@@ -121,7 +121,7 @@ describe('IDX-1444 Enter does not pass the synced warning', () => {
   it('a stray Enter runs nothing', async () => {
     const r: RecoveryReport = { ...report('synced-folder'), synced: { service: 'Dropbox', network: false, realPath: '/x', linked: false } };
     render(<RecoveryScreen report={r} />);
-    pm().recovery.run.mockClear();
+    vi.mocked(pm().recovery.run).mockClear();
     await userEvent.keyboard('{Enter}');
     expect(pm().recovery.run).not.toHaveBeenCalled();
   });
