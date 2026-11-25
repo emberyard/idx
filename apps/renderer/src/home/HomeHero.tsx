@@ -27,7 +27,8 @@ function useSelectedCli(): Foldable | undefined {
   });
 }
 
-export function HomeHero() {
+/** ticket 1435: `inProject` = a project's New chat (Open a folder lands here): the notices without the accounts strip. */
+export function HomeHero({ inProject = false }: { inProject?: boolean } = {}) {
   const selected = useSelectedCli();
   // ticket 638 (panels audit F16): a CLI that is not ready shows its full card only when the composer is on it; the others are one line.
   const [problems, setProblems] = useState<Partial<Record<CliId, boolean>>>({});
@@ -37,19 +38,23 @@ export function HomeHero() {
   const quiet = FOLDABLE.filter((cli) => problems[cli] && folded(cli)).join(',');
   useEffect(() => { useCliReadiness.getState().setNotSetUp(quiet ? (quiet.split(',') as Foldable[]) : []); }, [quiet]);
   useEffect(() => () => useCliReadiness.setState({ showCards: false }), []);
+  // ticket 1436: the CLI the box is on, when its notice says it is not set up: the composer holds the first send and points here.
+  const blocked = selected && problems[selected] ? selected : null;
+  useEffect(() => { useCliReadiness.setState({ blocked }); }, [blocked]);
+  useEffect(() => () => useCliReadiness.setState({ blocked: null }), []);
   const fold = (cli: Foldable) => ({ folded: folded(cli), onProblem });
   const readingWidth = useReadingWidth();
   return (
-    <div className={cn('mx-auto flex w-full flex-col items-start gap-1 px-gutter pb-3 text-left', readingWidth)}>
+    <div data-preflights data-blocked={blocked ?? undefined} className={cn('mx-auto flex w-full flex-col items-start gap-1 rounded-lg px-gutter pb-3 text-left data-[attention]:ring-2 data-[attention]:ring-attn', readingWidth)}>
       {/* ticket 1162: the visible "New chat" label under the box is gone (the sidebar and the box already say it); the heading stays for screen readers. */}
-      <h1 className="sr-only">{NEW_CHAT_TITLE}</h1>
+      {inProject ? null : <h1 className="sr-only">{NEW_CHAT_TITLE}</h1>}
       {/* ticket 631: no standing "where every key lives" line: the sidebar's Shortcuts button and ⌘/ (Help menu) say it. */}
       <ClaudePreflight {...fold('claude')} />
       <GeminiPreflight {...fold('gemini')} />
       {/* ticket 475: Grok and Cursor join the other three; every CLI is one calm notice when something is wrong, nothing when fine. */}
       <GrokPreflight {...fold('grok')} />
       <CursorPreflight {...fold('cursor')} />
-      <HomeAccounts />
+      {inProject ? null : <HomeAccounts />}
     </div>
   );
 }
