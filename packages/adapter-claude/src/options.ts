@@ -4,6 +4,7 @@ import { isAbsolute, resolve } from 'node:path';
 import { bypassVerdict, type BypassVerdict } from '@idx/protocol/bypass-policy';
 import type { HeldCategory } from '@idx/protocol/config-bypass';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
+import { REVIEW } from '@idx/protocol/config-review';
 import { createSdkMcpServer, tool, type HookCallback, type Options, type PermissionMode } from '@anthropic-ai/claude-agent-sdk';
 import type { ChatOptions, IdxPermissionMode, IdxServerSpec, PastChatTools } from '@idx/protocol/driver';
 import { RECALL, RECALL_CLIS } from '@idx/protocol/config-recall';
@@ -174,9 +175,9 @@ export function bypassHoldHook(cwd: string, policy?: BuildOptionsInput['bypassPo
     // so the host's own check on the permission request never sees it.
     if (input.permission_mode !== 'bypassPermissions') {
       let held: string | null = null;
-      try { held = policy?.().shipHold?.(input.tool_name, input.tool_input) ?? null; } catch { /* the host's approval path wraps the lookup and holds */ }
+      try { held = policy?.().shipHold?.(input.tool_name, input.tool_input) ?? null; } catch { held = REVIEW.shipHoldReason; /* a failing lookup holds: it must never let a push run */ }
       if (held === null) return { continue: true };
-      return { continue: true, hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: BYPASS_HELD.copy.heldLine(held) } };
+      return { continue: true, hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: held } };
     }
     // IDX-916: the defaults (no kind held: Bypass never asks) also when the host's settings cannot be read.
     let p: NonNullable<ReturnType<NonNullable<BuildOptionsInput['bypassPolicy']>>> = { askSecrets: true, alwaysAsk: [], heldCategories: BYPASS_HELD.defaultHeld };

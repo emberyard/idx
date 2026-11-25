@@ -73,6 +73,11 @@ describe('IDX-739 Claude Bypass hold callback', () => {
       expect(await h(pre('Bash', { command: 'git push' }, mode), 't', { signal })).toEqual(ask(/review fixes/));
       expect(await h(pre('Bash', { command: 'git status' }, mode), 't', { signal })).toEqual({ continue: true });
     }
+    // Neutral wording outside Bypass (the chat is not in Run without asking), and a failing lookup holds instead of letting the call run.
+    const out = await h(pre('Bash', { command: 'git push' }, 'default'), 't', { signal }) as { hookSpecificOutput?: { permissionDecisionReason?: string } };
+    expect(out.hookSpecificOutput?.permissionDecisionReason).toBe('You asked to review fixes before they are pushed');
+    const throws = bypassHoldHook('/Users/me/proj', () => ({ askSecrets: true, alwaysAsk: [], heldCategories: [], shipHold: () => { throw new Error('db closed'); } }), '/Users/me', same);
+    expect(await throws(pre('Bash', { command: 'git status' }, 'default'), 't', { signal })).toEqual(ask(/review fixes/));
     on = false; // "Let the agent push"
     expect(await h(pre('Bash', { command: 'git push origin feat/x' }, 'bypassPermissions'), 't', { signal })).toEqual({ continue: true });
     const broken = bypassHoldHook('/Users/me/proj', () => ({ askSecrets: true, alwaysAsk: [], heldCategories: [], shipHold: () => { throw new Error('db closed'); } }), '/Users/me', same);
