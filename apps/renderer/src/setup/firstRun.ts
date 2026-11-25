@@ -1,10 +1,10 @@
 import { type AgentChoice, cursorBuildIsOld } from '#config';
-import type { ClaudeCheck, CursorCheck, DshCheck, GeminiCheck, GrokCheck, KimiCheck, OpenCodeCheck } from '@idx/protocol/schemas';
+import type { ClaudeCheck, CodexCheck, CursorCheck, DshCheck, GeminiCheck, GrokCheck, KimiCheck, OpenCodeCheck } from '@idx/protocol/schemas';
 
 /** ticket 517: what the first-run card says about one CLI. `unknown` = the check itself failed (never read as "not installed"). */
 export type FirstRunState = 'ok' | 'missing' | 'signed-out' | 'old-build' | 'unknown';
 export interface FirstRunChecks {
-  claude: ClaudeCheck | null; gemini: GeminiCheck | null; grok: GrokCheck | null; cursor: CursorCheck | null;
+  claude: ClaudeCheck | null; codex?: CodexCheck | null | undefined; gemini: GeminiCheck | null; grok: GrokCheck | null; cursor: CursorCheck | null;
   kimi: KimiCheck | null; opencode: OpenCodeCheck | null; dsh: DshCheck | null;
 }
 export interface FirstRunCli { id: AgentChoice; state: FirstRunState; version?: string | undefined }
@@ -13,6 +13,8 @@ export interface FirstRunCli { id: AgentChoice; state: FirstRunState; version?: 
 export function cliStates(c: FirstRunChecks): FirstRunCli[] {
   const out: FirstRunCli[] = [];
   out.push(c.claude ? { id: 'claude', state: !c.claude.found ? 'missing' : c.claude.signedIn === false ? 'signed-out' : c.claude.signedIn === true ? 'ok' : 'unknown', version: c.claude.version ?? undefined } : { id: 'claude', state: 'unknown' });
+  // ticket 1438: Codex was listed in FIRST_RUN.clis but never read, so a signed-in Codex was missing from "Your agents".
+  out.push(c.codex ? { id: 'codex', state: !c.codex.found ? 'missing' : c.codex.tooOld ? 'old-build' : c.codex.signedIn === false ? 'signed-out' : c.codex.signedIn === true ? 'ok' : 'unknown', version: c.codex.version ?? undefined } : { id: 'codex', state: 'unknown' });
   out.push(c.gemini ? { id: 'gemini', state: !c.gemini.found ? 'missing' : c.gemini.auth === 'none' ? 'signed-out' : 'ok', version: c.gemini.version ?? undefined } : { id: 'gemini', state: 'unknown' });
   // Antigravity is terminal-only: the app reads whether it is installed (and the sign-in it reports), nothing else.
   const agy = c.gemini?.agy;

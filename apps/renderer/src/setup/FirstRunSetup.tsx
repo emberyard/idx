@@ -1,4 +1,4 @@
-import { AGENT_CHOICE_LABEL, FIRST_RUN, NEW_CHAT_CLI, type StartCliId } from '#config';
+import { AGENT_CHOICE_LABEL, FIRST_RUN, type StartCliId } from '#config';
 import { brandIconForAgent } from '@idx/protocol/brand-icons';
 import { BrandIcon } from '../ui/BrandIcon';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -8,9 +8,7 @@ import { copyText } from '../lib/clipboard';
 import { usePrefs } from '../theme/prefs';
 import { Check, Copy } from 'lucide-react';
 import { Button, Dialog, Fold, IconButton, Segmented } from '../ui';
-import { CapabilityCatalogue, markCapabilitiesSeen } from '../settings/pages/capabilities';
-import { BringIn } from '../settings/Toolbox';
-import { ClaudeSignInsFirstRun } from '../accounts/ClaudeSignInsOnMac';
+import { markCapabilitiesSeen } from '../settings/pages/capabilities';
 import { type FirstRunChecks, type FirstRunCli, cliStates, isFreshInstall, readyClis } from './firstRun';
 
 const C = FIRST_RUN.copy;
@@ -29,11 +27,11 @@ export function useFirstRunPending(): boolean {
 
 async function readChecks(call: ReturnType<typeof useClient>['call']): Promise<FirstRunChecks> {
   const ask = <T,>(p: Promise<T>): Promise<T | null> => p.then((v) => v, () => null);
-  const [claude, gemini, grok, cursor, kimi, opencode, dsh] = await Promise.all([
-    ask(call('claude.check', {})), ask(call('gemini.check', {})), ask(call('grok.check', {})), ask(call('cursor.check', {})),
+  const [claude, codex, gemini, grok, cursor, kimi, opencode, dsh] = await Promise.all([
+    ask(call('claude.check', {})), ask(call('codex.check', { ignoreSetting: true })), ask(call('gemini.check', {})), ask(call('grok.check', {})), ask(call('cursor.check', {})),
     ask(call('kimi.check', { ignoreSetting: true })), ask(call('opencode.check', { ignoreSetting: true })), ask(call('dsh.check', { ignoreSetting: true })),
   ]);
-  return { claude, gemini, grok, cursor, kimi, opencode, dsh };
+  return { claude, codex, gemini, grok, cursor, kimi, opencode, dsh };
 }
 
 /** A missing CLI's install command: shown with an icon Copy inside its field, never run (the card installs nothing). The button says Copied in place for a moment (UX-02). */
@@ -88,7 +86,12 @@ export function FirstRunSetup() {
   const present = useMemo(() => (list ?? []).filter((c) => c.state !== 'missing' && c.state !== 'unknown'), [list]);
   const missing = useMemo(() => (list ?? []).filter((c) => c.state === 'missing' || c.state === 'unknown'), [list]);
   if (!pending) return null;
-  const close = (): void => { markCapabilitiesSeen(); usePrefs.getState().update({ firstRunSeen: true }); };
+  // ticket 1438: what the default picker shows; a stored choice that is not a ready agent (the stock "Last used") reads as the first ready one.
+  const startWith: StartCliId | undefined = (ready as readonly StartCliId[]).includes(choice) ? choice : ready[0];
+  const close = (): void => {
+    // ticket 1438: a fresh install starts new chats on a ready agent (the one shown chosen, or the only one), never "Last used" of nothing.
+    usePrefs.getState().update({ firstRunSeen: true, ...(startWith && startWith !== choice ? { newChatCli: startWith } : {}) });
+  };
   const pick = (id: StartCliId): void => usePrefs.getState().update({ newChatCli: id });
   return (
     <Dialog open onOpenChange={(o) => { if (!o) close(); }} title={C.title} description={C.intro} initialFocusRef={skip}>
@@ -108,16 +111,19 @@ export function FirstRunSetup() {
           )}
           <div className="pt-1"><Button size="sm" variant="quiet" onClick={check}>{C.checkAgain}</Button></div>
         </section>
-        <ClaudeSignInsFirstRun enabled={pending} />
-        <BringIn />
-        <CapabilityCatalogue />
+        {/* ticket 1438: a fresh install has used nothing, so "Last used" is not offered here; the first ready agent is shown chosen (and kept on close). */}
         {ready.length > 1 ? (
           <section aria-label={C.defaultHeading} className="flex flex-col gap-1">
             <h3 className="group-label text-muted-foreground">{C.defaultHeading}</h3>
-            <Segmented label={C.defaultHeading} value={choice} onValueChange={(v) => pick(v as StartCliId)}
-              options={[NEW_CHAT_CLI.default, ...ready].map((id) => ({ value: id, label: id === NEW_CHAT_CLI.default ? C.lastUsed : AGENT_CHOICE_LABEL[id as keyof typeof AGENT_CHOICE_LABEL] }))} />
+            <Segmented label={C.defaultHeading} value={startWith ?? null} onValueChange={(v) => pick(v as StartCliId)}
+              options={ready.map((id) => ({ value: id, label: AGENT_CHOICE_LABEL[id] }))} />
           </section>
         ) : null}
+        {/* ticket 1437: the card is one short screen. Switches, imports and extra accounts are one link away, not 40 rows here. */}
+        <p data-first-run-more className="text-muted-foreground">
+          {C.moreHint}{' '}
+          <Button size="sm" variant="quiet" onClick={() => { markCapabilitiesSeen(); close(); actions.openSettings('capabilities'); }}>{C.moreInSettings}</Button>
+        </p>
         {/* ticket 925: one way to close (Skip for now) and one next step a first run needs (a first project); ticket 1183: the only filled button. */}
         <div className="-mx-4 -mb-4 flex justify-end gap-2 px-4 py-3">
           <Button ref={skip} variant="quiet" onClick={close}>{C.skip}</Button>
