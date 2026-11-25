@@ -4,7 +4,7 @@ import { isAbsolute, relative, join, resolve, sep } from 'node:path';
 import { DIFFS } from '@idx/protocol/config';
 import { REVIEW, SHIP_ALLOW } from '@idx/protocol/config-review';
 import { assertShipGit } from '@idx/protocol/ship-allow';
-import { gitReadEnv, guardArgs } from '../git/safe-git.js';
+import { GUARD_UNKNOWN, gitReadEnv, guardArgs } from '../git/safe-git.js';
 
 /**
  * IDX-1166 lane B: the reads of the "since last commit" scope. Review only READS git: every command is checked by the shared
@@ -17,7 +17,7 @@ export interface GitOut { code: number; stdout: Buffer }
 export async function gitRead(cwd: string, args: readonly string[], maxBuffer: number = DIFFS.gitStatusMaxBytes): Promise<GitOut> {
   assertShipGit(args);
   const env = await gitReadEnv(cwd, { ...process.env, ...SHIP_ALLOW.git.env });
-  if (env === null) return { code: -1, stdout: Buffer.from('') };
+  if (env === null) return { code: GUARD_UNKNOWN, stdout: Buffer.from('') };
   return new Promise((done) => {
     execFile('git', guardArgs(args), { cwd, encoding: 'buffer', maxBuffer, timeout: DIFFS.gitTimeoutMs, env, windowsHide: true }, (err, stdout) => {
       const code = err === null ? 0 : typeof (err as { code?: unknown }).code === 'number' ? (err as { code: number }).code : -1;
@@ -30,9 +30,15 @@ const text = (o: GitOut): string => o.stdout.toString('utf8').trim();
 
 export interface RepoInfo { top: string; head: string | null }
 
+/** The folder's git settings could not be checked, so git was not started (IDX-1411). Not "not a git folder", not "too large". */
+export class GitCouldNotCheck extends Error {
+  constructor() { super(REVIEW.copy.scopeDisabled.couldNotCheck); this.name = 'GitCouldNotCheck'; }
+}
+
 /** The repository the folder is in (null: not a git folder) and its HEAD commit (null: no commit yet). */
 export async function repoInfo(cwd: string): Promise<RepoInfo | null> {
   const top = await gitRead(cwd, ['rev-parse', '--show-toplevel'], DIFFS.gitLineMaxBytes);
+  if (top.code === GUARD_UNKNOWN) throw new GitCouldNotCheck();
   if (top.code !== 0 || text(top) === '') return null;
   let topDir = text(top);
   try { topDir = realpathSync(topDir); } catch { /* keep what git said */ }
@@ -53,6 +59,7 @@ export interface StatusEntry {
 /** `git status` as entries (repository-relative). Copies count as added; unmerged paths are `conflict`. */
 export async function statusEntries(top: string): Promise<StatusEntry[]> {
   const r = await gitRead(top, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames']);
+  if (r.code === GUARD_UNKNOWN) throw new GitCouldNotCheck();
   if (r.code !== 0) throw new Error('git status failed');
   const parts = r.stdout.toString('utf8').split('\0');
   const out: StatusEntry[] = [];
@@ -90,6 +97,7 @@ export async function headBlob(top: string, rel: string): Promise<{ bytes: Buffe
     gitRead(top, ['show', spec], DIFFS.maxFileBytes + 1),
     gitRead(top, ['ls-files', '-s', '--', rel.split(sep).join('/')], DIFFS.gitLineMaxBytes),
   ]);
+  if (shown.code === GUARD_UNKNOWN) throw new GitCouldNotCheck();
   if (shown.code !== 0) {
     // Over the cap the process is killed (code -1 / signal); a real "not in HEAD" is exit 128 with nothing on stdout.
     return shown.code === REVIEW.host.gitMissingExitCode ? 'missing' : 'too_large';

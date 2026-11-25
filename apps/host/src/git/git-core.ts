@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { GUARD_REFUSED, GUARD_UNKNOWN } from './safe-git.js';
 import { realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, relative, resolve, sep, parse } from 'node:path';
@@ -44,6 +45,8 @@ export class GitCore {
   async repo(cwd: string): Promise<Repo> {
     const folder = real(cwd);
     const top = await this.runner.git(folder, ['rev-parse', '--show-toplevel']);
+    if (top.code === GUARD_UNKNOWN) throw conflict(SHIP_HOST.copy.settingsUnchecked);
+    if (top.code === GUARD_REFUSED) throw conflict(SHIP_HOST.copy.ownProgram);
     if (top.code !== 0 || top.stdout.trim() === '') throw conflict(SHIP_HOST.copy.notGit);
     const topReal = real(top.stdout.trim());
     // A project folder with no repository of its own would otherwise find an outer one (a repository at ~, or at /): never commit in that.

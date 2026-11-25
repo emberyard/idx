@@ -418,7 +418,7 @@ export const REVIEW = {
     scope: { turn: 'This reply', commit: 'Since last commit', chat: 'Whole chat' },
     scopeLatestTurn: 'Latest reply',
     scopeTurnPick: (n: number, files: number): string => `Reply ${n} · ${files} ${files === 1 ? 'file' : 'files'}`,
-    scopeDisabled: { notGit: 'Not a git repository', snapshotsOff: 'Snapshots are off for this project', tooOld: 'The start of this chat is older than 30 days of snapshots' },
+    scopeDisabled: { notGit: 'Not a git repository', couldNotCheck: 'Could not check this folder\'s git settings', snapshotsOff: 'Snapshots are off for this project', tooOld: 'The start of this chat is older than 30 days of snapshots' },
     chatReadOnly: 'Read only: revert in This reply or Since last commit',
     notFromChat: 'Not from this chat',
     notReviewed: (n: number): string => `Not reviewed (${n} ${n === 1 ? 'change' : 'changes'})`,
@@ -695,6 +695,8 @@ export const SHIP_HOST = {
   /** Words for refusals. Plain; the first thing a person reads when a ship step cannot run. Nothing has changed when one of these is shown. */
   copy: {
     notGit: 'This folder is not a git repository.',
+    ownProgram: 'This folder sets its own git filter or signing program; commit it in your terminal.',
+    settingsUnchecked: 'Could not check this folder\'s git settings, so nothing was run.',
     detached: 'This folder is not on a branch (detached HEAD). Switch to a branch, then try again.',
     conflicts: 'This folder has files with merge conflicts. Resolve them by hand, then try again.',
     noRemote: 'This repository has no remote called origin, so there is nowhere to push.',

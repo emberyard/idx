@@ -1,10 +1,13 @@
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ShipRunner } from '../src/git/git-run.js';
-import { foldersOwnDrivers, gitGuardEnv, gitGuardEnvFor, guardArgs, parseFolderPrograms } from '../src/git/safe-git.js';
+import { GUARD_REFUSED, GUARD_UNKNOWN, foldersOwnDrivers, gitGuard, gitGuardEnv, gitGuardEnvFor, guardArgs, parseFolderPrograms } from '../src/git/safe-git.js';
+import { GitCore } from '../src/git/git-core.js';
+import { GitCouldNotCheck, headBlob } from '../src/review/git-read.js';
+import { SHIP_HOST } from '@idx/protocol/config-review';
 import { makeGitRunner } from '../src/projects/project-cards.js';
 import { gitRead } from '../src/review/git-read.js';
 import { TurnSnapshots } from '../src/sessions/turn-snapshots.js';
@@ -104,7 +107,7 @@ describe('programs named by the folder never run for a host git', () => {
     expect((await gitRead(many, ['status', '--porcelain'])).code).not.toBe(0);
     expect(await makeGitRunner()(many, ['status', '--porcelain'])).toBeNull();
     expect(await committedBlame(many, 'f.txt', Buffer.from('x\n'), 1)).toBeNull();
-    expect((await new ShipRunner().git(many, ['status', '--porcelain'])).code).toBe(-1);
+    expect((await new ShipRunner().git(many, ['status', '--porcelain'])).code).toBe(GUARD_UNKNOWN);
     expect(planted()).toEqual([]);
 
     const big = makeRepo(); plantFilter(big);
@@ -162,14 +165,97 @@ describe('programs named by the folder never run for a host git', () => {
     }
   });
 
-  it('write level: add runs no filter or fsmonitor program of the folder', async () => {
-    const repo = makeRepo(); plantFilter(repo); cfg(repo, 'core.fsmonitor', touch('fsmon'));
-    expectBareRuns('clean', () => sh(repo, ['add', '--', 'f.txt']));
+  it('write level: add with only a core.fsmonitor program runs no program', async () => {
+    const repo = makeRepo(); cfg(repo, 'core.fsmonitor', touch('fsmon'));
+    expectBareRuns('fsmon', () => sh(repo, ['add', '--', 'f.txt']));
     sh(repo, ['reset', '-q']);
     reset();
     const r = await new ShipRunner().git(repo, ['add', '--', 'f.txt']);
     expect(r.code).toBe(0);
     expect(planted()).toEqual([]);
+  });
+
+  it('write level: a folder-set filter refuses the add and stores nothing (it would store other bytes than the owner\'s git)', async () => {
+    const repo = makeRepo();
+    cfg(repo, 'filter.pw.clean', 'tr a-z A-Z');
+    // Baseline: the person's own git stores UPPER-CASED bytes.
+    sh(repo, ['add', '--', 'f.txt']);
+    expect(sh(repo, ['cat-file', '-p', ':f.txt'])).toBe('ONE\nTWO\nTHREX\n');
+    sh(repo, ['reset', '-q']);
+    const before = sh(repo, ['status', '--porcelain=v1', '--untracked-files=no']);
+    const r = await new ShipRunner().git(repo, ['add', '--', 'f.txt']);
+    expect(r.code).toBe(GUARD_REFUSED);
+    expect(r.stderr).toBe(SHIP_HOST.copy.ownProgram);
+    expect(r.stderr).not.toMatch(/idx/i);
+    expect(sh(repo, ['diff', '--cached', '--name-only'])).toBe('');
+    expect(sh(repo, ['status', '--porcelain=v1', '--untracked-files=no'])).toBe(before);
+    // A read of the same folder still works, with the filter switched off.
+    expect((await gitRead(repo, ['status', '--porcelain'])).code).toBe(0);
+  });
+
+  it('write level: no folder-set filter commits the plain bytes; git-lfs lines are not a refusal', async () => {
+    const plain = makeRepo();
+    const r = await new ShipRunner().git(plain, ['add', '--', 'f.txt']);
+    expect(r.code).toBe(0);
+    expect(sh(plain, ['cat-file', '-p', ':f.txt'])).toBe('one\ntwo\nthrex\n');
+    const lfs = makeRepo();
+    for (const [k, v] of [['filter.lfs.clean', 'git-lfs clean -- %f'], ['filter.lfs.smudge', 'git-lfs smudge -- %f'], ['filter.lfs.process', 'git-lfs filter-process'], ['filter.lfs.required', 'true']] as const) cfg(lfs, k, v);
+    expect((await gitGuard(lfs, {}, 'write')).ok).toBe(true);
+  });
+
+  it('write level: git-crypt, a look-alike lfs line, nbstripout and a signing program each refuse', async () => {
+    const cases: Array<[string, string]> = [
+      ['filter.git-crypt.clean', '"git-crypt" clean'],
+      ['filter.lfs.clean', 'git-lfs clean -- %f; touch /x'],
+      ['filter.nb.clean', 'nbstripout'],
+      ['gpg.program', '/tmp/x/gpg'],
+      ['gpg.ssh.program', '/tmp/x/ssh-keygen'],
+      ['gpg.x509.program', '/tmp/x/gpgsm'],
+      ['gpg.ssh.defaultKeyCommand', '/tmp/x/key'],
+    ];
+    for (const [k, v] of cases) {
+      const repo = makeRepo(); cfg(repo, k, v);
+      const g = await gitGuard(repo, {}, 'write');
+      expect(g.ok, k).toBe(false);
+      if (!g.ok) expect(g.reason, k).toBe('own-program');
+      expect((await gitGuard(repo, {}, 'read')).ok, `read ${k}`).toBe(true);
+    }
+  });
+
+  it('a failed listing is never cached: one forced failure, then a normal call works', async () => {
+    const repo = makeRepo(); plantFilter(repo);
+    // PATH without git: the listing cannot run.
+    expect(await gitGuardEnvFor(repo, { PATH: '/nonexistent' })).toBeNull();
+    const ok = await gitGuardEnvFor(repo, process.env);
+    expect(ok).not.toBeNull();
+    expect(Object.values(ok ?? {})).toContain('filter.pw.clean');
+    expect((await gitRead(repo, ['status', '--porcelain'])).code).toBe(0);
+  });
+
+  it('the cache sees an in-place same-size edit even when the old mtime is put back (ctime)', async () => {
+    const repo = makeRepo();
+    const file = join(repo, '.git', 'config');
+    appendFileSync(file, '[core]\n\tfsmonitor = true\n');
+    const pairs = (e: NodeJS.ProcessEnv | null): string[] => Object.keys(e ?? {}).filter((k) => k.startsWith('GIT_CONFIG_KEY_')).map((k) => `${e![k]}=${e![k.replace('KEY', 'VALUE')]}`);
+    expect(pairs(await gitGuardEnvFor(repo, process.env))).not.toContain('core.fsmonitor=false'); // cached: built-in daemon kept
+    const ref = join(root, `ref${seq++}`);
+    execFileSync('cp', ['-p', file, ref]); // same mtime, to the nanosecond
+    const before = statSync(file, { bigint: true });
+    writeFileSync(file, readFileSync(file, 'utf8').replace('fsmonitor = true', 'fsmonitor = tmp!')); // same size, in place
+    execFileSync('touch', ['-r', ref, file]); // the old mtime back
+    const after = statSync(file, { bigint: true });
+    expect(after.size).toBe(before.size);
+    expect(after.mtimeNs).toBe(before.mtimeNs);
+    expect(after.ctimeNs).not.toBe(before.ctimeNs);
+    expect(pairs(await gitGuardEnvFor(repo, process.env))).toContain('core.fsmonitor=false');
+  });
+
+  it('a guard that could not check says so: not "not a git folder", not "too large"', async () => {
+    const many = makeRepo();
+    appendFileSync(join(many, '.git', 'config'), Array.from({ length: 2600 }, (_, i) => `[filter "d${i}"]\n\tclean = cat\n`).join(''));
+    expect((await gitRead(many, ['status'])).code).toBe(GUARD_UNKNOWN);
+    await expect(new GitCore(new ShipRunner()).repo(many)).rejects.toThrow(SHIP_HOST.copy.settingsUnchecked);
+    await expect(headBlob(many, 'f.txt')).rejects.toBeInstanceOf(GitCouldNotCheck);
   });
 
   it('write level keeps the person\'s hooks (no hooksPath override)', async () => {

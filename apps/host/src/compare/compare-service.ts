@@ -9,7 +9,8 @@ import type { Db } from '../db/database.js';
 import type { LabsService } from '../labs/labs-service.js';
 import { projectCanBeCopied } from '../worktree/can-copy.js';
 import { answersOnlyCall, branchFor, commandsFromPackage, compareAnswers, type DiffStat, laneTitle, parseNumstat, portFor, riskNotes, runnerFromLocks, summaryOf } from './compare-rules.js';
-import { gitGuardEnvFor, guardArgs } from '../git/safe-git.js';
+import { gitGuard, guardArgs, levelFor } from '../git/safe-git.js';
+import { SHIP_HOST } from '@idx/protocol/config-review';
 
 const T = TRY_N_WAYS;
 
@@ -19,8 +20,9 @@ export type Git = (cwd: string, args: readonly string[]) => Promise<string>;
 export type Shell = (cwd: string, command: string) => Promise<{ code: number | null; tail: string; ms: number }>;
 
 export const realGit: Git = async (cwd, args) => {
-  const env = await gitGuardEnvFor(cwd, { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_PAGER: 'cat', LC_ALL: 'C' }, 'write');
-  if (env === null) throw new Error('git was not started: this folder\'s git configuration could not be checked');
+  const guard = await gitGuard(cwd, { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_PAGER: 'cat', LC_ALL: 'C' }, levelFor(args));
+  if (!guard.ok) throw new Error(guard.reason === 'unknown' ? SHIP_HOST.copy.settingsUnchecked : SHIP_HOST.copy.ownProgram);
+  const env = guard.env;
   return new Promise<string>((resolve, reject) => {
     execFile('git', ['-C', cwd, ...T.gitIdentity, ...guardArgs(args)], {
       timeout: T.git.timeoutMs, maxBuffer: T.git.maxBufferBytes, windowsHide: true, env,
