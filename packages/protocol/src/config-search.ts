@@ -175,6 +175,7 @@ export const OUTPUTS = {
     continue: 'Continue from this in a new chat',
     sourceGone: 'The original is gone. This is the copy kept by the app.',
     missing: 'That file is not here any more.',
+    refusedOpen: 'This file is not opened: it is a program or a link to one. Show it in Finder instead.',
     tooBig: 'This file is too large to preview. Open it instead.',
     previewFailed: 'This file could not be previewed.',
     noProject: 'This file is not in a project, so a new chat cannot start from it.',
