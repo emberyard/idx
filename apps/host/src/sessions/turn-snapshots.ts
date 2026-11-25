@@ -10,7 +10,7 @@ import { DIFFS } from '@idx/protocol/config';
 import { REVIEW } from '@idx/protocol/config-review';
 import type { FileDiff } from '@idx/protocol/schemas';
 import type { Log } from '../context.js';
-import { gitReadEnv, guardArgs } from '../git/safe-git.js';
+import { GUARD_UNKNOWN, gitReadEnv, guardArgs } from '../git/safe-git.js';
 import { applyOps, type FileOp } from '../review/file-ops.js';
 import { describe as describeDiff, hunkHashes, hunkLines, splitHunks } from '../review/hunks.js';
 import { type Content, UNDO_DIR, UndoStore } from '../review/undo-store.js';
@@ -55,7 +55,7 @@ const PENDING_PREFIX = 'pending-';
 async function run(args: string[], cwd: string, maxBuffer: number): Promise<{ code: number; stdout: Buffer }> {
   // IDX-1411: the folder's own config can name programs (fsmonitor, filters); a host read never runs them.
   const env = await gitReadEnv(cwd);
-  if (env === null) return { code: -1, stdout: Buffer.from('') }; // could not list the folder's programs: no git, "unknown"
+  if (env === null) return { code: GUARD_UNKNOWN, stdout: Buffer.from('') }; // could not list the folder's programs: no git, "unknown"
   return new Promise((done) => {
     execFile('git', guardArgs(args), { cwd, env, encoding: 'buffer', maxBuffer, timeout: DIFFS.gitTimeoutMs }, (err, stdout) => {
       const code = err === null ? 0 : typeof (err as { code?: unknown }).code === 'number' ? (err as { code: number }).code : -1;
@@ -491,10 +491,14 @@ export class TurnSnapshots {
     if (rel.startsWith('..') || isAbsolute(rel) || git.dirty.has(file)) return { kind: 'unknown' };
     if (!git.head) return { kind: 'absent' };
     const shown = await this.git(['show', `HEAD:${rel.split(sep).join('/')}`], git.top, DIFFS.maxFileBytes + 1);
+    // IDX-1411: a guard that could not check is "unknown", never "did not exist" (Undo this turn would delete a tracked file).
+    if (shown.code === GUARD_UNKNOWN) return { kind: 'unknown' };
     if (shown.code !== 0) {
       // Clean and not in HEAD: the file did not exist before the turn. A too-big blob also fails here.
       const exists = await this.git(['cat-file', '-e', `HEAD:${rel.split(sep).join('/')}`], git.top, DIFFS.gitProbeMaxBytes);
-      return exists.code === 0 ? { kind: 'too_large' } : { kind: 'absent' };
+      if (exists.code === 0) return { kind: 'too_large' };
+      // Only git's own "not found" (a positive exit code) means absent; a kill, a timeout or a refused start does not.
+      return exists.code > 0 ? { kind: 'absent' } : { kind: 'unknown' };
     }
     mkdirSync(p.dir, { recursive: true });
     const blob = `b${p.blobs++}`;

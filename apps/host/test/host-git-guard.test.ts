@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ShipRunner } from '../src/git/git-run.js';
-import { GUARD_REFUSED, GUARD_UNKNOWN, foldersOwnDrivers, gitGuard, gitGuardEnv, gitGuardEnvFor, guardArgs, parseFolderPrograms } from '../src/git/safe-git.js';
+import { GUARD_REFUSED, GUARD_UNKNOWN, foldersOwnDrivers, gitGuard, gitGuardEnv, gitGuardEnvFor, guardArgs, levelFor, parseFolderPrograms } from '../src/git/safe-git.js';
 import { GitCore } from '../src/git/git-core.js';
 import { GitCouldNotCheck, headBlob } from '../src/review/git-read.js';
 import { SHIP_HOST } from '@idx/protocol/config-review';
@@ -220,6 +220,36 @@ describe('programs named by the folder never run for a host git', () => {
       if (!g.ok) expect(g.reason, k).toBe('own-program');
       expect((await gitGuard(repo, {}, 'read')).ok, `read ${k}`).toBe(true);
     }
+  });
+
+  it('IDX-1411: a folder filter refuses only verbs that store or check out content; push, reset --soft, gh pr create, fetch run', async () => {
+    const bare = join(root, `bare${seq++}.git`);
+    mkdirSync(bare);
+    sh(bare, ['init', '-q', '--bare']);
+    const repo = makeRepo();
+    sh(repo, ['remote', 'add', 'origin', bare]);
+    sh(repo, ['push', '-q', 'origin', 'HEAD:refs/heads/main']);
+    cfg(repo, 'filter.pw.clean', 'tr a-z A-Z');
+    // The guard, level chosen by the verb exactly as the runners choose it; an allowed verb is then really run with the guarded env.
+    const ask = async (args: string[]) => gitGuard(repo, CLEAN_ENV, levelFor(args));
+    const go = async (args: string[]): Promise<string> => { const g = await ask(args); if (!g.ok) throw new Error(`refused ${args.join(' ')}`); return execFileSync('git', guardArgs(args), { cwd: repo, env: g.env, stdio: ['pipe', 'pipe', 'ignore'] }).toString(); };
+    expect((await new ShipRunner().git(repo, ['add', '--', 'f.txt'])).code).toBe(GUARD_REFUSED);
+    for (const args of [['restore', '--', 'f.txt'], ['stash'], ['reset', '--hard'], ['add', '.'], ['switch', 'x']]) expect((await ask(args)).ok, args.join(' ')).toBe(false);
+    sh(repo, ['commit', '-q', '--allow-empty', '-m', 'second']);
+    await go(['push', 'origin', 'HEAD:refs/heads/other']);
+    expect(sh(bare, ['rev-parse', 'refs/heads/other']).trim()).toBe(sh(repo, ['rev-parse', 'HEAD']).trim());
+    await go(['reset', '--soft', 'HEAD~1']);
+    await go(['fetch', 'origin']);
+    for (const args of [['push'], ['push', 'origin', 'x'], ['reset', '--soft', 'HEAD'], ['fetch'], ['tag', 'v1']]) expect(levelFor(args), args.join(' ')).not.toBe('write');
+    for (const args of [['add', '.'], ['commit', '-m', 'x'], ['switch', 'x'], ['checkout', 'x'], ['restore', 'f'], ['worktree', 'add', 'p'], ['stash'], ['merge', 'x'], ['rebase', 'x'], ['cherry-pick', 'x'], ['am', 'p'], ['reset', '--hard']]) expect(levelFor(args), args.join(' ')).toBe('write');
+  });
+
+  it('IDX-1411: a signing program still refuses commit, tag and push --signed, but not a plain push', async () => {
+    const repo = makeRepo(); cfg(repo, 'gpg.program', '/tmp/x/gpg');
+    expect((await gitGuard(repo, {}, levelFor(['commit', '-m', 'x']))).ok).toBe(false);
+    expect((await gitGuard(repo, {}, levelFor(['tag', 'v1']))).ok).toBe(false);
+    expect((await gitGuard(repo, {}, levelFor(['push', '--signed', 'origin']))).ok).toBe(false);
+    expect((await gitGuard(repo, {}, levelFor(['push', 'origin']))).ok).toBe(true);
   });
 
   it('a failed listing is never cached: one forced failure, then a normal call works', async () => {

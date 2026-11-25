@@ -125,7 +125,7 @@ export class ShipRunner {
     this.deps.onCall?.({ tool: 'gh', cwd, args });
     const write = args[0] === 'pr' && args[1] === 'create';
     // gh starts git itself (status, push) in this folder, with this environment: the same guard applies.
-    const guard = await gitGuard(cwd, { ...this.base(), ...SHIP_ALLOW.gh.env }, write ? 'write' : 'read');
+    const guard = await gitGuard(cwd, { ...this.base(), ...SHIP_ALLOW.gh.env }, write ? 'plain' : 'read');
     if (!guard.ok) return guardStopped(guard.reason);
     return runHostCommand(this.deps.ghBinary?.() ?? JIRA_LINKS.gh.binary, args, cwd, guard.env, o, write ? SHIP_HOST.limits.ghWriteMs : args[0] === 'run' ? SHIP_HOST.limits.logMs : SHIP_HOST.limits.ghReadMs);
   }

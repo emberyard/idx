@@ -19,7 +19,12 @@ import { dirname, isAbsolute, join, resolve } from 'node:path';
  * env is `null` and the caller must not start git (it answers "unknown"). Only "no match" (exit 1) means there is nothing to override.
  */
 
-export type GitGuardLevel = 'read' | 'write';
+/**
+ * `read`: questions only. `write`: stores or checks out file content (add, commit, switch, restore, stash, merge...): a folder-set filter or
+ * signing program refuses. `sign`: stores no content but may sign (tag, push --signed): only a signing program refuses. `plain`: moves refs
+ * or talks to a remote (push, gh pr create, reset --soft): neither refuses.
+ */
+export type GitGuardLevel = 'read' | 'write' | 'sign' | 'plain';
 
 /** Keys that start a program and have no use when the host asks or commits. */
 const BASE_KEYS: ReadonlyArray<readonly [string, string]> = [
@@ -192,12 +197,12 @@ function driverOverrides(p: FolderPrograms, level: GitGuardLevel): Array<readonl
   const out: Array<readonly [string, string]> = [];
   const filters = new Set<string>();
   for (const k of p.drivers) {
-    if (level === 'write' && FILTER_KEY.test(k)) continue;
+    if (level !== 'read' && FILTER_KEY.test(k)) continue;
     out.push([k, '']);
     const m = /^filter\.(.+)\.(?:clean|smudge|process)$/.exec(k);
     if (m) filters.add(m[1]!);
   }
-  // Reads only: a refused filter must not fail the command. A write never blanks a filter (it would store other bytes): it refuses first.
+  // Reads only: a refused filter must not fail the command. A write never blanks a filter (it would store other bytes): content verbs refuse first, the others leave it set.
   if (level === 'read') for (const f of filters) out.push([`filter.${f}.required`, 'false']);
   // Anything but the boolean true (a program, or unset in this folder but set in a submodule) is switched off.
   if (!p.fsmonitorBuiltin) out.push(['core.fsmonitor', 'false']);
@@ -219,7 +224,8 @@ export type GuardResult = { ok: true; env: NodeJS.ProcessEnv } | { ok: false; re
 export async function gitGuard(cwd: string, base: NodeJS.ProcessEnv = process.env, level: GitGuardLevel = 'read'): Promise<GuardResult> {
   const programs = await listFolderPrograms(cwd, { ...base });
   if (programs === null) return { ok: false, reason: 'unknown' };
-  if (level === 'write' && (programs.ownFilters.length > 0 || programs.gpgPrograms.length > 0)) return { ok: false, reason: 'own-program' };
+  if (level === 'write' && programs.ownFilters.length > 0) return { ok: false, reason: 'own-program' };
+  if ((level === 'write' || level === 'sign') && programs.gpgPrograms.length > 0) return { ok: false, reason: 'own-program' };
   const extra = [...BASE_KEYS, ...(level === 'read' ? READ_KEYS : []), ...driverOverrides(programs, level)];
   return { ok: true, env: withConfig(base, extra) };
 }
@@ -232,10 +238,26 @@ export async function gitGuardEnvFor(cwd: string, base: NodeJS.ProcessEnv = proc
 
 /** Verbs that only look (or only move refs and the network): they run at read level even from a runner that can also write. */
 const READ_VERBS = new Set(['status', 'diff', 'log', 'show', 'rev-parse', 'rev-list', 'symbolic-ref', 'ls-files', 'ls-tree', 'cat-file', 'config', 'remote', 'branch', 'blame', 'describe', 'merge-base', 'for-each-ref', 'show-ref', 'name-rev', 'ls-remote', 'fetch', 'diff-index', 'diff-files', 'diff-tree', 'check-ignore', 'var', 'version']);
-/** `read` for a git that only looks, `write` for one that can store file content or move the work tree. */
+/** Verbs that move refs or talk to a remote and store no file content (a folder-set filter is irrelevant to them). */
+const PLAIN_VERBS = new Set(['push', 'update-ref', 'pack-refs', 'gc', 'prune', 'repack', 'maintenance', 'notes']);
+/** Verbs that can sign but store no content. */
+const SIGN_VERBS = new Set(['tag']);
+
+/**
+ * `read` for a git that only looks, `write` for one that can store or check out file content (add, commit, switch/checkout/restore,
+ * worktree add, stash, merge/rebase/cherry-pick/am, reset --hard and any verb not listed), `sign` / `plain` for the rest (see GitGuardLevel).
+ */
 export function levelFor(args: readonly string[]): GitGuardLevel {
   const at = verbIndex(args);
-  return at >= 0 && READ_VERBS.has(args[at]!) ? 'read' : 'write';
+  if (at < 0) return 'write';
+  const verb = args[at]!;
+  if (READ_VERBS.has(verb)) return 'read';
+  const rest = args.slice(at + 1);
+  if (verb === 'push') return rest.some((a) => a === '--signed' || a.startsWith('--signed=')) ? 'sign' : 'plain';
+  if (verb === 'reset') return rest.includes('--soft') ? 'plain' : 'write';
+  if (SIGN_VERBS.has(verb)) return 'sign';
+  if (PLAIN_VERBS.has(verb)) return 'plain';
+  return 'write';
 }
 
 /** Read-level shorthand kept for the read call sites. */
