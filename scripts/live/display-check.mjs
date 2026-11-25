@@ -349,7 +349,8 @@ try {
     // caught half way and read as overlaps. Wait (at most 3 s) until no finite animation or transition is running; loops (spinners) are ignored.
     await until('animations settled', () => M.eval(`document.getAnimations().filter((a) => a.playState === 'running' && (a.effect?.getTiming?.().iterations ?? 1) !== Infinity).length === 0 || null`), 3000).catch(() => null);
   };
-  const reset = async () => { await M.eval(`document.querySelectorAll('[data-panel-toggle][aria-pressed=true]').forEach((b) => b.click())`).catch(() => undefined); await key('Escape'); if (!(await click('^Back to chats')) && (await M.eval(`!!document.querySelector('[data-settings-layout]')`))) { await click('^Toggle sidebar$'); await sleep(400); await click('^Back to chats'); } await sleep(300); await key('Escape'); await M.eval(`document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`); await M.eval(`document.querySelectorAll('[role=status] button[aria-label=Dismiss]').forEach((b) => b.click())`); await sleep(200); };
+  // IDX-1433: the Archive and Projects pages are views of their own now (openArchive / openBrowser); a screen after them must not inherit them.
+  const reset = async () => { await M.eval(`(() => { const t = window.__idxTest; if (t && ['archive', 'projects'].includes(t.getState().view)) t.setState({ view: 'chat' }); })()`).catch(() => undefined); await M.eval(`document.querySelectorAll('[data-panel-toggle][aria-pressed=true]').forEach((b) => b.click())`).catch(() => undefined); await key('Escape'); if (!(await click('^Back to chats')) && (await M.eval(`!!document.querySelector('[data-settings-layout]')`))) { await click('^Toggle sidebar$'); await sleep(400); await click('^Back to chats'); } await sleep(300); await key('Escape'); await M.eval(`document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`); await M.eval(`document.querySelectorAll('[role=status] button[aria-label=Dismiss]').forEach((b) => b.click())`); await sleep(200); };
   // In a narrow window the Settings list is a drawer: open it, pick the section, and (IDX app fix) it closes itself again.
   const settingsPage = (target) => async () => { await openSettings(target); };
   // Simpler nav is ten sections. Shortcuts is its own section. Archive opens from a row on Data. Connections is a tab under Accounts, Diagnostics under About.
@@ -792,7 +793,9 @@ try {
       await mouse('mousePressed', div.x, div.y); await mouse('mouseMoved', div.x + 120, div.y); await mouse('mouseMoved', div.x + 200, div.y); await M.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: (div.x + 200) * z, y: div.y * z, button: 'left' });
       await sleep(400);
       const moved = await colDom();
-      check('columns: dragging the divider gives the left column more width and the right less, none under the minimum', moved[0].w > before[0].w + 20 && moved[1].w < before[1].w - 20 && moved[1].w >= COLS.minWidth - 1 && Math.abs(moved[0].w + moved[1].w - before[0].w - before[1].w) < 3, { before: before.map((c) => c.w), moved: moved.map((c) => c.w) });
+      // IDX-1433: what was under the pointer and the handle's value, so a drag that does nothing says why.
+      const sep = await M.eval(`(() => { const h = document.querySelector('[role=separator][aria-label^="Resize chats 1 and 2"]'); const at = document.elementFromPoint(${div.x}, ${div.y}); return { hit: at === h || !!h?.contains(at) ? 'handle' : (at ? at.tagName.toLowerCase() + '.' + String(at.className).split(' ').slice(0, 3).join('.') : null), now: h?.getAttribute('aria-valuenow'), max: h?.getAttribute('aria-valuemax') }; })()`).catch(() => null);
+      check('columns: dragging the divider gives the left column more width and the right less, none under the minimum', moved[0].w > before[0].w + 20 && moved[1].w < before[1].w - 20 && moved[1].w >= COLS.minWidth - 1 && Math.abs(moved[0].w + moved[1].w - before[0].w - before[1].w) < 3, { before: before.map((c) => c.w), moved: moved.map((c) => c.w), sep });
     } else check('columns: a divider exists between two columns', false, null);
     await setCols(['chat-claude'], 0);
     await T(`const p = s.activeProjectId; const c = { ...s.columns }; delete c[p]; t.setState({ columns: c }); return 1`);
@@ -840,7 +843,7 @@ try {
           cpl = Math.max(cpl, Math.round((p.getBoundingClientRect().width - pad) / avg));
         }
         const blocks = { table: !!log.querySelector('[data-table]'), pre: !!log.querySelector('pre') };
-        return { drawn: root.dataset.chatWidth, sbw, avail: Math.round((R.width - sbw) * 10) / 10, R: Math.round(R.width * 10) / 10, log: Math.round(L.width * 10) / 10, logL: Math.round(L.left), logR: Math.round(L.right), slab: S ? Math.round(S.width * 10) / 10 : null, slabL: S ? Math.round(S.left) : null, slabR: S ? Math.round(S.right) : null, gutter, outside, overflowX: log.scrollWidth > log.clientWidth + 1, cpl, blocks };
+        return { drawn: root.dataset.chatWidth, sbw, avail: Math.round((R.width - sbw) * 10) / 10, R: Math.round(R.width * 10) / 10, log: Math.round(L.width * 10) / 10, logL: Math.round(L.left), logR: Math.round(L.right), slab: S ? Math.round(S.width * 10) / 10 : null, slabL: S ? Math.round(S.left) : null, slabR: S ? Math.round(S.right) : null, gutter, outside, overflowX: log.scrollWidth > log.clientWidth + 1, wideKids: log.scrollWidth > log.clientWidth + 1 ? [...log.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().right > log.getBoundingClientRect().right + 1 && unclipped(e)).slice(0, 2).map((e) => e.tagName.toLowerCase() + '[' + (e.getAttribute('aria-label') || e.getAttribute('data-testid') || (e.innerText || '').trim().slice(0, 30)) + '] ' + Math.round(e.getBoundingClientRect().width) + ' px, ' + Math.round(e.getBoundingClientRect().right - log.getBoundingClientRect().right) + ' px out') : [], cpl, blocks };
       });
       const de = document.documentElement;
       return { vw: innerWidth, zoom: outerWidth / innerWidth, page: de.scrollWidth > innerWidth + 1 || de.scrollHeight > innerHeight + 1, cols: cols.length, sidebar: document.querySelector('nav[aria-label=Sidebar]')?.getBoundingClientRect().width ?? 0, out };
@@ -884,7 +887,7 @@ try {
                 if (id !== 'auto' && c.drawn !== id) bad.push(`drew ${c.drawn} for ${id}`);
                 if (id === 'auto' && c.drawn !== (w >= CHAT_WIDTH.autoWideFrom ? 'wide' : 'standard')) bad.push(`Auto drew ${c.drawn} at ${w}`); // the chosen look is still Wide from autoWideFrom; its column is the Auto clamp (autoColPx)
                 if (c.outside.length) bad.push('sticks out of the column: ' + c.outside.slice(0, 3).join(', '));
-                if (c.overflowX) bad.push('transcript scrolls sideways');
+                if (c.overflowX) bad.push(`transcript scrolls sideways: ${c.wideKids.join(', ')}`);
                 if (id === 'auto' && c.cpl > CHAT_WIDTH.autoMaxLineChars) bad.push(`Auto line is ${c.cpl} characters (cap ${CHAT_WIDTH.autoMaxLineChars})`);
               }
               const layout = await auditNow().catch((e) => [`audit failed: ${e}`]);

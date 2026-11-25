@@ -20,7 +20,7 @@
 //   notitle   text truncated with an ellipsis and no title / label to read the rest
 // Results (counts per screen and size, first examples) go to outDir. Exit 0 only when every audit is clean.
 // IDX-670: `IDX_LIVE_LAYOUT_SHOTS=1` also saves one 1440x900 picture per screen (`screen-<name>.png`), so two builds can be compared
-// pixel by pixel (the New look switch Off must change nothing). `IDX_LIVE_LAYOUT_LOOK=on` turns Settings ▸ Labs ▸ New look On over the
+// pixel by pixel (the New look switch Off must change nothing). The New look section (IDX-1433: always, it ships On) turns Settings ▸ Labs ▸ New look On over the
 // host first (no restart) and checks the root attribute, the bundled fonts in use and that no font came from the network.
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -39,7 +39,6 @@ const { list, check } = results();
 const SIZES = [[360, 640], [520, 760], [600, 700], [700, 500], [855, 700], [900, 520], [1280, 720], [1920, 1080], [3840, 2160], [5000, 1000]];
 const LONG = 'Averyveryverylongprojectnamewithoutanyspacesatall'.repeat(4);
 const SHOTS = process.env.IDX_LIVE_LAYOUT_SHOTS === '1';
-const LOOK_ON = process.env.IDX_LIVE_LAYOUT_LOOK === 'on';
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 
@@ -134,7 +133,8 @@ try {
   // IDX-763: New look ships On, so a fresh window carries data-look="v2" with no click.
   await until('new look on', () => M.eval(`document.documentElement.dataset.look === 'v2'`), 4000);
   check('New look On by default: data-look="v2" on the root', await M.eval(`document.documentElement.dataset.look === 'v2'`));
-  if (LOOK_ON) {
+  // IDX-1433: New look ships On (IDX-763), so its bundled-font checks run every time (they hid behind IDX_LIVE_LAYOUT_LOOK=on and never ran).
+  {
     await host.call('labs.set', { id: 'look.new', state: 'on' });
     await until('new look on, no restart', () => M.eval(`document.documentElement.dataset.look === 'v2'`), 10000).catch(() => undefined);
     check('New look On: data-look="v2" without a restart', await M.eval(`document.documentElement.dataset.look === 'v2'`));
