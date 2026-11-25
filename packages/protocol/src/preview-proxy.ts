@@ -31,7 +31,9 @@ export function proxyHttp(req: IncomingMessage, res: ServerResponse, target: { h
     headers,
     timeout: 30_000,
   }, (incoming) => {
-    res.writeHead(incoming.statusCode ?? 502, incoming.headers);
+    const out = { ...incoming.headers };
+    delete out['service-worker-allowed']; // a previewed page may not widen a service worker's scope
+    res.writeHead(incoming.statusCode ?? 502, out);
     incoming.pipe(res);
   });
   upstream.on('timeout', () => upstream.destroy());
