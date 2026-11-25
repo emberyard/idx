@@ -153,8 +153,18 @@ try {
     check('5 Open log shows the lane\'s STATUS.log lines inside IDX (Logs view under the row)', logFacts.lines.length >= 3 && logFacts.lines.some((l) => /found 2 issues so far/.test(l)) && logFacts.expanded === 'true', logFacts);
     check('5 Open log hands nothing to the Mac\'s own app', logFacts.opened.length === 0, logFacts.opened);
   }
-  await M.eval(`document.querySelector('[data-info-block=agents] [data-chat-agent="${auditPid}"] [data-testid=log-viewer-lines]')?.scrollIntoView({ block: 'center' }); 0`);
-  await shotAll('open-log');
+  // A window resize can move Details (side panel / drawer) and rebuild its rows: open the log again at each size if it closed.
+  const reopenLog = async () => {
+    await M.eval(`(() => { const b = document.querySelector('[data-info-block=agents] [data-chat-agent="${auditPid}"] [data-chat-agent-log]'); if (b && b.getAttribute('aria-expanded') !== 'true') b.click(); })(); 0`);
+    await until('log lines again', () => M.eval(`document.querySelectorAll('[data-info-block=agents] [data-chat-agent="${auditPid}"] [data-log-line]').length >= 3`), 8000).catch(() => undefined);
+    await M.eval(`document.querySelector('[data-info-block=agents] [data-chat-agent="${auditPid}"] [data-testid=log-viewer-lines]')?.scrollIntoView({ block: 'center' }); 0`);
+    await sleep(300);
+  };
+  for (const [w, h] of SIZES) {
+    await setBounds(w, h);
+    await reopenLog();
+    for (const t of ['dark', 'light']) { await theme(t); await sleep(400); await M.shot(join(OUT, `open-log-${t}-${w}.png`)); }
+  }
   // Close it again so the later pictures and checks see the rows as before.
   if (logFacts.expanded === 'true') await M.eval(`document.querySelector('[data-info-block=agents] [data-chat-agent="${auditPid}"] [data-chat-agent-log]')?.click(); 0`);
 

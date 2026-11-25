@@ -16,9 +16,12 @@ import { chatAgentState } from './chatAgents';
  * ticket 1399: one row per program the chat started on its own (a detached agent CLI or a job carrying the chat's id): its name (the prompt
  * start, else the folder), CLI mark, state (Working / Quiet for N min / Finished / Ended) and time, the last line of its STATUS.log, Open log
  * and Stop (one SIGTERM to that pid, after a confirm). Used by Details ▸ Agents in this chat and the background strip.
- * IDX-1421 (owner, 25 Nov): Open log shows the STATUS.log under the row in IDX's own Logs view (read by the host, redacted; Refresh, Copy,
+ * ticket 1421 (owner, 25 Nov): Open log shows the STATUS.log under the row in the app's own Logs view (read by the host, redacted; Refresh, Copy,
  * Show in Finder as the fallback) instead of handing a `.log` to the Mac's own app (Console).
  */
+/** ticket 1421: which programs have their log open, kept per window, so a row rebuilt by a resize (Details side panel ↔ drawer) stays open. */
+const openLogs = new Set<string>();
+
 const isBrand = (id: string | undefined): id is BrandIconId => id !== undefined && (BRAND_ICON_IDS as readonly string[]).includes(id);
 
 export function stateWords(p: ChatAgentProc, now: number): string {
@@ -33,7 +36,9 @@ export function stateWords(p: ChatAgentProc, now: number): string {
 function ChatAgentRow({ p, now }: { p: ChatAgentProc; now: number }) {
   const actions = useActions();
   const stop = useStopConfirm();
-  const [logOpen, setLogOpen] = useState(false);
+  const logKey = `${p.sessionId}:${p.pid}:${p.startedAt}`;
+  const [logOpen, setLogOpenState] = useState(() => openLogs.has(logKey));
+  const setLogOpen = (f: (o: boolean) => boolean) => setLogOpenState((o) => { const n = f(o); if (n) openLogs.add(logKey); else openLogs.delete(logKey); return n; });
   const statusPath = p.statusPath;
   const source = useMemo<LogSource | undefined>(() => (statusPath ? {
     key: `${p.sessionId}:${p.pid}:${statusPath}:${p.statusAt ?? 0}`,

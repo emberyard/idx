@@ -292,7 +292,7 @@ export interface Actions {
   stopTask(sessionId: string, taskId: string): Promise<void>;
   /** ticket 1399: stop one program the chat started on its own (one SIGTERM to that pid; the host re-checks it is still that program). */
   stopChatAgent(sessionId: string, pid: number): Promise<boolean>;
-  /** IDX-1421: the STATUS.log of one listed program, as the host read it (for the in-app Logs view). */
+  /** ticket 1421: the STATUS.log of one listed program, as the host read it (for the in-app Logs view). */
   readChatAgentLog(sessionId: string, pid: number): Promise<{ found: boolean; text: string; bytes: number; cut: boolean }>;
   /** ticket 399: the last lines of a running background job's output; empty when there are none (or the host cannot say). ticket 758: `cpu` is the host's latest sample. */
   jobTail(sessionId: string, taskId: string): Promise<{ lines: string[]; cpu: { pct: number; quietMs: number } | null }>;

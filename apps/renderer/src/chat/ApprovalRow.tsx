@@ -11,7 +11,7 @@ const firstLine = (s: string): string => s.split('\n', 1)[0] ?? '';
  * ticket 824: the line after a Bypass chat's request was allowed. It reads without opening anything: who allowed it, how risky it was, why,
  * and the first line of what was asked. Opening it shows the whole command and the rule that judged it. ticket 916: a request that did
  * something risky ("Ran in Bypass: Publish or deploy") also says how to undo it, always visible.
- * IDX-1421 (owner, 25 Nov): a request that ran in Run without asking never waited for anyone, so its row is neutral: the same quiet
+ * ticket 1421 (owner, 25 Nov): a request that ran in Run without asking never waited for anyone, so its row is neutral: the same quiet
  * shield and text as every other row and no risk word ("Serious" with a red shield read as if something was held). Risk words belong
  * only to cards that wait for the person. What is held is unchanged (policy); the reason and the undo line stay.
  */

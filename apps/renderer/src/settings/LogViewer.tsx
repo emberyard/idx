@@ -24,7 +24,7 @@ const levelLook = (level: string | undefined): string =>
   level === 'error' || level === 'fatal' || level === 'warn' ? 'text-foreground' : 'text-muted-foreground';
 
 /**
- * IDX-1421: one file that is not in IDX's logs folder (a worker's STATUS.log). `read` asks whoever owns the path (the host for a worker);
+ * ticket 1421: one file that is not in the app's logs folder (a worker's STATUS.log). `read` asks whoever owns the path (the host for a worker);
  * the window never names a path. There is no picker; Show in Finder reveals that file.
  */
 export interface LogSource {
