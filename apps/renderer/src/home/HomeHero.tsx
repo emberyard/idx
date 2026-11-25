@@ -1,4 +1,4 @@
-import { ACCOUNT_KIND_INFO, type CliId, GLOSSARY } from '#config';
+import { ACCOUNT_KIND_INFO, type CliId, GLOSSARY, SEND_HOLD } from '#config';
 import { useCallback, useEffect, useState } from 'react';
 import { useCliReadiness } from './cliReadinessStore';
 import { accountKind } from '../accounts/parts';
@@ -27,6 +27,20 @@ function useSelectedCli(): Foldable | undefined {
   });
 }
 
+/**
+ * ticket 1436: the CLI whose notice may hold the first send. The pre-flight checks the CLI with your own setup (the default sign-in), so only
+ * a draft on that account is held: another account of the same CLI has its own sign-in, and Kimi (shown with Claude's card) is its own CLI.
+ */
+function useHoldableCli(): Foldable | undefined {
+  return useIdx((s) => {
+    const p = s.profiles.find((x) => x.id === s.draft.profileId);
+    const kind = p ? accountKind(p) : 'claude-default';
+    const agent = ACCOUNT_KIND_INFO[kind].agent;
+    if (kind !== `${agent}-default` || !(FOLDABLE as readonly string[]).includes(agent)) return undefined;
+    return agent as Foldable;
+  });
+}
+
 /** ticket 1435: `inProject` = a project's New chat (Open a folder lands here): the notices without the accounts strip. */
 export function HomeHero({ inProject = false }: { inProject?: boolean } = {}) {
   const selected = useSelectedCli();
@@ -39,9 +53,11 @@ export function HomeHero({ inProject = false }: { inProject?: boolean } = {}) {
   useEffect(() => { useCliReadiness.getState().setNotSetUp(quiet ? (quiet.split(',') as Foldable[]) : []); }, [quiet]);
   useEffect(() => () => useCliReadiness.setState({ showCards: false }), []);
   // ticket 1436: the CLI the box is on, when its notice says it is not set up: the composer holds the first send and points here.
-  const blocked = selected && problems[selected] ? selected : null;
+  const holdable = useHoldableCli();
+  const blocked = holdable && problems[holdable] ? holdable : null;
+  const held = useCliReadiness((r) => r.held);
   useEffect(() => { useCliReadiness.setState({ blocked }); }, [blocked]);
-  useEffect(() => () => useCliReadiness.setState({ blocked: null }), []);
+  useEffect(() => () => useCliReadiness.setState({ blocked: null, held: false }), []);
   const fold = (cli: Foldable) => ({ folded: folded(cli), onProblem });
   const readingWidth = useReadingWidth();
   return (
@@ -54,6 +70,7 @@ export function HomeHero({ inProject = false }: { inProject?: boolean } = {}) {
       {/* ticket 475: Grok and Cursor join the other three; every CLI is one calm notice when something is wrong, nothing when fine. */}
       <GrokPreflight {...fold('grok')} />
       <CursorPreflight {...fold('cursor')} />
+      {blocked && held ? <p role="status" data-send-held className="type-meta text-muted-foreground">{SEND_HOLD.copy.held}</p> : null}
       {inProject ? null : <HomeAccounts />}
     </div>
   );
