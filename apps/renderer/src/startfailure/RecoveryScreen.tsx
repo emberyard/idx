@@ -153,8 +153,8 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
         <aside className="flex w-sidebar flex-col gap-4 border-r border-border bg-card px-8 py-10">
           <p data-testid="recovery-title" className="section-title">{titleOf(report)}</p>
           <p data-testid="recovery-reason" className="text-sm text-muted-foreground">{info.reason}</p>
-          <p data-testid="recovery-promise" className="text-sm text-foreground">{C.screen.kept}</p>
-          <p className="mt-auto text-2xs text-muted-foreground">{C.screen.foldersLine(report.dataDir)}</p>
+          {report.kind === 'synced-folder' ? null : <p data-testid="recovery-promise" className="text-sm text-foreground">{C.screen.kept}</p>}
+          <p data-testid="recovery-folder" className="mt-auto text-2xs text-muted-foreground [overflow-wrap:anywhere]">{C.screen.foldersLine(report.dataDir)}</p>
         </aside>
         <div className="flex min-h-0 flex-1 items-center overflow-auto px-8 py-10">
         <div data-testid="recovery-start" data-start-failure data-kind={report.kind} className="flex w-full flex-col items-start gap-4 text-left">
