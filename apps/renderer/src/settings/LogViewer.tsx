@@ -19,9 +19,9 @@ function orderLogs(names: readonly string[]): string[] {
 
 type Read = { status: 'loading' } | { status: 'ok'; rows: LogViewLine[]; bytes: number; cut: boolean } | { status: 'failed' };
 
-/** Levels are told apart by weight, not colour (red and amber carry meaning elsewhere in the app). */
+/** warn and error stand out as full-contrast text, the rest muted; no colour (red and amber carry meaning elsewhere) and no bold (decoration guard). */
 const levelLook = (level: string | undefined): string =>
-  level === 'error' || level === 'fatal' || level === 'warn' ? 'font-semibold text-foreground' : 'text-muted-foreground';
+  level === 'error' || level === 'fatal' || level === 'warn' ? 'text-foreground' : 'text-muted-foreground';
 
 /** One read through the bridge; a bridge without `readLog` (an older preload) is a failed read, never a thrown render. */
 const readLog = (name: string): Promise<LogRead> => Promise.resolve().then(() => preload().obs.readLog(name));
