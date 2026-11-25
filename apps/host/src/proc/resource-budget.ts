@@ -50,6 +50,11 @@ const clamp = (n: number, lo: number, hi: number): number => Math.min(hi, Math.m
 
 export const defaultBudgetConfig = (): BudgetConfig => ({ ...CHAT_PROCESSES.budget });
 
+/** IDX-1445: the fewest live chats Automatic keeps at normal pressure: `floorChatsSmall` on a Mac with `smallMacGb` or less (or RAM unknown: the careful answer), else `floorChats`. */
+export function floorFor(totalBytes: number, cfg: BudgetConfig = defaultBudgetConfig()): number {
+  return totalBytes <= cfg.smallMacGb * GB * 1.001 ? cfg.floorChatsSmall : cfg.floorChats;
+}
+
 export function computeBudget(i: BudgetInput, cfg: BudgetConfig = defaultBudgetConfig()): Budget {
   const { machine: m } = i;
   // The OS can say "warn" on a large Mac with half its RAM free; that is not a shortage. Critical always counts.
@@ -59,15 +64,18 @@ export function computeBudget(i: BudgetInput, cfg: BudgetConfig = defaultBudgetC
   const estimate = (kind: string): number => (kind === 'gemini' ? cfg.estimateMbGemini : cfg.estimateMbClaude) * MB;
   // The average of what live chats really use; with none running, the estimate for the agent (Claude, the larger, when unknown).
   const perChatBytes = i.perChatBytes ?? (i.liveChats.length > 0 ? Math.max(used / i.liveChats.length, cfg.measuredMinFraction * estimate('claude')) : estimate('claude'));
-  const reserveBytes = Math.max(cfg.minFreeGb * GB, m.totalBytes * cfg.keepFreePct);
+  // IDX-1445: the fixed reserve is capped at a share of the RAM, so an 8 GB Mac keeps 2 GB free, not 3 GB of its ~4 GB to spare.
+  const reserveBytes = Math.max(Math.min(cfg.minFreeGb * GB, m.totalBytes * cfg.minFreeMaxPct), m.totalBytes * cfg.keepFreePct);
   // What chats may use: a share of the RAM, and no more than what is free once the chats already running are counted
   // in (they sit outside `available`) and the reserve is left alone.
   const roomBytes = Math.max(0, Math.min(m.totalBytes * cfg.usePct, m.availableBytes + used - reserveBytes));
   const byCpu = Math.max(1, m.cpuCount) * cfg.maxChatsPerCore;
-  const ceiling = Math.max(cfg.floorChats, Math.min(cfg.ceilingChats, byCpu));
-  let maxLive = clamp(Math.floor(roomBytes / Math.max(1, perChatBytes)), cfg.floorChats, ceiling);
-  if (pressure === 'warn') maxLive = Math.max(cfg.floorChats, Math.floor(maxLive * cfg.warnLimitFactor));
-  else if (pressure === 'critical') maxLive = cfg.floorChats;
+  // IDX-1445: the floor follows the RAM (2 on 8 GB), and critical pressure goes below it (1 on 8 GB).
+  const floor = floorFor(m.totalBytes, cfg);
+  const ceiling = Math.max(floor, Math.min(cfg.ceilingChats, byCpu));
+  let maxLive = clamp(Math.floor(roomBytes / Math.max(1, perChatBytes)), floor, ceiling);
+  if (pressure === 'warn') maxLive = Math.max(floor, Math.floor(maxLive * cfg.warnLimitFactor));
+  else if (pressure === 'critical') maxLive = Math.max(1, Math.floor(floor * cfg.criticalFloorFactor));
 
   // Automatic idle stop: the more memory is free beyond the reserve, the longer an idle chat may stay (cheap to keep, costly to reload).
   const freeFraction = m.totalBytes > 0 ? m.availableBytes / m.totalBytes : 0;
