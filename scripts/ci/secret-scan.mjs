@@ -38,7 +38,8 @@ export function findingLines(report) {
 /** Pure: the gitleaks runs for a mode. Each is { args, label, cwd? }; the report path is added by the caller. untrackedDir: a copy of the
  *  untracked files at their repo paths, scanned in one run from inside it, so the report (and the allowlist) see repo-relative paths. */
 export function scanPlan({ full = false, base = 'origin/dev', worktree = false, untrackedDir = '', repo, config }) {
-  const common = ['--no-banner', '--no-color', '--redact', '--log-level', 'error', '--exit-code', '1', '--config', config, '--report-format', 'json'];
+  // --ignore-gitleaks-allow: an inline "gitleaks:allow" comment never silences a finding; allowing is only .gitleaks.toml (file, rule, value).
+  const common = ['--no-banner', '--no-color', '--ignore-gitleaks-allow', '--redact', '--log-level', 'error', '--exit-code', '1', '--config', config, '--report-format', 'json'];
   if (full) return [{ label: 'history', args: ['git', ...common, repo] }];
   const runs = [{ label: `${base}..HEAD`, args: ['git', ...common, '--log-opts', `${base}..HEAD`, repo] }];
   if (worktree) {
@@ -60,6 +61,12 @@ export function main(argv, env = process.env, log = console.log) {
   if (!bin) { log('secret scan: SKIP, gitleaks is not installed on this machine (brew install gitleaks)'); return 0; }
   if (!existsSync(config)) { log(`secret scan: no .gitleaks.toml in ${repo}`); return 2; }
   const t0 = Date.now();
+  // gitleaks always reads a .gitleaksignore (finding fingerprints) from the folder it scans, whatever -i says: one would silence findings
+  // outside .gitleaks.toml, so any such file (committed, untracked or ignored at the root) stops the scan.
+  let ignores = [];
+  try { ignores = execFileSync('git', ['-C', repo, 'ls-files', '-z', '-c', '-o', '--', '.gitleaksignore', '**/.gitleaksignore'], { encoding: 'utf8' }).split('\0').filter(Boolean); } catch { /* not a git repo: the base check below says so */ }
+  if (existsSync(join(repo, '.gitleaksignore'))) ignores.push('.gitleaksignore');
+  if (ignores.length) { log(`secret scan: ${[...new Set(ignores)].join(', ')} found: allowing is only in .gitleaks.toml (one file, its rule, the exact value); remove it, nothing was scanned`); return 2; }
   if (!full) {
     try { execFileSync('git', ['-C', repo, 'rev-parse', '--verify', '--quiet', `${base}^{commit}`], { stdio: 'ignore' }); }
     catch { log(`secret scan: the base ${base} is not a commit here (git fetch origin dev), nothing was scanned`); return 2; }

@@ -101,6 +101,26 @@ describe('secret scan (gitleaks) step', { skip: HAS ? false : 'gitleaks is not i
     assert.equal(ok.rc, 0, ok.out);
   });
 
+  it('an inline gitleaks:allow comment does not silence a key', () => {
+    const { d, commit } = repo();
+    commit('a.ts', `const k = '${FAKE}'; // gitleaks${':'}allow\n`);
+    const r = scan(d);
+    assert.equal(r.rc, 1, r.out);
+    assert.match(r.out, /a\.ts:1 {2}rule github-pat/);
+  });
+
+  it('a .gitleaksignore (committed, or only on disk) stops the scan with exit 2: allowing is only in .gitleaks.toml', () => {
+    const { d, commit } = repo();
+    commit('a.ts', `const k = '${FAKE}';\n`);
+    writeFileSync(join(d, '.gitleaksignore'), 'deadbeef:a.ts:github-pat:1\n');
+    const r = scan(d, ['--worktree']);
+    assert.equal(r.rc, 2, r.out);
+    assert.match(r.out, /\.gitleaksignore found/);
+    commit('sub/.gitleaksignore', 'x\n');
+    rmSync(join(d, '.gitleaksignore'));
+    assert.equal(scan(d, ['--full']).rc, 2);
+  });
+
   it('fails closed: a broken config or an unknown base is exit 2, never "clean"', () => {
     const { d, commit } = repo();
     commit('a.ts', `const k = '${FAKE}';\n`);
