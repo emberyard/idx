@@ -6,7 +6,7 @@ import { DB_SAFETY, type BackupInfo, type BackupReason, type DbProblemKind, type
 import type { Log } from '../context.js';
 import { migrations, type Db } from './database.js';
 import {
-  backupFileName, backupsDir, buildReport, clearRestoreRequest, dbFile, hasAck, listAsides, listBackups, parseBackupName, pruneBackups, readBackupKeep,
+  backupFileName, backupsDir, backupsFolderBytes, buildReport, clearRestoreRequest, dbFile, hasAck, listAsides, listBackups, parseBackupName, pruneBackups, readBackupKeep,
   readBackupPrefs, readMarker, readRestoreRequest, removeStalePartials, restoreBackup, writeBackupKeep, writeMarker, writeRestoreRequest, writeShortenDays,
 } from './recovery-files.js';
 import { hostIsQuiet, incrementalVacuum, maintenanceIsDue, readMaintenanceNote, trimLargeBlobs, vacuumInto, writeMaintenanceNote, type MaintenanceNote } from './retention.js';
@@ -246,6 +246,8 @@ export interface BackupStatus {
   /** Files kept aside by earlier recoveries. */
   asides: number;
   dbBytes: number;
+  /** IDX-1443: every byte in the backups folder. */
+  totalBytes: number;
   /** Newest schema this build can open. A backup above this is listed and refused. */
   appSchema: number;
   /** The last quiet shorten, or null when it has never run. */
@@ -267,7 +269,7 @@ export class BackupService {
     return {
       dir: backupsDir(dataDir), keep: readBackupKeep(dataDir), keepDefault: DB_SAFETY.keep.default, keepMin: DB_SAFETY.keep.min, keepMax: DB_SAFETY.keep.max,
       shortenDays: readBackupPrefs(dataDir).shortenDays, shortenDefault: DB_SAFETY.retention.ageDays.default, shortenMin: DB_SAFETY.retention.ageDays.min, shortenMax: DB_SAFETY.retention.ageDays.max,
-      backups: listBackups(dataDir), asides: listAsides(dataDir).length, dbBytes, appSchema: migrations.length,
+      backups: listBackups(dataDir), asides: listAsides(dataDir).length, dbBytes, totalBytes: backupsFolderBytes(dataDir), appSchema: migrations.length,
       maintenance: readMaintenanceNote(dataDir),
     };
   }

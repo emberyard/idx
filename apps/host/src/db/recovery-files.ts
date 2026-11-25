@@ -101,25 +101,49 @@ export function listBackups(dataDir: string): BackupInfo[] {
 }
 
 /**
- * Keeps the newest `keep` backups, and also the newest backup of every schema version and the newest pre-migration
- * backup of every schema version (those survive even when they fall outside `keep`). Returns the removed names.
+ * The names pruning keeps (IDX-1443): the newest `keep`; the newest readable copy of each of the newest
+ * `DB_SAFETY.prune.schemas` schema versions; the newest pre-migration copy of a version when it is younger than
+ * `prune.preMigrationMaxAgeMs`; and always the newest readable copy. Pure: `all` is `listBackups` (newest first).
+ */
+export function backupsToKeep(all: readonly BackupInfo[], keep: number, now: number): Set<string> {
+  const stay = new Set(all.slice(0, Math.max(1, keep)).map((b) => b.name));
+  const newestUsable = all.find((b) => b.usable);
+  if (newestUsable) stay.add(newestUsable.name);
+  const versions = [...new Set(all.filter((b) => b.usable && b.schema !== null).map((b) => b.schema as number))].sort((a, b) => b - a);
+  const recent = new Set(versions.slice(0, DB_SAFETY.prune.schemas));
+  const seenSchema = new Set<number>();
+  const seenPreMigration = new Set<number | null>();
+  for (const b of all) {
+    if (!b.usable) continue;
+    // `all` is newest first: one copy before each upgrade is the record; a start that failed and was retried made more of the same file.
+    if (b.reason === 'pre-migration' && !seenPreMigration.has(b.schema)) {
+      seenPreMigration.add(b.schema);
+      if (now - b.createdAt < DB_SAFETY.prune.preMigrationMaxAgeMs) stay.add(b.name);
+    }
+    if (b.schema !== null && recent.has(b.schema) && !seenSchema.has(b.schema)) { seenSchema.add(b.schema); stay.add(b.name); }
+  }
+  return stay;
+}
+
+/** Every byte in the backups folder: the named copies, the spare maintenance copy and any leftover. */
+export function backupsFolderBytes(dataDir: string): number {
+  const dir = backupsDir(dataDir);
+  let names: string[];
+  try { names = readdirSync(dir); } catch { return 0; }
+  let total = 0;
+  for (const n of names) {
+    try { const s = statSync(join(dir, n)); if (s.isFile()) total += s.size; } catch { /* gone meanwhile */ }
+  }
+  return total;
+}
+
+/**
+ * Keeps what `backupsToKeep` says and removes the other named backups. Returns the removed names.
  * Also drops `.broken` / `.replaced` asides whose stamp is older than `aside.maxAgeMs`.
  */
 export function pruneBackups(dataDir: string, keep: number, now = Date.now()): string[] {
   const all = listBackups(dataDir);
-  const protect = new Set<string>();
-  const seenSchema = new Set<number | null>();
-  const seenPreMigration = new Set<number | null>();
-  for (const b of all) {
-    // `all` is newest first: one copy before each upgrade is the record; a start that failed and was retried made more of the same file.
-    if (b.reason === 'pre-migration' && !seenPreMigration.has(b.schema)) { seenPreMigration.add(b.schema); protect.add(b.name); }
-    if (!seenSchema.has(b.schema)) {
-      seenSchema.add(b.schema);
-      protect.add(b.name);
-    }
-  }
-  const stay = new Set(all.slice(0, Math.max(1, keep)).map((b) => b.name));
-  for (const name of protect) stay.add(name);
+  const stay = backupsToKeep(all, keep, now);
   const gone: string[] = [];
   for (const b of all) {
     if (stay.has(b.name)) continue;
