@@ -12,7 +12,7 @@ import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import type { SlashCommand, ToolboxBridgeTool, ToolboxPreview, ToolboxStatus } from '@idx/protocol/schemas';
 import {
   agentOn, applyTrust, commandInserts, commandSlug, emptyCatalogue, exposeTools, healthLine, maskSecrets, matchExposed, mergeIncoming,
-  pushActivity, redact, refusalFor, setAllAgents, shownCommandLine, storeArgv, toggleAgent, trustFingerprint,
+  pushActivity, redact, refusalFor, setAllAgents, shownCommandLine, storeArgv, toggleAgent, trustFingerprint, legacyTrustFingerprint,
   type ToolboxCatalogue, type ToolboxIncoming, type ToolboxItem,
 } from '@idx/protocol/toolbox';
 import type { QuietFiles } from '../trust/quiet-files.js';
@@ -198,7 +198,7 @@ export class ToolboxService {
     const at = cat.items.findIndex((i) => i.id === id);
     const item = at >= 0 ? cat.items[at] : undefined;
     if (!item || item.kind !== 'server') throw new RpcError(RpcErrorCode.NotFound, TOOLBOX.copy.notFound);
-    cat.items[at] = applyTrust(item, trustFingerprint(item.command, item.args, this.stamp(item)));
+    cat.items[at] = applyTrust(item, trustFingerprint(item.command, item.args, this.stamp(item), item.env));
     if (!cat.items[at]!.secretStore) await this.probeItem(cat.items[at]!);
     else cat.items[at]!.health = { state: 'connected', tools: 0, error: null, at: this.d.now() };
     this.save(cat);
@@ -214,7 +214,7 @@ export class ToolboxService {
     for (let i = 0; i < cat.items.length; i++) {
       const item = cat.items[i]!;
       if (!trustAllCovers(item)) continue;
-      cat.items[i] = applyTrust(item, trustFingerprint(item.command, item.args, this.stamp(item)));
+      cat.items[i] = applyTrust(item, trustFingerprint(item.command, item.args, this.stamp(item), item.env));
       if (!cat.items[i]!.secretStore) await this.probeItem(cat.items[i]!);
     }
     this.save(cat);
@@ -582,7 +582,13 @@ export class ToolboxService {
         if (item.enabled) { item.enabled = false; item.health = { state: 'off', tools: 0, error: null, at: this.d.now() }; changed = true; }
         continue;
       }
-      const next = trustFingerprint(item.command, item.args, this.stamp(item));
+      const next = trustFingerprint(item.command, item.args, this.stamp(item), item.env);
+      // IDX-1411: a row trusted before the environment was part of the fingerprint keeps its trust once, as long as its command, args, pin and
+      // binary are unchanged; it moves to the new form with the environment it has now. From then on any environment change resets trust.
+      if (item.fingerprint && item.fingerprint === legacyTrustFingerprint(item.command, item.args, this.stamp(item))) {
+        item.fingerprint = next;
+        changed = true;
+      }
       if (item.fingerprint && item.fingerprint !== next) {
         item.trusted = false;
         item.enabled = false;
