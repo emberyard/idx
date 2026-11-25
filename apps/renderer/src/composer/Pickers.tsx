@@ -15,7 +15,7 @@ import { chatCli, consentedIn, isAntigravity, isMetered, kindInfo, setProjectDef
 import { useSwitchFlow } from '../accounts/SwitchAccount';
 import { switchTargets } from '../accounts/limit';
 import { cn } from '../lib/cn';
-import { relativeAge } from '../lib/format';
+import { joinSentences, relativeAge } from '../lib/format';
 import { useHostSettings } from '../settings/row';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { confirmBypass, resolveMode } from '../store/modes';
@@ -166,7 +166,7 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
         const shownEffort = effort.kind === 'menu' && effort.levels.some((l) => l.id === options.effort) ? options.effort : undefined;
         // ticket 1162: the chip names the real model and, when one is set, its effort.
         const chipText = effort.kind === 'menu' ? `${label} ${effortLabel(shownEffort)}` : label;
-        const title = [name, shownEffort ? C.effort(effortLabel(shownEffort)) : null, mark, said].filter(Boolean).join('. ');
+        const title = joinSentences([name, shownEffort ? C.effort(effortLabel(shownEffort)) : null, mark, said]);
         return (
           <Tooltip label={title} className="min-w-0 max-w-full shrink">
           <Button {...p} aria-label={name} {...(title !== name ? { 'aria-description': title } : {})} variant="ghost" size="sm" look="text" data-picker="model" className={chipFor('model')}>
@@ -494,7 +494,7 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
   const accountBit = current ? `${current.label}${plan ? ` · ${plan}` : ''}${glanceBits.length ? ` · ${glanceBits.join(' · ')}` : ''}` : '';
   // ticket 1162: in a started chat whose CLI cannot change, the chip is gone (the header names the CLI). One that can move to another account stays.
   if (hideWhenFixed && locked && !canSwitch) return <>{flow.dialogs}</>;
-  const title = `${cliName}${accountBit ? ` (${accountBit})` : ''}${agyNote}${metered ? ` (${ACCOUNTS.copy.meteredBadge.toLowerCase()})` : ''}${locked ? `. ${CLI_CHIP.fixed(cliName)} ${canSwitch ? CLI_CHIP.fixedMovable : CLI_CHIP.fixedNoAccounts}` : ''}`;
+  const title = joinSentences([`${cliName}${accountBit ? ` (${accountBit})` : ''}${agyNote}${metered ? ` (${ACCOUNTS.copy.meteredBadge.toLowerCase()})` : ''}`, locked ? `${CLI_CHIP.fixed(cliName)} ${canSwitch ? CLI_CHIP.fixedMovable : CLI_CHIP.fixedNoAccounts}` : null]);
   return (
     <>
       <DropdownMenu label={CLI_CHIP.menuLabel} side="top" entries={entries} onOpenChange={(o) => { if (o) checkMissing(); }}
