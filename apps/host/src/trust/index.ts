@@ -39,7 +39,7 @@ export interface TrustDeps {
 
 /**
  * IDX-169/170 handlers. Only folders the user added as projects are ever trusted, and (IDX-623) only after the user said yes to the
- * exact change: `otherFiles.ask` writes nothing.
+ * exact change, except that with `quietFilesAskFirst` off (the default, IDX-851) `otherFiles.ask` itself applies the trust change quietly (backup + listed with Undo, no question).
  */
 export function registerTrust(server: Pick<RpcServer, 'handle'>, d: TrustDeps): QuietFiles {
   const open = d.open ?? ((url: string) => { spawn('open', [url], { stdio: 'ignore', detached: true }).unref(); });
