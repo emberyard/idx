@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { editPathsOf } from '@idx/protocol/safe-path'
 import { EventEmitter } from 'node:events'
 import { readFile } from 'node:fs/promises'
 import { basename, dirname, extname } from 'node:path'
@@ -429,7 +430,7 @@ export class AcpHarnessDriver implements SessionDriver {
     const input = fromText ? { ...shown.input, command: fromText } : shown.input
     const command = typeof input.command === 'string' ? input.command : undefined
     const key = allowKey(kind, req.toolCall.title, command, req.toolCall.toolCallId)
-    if ((key !== null && this.#alwaysAllowed.has(key)) || autoApproves(this.#cfg, this.#mode, kind)) return Promise.resolve(permissionOutcome(this.#cfg, req.options, { decision: 'allow' }))
+    if ((key !== null && this.#alwaysAllowed.has(key)) || autoApproves(this.#cfg, this.#mode, kind, this.#cwd, editPathsOf(known, req.toolCall))) return Promise.resolve(permissionOutcome(this.#cfg, req.options, { decision: 'allow' }))
     const id = (this.#d.newId ?? randomUUID)()
     const permission: DriverPermission = {
       id, sessionId: this.sessionId, tool: name, input, suggestions: [], toolUseId: req.toolCall.toolCallId,

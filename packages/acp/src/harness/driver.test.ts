@@ -211,7 +211,7 @@ describe('AcpHarnessDriver', () => {
   it('a permission card: Ask asks, Accept edits answers an edit itself, Bypass answers everything', async () => {
     const a = agent()
     const options = [{ optionId: 'o1', name: 'Once', kind: 'allow_once' }, { optionId: 'no', name: 'No', kind: 'reject_once' }]
-    const ask = (kind: string, n: number) => a.request('session/request_permission', { sessionId: 'sess-1', options, toolCall: { toolCallId: `t${n}`, title: `Tool ${n}`, kind } })
+    const ask = (kind: string, n: number) => a.request('session/request_permission', { sessionId: 'sess-1', options, toolCall: { toolCallId: `t${n}`, title: `Tool ${n}`, kind, ...(kind === 'edit' ? { locations: [{ path: `/tmp/idx-harness-${n}.ts` }] } : {}) } })
     let release: (() => void) | undefined
     a.on('session/prompt', () => { new Promise<void>((r) => { release = r }).then(() => a.reply({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'x' } })); return undefined })
     const { d, ev } = make(a)
@@ -288,7 +288,7 @@ describe('AcpHarnessDriver', () => {
 
   it('the kind of a permission request comes from the earlier tool_call (Kimi sends none on the request)', async () => {
     const a = agent()
-    a.on('session/prompt', () => { a.reply({ sessionUpdate: 'tool_call', toolCallId: 'e1', title: 'Edit', kind: 'edit', status: 'pending' }); return undefined })
+    a.on('session/prompt', () => { a.reply({ sessionUpdate: 'tool_call', toolCallId: 'e1', title: 'Edit', kind: 'edit', status: 'pending', locations: [{ path: '/tmp/idx-kimi-a.ts' }] }); return undefined })
     const { d, ev } = make(a)
     await d.start({ cwd: '/tmp', mode: 'accept-edits', profileEnv: {} })
     await d.send({ text: 'go' })
@@ -296,6 +296,31 @@ describe('AcpHarnessDriver', () => {
     const res = await a.request('session/request_permission', { sessionId: 'sess-1', options: [{ optionId: 'o1', name: 'Once', kind: 'allow_once' }], toolCall: { toolCallId: 'e1', title: 'Edit' } })
     expect(res).toEqual({ outcome: { outcome: 'selected', optionId: 'o1' } })
     expect(ev.permissions).toHaveLength(0)
+  })
+
+  it('IDX-1417: Accept edits shows a card for an edit to a Git hook, Claude settings, a shell start-up file, outside the chat folder or with no path', async () => {
+    const a = agent()
+    let release: (() => void) | undefined
+    a.on('session/prompt', () => { new Promise<void>((r) => { release = r }).then(() => a.reply({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'x' } })); return undefined })
+    const { d, ev } = make(a)
+    await d.start({ cwd: '/tmp', mode: 'accept-edits', profileEnv: {} })
+    await d.send({ text: 'go' })
+    const options = [{ optionId: 'o1', name: 'Once', kind: 'allow_once' }, { optionId: 'no', name: 'No', kind: 'reject_once' }]
+    const targets = [
+      { locations: [{ path: '/tmp/.git/hooks/pre-commit' }] },
+      { content: [{ type: 'diff', path: '/tmp/.claude/settings.json', oldText: null, newText: '{}' }] },
+      { rawInput: { path: `${process.env.HOME}/.zshrc` } },
+      { locations: [{ path: '/etc/hosts' }] },
+      { locations: [{ path: '/tmp/ok.ts' }], rawInput: { destination: '/etc/moved.ts' } }, // a move out of the folder
+      {},
+    ]
+    for (const [i, extra] of targets.entries()) {
+      const asked = a.request('session/request_permission', { sessionId: 'sess-1', options, toolCall: { toolCallId: `x${i}`, title: `Edit ${i}`, kind: i === 4 ? 'move' : 'edit', ...extra } })
+      await until(`card ${i}`, () => ev.permissions.length === i + 1)
+      d.answerPermission(ev.permissions[i]!.id, { decision: 'deny' })
+      expect(await asked).toEqual({ outcome: { outcome: 'selected', optionId: 'no' } })
+    }
+    release?.()
   })
 
   it('afterTurn usage (read from the CLI\'s own store) arrives as a second row after the turn is done', async () => {

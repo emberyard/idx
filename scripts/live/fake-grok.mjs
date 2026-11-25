@@ -240,7 +240,9 @@ async function handlePrompt(m, promptId) {
       return;
     }
     if (text.startsWith('!edit')) {
-      const call = { toolCallId: 'call_e', title: 'Edit', kind: 'edit', status: 'pending', rawInput: { path: '/tmp/fake/a.txt' }, _meta: { 'x.ai/tool': { version: 1, name: 'search_replace', kind: 'edit', namespace: 'grok_build', label: 'Edit', read_only: false } }, content: [{ type: 'diff', path: '/tmp/fake/a.txt', oldText: 'one\n', newText: 'one\ntwo\n' }] };
+      // IDX-1417: `!edit <path>` edits that file (default /tmp/fake/a.txt, which is outside a test's chat folder).
+      const target = text.slice('!edit'.length).trim() || '/tmp/fake/a.txt';
+      const call = { toolCallId: 'call_e', title: 'Edit', kind: 'edit', status: 'pending', rawInput: { path: target }, _meta: { 'x.ai/tool': { version: 1, name: 'search_replace', kind: 'edit', namespace: 'grok_build', label: 'Edit', read_only: false } }, content: [{ type: 'diff', path: target, oldText: 'one\n', newText: 'one\ntwo\n' }] };
       update(sid, { sessionUpdate: 'tool_call', ...call });
       const r = await ask(sid, call);
       log({ event: 'permission_answer', optionId: r?.outcome?.optionId ?? null });

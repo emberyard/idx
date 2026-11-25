@@ -124,3 +124,60 @@ export function safeLinkTarget(target: string, guarded: readonly string[], home:
   }
   return true;
 }
+
+/**
+ * IDX-1417 (security audit IDX-1411 finding 1): what an automatic "Accept edits" answer may cover. Edits-only promises to ask
+ * for "anything outside the project", so a driver that answers an edit request itself (Cursor, the ACP harness: Kimi, OpenCode,
+ * DSH, added ACP CLIs; Grok) does so only when EVERY path is known, really inside the chat folder (links resolved, `..` refused)
+ * and not one of these: Git internals and hooks, an agent CLI's own settings, hooks and agents, secrets, shell start-up files,
+ * CI workflows, editor tasks that run code, and app data. Anything else becomes a normal card the host judges.
+ * Matched case-insensitively against the path below the chat folder (the Mac's folders ignore case).
+ */
+export const EDIT_SENSITIVE: readonly RegExp[] = [
+  /(^|\/)\.git(\/|$)/, /(^|\/)\.husky(\/|$)/, /(^|\/)\.githooks(\/|$)/,
+  /(^|\/)\.(claude|codex|gemini|cursor|grok|kimi|opencode|agents)(\/|$)/, /(^|\/)(agents|claude|gemini)\.md$/,
+  /(^|\/)\.(ssh|aws|gnupg|kube|docker)(\/|$)/, /(^|\/)\.env(\.|$)/, /(^|\/)\.(npmrc|netrc|pypirc|git-credentials|gitconfig)$/,
+  /(^|\/)id_(rsa|ed25519|ecdsa|dsa)(\.pub)?$/, /\.(pem|key|p12|keychain(-db)?)$/,
+  /(^|\/)\.(zsh|bash)(rc|env|_profile|_login|_logout)$/, /(^|\/)\.(zprofile|zlogin|zlogout|zshenv|profile)$/, /(^|\/)\.config\/fish\//,
+  /(^|\/)\.github\/workflows\//, /(^|\/)\.vscode\/(tasks|launch|settings)\.json$/, /(^|\/)\.devcontainer\//,
+  /(^|\/)library\/(application support|launchagents|launchdaemons|preferences|keychains)(\/|$)/,
+];
+
+/** True when `rel` (a path below the chat folder) is one an automatic Edits-only answer never covers. */
+export const sensitiveEditPath = (rel: string): boolean => {
+  const p = rel.split(sep).join('/').toLowerCase();
+  return EDIT_SENSITIVE.some((re) => re.test(p));
+};
+
+/** Keys of a tool call's raw input that name a file it changes (ACP CLIs differ: `path`, `file_path`, a move's `destination`...). */
+const EDIT_INPUT_KEYS = ['path', 'file_path', 'filePath', 'file', 'filename', 'target', 'target_file', 'targetFile', 'destination', 'dest', 'new_path', 'newPath', 'old_path', 'oldPath', 'from', 'to', 'source', 'paths', 'files'];
+
+/** Every path one ACP tool call names: diff paths, locations and the raw input's path-like fields (a move's target included). */
+export function editPathsOf(...calls: readonly ({ content?: readonly unknown[] | undefined; locations?: readonly unknown[] | undefined; rawInput?: unknown } | undefined)[]): string[] {
+  const out: string[] = [];
+  const add = (v: unknown): void => {
+    if (typeof v === 'string') { if (v !== '') out.push(v); }
+    else if (Array.isArray(v)) for (const x of v) add(x);
+  };
+  for (const t of calls) {
+    if (!t) continue;
+    for (const c of t.content ?? []) if (c && typeof c === 'object' && (c as { type?: unknown }).type === 'diff') add((c as { path?: unknown }).path);
+    for (const l of t.locations ?? []) if (l && typeof l === 'object') add((l as { path?: unknown }).path);
+    const raw = t.rawInput;
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) for (const k of EDIT_INPUT_KEYS) add((raw as Record<string, unknown>)[k]);
+  }
+  return [...new Set(out)];
+}
+
+/** An automatic Edits-only answer covers `paths` only when there is at least one and every one is inside `cwd` and not sensitive. */
+export function editsAutoAllowed(cwd: string, paths: readonly string[]): boolean {
+  if (typeof cwd !== 'string' || cwd === '' || !isAbsolute(cwd) || paths.length === 0) return false;
+  const root = realFolder(cwd);
+  return paths.every((p) => {
+    if (typeof p !== 'string' || p === '' || p.includes('\0')) return false;
+    // Joined by text, not resolved: agentPathInside refuses a path that is not already normal (`a/link/../x` is followed by the OS).
+    const abs = isAbsolute(p) ? p : `${cwd.replace(/\/+$/, '')}/${p.replace(/^(\.\/)+/, '')}`;
+    const target = agentPathInside([cwd], abs);
+    return target !== null && !sensitiveEditPath(relative(root, target)) && !sensitiveEditPath(relative(resolve(cwd), abs));
+  });
+}
