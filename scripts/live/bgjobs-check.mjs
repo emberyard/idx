@@ -176,6 +176,54 @@ try {
     check('D: the quiet New reply mark, not Needs you', (await attn(d))?.kind === 'done' && (await needsRow(d)) === null, await attn(d));
   });
 
+  // IDX-1410 (owner, 25 Nov): View log handed `<id>.output` to macOS ("There is no application set to open the document"). It now opens the
+  // job's log in Details, live while it runs. shell.openPath / openExternal / showItemInFolder are stubbed in main and RECORDED (nothing opens
+  // on the screen). Pictures at the owner's window size (2576x1449) go to the folder given as the first argument, when there is one.
+  await section('V', async () => {
+    await run.main.eval(`(() => { const { shell } = process.mainModule.require('electron'); globalThis.__v = [];
+      shell.openPath = async (p) => { globalThis.__v.push(['openPath', p]); return ''; }; shell.openExternal = async (u) => { globalThis.__v.push(['openExternal', u]); };
+      shell.showItemInFolder = (p) => { globalThis.__v.push(['show', p]); }; return true; })()`);
+    const opened = () => run.main.eval('globalThis.__v.slice()');
+    const shots = process.argv[2] ?? null;
+    if (shots) mkdirSync(shots, { recursive: true });
+    const sized = async (w, h) => { await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`); await sleep(900); };
+    const shot = async (name) => { if (shots) await M.shot(join(shots, name)); };
+    const v = await chat();
+    await openChat(v.id);
+    await sized(2576, 1449);
+    await send(v, '!bgjob 0 80');
+    await calm(v);
+    const id = await sdkTask(v);
+    await until('job row with tail', async () => { const x = await row(id); return x && x.tail.length > 0 ? x : null; }, 12000);
+    await shot('1-background-row-2576.png');
+    const viewLog = `[...document.querySelectorAll('[data-testid=background-work] [data-bg-job="${id}"] button')].find((b) => b.textContent.trim() === 'View log')`;
+    check('V: the running row offers View log', await M.eval(`!!${viewLog}`));
+    await M.eval(`${viewLog}.click()`);
+    await sleep(1500);
+    const after = await opened();
+    check('V: View log hands nothing to another app (no openPath, no open in an editor)', after.filter(([k]) => k === 'openPath' || k === 'openExternal').length === 0, after);
+    const read = () => M.eval(`(() => { const v = document.querySelector('[data-testid=job-log-view]'); if (!v) return null; return { status: v.getAttribute('data-status'), reason: v.getAttribute('data-reason'),
+      lines: [...v.querySelectorAll('[data-line]')].map((e) => e.textContent.replace(/^\\d+/, '').replace(/\u200b/g, '')), live: !!v.querySelector('[data-job-log-live]'),
+      path: v.querySelector('[data-job-log-path]')?.textContent ?? null, tab: document.querySelector('[data-details-tab="job:${id}"]')?.textContent ?? null }; })()`);
+    const first1 = await until('log in Details', async () => { const r = await read(); return r && r.lines.length > 0 ? r : null; }, 8000).catch(() => null);
+    await shot('2-after-view-log-2576.png');
+    check('V: the log opens in Details, inside IDX, with the job\'s own lines', !!first1 && first1.lines.every((l) => /step \d+\/80/.test(l)), first1);
+    check('V: it is the job\'s own .output file in the scratch folder, named on the tab', !!first1 && /\.output$/.test(first1.path ?? '') && /^Log · /.test(first1.tab ?? ''), first1 && { path: first1.path, tab: first1.tab });
+    check('V: it says Live while the job runs', first1?.live === true, first1);
+    const grown = await until('log grows live', async () => { const r = await read(); return r && first1 && r.lines.length > first1.lines.length ? r : null; }, 6000).catch(() => null);
+    check('V: new lines arrive while it runs (live tail)', !!grown, { before: first1?.lines.length, after: grown?.lines.length });
+    await shot('3-live-log-later-2576.png');
+    await M.eval(`[...document.querySelectorAll('[data-testid=job-log-view] button')].find((b) => /Finder|folder/.test(b.textContent))?.click()`);
+    await sleep(500);
+    const shown = (await opened()).filter(([k]) => k === 'show');
+    check('V: Reveal in Finder is the secondary way out (showItemInFolder, never openPath)', shown.length === 1 && /\.output$/.test(shown[0][1]) && (await opened()).every(([k]) => k !== 'openPath'), await opened());
+    const done = await until('job finished', async () => { const r = await read(); return r && r.status === 'completed' ? r : null; }, 50000).catch(() => null);
+    check('V: when it finishes the log stays, complete, and Live goes', !!done && done.live === false && done.lines.some((l) => /step 80\/80/.test(l)), done && { status: done.status, last: done.lines.at(-1), live: done.live });
+    await shot('4-finished-log-2576.png');
+    for (const [w, h] of [[1440, 900], [3840, 2160]]) { await sized(w, h); await shot(`5-finished-log-${w}.png`); }
+    await sized(1440, 960);
+  });
+
   await section('E', async () => {
     const e = await chat();
     await openChat(e.id);

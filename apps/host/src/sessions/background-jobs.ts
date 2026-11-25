@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { isAbsolute, resolve } from 'node:path';
 import { zoneOf } from '@idx/protocol/approvals';
 import { BACKGROUND_JOBS } from '@idx/protocol/config';
-import { detectDetached, jobCpuPercent, nextCpuQuiet, parseJobCpu, plainCommand, selfMatchingPgrep, tailLines, type JobCpuRow } from '@idx/protocol/jobs';
+import { detectDetached, jobCpuPercent, nextCpuQuiet, logLines, parseJobCpu, plainCommand, selfMatchingPgrep, tailLines, type JobCpuRow } from '@idx/protocol/jobs';
 import type { Message, Part } from '@idx/protocol/schemas';
 import type { LedgerJob } from './job-ledger.js';
 
@@ -418,10 +418,12 @@ export class BackgroundJobs {
    * IDX-399: the last lines of a job's output. The file is the one the job itself names (the SDK's output file, the tool result's
    * "Output is being written to", or a detached job's log) and is read only in the chat's folder or a scratch folder.
    */
-  tail(sessionId: string, taskId: string): { lines: string[]; reason?: 'no_file' | 'refused' | 'unreadable'; cpu?: { pct: number; quietMs: number } } {
+  tail(sessionId: string, taskId: string, full = false): { lines: string[]; reason?: 'no_file' | 'refused' | 'unreadable'; truncated?: boolean; cpu?: { pct: number; quietMs: number } } {
     const cpu = this.cpuOf(taskId);
     const task = this.findTask(sessionId, taskId);
     const file = task ? this.fileOf(sessionId, task) : undefined;
+    // IDX-1410: `full` is the log view in Details: the same file and the same refusals, only more of its end.
+    if (full) return { ...this.readFile(sessionId, file, BACKGROUND_JOBS.logBytes, BACKGROUND_JOBS.logLines, BACKGROUND_JOBS.logLineMaxChars, true), ...cpu };
     return { ...this.tailFile(sessionId, file), ...cpu };
   }
 
@@ -431,6 +433,12 @@ export class BackgroundJobs {
   }
 
   private tailFile(sessionId: string, file: string | undefined, lines: number = BACKGROUND_JOBS.tailLines): { lines: string[]; reason?: 'no_file' | 'refused' | 'unreadable' } {
+    const r = this.readFile(sessionId, file, BACKGROUND_JOBS.tailBytes, lines, BACKGROUND_JOBS.tailLineMaxChars);
+    return r.reason ? { lines: [], reason: r.reason } : { lines: r.lines };
+  }
+
+  /** The job's own file, read only in the chat's folder or a scratch folder (never a credential path); the last `bytes` of it as lines. */
+  private readFile(sessionId: string, file: string | undefined, bytes: number, lines: number, maxChars: number, full = false): { lines: string[]; reason?: 'no_file' | 'refused' | 'unreadable'; truncated?: boolean } {
     if (!file) return { lines: [], reason: 'no_file' };
     const folder = this.d.folder(sessionId);
     if (!folder) return { lines: [], reason: 'refused' };
@@ -438,9 +446,16 @@ export class BackgroundJobs {
     try { real = (this.d.realpath ?? realpathSync)(file); } catch { return { lines: [], reason: 'unreadable' }; }
     const zone = zoneOf(real, { cwd: folder, home: this.home });
     if (zone !== 'project' && zone !== 'scratch' && zone !== 'cli-scratch') return { lines: [], reason: 'refused' };
-    const text = (this.d.readTail ?? realReadTail)(real, BACKGROUND_JOBS.tailBytes);
-    if (text === null) return { lines: [], reason: 'unreadable' };
-    return { lines: tailLines(text, lines) };
+    const raw = (this.d.readTail ?? realReadTail)(real, bytes);
+    if (raw === null) return { lines: [], reason: 'unreadable' };
+    // A read that filled the whole window started mid-file: its first line is cut, so it is dropped.
+    const cut = Buffer.byteLength(raw, 'utf8') >= bytes;
+    const text = cut ? raw.slice(raw.indexOf('\n') + 1) : raw;
+    if (!full) return { lines: tailLines(text, lines, maxChars) };
+    const out = logLines(text, lines, maxChars);
+    // The view says when it shows only the end: the read started mid-file, or the file has more lines than are sent.
+    const more = cut || text.replace(/\n$/, '').split('\n').length > lines;
+    return more ? { lines: out, truncated: true } : { lines: out };
   }
 
   /** IDX-758: the latest sample for this job, if the poll has seen its pid. `quietMs` is 0 while it is using the processor. */
@@ -459,6 +474,12 @@ export class BackgroundJobs {
     }
     const sdk = this.d.getMessage(`task:${taskId}`);
     if (sdk && sdk.sessionId === sessionId) return sdk.parts.find((p): p is TaskPart => p.type === 'task');
+    // IDX-1410: a job that has ended (no longer watched) keeps its row in the chat; its log stays viewable.
+    for (const m of this.d.recentMessages(sessionId)) {
+      if (m.sessionId !== sessionId) continue;
+      const t = m.parts.find((p): p is TaskPart => p.type === 'task' && p.taskId === taskId);
+      if (t) return t;
+    }
     return undefined;
   }
 

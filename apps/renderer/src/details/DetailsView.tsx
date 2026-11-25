@@ -1,5 +1,5 @@
-import { APP_MEMORY, BROWSER_LOAD, CHAT_MEMORY, CLI_FEATURES, CLI_LOADED, CONTEXT_CHANGES, CONTEXT_INTEL, DETAILS, HEALTH, keysFor, LIST_CAPS, PANEL_EMPTY, shortcutInfo } from '#config';
-import { Bot, BookOpen, Copy, Ellipsis, FileCode, FileImage, FileJson, FileSpreadsheet, FileText, FileType, History, Layers, type LucideIcon, PanelRight, Radio, Square } from 'lucide-react';
+import { APP_MEMORY, BACKGROUND_WORK, BROWSER_LOAD, CHAT_MEMORY, CLI_FEATURES, CLI_LOADED, CONTEXT_CHANGES, CONTEXT_INTEL, DETAILS, HEALTH, keysFor, LIST_CAPS, PANEL_EMPTY, shortcutInfo } from '#config';
+import { Bot, BookOpen, Copy, Ellipsis, FileCode, FileImage, FileJson, FileSpreadsheet, FileText, FileType, History, Layers, type LucideIcon, PanelRight, Radio, Square, SquareTerminal } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { ChatLinksProvider } from '../chat/ChatLinks';
 import { DetailLevelContext, useChatDetailLevel } from '../chat/detailLevel';
@@ -35,6 +35,11 @@ import { type ItemRef, itemKey } from './itemRef';
 import { agentItemsOf, resolveItem, useChatTimeline, type Resolved } from './useChatItems';
 import { DiffItemView, OutputView, PlanView, TodosView } from './ItemViews';
 import { FileView } from './FileView';
+import { JobLogView } from './JobLogView';
+import { jobTitle } from '../chat/jobs';
+import { chatTasks } from '../chat/timeline';
+import type { Message } from '../host/rpc';
+import { EMPTY_MESSAGES } from '../store/store';
 import { CliLoadedView } from './CliLoadedView';
 import { ContextChangesSection } from '../chat/ContextChangesSection';
 import { SubagentBoard } from '../subagents/SubagentBoard';
@@ -71,9 +76,15 @@ function fileIcon(path: string): LucideIcon {
 }
 
 /** One tab's name, its tooltip (the full path of a file, the whole name otherwise) and icon, from the transcript when it is loaded. */
-function tabInfo(items: ReturnType<typeof useChatTimeline>, ref: ItemRef, root: string, pictures: Readonly<Record<string, number>>): { label: string; tip: string; Icon: LucideIcon } {
+function tabInfo(items: ReturnType<typeof useChatTimeline>, ref: ItemRef, root: string, pictures: Readonly<Record<string, number>>, messages: readonly Message[]): { label: string; tip: string; Icon: LucideIcon } {
   // ticket 1338: a file needs no transcript: its name and path are its reference.
   if (ref.kind === 'file') return { label: fileTabName(ref.id, pictures[ref.id]), tip: ref.id, Icon: fileIcon(ref.id) };
+  // IDX-1410: a job's log is named after the job.
+  if (ref.kind === 'job') {
+    const t = chatTasks(messages).find((x) => x.taskId === ref.id);
+    const name = t ? jobTitle(t, messages) : BACKGROUND_WORK.untitled;
+    return { label: BACKGROUND_WORK.log.tab(name).slice(0, DETAILS.tabLabelMaxChars), tip: t?.description || name, Icon: SquareTerminal };
+  }
   const r = resolveItem(items, ref);
   const one = (label: string, Icon: LucideIcon) => ({ label, tip: label, Icon });
   if (!r) return one('Unavailable', Bot);
@@ -83,6 +94,7 @@ function tabInfo(items: ReturnType<typeof useChatTimeline>, ref: ItemRef, root: 
   }
   if (r.kind === 'todos') return one(DETAILS.copy.kindLabel.todos!, toolIcon(DETAILS.todoTool));
   if (r.kind === 'file') return one(r.path.split('/').pop() ?? r.path, fileIcon(r.path));
+  if (r.kind === 'job') return one(DETAILS.copy.kindLabel.job!, SquareTerminal);
   if (r.kind === 'plan') return one(DETAILS.copy.kindLabel.plan!, toolIcon(DETAILS.planTool));
   if (r.kind === 'diff') {
     const path = str(r.call.input, 'file_path') ?? str(r.call.input, 'notebook_path') ?? r.call.name;
@@ -103,7 +115,8 @@ function OpenedTabs({ chat, items, root, tail }: { chat: string; items: ReturnTy
   const stripRef = useMemo(() => ({ current: stripEl }), [stripEl]);
   const strip = useStripRoom(stripRef);
   const [allOpen, setAllOpen] = useState(false);
-  const tabs = details.tabs.map((ref, i) => ({ id: itemKey(ref), i, ref, ...tabInfo(items, ref, root, details.pictures) }));
+  const messages = useIdx((s) => s.messages[chat] ?? EMPTY_MESSAGES);
+  const tabs = details.tabs.map((ref, i) => ({ id: itemKey(ref), i, ref, ...tabInfo(items, ref, root, details.pictures, messages) }));
   const activeKey = details.active ? itemKey(details.active) : null;
   // The room is re-read after the "All tabs N" chip shows, so it is counted once (see tabsToShow).
   const chipShown = useRef(false);
@@ -235,6 +248,7 @@ function ItemBody({ resolved, chat, root, timeline, title }: { resolved: Resolve
     case 'plan': return <PlanView call={resolved.call} live={resolved.live} />;
     case 'todos': return <TodosView chat={chat} />;
     case 'file': return <FileView key={resolved.path} path={resolved.path} root={root} timeline={timeline} {...(title ? { title } : {})} />;
+    case 'job': return <JobLogView key={resolved.taskId} chat={chat} taskId={resolved.taskId} />;
   }
 }
 

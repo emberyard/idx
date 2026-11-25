@@ -5424,8 +5424,22 @@ export const BACKGROUND_WORK = {
   waiting: 'Waiting',
   finished: 'Finished',
   stopped: 'Stopped',
-  /** The log control, with its words on the button (never a bare icon). */
+  /** The log control, with its words on the button (never a bare icon). IDX-1410: it opens the log in Details, never in another app. */
   viewLog: 'View log',
+  /** IDX-1410: the job log view in Details. */
+  log: {
+    tab: (name: string): string => `Log · ${name}`,
+    live: 'Live',
+    following: 'Following the end of the log',
+    truncated: (lines: number): string => `Showing the last ${lines.toLocaleString('en-US')} lines. The full file is in Finder.`,
+    empty: 'Nothing written yet.',
+    noFile: 'This job reports no log file.',
+    refused: 'This log is outside the project and the scratch folders, so it is not shown here.',
+    unreadable: 'The log file is gone or cannot be read.',
+    failed: 'Could not read the log. Try again.',
+    gone: 'This job is no longer in the loaded chat.',
+    copyPath: 'Copy path',
+  },
   /** IDX-945: a running job whose output has not changed for the stuck-job minutes (when the Mac cannot tell its processor use either). */
   silent: (age: string): string => `No output for ${age}`,
   keepWaiting: 'Keep waiting',
@@ -5562,6 +5576,13 @@ export const BACKGROUND_JOBS = {
   tailBytes: 16_384,
   /** How often the open Background work card asks for a running job's tail. */
   tailPollMs: 2000,
+  /** IDX-1410: "View log" opens the job's log in Details: at most this much of the end of its own file, as lines (live while it runs). */
+  logBytes: 1_048_576,
+  /** One page of the Details line viewer (`DETAILS.outputPageLines`), so the log opens at its end with nothing to page through. */
+  logLines: 2000,
+  logLineMaxChars: 4000,
+  /** Within this many pixels of the end counts as at the end: the live log keeps following. */
+  logFollowSlackPx: 24,
   copy: {
     /** IDX-398: the quiet row when a detached job's process is gone. Its exit code cannot be known (it is not IDX's child). */
     ended: (name: string): string => `Background job ended: ${name}`,
@@ -13791,7 +13812,7 @@ export const DETAILS = {
     followHint: 'Show the running sub-agent here as it works. Off by default; it never moves your focus or the chat.',
     /** The one word a thread chip or step button says (a sub-agent chip says it with a chevron). */
     openIn: 'Open in Details',
-    kindLabel: { agent: 'Sub-agent', output: 'Output', diff: 'Changes', plan: 'Plan', todos: 'To-do', file: 'File' } as Readonly<Record<string, string>>,
+    kindLabel: { agent: 'Sub-agent', output: 'Output', diff: 'Changes', plan: 'Plan', todos: 'To-do', file: 'File', job: 'Log' } as Readonly<Record<string, string>>,
     /** ticket 261: the long-output chip in a tool step and the viewer's controls. */
     openOutput: 'Open full output',
     /** IDX-1161: the end of a new file's short preview in a chat. */

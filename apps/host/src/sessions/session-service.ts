@@ -1971,9 +1971,9 @@ export class SessionService {
   }
 
   /** IDX-399: the last lines of a running background job's output (the host finds and reads the file; see BackgroundJobs.tail). */
-  jobTail(id: string, taskId: string): { lines: string[]; reason?: 'no_file' | 'refused' | 'unreadable'; cpu?: { pct: number; quietMs: number } } {
+  jobTail(id: string, taskId: string, full = false): { lines: string[]; reason?: 'no_file' | 'refused' | 'unreadable'; truncated?: boolean; cpu?: { pct: number; quietMs: number } } {
     this.get(id);
-    return this.jobs.tail(id, taskId);
+    return this.jobs.tail(id, taskId, full);
   }
 
   /** ticket 200: send the running foreground task (or all of them) to the background, like Ctrl+B in the terminal. */

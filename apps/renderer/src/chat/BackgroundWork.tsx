@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Message } from '../host/rpc';
 import { formatAge, formatDuration } from '../lib/format';
 import { create } from 'zustand';
-import { useEditor } from '../lib/editor';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
@@ -61,7 +60,6 @@ function useJobTail(sessionId: string, task: TaskPart): { lines: string[]; chang
 
 function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: string; messages: readonly Message[]; now: number }) {
   const actions = useActions();
-  const editor = useEditor();
   const details = useDetails(sessionId);
   const agent = task.taskType === 'local_agent';
   const Icon = jobIcon(task);
@@ -125,7 +123,7 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
         {(agent && task.toolUseId) || file ? (
           <div data-reveal="" className="flex min-w-0 items-center gap-1 pt-0.5 transition-quick">
             {agent && task.toolUseId ? <Button size="sm" variant="quiet" onClick={() => details.open({ kind: 'agent', id: task.toolUseId! })}>{BACKGROUND_WORK.openAgent}</Button> : null}
-            {file ? <Button size="sm" variant="quiet" onClick={() => editor.open(file)}>{BACKGROUND_WORK.viewLog}</Button> : null}
+            {file ? <Button size="sm" variant="quiet" data-bg-view-log onClick={() => details.open({ kind: 'job', id: task.taskId })}>{BACKGROUND_WORK.viewLog}</Button> : null}
           </div>
         ) : null}
       </div>
@@ -148,7 +146,8 @@ export const useDismissedJobs = create<{ ids: string[]; dismiss(id: string): voi
 
 /** ticket 644: a job that failed, in the chat that started it: the failed mark, its name, when it ended, its last line (or its error), output and Dismiss. */
 function FailedJob({ task, sessionId, messages, now }: { task: TaskPart; sessionId: string; messages: readonly Message[]; now: number }) {
-  const editor = useEditor();
+  // IDX-1410: View log opens the log in Details (a `.output` file has no app on macOS; it is never handed to one).
+  const details = useDetails(sessionId);
   const dismiss = useDismissedJobs((s) => s.dismiss);
   const title = jobTitle(task, messages);
   const nameHover = BACKGROUND_WORK.commandHover(task.description);
@@ -168,7 +167,7 @@ function FailedJob({ task, sessionId, messages, now }: { task: TaskPart; session
         {lastLine ? <Truncate text={lastLine} data-bg-line data-bg-tail={tail.length > 0 ? '' : undefined} className="font-mono text-muted-foreground" /> : null}
       </div>
       <div className="flex shrink-0 items-center gap-0.5">
-        {file ? <Button size="sm" variant="quiet" onClick={() => editor.open(file)}>{BACKGROUND_WORK.viewLog}</Button> : null}
+        {file ? <Button size="sm" variant="quiet" data-bg-view-log onClick={() => details.open({ kind: 'job', id: task.taskId })}>{BACKGROUND_WORK.viewLog}</Button> : null}
         <IconButton label={`${BACKGROUND_WORK.dismiss}: ${title}`} size="xs" variant="quiet" data-bg-dismiss onClick={() => dismiss(task.taskId)}><X /></IconButton>
       </div>
     </li>
