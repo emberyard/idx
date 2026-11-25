@@ -110,6 +110,7 @@ const refusedSwitch = refusedDebugSwitch(app.isPackaged, (n) => app.commandLine.
 if (refusedSwitch !== null) {
   process.stderr.write(`${IDENTITY.productName} refuses --${refusedSwitch} (a debugger would bypass every approval)\n`);
   app.exit(1);
+  process.exit(1); // app.exit can be deferred; stop before any listener or lock starts
 }
 const PRODUCT_NAME = IDENTITY.productName;
 app.setName(PRODUCT_NAME); // first thing: before ready, so the menu, About and Keychain item use it
