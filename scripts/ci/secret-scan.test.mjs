@@ -1,8 +1,8 @@
 // IDX-1416: the secret scan step (scripts/ci/secret-scan.mjs) on a throwaway repo: a planted fake key fails with file, line and rule but
 // never the value; the allowlisted fixtures pass, and the allowlist is narrow (a new key in an allowlisted file still fails); no gitleaks skips.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, describe, it } from 'node:test';
@@ -68,6 +68,16 @@ describe('secret scan (gitleaks) step', { skip: HAS ? false : 'gitleaks is not i
     const r = scan(d);
     assert.equal(r.rc, 1, r.out);
     assert.match(r.out, /observability\.test\.ts:\d+ {2}rule github-pat/);
+  });
+
+  it('run as a command through a symlinked path (as /tmp is on macOS) it still scans and fails, never exits 0 unrun', () => {
+    const { d, commit } = repo();
+    commit('a.ts', `const k = '${FAKE}';\n`);
+    const link = join(d, 'scan-link.mjs');
+    symlinkSync(join(ROOT, 'scripts/ci/secret-scan.mjs'), link);
+    const r = spawnSync(process.execPath, [link, '--repo', d, '--base', 'dev'], { encoding: 'utf8' });
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stdout, /secret scan: a\.ts:1 {2}rule github-pat/);
   });
 
   it('no commits beyond the base: clean', () => {

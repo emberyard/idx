@@ -7,7 +7,7 @@
 // gitleaks missing (GITLEAKS_BIN, then PATH, then Homebrew): one SKIP line and exit 0; never blocks on a missing tool.
 // Exit 0 clean or skipped, 1 a finding, 2 gitleaks itself failed or a bad argument.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -78,4 +78,6 @@ export function main(argv, env = process.env, log = console.log) {
   return 1;
 }
 
-if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) process.exit(main(process.argv.slice(2)));
+// realpath: run through a symlinked path (/tmp is /private/tmp on macOS) the plain comparison is false and a security check would exit 0 unrun.
+const entry = (() => { try { return process.argv[1] ? pathToFileURL(realpathSync(process.argv[1])).href : ''; } catch { return ''; } })();
+if (entry === pathToFileURL(realpathSync(fileURLToPath(import.meta.url))).href) process.exit(main(process.argv.slice(2)));
