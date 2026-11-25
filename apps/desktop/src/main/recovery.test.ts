@@ -135,7 +135,7 @@ describe('RecoveryController', () => {
     const { c, calls } = make();
     c.show(report('shrunk'));
     await c.run('openAnyway');
-    expect(JSON.parse(readFileSync(join(dir, DB_SAFETY.files.ack), 'utf8'))).toMatchObject({ kind: 'shrunk' });
+    expect(JSON.parse(readFileSync(join(dir, DB_SAFETY.files.ack), 'utf8'))).toEqual({ kinds: { shrunk: expect.any(Number) } });
     expect(calls.retry).toBe(1);
   });
 

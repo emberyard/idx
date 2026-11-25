@@ -9,6 +9,7 @@ import type { HeldCategory } from '@idx/protocol/config-bypass';
 import { buildUserMessage, type ReadFileFn } from './images.js';
 import { AGENT_ACTIVITY, MCP } from '@idx/protocol/config';
 import { claudeContextMap } from '@idx/protocol/context-map';
+import { redactCliOutput } from '@idx/protocol/observability';
 import { claudeCliLoaded } from '@idx/protocol/cli-loaded';
 import { modelExtras } from './model-probe.js';
 import type { MapperEvent } from './mapper.js';
@@ -525,7 +526,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
       // IDX-551: a CLI that never spoke (hung, silent exit, or printed lines the SDK could not use) gets a plain reason and its last lines.
       const diag = diagnoseStart({ cli: 'Claude', frames: tap.frames, junk: tap.junk, stderr: this.#stderrTail, timedOut: err instanceof NoOutputError, exited: !(err instanceof NoOutputError) && /closed|exited|ended/i.test(why), noOutputMs: startNoOutputMs(process.env) });
       if (diag) throw this.#startFailure(diag);
-      throw this.#startFailure(`Claude failed to start: ${why}${tail && !why.includes('stderr:') ? `. stderr: ${tail.slice(-STDERR_TAIL_SHOWN)}` : ''}`);
+      throw this.#startFailure(redactCliOutput(`Claude failed to start: ${why}${tail && !why.includes('stderr:') ? `. stderr: ${tail.slice(-STDERR_TAIL_SHOWN)}` : ''}`));
     }
     this.#setStatus({ status: 'idle' });
   }
@@ -800,6 +801,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     this.#autoTurn = false;
     const tail = this.#stderrTail.trim();
     if (tail && !message.includes('stderr:')) message = `${message}. stderr: ${tail.slice(-STDERR_TAIL_SHOWN)}`;
+    message = redactCliOutput(message); // IDX-1434
     this.events.emit('failure', { message });
     this.#setStatus({ status: 'error', attention: 'error', detail: message });
   }

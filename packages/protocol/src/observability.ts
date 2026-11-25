@@ -97,6 +97,23 @@ export function redact(text: string, opts: RedactOptions = {}): string {
   return out;
 }
 
+/**
+ * IDX-1434: what a CLI printed when it failed to start, made safe to show, copy and log. Some CLIs echo their launch line on a failed
+ * start: the `--mcp-config` JSON (with each chat's `IDX_CHAT_TOKEN`), env maps and `IDX_*=` values. Those are cut to a short marker,
+ * then `redact` removes anything else that looks like a secret. Idempotent.
+ */
+export const CLI_OUTPUT_HIDDEN = '[hidden]';
+export function redactCliOutput(text: string, opts: RedactOptions = {}): string {
+  let out = text;
+  // A launch flag that carries JSON or a file of server settings: everything up to the next flag goes.
+  out = out.replace(/(--(?:mcp-config|settings|mcp-servers?|env))(=|\s+)(?:'[^']*'|"(?:[^"\\]|\\.)*"|\{[\s\S]*?)(?=\s--[A-Za-z]|$)/g, `$1$2${CLI_OUTPUT_HIDDEN}`);
+  // An env map inside JSON ("env":{...}), at any depth of one level.
+  out = out.replace(/(["']env["']\s*:\s*)\{[^{}]*\}/gi, `$1"${CLI_OUTPUT_HIDDEN}"`);
+  // IDX's own per-chat variables, wherever they appear (NAME=value or "NAME":"value").
+  out = out.replace(/\b(IDX_[A-Z0-9_]*(?:TOKEN|SECRET|KEY)[A-Z0-9_]*)(=|["']?\s*:\s*["']?)[^\s"',}]+/g, `$1$2${CLI_OUTPUT_HIDDEN}`);
+  return redact(out, opts);
+}
+
 /** Keeps only allow-listed context keys with short scalar values (redacted). */
 export function safeContext(ctx: Record<string, unknown> | undefined, home?: string): Record<string, string | number> {
   const out: Record<string, string | number> = {};

@@ -1203,6 +1203,18 @@ export const SENDING = {
  * was already under 40 ms. Now the window shows its own copy of the message at once and the host's row replaces it; the CLI starts behind
  * it. A send that fails keeps its bubble, marked, with Retry and Edit, so nothing is lost.
  */
+/**
+ * ticket 1436: a new chat's first send is held when the notice above the box says its agent is not installed or not signed in
+ * (it could only fail). The text stays in the box; this line says why and how to go on.
+ */
+export const SEND_HOLD = {
+  /** How long the notice is ringed after a held Enter. */
+  ringMs: 1600,
+  copy: {
+    held: 'Not sent: fix the notice above first, or press Enter again to send anyway.',
+  },
+} as const;
+
 export const SEND_LATENCY = {
   /** The target from key or click to the first visual (live:latency asserts the median, and 3x for any one send). */
   firstVisualMs: 100,
@@ -2312,11 +2324,11 @@ export const CLAUDE_CLI = {
   logoutArgs: ['auth', 'logout'] as readonly string[],
   installDocsUrl: 'https://code.claude.com/docs/en/setup',
   /** Shown inline in the composer and on Home when no usable `claude` was found. */
-  notFoundMessage: 'Claude Code not found — install it or set its path in Settings',
+  notFoundMessage: 'Claude not found — install it or set its path in Settings',
   /** Shown inline when `claude` runs but is not signed in. */
-  signedOutMessage: 'Claude Code is not signed in — sign in to start chatting',
+  signedOutMessage: 'Claude is not signed in — sign in to start chatting',
   /** Where a signed-out notice says it found the CLI. */
-  signedOutDetail: (version: string | undefined, path: string | undefined): string => `Claude Code ${version ?? ''} found at ${path ?? ''}.`,
+  signedOutDetail: (version: string | undefined, path: string | undefined): string => `Claude ${version ?? ''} found at ${path ?? ''}.`,
   /** The notice's re-check button. */
   checkAgain: 'Check again',
   /** Diagnostics only (never the Home or composer notice): the fold header over the places the last check looked. */
@@ -16435,6 +16447,9 @@ export const FIRST_RUN = {
     installYourself: 'Install it yourself, then Check again.',
     defaultHeading: 'New chats start with',
     lastUsed: 'Last used',
+    /** ticket 1437: everything else that used to sit on the card (switches, imports, sign-ins) is one link away. */
+    moreInSettings: 'More in Settings',
+    moreHint: 'Switches, imports and extra accounts live in Settings.',
     dataHeading: 'Where your data lives',
     dataHint: 'Chats, settings and backups stay in this folder on this Mac.',
     dataUnknown: 'Shown in Settings ▸ About and updates ▸ Diagnostics.',
