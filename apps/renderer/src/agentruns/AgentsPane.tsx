@@ -31,7 +31,7 @@ type Sub = 'run' | 'loaded' | 'memory' | 'timeline';
 
 /**
  * The list: filter chips (with Stop all while something works), then one row per run in thread order. `stacked`: the chat's workers sit
- * above it, so the pane scrolls as one column (IDX-1408: a short scroll box of workers cut a row in half against the filter chips).
+ * above it, so the pane scrolls as one column (ticket 1408: a short scroll box of workers cut a row in half against the filter chips).
  */
 function AllList({ runs, counts, filter, sessionId, stacked = false }: { runs: AgentRun[]; counts: Record<RunFilter, number>; filter: RunFilter; sessionId: string; stacked?: boolean }) {
   const actions = useActions();

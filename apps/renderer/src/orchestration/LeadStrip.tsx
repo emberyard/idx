@@ -119,7 +119,7 @@ function WorkerList({ w }: { w: ReturnType<typeof useWorkers> }) {
 
 /**
  * The workers of one chat, in the Agents list. Nothing when there are none. Hidden on a worker chat. Above the sub-agent list it is not a
- * scroll box of its own (IDX-1408: a 160 px box cut a worker row in half against the filter chips); the pane scrolls as one column.
+ * scroll box of its own (ticket 1408: a 160 px box cut a worker row in half against the filter chips); the pane scrolls as one column.
  */
 export function WorkerRows({ sessionId, fill = false }: { sessionId: string; /** Nothing else is listed under it: take the room instead of a short box. */ fill?: boolean }) {
   const w = useWorkers(sessionId);
