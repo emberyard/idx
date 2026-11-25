@@ -6,7 +6,7 @@ import { renderWithIdx } from '../test/render';
 import { Composer } from './Composer';
 import { keyIntent } from './logic';
 
-type Kind = 'claude' | 'gemini' | 'grok';
+type Kind = 'claude' | 'gemini' | 'grok' | 'cursor';
 const state = (status: 'idle' | 'working' | 'needs_you', extra = {}, kind: Kind = 'claude') => ({
   activeProjectId: 'p1',
   activeSessionByProject: { p1: 's1' },
@@ -211,6 +211,20 @@ describe('ticket 199: a message typed while a question waits', () => {
     await user.keyboard('{Enter}');
     expect(client.calls.some((c) => c.method === 'session.answerPermission')).toBe(false);
     expect(calls(client.calls)).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'hmm', attachments: [], delivery: 'now' } }]);
+  });
+  it('IDX-1407: the placeholder says the question can be skipped by typing (Claude)', () => {
+    renderWithIdx(<Composer />, { state: state('needs_you', question()) });
+    expect(box()).toHaveAttribute('placeholder', SENDING.waitingQuestionPlaceholder);
+  });
+  it('IDX-1407: a CLI that cannot skip a card (Cursor) keeps Send anyway on Enter: Enter Enter queues, never a refused Send now', async () => {
+    const { user, client } = renderWithIdx(<Composer />, { state: state('needs_you', question(), 'cursor') });
+    expect(box()).toHaveAttribute('placeholder', SENDING.waitingPlaceholder);
+    await user.type(box(), 'hmm{Enter}');
+    expect(screen.getByTestId('send-choice')).toHaveAttribute('data-mode', 'queue');
+    await user.keyboard('{Enter}');
+    const sends = calls(client.calls);
+    expect(sends).toHaveLength(1);
+    expect(JSON.stringify(sends[0])).not.toContain('"delivery":"now"');
   });
   it('IDX-1407: with a question waiting, Send anyway is still there by mouse and only queues', async () => {
     const { user, client } = renderWithIdx(<Composer />, { state: state('needs_you', question()) });

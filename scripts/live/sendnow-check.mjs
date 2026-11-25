@@ -180,6 +180,10 @@ try {
     await press('Enter');
     const bar = await maybe('choice bar', () => M.eval(`!!document.querySelector('[data-testid=send-choice]')`), 5000);
     await shotAt('idx1407-choice');
+    await viewport(1440, 900);
+    const words = await M.eval(`(() => { const t = document.querySelector('[data-testid=send-choice] > span'); return t ? Math.round(t.getBoundingClientRect().width) : 0; })()`);
+    await M.send('Emulation.clearDeviceMetricsOverride', {}).catch(() => null);
+    check('IDX-1407 box: at 1440 wide the choice bar keeps its words readable (at least 240 px wide; the buttons wrap instead)', words >= 240, { words });
     check('IDX-1407 box: Enter with a question waiting asks first; nothing sent; the primary (Enter) choice is Skip the question and send now', bar && !userLog(qb, 'forget that') && (await M.eval(`document.querySelector('[data-testid=send-choice] [data-choice=skip-card]')?.getAttribute('data-enter') === 'true'`)));
     await press('Enter');
     const sentNow = await maybe('sent', () => userLog(qb, 'forget that'), 8000);

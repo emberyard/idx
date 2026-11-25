@@ -2255,7 +2255,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const q = card && (card.isQuestion === true || card.tool === 'AskUserQuestion') ? parseQuestions(card.input) : [];
       const msg = get().messages[sessionId]?.find((m) => m.id === messageId);
       const text = msg?.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim() ?? '';
-      if (!card || q.length !== 1 || !text) { toast({ title: SENDING.blocked.answerFailed, tone: 'warning' }); return false; }
+      if (!card || q.length !== 1 || !text || (msg?.parts.some((p) => p.type !== 'text') ?? false) || isChatStopped(get(), sessionId)) { toast({ title: SENDING.blocked.answerFailed, tone: 'warning' }); return false; }
       let cancelled = false;
       try {
         cancelled = (await client.call('session.cancelQueued', { sessionId, messageId }))?.cancelled === true;
@@ -2267,8 +2267,17 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (!cancelled) { toast({ title: SENDING.withdraw.tooLate(sendingCopyFor(get().sessions[sessionId]?.kind).name), tone: 'warning' }); return false; }
       set((s) => ({ messages: { ...s.messages, [sessionId]: (s.messages[sessionId] ?? []).filter((m) => m.id !== messageId) } }));
       const only = q[0]!;
-      await api.answerPermission(sessionId, card.id, 'allow', { answers: { [only.question]: only.multiSelect ? [text] : text } });
-      return true;
+      try {
+        await client.call('session.answerPermission', { sessionId, permissionId: card.id, decision: 'allow', answers: { [only.question]: only.multiSelect ? [text] : text } });
+        clearAnswerDraft(card.id);
+        clearQuestionDrafts(sessionId);
+        return true;
+      } catch {
+        // Answered elsewhere meanwhile, or the chat stopped: the message was already taken back, so its text goes to the message box, never lost.
+        set((s) => ({ composerPut: { key: sessionId, text, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + 1 }));
+        toast({ title: SENDING.blocked.answerFailed, description: SENDING.blocked.answerBack, tone: 'warning' });
+        return false;
+      }
     },
     async promoteQueued(sessionId, messageId) {
       try {

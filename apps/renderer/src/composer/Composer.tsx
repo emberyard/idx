@@ -165,6 +165,9 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const waitingCard = useIdx((s) => (sessionId ? s.permissions[sessionId]?.[0] : undefined));
   const pending = waitingCard !== undefined;
   const kind = useIdx((s) => (sessionId ? s.sessions[sessionId]?.kind : undefined));
+  // IDX-1407: with a QUESTION waiting in a chat whose CLI can skip a card (SENDING.blocked.skipClis), Enter Enter skips it and sends now.
+  const enterSkips = waitingCard !== undefined && (waitingCard.isQuestion === true || waitingCard.tool === 'AskUserQuestion')
+    && SENDING.blocked.skipClis.includes(kind ?? '');
   /** ticket 77: the chat continues in a terminal tab: one writer at a time, so the composer waits for Return to chat. */
   const handedOff = useIdx((s) => (sessionId ? s.sessions[sessionId]?.handoff !== undefined : false));
   const [returning, setReturning] = useState(false);
@@ -585,7 +588,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       toast({ title: `/${termCmd} opened in a terminal` });
       return;
     }
-    // ticket 199: Gemini takes no message while it works. Say so; nothing is faked as sent.
+    // ticket 199: Gemini takes no message while it works. Say so; nothing is faked as sent. (Before the IDX-1407 switch below, so a Skip
+    // reaches only a CLI that takes Send now.)
     if (mode === 'now' && midTurn && words.noNow !== undefined) {
       toast({ title: `${SENDING.names.sendNow} isn't available for ${words.name}`, description: words.noNow, tone: 'warning' });
       return;
@@ -594,12 +598,12 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     // (the text stays); a second press of the same key is the answer. Typing never approves anything.
     // IDX-1407: with a QUESTION waiting, a new message is a new instruction: Enter's choice is Skip the card and send now (the question is
     // dismissed, never answered for the person). An approval keeps Send anyway on Enter.
-    const questionWaits = waitingCard !== undefined && (waitingCard.isQuestion === true || waitingCard.tool === 'AskUserQuestion');
     if (pending && sessionId && mode !== 'redirect' && !confirmed && choice === null) {
-      setChoice(mode === 'now' || questionWaits ? 'now' : 'queue');
+      setChoice(mode === 'now' || enterSkips ? 'now' : 'queue');
       return;
     }
-    if (pending && !confirmed && choice === 'now' && questionWaits && mode === 'queue') mode = 'now';
+    // The second Enter does what the bar marks with ↵ now (the card in front may have changed since the bar opened).
+    if (pending && !confirmed && choice !== null && mode === 'queue' && enterSkips) mode = 'now';
     setChoice(null);
     textRef.current = '';
     setText('');
@@ -894,7 +898,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       ) : null}
       <UsageWarningMemo profileId={accountId} sessionId={sessionId} />
       <SpendBannerMemo profileId={accountId} sessionId={sessionId} />
-      {choice !== null && pending ? <SendChoice question={questions !== null} canAnswer={canAnswer} mode={choice} enterSkips={questions !== null} onPick={pick} /> : null}
+      {choice !== null && pending ? <SendChoice question={questions !== null} canAnswer={canAnswer} mode={choice} enterSkips={enterSkips} onPick={pick} /> : null}
       <span aria-live="polite" className="sr-only">{modeNote}</span>
       {sessionId ? null : <SwitchNote />}
       {editing ? <EditingNote editor={editor.label} onDone={() => { void finishEdit(); }} /> : null}
@@ -1040,7 +1044,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           aria-activedescendant={search ? (searchHits[search.active] ? optionDomId(HISTORY_SEARCH_ID, String(search.active)) : undefined) : menuOpen && activeOpt ? optionDomId(COMPOSER_MENU_ID, activeOpt) : undefined}
           aria-autocomplete="list"
           onKeyDown={onKeyDown}
-          placeholder={search ? COMPOSER.historySearchPlaceholder : shell ? SHELL_MODE.copy.placeholder : handedOff ? CHAT_SYNC.composerPlaceholder : pending ? SENDING.waitingPlaceholder : startingChat ? COMPOSER.startingPlaceholder : limitReached ? LIMIT_REACHED.copy.hint(chatLimit.reach?.resetsAt !== undefined ? whenText(chatLimit.reach.resetsAt, chatLimit.now) : null) : working ? COMPOSER.steerPlaceholder : composerPlaceholder(emptySandbox)}
+          placeholder={search ? COMPOSER.historySearchPlaceholder : shell ? SHELL_MODE.copy.placeholder : handedOff ? CHAT_SYNC.composerPlaceholder : pending ? (enterSkips ? SENDING.waitingQuestionPlaceholder : SENDING.waitingPlaceholder) : startingChat ? COMPOSER.startingPlaceholder : limitReached ? LIMIT_REACHED.copy.hint(chatLimit.reach?.resetsAt !== undefined ? whenText(chatLimit.reach.resetsAt, chatLimit.now) : null) : working ? COMPOSER.steerPlaceholder : composerPlaceholder(emptySandbox)}
           style={sizing.style}
           className={cn('field-sizing-content min-h-[calc(var(--idx-size-spacing)*19.5)] w-full resize-none bg-transparent px-4 font-normal text-foreground outline-none placeholder:font-normal placeholder:text-composer-placeholder disabled:opacity-(--idx-effect-disabled-opacity)', shell ? 'pt-1.5 type-code-inline' : 'text-read ps-6 pe-3.5 pt-5')}
         />

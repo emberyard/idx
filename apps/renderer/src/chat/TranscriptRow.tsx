@@ -148,7 +148,9 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
     setBusy(true);
     void actions.promoteQueued(sessionId, item.id).finally(() => setBusy(false));
   };
-  const behindCard = waitingCard && words.mode === 'steer' && item.heldBy !== 'host';
+  const behindCard = waitingCard && kind !== undefined && SENDING.blocked.skipClis.includes(kind) && item.heldBy !== 'host';
+  // Use as the answer carries text only: a message with pictures keeps Skip (nothing of it is dropped).
+  const textOnly = (item.images?.length ?? 0) === 0;
   const answerWith = () => {
     setBusy(true);
     void actions.answerWithQueued(sessionId, item.id).finally(() => setBusy(false));
@@ -231,7 +233,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
         {behindCard ? (
           <>
             <Tooltip label={SENDING.blocked.skipQueuedDetail}><Button size="sm" variant="secondary" data-queued-skip="" disabled={busy} aria-description={SENDING.blocked.skipQueuedDetail} onClick={sendNow}>{SENDING.blocked.skipCard}</Button></Tooltip>
-            {oneQuestion && words.withdrawable ? (
+            {oneQuestion && textOnly && words.withdrawable ? (
               <Tooltip label={SENDING.blocked.answerQueuedDetail}><Button size="sm" variant="quiet" data-queued-answer="" disabled={busy} aria-description={SENDING.blocked.answerQueuedDetail} onClick={answerWith}>{SENDING.blocked.useAsAnswer}</Button></Tooltip>
             ) : null}
           </>

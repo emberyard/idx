@@ -60,6 +60,27 @@ describe('ticket 199: a queued message says where it is', () => {
     expect(client.calls.some((c) => c.method === 'session.answerPermission')).toBe(false);
     expect(useToasts.getState().items.map((t) => t.title)).toEqual([SENDING.withdraw.tooLate('Claude')]);
   });
+  it('IDX-1407 Use as the answer that fails (answered elsewhere): the text goes back to the message box, never lost', async () => {
+    useToasts.setState({ items: [] });
+    const card = makePermission({ id: 'qc', sessionId: 's1', tool: 'AskUserQuestion', isQuestion: true, input: { questions: [{ question: 'Which images?', options: [] }] } });
+    const { user, client, store } = renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, queued({ queuedAs: 'next', heldBy: 'cli' })], { permissions: { s1: [card] } }) });
+    client.handlers['session.answerPermission'] = () => { throw new Error('already answered'); };
+    await user.click(screen.getByRole('button', { name: SENDING.blocked.useAsAnswer }));
+    expect(store.getState().composerPut).toMatchObject({ key: 's1', text: 'also run the tests' });
+    expect(useToasts.getState().items.map((t) => t.title)).toContain(SENDING.blocked.answerFailed);
+  });
+  it('IDX-1407 a queued message with a picture is not offered Use as the answer (the picture would be dropped); Skip stays', () => {
+    const card = makePermission({ id: 'qc', sessionId: 's1', tool: 'AskUserQuestion', isQuestion: true, input: { questions: [{ question: 'Which images?', options: [] }] } });
+    const pic = queued({ queuedAs: 'next', heldBy: 'cli', parts: [textPart('this one'), { type: 'image', path: '/tmp/a.png' }] });
+    renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, pic], { permissions: { s1: [card] } }) });
+    expect(screen.queryByRole('button', { name: SENDING.blocked.useAsAnswer })).toBeNull();
+    expect(screen.getByRole('button', { name: SENDING.blocked.skipCard })).toBeVisible();
+  });
+  it('IDX-1407 Codex (no way to send a queued message now) gets no Skip button', () => {
+    const s0 = state([prompt, queued({ queuedAs: 'next', heldBy: 'cli' })], { permissions: { s1: [makePermission({ sessionId: 's1' })] } });
+    renderWithIdx(<Transcript sessionId="s1" />, { state: { ...s0, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'working', kind: 'codex' }) } } });
+    expect(screen.queryByRole('button', { name: SENDING.blocked.skipCard })).toBeNull();
+  });
   it('IDX-1407 behind an approval: Skip the card and send now, and no Use as the answer', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, queued({ queuedAs: 'next', heldBy: 'cli' })], { permissions: { s1: [makePermission({ sessionId: 's1' })] } }) });
     expect(screen.getByRole('button', { name: SENDING.blocked.skipCard })).toBeVisible();
