@@ -628,8 +628,11 @@ export async function hostRpc(dir) {
   }, 60_000, 500);
   let n = 0;
   const wait = new Map();
+  const listeners = new Map();
   ws.addEventListener('message', (m) => {
     const d = readRpcMessage(m.data);
+    // IDX-1446: host broadcasts (no id) go to `on(event, cb)` listeners.
+    if (d && !d.id && typeof d.method === 'string') { for (const cb of [...(listeners.get(d.method) ?? []), ...(listeners.get('*') ?? [])]) { try { cb(d.params); } catch { /* a listener's bug is its own */ } } return; }
     if (!d || !d.id || !wait.has(d.id)) return;
     const settle = wait.get(d.id);
     wait.delete(d.id);
@@ -643,6 +646,8 @@ export async function hostRpc(dir) {
   });
   return {
     call,
+    /** IDX-1446: listen to a host broadcast (`memory.low`, `session.event`, ...; `'*'` = every one, called with the params); returns the unsubscribe. */
+    on: (method, cb) => { const set = listeners.get(method) ?? new Set(); set.add(cb); listeners.set(method, set); return () => set.delete(cb); },
     close: () => {
       settleWaits(wait, 'host closed');
       try { ws.close(); } catch { /* gone */ }

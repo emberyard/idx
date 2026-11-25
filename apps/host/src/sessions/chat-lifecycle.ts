@@ -27,5 +27,7 @@ export interface ChatLifecycleSettings {
   idleStopMs(): number;
   maxLive(): number;
   /** Where the two numbers come from, for Settings ▸ Diagnostics. */
-  view?(): { automatic: boolean; pressure: 'normal' | 'warn' | 'critical'; totalBytes: number; availableBytes: number; perChatBytes: number; maxBytes: number };
+  view?(): { automatic: boolean; pressure: 'normal' | 'warn' | 'critical'; totalBytes: number; availableBytes: number; perChatBytes: number; maxBytes: number; agentTerminals?: number };
+  /** IDX-1446: a new agent is starting (a chat CLI, or an agent in a terminal tab): the host may warn when memory is critical. `not` = that agent itself, left out of the count. */
+  agentStarting?(not: { sessionId?: string; terminalId?: string }): void;
 }

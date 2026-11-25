@@ -72,7 +72,7 @@ import { visibleSessionIds } from './sessions/visible-sessions.js';
 import { onRowProblem } from './util/tolerant.js';
 import { reapOrphans } from './sessions/orphans.js';
 import { ChildRegistry } from './proc/child-registry.js';
-import { ResourceBudget, simFromEnv } from './proc/resource-budget.js';
+import { ResourceBudget, chatSlots, countedTabs, shouldWarnLowMemory, simFromEnv } from './proc/resource-budget.js';
 import type { ChatLifecycleSettings } from './sessions/chat-lifecycle.js';
 import { children } from '@idx/protocol/proc';
 import { ChatAgentsService } from './chat-agents/chat-agents-service.js';
@@ -684,9 +684,23 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const drivers: DriverRegistry = { ...given };
   const modelProbe = options.modelProbe?.({ claudeCli, paths });
   // IDX-164: the live-chat limit and the Automatic idle stop come from the machine's memory, read once now and then every few seconds.
-  const budget = new ResourceBudget({ log: (m) => log(m), sim: simFromEnv(process.env[CHAT_PROCESSES.envBudgetSimFile]) });
+  // IDX-1446: Claude terminal tabs count in the same budget; the terminal service exists later (subsystem E), hence the reference.
+  let terminalTabs = (): ReadonlyArray<{ id: string; pid: number; agentLaunch: boolean; agentAt: number }> => [];
+  let liveChatIds = (): string[] => [];
+  const budget = new ResourceBudget({ log: (m) => log(m), sim: simFromEnv(process.env[CHAT_PROCESSES.envBudgetSimFile]), terminals: () => terminalTabs(), now });
   await budget.refresh().catch(() => undefined);
-  const lifecycle = chatLifecycle(settings, budget);
+  // The tabs counted as an agent right now (an agent CLI seen in the tab at the last sample, or just launched by IDX).
+  const agentTabsNow = (): Array<{ id: string }> => countedTabs(terminalTabs(), budget.agentTabPids(), now());
+  let lowMemoryAt = Number.NEGATIVE_INFINITY;
+  const lowMemoryCooldownMs = envNumber(CHAT_PROCESSES.envLowMemoryCooldownMs) ?? CHAT_PROCESSES.lowMemory.cooldownMs;
+  const lifecycle = chatLifecycle(settings, budget, () => agentTabsNow().length, (not) => {
+    // IDX-1446: critical pressure and the agents already running (the one starting left out) fill the limit: say so (never blocks).
+    const b = budget.current();
+    const agents = liveChatIds().filter((id) => id !== not.sessionId).length + agentTabsNow().filter((t) => t.id !== not.terminalId).length;
+    if (!shouldWarnLowMemory(b, agents, now(), lowMemoryAt, lowMemoryCooldownMs)) return;
+    lowMemoryAt = now();
+    deps.broadcast('memory.low', { agents, maxLive: b.maxLive });
+  });
   // IDX-916: what Bypass ran without asking reaches the person (phone alert, email, Diagnostics). The phone is wired once it exists.
   let phonePushRef: { bypassAlert(sessionId: string, line: string): boolean } | null = null;
   let phoneBaseRef: (() => Promise<string | null>) | null = null;
@@ -1394,13 +1408,20 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     deps, server, profiles, accounts, projects, sessions, labs, version: HOST_VERSION,
     // IDX-38: real CLIs → Gemini chats over ACP; the fake-driver/test host keeps terminal-only Gemini.
     ...(options.claudePreflight ? { geminiCli } : {}),
-  }, { onTerminalOpened: (projectId) => { usage.recordEvent('terminal', 'terminal.open', { projectId }); }, ...options.subsystemE }));
+  }, {
+    onTerminalOpened: (projectId) => { usage.recordEvent('terminal', 'terminal.open', { projectId }); },
+    // IDX-1446: a Claude terminal is an agent like a chat: warn first at critical memory, then stop idle chat CLIs over the limit.
+    onAgentTerminal: async (terminalId) => { await sessions.makeRoom(); lifecycle.agentStarting?.({ terminalId }); },
+    ...options.subsystemE,
+  }));
   terminalCount = () => subsystemE.terminals.count;
+  terminalTabs = () => subsystemE.terminals.tabs();
+  liveChatIds = () => sessions.liveIds();
   // IDX-77: Return to chat closes the terminal tab that holds the chat.
   sessions.setHandoffTerminals({
     close: (id) => subsystemE.terminals.close(id), has: (id) => subsystemE.terminals.has(id),
     // IDX-422: Continue after a restart resumes a restored tab and types the note.
-    restoredPending: (id) => subsystemE.terminals.restoredPending(id), rerun: (id) => subsystemE.terminals.rerun(id),
+    restoredPending: (id) => subsystemE.terminals.restoredPending(id), rerun: async (id) => { await subsystemE.terminals.rerun(id); },
     write: (id, d) => subsystemE.terminals.write(id, d), listen: (id, cb) => subsystemE.terminals.listen(id, cb),
     text: (id) => subsystemE.terminals.text(id),
   });
@@ -1607,18 +1628,22 @@ function envNumber(name: string): number | undefined {
  * the user's explicit Settings ▸ Diagnostics choice when there is one, else Automatic (follows free memory). Env overrides
  * (tests) win over both.
  */
-function chatLifecycle(settings: SettingsService, budget: ResourceBudget): ChatLifecycleSettings {
+function chatLifecycle(settings: SettingsService, budget: ResourceBudget, agentTerminals: () => number = () => 0, agentStarting?: (not: { sessionId?: string; terminalId?: string }) => void): ChatLifecycleSettings {
   const chosen = (): number | undefined => {
     const m = settings.get().chatIdleStopMinutes;
     return m === undefined || m === CHAT_PROCESSES.idleStopAutomatic ? undefined : m;
   };
   return {
     idleStopMs: () => envNumber(CHAT_PROCESSES.envIdleStopMs) ?? (chosen() ?? budget.current().idleAutoMinutes) * UNITS.minuteMs,
-    maxLive: () => envNumber(CHAT_PROCESSES.envMaxLive) ?? budget.current().maxLive,
+    // IDX-1446: the Claude terminal tabs open now take their share of the limit (live count, not the last sample).
+    maxLive: () => envNumber(CHAT_PROCESSES.envMaxLive) ?? chatSlots(budget.current().maxLive, agentTerminals()),
     view: () => {
       const b = budget.current();
-      return { automatic: chosen() === undefined, pressure: b.pressure, totalBytes: b.totalBytes, availableBytes: b.availableBytes, perChatBytes: b.perChatBytes, maxBytes: b.maxBytes };
+      const tabs = agentTerminals();
+      // IDX-1446: Diagnostics shows the chat places left after the terminals, so the memory figure is for those places too.
+      return { automatic: chosen() === undefined, pressure: b.pressure, totalBytes: b.totalBytes, availableBytes: b.availableBytes, perChatBytes: b.perChatBytes, maxBytes: chatSlots(b.maxLive, tabs) * b.perChatBytes, agentTerminals: tabs };
     },
+    ...(agentStarting ? { agentStarting } : {}),
   };
 }
 

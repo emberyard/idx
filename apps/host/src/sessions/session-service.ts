@@ -3331,6 +3331,15 @@ export class SessionService {
     return plan.overCap;
   }
 
+  /** IDX-1446: an agent terminal tab opened: idle chat CLIs over the limit (which now counts that tab) stop at once, never a busy one. */
+  async makeRoom(): Promise<string[]> {
+    const lc = this.deps.lifecycle;
+    if (!lc) return [];
+    const plan = pickStops(this.liveChats(), { idleStopMs: 0, maxLive: lc.maxLive() });
+    for (const id of plan.overCap) await this.quietStop(id, 'over the cap');
+    return plan.overCap;
+  }
+
   /**
    * Settings ▸ Diagnostics "Stop", and a chat closed with ⌘W (`force` false: a busy chat keeps running and stops once
    * idle). The conversation is kept; the next message resumes it.
@@ -3690,7 +3699,10 @@ export class SessionService {
       }
       // IDX-157/158: the CLI this spawns is labelled with the chat (Settings ▸ Diagnostics ▸ Running now).
       // IDX-157: make room first, so the cap holds even while this one starts.
-      if (!existing) await this.enforceCap(session.id);
+      if (!existing) {
+        await this.enforceCap(session.id);
+        this.deps.lifecycle?.agentStarting?.({ sessionId: session.id }); // IDX-1446: after making room, before the CLI starts; never blocks
+      }
       const ctx = { sessionId: session.id, kind: (session.kind === 'acp' ? 'other' : session.kind === 'gemini' ? 'gemini' : session.kind === 'grok' ? 'grok' : session.kind === 'cursor' ? 'cursor' : session.kind === 'kimi' ? 'kimi' : session.kind === 'codex' ? 'codex' : session.kind === 'opencode' ? 'opencode' : session.kind === 'dsh' ? 'dsh' : 'claude') as ChildKind };
       if (from.kind === 'resume') await procContext.run(ctx, () => entry.driver.resume({ ...opts, providerSessionId: from.providerSessionId, fork: from.fork, ...(from.at ? { resumeAt: from.at } : {}) }));
       else await procContext.run(ctx, () => entry.driver.start(opts));

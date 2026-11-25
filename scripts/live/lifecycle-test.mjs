@@ -47,6 +47,8 @@ const numbers = { chats: CHATS, idleMs: IDLE_MS, cap: CAP, fakeCliMb: FAKE_MB, a
 // Automatic mode: a pretend Mac (4000 MB, 3000 MB available, 100 MB per chat) and fast timings, re-read from this file at every refresh.
 const SIM = join(DIR, 'budget-sim.json');
 const PRESSURE_IDLE_S = 8;
+// IDX-1446: the low-memory cooldown the host is given for this run (env override; the shipped one is 2 minutes).
+const LOW_COOLDOWN_MS = 15_000;
 const sim = (system) => writeFileSync(SIM, JSON.stringify(MAC8 ? {
   // IDX-1445: an 8 GB MacBook Air with 3.5 GB available and a real-sized chat (500 MB); the shipped budget config.
   system: { totalMb: 8192, availableMb: 3584, perChatMb: 500, cpuCount: 8, pressure: 'normal', ...system },
@@ -66,6 +68,13 @@ const install = (name, src) => {
   chmodSync(join(BIN, name), 0o755);
 };
 install('claude', 'fake-claude-sdk.mjs');
+// IDX-1446: Claude terminal tabs run `claude` from the login shell's PATH: a fake TUI there, first (chats use IDX_CLAUDE_PATH above).
+const TBIN = join(DIR, 'tbin');
+mkdirSync(TBIN, { recursive: true });
+// A node script named `claude` (as an npm install is): the host finds it in the tab's process tree as `node …/claude`.
+writeFileSync(join(TBIN, 'claude'), `#!${process.execPath}\n${readFileSync(join(ROOT, 'scripts/live/fake-claude.mjs'), 'utf8').replace(/^#!.*\n/, '')}`);
+chmodSync(join(TBIN, 'claude'), 0o755);
+for (const rc of ['.zshenv', '.zprofile', '.zshrc']) writeFileSync(join(DIR, 'home', rc), `export PATH="${TBIN}:$PATH"\n`);
 install('gemini', 'fake-gemini-acp.mjs');
 const CLAUDE_LOG = join(DIR, 'fake-claude.jsonl');
 const GEMINI_LOG = join(DIR, 'fake-gemini.jsonl');
@@ -77,6 +86,8 @@ const ENV = {
   GEMINI_API_KEY: 'fake-key-never-sent', FAKE_CLAUDE_LOG: CLAUDE_LOG, FAKE_GEMINI_LOG: GEMINI_LOG, FAKE_CLI_MB: String(FAKE_MB),
   IDX_CHAT_CHECK_INTERVAL_MS: String(CHECK_MS),
   ...(AUTO ? { IDX_CHAT_BUDGET_SIM_FILE: SIM } : { IDX_CHAT_IDLE_STOP_MS: String(IDLE_MS), IDX_CHAT_MAX_LIVE: String(CAP) }),
+  // IDX-1446: a short low-memory cooldown, so each critical spell of --mac8 can show its own warning.
+  ...(MAC8 ? { IDX_LOW_MEMORY_COOLDOWN_MS: String(LOW_COOLDOWN_MS) } : {}),
 };
 
 // ---------- process accounting: every group a fake CLI leads (claude pid; gemini parent pid) and all its members ----------
@@ -115,12 +126,15 @@ let host;
 /** Host RPC with a deadline: a call that never answers fails the run instead of hanging it. */
 const rpc = async (dir) => {
   const h = await hostRpc(dir);
-  return { close: h.close, call: (m, p, ms = 30_000) => Promise.race([h.call(m, p), new Promise((_, j) => setTimeout(() => j(new Error(`${m}: no answer in ${ms} ms`)), ms))]) };
+  return { close: h.close, on: h.on, call: (m, p, ms = 30_000) => Promise.race([h.call(m, p), new Promise((_, j) => setTimeout(() => j(new Error(`${m}: no answer in ${ms} ms`)), ms))]) };
 };
 try {
   // ================= 1. launch =================
   run = await launch(DIR, PORTS, ENV);
   host = await rpc(DIR);
+  const allEvents = new Map();
+  const offAll = host.on('memory.low', (p) => { allEvents.set('memory.low', [...(allEvents.get('memory.low') ?? []), { at: Date.now(), ...p }]); });
+  void offAll;
   await until('host ready', () => host.call('host.ping', {}).then(() => true), 20_000);
   log('host pid', await run.main.eval('__idxWindows.hostPid()').catch((e) => String(e)));
   // Startup probes (`--version`, `auth status`, the promptless model-list and usage reads, the Gemini catalog probe) run under
@@ -225,6 +239,45 @@ try {
     sim({});
     const recovered = await until('limit recovers to 3', async () => ((await view()).maxLive === 3 ? view() : null), 20_000).catch(async () => view());
     check('mac8: when pressure ends the limit comes back to 3', recovered.maxLive === 3 && recovered.budget.pressure === 'normal', { maxLive: recovered.maxLive, pressure: recovered.budget.pressure });
+    // IDX-1446: Claude terminal tabs take places of the same limit. Three chats live, then two Claude terminals: one chat slot is left.
+    for (const c of claudes.slice(3, 6)) await host.call('session.send', { id: c.id, input: { text: 'back for the terminal check' } });
+    await until('three chat CLIs live', () => (liveChatGroups().length === 3 ? true : null), 30_000).catch(() => null);
+    numbers.mac8BeforeTerminals = { live: liveChatGroups().length };
+    check('mac8: three chat CLIs live before the terminals open (the limit is 3)', liveChatGroups().length === 3, numbers.mac8BeforeTerminals);
+    const lows = [];
+    const offLow = host.on('memory.low', (p) => lows.push(p));
+    let seen = 0;
+    const offSeen = host.on('session.event', () => { seen++; });
+    const tabs = [];
+    for (let i = 0; i < 2; i++) tabs.push((await host.call('terminal.open', { projectId: project.id, cwd: proj, cols: 100, rows: 30, launch: { type: 'claude' } })).terminalId);
+    const shared = await until('terminals take their places', async () => { const v = await view(); return v.maxLive === 1 && v.budget.agentTerminals === 2 ? v : null; }, 20_000).catch(async () => view());
+    numbers.mac8Terminals = { maxLive: shared.maxLive, agentTerminals: shared.budget.agentTerminals };
+    check('mac8: two Claude terminals take 2 of the 3 places: 1 chat place left (was: terminals outside the limit)', shared.maxLive === 1 && shared.budget.agentTerminals === 2, numbers.mac8Terminals);
+    const made = await until('idle chat CLIs stop for the terminals', () => (liveChatGroups().length <= 1 ? liveChatGroups().length : null), 20_000).catch(() => liveChatGroups().length);
+    numbers.mac8AfterTerminals = { live: liveChatGroups().length };
+    check('mac8: opening the terminals stops idle chat CLIs down to the 1 place left; the terminals keep running', made <= 1 && (await host.call('processes.list', {})).terminals.count >= 2, numbers.mac8AfterTerminals);
+    check('mac8: no low-memory warning while pressure is normal', lows.length === 0, { lows });
+    // Critical: the agents running fill the limit, so one more Claude terminal warns first (once) and still opens.
+    sim({ pressure: 'critical', availableMb: 1024 });
+    await until('critical again', async () => ((await view()).budget.pressure === 'critical' ? true : null), 20_000).catch(() => null);
+    await sleep(LOW_COOLDOWN_MS); // any warning from section 1's critical spell has cooled down
+    const tCrit2 = Date.now();
+    tabs.push((await host.call('terminal.open', { projectId: project.id, cwd: proj, cols: 100, rows: 30, launch: { type: 'claude' } })).terminalId);
+    await until('low-memory warning', () => (lows.length > 0 ? true : null), 10_000).catch(() => null);
+    const atWarn = await view();
+    numbers.mac8LowMemory = { allRun: allEvents.get('memory.low') ?? [], warnings: lows, sessionEventsSeen: seen, maxLive: atWarn.maxLive, pressure: atWarn.budget.pressure, agentTerminals: atWarn.budget.agentTerminals, chatCLIs: liveChatGroups().length };
+    // The cooldown is LOW_COOLDOWN_MS for this run: each critical spell gets its own warning. (Also: apps/host/test/idx-1446-agent-terminals.e2e.test.ts.)
+    const atTab = (allEvents.get('memory.low') ?? []).filter((e) => e.at >= tCrit2);
+    check('mac8: at critical with the limit full, opening one more Claude terminal sends one low-memory warning naming the agents running, and it still opens', atTab.length === 1 && atTab[0].agents >= 2 && (await host.call('processes.list', {})).terminals.count >= 3, numbers.mac8LowMemory);
+    const c0 = claudes[4];
+    await host.call('session.send', { id: c0.id, input: { text: 'one more chat at critical' } });
+    await until('reply at critical', async () => ((await host.call('session.messages', { id: c0.id })).messages.filter((m) => m.role === 'assistant').length >= 3 ? true : null), 30_000).catch(() => null);
+    const later = (allEvents.get('memory.low') ?? []).filter((e) => e.at >= tCrit2);
+    check('mac8: a chat started inside the cooldown does not warn again, and it still answers', later.length === 1 && (await host.call('session.messages', { id: c0.id })).messages.filter((m) => m.role === 'assistant').length >= 3, { warnings: later });
+    offLow();
+    offSeen();
+    for (const t of tabs) await host.call('terminal.close', { terminalId: t }).catch(() => undefined);
+    sim({});
   } else if (AUTO) {
     // Automatic: the budget decides. Plentiful memory keeps idle chats; an explicit Settings choice wins; pressure sheds.
     const view = async () => host.call('processes.list', {});
