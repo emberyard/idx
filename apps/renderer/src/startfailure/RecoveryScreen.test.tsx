@@ -97,3 +97,22 @@ describe('RecoveryScreen', () => {
     expect(screen.getByTestId('recovery-message')).toHaveTextContent('integrity_check: page 7 broken');
   });
 });
+
+describe('IDX-1444 data folder on a synced drive', () => {
+  const synced = (linked: boolean): RecoveryReport => ({ ...report('synced-folder'), synced: { service: 'iCloud Drive', network: false, realPath: '/Users/me/Library/Mobile Documents/com~apple~CloudDocs/IDX', linked } });
+  it('names the service, lists the steps to move it back, and offers Open it anyway this time; no restore exits', () => {
+    expect(exitsFor(synced(true))).toEqual(['openAnyway', 'openFolder', 'copy', 'quit']);
+    render(<RecoveryScreen report={synced(true)} />);
+    expect(screen.getByTestId('recovery-title')).toHaveTextContent('Your data folder is on iCloud Drive');
+    const steps = screen.getByTestId('recovery-synced');
+    expect(steps).toHaveTextContent('remove the shortcut at /scratch/IDX');
+    expect(steps).toHaveTextContent('Move the folder /Users/me/Library/Mobile Documents/com~apple~CloudDocs/IDX');
+    expect(screen.getByRole('button', { name: DB_RECOVERY.synced.openAnyway })).toBeInTheDocument();
+    expect(screen.queryByTestId('recovery-choose')).toBeNull();
+  });
+  it('Open it anyway goes to main as openAnyway', async () => {
+    render(<RecoveryScreen report={synced(false)} />);
+    await userEvent.click(screen.getByRole('button', { name: DB_RECOVERY.synced.openAnyway }));
+    expect(pm().recovery.run).toHaveBeenCalledWith('openAnyway', undefined);
+  });
+});

@@ -2,7 +2,7 @@ import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, re
 import Database from 'better-sqlite3';
 import { join } from 'node:path';
 import { DATA_PERMISSIONS, ROLLBACK, idxPathsFromRoot } from '@idx/protocol/config';
-import { DB_SAFETY, type BackupInfo, type BackupReason, type DbProblemKind, type RecoveryReport } from '@idx/protocol/config-db-safety';
+import { DB_SAFETY, type BackupInfo, type BackupReason, type DbProblemKind, type RecoveryReport, type SyncedFolderInfo } from '@idx/protocol/config-db-safety';
 
 /**
  * IDX-549: everything about idx.db and its backups that needs only the file system (no SQLite), so the desktop's main
@@ -348,8 +348,8 @@ export function writeShortenDays(dataDir: string, days: number | null): number {
 }
 
 /** The report a refused start carries: what is wrong, plus the backups the person can restore. */
-export function buildReport(dataDir: string, f: { kind: DbProblemKind; detail: string; bytes: number; schema: number | null; appSchema: number; now: number; appVersion: string | null }): RecoveryReport {
-  return { kind: f.kind, detail: f.detail, dataDir, file: dbFile(dataDir), bytes: f.bytes, schema: f.schema, appSchema: f.appSchema, at: f.now, appVersion: f.appVersion, backups: listBackups(dataDir) };
+export function buildReport(dataDir: string, f: { kind: DbProblemKind; detail: string; bytes: number; schema: number | null; appSchema: number; now: number; appVersion: string | null; synced?: SyncedFolderInfo }): RecoveryReport {
+  return { kind: f.kind, detail: f.detail, dataDir, file: dbFile(dataDir), bytes: f.bytes, schema: f.schema, appSchema: f.appSchema, at: f.now, appVersion: f.appVersion, backups: listBackups(dataDir), ...(f.synced ? { synced: f.synced } : {}) };
 }
 
 /**
