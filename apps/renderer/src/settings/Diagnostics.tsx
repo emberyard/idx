@@ -1,7 +1,7 @@
 import { FileText, RefreshCw, ShieldCheck } from 'lucide-react';
 import { ApprovalsLog, BypassLog } from './ApprovalSettings';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { CHAT_PROCESSES, CLAUDE_CLI, FOLDS, GEMINI_CLI, geminiVersionStatus, HEALTH, HOST_WINDOW, LIST_CAPS, MODELS, OBSERVABILITY, PERF, PERMISSIONS, REAL_SMOKE, UNITS } from '#config';
 import { chatHealthLine } from '@idx/protocol/chat-facts';
 import { SYNC_CHECK } from '@idx/protocol/config-sync-check';
@@ -44,7 +44,7 @@ function SyncCheckSection() {
 /**
  * Settings ▸ Diagnostics (tickets 67, 1165): health, what is running, the Supervisor and approvals, the real-CLI check, log health, the Sync check, versions,
  * budgets vs measured timings, disk use, recent errors, Mac permissions, the tools PATH and the index rebuild. Everything here is local; nothing is sent anywhere.
- * Refresh, Show logs and Report an issue sit in the page head. IDX-1419: Show logs opens the Logs section here (readable lines), never a
+ * Refresh, Show logs and Report an issue sit in the page head. ticket 1419: Show logs opens the Logs section here (readable lines), never a
  * folder of `.jsonl` files in Finder that macOS has no app for.
  */
 export function Diagnostics() {
@@ -65,14 +65,18 @@ export function Diagnostics() {
   // picker clear of the pane's top fade.
   const [logsOpen, setLogsOpen] = useState(false);
   const logsRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  // Scrolls the settings pane (only it: scrollIntoView would also move the Settings dialog) to the Logs section; run again once the
+  // first lines are in, since the page above can still settle while the log is read.
+  const scrollToLogs = useCallback(() => {
     const el = logsRef.current;
-    if (!logsOpen || !el) return;
-    // Only the settings pane scrolls (scrollIntoView would also move the Settings dialog itself).
+    if (!el) return;
     let pane = el.parentElement;
     while (pane && !/(auto|scroll)/.test(getComputedStyle(pane).overflowY)) pane = pane.parentElement;
     if (pane) pane.scrollTop += el.getBoundingClientRect().top - pane.getBoundingClientRect().top - OBSERVABILITY.viewer.topGapPx;
-  }, [logsOpen]);
+  }, []);
+  const scrolledOnce = useRef(false);
+  useEffect(() => { scrolledOnce.current = false; if (logsOpen) scrollToLogs(); }, [logsOpen, scrollToLogs]);
+  const onLogsLoaded = useCallback(() => { if (!scrolledOnce.current) { scrolledOnce.current = true; scrollToLogs(); } }, [scrollToLogs]);
   return (
     <Sections>
       <PageActions>
@@ -83,7 +87,7 @@ export function Diagnostics() {
       <p className="flex items-center gap-1.5 type-meta text-muted-foreground"><ShieldCheck aria-hidden className="size-icon" />Stays on this Mac. No chats, prompts or file contents are recorded.</p>
       <AsyncBoundary status={data.status} error={data.error} isEmpty={!d} onRetry={data.retry} errorTitle="Diagnostics didn't load" empty={null}
         skeleton={<SkeletonList rows={4} label="Loading diagnostics" />}>{null}</AsyncBoundary>
-      {logsOpen ? <div ref={logsRef} data-diagnostics-logs><Section name={OBSERVABILITY.viewer.copy.title} bare><LogViewer initialFiles={d?.main.logs.map((l) => l.name)} /></Section></div> : null}
+      {logsOpen ? <div ref={logsRef} data-diagnostics-logs><Section name={OBSERVABILITY.viewer.copy.title} bare><LogViewer onLoaded={onLogsLoaded} /></Section></div> : null}
       {d ? (
         <Section name="Health">
           <Row label="Background service" description={d.main.host.lastDown ? OBSERVABILITY.page.lastStopped(compactTime(d.main.host.lastDown.ts, Date.now()), d.main.host.lastDown.reason) : undefined} compact>

@@ -12385,7 +12385,8 @@ export const OBSERVABILITY = {
       empty: 'This log has no lines yet.',
       failed: 'This log could not be read.',
       loading: 'Reading the log…',
-      newest: (shown: number) => (shown === 1 ? 'One line.' : `The newest ${shown} lines, newest at the bottom.`),
+      newest: (shown: number) => `The newest ${shown} lines, newest at the bottom.`,
+      whole: (shown: number) => (shown === 1 ? 'One line.' : `All ${shown} lines, newest at the bottom.`),
       /** Friendly names for the known files; a rotated copy reads "<name> (older, 1)". */
       names: { 'main.jsonl': 'App', 'host.jsonl': 'Background service', 'host.log': 'Background service output' } as Readonly<Record<string, string>>,
       older: (name: string, n: string) => `${name} (older, ${n})`,

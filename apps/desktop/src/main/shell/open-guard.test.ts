@@ -105,6 +105,13 @@ describe('IDX-1333 a bundle or a runnable is revealed in Finder, never opened', 
     expect(await decideOpen(p, deps())).toEqual({ kind: 'text', path: p });
   });
 
+  it('IDX-1419: a .jsonl log opens in the text editor (macOS has no app for it); .log keeps its own app', async () => {
+    const j = file('logs/main.jsonl', '{"msg":"x"}\n', 0o644);
+    expect(await decideOpen(j, deps())).toEqual({ kind: 'text', path: j });
+    const l = file('logs/STATUS.log', 'step\n', 0o644);
+    expect(await decideOpen(l, deps())).toEqual({ kind: 'open', path: l });
+  });
+
   it('a plain folder is revealed by default (finding 4b); the gone-page fallback may open a plain folder', async () => {
     const p = dir('plain/folder');
     expect(await decideOpen(p, deps())).toEqual({ kind: 'reveal', path: p });

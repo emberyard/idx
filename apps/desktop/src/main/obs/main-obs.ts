@@ -224,9 +224,10 @@ export class MainObservability {
    */
   readLog(name: string): LogRead {
     const files = this.logFiles().map((p) => basename(p));
-    if (!isLogName(name) || !files.includes(name)) return { name, text: '', bytes: 0, found: false };
-    const path = join(this.d.dataDir, 'logs', name);
-    return { name, text: this.logTail(name, { tailBytes: OBSERVABILITY.viewer.tailBytes, keepOlder: true }), bytes: safeSize(path), found: true };
+    if (!isLogName(name) || !files.includes(name)) return { name, text: '', bytes: 0, found: false, cut: false, files };
+    const bytes = safeSize(join(this.d.dataDir, 'logs', name));
+    const text = this.logTail(name, { tailBytes: OBSERVABILITY.viewer.tailBytes, keepOlder: true });
+    return { name, text, bytes, found: true, cut: bytes > OBSERVABILITY.viewer.tailBytes, files };
   }
 
   /** The newest part of a live log, redacted again (the raw host.log is not written through the redactor). */

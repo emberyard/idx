@@ -27,7 +27,7 @@ import { ForkToCli } from '../chat/ForkToCli';
 import { CloseProjectDialog } from '../shell/closeProjectConfirm';
 /**
  * The window keeps its drag strip and traffic-light inset. The service failure fills the rest with one next step, tries again by itself
- * (a visible countdown, "Try again" now), offers the logs (IDX-1419: readable here, main reads them, never a folder in Finder), and lists the chats this window last saw so the work is still in sight.
+ * (a visible countdown, "Try again" now), offers the logs (ticket 1419: readable here, main reads them, never a folder in Finder), and lists the chats this window last saw so the work is still in sight.
  */
 function HostDown({ detail, trying, onRetry }: { detail: string | null; trying: boolean; onRetry: () => void }) {
   const [left, setLeft] = useState<number>(HOST_WINDOW.retryEverySec);

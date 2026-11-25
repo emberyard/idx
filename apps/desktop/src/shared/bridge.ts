@@ -205,7 +205,13 @@ export interface ObsIpc {
 }
 
 /** IDX-1419: a log file as main read it. `found` false: not a log in the logs folder (nothing was read). */
-export interface LogRead { name: string; text: string; bytes: number; found: boolean }
+export interface LogRead {
+  name: string; text: string; bytes: number; found: boolean;
+  /** Only the newest `OBSERVABILITY.viewer.tailBytes` were read. */
+  cut: boolean;
+  /** Every log in the folder now (so the picker needs no other call, and a new or rotated file shows on Refresh). */
+  files: string[];
+}
 
 /** IDX-51: what "Remove all IDX data…" deletes, exactly (main computes it; the renderer only shows it). */
 export interface DataPlan {

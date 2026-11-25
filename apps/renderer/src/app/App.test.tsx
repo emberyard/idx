@@ -60,7 +60,7 @@ describe('App', () => {
       expect(within(down).getByText(HOST_WINDOW.nextTry(HOST_WINDOW.retryEverySec))).toBeInTheDocument();
       expect(within(down).getByRole('region', { name: HOST_WINDOW.lastKnown.title })).toHaveTextContent('Rename the column');
       // IDX-1419: the logs open here, readable (main reads them; the service is down), never a folder of .jsonl files in Finder.
-      vi.mocked(pm().obs.readLog).mockImplementation(async (name: string) => ({ name, text: `${JSON.stringify({ ts: new Date().toISOString(), level: 'error', component: 'main', msg: 'host exited code=1' })}\n`, bytes: 90, found: true }));
+      vi.mocked(pm().obs.readLog).mockImplementation(async (name: string) => ({ name, text: `${JSON.stringify({ ts: new Date().toISOString(), level: 'error', component: 'main', msg: 'host exited code=1' })}\n`, bytes: 90, found: true, cut: false, files: [name] }));
       fireEvent.click(within(down).getByRole('button', { name: HOST_WINDOW.showLogs }));
       const logs = await within(down).findByTestId('log-viewer-lines');
       expect(logs).toHaveTextContent('host exited code=1');

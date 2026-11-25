@@ -135,7 +135,7 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
 
   it('IDX-1419: Show logs opens the logs here, readable, and never hands the folder to Finder', async () => {
     const line = JSON.stringify({ ts: new Date().toISOString(), level: 'error', component: 'host', msg: 'Background service stopped (SIGSEGV)', pid: 11 });
-    vi.mocked(pm().obs.readLog).mockImplementation(async (name: string) => ({ name, text: `${line}\nplain output line\n`, bytes: 2048, found: true }));
+    vi.mocked(pm().obs.readLog).mockImplementation(async (name: string) => ({ name, text: `${line}\nplain output line\n`, bytes: 2048, found: true, cut: false, files: ['host.jsonl', 'main.jsonl'] }));
     renderWithIdx(<SettingsView />, { ...diag, client: host() });
     await screen.findByText('2.1.295');
     const button = screen.getByTestId('diagnostics-show-logs');
@@ -148,10 +148,11 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
     expect(lines).toHaveTextContent('pid=11');
     expect(lines).toHaveTextContent('plain output line');
     expect(lines).not.toHaveTextContent('"msg"');
+    expect(viewer).toHaveTextContent(OBSERVABILITY.viewer.copy.whole(2));
     expect(within(viewer).getByTestId('log-viewer-pick')).toHaveTextContent('App');
     expect(pm().obs.revealLogs).not.toHaveBeenCalled();
     act(() => { within(viewer).getByRole('button', { name: OBSERVABILITY.viewer.copy.finder }).click(); });
-    expect(pm().obs.revealLogs).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(pm().obs.revealLogs).toHaveBeenCalledTimes(1));
     expect(button).toHaveTextContent(OBSERVABILITY.viewer.copy.hide);
   });
 

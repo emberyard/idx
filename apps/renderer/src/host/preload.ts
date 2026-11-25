@@ -236,7 +236,7 @@ export interface IdxPreload {
     bundlePreview(note: string): Promise<BundlePreview>;
     bundleSave(note: string): Promise<BundleSaveResult>;
     revealLogs(): Promise<void>;
-    /** IDX-1419: one log file, redacted, for the in-app log view. */
+    /** ticket 1419: one log file, redacted, for the in-app log view. */
     readLog(name: string): Promise<LogRead>;
     /** Fire-and-forget; never throws. */
     report(r: ObsReport): void;

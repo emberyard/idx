@@ -384,9 +384,9 @@ export const OPEN_PATH_SAFETY = {
   /**
    * IDX-1410: plain text with no app of its own on macOS (`''` = no extension): a job's `b85740z0m.output` made macOS ask "There is no
    * application set to open the document". These open in the default text editor (`open -t`), never through the type lookup. `.log` is
-   * not here: macOS has an app for it (Console, or the one the person chose).
+   * not here: macOS has an app for it (Console, or the one the person chose). IDX-1419: `.jsonl` / `.ndjson` (IDX's own logs) have none.
    */
-  plainTextExtensions: ['', '.output', '.out', '.stdout', '.stderr', '.err', '.trace'],
+  plainTextExtensions: ['', '.output', '.out', '.stdout', '.stderr', '.err', '.trace', '.jsonl', '.ndjson'],
   /** A regular file with the execute bit runs in Terminal unless its extension names a document; these do not run. */
   documentExtensions: [
     '.txt', '.md', '.markdown', '.rtf', '.pdf', '.html', '.htm', '.css', '.json', '.jsonl', '.yaml', '.yml', '.toml', '.xml', '.csv', '.tsv', '.log',

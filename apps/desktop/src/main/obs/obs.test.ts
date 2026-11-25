@@ -191,6 +191,13 @@ describe('verifier round (IDX-67)', () => {
     expect(r.text).toContain('request');
     expect(r.text).not.toMatch(/abc123|hunter2/);
     expect(r.bytes).toBeGreaterThan(0);
+    expect(r.files).toContain(OBSERVABILITY.log.mainFile);
+    // The host's raw output is not written through the redactor: readLog must redact it when it reads.
+    writeFileSync(join(dataDir, 'logs', OBSERVABILITY.log.hostRawFile), `boot token=rawsecret99 ${SECRET} at ${HOME}/x\n`);
+    const raw = obs.readLog(OBSERVABILITY.log.hostRawFile);
+    expect(raw.found).toBe(true);
+    expect(raw.text).toContain('boot');
+    expect(raw.text).not.toMatch(/rawsecret99|SUPERSECRETVALUE|\/Users\/tester/);
     for (const bad of ['../idx.db', 'idx.db', '/etc/passwd', 'nope.jsonl']) {
       const x = obs.readLog(bad);
       expect(x.found, bad).toBe(false);
