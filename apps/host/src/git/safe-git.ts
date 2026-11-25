@@ -52,6 +52,8 @@ const FILTER_KEY = /^filter\..+\.(?:clean|smudge|process)$/;
 const TRUE_WORDS = new Set(['true', 'yes', 'on', '1']);
 /** More drivers than this: refuse (the environment would grow without bound). */
 const MAX_DRIVERS = 2048;
+/** What git says when repository discovery fails: no local config is read. */
+const NO_REPO = /not a git repository|invalid gitfile format|not a gitfile|unable to read gitfile|error opening '[^']*\.git'/i;
 const LIST_MAX_BYTES = 4 << 20;
 const LIST_TIMEOUT_MS = 5000;
 
@@ -166,10 +168,13 @@ function listFolderPrograms(cwd: string, base: NodeJS.ProcessEnv): Promise<Folde
     try {
       execFile('git', ['config', '--null', '--show-scope', '--get-regexp', '^((filter|diff|merge|mergetool|difftool)\\..*|core\\.fsmonitor|gpg\\.(program|ssh\\.program|x509\\.program|ssh\\.defaultkeycommand))$'], {
         cwd, env: base, timeout: LIST_TIMEOUT_MS, maxBuffer: LIST_MAX_BYTES, windowsHide: true,
-      }, (err, stdout) => {
+      }, (err, stdout, stderr) => {
         if (err === null) { done(parseFolderPrograms(String(stdout))); return; }
-        // exit 1 = nothing matched. Everything else (git missing, timeout, output too big, not a folder) = unknown.
-        done((err as { code?: unknown }).code === 1 ? { drivers: [], fsmonitorBuiltin: false, ownFilters: [], gpgPrograms: [] } : null);
+        const none: FolderPrograms = { drivers: [], fsmonitorBuiltin: false, ownFilters: [], gpgPrograms: [] };
+        // exit 1 = nothing matched. A folder git itself says is no repository (or has a broken .git file) loads no local config, and the real
+        // command fails the same way: nothing to override. Everything else (git missing, timeout, output too big, bad config) = unknown.
+        if ((err as { code?: unknown }).code === 1) { done(none); return; }
+        done((err as { code?: unknown }).code === 128 && NO_REPO.test(String(stderr)) ? none : null);
       });
     } catch { done(null); }
   });
