@@ -113,4 +113,17 @@ describe('IDX-1410: View log opens the log inside IDX', () => {
     await waitFor(() => expect(view).toHaveTextContent(BACKGROUND_WORK.log.refused));
     expect(getPreloadMock().openInEditor).not.toHaveBeenCalled();
   });
+
+  it('a read that fails says so with Try again (no dead end); Try again reads again', async () => {
+    detailsMemory.open('s1', { kind: 'job', id: 'b85740z0m' });
+    const client = createFakeHost();
+    let fail = true;
+    client.handlers['session.jobTail'] = () => { if (fail) throw new Error('host busy'); return { lines: ['back'] }; };
+    const { user } = renderWithIdx(<DetailsView projectId="p1" />, { client, state: state([task({ status: 'completed', endedAt: Date.now() })], { rightPanel: { open: true, tab: 'details' } }) });
+    const view = await screen.findByTestId('job-log-view');
+    await waitFor(() => expect(view).toHaveTextContent(BACKGROUND_WORK.log.failed));
+    fail = false;
+    await user.click(within(view).getByRole('button', { name: BACKGROUND_WORK.log.retry }));
+    await waitFor(() => expect(within(view).getByTestId('output-lines')).toHaveTextContent('back'));
+  });
 });

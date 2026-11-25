@@ -1,5 +1,5 @@
 import { BACKGROUND_JOBS, BACKGROUND_WORK, revealInFolderLabel } from '#config';
-import { Copy, FolderOpen } from 'lucide-react';
+import { Copy, FolderOpen, RotateCw } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { outputFileOf } from '../chat/ChatStatus';
 import { jobTitle } from '../chat/jobs';
@@ -49,24 +49,33 @@ export function JobLogView({ chat, taskId }: { chat: string; taskId: string }) {
   const file = task ? outputFileOf(task, messages) : null;
   const [log, setLog] = useState<LogState>({ lines: [], reason: null, truncated: false, loaded: false });
   const hasTask = task !== undefined;
+  const [attempt, setAttempt] = useState(0);
+  const retry = (): void => setAttempt((n) => n + 1);
   useEffect(() => {
     if (!hasTask) return undefined;
     let alive = true;
-    let gen = 0;
+    // One read at a time: a slow read of a big log is never stacked under the next tick.
+    let busy = false;
     const pull = (): void => {
-      const mine = ++gen;
+      if (busy) return;
+      busy = true;
       void actions.jobLog(chat, taskId).then((r) => {
-        if (!alive || mine !== gen) return;
-        setLog((prev) => (prev.loaded && prev.reason === r.reason && prev.truncated === r.truncated && prev.lines.length === r.lines.length && prev.lines.every((l, i) => l === r.lines[i])
-          ? prev
-          : { ...r, loaded: true }));
+        busy = false;
+        if (!alive) return;
+        setLog((prev) => {
+          // A failed read keeps the lines already shown (a running log does not flash a message); it says so only when there is nothing yet.
+          if (r.reason === 'failed' && prev.lines.length > 0) return prev;
+          return prev.loaded && prev.reason === r.reason && prev.truncated === r.truncated && prev.lines.length === r.lines.length && prev.lines.every((l, i) => l === r.lines[i])
+            ? prev
+            : { ...r, loaded: true };
+        });
       });
     };
     pull();
     if (!running) return () => { alive = false; };
     const t = window.setInterval(pull, BACKGROUND_JOBS.tailPollMs);
     return () => { alive = false; window.clearInterval(t); };
-  }, [actions, chat, taskId, running, hasTask]);
+  }, [actions, chat, taskId, running, hasTask, attempt]);
 
   // Follow the end while running: on at open, off once the person scrolls up, on again when they come back down.
   const endRef = useRef<HTMLDivElement>(null);
@@ -96,6 +105,8 @@ export function JobLogView({ chat, taskId }: { chat: string; taskId: string }) {
   const why = reasonText(log.reason);
   return (
     <div data-testid="job-log-view" data-status={task.status} data-reason={log.reason ?? undefined} className="flex min-w-0 flex-col gap-3 p-3">
+      {/* The name, state and ways out stay in view while the log follows its end. */}
+      <div data-job-log-head className="sticky top-0 layer-sticky -mx-3 -mt-3 flex min-w-0 flex-col gap-2 bg-background px-3 pt-3 pb-2">
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex min-w-0 items-center gap-2">
           <h2 data-testid="item-title" className="min-w-0 truncate card-title" title={task.description || title}>{title}</h2>
@@ -114,8 +125,10 @@ export function JobLogView({ chat, taskId }: { chat: string; taskId: string }) {
         <div className="flex flex-wrap items-center gap-1.5">
           <Button size="sm" variant="quiet" data-job-log-copy-path onClick={() => void copyText(file, 'the path')}><Copy />{BACKGROUND_WORK.log.copyPath}</Button>
           <Button size="sm" variant="quiet" data-job-log-reveal onClick={() => void preload().revealInFinder(file).catch(() => undefined)}><FolderOpen />{revealInFolderLabel(uiPlatform())}</Button>
+          {log.reason === 'failed' ? <Button size="sm" variant="quiet" data-job-log-retry onClick={retry}><RotateCw />{BACKGROUND_WORK.log.retry}</Button> : null}
         </div>
       ) : null}
+      </div>
       {log.truncated ? <p data-job-log-truncated className="text-xs text-muted-foreground">{BACKGROUND_WORK.log.truncated(BACKGROUND_JOBS.logLines)}</p> : null}
       {log.loaded ? (
         <LinesViewer text={text} failed={task.status === 'failed'} running={running && !why} emptyText={why ?? BACKGROUND_WORK.log.empty} />

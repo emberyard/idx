@@ -474,7 +474,10 @@ export class BackgroundJobs {
     }
     const sdk = this.d.getMessage(`task:${taskId}`);
     if (sdk && sdk.sessionId === sessionId) return sdk.parts.find((p): p is TaskPart => p.type === 'task');
-    // IDX-1410: a job that has ended (no longer watched) keeps its row in the chat; its log stays viewable.
+    // IDX-1410: a detached job that has ended (no longer watched) keeps its row (`job:<toolUseId>:<n>`); its log stays viewable, however old.
+    const det = /^detached-(.+)-(\d+)$/.exec(taskId);
+    const row = det ? this.d.getMessage(`${BACKGROUND_JOBS.messagePrefix}${det[1]}:${det[2]}`) : undefined;
+    if (row && row.sessionId === sessionId) { const t = row.parts.find((p): p is TaskPart => p.type === 'task' && p.taskId === taskId); if (t) return t; }
     for (const m of this.d.recentMessages(sessionId)) {
       if (m.sessionId !== sessionId) continue;
       const t = m.parts.find((p): p is TaskPart => p.type === 'task' && p.taskId === taskId);
