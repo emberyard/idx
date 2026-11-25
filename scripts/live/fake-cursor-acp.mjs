@@ -278,6 +278,16 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
         if (ok) upd(p.sessionId, { sessionUpdate: 'tool_call_update', toolCallId: callId, status: 'completed', content: [{ type: 'content', content: { type: 'text', text: 'ok' } }] });
         else upd(p.sessionId, { sessionUpdate: 'tool_call_update', toolCallId: callId, status: 'failed', content: [{ type: 'content', content: { type: 'text', text: 'rejected' } }] });
         chunk(p.sessionId, ok ? 'Ran it.' : 'Not run.');
+      } else if (text.startsWith('!titledperm')) {
+        // IDX-1411: one shared title over different commands (`!titledperm <title> :: <command>`): the card shows the command, the title is generic.
+        const [title, cmd] = text.slice('!titledperm'.length).split('::').map((x) => x.trim());
+        const callId = `call_${Date.now()}`;
+        upd(p.sessionId, { sessionUpdate: 'tool_call', toolCallId: callId, title, kind: 'execute', status: 'pending', rawInput: { command: cmd } });
+        const r = await ask(p.sessionId, { toolCallId: callId, title, kind: 'execute', status: 'pending', content: [], rawInput: { command: cmd } });
+        const ok = r?.outcome?.outcome === 'selected' && String(r.outcome.optionId).startsWith('allow');
+        log({ event: 'permission_answer', outcome: r?.outcome ?? null, command: cmd });
+        upd(p.sessionId, { sessionUpdate: 'tool_call_update', toolCallId: callId, status: ok ? 'completed' : 'failed', content: [{ type: 'content', content: { type: 'text', text: ok ? 'ok' : 'rejected' } }] });
+        chunk(p.sessionId, ok ? 'Ran it.' : 'Not run.');
       } else if (text.startsWith('!lateedit')) {
         // The path shows up on tool_call_update, not the first tool_call. IDX must still snapshot before the write.
         const path = text.slice('!lateedit'.length).trim();

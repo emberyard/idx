@@ -72,7 +72,7 @@ describe('ticket 279 Shares with your setup', () => {
     expect(item('plugins')).toHaveTextContent(C.states.linked!);
     expect(item('plugins')).toHaveTextContent('read-only');
     expect(item('mcp')).toHaveTextContent(C.states.refreshed!);
-    expect(item('mcp')).toHaveTextContent('Left out because they hold a sign-in (env or headers): withEnv.');
+    expect(item('mcp')).toHaveTextContent(C.mcpLeft('withEnv'));
     expect(item('mcp').querySelector('button')).toBeNull(); // nothing to re-link: it is rebuilt by the app
   });
 
