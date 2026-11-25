@@ -35,6 +35,7 @@ function setup(overrides: Partial<SupervisorDeps> = {}) {
     isPidAlive: () => false,
     killPid: vi.fn(),
     proveHost: async () => true,
+    isHostPid: async () => true,
     ping: async () => true,
     now: () => clock,
     log: () => {},
@@ -43,6 +44,9 @@ function setup(overrides: Partial<SupervisorDeps> = {}) {
   const sup = new HostSupervisor(deps, { baseMs: 500, maxMs: 30_000, stableResetMs: 60_000, pingIntervalMs: 5_000, pingMaxMisses: 3, stopGraceMs: 5_000, resumeGraceMs: 30_000, clockJumpMs: 30_000, suspendMaxAwakeMs: 120_000 });
   return { sup, deps, children, command, tick: (ms: number) => { clock += ms; } };
 }
+
+/** host.json as the old host left it on the first read; later reads (the new host's lockfile) are not in this fake. */
+function staleOnce<T>(lock: T): () => Promise<T | null> { let first = true; return async () => { if (first) { first = false; return lock; } return null; }; }
 
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
@@ -67,7 +71,7 @@ describe('HostSupervisor', () => {
     const killPid = vi.fn((_pid: number, signal: string) => { if (signal === 'SIGKILL') alive = false; });
     const ping = vi.fn(async () => false);
     const { sup, children } = setup({
-      hostToken: () => 'mine', proveHost: async () => true, readLock: async () => ({ pid: 42, port: 4200 }), isPidAlive: (pid) => (pid === 42 ? alive : false), killPid, ping,
+      hostToken: () => 'mine', proveHost: async () => true, readLock: staleOnce({ pid: 42, port: 4200 }), isPidAlive: (pid) => (pid === 42 ? alive : false), killPid, ping,
       waitForLock: async (pid) => (pid === undefined ? null : { pid, port: 4000 + pid }),
     });
     const started = sup.start();
@@ -83,7 +87,7 @@ describe('HostSupervisor', () => {
     const killPid = vi.fn((_pid: number, signal: string) => { if (signal === 'SIGKILL') alive = false; });
     const ping = vi.fn(async () => true);
     const { sup, children } = setup({
-      hostToken: () => 'mine', proveHost: async (port) => port !== 4200, readLock: async () => ({ pid: 42, port: 4200 }), isPidAlive: (pid) => (pid === 42 ? alive : false), killPid, ping,
+      hostToken: () => 'mine', proveHost: async (port) => port !== 4200, readLock: staleOnce({ pid: 42, port: 4200 }), isPidAlive: (pid) => (pid === 42 ? alive : false), killPid, ping,
       waitForLock: async (pid) => (pid === undefined ? null : { pid, port: 4000 + pid }),
     });
     const started = sup.start();
@@ -106,7 +110,7 @@ describe('HostSupervisor', () => {
     const killPid = vi.fn((_pid: number, signal: string) => { if (signal === 'SIGKILL') alive = false; });
     const ping = vi.fn(async () => true);
     const proveHost = vi.fn(async (port: number) => port !== 4200);
-    const { sup } = setup({ hostToken: () => 'mine', proveHost, readLock: async () => ({ pid: 42, port: 4200, token: 'legacy' }), isPidAlive: (pid) => (pid === 42 ? alive : false), killPid, ping, waitForLock: async (pid) => (pid === undefined ? null : { pid, port: 4000 + pid }) });
+    const { sup } = setup({ hostToken: () => 'mine', proveHost, readLock: staleOnce({ pid: 42, port: 4200, token: 'legacy' }), isPidAlive: (pid) => (pid === 42 ? alive : false), killPid, ping, waitForLock: async (pid) => (pid === undefined ? null : { pid, port: 4000 + pid }) });
     const started = sup.start();
     await vi.advanceTimersByTimeAsync(5_000);
     await expect(started).resolves.toEqual({ port: 4100, token: 'mine' });
@@ -130,6 +134,35 @@ describe('HostSupervisor', () => {
     expect(children[0]?.signals).toContain('SIGKILL');
   });
 
+  it('IDX-1411: a spawn proof that never answers stops at a wall-clock deadline (not attempts x timeout) and kills the child', async () => {
+    const proveHost = vi.fn(() => new Promise<boolean>(() => undefined));
+    const { sup, children } = setup({ hostToken: () => 'mine', proveHost, waitForLock: async (pid) => (pid === undefined ? null : { pid, port: 4321 }) });
+    void sup.start();
+    await vi.advanceTimersByTimeAsync(10_500);
+    expect(children[0]?.signals).toContain('SIGKILL');
+    expect(proveHost.mock.calls.length).toBeLessThanOrEqual(2); // one per child (the restart spawns a second child at 10.5 s)
+  });
+
+  it('IDX-1411: each spawn proof attempt re-reads host.json (the host may rewrite it) and checks the child pid', async () => {
+    let reads = 0;
+    const readLock = vi.fn(async () => { reads += 1; return reads === 1 ? null : reads === 2 ? { pid: 777, port: 1111 } : { pid: 100, port: 2222 }; });
+    const proveHost = vi.fn(async (port: number) => port === 2222);
+    const { sup } = setup({ hostToken: () => 'mine', readLock, proveHost, waitForLock: async (pid) => (pid === undefined ? null : { pid, port: 1111 }) });
+    const started = sup.start();
+    await vi.advanceTimersByTimeAsync(2_000);
+    await expect(started).resolves.toEqual({ port: 2222, token: 'mine' });
+    expect(proveHost).not.toHaveBeenCalledWith(1111, 777, 'mine'); // a lock naming another pid is never proven for the child
+  });
+
+  it('IDX-1411: a pid from host.json that is not an IDX host is never signalled; the lock is stale and a host is spawned', async () => {
+    const killPid = vi.fn();
+    const { sup } = setup({ hostToken: () => 'mine', proveHost: async (port) => port !== 4200, isHostPid: async () => false, readLock: staleOnce({ pid: 42, port: 4200 }), isPidAlive: (pid) => pid === 42, killPid, waitForLock: async (pid) => (pid === undefined ? null : { pid, port: 4000 + pid }) });
+    const started = sup.start();
+    await vi.advanceTimersByTimeAsync(2_000);
+    await expect(started).resolves.toEqual({ port: 4100, token: 'mine' });
+    expect(killPid).not.toHaveBeenCalled();
+  });
+
   it('IDX-1411: a spawned host that proves itself is used with this desktop\'s token, not the lockfile\'s', async () => {
     let tries = 0;
     const proveHost = vi.fn(async () => ++tries >= 3);
@@ -141,7 +174,7 @@ describe('HostSupervisor', () => {
   });
 
   it('spawns when the lockfile host is dead and resolves with the new lockfile endpoint', async () => {
-    const { sup, children } = setup({ readLock: async () => ({ pid: 42, port: 4200, token: 'old' }) });
+    const { sup, children } = setup({ readLock: staleOnce({ pid: 42, port: 4200, token: 'old' }) });
     await expect(sup.start()).resolves.toEqual({ port: 4100, token: 't100' });
     expect(children).toHaveLength(1);
   });

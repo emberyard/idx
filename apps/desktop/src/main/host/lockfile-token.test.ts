@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { pingHost } from './host-api';
 import { proveHost } from './prove-host';
+import { isHostCommandLine, isHostProcess } from './host-pid';
 import { isPidAlive, readHostLock } from './lockfile';
 import { protocolClientFactory } from './protocol-client';
 import { HostSupervisor } from './supervisor';
@@ -110,5 +111,44 @@ describe('proveHost', () => {
     const t0 = Date.now();
     expect(await proveHost(port, 1, FULL, 400)).toBe(false);
     expect(Date.now() - t0).toBeLessThan(1500);
+  });
+});
+
+describe('which pids may be signalled', () => {
+  it('a live unrelated process is not a host and is never signalled by the supervisor', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'idx-1411-pid-'));
+    sleeper = spawn('sleep', ['30'], { stdio: 'ignore' });
+    const pid = sleeper.pid!;
+    expect(await isHostProcess(pid)).toBe(false);
+    const lockPath = join(dir, 'host.json');
+    writeFileSync(lockPath, JSON.stringify({ pid, port: 1 }));
+    const signalled: number[] = [];
+    const sup = new HostSupervisor({
+      command: () => ({ command: 'x', args: [], env: {} }) as never,
+      spawn: () => { throw new Error('no spawn in this test'); },
+      readLock: () => readHostLock(lockPath),
+      hostToken: () => FULL,
+      waitForLock: async () => null,
+      isPidAlive: (p) => isPidAlive(p),
+      killPid: (p) => { signalled.push(p); },
+      proveHost: async () => false,
+      isHostPid: (p) => isHostProcess(p),
+      ping: async () => false,
+      now: Date.now,
+      log: () => undefined,
+    }, { baseMs: 10, maxMs: 20, stableResetMs: 100, pingIntervalMs: 60_000, pingMaxMisses: 3, stopGraceMs: 10, resumeGraceMs: 10, clockJumpMs: 10_000, suspendMaxAwakeMs: 10_000 });
+    void sup.start().catch(() => undefined);
+    await new Promise((r) => setTimeout(r, 500));
+    await sup.stop().catch(() => undefined);
+    expect(signalled).not.toContain(pid);
+    expect(isPidAlive(pid)).toBe(true);
+  });
+
+  it('a process whose command line names the host entry is recognised', async () => {
+    expect(isHostCommandLine('/x/node_modules/@idx/host/dist/main.js')).toBe(true);
+    expect(isHostCommandLine('sleep 30')).toBe(false);
+    sleeper = spawn(process.execPath, ['-e', 'setInterval(()=>{},1e6)', '/x/node_modules/@idx/host/dist/main.js'], { stdio: 'ignore' });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(await isHostProcess(sleeper.pid!)).toBe(true);
   });
 });
