@@ -756,7 +756,7 @@ b, strong, .rich strong { font-weight: 600; }
 /* Messages: yours is a raised bubble at the right; the agent's answer is plain reading text. 24 px between turns. */
 .thread-fill { gap: calc(var(--s) * 5); width: 100%; max-width: var(--read); margin-left: auto; margin-right: auto; }
 .msg-user { background: var(--idx-card); border: 0; border-radius: calc(var(--s) * 4); padding: calc(var(--s) * 2.5) calc(var(--s) * 3.5); max-width: min(var(--idx-size-phone-bubble-max), 85%); }
-.msg-agent { animation: msg-in var(--idx-motion-base) var(--ease-out) both; }
+.msg-agent { animation: msg-in var(--idx-motion-base) var(--ease-out) backwards; }
 @keyframes msg-in { from { opacity: 0; transform: translateY(calc(var(--s) * 1)); } }
 
 /* The message box: one raised box above the safe area. The field on top; under it + at the left, what the chat runs on, the mic slot and Send. */
@@ -825,7 +825,7 @@ b, strong, .rich strong { font-weight: 600; }
 .split-main .bar { padding-left: var(--gap); padding-right: var(--gap); }
 .split-main .banner { padding-top: calc(var(--s) * 2.5); }
 .split-empty { flex: 1; display: flex; justify-content: center; align-items: flex-start; padding: 30vh var(--gap) var(--gap); }
-.split-empty-body { display: flex; flex-direction: column; align-items: center; gap: calc(var(--s) * 3); max-width: calc(var(--s) * 110); text-align: center; animation: msg-in var(--idx-motion-base) var(--ease-out) both; }
+.split-empty-body { display: flex; flex-direction: column; align-items: center; gap: calc(var(--s) * 3); max-width: calc(var(--s) * 110); text-align: center; animation: msg-in var(--idx-motion-base) var(--ease-out) backwards; }
 .split-empty-mark { display: grid; place-items: center; width: calc(var(--s) * 12); height: calc(var(--s) * 12); border-radius: calc(var(--s) * 3); background: var(--idx-card); border: var(--line); color: var(--idx-muted-foreground); }
 .split-empty h1 { margin: calc(var(--s) * 2) 0 0; font-size: var(--idx-ios-title); line-height: var(--idx-ios-leading-title); font-weight: 600; letter-spacing: -0.022em; }
 .split-empty p { margin: 0; color: var(--idx-muted-foreground); font-size: var(--idx-ios-subhead); line-height: var(--idx-ios-leading-subhead); }
@@ -917,7 +917,7 @@ b, strong, .rich strong { font-weight: 600; }
 /* IDX-1256: a voice note is a state of the message box, not a second box. The lane covers the box at the same size (nothing jumps):
    Cancel at the left, the dot, timer and level in the middle, Done where Send sits. */
 .composer-box { position: relative; }
-.composer-box > .voice-lane { position: absolute; inset: 0; z-index: 1; margin: 0; border: 0; border-radius: inherit; background: var(--idx-card); padding: 0 calc(var(--s) * 1.5) 0 calc(var(--s) * 1); gap: calc(var(--s) * 2.5); animation: msg-in var(--idx-motion-fast) var(--ease-out) both; }
+.composer-box > .voice-lane { position: absolute; inset: 0; z-index: 1; margin: 0; border: 0; border-radius: inherit; background: var(--idx-card); padding: 0 calc(var(--s) * 1.5) 0 calc(var(--s) * 1); gap: calc(var(--s) * 2.5); animation: msg-in var(--idx-motion-fast) var(--ease-out) backwards; }
 .composer-box > .voice-lane.is-cancel { background: var(--idx-danger-surface); }
 .composer-box > .voice-lane .voice-lane-actions { display: contents; }
 .composer-box > .voice-lane [data-testid='voice-cancel'] { order: -1; }
@@ -974,11 +974,12 @@ b, strong, .rich strong { font-weight: 600; }
 @keyframes screen-in { from { opacity: 0; transform: translateX(calc(var(--s) * 6)); } }
 @keyframes fade-in { from { opacity: 0; } }
 @media (max-width: 767px) {
-  .screen-host > .screen-chat, .screen-host > .screen-edge, .screen-host > .screen-settings, .screen-host > .screen-form { animation: screen-in var(--idx-motion-panel) var(--ease-out) both; }
+  .screen-host > .screen-chat, .screen-host > .screen-edge, .screen-host > .screen-settings, .screen-host > .screen-form { animation: screen-in var(--idx-motion-panel) var(--ease-out) backwards; }
   .screen-host > .screen-root { animation: fade-in var(--idx-motion-base) var(--ease-out) both; }
 }
 .msg-streaming { animation: fade-in var(--idx-motion-stream-fade) var(--ease-out) both; }
-.needs-card, .dock-card .card { animation: msg-in var(--idx-motion-base) var(--ease-out) both; }
+/* IDX-1408: entrances fill backwards only. A transform animation still filling after it ends makes the card the containing block of its fixed Deny / Allow row (see fixedTrap.test.ts). */
+.needs-card, .dock-card .card { animation: msg-in var(--idx-motion-base) var(--ease-out) backwards; }
 .needs-card[data-leaving], .dock-card .card[data-leaving] { animation: card-out var(--idx-motion-panel) var(--ease-out) both; pointer-events: none; }
 @keyframes card-out { to { opacity: 0; transform: translateY(calc(var(--s) * -1)) scale(0.98); } }
 
