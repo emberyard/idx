@@ -2,6 +2,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
 import type { HookCallback } from '@anthropic-ai/claude-agent-sdk';
+import { CLAUDE_PROTECTED_PATHS } from '@idx/protocol/config';
 import { FILE_TOOLS } from './files-changed.js';
 import { isObj } from './mapper.js';
 
@@ -95,8 +96,13 @@ function realOf(p: string): string {
   }
 }
 
-/** Any `.claude` folder in the path: IDX's own safeguard zone (settings, hooks, agents). */
-const inClaudeDir = (p: string): boolean => p.split(/[\\/]+/).includes('.claude');
+/** A path Claude Code itself never auto-approves (`CLAUDE_PROTECTED_PATHS`), compared lower-case: `.claude`, `.git`, shell rc files, ... */
+function isProtectedPath(p: string): boolean {
+  const norm = p.toLowerCase().split(/[\\/]+/).join('/');
+  const segs = norm.split('/');
+  if (CLAUDE_PROTECTED_PATHS.files.includes(segs[segs.length - 1] as never)) return true;
+  return CLAUDE_PROTECTED_PATHS.dirs.some((d) => `/${norm}/`.includes(`/${d}/`));
+}
 
 /**
  * Does one path rule cover this file, never looser than the CLI? `//abs` = absolute, `~/x` = home, `/x` = the project root
@@ -125,10 +131,10 @@ export function ruleCoversPath(spec: string, file: unknown, cwd: string, home: s
 /**
  * Does the user's own allow list already cover this edit? Only then is it left to the CLI. Never looser than Claude Code:
  * only `Edit(path)` takes a path (a Write/MultiEdit/NotebookEdit rule counts only with no specifier), only a bare `Edit`
- * (no specifier) means everywhere, and nothing under a `.claude` folder is ever skipped.
+ * (no specifier) means everywhere, and a path the CLI itself protects (`CLAUDE_PROTECTED_PATHS`: `.claude`, `.git`, rc files, ...) is never skipped.
  */
 export function editAllowed(paths: readonly string[], tool: string, file: unknown, cwd: string, read: ReadSettings = readJson, home?: string): boolean {
-  if (typeof file === 'string' && (inClaudeDir(file) || inClaudeDir(realOf(isAbsolute(file) ? file : resolve(cwd, file))))) return false;
+  if (typeof file === 'string' && (isProtectedPath(file) || isProtectedPath(realOf(isAbsolute(file) ? file : resolve(cwd, file))))) return false;
   return editRules(paths, read).some((r) => {
     if (r.tool !== tool && r.tool !== 'Edit') return false;
     if (r.spec === null) return true;

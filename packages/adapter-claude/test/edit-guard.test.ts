@@ -67,6 +67,18 @@ describe('ask-mode guard (regression: a plugin hook answering "allow" let edits 
       expect(await hook(pre('Write', 'default', f), 't', { signal })).toEqual(ASK);
     }
   });
+  it('the CLI\'s own protected paths always ask, case-insensitively, even under a bare Edit (IDX-1411 round 2)', async () => {
+    const files: Record<string, unknown> = { '/home/.claude/settings.json': { permissions: { allow: ['Edit', 'Write'] } } };
+    const hook = askModeGuardHook('/proj', (p) => files[p], '/home');
+    for (const f of ['/proj/.git/config', '/proj/.GIT/HEAD', '/proj/.husky/pre-commit', '/proj/.vscode/tasks.json', '/proj/.idea/a.xml', '/proj/.devcontainer/d.json',
+      '/proj/.config/git/ignore', '/proj/.zshrc', '/proj/.BashRC', '/proj/.profile', '/proj/.envrc', '/proj/.npmrc', '/proj/.yarnrc.yml', '/proj/.pnpmfile.cjs',
+      '/proj/.mcp.json', '/proj/.claude.json', '/proj/.gitconfig', '/proj/.gitmodules', '/proj/.pre-commit-config.yaml', '/proj/lefthook.yml', '/proj/sub/.Zprofile']) {
+      expect(await hook(pre('Edit', 'default', f), 't', { signal }), f).toEqual(ASK);
+      expect(await hook(pre('Write', 'default', f), 't', { signal }), f).toEqual(ASK);
+    }
+    expect(await hook(pre('Edit', 'default', '/proj/src/gitignore-notes.ts'), 't', { signal })).toEqual({ continue: true });
+    expect(await hook(pre('Edit', 'default', '/proj/.github/x.yml'), 't', { signal })).toEqual({ continue: true });
+  });
   it('a /path rule is anchored at ~/.claude in user settings and at the project root in project settings', async () => {
     const files: Record<string, unknown> = { '/home/.claude/settings.json': { permissions: { allow: ['Edit(/docs/**)'] } } };
     const hook = askModeGuardHook('/proj', (p) => files[p], '/home');

@@ -382,6 +382,24 @@ export const RPC_TIMEOUT_MS = 30_000;
 export const MESSAGE_PAGE_SIZE = 200;
 export const SANDBOX_SLUG_MAX = 60;
 export const DEFAULT_PROFILE_ID = 'personal';
+
+/**
+ * IDX-1411: the paths Claude Code itself never auto-approves (code.claude.com/docs/en/permission-modes, "Protected paths", read 25 Nov 2026).
+ * The Ask-first edit guard always asks for these, whatever allow rule matches. Names are compared lower-case; a directory matches
+ * anywhere in the path. The CLI's small exemptions (`.claude/worktrees/`, plan and agent-memory files) are NOT copied: asking is the safe side.
+ */
+export const CLAUDE_PROTECTED_PATHS = {
+  dirs: ['.git', '.config/git', '.vscode', '.idea', '.husky', '.cargo', '.devcontainer', '.yarn', '.mvn', '.claude'],
+  files: [
+    '.gitconfig', '.gitmodules',
+    '.bashrc', '.bash_profile', '.bash_login', '.bash_aliases', '.bash_logout', '.zshrc', '.zprofile', '.zshenv', '.zlogin', '.zlogout', '.profile', '.envrc',
+    '.npmrc', '.yarnrc', '.yarnrc.yml', '.pnp.cjs', '.pnp.loader.mjs', '.pnpmfile.cjs', 'bunfig.toml', '.bunfig.toml',
+    '.bazelrc', '.bazelversion', '.bazeliskrc',
+    '.pre-commit-config.yaml', 'lefthook.yml', 'lefthook.yaml', '.lefthook.yml', '.lefthook.yaml',
+    'gradle-wrapper.properties', 'maven-wrapper.properties', '.devcontainer.json', '.ripgreprc', 'pyrightconfig.json',
+    '.mcp.json', '.claude.json', 'remote-settings.json',
+  ],
+} as const;
 /** A chat's title until its first prompt names it. Older chats may still carry LEGACY_DEFAULT_SESSION_TITLES. */
 export const DEFAULT_SESSION_TITLE = 'New chat';
 /**
