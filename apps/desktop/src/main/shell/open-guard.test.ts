@@ -137,7 +137,7 @@ describe('IDX-1333 a bundle or a runnable is revealed in Finder, never opened', 
 
 describe('IDX-1410 plain text with no app of its own opens in the text editor, never through the type lookup', () => {
   const textDeps = () => ({ ...deps(), openText: vi.fn(async (_p: string) => true) });
-  it.each([['tasks/b85740z0m.output'], ['logs/run.log'], ['logs/NOTES'], ['logs/job.stderr'], ['logs/RUN.OUTPUT']])('%s → openText, openPath never called', async (rel) => {
+  it.each([['tasks/b85740z0m.output'], ['logs/run.out'], ['logs/NOTES'], ['logs/job.stderr'], ['logs/RUN.OUTPUT']])('%s → openText, openPath never called', async (rel) => {
     const p = file(`plain/${rel}`, 'step 1/40\n');
     const d = textDeps();
     expect(await decideOpen(p, d)).toEqual({ kind: 'text', path: p });
@@ -150,6 +150,10 @@ describe('IDX-1410 plain text with no app of its own opens in the text editor, n
     const md = file('plain/readme.md', '# hi');
     await guardedOpenPath(md, d);
     expect(d.openPath).toHaveBeenCalledWith(md);
+    // A .log has an app on macOS (Console, or the person's choice): it keeps it.
+    const log = file('plain/server.log', 'x');
+    await guardedOpenPath(log, d);
+    expect(d.openPath).toHaveBeenCalledWith(log);
     expect(await decideOpen(dir('plain/folder'), d)).toEqual({ kind: 'reveal', path: join(T, 'plain/folder') });
     const exe = file('plain/run-me', '#!/bin/sh\necho hi', 0o755);
     expect(await decideOpen(exe, d)).toEqual({ kind: 'reveal', path: exe });
