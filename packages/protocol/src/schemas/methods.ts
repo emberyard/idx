@@ -1110,6 +1110,8 @@ export const methods = {
   'chatAgents.list': { params: Empty, result: z.array(ChatAgentProc) },
   /** IDX-1399: one SIGTERM to one listed program, only when a fresh scan still shows it (same pid, start time and chat). */
   'chatAgents.stop': { params: z.object({ sessionId: Id, pid: z.number().int().positive() }).strict(), result: z.object({ stopped: z.boolean() }) },
+  /** IDX-1421: the STATUS.log of one listed program (only the path the host itself found), newest part, redacted. `found` false = nothing read. */
+  'chatAgents.readLog': { params: z.object({ sessionId: Id, pid: z.number().int().positive() }).strict(), result: z.object({ found: z.boolean(), text: z.string(), bytes: z.number(), cut: z.boolean() }) },
   'snooze.list': { params: Empty, result: z.array(Snooze) },
   'snooze.set': { params: SnoozeSetParams, result: z.array(Snooze) },
   /** Wake now: the chat is back in its list with the New reply dot (`quiet` = without the dot: Undo of a snooze). */

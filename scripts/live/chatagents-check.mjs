@@ -10,7 +10,8 @@
 //   2. the Details top line says "3 agents working", never "Ready … Nothing needs you";
 //   3. the background strip counts them ("3 running") and the sidebar row reads Working;
 //   4. a lane that writes DONE and exits flips to Finished; Stop on the job (after its confirm) ends only that pid;
-//   5. pictures at 1440x900, 2576x1449 and 3840x2160, dark and light, go to outDir.
+//   5. Open log shows the STATUS.log inside IDX's Logs view, never the Mac's own app (IDX-1421);
+//   6. pictures at 1440x900, 2576x1449 and 3840x2160, dark and light, go to outDir.
 // `--before`: the same seeding against an older build, pictures only (no checks fail). Exit 0 only when every check passes.
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -26,7 +27,8 @@ const DIR = mkdtempSync(join(tmpdir(), 'idx-chatagents-scratch-'));
 const PORTS = await livePorts(['cdp', 'inspector', 'renderer']);
 const { list, check } = results();
 const A = 'window.__idxTest.actions';
-const LEAD = 'chat-lead-1399';
+// Unique per run: two runs at once (before and after builds) must not list each other's lanes (every scratch app scans the same process list).
+const LEAD = `chat-lead-1399-${process.pid}`;
 const SIZES = [[1440, 900], [2576, 1449], [3840, 2160]];
 
 // A fake agent CLI: a node script named `claude`, so the process list reads `node …/bin/claude -p <prompt> --model <m>` like a real lane.
@@ -132,6 +134,39 @@ try {
   check('3 the background strip counts them', /3 running/.test(f1.strip), f1.strip);
   check('3 the sidebar row reads Working', !!f1.side && /Working/.test(f1.side), f1.side);
   await shotAll('running');
+
+  step('open log');
+  // IDX-1421: Open log shows the STATUS.log inside IDX (the Logs view under the row), never the Mac's own app (Console for a .log).
+  // Opening is stubbed in a scratch run (stealth.cjs records it in __idxOpenedPaths), so the before build is safe to click too.
+  const auditPid = f1.rows.find((r) => /Security audit of the host/.test(r.text))?.pid;
+  const openedBefore = await run.main.eval('globalThis.__idxOpenedPaths.length');
+  await M.eval(`document.querySelector('[data-info-block=agents] [data-chat-agent="${auditPid}"] [data-chat-agent-log]')?.click(); 0`);
+  await until('log lines in IDX', () => M.eval(`document.querySelectorAll('[data-info-block=agents] [data-chat-agent="${auditPid}"] [data-testid=log-viewer-lines] [data-log-line]').length >= 3`), 8000).catch(() => undefined);
+  await sleep(600);
+  const logFacts = {
+    lines: await M.eval(`[...document.querySelectorAll('[data-info-block=agents] [data-chat-agent="${auditPid}"] [data-log-line]')].map((l) => l.innerText.trim())`),
+    expanded: await M.eval(`document.querySelector('[data-info-block=agents] [data-chat-agent="${auditPid}"] [data-chat-agent-log]')?.getAttribute('aria-expanded')`),
+    opened: (await run.main.eval('globalThis.__idxOpenedPaths')).slice(openedBefore),
+  };
+  writeFileSync(join(OUT, 'facts-open-log.json'), JSON.stringify(logFacts, null, 2));
+  if (!BEFORE) {
+    check('5 Open log shows the lane\'s STATUS.log lines inside IDX (Logs view under the row)', logFacts.lines.length >= 3 && logFacts.lines.some((l) => /found 2 issues so far/.test(l)) && logFacts.expanded === 'true', logFacts);
+    check('5 Open log hands nothing to the Mac\'s own app', logFacts.opened.length === 0, logFacts.opened);
+  }
+  // A window resize can move Details (side panel / drawer) and rebuild its rows: open the log again at each size if it closed.
+  const reopenLog = async () => {
+    await M.eval(`(() => { const b = document.querySelector('[data-info-block=agents] [data-chat-agent="${auditPid}"] [data-chat-agent-log]'); if (b && b.getAttribute('aria-expanded') !== 'true') b.click(); })(); 0`);
+    await until('log lines again', () => M.eval(`document.querySelectorAll('[data-info-block=agents] [data-chat-agent="${auditPid}"] [data-log-line]').length >= 3`), 8000).catch(() => undefined);
+    await M.eval(`document.querySelector('[data-info-block=agents] [data-chat-agent="${auditPid}"] [data-testid=log-viewer-lines]')?.scrollIntoView({ block: 'center' }); 0`);
+    await sleep(300);
+  };
+  for (const [w, h] of SIZES) {
+    await setBounds(w, h);
+    await reopenLog();
+    for (const t of ['dark', 'light']) { await theme(t); await sleep(400); await M.shot(join(OUT, `open-log-${t}-${w}.png`)); }
+  }
+  // Close it again so the later pictures and checks see the rows as before.
+  if (logFacts.expanded === 'true') await M.eval(`document.querySelector('[data-info-block=agents] [data-chat-agent="${auditPid}"] [data-chat-agent-log]')?.click(); 0`);
 
   step('finish a lane');
   writeFileSync(join(lanes.fix, 'FINISH'), '');

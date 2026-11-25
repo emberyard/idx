@@ -1,6 +1,7 @@
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { APPROVALS, PROVENANCE } from '#config';
+import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { ApprovalRow } from './ApprovalRow';
@@ -8,12 +9,16 @@ import { TurnAuthor } from './TurnAuthor';
 
 const long = `${'echo hello '.repeat(12)}\nsecond line`;
 const part = (command: string) => ({ type: 'notice' as const, kind: 'info' as const, title: APPROVALS.copy.bypassAllowed, approval: { command, level: 'caution' as const, reason: 'Runs code', ruleId: 'bash.exec' } });
+/** IDX-1421: the row a request leaves after it ran in Run without asking (no card ever waited). The host stores it as serious. */
+const ranPart = { type: 'notice' as const, kind: 'info' as const, tone: 'warning' as const, title: BYPASS_HELD.copy.ranTitle(BYPASS_HELD.categories['app-data'].label),
+  bypassRan: { kinds: ['app-data'] }, approval: { command: 'sqlite3 -readonly "$DB" "select 1"', level: 'serious' as const, reason: 'Reads IDX\'s own database', ruleId: 'app-data' } };
 
 describe('ticket 824 approval row', () => {
-  it('says who, how risky, why and what, without opening; opens to the whole command and the rule', async () => {
+  it('says who, why and what, without opening; opens to the whole command and the rule', async () => {
     const { container, user } = renderWithIdx(<ApprovalRow part={part(long)} id="n1" />);
     expect(screen.getByText(APPROVALS.copy.bypassAllowed)).toBeInTheDocument();
-    expect(container.querySelector('[data-approval-level]')?.textContent).toBe(APPROVALS.copy.levelWords.caution);
+    // IDX-1421: nothing waited, so no risk word.
+    expect(container.querySelector('[data-approval-level]')).toBeNull();
     expect(container.querySelector('[data-approval-reason]')?.textContent).toContain('Runs code');
     expect(container.querySelector('[data-approval-command]')?.textContent).toContain('echo hello');
     expect(container.querySelector('[data-approval-full]')).toBeNull();
@@ -25,6 +30,24 @@ describe('ticket 824 approval row', () => {
     const { container } = renderWithIdx(<ApprovalRow part={part('ls')} id="n2" />);
     expect(container.querySelector('[data-approval-command]')?.textContent).toBe('ls');
     expect(screen.getByRole('button')).toBeDisabled();
+  });
+});
+
+describe('IDX-1421 a request that ran in Run without asking', () => {
+  it('is a neutral line: no risk word, no red shield, plain weight; the reason stays', () => {
+    const { container } = renderWithIdx(<ApprovalRow part={ranPart} id="n3" />);
+    const row = container.querySelector('[data-approval-row]')!;
+    expect(row.textContent).toContain(BYPASS_HELD.copy.ranTitle(BYPASS_HELD.categories['app-data'].label));
+    expect(row.textContent).not.toContain(APPROVALS.copy.levelWords.serious);
+    expect(container.querySelector('[data-approval-level]')).toBeNull();
+    expect(container.querySelector('[data-approval-reason]')?.textContent).toContain('Reads IDX');
+    expect(row.querySelector('.text-error-foreground, .text-danger, .text-danger-text')).toBeNull();
+    expect(row.querySelector('.font-medium')).toBeNull();
+  });
+  it('a row after a card the person answered keeps its risk word', () => {
+    const answered = { type: 'notice' as const, kind: 'info' as const, title: 'Allowed by you', approval: { command: 'rm -rf build', level: 'serious' as const, reason: 'Deletes files' } };
+    const { container } = renderWithIdx(<ApprovalRow part={answered} id="n4" />);
+    expect(container.querySelector('[data-approval-level]')?.textContent).toBe(APPROVALS.copy.levelWords.serious);
   });
 });
 

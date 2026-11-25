@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { closeSync, constants, fstatSync, openSync, readSync, statSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { classify, lastStatusLine, parseLsofCwd, parseScan, pickChatPrograms, type ScanRow } from '@idx/protocol/chat-agents';
@@ -20,7 +20,7 @@ export interface ChatAgentsDeps {
   /** Seams for tests. */
   ps?: (() => Promise<{ plain: string; withEnv: string } | null>) | undefined;
   cwds?: ((pids: readonly number[]) => Promise<Map<number, string>>) | undefined;
-  readStatus?: ((path: string) => { text: string; mtimeMs: number } | null) | undefined;
+  readStatus?: ((path: string, maxBytes?: number) => { text: string; mtimeMs: number; size?: number } | null) | undefined;
   kill?: ((pid: number) => void) | undefined;
   setInterval?: ((fn: () => void, ms: number) => unknown) | undefined;
   clearInterval?: ((t: unknown) => void) | undefined;
@@ -49,19 +49,20 @@ async function realCwds(pids: readonly number[]): Promise<Map<number, string>> {
   return out ? parseLsofCwd(out) : new Map();
 }
 
-/** The tail of a status file and when it was written. Only a regular file; at most `statusTailBytes`. */
-function realReadStatus(path: string): { text: string; mtimeMs: number } | null {
+/** The tail of a status file and when it was written. Only a regular file; at most `maxBytes` (default `statusTailBytes`). */
+function realReadStatus(path: string, maxBytes: number = CHAT_AGENTS.statusTailBytes): { text: string; mtimeMs: number; size: number } | null {
   let fd: number | undefined;
   try {
     // A FIFO or device named STATUS.log must never block the host: only a regular file is opened, and never waiting.
-    if (!statSync(path).isFile()) return null;
-    fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
+    // A symlink named STATUS.log is never followed (lstat here, O_NOFOLLOW below).
+    if (!lstatSync(path).isFile()) return null;
+    fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
     const st = fstatSync(fd);
     if (!st.isFile()) return null;
-    const len = Math.min(CHAT_AGENTS.statusTailBytes, st.size);
+    const len = Math.min(maxBytes, st.size);
     const buf = Buffer.alloc(len);
     readSync(fd, buf, 0, len, st.size - len);
-    return { text: buf.toString('utf8'), mtimeMs: st.mtimeMs };
+    return { text: buf.toString('utf8'), mtimeMs: st.mtimeMs, size: st.size };
   } catch {
     return null;
   } finally {
@@ -182,6 +183,26 @@ export class ChatAgentsService {
     if (body === this.lastSent) return;
     this.lastSent = body;
     this.d.changed(items);
+  }
+
+  /**
+   * IDX-1421: Open log. The STATUS.log of one listed program, read in IDX (the Logs view) instead of handing a `.log` to the Mac's own app
+   * (Console). Only the path this service found for that pid and chat is read, never a path from the window; the newest
+   * `logTailBytes`, a regular file only, each line redacted like the status line. A cut first line (the tail started mid-line) is dropped.
+   */
+  readLog(sessionId: string, pid: number): { found: boolean; text: string; bytes: number; cut: boolean } {
+    const none = { found: false, text: '', bytes: 0, cut: false };
+    const e = [...this.entries.values()].find((x) => x.item.sessionId === sessionId && x.item.pid === pid);
+    const path = e?.item.statusPath;
+    if (!path) return none;
+    const s = (this.d.readStatus ?? realReadStatus)(path, CHAT_AGENTS.logTailBytes);
+    if (!s) return none;
+    const bytes = s.size ?? Buffer.byteLength(s.text);
+    const cut = bytes > CHAT_AGENTS.logTailBytes;
+    // Redacted as one text (a key printed over several lines is matched BEGIN to END), then the cut first line is dropped.
+    const lines = redact(s.text, { home: this.home }).split('\n');
+    if (cut) lines.shift();
+    return { found: true, text: lines.join('\n'), bytes, cut };
   }
 
   /**

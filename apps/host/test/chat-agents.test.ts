@@ -86,6 +86,27 @@ describe('IDX-1399 ChatAgentsService', () => {
     expect(h.killed).toEqual([700]);
   });
 
+  it('IDX-1421: Open log reads only the STATUS.log the scan found for that chat and pid, redacted; anything else reads nothing', async () => {
+    const h = harness([lane, stranger]);
+    h.files.set('/Users/me/lanes/p700/STATUS.log', { text: '09:00 start in /Users/me/lanes/p700\n09:10 token sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789\n09:20 found 3 issues\n', mtimeMs: h.now });
+    await h.svc.list();
+    const r = h.svc.readLog(LEAD, 700);
+    expect(r).toMatchObject({ found: true, cut: false });
+    expect(r.text).toContain('09:00 start in ~/lanes/p700');
+    expect(r.text).toContain('09:20 found 3 issues');
+    expect(r.text).not.toContain('sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789');
+    expect(r.text).not.toContain('/Users/me');
+    // A key printed over several lines is hidden as a whole, not only its first line.
+    h.files.set('/Users/me/lanes/p700/STATUS.log', { text: 'before\n-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7\n-----END PRIVATE KEY-----\nafter\n', mtimeMs: h.now });
+    const k = h.svc.readLog(LEAD, 700).text;
+    expect(k).not.toContain('MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7');
+    expect(k).toContain('after');
+    // Another chat's program, a pid never listed, a program with no STATUS.log: nothing read.
+    expect(h.svc.readLog('other-app-chat', 800).found).toBe(false);
+    expect(h.svc.readLog(LEAD, 601).found).toBe(false);
+    expect(h.svc.readLog(LEAD, 999).found).toBe(false);
+  });
+
   it('a process list that cannot be read keeps the last answer', async () => {
     const h = harness([lane]);
     await h.svc.list();

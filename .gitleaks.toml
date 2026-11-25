@@ -148,3 +148,10 @@ condition = "AND"
 paths = ['''^scripts/live/phone-check\.mjs$''']
 targetRules = ["generic-api-key"]
 regexes = ['''^ZEBRA-7734-secret$''']
+
+[[allowlists]]
+description = "IDX-1421 chat-agents STATUS.log redaction test: a made-up private-key block (the body is not a key)"
+condition = "AND"
+paths = ['''^apps/host/test/chat-agents\.test\.ts$''']
+targetRules = ["private-key"]
+regexes = ['''(?s)^-----BEGIN PRIVATE KEY-----.*MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7.*-----END PRIVATE KEY-----$''']

@@ -29,6 +29,8 @@ export const CHAT_AGENTS = {
   statusFile: 'STATUS.log',
   doneWord: 'DONE',
   statusTailBytes: 4_096,
+  /** IDX-1421: Open log reads at most this much of the newest part of a STATUS.log (shown in IDX's Logs view). */
+  logTailBytes: 512 * 1024,
   statusLineChars: 200,
   /** A status file not written for this long reads "Quiet for N min". */
   quietAfterMs: 10 * 60_000,
@@ -65,6 +67,8 @@ export const CHAT_AGENTS = {
     startedHere: 'Started by this chat',
     lastStatus: 'Last status',
     openLog: 'Open log',
+    /** IDX-1421: Open log shows the STATUS.log inside IDX, under the row; this closes it. */
+    hideLog: 'Hide log',
     stop: 'Stop',
     stopAsk: 'Stop…',
     confirmStop: (name: string, ran: string): string => `Stop ${name}? It has been running ${ran}. Only this process gets the stop signal.`,

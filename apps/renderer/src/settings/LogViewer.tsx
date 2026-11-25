@@ -23,6 +23,18 @@ type Read = { status: 'loading' } | { status: 'ok'; rows: LogViewLine[]; bytes: 
 const levelLook = (level: string | undefined): string =>
   level === 'error' || level === 'fatal' || level === 'warn' ? 'text-foreground' : 'text-muted-foreground';
 
+/**
+ * ticket 1421: one file that is not in the app's logs folder (a worker's STATUS.log). `read` asks whoever owns the path (the host for a worker);
+ * the window never names a path. There is no picker; Show in Finder reveals that file.
+ */
+export interface LogSource {
+  /** Changes when the file changes (re-reads). */
+  key: string;
+  label: string;
+  read(): Promise<{ found: boolean; text: string; bytes: number; cut: boolean }>;
+  reveal(): void;
+}
+
 /** One read through the bridge; a bridge without `readLog` (an older preload) is a failed read, never a thrown render. */
 const readLog = (name: string): Promise<LogRead> => Promise.resolve().then(() => preload().obs.readLog(name));
 
@@ -33,17 +45,28 @@ const readLog = (name: string): Promise<LogRead> => Promise.resolve().then(() =>
  * only, and sends the folder's list with every read; this view reads nothing itself. Show in Finder stays as the secondary way out.
  * `onLoaded` fires after each finished read (the page can settle its scroll once the lines are in).
  */
-export function LogViewer({ onLoaded }: { onLoaded?: (() => void) | undefined }) {
+export function LogViewer({ onLoaded, source }: { onLoaded?: (() => void) | undefined; source?: LogSource | undefined }) {
   const [files, setFiles] = useState<string[] | null>(null);
   const [name, setName] = useState<string>(OBSERVABILITY.log.mainFile);
   const [read, setRead] = useState<Read>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const loaded = useRef(onLoaded);
   loaded.current = onLoaded;
+  const src = useRef(source);
+  src.current = source;
+  const sourceKey = source?.key ?? null;
 
   useEffect(() => {
     let alive = true;
     setRead({ status: 'loading' });
+    const one = src.current;
+    if (one) {
+      Promise.resolve().then(() => one.read()).then(
+        (r) => { if (alive) { setFiles([one.label]); setRead(r.found ? { status: 'ok', rows: parseLogText(r.text), bytes: r.bytes, cut: r.cut } : { status: 'failed' }); } },
+        () => { if (alive) { setFiles([one.label]); setRead({ status: 'failed' }); } },
+      );
+      return () => { alive = false; };
+    }
     readLog(name).then(
       (r) => {
         if (!alive) return;
@@ -56,7 +79,7 @@ export function LogViewer({ onLoaded }: { onLoaded?: (() => void) | undefined })
       () => { if (alive) { setFiles((f) => f ?? []); setRead({ status: 'failed' }); } },
     );
     return () => { alive = false; };
-  }, [name, attempt]);
+  }, [name, attempt, sourceKey]);
 
   useEffect(() => { if (read.status !== 'loading') loaded.current?.(); }, [read]);
 
@@ -80,12 +103,12 @@ export function LogViewer({ onLoaded }: { onLoaded?: (() => void) | undefined })
   return (
     <div data-testid="log-viewer" className="flex min-w-0 flex-col gap-2">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <Select label={V.pick} value={files && files.length > 0 ? name : null} onValueChange={setName} options={options} emptyText={V.none} size="sm" className="min-w-0 max-w-full w-64" testId="log-viewer-pick" loading={files === null} />
+        {source ? null : <Select label={V.pick} value={files && files.length > 0 ? name : null} onValueChange={setName} options={options} emptyText={V.none} size="sm" className="min-w-0 max-w-full w-64" testId="log-viewer-pick" loading={files === null} />}
         <Button size="sm" variant="secondary" onClick={() => setAttempt((n) => n + 1)}><RotateCw aria-hidden />{V.refresh}</Button>
         <Button size="sm" variant="quiet" disabled={rows.length === 0} onClick={() => void copyText(logRowsText(rows), 'Log')}><Copy aria-hidden />{V.copy}</Button>
-        <Button size="sm" variant="quiet" onClick={() => void Promise.resolve().then(() => preload().obs.revealLogs()).catch(() => {})}><FolderOpen aria-hidden />{V.finder}</Button>
+        <Button size="sm" variant="quiet" onClick={() => void Promise.resolve().then(() => (src.current ? src.current.reveal() : preload().obs.revealLogs())).catch(() => {})}><FolderOpen aria-hidden />{V.finder}</Button>
       </div>
-      {files !== null && files.length === 0 && read.status !== 'loading' ? <p className="type-meta text-muted-foreground">{V.none}</p>
+      {!source && files !== null && files.length === 0 && read.status !== 'loading' ? <p className="type-meta text-muted-foreground">{V.none}</p>
         : read.status === 'loading' ? <p role="status" className="type-meta text-muted-foreground">{V.loading}</p>
         : read.status === 'failed' ? <p role="alert" className="flex items-center gap-1.5 type-meta text-danger-text"><CircleAlert aria-hidden className="size-icon" />{V.failed}</p>
         : rows.length === 0 ? <p className="type-meta text-muted-foreground">{V.empty}</p>
@@ -93,7 +116,7 @@ export function LogViewer({ onLoaded }: { onLoaded?: (() => void) | undefined })
           <>
             <p className="type-meta text-muted-foreground">{whole ? V.whole(rows.length) : V.newest(rows.length)} · {formatBytes(read.bytes)}</p>
             <ol ref={listRef} onScroll={(e) => { const l = e.currentTarget; pinned.current = l.scrollHeight - l.scrollTop - l.clientHeight < 4; }}
-              data-testid="log-viewer-lines" aria-label={logLabel(name)} tabIndex={0}
+              data-testid="log-viewer-lines" aria-label={source ? source.label : logLabel(name)} tabIndex={0}
               className="max-h-[60vh] min-w-0 overflow-auto rounded-md border border-well-border bg-well py-1.5 type-code text-well-foreground">
               {rows.map((r, i) => (
                 <li key={i} data-log-line data-level={r.level} className="flex min-w-0 gap-2 px-2 [overflow-wrap:anywhere]">
