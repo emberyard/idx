@@ -12114,6 +12114,11 @@ export const ACCOUNTS = {
      * whole `enabledPlugins` block was left out of the copy, so an added account started with 0 of 19 plugins on.
      */
     idMaps: ['enabledPlugins', 'extraKnownMarketplaces'] as readonly string[],
+    /**
+     * IDX-1418: a VALUE that looks like it holds a credential (tested only, never read out or logged): a key or token flag or query
+     * parameter, a Bearer/Basic value, or user:password in a URL. An MCP server whose remaining values match is left out whole.
+     */
+    secretValuePattern: /(api[-_]?key|token|secret|password|passwd|bearer\s|basic\s|authorization)|:\/\/[^/\s:@]+:[^/\s@]+@/i,
     copy: {
       heading: 'Shares with your setup',
       modes: { share: GLOSSARY.shareMySetup, clean: 'Start clean', selected: 'Choose what to share' } as Record<'share' | 'clean' | 'selected', string>,
@@ -12145,7 +12150,8 @@ export const ACCOUNTS = {
       pluginsUnconfirmed: 'Not confirmed here: the agent\'s list commands do not show seeded plugins, so check inside a chat.',
       pluginsMissing: 'You have no plugins folder yet.',
       mcpOn: 'Your MCP servers are written to a small file in this account\'s folder at each start and passed to Claude Code.',
-      mcpLeft: (names: string) => `Shared without their sign-in keys (env and headers are left out): ${names}. If one needs its key, add that server to this account with the key.`,
+      mcpLeft: (names: string) => `Shared without their sign-in keys (headers and secret-looking env are left out): ${names}. If one needs its key, add that server to this account with the key.`,
+      mcpOut: (names: string) => `Left out whole because a setting still looks like a key: ${names}.`,
       mcpNone: 'You have no MCP servers of your own to share.',
       geminiSettingsPending: 'Copied from your settings the next time this account starts.',
       geminiSettingsOwn: (names: string) => `Kept as this account\'s own: ${names}.`,
@@ -16635,6 +16641,9 @@ export const ACCOUNT_DIAGNOSE = {
       setupGap: {
         title: (plugins: number, mcp: number): string => `${[plugins > 0 ? `${plugins} ${plugins === 1 ? 'plugin' : 'plugins'}` : '', mcp > 0 ? `${mcp} MCP ${mcp === 1 ? 'server' : 'servers'}` : ''].filter(Boolean).join(' and ')} from your setup ${plugins + mcp === 1 ? 'is' : 'are'} not in this account`,
         next: (names: string): string => `Press Repair to bring them in: ${names}. Sign-in keys (env, headers) stay out.`,
+        more: (shown: string, n: number): string => `${shown} and ${n} more`,
+        withoutKeysTitle: (n: number): string => `${n} MCP ${n === 1 ? 'server' : 'servers'} shared without ${n === 1 ? 'its' : 'their'} sign-in keys`,
+        withoutKeysNext: (names: string): string => `${names} came over without their keys (env secrets, headers), so they may not connect. If one needs its key, add that server to this account with the key.`,
         willDo: (settings: string, mcp: string): string => `Turn the missing plugins on in ${settings} (what this account set itself is kept; its own file is backed up first) and rewrite ${mcp} with your MCP servers, sign-in keys left out. Your own files are only read.`,
       },
       linkMissing: { title: (label: string): string => `Shared link missing: ${label}`, next: (label: string): string => `Press Repair to link ${label} to your own copy.`, willDo: (target: string, source: string): string => `Make a link ${target} pointing to ${source}. An existing file there is never replaced.` },

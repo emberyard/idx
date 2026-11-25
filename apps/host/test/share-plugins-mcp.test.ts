@@ -81,6 +81,39 @@ describe('IDX-1418 MCP servers are shared without their secrets', () => {
   });
 });
 
+describe('IDX-1418 review fixes', () => {
+  it('a secret inside a value (args, url) keeps the server out whole; plain env stays, secret-looking env goes', () => {
+    const r = shareableMcp(JSON.stringify({ mcpServers: {
+      argKey: { command: 'x', args: ['--api-key', 'sk-FAKE'], env: { A_TOKEN: 'FAKE' } },
+      urlTok: { type: 'http', url: 'https://x.example/mcp?token=FAKE', headers: { Authorization: 'FAKE' } },
+      userPass: { type: 'http', url: 'https://me:FAKE@x.example/mcp' },
+      plainEnv: { command: 'pencil', env: { PENCIL_HOME: '/x', DEBUG: '1', SOME_SECRET: 'FAKE', DB: 'postgres://u:FAKE@h/db' } },
+    } }));
+    expect(r.out.sort()).toEqual(['argKey', 'urlTok', 'userPass']);
+    expect(r.servers).toEqual({ plainEnv: { command: 'pencil', env: { PENCIL_HOME: '/x', DEBUG: '1' } } });
+    expect(r.left).toEqual(['plainEnv']);
+    expect(JSON.stringify(r.servers)).not.toMatch(/FAKE/);
+  });
+
+  it('at launch no settings file is created (it would block a later settings link); Repair may create one', async () => {
+    const { src, folder } = fixture();
+    mkdirSync(folder, { recursive: true });
+    expect(await syncPlugins({ folder, sourceRoot: src, mode: 'selected', selected: ['plugins'] }, 'copy', 1)).toEqual([]);
+    expect(readdirSync(folder)).toEqual([]);
+    expect((await syncPlugins({ folder, sourceRoot: src, mode: 'selected', selected: ['plugins'] }, 'own', 1)).length).toBe(3);
+    expect(readdirSync(folder).filter((n) => n.includes('idx-tmp'))).toEqual([]); // the temp file was renamed into place
+  });
+
+  it('an unreadable settings file is no plugin gap (Repair could not fix it, so it is never offered)', async () => {
+    const { home, src, folder } = fixture();
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'settings.json'), '{ not json');
+    const g = await setupGap({ folder, sourceRoot: src, claudeJson: join(home, '.claude.json'), mode: 'share' });
+    expect(g.plugins).toEqual([]);
+    expect(g.withoutKeys).toEqual(['pencil', 'treg']);
+  });
+});
+
 describe('IDX-1418 an existing account: Diagnose names the gap and Repair closes it', () => {
   /** The owner's state on 25 Nov: a stripped settings copy with no enabledPlugins, and an idx-mcp.json with only mobbin. */
   function oldAccount(folder: string) {
@@ -126,6 +159,8 @@ describe('IDX-1418 an existing account: Diagnose names the gap and Repair closes
     expect(gap?.title).toBe('2 plugins and 2 MCP servers from your setup are not in this account');
     expect(gap?.repair?.id).toBe('share-sync');
     expect(JSON.parse(readFileSync(join(a.folder!, 'idx-mcp.json'), 'utf8')).mcpServers).toEqual({ mobbin: SERVERS.mobbin }); // Diagnose only reads
+    expect(d.findings?.find((x) => x.id === 'mcp-without-keys')?.title).toBe('2 MCP servers shared without their sign-in keys');
+    expect(d.findings?.find((x) => x.id === 'mcp-without-keys')?.repair).toBeUndefined();
     const after = await accounts.repair(a.id, 'share-sync');
     expect(after.findings?.some((x) => x.id === 'setup-gap')).toBe(false);
     const mcp = readFileSync(join(a.folder!, 'idx-mcp.json'), 'utf8');

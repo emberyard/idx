@@ -325,31 +325,48 @@ export async function pluginSeed(i: { sourceRoot: string; mode: ShareMode; selec
   return { path: source, row: { ...row, state: 'linked', detail: `${S.copy.pluginsOn} ${S.copy.pluginsUnconfirmed}` } };
 }
 
-/** A copy of `v` with every key that could carry a sign-in removed at any depth (by NAME; values are never read out). */
-function withoutRisky(v: unknown): unknown {
-  if (Array.isArray(v)) return v.map(withoutRisky);
-  if (!isObj(v)) return v;
+const riskyName = (k: string): boolean => S.riskyKeys.includes(k) || S.riskyKeyPattern.test(k);
+/** A string that looks like it holds a credential (tested only, never read out): `S.secretValuePattern`, e.g. `--api-key`, `?token=`, `user:pass@`. */
+const secretLooking = (v: unknown): boolean => (typeof v === 'string' ? S.secretValuePattern.test(v) : Array.isArray(v) ? v.some(secretLooking) : isObj(v) ? Object.values(v).some(secretLooking) : false);
+
+/**
+ * One server for the account (IDX-1418): `headers` and every key-like key go; inside `env` only entries whose name and value do not look
+ * like a sign-in stay (so `PENCIL_HOME=/x` arrives, `FIGMA_TOKEN` does not). `undefined` = a value elsewhere (args, url) still looks like
+ * a credential, so the server is left out whole, as before. `stripped` = something was left out.
+ */
+function shareServer(def: Json): { def?: Json; stripped: boolean } {
+  let stripped = false;
   const out: Json = {};
-  for (const [k, child] of Object.entries(v)) if (!(S.riskyKeys.includes(k) || S.riskyKeyPattern.test(k))) out[k] = withoutRisky(child);
-  return out;
+  for (const [k, v] of Object.entries(def)) {
+    if (k === 'env' && isObj(v)) {
+      const kept = Object.fromEntries(Object.entries(v).filter(([n, x]) => !riskyName(n) && !secretLooking(x)));
+      if (Object.keys(kept).length !== Object.keys(v).length) stripped = true;
+      if (Object.keys(kept).length > 0) out.env = kept;
+    } else if (riskyName(k) || scanSettings(JSON.stringify({ [k]: v })).risky.length > 0) stripped = true;
+    else out[k] = v;
+  }
+  return secretLooking(out) ? { stripped: true } : { def: out, stripped };
 }
 
 /**
- * The `mcpServers` of the user's `.claude.json`, every server shared (IDX-1418), each without its env, headers or any key-like key.
- * A server name is a name, not a setting, so it is never a reason to leave a server out. `left` = the servers that lost a key.
+ * The `mcpServers` of the user's `.claude.json` for the account (IDX-1418): every server whose remaining values look safe, each without its
+ * sign-in keys (see `shareServer`). A server name is a name, not a setting. `left` = shared without some keys; `out` = left out whole.
  */
-export function shareableMcp(text: string): { ok: boolean; servers: Json; left: string[] } {
+export function shareableMcp(text: string): { ok: boolean; servers: Json; left: string[]; out: string[] } {
   let json: unknown;
-  try { json = JSON.parse(text); } catch { return { ok: false, servers: {}, left: [] }; }
+  try { json = JSON.parse(text); } catch { return { ok: false, servers: {}, left: [], out: [] }; }
   const all = isObj(json) && isObj(json.mcpServers) ? json.mcpServers : {};
   const servers: Json = {};
   const left: string[] = [];
+  const out: string[] = [];
   for (const [name, def] of Object.entries(all)) {
     if (!isObj(def)) continue;
-    if (scanSettings(JSON.stringify(def)).risky.length > 0) left.push(name);
-    servers[name] = withoutRisky(def);
+    const r = shareServer(def);
+    if (!r.def) { out.push(name); continue; }
+    if (r.stripped) left.push(name);
+    servers[name] = r.def;
   }
-  return { ok: isObj(json), servers, left };
+  return { ok: isObj(json), servers, left, out };
 }
 
 export interface McpShareInput { folder: string; claudeJson: string; mode: ShareMode; selected?: readonly string[] | undefined }
@@ -374,7 +391,7 @@ export async function applyMcp(i: McpShareInput, write = true): Promise<{ path?:
     await mkdir(i.folder, { recursive: true, mode: DATA_PERMISSIONS.dirMode });
     await writeFile(file, text, { mode: DATA_PERMISSIONS.fileMode });
   }
-  return { path: file, row: { ...row, state: 'refreshed', detail: `${S.copy.mcpOn}${sh.left.length > 0 ? ` ${S.copy.mcpLeft(sh.left.slice(0, 5).join(', '))}` : ''}` } };
+  return { path: file, row: { ...row, state: 'refreshed', detail: [S.copy.mcpOn, sh.left.length > 0 ? S.copy.mcpLeft(sh.left.slice(0, 5).join(', ')) : '', sh.out.length > 0 ? S.copy.mcpOut(sh.out.slice(0, 5).join(', ')) : ''].filter(Boolean).join(' ') } };
 }
 
 // ---- IDX-1418 enabled plugins and the gap Diagnose reports ----
@@ -404,7 +421,7 @@ export async function syncPlugins(i: PluginShareInput, scope: 'copy' | 'own', no
   const st = await lst(file);
   if (st?.isSymbolicLink()) return [];
   const isCopy = (await readMarker(i.folder)).copied.includes('settings');
-  if (st && !isCopy && scope === 'copy') return [];
+  if (scope === 'copy' && !(st && isCopy)) return []; // at launch: only the copy this module made; never a new file (it would block a later settings link)
   const text = st ? await readText(file) : undefined;
   if (st && text === undefined) return [];
   let cur: Json = {};
@@ -418,8 +435,11 @@ export async function syncPlugins(i: PluginShareInput, scope: 'copy' | 'own', no
   if (added.length > 0) next.enabledPlugins = { ...enabled, ...Object.fromEntries(added.map((id) => [id, mine.enabled[id]])) };
   if (addedMarkets.length > 0) next.extraKnownMarketplaces = { ...markets, ...Object.fromEntries(addedMarkets.map((id) => [id, mine.markets[id]])) };
   await mkdir(i.folder, { recursive: true, mode: DATA_PERMISSIONS.dirMode });
-  if (st && !isCopy) await rename(file, `${file}.idx-backup-${now}`);
-  await writeFile(file, `${JSON.stringify(next, null, 2)}\n`, { mode: DATA_PERMISSIONS.fileMode });
+  // Written beside it, then renamed over it: a CLI reading the file never sees half of it, and a failed write leaves the old file in place.
+  const tmp = `${file}.idx-tmp-${process.pid}-${now}`;
+  await writeFile(tmp, `${JSON.stringify(next, null, 2)}\n`, { mode: DATA_PERMISSIONS.fileMode });
+  if (st && !isCopy) await rename(file, `${file}.idx-backup-${now}`).catch(async (e: unknown) => { await unlink(tmp).catch(() => undefined); throw e; });
+  await rename(tmp, file);
   return added;
 }
 
@@ -427,19 +447,22 @@ export async function syncPlugins(i: PluginShareInput, scope: 'copy' | 'own', no
  * What of your setup the account does not have, read only (Diagnose): the plugins you have ON that the account has not set at all, and
  * your MCP servers that are in neither the account's `idx-mcp.json` nor its own `.claude.json` (only the server NAMES are read there).
  */
-export async function setupGap(i: PluginShareInput & { claudeJson: string }): Promise<{ plugins: string[]; mcp: string[]; settingsFile: string; mcpFile: string }> {
+export async function setupGap(i: PluginShareInput & { claudeJson: string }): Promise<{ plugins: string[]; mcp: string[]; withoutKeys: string[]; settingsFile: string; mcpFile: string }> {
   const settingsFile = join(i.folder, 'settings.json');
   const mcpFile = join(i.folder, S.mcp.file);
-  const none = { plugins: [], mcp: [], settingsFile, mcpFile };
+  const none = { plugins: [], mcp: [], withoutKeys: [], settingsFile, mcpFile };
   if (resolve(i.folder) === resolve(i.sourceRoot)) return none;
   let plugins: string[] = [];
   if (!(await lst(settingsFile))?.isSymbolicLink()) {
     const mine = await yourPlugins(i);
-    const cur = parseObj(await readText(settingsFile));
-    const enabled = isObj(cur.enabledPlugins) ? cur.enabledPlugins : {};
-    plugins = Object.keys(mine.enabled).filter((id) => mine.enabled[id] === true && !(id in enabled)).sort();
+    const text = await readText(settingsFile);
+    let cur: Json | undefined = {};
+    if (text !== undefined) { try { const j = JSON.parse(text) as unknown; cur = isObj(j) ? j : undefined; } catch { cur = undefined; } }
+    // An unreadable file is not fixable by Repair (syncPlugins leaves it alone), so it is no gap here either.
+    if (cur) { const enabled = isObj(cur.enabledPlugins) ? cur.enabledPlugins : {}; plugins = Object.keys(mine.enabled).filter((id) => mine.enabled[id] === true && !(id in enabled)).sort(); }
   }
   let mcp: string[] = [];
+  let withoutKeys: string[] = [];
   if (wantedItem(i, S.mcp.id)) {
     const src = await readText(i.claudeJson);
     const sh = src === undefined ? undefined : shareableMcp(src);
@@ -447,7 +470,8 @@ export async function setupGap(i: PluginShareInput & { claudeJson: string }): Pr
       const names = (o: Json): string[] => (isObj(o.mcpServers) ? Object.keys(o.mcpServers) : []);
       const have = new Set([...names(parseObj(await readText(mcpFile))), ...names(parseObj(await readText(join(i.folder, S.mcp.sourceFile))))]);
       mcp = Object.keys(sh.servers).filter((n) => !have.has(n)).sort();
+      withoutKeys = [...sh.left].sort();
     }
   }
-  return { plugins, mcp, settingsFile, mcpFile };
+  return { plugins, mcp, withoutKeys, settingsFile, mcpFile };
 }

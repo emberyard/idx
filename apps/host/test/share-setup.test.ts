@@ -389,7 +389,7 @@ describe('through the services', () => {
     const launch = await profiles.resolveLaunch(a.id);
     expect(launch.env.CLAUDE_CODE_PLUGIN_SEED_DIR).toBe(join(src, 'plugins'));
     expect(launch.mcpConfig).toBe(join(a.folder!, 'idx-mcp.json'));
-    expect(JSON.parse(readFileSync(launch.mcpConfig!, 'utf8'))).toEqual({ mcpServers: { fine: { command: 'node' }, withEnv: { command: 'x' } } });
+    expect(JSON.parse(readFileSync(launch.mcpConfig!, 'utf8'))).toEqual({ mcpServers: { fine: { command: 'node' }, withEnv: { command: 'x', env: { T: 'abc' } } } }); // IDX-1418: an env entry whose name and value look plain stays
     const rows = (await accounts.sharing(a.id)).rows;
     expect(rows.find((r) => r.id === 'plugins')?.state).toBe('linked');
     expect(rows.find((r) => r.id === 'mcp')?.state).toBe('refreshed');

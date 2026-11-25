@@ -33,7 +33,7 @@ export interface DiagnoseFacts {
   folderMatches?: boolean | undefined;
   outranking: string[];
   /** IDX-1418: your plugins (ON) and MCP servers that a Share my setup account does not have (names; never a value). */
-  setupGap?: { plugins: string[]; mcp: string[]; settingsFile: string; mcpFile: string } | undefined;
+  setupGap?: { plugins: string[]; mcp: string[]; withoutKeys?: string[] | undefined; settingsFile: string; mcpFile: string } | undefined;
 }
 
 export interface DiagnoseRepair { id: string; label: string; willDo: string }
@@ -65,8 +65,12 @@ export function diagnoseFindings(f: DiagnoseFacts): DiagnoseFinding[] {
   const g = f.setupGap;
   if ((f.folderState === 'ok' || f.folderState === undefined) && g && g.plugins.length + g.mcp.length > 0) {
     const names = [...g.plugins.map((x) => x.split('@')[0] ?? x), ...g.mcp];
-    const shown = names.length > 6 ? `${names.slice(0, 6).join(', ')} and ${names.length - 6} more` : names.join(', ');
+    const shown = names.length > 6 ? F.setupGap.more(names.slice(0, 6).join(', '), names.length - 6) : names.join(', ');
     out.push({ id: 'setup-gap', title: F.setupGap.title(g.plugins.length, g.mcp.length), next: F.setupGap.next(shown), repair: fix(F.setupGap.willDo(g.settingsFile, g.mcpFile), 'share-sync') });
+  }
+  // Shared, but without the keys they had: said once, plainly; nothing to repair (the keys are never copied).
+  if ((f.folderState === 'ok' || f.folderState === undefined) && g?.withoutKeys && g.withoutKeys.length > 0) {
+    out.push({ id: 'mcp-without-keys', title: F.setupGap.withoutKeysTitle(g.withoutKeys.length), next: F.setupGap.withoutKeysNext(g.withoutKeys.join(', ')) });
   }
   if (!f.cli.found) out.push({ id: 'cli-missing', title: F.cliMissing.title, next: F.cliMissing.next(f.cliName) });
   else if (f.cli.timedOut) out.push({ id: 'timed-out', title: F.timedOut.title, next: F.timedOut.next(ACCOUNT_DIAGNOSE.statusTimeoutMs / 1000) });
