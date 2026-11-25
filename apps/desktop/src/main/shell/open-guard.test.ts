@@ -100,9 +100,9 @@ describe('IDX-1333 a bundle or a runnable is revealed in Finder, never opened', 
     expect(d.showItemInFolder).not.toHaveBeenCalled();
   });
 
-  it('a file with no extension and no execute bit still opens (TextEdit, nothing runs)', async () => {
+  it('a file with no extension and no execute bit still opens (IDX-1410: in the text editor, nothing runs)', async () => {
     const p = file('docs/LICENSE', 'MIT', 0o644);
-    expect(await decideOpen(p, deps())).toEqual({ kind: 'open', path: p });
+    expect(await decideOpen(p, deps())).toEqual({ kind: 'text', path: p });
   });
 
   it('a plain folder is revealed by default (finding 4b); the gone-page fallback may open a plain folder', async () => {
@@ -132,5 +132,45 @@ describe('IDX-1333 a bundle or a runnable is revealed in Finder, never opened', 
     expect(runnableAncestor('/x/A.app/Contents/Resources/B.app/y')).toBe('/x/A.app');
     expect(runnableAncestor('/x/report.html')).toBeNull();
     expect(nearestExisting(join(T, 'apps/Evil.app/missing/deeper'), (p) => p === join(T, 'apps/Evil.app'))).toBe(join(T, 'apps/Evil.app'));
+  });
+});
+
+describe('IDX-1410 plain text with no app of its own opens in the text editor, never through the type lookup', () => {
+  const textDeps = () => ({ ...deps(), openText: vi.fn(async (_p: string) => true) });
+  it.each([['tasks/b85740z0m.output'], ['logs/run.out'], ['logs/NOTES'], ['logs/job.stderr'], ['logs/RUN.OUTPUT']])('%s → openText, openPath never called', async (rel) => {
+    const p = file(`plain/${rel}`, 'step 1/40\n');
+    const d = textDeps();
+    expect(await decideOpen(p, d)).toEqual({ kind: 'text', path: p });
+    expect(await guardedOpenPath(p, d)).toBe(true);
+    expect(d.openText).toHaveBeenCalledWith(p);
+    expect(d.openPath).not.toHaveBeenCalled();
+  });
+  it('a document with its own app still opens with it; a folder and a bundle keep their rules; an executable with no extension is still only revealed', async () => {
+    const d = textDeps();
+    const md = file('plain/readme.md', '# hi');
+    await guardedOpenPath(md, d);
+    expect(d.openPath).toHaveBeenCalledWith(md);
+    // A .log has an app on macOS (Console, or the person's choice): it keeps it.
+    const log = file('plain/server.log', 'x');
+    await guardedOpenPath(log, d);
+    expect(d.openPath).toHaveBeenCalledWith(log);
+    expect(await decideOpen(dir('plain/folder'), d)).toEqual({ kind: 'reveal', path: join(T, 'plain/folder') });
+    const exe = file('plain/run-me', '#!/bin/sh\necho hi', 0o755);
+    expect(await decideOpen(exe, d)).toEqual({ kind: 'reveal', path: exe });
+    expect(d.openText).not.toHaveBeenCalled();
+  });
+  it('the default editor ("Open with default app") on a .output file goes to openText', async () => {
+    const p = file('plain/editor/x.output', 'a\n');
+    const d = textDeps();
+    const ok = await openInEditor('default', p, { findOnPath: () => null, exec: async () => false, openPath: (q) => guardedOpenPath(q, d) });
+    expect(ok).toBe(true);
+    expect(d.openText).toHaveBeenCalledWith(p);
+    expect(d.openPath).not.toHaveBeenCalled();
+  });
+  it('off macOS (no openText) the path is opened as before', async () => {
+    const p = file('plain/linux/x.log', 'a\n');
+    const d = deps();
+    await guardedOpenPath(p, d);
+    expect(d.openPath).toHaveBeenCalledWith(p);
   });
 });
