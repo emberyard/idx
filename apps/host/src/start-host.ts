@@ -75,6 +75,7 @@ import { ChildRegistry } from './proc/child-registry.js';
 import { ResourceBudget, simFromEnv } from './proc/resource-budget.js';
 import type { ChatLifecycleSettings } from './sessions/chat-lifecycle.js';
 import { children } from '@idx/protocol/proc';
+import { ChatAgentsService } from './chat-agents/chat-agents-service.js';
 import { ViewService } from './views/view-service.js';
 
 import { HOST_VERSION } from './version.js';
@@ -1153,6 +1154,13 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   });
   const browserDrive = new BrowserDriveHub({ broadcast: (event) => deps.broadcast('browser.drive', event) });
   const acpAgents = new AcpAgentService({ db, now, profiles });
+  // IDX-1399: agents and jobs a chat started on its own (they carry its IDX_CHAT_ID), outside its CLI and the jobs IDX already watches.
+  const chatAgents = new ChatAgentsService({
+    now, log: (m) => log(m),
+    knownChat: (id) => snoozeStore.getSession(id) !== undefined,
+    exclude: () => new Set([process.pid, ...children.list().map((c) => c.pid), ...sessions.jobs.watchedPids()]),
+    changed: (items) => deps.broadcast('chatAgents.changed', { items }),
+  });
   registerCoreHandlers(server, { browserDrive, supervisor, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, appMemory, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, codexSafety, opencodeCli, dshCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, library, outputs, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, voice, git: gitService, pr: prService, memory, contextChanges, contextIntel, acpAgents, contextReview: (p) => {
     const allowed = labs.allows(CONTEXT_REVIEW.labId, { projectId: p.projectId }) && labs.allows(CONTEXT_CHANGES.labId, { projectId: p.projectId });
     let projectPath: string | null = null;
@@ -1162,7 +1170,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       try { lines = memory.read({ chatId: p.chatId }).entries.map((e) => ({ kind: e.kind, text: e.text, at: e.writtenAt })); } catch { lines = []; }
     }
     return answerContextReview({ text: p.text, at: p.at, compaction: p.compaction, projectPath, memory: lines, allowed });
-  }, keepAwake, snooze, resumeAt: limitResume, ...(agentUpdates ? { agentUpdates } : {}), annotations: new AnnotationService({ db, now, labs }), lessons, health, chatTimeline: (id) => chatTimeline(db, id), orchestration, onPresence: (p) => { approvals.presence(p); if (p.appFocused) void usageMonitor.onWindowFocus(); }, shellEnv: options.shellEnv, schedules, ...(agentsHere ? { agentPresence: agentsHere } : {}) }, {
+  }, keepAwake, snooze, chatAgents, resumeAt: limitResume, ...(agentUpdates ? { agentUpdates } : {}), annotations: new AnnotationService({ db, now, labs }), lessons, health, chatTimeline: (id) => chatTimeline(db, id), orchestration, onPresence: (p) => { approvals.presence(p); if (p.appFocused) void usageMonitor.onWindowFocus(); }, shellEnv: options.shellEnv, schedules, ...(agentsHere ? { agentPresence: agentsHere } : {}) }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
     machine: { hostId, platform: process.platform, headless: options.headless === true, address: bind, name: macDisplayName() },
   });
@@ -1474,7 +1482,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   phase('working watchdog', () => { sessions.startWorkingWatchdog(); }, undefined); // IDX-561
   phase('orchestration', () => { orchestration.start_(); }, undefined); // IDX-729: starts queued children that fit, notices Stuck
   phase('schedules', () => { schedules.start(); }, undefined);
-  phase('snooze', () => { snooze.start(); }, undefined); // IDX-698: wakes every snooze whose time passed while closed, then checks on a timer
+  phase('snooze', () => { snooze.start(); }, undefined);
+  phase('chat agents', () => { chatAgents.start(); }, undefined); // IDX-1399: programs the chats started on their own, one capped scan per poll // IDX-698: wakes every snooze whose time passed while closed, then checks on a timer
   // IDX-897: the reset time from the account's own usage report when a CLI's limit failure gave none (a rejected window, latest reset).
   resetForResume = (profileId) => {
     const t = now();
@@ -1545,6 +1554,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         smokeScheduler.stop();
         usageMonitor.stop();
         supervisor.stop();
+        chatAgents.dispose();
         projectCards.dispose();
         foundFolders.dispose();
         memory.dispose();

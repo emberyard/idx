@@ -1,4 +1,4 @@
-import { AGENT_CHOICE_LABEL, CHAT_INFO, CLI_MARK, COMPOSER, CONTEXT_MAP, MCP, MODEL_SWITCHER, USAGE_LIMIT_LABELS, USAGE_STRIP, type AgentChoice } from '#config';
+import { AGENT_CHOICE_LABEL, CHAT_AGENTS, CHAT_INFO, CLI_MARK, COMPOSER, CONTEXT_MAP, MCP, MODEL_SWITCHER, USAGE_LIMIT_LABELS, USAGE_STRIP, type AgentChoice } from '#config';
 import { plainStop } from '../lib/plainError';
 import { CHAT_SURFACE, branchChipText } from '@idx/protocol/config-chatstd';
 import { BrandIcon } from '../ui/BrandIcon';
@@ -32,6 +32,8 @@ import { capabilitiesOf, useAccountCapabilities } from '../accounts/capabilities
 import { agentOfSession, CliMark } from '../ui/CliMark';
 import { agentLine } from '../agentruns/agentName';
 import { RunsBlock } from '../agentruns/RunsBlock';
+import { ChatAgentRows } from '../chat/ChatAgentRows';
+import { runningChatAgents, useChatAgents } from '../chat/chatAgents';
 import { liveStepText } from '../chat/ToolStep';
 import { Button, Fold, IconButton, Loader, Meter, Row as KitRow, Switch, TextLink, Tooltip, Truncate, toast } from '../ui';
 import { barSegments, contextBuckets, contextView, estimatedContext, projectRelative, type ContextView, type SliceTone, type UsedCount, usedInChat } from './infoModel';
@@ -133,6 +135,9 @@ function StatusBlock({ sessionId }: { sessionId: string }) {
   const limit = useIdx((s) => latestLimit(s.messages[sessionId] ?? EMPTY_MESSAGES));
   const now = useNow(limit?.resetsAt ? USAGE_STRIP.tickMs : 0);
   const items = useChatTimeline(sessionId);
+  // IDX-1399: agents and jobs this chat started on its own; while any runs, an idle chat never reads Ready.
+  const ownAgents = useChatAgents(sessionId);
+  const agentsRunning = useMemo(() => runningChatAgents(ownAgents).length, [ownAgents]);
   const step = useMemo(() => {
     const work = items.findLast((it) => it.kind === 'work' && it.live);
     const call = work && work.kind === 'work' ? work.entries.findLast((e) => e.kind === 'tool' && e.call.output === null) : undefined;
@@ -147,9 +152,10 @@ function StatusBlock({ sessionId }: { sessionId: string }) {
     : limitOn && limit ? { word: c.limit, text: limit.resetsAt ? `${limit.title} \u00b7 ${CHAT_INFO.limits.resets(resetText(limit.resetsAt, now) ?? '')}` : limit.title, tone: 'attn' as const, calm: false }
     : status === 'error' ? { word: c.failed, text: plainStop(lastError) || CHAT_INFO.waiting.error, tone: 'danger' as const, calm: false }
     : status === 'working' ? { word: c.working, text: step ?? c.workingNoStep, tone: 'none' as const, calm: true }
+    : agentsRunning > 0 ? { word: CHAT_AGENTS.copy.count(agentsRunning), text: CHAT_AGENTS.copy.countText, tone: 'none' as const, calm: false }
     : { word: c.ready, text: c.readyText, tone: 'none' as const, calm: true };
   return (
-    <section aria-label="Status" data-info-status data-state={status} className="pb-3.5 pt-1">
+    <section aria-label="Status" data-info-status data-state={status} data-agents-running={agentsRunning > 0 ? agentsRunning : undefined} className="pb-3.5 pt-1">
       <p data-info-status-word className={cn('type-ui font-medium', view.tone === 'attn' ? 'text-attn-text' : view.tone === 'danger' ? 'text-danger-text' : 'text-foreground')}>{view.word}</p>
       <p className="type-meta text-muted-foreground">{/[.!?]$/.test(view.text) ? view.text : `${view.text}.`}{view.calm ? ` ${c.nothingNeeded}` : ''}</p>
     </section>
@@ -227,6 +233,9 @@ function AgentsBlock({ sessionId }: { sessionId: string }) {
   const legs = useMemo(() => (JSON.parse(legsKey) as EarlierLeg[]).reverse(), [legsKey]);
   // The model that answers here now: the latest reply's own model, else the chat's pick.
   const nowModel = useIdx((s) => latestUsage(s.messages[sessionId] ?? [])?.model ?? s.sessions[sessionId]?.model ?? null);
+  // IDX-1399: what this chat started on its own, under the lead (one clock while any runs).
+  const own = useChatAgents(sessionId);
+  const now = useNow(own.some((p) => p.alive) ? USAGE_STRIP.tickMs : 0);
   if (!session) return null;
   const agent = agentOfSession(session, profiles);
   return (
@@ -249,6 +258,12 @@ function AgentsBlock({ sessionId }: { sessionId: string }) {
           );
         })}
       </ul>
+      {own.length > 0 ? (
+        <div data-chat-agents-under-lead className="mt-1 border-l border-separator pl-3">
+          <p className="type-caption text-subtle-foreground">{CHAT_AGENTS.copy.startedHere}</p>
+          <ChatAgentRows list={own} now={Math.max(now, Date.now())} />
+        </div>
+      ) : null}
     </Block>
   );
 }

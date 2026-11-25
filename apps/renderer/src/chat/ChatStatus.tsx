@@ -1,4 +1,6 @@
 import { ACCOUNTS, AGENT_ACTIVITY, CHECKLIST, CLI_FEATURES, CONTEXT_MAP, LONG_CHAT, TASKS_CHIP, DETAILS, RENDERER } from '#config';
+import { ChatAgentRows } from './ChatAgentRows';
+import { runningChatAgents, useChatAgents } from './chatAgents';
 import { OpenChip } from '../details/OpenChip';
 import { useIsAntigravityChat } from '../antigravity/AntigravityChat';
 import { chatCli } from './cliFeatures';
@@ -148,19 +150,23 @@ export function RunningTray({ sessionId, open: openProp, onOpenChange, anchor: a
   const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
   const tasks = useMemo(() => chatTasks(messages), [messages]);
   const running = useMemo(() => runningWork(messages, working), [messages, working]);
+  // IDX-1399: what the chat started on its own counts in the same number as the foot list.
+  const ownAll = useChatAgents(sessionId);
+  const own = useMemo(() => runningChatAgents(ownAll), [ownAll]);
   const footVisible = useFootInView(sessionId);
   const [openState, setOpenState] = useState(false);
   const open = openProp ?? openState;
   const setOpen = (o: boolean) => { setOpenState(o); onOpenChange?.(o); };
   const chipRef = useRef<HTMLButtonElement>(null);
-  const now = useNow(open || running.length > 0 ? RENDERER.clockTickMs : AGENT_ACTIVITY.idleTickMs);
-  if (tasks.length === 0) return null;
+  const now = useNow(open || running.length + own.length > 0 ? RENDERER.clockTickMs : AGENT_ACTIVITY.idleTickMs);
+  if (tasks.length === 0 && own.length === 0) return null;
   const runningIds = new Set(running.map((t) => t.taskId));
   // A task the turn is waiting on (not counted: it is the live line's step) stays listed so it can still go to the background.
   const inTurn = tasks.filter((t) => t.status === 'running' && !runningIds.has(t.taskId));
   const finished = tasks.filter((t) => t.status !== 'running').slice(0, AGENT_ACTIVITY.trayRecentFinished);
-  const chipShown = chip && running.length > 0 && !footVisible;
-  const hint = TASKS_CHIP.title(running.length, tasks.length - running.length);
+  const count = running.length + own.length;
+  const chipShown = chip && count > 0 && !footVisible;
+  const hint = TASKS_CHIP.title(count, tasks.length - running.length);
   const anchor = chipShown || !anchorProp ? chipRef : anchorProp;
   return (
     <>
@@ -169,13 +175,14 @@ export function RunningTray({ sessionId, open: openProp, onOpenChange, anchor: a
           <Button ref={chipRef} variant="quiet" size="sm" data-testid="running-badge" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}
             aria-label={hint} className="tabular-nums text-foreground">
             <Layers aria-hidden />
-            <span>{TASKS_CHIP.running(running.length)}</span>
+            <span>{TASKS_CHIP.running(count)}</span>
           </Button>
         </Tooltip>
       ) : null}
       <Popover anchor={anchor} open={open && (chipShown || anchorProp !== undefined)} onClose={() => setOpen(false)} label={TASKS_CHIP.listLabel}>
         <div className="max-h-tray-list-max overflow-y-auto">
-          {running.length > 0 ? <p className="px-2 py-1 text-xs font-medium text-muted-foreground">Running</p> : null}
+          {count > 0 ? <p className="px-2 py-1 text-xs font-medium text-muted-foreground">Running</p> : null}
+          {own.length > 0 ? <ChatAgentRows list={own} now={now} className="px-2" /> : null}
           <ul>{nestUnder(running).map(({ task: t, nested }) => <TaskRow key={t.taskId} task={t} nested={nested} sessionId={sessionId} messages={messages} now={now} onOpened={() => setOpen(false)} />)}</ul>
           {inTurn.length > 0 ? <p className="px-2 py-1 text-xs font-medium text-muted-foreground">{TASKS_CHIP.inTurn}</p> : null}
           <ul>{inTurn.map((t) => <TaskRow key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} onOpened={() => setOpen(false)} />)}</ul>

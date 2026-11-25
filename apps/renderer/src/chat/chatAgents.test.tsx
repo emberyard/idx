@@ -1,0 +1,70 @@
+import { screen, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import type { ChatAgentProc } from '../host/rpc';
+import { chatAttention } from '../store/attention';
+import { rowDot } from '../sidebar/rowDot';
+import { createFakeHost } from '../test/fakeHost';
+import { makeProfile, makeProject, makeSession } from '../test/fixtures';
+import { renderWithIdx } from '../test/render';
+import { ChatInfo } from '../info/ChatInfoView';
+import { BackgroundWork } from './BackgroundWork';
+import { CHAT_AGENTS } from '#config';
+
+/*
+ * IDX-1399 (owner, 25 Nov: "I never know what's happening"): a lead chat that started a security audit and a fix lane as detached `claude -p`
+ * processes showed "Ready… Nothing needs you" and no trace of them. Programs the host found carrying the chat's id now show in Details
+ * under the lead, count in the background strip, and keep the chat Working.
+ */
+const now = Date.now();
+const lane = (pid: number, extra: Partial<ChatAgentProc> = {}): ChatAgentProc => ({
+  sessionId: 's1', pid, startedAt: now - 30 * 60_000, alive: true, kind: 'agent', cli: 'claude', model: 'opus', program: 'claude',
+  name: `Security audit lane ${pid}`, prompt: `Security audit lane ${pid}`, folder: `~/lanes/${pid}`, statusLine: '09:20 found 3 issues', statusAt: now - 60_000,
+  statusPath: `/Users/me/lanes/${pid}/STATUS.log`, ...extra,
+});
+const state = (agents: ChatAgentProc[]) => ({
+  activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1', name: 'Repo', path: '/r' }) },
+  profiles: [makeProfile({ id: 'a', label: 'Personal', provider: 'claude', kind: 'claude-subscription' })],
+  sessions: { s1: makeSession({ id: 's1', projectId: 'p1', profileId: 'a', kind: 'claude', status: 'idle' }) },
+  activeSessionByProject: { p1: 's1' },
+  chatAgents: { s1: agents },
+});
+const host = () => createFakeHost({ 'mcp.status': () => ({ sessionId: null, servers: [] }) as never });
+
+describe('IDX-1399 agents a chat started on its own', () => {
+  it('Details: the top line says "2 agents working", never "Ready… Nothing needs you", and lists each under the lead', () => {
+    renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(), state: state([lane(700), lane(710, { statusLine: 'DONE', alive: false, endedAt: now }), lane(720, { kind: 'job', cli: undefined, name: 'writer', statusLine: undefined, statusPath: undefined })]) });
+    const status = screen.getByRole('region', { name: 'Status' });
+    expect(status).toHaveTextContent(CHAT_AGENTS.copy.count(2));
+    expect(status).not.toHaveTextContent(/Nothing needs you/);
+    const block = screen.getByRole('region', { name: 'Agents in this chat' });
+    const rows = block.querySelectorAll('[data-chat-agent]');
+    expect([...rows].map((r) => [r.getAttribute('data-chat-agent'), r.getAttribute('data-chat-agent-state')])).toEqual([['700', 'working'], ['720', 'working'], ['710', 'finished']]);
+    expect(within(rows[0] as HTMLElement).getByText('09:20 found 3 issues')).toBeInTheDocument();
+    expect(within(rows[0] as HTMLElement).getByRole('button', { name: CHAT_AGENTS.copy.openLog })).toBeInTheDocument();
+    expect(within(rows[0] as HTMLElement).getByRole('button', { name: `${CHAT_AGENTS.copy.stop} Security audit lane 700` })).toBeInTheDocument();
+    // An ended program has no Stop.
+    expect(within(rows[2] as HTMLElement).queryByRole('button', { name: /Stop/ })).toBeNull();
+  });
+
+  it('Stop asks first (Cancel focused), then sends one stop for that pid only', async () => {
+    const calls: unknown[] = [];
+    const client = createFakeHost({ 'mcp.status': () => ({ sessionId: null, servers: [] }) as never, 'chatAgents.stop': (p: unknown) => { calls.push(p); return { stopped: true }; } } as never);
+    const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client, state: state([lane(700)]) });
+    await user.click(screen.getByRole('button', { name: `${CHAT_AGENTS.copy.stop} Security audit lane 700` }));
+    expect(calls).toEqual([]);
+    await user.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(calls).toEqual([{ sessionId: 's1', pid: 700 }]);
+  });
+
+  it('a quiet status file reads "Quiet for N min"; the background strip counts the running ones', () => {
+    renderWithIdx(<BackgroundWork sessionId="s1" />, { client: host(), state: state([lane(700), lane(730, { statusAt: now - CHAT_AGENTS.quietAfterMs - 5 * 60_000 }), lane(710, { alive: false, endedAt: now })]) });
+    expect(screen.getByTestId('background-work')).toHaveTextContent('2 running');
+  });
+
+  it('the chat stays Working (sidebar row) while its own agents run, even when its CLI is idle', () => {
+    const attn = chatAttention({ session: { status: 'idle' }, unread: false, parked: false, agentsRunning: true });
+    expect(attn.state).toBe('running');
+    expect(rowDot({ status: 'idle', attn, riskGlyph: null, unread: false, startFailed: false, limitTip: undefined, failedLabel: 'x', lastError: null }).label).toBe('Working');
+    expect(chatAttention({ session: { status: 'idle' }, unread: false, parked: false, agentsRunning: false }).state).toBe('quiet');
+  });
+});

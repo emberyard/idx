@@ -1,5 +1,5 @@
 import type { AllChatsFilter } from '#config';
-import type { Activity, ChatOptions, LiveUsage, Message, ModelInfo, Permission, Profile, Project, ProjectCard, Session, Snooze, LimitResume, View as PoppedView, OutsideCli } from '../host/rpc';
+import type { Activity, ChatOptions, LiveUsage, Message, ModelInfo, Permission, Profile, Project, ProjectCard, Session, Snooze, ChatAgentProc, LimitResume, View as PoppedView, OutsideCli } from '../host/rpc';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { AttachmentRef, AttentionItem, ConnectionStatus, PanelTab, PermissionMode, PhoneState, TerminalLaunch } from '../host/rpc';
 import { LAYOUT, type AgentChoice } from '#config';
@@ -134,6 +134,8 @@ export interface IdxState {
   attention: AttentionItem[];
   /** ticket 698: snoozed chats by chat id (the host's `chat_snoozes`, pushed by `snooze.changed`). */
   snoozes: Record<string, Snooze>;
+  /** IDX-1399: programs each chat started on its own (detached agents and jobs carrying its id), by chat id, pushed by `chatAgents.changed`. */
+  chatAgents: Record<string, ChatAgentProc[]>;
   /** Tickets 800 and 897: chats set to continue at a limit reset, by chat id (the host's `limit_resumes`, pushed by `limitResume.changed`). */
   resumeAt: Record<string, LimitResume>;
   profiles: Profile[];
@@ -316,6 +318,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     nextSteps: {},
     attention: [],
     snoozes: {},
+    chatAgents: {},
     resumeAt: {},
     profiles: [],
     models: [],

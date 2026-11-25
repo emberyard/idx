@@ -18,6 +18,8 @@ import { failedJobs, jobBarPercent, jobSentence, jobTitle, parseProgress, runnin
 import { chatTasks } from './timeline';
 import { setFootInView } from './footInView';
 import type { TaskPart } from './timeline';
+import { ChatAgentRows } from './ChatAgentRows';
+import { runningChatAgents, useChatAgents } from './chatAgents';
 
 const jobIcon = (t: TaskPart): LucideIcon => (t.taskType === 'local_agent' ? Bot : t.taskType === 'local_bash' || t.detached ? SquareTerminal : t.taskType.includes('monitor') ? Eye : Layers);
 
@@ -215,9 +217,12 @@ export function BackgroundWork({ sessionId }: { sessionId: string }) {
     }
     return out;
   }, [messages]);
-  const now = useNow(jobs.length > 0 ? RENDERER.clockTickMs : AGENT_ACTIVITY.idleTickMs);
+  // IDX-1399: agents and jobs this chat started on its own (detached, found by the chat id they carry) count here too.
+  const ownAll = useChatAgents(sessionId);
+  const own = useMemo(() => runningChatAgents(ownAll), [ownAll]);
+  const now = useNow(jobs.length + own.length > 0 ? RENDERER.clockTickMs : AGENT_ACTIVITY.idleTickMs);
   const ref = useRef<HTMLElement>(null);
-  const shownNow = jobs.length > 0;
+  const shownNow = jobs.length + own.length > 0;
   // The header chip shows the count only while this list is scrolled out of view (one place on screen at a time).
   useEffect(() => {
     const el = ref.current;
@@ -228,12 +233,13 @@ export function BackgroundWork({ sessionId }: { sessionId: string }) {
     return () => { io.disconnect(); setFootInView(sessionId, null); };
   }, [sessionId, shownNow]);
   const [open, setOpen] = useState(false);
-  if (jobs.length === 0 && failed.length === 0) return null;
+  if (jobs.length === 0 && failed.length === 0 && own.length === 0) return null;
   // Only sub-agents are running: the reply's agents block says so (count, state, time), so this strip would say it twice.
-  if (failed.length === 0 && jobs.every((t) => t.taskType === 'local_agent')) return null;
+  if (failed.length === 0 && own.length === 0 && jobs.every((t) => t.taskType === 'local_agent')) return null;
   const shown = jobs.slice(0, BACKGROUND_WORK.maxRows);
-  const oldest = jobs.reduce((m, t) => Math.max(m, now - t.startedAt), 0);
-  const summary = BACKGROUND_WORK.summary(jobs.length, jobs.length > 0 ? formatDuration(oldest) : null, failed.length);
+  const oldest = Math.max(jobs.reduce((m, t) => Math.max(m, now - t.startedAt), 0), own.reduce((m, p) => Math.max(m, now - p.startedAt), 0));
+  const count = jobs.length + own.length;
+  const summary = BACKGROUND_WORK.summary(count, count > 0 ? formatDuration(oldest) : null, failed.length);
   return (
     <section ref={ref} data-testid="background-work" aria-label={BACKGROUND_WORK.title} className="transcript-card min-w-0 shrink-0 border-border bg-card text-xs">
       <Button variant="quiet" size="sm" data-bg-header data-bg-toggle aria-expanded={open} onClick={() => setOpen((v) => !v)} className="w-full min-w-0 justify-start gap-2 font-normal">
@@ -246,6 +252,7 @@ export function BackgroundWork({ sessionId }: { sessionId: string }) {
         <ul>
           {failed.map((t) => <FailedJob key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} />)}
           {shown.map((t) => <Job key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} />)}
+          {own.length > 0 ? <li data-bg-own className="px-2 py-0.5"><ChatAgentRows list={own} now={now} /></li> : null}
           {finishedAgents.length >= LONG_CHAT.foldAt ? <FinishedAgentJobs tasks={finishedAgents} /> : null}
         </ul>
       ) : null}

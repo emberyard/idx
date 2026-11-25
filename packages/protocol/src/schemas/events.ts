@@ -4,6 +4,7 @@ import { AccountUsage, Activity, Attention, AttentionKind, AppWindow, FsChange, 
 import { SafetyPrefsSnapshot } from './safety.js';
 import { LabsSnapshot } from './labs.js';
 import { Snooze } from './snooze.js';
+import { ChatAgentProc } from './chat-agents.js';
 import { LimitResume } from './limit-resume.js';
 import { AgentUpdatesState } from './agent-updates.js';
 import { HealthNotice } from './health.js';
@@ -63,6 +64,8 @@ export const events = {
   pr: PrEvent,
   /** IDX-698: the snoozed chats changed (snoozed, woken by time or reply, or Wake now). */
   'snooze.changed': z.object({ items: z.array(Snooze) }),
+  /** IDX-1399: the programs the chats started on their own changed (found, status line, ended). */
+  'chatAgents.changed': z.object({ items: z.array(ChatAgentProc) }),
   /** IDX-897: the chats set to continue at their limit reset changed (armed, sent, stopped, cancelled). */
   'limitResume.changed': z.object({ items: z.array(LimitResume) }),
   /** Ticket 1382: after a launch, the chats that carried on by themselves (one notice per launch). */

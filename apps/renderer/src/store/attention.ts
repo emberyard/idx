@@ -8,6 +8,7 @@ import { isTryLane, tryHideRev, useTryHideRev } from '../compare/tryHide';
 import { type WaitCause, type WaitingChat, waitingChats } from './needsYou';
 import { isUnread } from './selectors';
 import { useWaitingChats } from './useWaiting';
+import { chatAgentsOf, runningChatAgents } from '../chat/chatAgents';
 
 /*
  * ticket 617 / ticket 630: the ONE attention state of a chat, for every surface. Pure: everything it reads is passed in. The first state that applies:
@@ -30,13 +31,15 @@ export interface AttentionFacts {
   parked: boolean;
   /** ticket 698: snoozed (a snooze never hides a chat that needs you or works: those states win above). */
   snoozed?: boolean | undefined;
+  /** IDX-1399: programs this chat started on its own are still running (a detached lane, a job): the chat reads Working. */
+  agentsRunning?: boolean | undefined;
 }
 
 const BY_CAUSE: Readonly<Record<WaitCause, AttentionReasonId>> = { permission: 'approve', question: 'answer', error: 'error' };
 
 export function chatAttention(f: AttentionFacts): ChatAttention {
   if (f.waiting) return { state: 'needs_you', reason: BY_CAUSE[f.waiting.cause] ?? 'answer', since: f.waiting.since };
-  if (f.session.status === 'working') return { state: 'running', reason: null, since: null };
+  if (f.session.status === 'working' || f.agentsRunning) return { state: 'running', reason: null, since: null };
   if (f.snoozed) return { state: 'snoozed', reason: null, since: null };
   if (f.parked) return { state: 'parked', reason: null, since: null };
   if (f.unread) return { state: 'new_reply', reason: null, since: null };
@@ -51,7 +54,8 @@ export function useChatAttention(sessionId: string): ChatAttention {
   const waiting = useNeedsYouWaiting(sessionId);
   const parked = usePrefs((p) => p.parked[sessionId] !== undefined);
   const snoozed = useIdx((s) => s.snoozes[sessionId] !== undefined);
-  return useMemo(() => chatAttention({ session: session ?? { status: 'idle' }, waiting, unread, parked, snoozed }), [session, waiting, unread, parked, snoozed]);
+  const agentsRunning = useIdx((s) => runningChatAgents(chatAgentsOf(s, sessionId)).length > 0);
+  return useMemo(() => chatAttention({ session: session ?? { status: 'idle' }, waiting, unread, parked, snoozed, agentsRunning }), [session, waiting, unread, parked, snoozed, agentsRunning]);
 }
 
 /** The waiting list is computed once per store change for every row (cached on its inputs), not once per row. */
