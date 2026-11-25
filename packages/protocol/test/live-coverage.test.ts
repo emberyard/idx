@@ -21,6 +21,7 @@ describe('live coverage line (scripts/live/lib.mjs)', () => {
       'check(`built ${n}`, d);',
       "check('first one', again); // the same name twice is one written check",
       "checkSomething('not a check', x);",
+      "check('script ran to the end', false, String(err)); // only recorded on a crash",
     ].join('\n');
     expect(notRunChecks(src, ['first one'])).toEqual({ written: 3, templated: 1, notRun: ['second "quoted"', 'third plain'] });
     expect(notRunChecks(src, ['first one', 'second "quoted"', 'third plain']).notRun).toEqual([]);

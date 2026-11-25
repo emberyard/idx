@@ -21,7 +21,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { hostRpc, launch, log, openAllProjects, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
+import { hostRpc, launch, log, openAllProjects, openProject, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? join(tmpdir(), 'idx-onebrain-shots');
 const DIR = mkdtempSync(join(tmpdir(), 'idx-onebrain-scratch-'));
@@ -127,15 +127,25 @@ try {
     await sleep(700);
     const bad = await C.eval(`(() => { const d = document.documentElement; return d.scrollWidth > d.clientWidth + 1 ? ['page scrolls sideways'] : [...document.querySelectorAll('[data-shared-instructions] [data-settings-row]')].filter((r) => r.getBoundingClientRect().right > innerWidth + 1).map(() => 'row outside the window'); })()`);
     check(`${w}: no sideways scroll, rows inside the window`, bad.length === 0, bad);
+    await C.eval(`document.querySelector('[data-settings-section="Shared instructions"]')?.scrollIntoView({ block: 'start' })`); // below the fold: bring it into view for the shot
+    await sleep(300);
     await shot(`shared-instructions-${w}.png`);
   }
-  // Undo through the page's own button (user card, Gemini): the file IDX created in the scratch ~/.gemini goes away again.
-  const userGemini = join(HOME, '.gemini', 'GEMINI.md');
-  check('before Undo the user file exists', existsSync(userGemini), null);
-  const opened = await C.eval(`(() => { const cell = document.querySelector('[data-shared-instructions] [data-cli=gemini][data-scope-cell=user]'); const more = cell && [...cell.querySelectorAll('button')].find((x) => /more$/.test(x.getAttribute('aria-label') ?? '')); if (!more) return false; more.click(); return true; })()`);
+  // Undo through the page's own button. Since ticket 1259 (pages) the page is one row per CLI showing one scope (this project's when there is one), so
+  // the Undo is on Gemini's project cell: pick the demo project, then the person's own GEMINI.md must come back byte for byte (the block IDX added goes).
+  const projGemini = join(PROJ, 'GEMINI.md');
+  check('before Undo the project file holds the person\'s text and the block IDX added', readFileSync(projGemini, 'utf8').startsWith(MINE) && readFileSync(projGemini, 'utf8').length > MINE.length, null);
+  await openProject(C, project.id); // the page lists the project in front; make the demo project that one (the picker's own menu is not needed)
+  await until('demo project shown', () => C.eval(`document.querySelector('button[aria-label^="Project:"]')?.getAttribute('aria-label') === 'Project: demo'`), 6000);
+  await until('gemini cell has Undo', () => C.eval(`!!document.querySelector('[data-shared-instructions] [data-cli=gemini][data-scope-cell=project] button[aria-label$="more"]')`), 8000).catch(() => undefined);
+  const opened = await C.eval(`(() => { const cell = document.querySelector('[data-shared-instructions] [data-cli=gemini][data-scope-cell=project]'); const more = cell && [...cell.querySelectorAll('button')].find((x) => /more$/.test(x.getAttribute('aria-label') ?? '')); if (!more) return false; more.click(); return true; })()`);
   const clicked = opened ? await until('undo item', () => C.eval(`(() => { const item = [...document.querySelectorAll('[role=menuitem]')].find((x) => /^Undo/.test((x.innerText || '').trim())); if (!item) return null; item.click(); return true; })()`), 4000).catch(() => false) : false;
-  await until('undone', () => !existsSync(userGemini), 15000).catch(() => undefined);
-  check('Undo on the page removes the file IDX made and nothing else', clicked === true && !existsSync(userGemini), { clicked });
+  await until('undone', () => readFileSync(projGemini, 'utf8') === MINE, 15000).catch(() => undefined);
+  check('Undo on the page puts the person\'s own file back exactly and nothing else', clicked === true && readFileSync(projGemini, 'utf8') === MINE, { opened, clicked, now: readFileSync(projGemini, 'utf8').slice(0, 200) });
+  // The Shared instructions block sits below the fold: bring it into view for the picture.
+  await C.eval(`document.querySelector('[data-settings-section="Shared instructions"]')?.scrollIntoView({ block: 'start' })`);
+  await sleep(400);
+  await shot('shared-instructions-after-undo.png');
   hostB.close();
   await run.close(); run = undefined;
   check('the sources are still byte for byte what they were', sourcesSame(), null);
