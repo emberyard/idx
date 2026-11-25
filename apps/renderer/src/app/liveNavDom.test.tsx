@@ -5,6 +5,7 @@ import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { createIdxStore } from '../store/store';
 // The page functions the live suites run in the real app to get around (IDX-1433): scripts/live/nav.mjs wraps them.
+// @ts-expect-error -- plain .mjs page functions (they are sent to the page as source text), untyped on purpose
 import * as NAV from '../../../../scripts/live/nav-dom.mjs';
 
 // Run each function the way nav.mjs sends it to the page: as source text, `(${fn})(args)`, with no module scope. A helper the function

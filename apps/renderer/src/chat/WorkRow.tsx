@@ -182,7 +182,7 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
   );
   return (
     <div className="relative py-0.5" data-fold={item.id} data-work-row>
-      {/* IDX-1486: the kit Button is shrink-0; the work line shrinks (and cuts its words) so Open changes stays inside a narrow chat. */}
+      {/* ticket 1486: the kit Button is shrink-0; the work line shrinks (and cuts its words) so Open changes stays inside a narrow chat. */}
       <div data-work-head className="group/work flex min-w-0 items-center gap-2">
       {usageTitle ? <Tooltip label={usageTitle} className="min-w-0 max-w-full">{workButton}</Tooltip> : workButton}
       {item.diffMessageId && sessionId ? (

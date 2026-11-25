@@ -38,7 +38,7 @@ describe('live coverage line (scripts/live/lib.mjs)', () => {
         "check('ran fine', true);",
         "try { throw new Error('boom'); check('never reached', true); check('also never', true); } catch { process.exitCode = 1; }",
       ].join('\n'));
-      const env = { ...process.env, NO_COLOR: '1' };
+      const env: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: '1' };
       delete env.FORCE_COLOR;
       const r = spawnSync(process.execPath, ['--no-warnings', script], { encoding: 'utf8', env });
       expect(r.status).toBe(1);

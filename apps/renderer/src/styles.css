@@ -639,7 +639,7 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
  */
 @utility code-scroll {
   overflow-x: auto;
-  /* IDX-1488: a code block scrolled to its end must not start moving a chat row that scrolls sideways (narrow window). */
+  /* ticket 1488: a code block scrolled to its end must not start moving a chat row that scrolls sideways (narrow window). */
   overscroll-behavior-x: contain;
   white-space: pre;
   scrollbar-width: thin;
