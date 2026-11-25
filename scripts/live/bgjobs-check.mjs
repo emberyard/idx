@@ -199,7 +199,8 @@ try {
     const viewLog = `[...document.querySelectorAll('[data-testid=background-work] [data-bg-job="${id}"] button')].find((b) => b.textContent.trim() === 'View log')`;
     check('V: the running row offers View log', await M.eval(`!!${viewLog}`));
     await M.eval(`${viewLog}.click()`);
-    await sleep(1500);
+    // Settled: either the log view is up (new build) or an open was recorded (old build).
+    await until('View log settled', async () => (await M.eval(`!!document.querySelector('[data-testid=job-log-view]')`)) || (await opened()).length > 0, 5000).catch(() => null);
     const after = await opened();
     check('V: View log hands nothing to another app (no openPath, no open in an editor)', after.filter(([k]) => k === 'openPath' || k === 'openExternal').length === 0, after);
     const read = () => M.eval(`(() => { const v = document.querySelector('[data-testid=job-log-view]'); if (!v) return null; return { status: v.getAttribute('data-status'), reason: v.getAttribute('data-reason'),
