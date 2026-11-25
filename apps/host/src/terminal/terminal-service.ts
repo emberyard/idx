@@ -198,18 +198,20 @@ export class TerminalService {
   }
 
   /** IDX-69: Run again / Resume on a restored tab: its saved launch, planned now (a handoff pauses the chat first). */
-  async rerun(id: string, again = false): Promise<void> {
+  /** Returns true when it typed a launch line (IDX-1446: only then did an agent start). */
+  async rerun(id: string, again = false): Promise<boolean> {
     const e = this.#terms.get(id)
     // IDX-375: `again`: a live chat tab can be launched again too (Start this chat over: the CLI refused the chat and the shell is back at its prompt).
     const launch = e?.restored?.launch ?? (again && e?.launch?.type === 'claude-handoff' ? e.launch : undefined)
-    if (!e || !launch) return
+    if (!e || !launch) return false
     e.restored = undefined
-    e.agentAt = this.#now()
     const plan = await planLaunch({ terminalId: id, projectId: e.projectId, cwd: e.cwd, cols: e.cols, rows: e.rows, launch }, this.#launchDeps(), id)
-    if (plan.launchLine === undefined || this.#terms.get(id) !== e) return
+    if (plan.launchLine === undefined || this.#terms.get(id) !== e) return false
+    e.agentAt = this.#now()
     // IDX-68: the restored tab's account env goes on the line, as for a fresh launch.
     const line = withAccountEnv(plan.launchLine, e.unset, Object.fromEntries(Object.entries(e.env).filter(([k]) => ACCOUNTS.nonSecretEnv.includes(k))))
     e.pty.write(`${line}\r`)
+    return true
   }
 
   /** Quit: every saved tab is written now (sync) and its shell stopped; records stay for the next launch. */

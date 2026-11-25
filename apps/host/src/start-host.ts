@@ -1421,7 +1421,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   sessions.setHandoffTerminals({
     close: (id) => subsystemE.terminals.close(id), has: (id) => subsystemE.terminals.has(id),
     // IDX-422: Continue after a restart resumes a restored tab and types the note.
-    restoredPending: (id) => subsystemE.terminals.restoredPending(id), rerun: (id) => subsystemE.terminals.rerun(id),
+    restoredPending: (id) => subsystemE.terminals.restoredPending(id), rerun: async (id) => { await subsystemE.terminals.rerun(id); },
     write: (id, d) => subsystemE.terminals.write(id, d), listen: (id, cb) => subsystemE.terminals.listen(id, cb),
     text: (id) => subsystemE.terminals.text(id),
   });

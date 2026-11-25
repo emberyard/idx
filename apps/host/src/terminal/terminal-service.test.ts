@@ -286,7 +286,7 @@ describe('TerminalService persistence (IDX-69)', () => {
     expect(pause).toHaveBeenCalledWith('s1', 't1')
     expect(last().written).toEqual(['command claude --resume prov-1\r'])
     expect((await second.open(params, { persist: true })).restored).toBeUndefined()
-    await second.rerun('t1')
+    expect(await second.rerun('t1')).toBe(false) // ticket 1446: nothing launched, so no agent start is reported
     expect(last().written).toHaveLength(1) // once
   })
 
