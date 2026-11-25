@@ -10,7 +10,7 @@ IDX drives six agent CLIs (the big feature table below covers the first five; Ki
 | Grok Build | `packages/adapter-grok`: `grok agent --no-leader stdio` over ACP | [grok.md](grok.md) |
 | Cursor | `packages/adapter-cursor`: `cursor-agent acp` over ACP (`packages/acp`) | [cursor.md](cursor.md) |
 | Codex | `packages/adapter-codex`: `codex app-server` (JSONL JSON-RPC on stdio), own driver; always read-only, every write is an IDX approval | [codex.md](codex.md) |
-| Kimi Code | `packages/adapter-kimi`: `kimi acp` over ACP on the shared base (`packages/acp/src/harness/`); off until Settings > CLIs > Kimi Code is on | [kimi.md](kimi.md) |
+| Kimi Code | `packages/adapter-kimi`: `kimi acp` over ACP on the shared base (`packages/acp/src/harness/`); off until Settings > Agents and accounts > Kimi Code is on | [kimi.md](kimi.md) |
 | OpenCode | `packages/adapter-opencode`: `opencode acp` on the shared ACP harness base | [opencode.md](opencode.md) |
 | DeepSeek Harness (`dsh`), preview | `packages/adapter-dsh`: `dsh acp` over ACP on the shared harness base | [deepseek-harness.md](deepseek-harness.md) |
 | Usage ledger (all CLIs) | `apps/host/src/usage` | [usage.md](usage.md): what each CLI reports per turn |
@@ -86,7 +86,7 @@ Not yet in the base (add when a tool needs it): `session/list`, terminal methods
 
 ## Bypass held list (IDX-739)
 
-One classifier (`packages/protocol/src/bypass-policy.ts`, table `BYPASS_HELD` in `config-bypass.ts`) decides for every chat CLI. Held = a normal card that says "Held in Bypass: <reason>"; everything else runs with no card (a quiet "Allowed by Bypass" row for non-trivial ones). Learning: after `BYPASS_HELD.learnAfter` (3) Allows of one learnable kind in a project, one offer row; Yes stores the key in host settings `approvalBypassAllowed` (Settings ▸ Trust & permissions lists it with Ask again and Reset). Never learned: spend, secrets, deletes outside the project, "Always ask" kinds.
+One classifier (`packages/protocol/src/bypass-policy.ts`, table `BYPASS_HELD` in `config-bypass.ts`) decides for every chat CLI. Held = a normal card that says "Held in Bypass: <reason>"; everything else runs with no card (a quiet "Allowed by Bypass" row for non-trivial ones). Learning: after `BYPASS_HELD.learnAfter` (3) Allows of one learnable kind in a project, one offer row; Yes stores the key in host settings `approvalBypassAllowed` (Settings ▸ Trust and permissions lists it with Ask again and Reset). Never learned: spend, secrets, deletes outside the project, "Always ask" kinds.
 
 | CLI | How it is enforced | Evidence (31 Oct 2026) |
 |---|---|---|

@@ -31,7 +31,7 @@ OpenCode (`opencode`, MIT, opencode.ai) runs on the shared ACP harness base (`pa
 - **Context meter and usage row** from `usage_update` and the prompt result. No plan limit: "No plan limit from this CLI".
 - **Capabilities, honest:** stop yes, resume `session/load`, images yes, fork no (dimmed), mid-turn messages held by IDX, MCP/skills: OpenCode's own.
 - **Past chats (recall), read-only.** `<XDG data>/opencode/opencode.db`, tables `session_v2` (directory, title, parent_id, times) and `session_message` (type user / assistant, JSON data with text / reasoning / tool parts). Opened `readonly`; sub-agent sessions (parent_id set) and unused sessions are skipped.
-- **Settings.** Off until switched on (Settings > CLIs > OpenCode), then the path field. Defaults and reset like the other CLIs.
+- **Settings.** Off until switched on (Settings > Agents and accounts > OpenCode), then the path field. Defaults and reset like the other CLIs.
 - **Marks.** A plain frame mark drawn by IDX in the foreground ink; no vendor colour.
 
 - **Known gap:** the diff of an edit arrives only in the permission request, not in the completed tool update, so the end-of-turn summary lists no changed files for OpenCode (the approval card shows the diff).
