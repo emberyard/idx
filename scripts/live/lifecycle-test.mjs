@@ -18,6 +18,8 @@
 //   Automatic mode (--auto): the limit and the idle time come from the resource budget of a pretend 4 GB Mac written to a
 //   sim file: the cap is the computed one (10), an explicit idle setting wins over Automatic, idle chats stay while memory
 //   is plentiful, and flipping the sim to memory pressure sheds them (never a busy one).
+//   --auto --mac8 (IDX-1445): a pretend 8 GB Mac with the SHIPPED budget config (only the idle timings are fast): the limit
+//   is 3 at 3.5 GB available (it was a fixed 4), critical pressure drops it to 1 and sheds idle chats, two busy chats keep running.
 // Numbers (processes and MB at launch, after N chats, after the idle period) go to outDir/lifecycle-results.json.
 import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -29,10 +31,11 @@ const args = process.argv.slice(2);
 const opt = (name, d) => { const i = args.indexOf(name); return i >= 0 ? Number(args[i + 1]) : d; };
 const OUT = args[0] && !args[0].startsWith('--') ? args[0] : mkdtempSync(join(tmpdir(), 'idx-lifecycle-'));
 mkdirSync(OUT, { recursive: true });
-const AUTO = args.includes('--auto');
-const CHATS = opt('--chats', AUTO ? 14 : 20);
+const MAC8 = args.includes('--mac8');
+const AUTO = args.includes('--auto') || MAC8;
+const CHATS = opt('--chats', MAC8 ? 8 : AUTO ? 14 : 20);
 const IDLE_MS = opt('--idle-ms', 20_000);
-const CAP = opt('--cap', AUTO ? 10 : 6); // auto: what the budget below computes (4000 MB x 25% / 100 MB)
+const CAP = opt('--cap', MAC8 ? 3 : AUTO ? 10 : 6); // auto: what the budget below computes (4000 MB x 25% / 100 MB); mac8: (3.5 GB - 2 GB reserve) / 500 MB
 const CHECK_MS = 2000;
 const FAKE_MB = 60;
 // The host's own bound for a startup probe (model list, catalog, usage): a probe still up after it is a leak, not a slow probe.
@@ -40,11 +43,14 @@ const PROBE_MS = JSON.parse(execFileSync(process.execPath, ['--input-type=module
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-lifecycle-scratch-')));
 const PORTS = await livePorts(['cdp', 'inspector']);
 const { list, check } = results();
-const numbers = { chats: CHATS, idleMs: IDLE_MS, cap: CAP, fakeCliMb: FAKE_MB, auto: AUTO };
+const numbers = { chats: CHATS, idleMs: IDLE_MS, cap: CAP, fakeCliMb: FAKE_MB, auto: AUTO, mac8: MAC8 };
 // Automatic mode: a pretend Mac (4000 MB, 3000 MB available, 100 MB per chat) and fast timings, re-read from this file at every refresh.
 const SIM = join(DIR, 'budget-sim.json');
 const PRESSURE_IDLE_S = 8;
-const sim = (system) => writeFileSync(SIM, JSON.stringify({
+const sim = (system) => writeFileSync(SIM, JSON.stringify(MAC8 ? {
+  // IDX-1445: an 8 GB MacBook Air with 3.5 GB available and a real-sized chat (500 MB); the shipped budget config.
+  system: { totalMb: 8192, availableMb: 3584, perChatMb: 500, cpuCount: 8, pressure: 'normal', ...system },
+} : {
   system: { totalMb: 4000, availableMb: 3000, perChatMb: 100, cpuCount: 24, pressure: 'normal', ...system },
   config: { minFreeGb: 0.1, keepFreePct: 0.1, floorChats: 2, warnHonourBelowFreePct: 0.9, idleAutoMinMinutes: 0.2, idleAutoStepMinutes: 0, idleWarnMinutes: PRESSURE_IDLE_S / 60, idleCriticalMinutes: PRESSURE_IDLE_S / 60 },
 }));
@@ -184,7 +190,38 @@ try {
   check('Diagnostics: Stop frees that chat\'s CLI (its whole group)', stop.stopped && !ps().some((r) => r.pgid === victim.pid), { stop, pid: victim.pid });
 
   // ================= 3. idle stop =================
-  if (AUTO) {
+  if (MAC8) {
+    // IDX-1445: an 8 GB Mac. The shipped config, so the numbers are what an 8 GB owner gets.
+    const view = async () => host.call('processes.list', {});
+    const before = await view();
+    numbers.mac8Normal = { maxLive: before.maxLive, budget: before.budget, idle: before.idleStopMinutes };
+    check('mac8: Automatic limit on an 8 GB Mac with 3.5 GB available is 3 (was a fixed 4)', before.maxLive === 3 && before.budget.automatic && before.budget.totalBytes === 8192 * 1048576, numbers.mac8Normal);
+    // Two chats start a turn that never ends (working), one more is idle.
+    const busy = chats.filter((c) => c.kind === 'claude').slice(0, 2);
+    for (const c of busy) await host.call('session.send', { id: c.id, input: { text: '!hold busy' } });
+    await until('two busy chats working', async () => {
+      const l = await host.call('session.list', { projectId: project.id });
+      return busy.every((b) => l.find((s) => s.id === b.id)?.status === 'working') ? true : null;
+    }, 30_000);
+    const idleOne = chats.find((c) => c.kind === 'claude' && !busy.includes(c));
+    await host.call('session.send', { id: idleOne.id, input: { text: 'one more idle chat' } });
+    await until('idle chat replied', async () => (await host.call('session.messages', { id: idleOne.id })).messages.filter((m) => m.role === 'assistant').length >= 2 ? true : null, 30_000);
+    numbers.mac8BeforeCritical = { live: liveChatGroups().length };
+    sim({ pressure: 'critical', availableMb: 1024 });
+    const crit = await until('critical limit is 1', async () => ((await view()).maxLive === 1 ? view() : null), 20_000).catch(async () => view());
+    numbers.mac8Critical = { maxLive: crit.maxLive, pressure: crit.budget.pressure, idle: crit.idleStopMinutes };
+    check('mac8: critical pressure drops the limit to 1 (was 4)', crit.maxLive === 1 && crit.budget.pressure === 'critical', numbers.mac8Critical);
+    const shed = await until('idle chats shed, busy ones left', () => (liveChatGroups().length === 2 ? 2 : null), 20_000).catch(() => liveChatGroups().length);
+    numbers.mac8AfterShed = { live: liveChatGroups().length };
+    check('mac8: at critical every idle chat CLI stops (over the limit of 1)', shed === 2, numbers.mac8AfterShed);
+    const l = await host.call('session.list', { projectId: project.id });
+    const stillWorking = busy.every((b) => l.find((s) => s.id === b.id)?.status === 'working');
+    const heldLive = await hold('busy chats keep running', () => liveChatGroups().length === 2, CHECK_MS * 3);
+    check('mac8: the two busy chats are never stopped, even over the limit', stillWorking && heldLive, { live: liveChatGroups().length, statuses: busy.map((b) => l.find((s) => s.id === b.id)?.status) });
+    for (const b of busy) await host.call('processes.stop', { sessionId: b.id }).catch(() => undefined);
+    sim({});
+    await until('limit recovers to 3', async () => ((await view()).maxLive === 3 ? true : null), 20_000).then(() => check('mac8: when pressure ends the limit comes back to 3', true, {}), (e) => check('mac8: when pressure ends the limit comes back to 3', false, String(e)));
+  } else if (AUTO) {
     // Automatic: the budget decides. Plentiful memory keeps idle chats; an explicit Settings choice wins; pressure sheds.
     const view = async () => host.call('processes.list', {});
     const before = await view();

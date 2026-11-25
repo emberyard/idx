@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHAT_PROCESSES } from '@idx/protocol/config';
-import { computeBudget, defaultBudgetConfig, parsePressureLevel, parseVmStat, ResourceBudget, type MachineState } from '../src/proc/resource-budget.js';
+import { computeBudget, defaultBudgetConfig, floorFor, parsePressureLevel, parseVmStat, ResourceBudget, type MachineState } from '../src/proc/resource-budget.js';
 import { pickStops } from '../src/sessions/chat-lifecycle.js';
 
 const MB = 1024 * 1024;
@@ -34,17 +34,18 @@ describe('chat budget maths (IDX-164)', () => {
 
   it('never leaves the reserve free: tiny memory still yields the floor, never zero', () => {
     const b = computeBudget({ machine: mac(8, 1), liveChats: none });
-    expect(b.maxLive).toBe(CHAT_PROCESSES.budget.floorChats);
+    expect(b.maxLive).toBe(CHAT_PROCESSES.budget.floorChatsSmall); // IDX-1445: an 8 GB Mac's floor is 2
+    expect(computeBudget({ machine: mac(16, 1), liveChats: none }).maxLive).toBe(CHAT_PROCESSES.budget.floorChats);
     expect(b.idleAutoMinutes).toBe(CHAT_PROCESSES.budget.idleAutoMinMinutes);
   });
 
-  it('memory pressure: warn (with low available memory) halves the limit and shortens the idle time, critical drops to the floor', () => {
+  it('memory pressure: warn (with low available memory) halves the limit and shortens the idle time, critical drops below the floor (IDX-1445)', () => {
     const ample = computeBudget({ machine: mac(192, 96, 'normal', 24), liveChats: none }, { ...defaultBudgetConfig(), warnHonourBelowFreePct: 0.9 });
     const warn = computeBudget({ machine: mac(192, 96, 'warn', 24), liveChats: none }, { ...defaultBudgetConfig(), warnHonourBelowFreePct: 0.9 });
     const crit = computeBudget({ machine: mac(192, 96, 'critical', 24), liveChats: none });
     expect(warn.maxLive).toBe(ample.maxLive / 2);
     expect(warn.idleAutoMinutes).toBe(CHAT_PROCESSES.budget.idleWarnMinutes);
-    expect(crit.maxLive).toBe(CHAT_PROCESSES.budget.floorChats);
+    expect(crit.maxLive).toBe(Math.max(1, Math.floor(CHAT_PROCESSES.budget.floorChats * CHAT_PROCESSES.budget.criticalFloorFactor)));
     expect(crit.idleAutoMinutes).toBe(CHAT_PROCESSES.budget.idleCriticalMinutes);
   });
 
@@ -62,7 +63,7 @@ describe('chat budget maths (IDX-164)', () => {
     expect(warnLow.maxLive).toBeLessThan(computeBudget({ machine: mac(192, 38, 'normal', 24), liveChats: none }).maxLive);
     // The knob moves the line; critical ignores it.
     expect(computeBudget({ machine: mac(192, 96, 'warn', 24), liveChats: none }, { ...defaultBudgetConfig(), warnHonourBelowFreePct: 0.6 }).pressure).toBe('warn');
-    expect(computeBudget({ machine: mac(192, 96, 'critical', 24), liveChats: none }).maxLive).toBe(CHAT_PROCESSES.budget.floorChats);
+    expect(computeBudget({ machine: mac(192, 96, 'critical', 24), liveChats: none }).maxLive).toBe(Math.max(1, Math.floor(CHAT_PROCESSES.budget.floorChats * CHAT_PROCESSES.budget.criticalFloorFactor)));
   });
 
   it('CPU: a 2-core machine is capped at 8 live chats however much memory it has; the floor still wins', () => {
@@ -144,5 +145,42 @@ describe('reading the machine', () => {
     await first;
     expect(b.current().availableBytes).toBe(kept);
     expect(kept).toBe(10 * GB);
+  });
+});
+
+describe('small Macs (IDX-1445, bug-bash #10): Automatic follows the RAM instead of a fixed 4', () => {
+  it('an 8 GB Mac gets 2 when memory is short, more when it is free, and 1 at critical pressure', () => {
+    expect(computeBudget({ machine: mac(8, 1), liveChats: none }).maxLive).toBe(2);
+    expect(computeBudget({ machine: mac(8, 2), liveChats: none }).maxLive).toBe(2);
+    expect(computeBudget({ machine: mac(8, 3.5), liveChats: none }).maxLive).toBe(3); // 3.5 GB free - 2 GB reserve = 1.5 GB / 500 MB
+    expect(computeBudget({ machine: mac(8, 5), liveChats: none }).maxLive).toBe(4); // the 25% share (2 GB) / 500 MB
+    for (const avail of [1, 2, 3.5, 5]) expect(computeBudget({ machine: mac(8, avail, 'critical'), liveChats: none }).maxLive).toBe(1);
+  });
+
+  it('the reserve is a share of the RAM below 12 GB (2 GB on 8 GB), the fixed 3 GB above', () => {
+    expect(computeBudget({ machine: mac(8, 3), liveChats: none }).reserveBytes).toBe(2 * GB);
+    expect(computeBudget({ machine: mac(16, 3), liveChats: none }).reserveBytes).toBe(3 * GB);
+    expect(floorFor(8 * GB)).toBe(CHAT_PROCESSES.budget.floorChatsSmall);
+    expect(floorFor(16 * GB)).toBe(CHAT_PROCESSES.budget.floorChats);
+  });
+
+  it('warn on an 8 GB Mac never goes under its floor of 2; bigger Macs keep the floor of 4 at normal and warn', () => {
+    expect(computeBudget({ machine: mac(8, 1, 'warn'), liveChats: none }).maxLive).toBe(2);
+    expect(computeBudget({ machine: mac(16, 3, 'warn'), liveChats: none }).maxLive).toBe(4);
+    expect(computeBudget({ machine: mac(16, 3, 'critical'), liveChats: none }).maxLive).toBe(2);
+  });
+
+  it('at critical on 8 GB, shedding goes down to 1 idle chat but never stops a busy one', () => {
+    const crit = computeBudget({ machine: mac(8, 1, 'critical'), liveChats: none });
+    const live = [
+      { id: 'busy1', lastUsed: 0, idleMs: 60_000, busy: 'working' },
+      { id: 'busy2', lastUsed: 1, idleMs: 60_000, busy: 'waiting for you' },
+      { id: 'idle1', lastUsed: 2, idleMs: 1_000 },
+      { id: 'idle2', lastUsed: 3, idleMs: 1_000 },
+    ];
+    const plan = pickStops(live, { idleStopMs: 0, maxLive: crit.maxLive });
+    expect(plan.overCap.sort()).toEqual(['idle1', 'idle2']);
+    expect(plan.overCap).not.toContain('busy1');
+    expect(plan.overCap).not.toContain('busy2');
   });
 });
