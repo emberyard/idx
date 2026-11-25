@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { gitReadEnv } from '../git/safe-git.js';
 import { JIRA_LINKS, type JiraFailure } from '@idx/protocol/config-jira';
 import { adfToText, checksOf, isTicketKey, jiraBrowseUrl, normalizeJiraSite } from '@idx/protocol/jira-links';
 import { SECRETS } from '@idx/protocol/config';
@@ -14,13 +15,17 @@ type Fetch = (url: string, init: { method: 'GET'; headers: Record<string, string
 
 interface Stored { site: string; email: string; ref: string | null }
 
-const defaultRunGh: RunGh = (cwd, args) => new Promise((resolve, reject) => {
-  execFile(JIRA_LINKS.gh.binary, [...args], {
-    cwd, timeout: JIRA_LINKS.gh.timeoutMs, maxBuffer: JIRA_LINKS.gh.maxBufferBytes, windowsHide: true,
-    // Never prompt, page or update-check; the person's own sign-in is whatever gh already has (read through gh, never by IDX).
-    env: { ...process.env, GH_PROMPT_DISABLED: '1', GH_PAGER: 'cat', NO_COLOR: '1', GH_NO_UPDATE_NOTIFIER: '1', GH_SPINNER_DISABLED: '1' },
-  }, (err, stdout) => (err ? reject(err) : resolve(String(stdout))));
-});
+const defaultRunGh: RunGh = async (cwd, args) => {
+  // IDX-1411: gh starts git in this folder, so it gets the same guarded environment (the folder's own programs never run).
+  // Never prompt, page or update-check; the person's own sign-in is whatever gh already has (read through gh, never by IDX).
+  const env = await gitReadEnv(cwd, { ...process.env, GH_PROMPT_DISABLED: '1', GH_PAGER: 'cat', NO_COLOR: '1', GH_NO_UPDATE_NOTIFIER: '1', GH_SPINNER_DISABLED: '1' });
+  if (env === null) throw new Error('gh was not started: this folder\'s git configuration could not be checked');
+  return new Promise<string>((resolve, reject) => {
+    execFile(JIRA_LINKS.gh.binary, [...args], {
+      cwd, timeout: JIRA_LINKS.gh.timeoutMs, maxBuffer: JIRA_LINKS.gh.maxBufferBytes, windowsHide: true, env,
+    }, (err, stdout) => (err ? reject(err) : resolve(String(stdout))));
+  });
+};
 
 const mask = (v: string): string => (v.length >= 8 ? `••••${v.slice(-4)}` : '••••');
 

@@ -1,110 +1,241 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { foldersOwnDrivers, gitGuardEnv } from '../src/git/safe-git.js';
+import { ShipRunner } from '../src/git/git-run.js';
+import { foldersOwnDrivers, gitGuardEnv, gitGuardEnvFor, guardArgs, parseFolderPrograms } from '../src/git/safe-git.js';
 import { makeGitRunner } from '../src/projects/project-cards.js';
 import { gitRead } from '../src/review/git-read.js';
 import { TurnSnapshots } from '../src/sessions/turn-snapshots.js';
 import { committedBlame } from '../src/snapshots/committed-blame.js';
-import { ShipRunner } from '../src/git/git-run.js';
 
 /**
  * IDX-1411: an agent can write <repo>/.git/config and .git/info/attributes. Every git the host starts in the folder must ignore the
- * programs named there (fsmonitor, clean filter, textconv). The markers are files the planted programs would create.
+ * programs named there. EVERY case first proves the program WOULD run for a bare git (the baseline), then that the host call does not.
  */
 
-const sh = (cwd: string, args: string[]): void => { execFileSync('git', args, { cwd, stdio: 'ignore', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } }); };
+const CLEAN_ENV = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
+const sh = (cwd: string, args: string[], input?: string): string => execFileSync('git', args, { cwd, env: CLEAN_ENV, input, stdio: ['pipe', 'pipe', 'ignore'] }).toString();
 
 let root: string;
-let repo: string;
+let seq = 0;
 const marker = (n: string): string => join(root, `marker-${n}`);
-const planted = (): string[] => ['fsmon', 'clean', 'textconv', 'drv'].filter((n) => existsSync(marker(n)));
-const reset = (): void => { for (const n of ['fsmon', 'clean', 'textconv', 'drv']) rmSync(marker(n), { force: true }); };
+const MARKS = ['fsmon', 'clean', 'textconv', 'drv', 'ext', 'gpg', 'sub'] as const;
+const planted = (): string[] => MARKS.filter((n) => existsSync(marker(n)));
+const reset = (): void => { for (const n of MARKS) rmSync(marker(n), { force: true }); };
+const touch = (n: string): string => `touch ${marker(n)}`;
 
-beforeAll(() => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), 'idx-1411-')));
-  repo = join(root, 'repo');
-  mkdirSync(repo);
-  sh(repo, ['init', '-q']);
-  writeFileSync(join(repo, 'f.txt'), 'one\ntwo\n');
-  sh(repo, ['add', '.']);
-  sh(repo, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'init']);
-  writeFileSync(join(repo, 'f.txt'), 'one\ntwo\nthree\n');
-  writeFileSync(join(repo, '.git', 'info', 'attributes'), '*.txt filter=pw diff=pw\n');
-  sh(repo, ['config', 'core.fsmonitor', `touch ${marker('fsmon')}`]);
-  sh(repo, ['config', 'filter.pw.clean', `touch ${marker('clean')}; cat`]);
-  sh(repo, ['config', 'diff.pw.textconv', `touch ${marker('textconv')}; cat`]);
-  sh(repo, ['config', 'diff.pw.command', `touch ${marker('drv')}`]);
-});
+beforeAll(() => { root = realpathSync(mkdtempSync(join(tmpdir(), 'idx-1411-'))); });
 afterAll(() => { rmSync(root, { recursive: true, force: true }); });
 
-describe('the fixture is live (the planted programs do run for a bare git)', () => {
-  it('bare git status and blame --contents start them', () => {
-    reset();
-    execFileSync('git', ['status', '--porcelain'], { cwd: repo, stdio: 'ignore', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null' } });
-    execFileSync('git', ['blame', '--contents', '-', '-L1,1', '--', 'f.txt'], { cwd: repo, input: 'one\n', stdio: ['pipe', 'ignore', 'ignore'], env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null' } });
-    expect(planted()).toEqual(expect.arrayContaining(['fsmon', 'clean']));
-    reset();
-  });
-});
+/** A repo with one commit and f.txt edited to the SAME SIZE with a newer mtime, so git must run a clean filter to compare it. */
+function makeRepo(): string {
+  const repo = join(root, `repo${seq++}`);
+  mkdirSync(repo);
+  sh(repo, ['init', '-q']);
+  writeFileSync(join(repo, 'f.txt'), 'one\ntwo\nthree\n');
+  sh(repo, ['add', '.']);
+  sh(repo, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'init']);
+  writeFileSync(join(repo, 'f.txt'), 'one\ntwo\nthrex\n');
+  const later = new Date(Date.now() + 10_000);
+  utimesSync(join(repo, 'f.txt'), later, later);
+  writeFileSync(join(repo, '.git', 'info', 'attributes'), '*.txt filter=pw diff=pw\n');
+  return repo;
+}
+const cfg = (repo: string, key: string, value: string): void => { sh(repo, ['config', key, value]); };
+const plantFilter = (repo: string): void => { cfg(repo, 'filter.pw.clean', `${touch('clean')}; cat`); cfg(repo, 'filter.pw.required', 'true'); };
 
-describe('host git never starts a program named by the folder', () => {
-  it('project cards status', async () => {
-    reset();
-    await makeGitRunner()(repo, ['status', '--porcelain']);
-    expect(planted()).toEqual([]);
-  });
-  it('turn-start probe (TurnSnapshots.beginTurn)', async () => {
-    reset();
-    const snaps = new TurnSnapshots(join(root, 'snaps'), () => undefined);
-    snaps.beginTurn('s1', repo);
-    await snaps.whenReady('s1');
-    await snaps.settled();
-    expect(planted()).toEqual([]);
-  });
-  it('review read (gitRead status)', async () => {
-    reset();
-    const r = await gitRead(repo, ['status', '--porcelain=v1', '-z', '--untracked-files=all']);
+/** The baseline: the same question asked with a bare git DOES start the program (so the host test below means something). */
+function expectBareRuns(mark: (typeof MARKS)[number], run: () => void): void {
+  reset();
+  try { run(); } catch { /* the command may fail; the program may still have run */ }
+  expect(existsSync(marker(mark)), `a bare git must start the ${mark} program, or this test proves nothing`).toBe(true);
+  reset();
+}
+
+type Host = { name: string; run: (repo: string) => Promise<unknown> };
+const statusCalls: Host[] = [
+  { name: 'project cards status', run: (r) => makeGitRunner()(r, ['status', '--porcelain']) },
+  { name: 'turn-start probe (beginTurn)', run: async (r) => { const s = new TurnSnapshots(join(root, `snaps${seq++}`), () => undefined); s.beginTurn('s1', r); await s.whenReady('s1'); await s.settled(); } },
+  { name: 'review read (gitRead status)', run: (r) => gitRead(r, ['status', '--porcelain=v1', '-z', '--untracked-files=all']) },
+  { name: 'ship runner status (write level)', run: (r) => new ShipRunner().git(r, ['status', '--porcelain']) },
+];
+
+describe('programs named by the folder never run for a host git', () => {
+  it('clean filter (same-size edit): bare runs it; every host status does not, and a required filter does not fail the command', async () => {
+    const repo = makeRepo(); plantFilter(repo);
+    expectBareRuns('clean', () => sh(repo, ['status', '--porcelain']));
+    for (const c of statusCalls) { reset(); await c.run(repo); expect(planted(), c.name).toEqual([]); }
+    const r = await gitRead(repo, ['status', '--porcelain=v1', '-z']);
     expect(r.code).toBe(0);
     expect(r.stdout.toString()).toContain('f.txt');
-    expect(planted()).toEqual([]);
   });
-  it('committed blame (clean filter, textconv)', async () => {
+
+  it('core.fsmonitor program', async () => {
+    const repo = makeRepo(); cfg(repo, 'core.fsmonitor', touch('fsmon'));
+    expectBareRuns('fsmon', () => sh(repo, ['status', '--porcelain']));
+    for (const c of statusCalls) { reset(); await c.run(repo); expect(planted(), c.name).toEqual([]); }
+  });
+
+  it('blame --contents: clean filter and textconv', async () => {
+    const repo = makeRepo(); plantFilter(repo); cfg(repo, 'diff.pw.textconv', `${touch('textconv')}; cat`); cfg(repo, 'core.fsmonitor', touch('fsmon'));
+    expectBareRuns('clean', () => sh(repo, ['blame', '--porcelain', '--contents', '-', '-L1,1', '--', 'f.txt'], 'one\ntwo\nthree\n'));
     reset();
     const r = await committedBlame(repo, 'f.txt', Buffer.from('one\ntwo\nthree\n'), 1);
     expect(r).not.toBeNull();
     expect(planted()).toEqual([]);
   });
-  it('ship runner status (write level)', async () => {
+
+  it('decoys: 100 harmless drivers before the real one do not hide it', async () => {
+    const repo = makeRepo();
+    const decoys = Array.from({ length: 100 }, (_, i) => `[filter "decoy${i}"]\n\tclean = cat\n`).join('');
+    appendFileSync(join(repo, '.git', 'config'), decoys);
+    plantFilter(repo);
+    expectBareRuns('clean', () => sh(repo, ['status', '--porcelain']));
+    for (const c of statusCalls) { reset(); await c.run(repo); expect(planted(), c.name).toEqual([]); }
+  });
+
+  it('too many drivers, or a listing too big for the buffer: git is not started at all (fails closed)', async () => {
+    const many = makeRepo(); plantFilter(many);
+    appendFileSync(join(many, '.git', 'config'), Array.from({ length: 2600 }, (_, i) => `[filter "d${i}"]\n\tclean = cat\n`).join(''));
+    expect(await gitGuardEnvFor(many)).toBeNull();
     reset();
-    await new ShipRunner().git(repo, ['status', '--porcelain']);
+    expect((await gitRead(many, ['status', '--porcelain'])).code).not.toBe(0);
+    expect(await makeGitRunner()(many, ['status', '--porcelain'])).toBeNull();
+    expect(await committedBlame(many, 'f.txt', Buffer.from('x\n'), 1)).toBeNull();
+    expect((await new ShipRunner().git(many, ['status', '--porcelain'])).code).toBe(-1);
     expect(planted()).toEqual([]);
+
+    const big = makeRepo(); plantFilter(big);
+    const filler = `[filter "x"]\n\tclean = ${'a'.repeat(900)}\n`;
+    appendFileSync(join(big, '.git', 'config'), filler.repeat(5000)); // listing > 4 MB
+    expect(await gitGuardEnvFor(big)).toBeNull();
+    reset();
+    expect((await gitRead(big, ['status', '--porcelain'])).code).not.toBe(0);
+    expect(planted()).toEqual([]);
+  }, 60_000);
+
+  it('submodule: its own fsmonitor program does not run for status', async () => {
+    const src = join(root, `subsrc${seq++}`); mkdirSync(src);
+    sh(src, ['init', '-q']); writeFileSync(join(src, 's.txt'), 'aaaa\n'); sh(src, ['add', '.']);
+    sh(src, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 's']);
+    const repo = makeRepo();
+    sh(repo, ['-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', src, 'sub']);
+    sh(repo, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'sub']);
+    const subConfig = join(repo, '.git', 'modules', 'sub', 'config');
+    expect(existsSync(subConfig)).toBe(true);
+    appendFileSync(subConfig, `[core]\n\tfsmonitor = ${touch('sub')}\n`);
+    writeFileSync(join(repo, 'sub', 's.txt'), 'aaab\n');
+    expectBareRuns('sub', () => sh(repo, ['status', '--porcelain']));
+    for (const c of statusCalls) { reset(); await c.run(repo); expect(planted(), c.name).toEqual([]); }
+  });
+
+  it('diff.external: bare diff runs it; host diff does not', async () => {
+    const repo = makeRepo();
+    const prog = join(root, `ext${seq++}.sh`); writeFileSync(prog, `#!/bin/sh\n${touch('ext')}\n`); chmodSync(prog, 0o755);
+    cfg(repo, 'diff.external', prog);
+    sh(repo, ['config', '--unset', 'diff.external']); cfg(repo, 'diff.external', prog);
+    writeFileSync(join(repo, '.git', 'info', 'attributes'), '');
+    expectBareRuns('ext', () => sh(repo, ['diff']));
+    for (const run of [
+      () => new ShipRunner().git(repo, ['diff']),
+      () => gitRead(repo, ['diff']),
+      () => makeGitRunner()(repo, ['diff']),
+    ]) { reset(); await run(); expect(planted()).toEqual([]); }
+  });
+
+  it('log.showSignature: bare log runs the gpg program; host log does not', async () => {
+    const repo = makeRepo();
+    // A commit object that carries a (fake) signature header, so git asks the gpg program about it.
+    const tree = sh(repo, ['rev-parse', 'HEAD^{tree}']).trim(); const head = sh(repo, ['rev-parse', 'HEAD']).trim();
+    const body = `tree ${tree}\nparent ${head}\nauthor t <t@t> 1 +0000\ncommitter t <t@t> 1 +0000\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n abc\n -----END PGP SIGNATURE-----\n\nsigned\n`;
+    const sig = sh(repo, ['hash-object', '-t', 'commit', '-w', '--stdin'], body).trim();
+    sh(repo, ['update-ref', 'HEAD', sig]);
+    const gpg = join(root, `gpg${seq++}.sh`); writeFileSync(gpg, `#!/bin/sh\n${touch('gpg')}\nexit 1\n`); chmodSync(gpg, 0o755);
+    cfg(repo, 'gpg.program', gpg); cfg(repo, 'log.showSignature', 'true');
+    expectBareRuns('gpg', () => sh(repo, ['log', '-1']));
+    expectBareRuns('gpg', () => sh(repo, ['log', '-1', '--format=%G?']));
+    for (const args of [['log', '-1'], ['log', '-1', '--format=%G?'], ['show', '-s', '--format=%G?', 'HEAD']]) {
+      reset(); await makeGitRunner()(repo, args); expect(planted(), args.join(' ')).toEqual([]);
+      reset(); await gitRead(repo, args).catch(() => undefined); expect(planted(), `gitRead ${args.join(' ')}`).toEqual([]);
+    }
+  });
+
+  it('write level: add runs no filter or fsmonitor program of the folder', async () => {
+    const repo = makeRepo(); plantFilter(repo); cfg(repo, 'core.fsmonitor', touch('fsmon'));
+    expectBareRuns('clean', () => sh(repo, ['add', '--', 'f.txt']));
+    sh(repo, ['reset', '-q']);
+    reset();
+    const r = await new ShipRunner().git(repo, ['add', '--', 'f.txt']);
+    expect(r.code).toBe(0);
+    expect(planted()).toEqual([]);
+  });
+
+  it('write level keeps the person\'s hooks (no hooksPath override)', async () => {
+    const env = await gitGuardEnvFor(makeRepo(), {}, 'write');
+    expect(Object.values(env ?? {})).not.toContain('/dev/null');
+  });
+
+  it('gh gets the same guarded environment (it starts git in the folder)', async () => {
+    const repo = makeRepo(); plantFilter(repo); cfg(repo, 'core.fsmonitor', touch('fsmon'));
+    const out = join(root, `ghenv${seq++}.txt`); const gh = join(root, `gh${seq++}.sh`);
+    writeFileSync(gh, `#!/bin/sh\nenv | grep '^GIT_CONFIG_' > ${out}\n`); chmodSync(gh, 0o755);
+    await new ShipRunner({ ghBinary: () => gh }).gh(repo, ['pr', 'view', '--json', 'number']);
+    const seen = readFileSync(out, 'utf8');
+    expect(seen).toContain('core.fsmonitor');
+    expect(seen).toContain('filter.pw.clean');
   });
 });
 
-describe('the guard', () => {
-  it('keeps the person\'s own git-lfs filter and drops a planted one (local scope only)', () => {
+describe('the guard itself', () => {
+  it('keeps core.fsmonitor=true (git\'s own daemon); a program value or none is switched off', async () => {
+    const keep = makeRepo(); cfg(keep, 'core.fsmonitor', 'true');
+    const kept = await gitGuardEnvFor(keep, {}, 'read');
+    const pairs = (e: NodeJS.ProcessEnv | null): string[] => Object.keys(e ?? {}).filter((k) => k.startsWith('GIT_CONFIG_KEY_')).map((k) => `${e![k]}=${e![k.replace('KEY', 'VALUE')]}`);
+    expect(pairs(kept)).not.toContain('core.fsmonitor=false');
+    const prog = makeRepo(); cfg(prog, 'core.fsmonitor', touch('fsmon'));
+    expect(pairs(await gitGuardEnvFor(prog, {}, 'read'))).toContain('core.fsmonitor=false');
+  });
+
+  it('read level also switches off hooks, gpg programs, external diff, signature display and submodule diffs', async () => {
+    const env = await gitGuardEnvFor(makeRepo(), {}, 'read');
+    const p = Object.keys(env ?? {}).filter((k) => k.startsWith('GIT_CONFIG_KEY_')).map((k) => `${env![k]}=${env![k.replace('KEY', 'VALUE')]}`);
+    for (const want of ['core.hooksPath=/dev/null', 'gpg.program=', 'gpg.ssh.program=', 'gpg.x509.program=', 'diff.external=', 'log.showSignature=false', 'diff.ignoreSubmodules=all']) expect(p).toContain(want);
+  });
+
+  it('listing: keeps git-lfs and git-crypt lines, drops a look-alike, drops local drivers, and reads only folder scopes', () => {
     const raw = [
       'local\0filter.lfs.clean\ngit-lfs clean -- %f',
       'local\0filter.lfs.process\ngit-lfs filter-process',
+      'local\0filter.git-crypt.smudge\n"git-crypt" smudge',
+      'local\0filter.git-crypt.clean\n"/opt/homebrew/bin/git-crypt" clean',
+      'local\0diff.git-crypt.textconv\n"git-crypt" diff',
+      'local\0filter.evil.clean\n"/tmp/x/git-crypt" clean',
       'local\0filter.pw.clean\ntouch /x; cat',
       'global\0filter.mine.clean\nmy-tool',
       'local\0diff.pw.textconv\ncat',
-      'local\0user.name\nbob',
       'local\0filter.sneaky.clean\ngit-lfs clean -- %f; touch /x',
+      'local\0user.name\nbob',
     ].join('\0') + '\0';
-    expect(foldersOwnDrivers(raw).sort()).toEqual(['diff.pw.textconv', 'filter.pw.clean', 'filter.sneaky.clean']);
+    expect(foldersOwnDrivers(raw).sort()).toEqual(['diff.pw.textconv', 'filter.evil.clean', 'filter.pw.clean', 'filter.sneaky.clean']);
   });
-  it('adds to an existing GIT_CONFIG_COUNT instead of replacing it', () => {
+
+  it('listing: the last core.fsmonitor wins; only the boolean true is kept', () => {
+    expect(parseFolderPrograms('global\0core.fsmonitor\ntrue\0local\0core.fsmonitor\ntouch /x\0')?.fsmonitorBuiltin).toBe(false);
+    expect(parseFolderPrograms('local\0core.fsmonitor\ntrue\0')?.fsmonitorBuiltin).toBe(true);
+  });
+
+  it('adds to an existing GIT_CONFIG_COUNT instead of replacing it, and drops program-naming variables', () => {
     const env = gitGuardEnv({ GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'a.b', GIT_CONFIG_VALUE_0: 'c', GIT_EXTERNAL_DIFF: 'evil' }, 'read');
     expect(env['GIT_CONFIG_KEY_0']).toBe('a.b');
-    expect(env['GIT_CONFIG_KEY_1']).toBe('core.fsmonitor');
     expect(env['GIT_EXTERNAL_DIFF']).toBeUndefined();
-    expect(Object.values(env)).toContain('/dev/null');
   });
-  it('the write level leaves the person\'s hooks alone', () => {
-    expect(Object.values(gitGuardEnv({}, 'write'))).not.toContain('/dev/null');
+
+  it('guardArgs puts the safety flags right after the verb and leaves the rest alone', () => {
+    expect(guardArgs(['status', '--porcelain'])).toEqual(['status', '--ignore-submodules=all', '--porcelain']);
+    expect(guardArgs(['-C', '/x', 'diff', '--stat', '--', 'a'])).toEqual(['-C', '/x', 'diff', '--ignore-submodules=all', '--no-ext-diff', '--no-textconv', '--stat', '--', 'a']);
+    expect(guardArgs(['log', '-1'])).toEqual(['log', '--no-ext-diff', '--no-textconv', '-1']);
+    expect(guardArgs(['rev-parse', 'HEAD'])).toEqual(['rev-parse', 'HEAD']);
   });
 });

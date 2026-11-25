@@ -5,7 +5,7 @@ import { sep } from 'node:path';
 import { JIRA_LINKS } from '@idx/protocol/config-jira';
 import { SHIP_ALLOW, SHIP_HOST } from '@idx/protocol/config-review';
 import { assertShipGhAllowed, assertShipGitAllowed, type ShipGitContext } from './git-allow.js';
-import { gitGuardEnv } from './safe-git.js';
+import { gitGuardEnvFor, guardArgs } from './safe-git.js';
 
 /**
  * IDX-1166 lane C: how the host runs git and gh for review and ship. Every command is checked by the allow-list FIRST and runs as an
@@ -93,6 +93,9 @@ export function runHostCommand(file: string, args: readonly string[], cwd: strin
   });
 }
 
+/** The folder's programs could not be listed (IDX-1411): nothing was started. */
+const GUARD_FAILED: RunResult = { code: -1, stdout: '', stderr: 'git was not started: this folder\'s git configuration could not be checked', missing: false, timedOut: false };
+
 export class ShipRunner {
   constructor(private readonly deps: RunnerDeps = {}) {}
 
@@ -107,7 +110,9 @@ export class ShipRunner {
     assertShipGitAllowed(args, o.ctx);
     this.deps.onCall?.({ tool: 'git', cwd, args });
     const push = args[0] === 'push';
-    return runHostCommand('git', args, cwd, gitGuardEnv({ ...this.base(), ...SHIP_ALLOW.git.env, GCM_INTERACTIVE: 'never' }, 'write'), o, push ? SHIP_HOST.limits.pushMs : SHIP_HOST.limits.gitMs);
+    const env = await gitGuardEnvFor(cwd, { ...this.base(), ...SHIP_ALLOW.git.env, GCM_INTERACTIVE: 'never' }, 'write');
+    if (env === null) return GUARD_FAILED;
+    return runHostCommand('git', guardArgs(args), cwd, env, o, push ? SHIP_HOST.limits.pushMs : SHIP_HOST.limits.gitMs);
   }
 
   /** `gh <args>` in `cwd`, after the allow-list says yes. Same env as `links-service.ts` (never prompt, page or update-check); never signs in. */
@@ -115,7 +120,10 @@ export class ShipRunner {
     assertShipGhAllowed(args);
     this.deps.onCall?.({ tool: 'gh', cwd, args });
     const write = args[0] === 'pr' && args[1] === 'create';
-    return runHostCommand(this.deps.ghBinary?.() ?? JIRA_LINKS.gh.binary, args, cwd, { ...this.base(), ...SHIP_ALLOW.gh.env }, o, write ? SHIP_HOST.limits.ghWriteMs : args[0] === 'run' ? SHIP_HOST.limits.logMs : SHIP_HOST.limits.ghReadMs);
+    // gh starts git itself (status, push) in this folder, with this environment: the same guard applies.
+    const env = await gitGuardEnvFor(cwd, { ...this.base(), ...SHIP_ALLOW.gh.env }, 'write');
+    if (env === null) return GUARD_FAILED;
+    return runHostCommand(this.deps.ghBinary?.() ?? JIRA_LINKS.gh.binary, args, cwd, env, o, write ? SHIP_HOST.limits.ghWriteMs : args[0] === 'run' ? SHIP_HOST.limits.logMs : SHIP_HOST.limits.ghReadMs);
   }
 }
 

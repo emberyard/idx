@@ -16,6 +16,7 @@ export async function committedBlame(workTree: string, rel: string, content: Buf
   Object.assign(base, { GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', GIT_LITERAL_PATHSPECS: '1', LC_ALL: 'C' });
   // IDX-1411: the folder's clean / textconv / fsmonitor programs never run for a host blame (the snapshot bytes arrive on stdin).
   const env = await gitReadEnv(workTree, base);
+  if (env === null) return null;
   return new Promise((done) => {
     let child;
     try {

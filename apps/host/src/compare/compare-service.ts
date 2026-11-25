@@ -9,7 +9,7 @@ import type { Db } from '../db/database.js';
 import type { LabsService } from '../labs/labs-service.js';
 import { projectCanBeCopied } from '../worktree/can-copy.js';
 import { answersOnlyCall, branchFor, commandsFromPackage, compareAnswers, type DiffStat, laneTitle, parseNumstat, portFor, riskNotes, runnerFromLocks, summaryOf } from './compare-rules.js';
-import { gitGuardEnv } from '../git/safe-git.js';
+import { gitGuardEnvFor, guardArgs } from '../git/safe-git.js';
 
 const T = TRY_N_WAYS;
 
@@ -18,12 +18,15 @@ export type Git = (cwd: string, args: readonly string[]) => Promise<string>;
 /** Runs a shell command line in `cwd` (the person's own install / test command). */
 export type Shell = (cwd: string, command: string) => Promise<{ code: number | null; tail: string; ms: number }>;
 
-export const realGit: Git = (cwd, args) => new Promise((resolve, reject) => {
-  execFile('git', ['-C', cwd, ...T.gitIdentity, ...args], {
-    timeout: T.git.timeoutMs, maxBuffer: T.git.maxBufferBytes, windowsHide: true,
-    env: gitGuardEnv({ ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_PAGER: 'cat', LC_ALL: 'C' }, 'write'),
-  }, (err, stdout, stderr) => (err ? reject(new Error(String(stderr || err.message).trim())) : resolve(String(stdout))));
-});
+export const realGit: Git = async (cwd, args) => {
+  const env = await gitGuardEnvFor(cwd, { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_PAGER: 'cat', LC_ALL: 'C' }, 'write');
+  if (env === null) throw new Error('git was not started: this folder\'s git configuration could not be checked');
+  return new Promise<string>((resolve, reject) => {
+    execFile('git', ['-C', cwd, ...T.gitIdentity, ...guardArgs(args)], {
+      timeout: T.git.timeoutMs, maxBuffer: T.git.maxBufferBytes, windowsHide: true, env,
+    }, (err, stdout, stderr) => (err ? reject(new Error(String(stderr || err.message).trim())) : resolve(String(stdout))));
+  });
+};
 
 export const realShell: Shell = (cwd, command) => new Promise((resolve) => {
   const t0 = Date.now();

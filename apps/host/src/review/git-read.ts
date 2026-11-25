@@ -4,7 +4,7 @@ import { isAbsolute, relative, join, resolve, sep } from 'node:path';
 import { DIFFS } from '@idx/protocol/config';
 import { REVIEW, SHIP_ALLOW } from '@idx/protocol/config-review';
 import { assertShipGit } from '@idx/protocol/ship-allow';
-import { gitReadEnv } from '../git/safe-git.js';
+import { gitReadEnv, guardArgs } from '../git/safe-git.js';
 
 /**
  * IDX-1166 lane B: the reads of the "since last commit" scope. Review only READS git: every command is checked by the shared
@@ -17,8 +17,9 @@ export interface GitOut { code: number; stdout: Buffer }
 export async function gitRead(cwd: string, args: readonly string[], maxBuffer: number = DIFFS.gitStatusMaxBytes): Promise<GitOut> {
   assertShipGit(args);
   const env = await gitReadEnv(cwd, { ...process.env, ...SHIP_ALLOW.git.env });
+  if (env === null) return { code: -1, stdout: Buffer.from('') };
   return new Promise((done) => {
-    execFile('git', [...args], { cwd, encoding: 'buffer', maxBuffer, timeout: DIFFS.gitTimeoutMs, env, windowsHide: true }, (err, stdout) => {
+    execFile('git', guardArgs(args), { cwd, encoding: 'buffer', maxBuffer, timeout: DIFFS.gitTimeoutMs, env, windowsHide: true }, (err, stdout) => {
       const code = err === null ? 0 : typeof (err as { code?: unknown }).code === 'number' ? (err as { code: number }).code : -1;
       done({ code, stdout: Buffer.isBuffer(stdout) ? stdout : Buffer.from('') });
     });
