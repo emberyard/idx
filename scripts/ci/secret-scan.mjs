@@ -5,11 +5,13 @@
 //   node scripts/ci/secret-scan.mjs --full [--repo <dir>]                         every commit in the history (the daily run)
 // A finding prints one line: file, line, rule and commit, never the value (gitleaks --redact, and only those fields are read).
 // gitleaks missing (GITLEAKS_BIN, then PATH, then Homebrew): one SKIP line and exit 0; never blocks on a missing tool.
-// Exit 0 clean or skipped, 1 a finding, 2 gitleaks itself failed or a bad argument.
+// Fails closed: gitleaks exits 1 on a fatal error too (a bad config) and 0 when git log fails (a bad range), so a run counts only when it
+// wrote its report and logged no error; otherwise exit 2. The base must resolve to a commit.
+// Exit 0 clean or skipped, 1 a finding, 2 gitleaks itself failed, the base is unknown, or a bad argument.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 /** The gitleaks binary, or '' when it is not installed. */
@@ -20,20 +22,29 @@ export function findGitleaks(env = process.env) {
   return '';
 }
 
+/** Pure: why a gitleaks run does not count ('' when it does): an exit other than 0/1, no report, or an error in its log. */
+export function brokenRun({ status, stderr = '', reported }) {
+  if (status !== 0 && status !== 1) return `exit ${status}`;
+  if (!reported) return 'no report written';
+  const err = String(stderr).split('\n').filter((l) => /\b(ERR|FTL)\b/.test(l));
+  return err.length ? err.slice(0, 2).join(' ').replace(/\s+/g, ' ').trim() : '';
+}
+
 /** Pure: one plain line per finding of a gitleaks JSON report. Reads only file, line, rule and commit: the value never reaches the output. */
 export function findingLines(report) {
   return (Array.isArray(report) ? report : []).map((f) => `secret scan: ${f.File}:${f.StartLine}  rule ${f.RuleID}${f.Commit ? `  commit ${String(f.Commit).slice(0, 9)}` : '  (not committed yet)'}`);
 }
 
-/** Pure: the gitleaks runs for a mode. Each is { args, label }; the report path is added by the caller. */
-export function scanPlan({ full = false, base = 'origin/dev', worktree = false, untracked = [], repo, config }) {
-  const common = ['--no-banner', '--redact', '--log-level', 'error', '--exit-code', '1', '--config', config, '--report-format', 'json'];
+/** Pure: the gitleaks runs for a mode. Each is { args, label, cwd? }; the report path is added by the caller. untrackedDir: a copy of the
+ *  untracked files at their repo paths, scanned in one run from inside it, so the report (and the allowlist) see repo-relative paths. */
+export function scanPlan({ full = false, base = 'origin/dev', worktree = false, untrackedDir = '', repo, config }) {
+  const common = ['--no-banner', '--no-color', '--redact', '--log-level', 'error', '--exit-code', '1', '--config', config, '--report-format', 'json'];
   if (full) return [{ label: 'history', args: ['git', ...common, repo] }];
   const runs = [{ label: `${base}..HEAD`, args: ['git', ...common, '--log-opts', `${base}..HEAD`, repo] }];
   if (worktree) {
     runs.push({ label: 'staged', args: ['git', ...common, '--staged', repo] });
     runs.push({ label: 'unstaged', args: ['git', ...common, '--pre-commit', repo] });
-    for (const f of untracked) runs.push({ label: f, args: ['dir', ...common, join(repo, f)], dir: true });
+    if (untrackedDir) runs.push({ label: 'untracked files', args: ['dir', ...common, '.'], cwd: untrackedDir, dir: true });
   }
   return runs;
 }
@@ -49,23 +60,32 @@ export function main(argv, env = process.env, log = console.log) {
   if (!bin) { log('secret scan: SKIP, gitleaks is not installed on this machine (brew install gitleaks)'); return 0; }
   if (!existsSync(config)) { log(`secret scan: no .gitleaks.toml in ${repo}`); return 2; }
   const t0 = Date.now();
-  let untracked = [];
-  if (argv.includes('--worktree')) {
-    try { untracked = execFileSync('git', ['-C', repo, 'ls-files', '-o', '--exclude-standard'], { encoding: 'utf8' }).split('\n').filter(Boolean); }
-    catch { /* not a work tree: the commit scan still runs */ }
+  if (!full) {
+    try { execFileSync('git', ['-C', repo, 'rev-parse', '--verify', '--quiet', `${base}^{commit}`], { stdio: 'ignore' }); }
+    catch { log(`secret scan: the base ${base} is not a commit here (git fetch origin dev), nothing was scanned`); return 2; }
   }
   const work = mkdtempSync(join(tmpdir(), 'idx-secret-scan-'));
   const lines = [];
   let broken = '';
   try {
-    for (const [i, run] of scanPlan({ full, base, worktree: argv.includes('--worktree'), untracked, repo, config }).entries()) {
+    let untrackedDir = '';
+    if (argv.includes('--worktree')) {
+      // -z: names are not quoted, so non-ASCII paths are found. Regular files only (a symlink or a folder is not content to scan).
+      const untracked = execFileSync('git', ['-C', repo, 'ls-files', '-z', '-o', '--exclude-standard'], { encoding: 'utf8' }).split('\0').filter(Boolean);
+      const files = untracked.filter((f) => { try { return lstatSync(join(repo, f)).isFile(); } catch { return false; } });
+      if (files.length) {
+        untrackedDir = join(work, 'untracked');
+        for (const f of files) { mkdirSync(dirname(join(untrackedDir, f)), { recursive: true }); copyFileSync(join(repo, f), join(untrackedDir, f)); }
+      }
+    }
+    for (const [i, run] of scanPlan({ full, base, worktree: argv.includes('--worktree'), untrackedDir, repo, config }).entries()) {
       const out = join(work, `${i}.json`);
-      // Untracked files get repo-relative names in the report: gitleaks dir reports the path it was given.
-      const r = spawnSync(bin, [...run.args, '--report-path', out], { encoding: 'utf8', cwd: repo });
-      if (r.status !== 0 && r.status !== 1) { broken = `secret scan: gitleaks failed on ${run.label} (exit ${r.status ?? r.signal}): ${(r.stderr || r.error?.message || '').trim().split('\n').slice(-2).join(' ')}`; break; }
-      let report = [];
-      try { report = JSON.parse(readFileSync(out, 'utf8')); } catch { /* no report written: nothing found */ }
-      if (run.dir) report = report.map((f) => ({ ...f, File: run.label, Commit: '' }));
+      const r = spawnSync(bin, [...run.args, '--report-path', out], { encoding: 'utf8', cwd: run.cwd ?? repo });
+      const why = r.error ? r.error.message : brokenRun({ status: r.status, stderr: r.stderr, reported: existsSync(out) });
+      if (why) { broken = `secret scan: gitleaks failed on ${run.label} (${why}), nothing counts as scanned`; break; }
+      let report;
+      try { report = JSON.parse(readFileSync(out, 'utf8')); } catch { broken = `secret scan: gitleaks wrote an unreadable report on ${run.label}`; break; }
+      if (run.dir) report = report.map((f) => ({ ...f, File: String(f.File).replace(/^\.\//, ''), Commit: '' }));
       lines.push(...findingLines(report));
     }
   } finally { rmSync(work, { recursive: true, force: true }); }

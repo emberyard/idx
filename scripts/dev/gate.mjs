@@ -23,6 +23,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { BRANCH_RE, LIGHT_PACKAGES, depsFromManifests, outsideNeedle, withDependents } from '../ci/classify-changes.mjs';
 import { existingFromNameStatus, packageOfPath, readTests, runnerOf } from '../ci/related-tests.mjs';
+import { findGitleaks } from '../ci/secret-scan.mjs';
 
 export const TIERS_FILE = 'scripts/ci/test-tiers.json';
 const CODE = /\.(ts|tsx|mts|cts|js|mjs|cjs|jsx|css|json)$/;
@@ -238,7 +239,8 @@ async function main(argv) {
     console.log(`gate: ${all.length} changed file(s) against ${base}`);
     if (title) await step('PR title has a ticket key', async () => ({ ok: KEY.test(title), out: KEY.test(title) ? '' : `no key like IDX-12 in: ${title}` }));
     // IDX-1416: no key or token in what the branch brings (gitleaks over base..HEAD, under a second; skips with one line where gitleaks is missing).
-    await step('secret scan (gitleaks): the branch commits', () => sh('node', [join(root, 'scripts/ci/secret-scan.mjs'), '--base', base], root));
+    // The step name says so when gitleaks is missing: local-gate.sh keeps only the step lines in its summary.
+    await step(`secret scan (gitleaks): the branch commits${findGitleaks() ? '' : ' (SKIPPED: gitleaks is not installed on this Mac)'}`, () => sh('node', [join(root, 'scripts/ci/secret-scan.mjs'), '--base', base], root));
     // Not a refusal: the merge script (local-gate.sh) checks a local merge of the PR head onto the current dev, so a branch behind dev is fine.
     try { execFileSync('git', ['-C', root, 'merge-base', '--is-ancestor', base, 'HEAD']); console.log('note: the branch contains the dev tip'); }
     catch { console.log(`note: the branch is behind ${base}; these checks see the branch alone (local-gate.sh checks the merge with the current dev)`); }

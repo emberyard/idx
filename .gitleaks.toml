@@ -45,20 +45,27 @@ paths = ['''^packages/protocol/test/chat-agents\.test\.ts$''']
 targetRules = ["generic-api-key"]
 regexes = ['''^abcd1234efgh$''']
 
-# Placeholder PEM blocks: truncated "-----BEGIN ... PRIVATE KEY-----" text used to prove a page never shows a key. Not a usable key.
+# Placeholder PEM blocks used to prove a page never shows a key: a one-word body, not a usable key. Matched on that body, so a real key
+# pasted into the same file still fails.
 [[allowlists]]
 description = "local page scheme test: placeholder private-key block"
 condition = "AND"
 paths = ['''^apps/desktop/src/main/browser/page-scheme\.test\.ts$''']
 targetRules = ["private-key"]
-regexes = ['''^-----BEGIN''']
+# The bodies are the letter "x" and the base64 of the bare "openssh-key-v1" header (written with \n in the source); a real key body
+# is many lines of base64.
+regexes = [
+  '''^-----BEGIN OPENSSH PRIVATE KEY-----\\nx\\n-----END OPENSSH PRIVATE KEY-----''',
+  '''^-----BEGIN OPENSSH PRIVATE KEY-----\\nb3BlbnNzaC1rZXktdjEAAAAA\\n-----END OPENSSH PRIVATE KEY-----''',
+]
 
 [[allowlists]]
 description = "local page scope live check: placeholder private-key block"
 condition = "AND"
 paths = ['''^scripts/live/local-page-scope-check\.mjs$''']
 targetRules = ["private-key"]
-regexes = ['''^-----BEGIN''']
+# The body is the marker word KEY-SECRET the check looks for; a real key body is many lines of base64.
+regexes = ['''^-----BEGIN OPENSSH PRIVATE KEY-----\\nKEY-SECRET\\n-----END OPENSSH PRIVATE KEY-----''']
 
 # Not secrets at all: storage key names that end in "Key".
 [[allowlists]]

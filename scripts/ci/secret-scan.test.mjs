@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { findGitleaks, findingLines, main, scanPlan } from './secret-scan.mjs';
+import { brokenRun, findGitleaks, findingLines, main, scanPlan } from './secret-scan.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const HAS = !!findGitleaks();
@@ -29,7 +29,7 @@ function repo() {
   const commit = (path, text) => { mkdirSync(dirname(join(d, path)), { recursive: true }); writeFileSync(join(d, path), text); git('add', '-A'); git('commit', '-q', '-m', `add ${path}`); };
   return { d, commit };
 }
-const scan = (d, extra = [], env = process.env) => { const out = []; const rc = main(['--repo', d, '--base', 'dev', ...extra], env, (l) => out.push(l)); return { rc, out: out.join('\n') }; };
+const scan = (d, extra = [], env = process.env) => { const out = []; const rc = main(['--repo', d, ...extra, '--base', 'dev'], env, (l) => out.push(l)); return { rc, out: out.join('\n') }; };
 
 /** Every path the allowlist names, read back from .gitleaks.toml. */
 function allowlistedPaths() {
@@ -64,10 +64,55 @@ describe('secret scan (gitleaks) step', { skip: HAS ? false : 'gitleaks is not i
     for (const p of paths) commit(p, readFileSync(join(ROOT, p), 'utf8'));
     const clean = scan(d);
     assert.equal(clean.rc, 0, clean.out);
-    commit('packages/protocol/test/observability.test.ts', `${readFileSync(join(ROOT, 'packages/protocol/test/observability.test.ts'), 'utf8')}\nconst leaked = '${FAKE}';\n`);
+  });
+
+  // Each entry allows only its exact fake values: a new value of an allowed rule in an allowed file still fails.
+  it('a new generic API key in the allowlisted redaction test still fails (the exact values, not the file, are allowed)', () => {
+    const { d, commit } = repo();
+    const p = 'packages/protocol/test/observability.test.ts';
+    commit(p, `${readFileSync(join(ROOT, p), 'utf8')}\nconst cfg = { api_key: '${['Zq8', 'Wm3Rt7Yp2Lk9Vb4Nc6Hd1'].join('')}' };\n`);
     const r = scan(d);
     assert.equal(r.rc, 1, r.out);
-    assert.match(r.out, /observability\.test\.ts:\d+ {2}rule github-pat/);
+    assert.match(r.out, /observability\.test\.ts:\d+ {2}rule generic-api-key/);
+  });
+
+  it('a real-shaped private key in a file allowlisted for its placeholder PEM still fails', () => {
+    const { d, commit } = repo();
+    const p = 'apps/desktop/src/main/browser/page-scheme.test.ts';
+    const body = Array.from({ length: 6 }, (_, i) => `MIIEow${i}IBAAKCAQEA7x9Qm2Lk4Vb8Nc1Hd6Rt3Yp5Wz0Js7Gf2Ku9Pa4Xe1Mh8Ti`).join('\n');
+    const pem = [`-----BEGIN RSA ${'PRIVATE'} KEY-----`, body, `-----END RSA ${'PRIVATE'} KEY-----`].join('\n');
+    commit(p, `${readFileSync(join(ROOT, p), 'utf8')}\nconst leaked = \`${pem}\`;\n`);
+    const r = scan(d);
+    assert.equal(r.rc, 1, r.out);
+    assert.match(r.out, /page-scheme\.test\.ts:\d+ {2}rule private-key/);
+  });
+
+  it('untracked files: a key in a non-ASCII name is caught; an untracked copy of an allowlisted fixture passes (repo-relative paths)', () => {
+    const { d } = repo();
+    writeFileSync(join(d, 'naïve notes.txt'), `token = '${FAKE}'\n`);
+    const r = scan(d, ['--worktree']);
+    assert.equal(r.rc, 1, r.out);
+    assert.match(r.out, /secret scan: naïve notes\.txt:1 {2}rule github-pat/);
+    const { d: d2 } = repo();
+    const p = 'apps/renderer/src/terminal/copy-text.test.ts';
+    mkdirSync(dirname(join(d2, p)), { recursive: true });
+    writeFileSync(join(d2, p), readFileSync(join(ROOT, p), 'utf8'));
+    const ok = scan(d2, ['--worktree']);
+    assert.equal(ok.rc, 0, ok.out);
+  });
+
+  it('fails closed: a broken config or an unknown base is exit 2, never "clean"', () => {
+    const { d, commit } = repo();
+    commit('a.ts', `const k = '${FAKE}';\n`);
+    writeFileSync(join(d, '.gitleaks.toml'), `${readFileSync(join(ROOT, '.gitleaks.toml'), 'utf8')}\n[[allowlists]\n`);
+    const bad = scan(d);
+    assert.equal(bad.rc, 2, bad.out);
+    assert.match(bad.out, /gitleaks failed/);
+    assert.doesNotMatch(bad.out, /clean/);
+    cpSync(join(ROOT, '.gitleaks.toml'), join(d, '.gitleaks.toml'));
+    const nobase = scan(d, ['--base', 'nosuchref']);
+    assert.equal(nobase.rc, 2, nobase.out);
+    assert.match(nobase.out, /not a commit here/);
   });
 
   it('run as a command through a symlinked path (as /tmp is on macOS) it still scans and fails, never exits 0 unrun', () => {
@@ -104,9 +149,19 @@ describe('secret scan pure parts', () => {
     assert.deepEqual(findingLines([{ File: 'a.ts', StartLine: 3, RuleID: 'jwt', Commit: '0123456789abcdef', Secret: 'S3CRET', Match: 'x=S3CRET' }]), ['secret scan: a.ts:3  rule jwt  commit 012345678']);
     assert.deepEqual(findingLines(null), []);
   });
-  it('the change scan is the branch commits; --worktree adds staged, unstaged and each untracked file; --full is the history', () => {
+  it('a run counts only with a report and no error in its log', () => {
+    assert.equal(brokenRun({ status: 0, stderr: '', reported: true }), '');
+    assert.equal(brokenRun({ status: 1, stderr: '', reported: true }), '');
+    assert.equal(brokenRun({ status: 1, stderr: 'FTL unable to load gitleaks config', reported: false }), 'no report written');
+    assert.match(brokenRun({ status: 0, stderr: '9:38AM ERR [git] fatal: ambiguous argument', reported: true }), /ambiguous/);
+    assert.equal(brokenRun({ status: 126, reported: false }), 'exit 126');
+  });
+  it('the change scan is the branch commits; --worktree adds staged, unstaged and one run over the untracked copy; --full is the history', () => {
     assert.deepEqual(scanPlan({ base: 'b', repo: '/r', config: '/r/c' }).map((r) => r.label), ['b..HEAD']);
-    assert.deepEqual(scanPlan({ base: 'b', worktree: true, untracked: ['x.ts'], repo: '/r', config: '/r/c' }).map((r) => r.label), ['b..HEAD', 'staged', 'unstaged', 'x.ts']);
+    assert.deepEqual(scanPlan({ base: 'b', worktree: true, repo: '/r', config: '/r/c' }).map((r) => r.label), ['b..HEAD', 'staged', 'unstaged']);
+    const u = scanPlan({ base: 'b', worktree: true, untrackedDir: '/w/u', repo: '/r', config: '/r/c' }).at(-1);
+    assert.equal(u.cwd, '/w/u');
+    assert.deepEqual(u.args.slice(0, 1).concat(u.args.slice(-1)), ['dir', '.']);
     const full = scanPlan({ full: true, repo: '/r', config: '/r/c' });
     assert.equal(full.length, 1);
     assert.ok(!full[0].args.includes('--log-opts') && full[0].args.includes('--redact'));
