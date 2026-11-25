@@ -29,8 +29,11 @@ export { listedCount };
 
 type Sub = 'run' | 'loaded' | 'memory' | 'timeline';
 
-/** The list: filter chips (with Stop all while something works), then one row per run in thread order. */
-function AllList({ runs, counts, filter, sessionId }: { runs: AgentRun[]; counts: Record<RunFilter, number>; filter: RunFilter; sessionId: string }) {
+/**
+ * The list: filter chips (with Stop all while something works), then one row per run in thread order. `stacked`: the chat's workers sit
+ * above it, so the pane scrolls as one column (IDX-1408: a short scroll box of workers cut a row in half against the filter chips).
+ */
+function AllList({ runs, counts, filter, sessionId, stacked = false }: { runs: AgentRun[]; counts: Record<RunFilter, number>; filter: RunFilter; sessionId: string; stacked?: boolean }) {
   const actions = useActions();
   const mem = useAgentsMemory.getState();
   const session = useIdx((s) => s.sessions[sessionId]);
@@ -38,8 +41,8 @@ function AllList({ runs, counts, filter, sessionId }: { runs: AgentRun[]; counts
   const shown = useMemo(() => filterRuns(runs, filter), [runs, filter]);
   const stoppable = useMemo(() => runs.filter((r) => (r.state === 'working' || r.state === 'needs') && r.item.task?.status === 'running'), [runs]);
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div role="group" aria-label={AGENT_RUNS.pane.filterLabel} className="flex shrink-0 flex-wrap items-center gap-1 px-3 pb-1.5">
+    <div data-agents-all data-stacked={stacked || undefined} className={stacked ? 'flex flex-none flex-col' : 'flex min-h-0 flex-1 flex-col'}>
+      <div role="group" aria-label={AGENT_RUNS.pane.filterLabel} className={`flex shrink-0 flex-wrap items-center gap-1 px-3 pb-1.5${stacked ? ' pt-1.5' : ''}`}>
         {RUN_FILTERS.map((f) => (
           <Chip key={f} variant="filter" size="md" selected={filter === f} data-run-filter={f} testId={`agents-filter-${f}`}
             label={`${AGENT_RUNS.pane.filters[f]} ${counts[f]}`} ariaLabel={`${AGENT_RUNS.pane.filters[f]}, ${counts[f]}`}
@@ -52,7 +55,7 @@ function AllList({ runs, counts, filter, sessionId }: { runs: AgentRun[]; counts
         <StopConfirm className="px-3 pb-1.5" question={AGENT_RUNS.pane.stopAllAsk(stoppable.length)}
           onConfirm={() => { stop.close(); for (const r of stoppable) if (r.item.task) void actions.stopTask(sessionId, r.item.task.taskId); }} onCancel={stop.close} />
       ) : null}
-      <div role="list" aria-label={AGENT_RUNS.pane.listLabel} className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto px-2 pb-3">
+      <div role="list" aria-label={AGENT_RUNS.pane.listLabel} className={stacked ? 'flex flex-col gap-px px-2 pb-3' : 'flex min-h-0 flex-1 flex-col gap-px overflow-y-auto px-2 pb-3'}>
         {shown.length === 0 ? <p className="px-2 py-3 type-meta text-muted-foreground">{AGENT_RUNS.pane.emptyFilter}</p> : shown.map((r) => (
           <div key={r.id} role="listitem"><ListRow run={r} session={session} onOpen={() => mem.open(sessionId, r.id)} /></div>
         ))}
@@ -136,7 +139,7 @@ export function AgentsPane({ projectId }: { projectId: string }) {
               <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
                 {front === 'all' || runs.length === 0 ? <WorkerRows sessionId={chat} fill={runs.length === 0} /> : null}
                 {runs.length === 0 ? (workerCount > 0 ? null : <EmptyState variant="page" icon={Bot} title={AGENT_RUNS.pane.emptyTitle} description={AGENT_RUNS.pane.emptyBody} />)
-                  : front === 'all' ? <AllList runs={runs} counts={filterCounts} filter={view.filter} sessionId={chat} />
+                  : front === 'all' ? <AllList runs={runs} counts={filterCounts} filter={view.filter} sessionId={chat} stacked={workerCount > 0} />
                   : !frontRun ? <EmptyState variant="page" icon={Bot} title={AGENT_RUNS.pane.gone} />
                   : subKind === 'loaded' ? <SubBody back={() => pick('run')}><CliLoadedView sessionId={chat} /></SubBody>
                   : subKind === 'memory' ? <SubBody back={() => pick('run')}><MemoryView sessionId={chat} projectId={projectId} /></SubBody>
