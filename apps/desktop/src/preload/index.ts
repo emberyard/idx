@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'ele
 import { parseBridgeArgs } from '../shared/bridge-args';
 import type {
   PreparedAttachment, PermissionState, PathInfo, MarkdownRead,
-  BundlePreview, BundleSaveResult, MainDiagnostics, ObsNotice, ObsReport,
+  BundlePreview, BundleSaveResult, LogRead, MainDiagnostics, ObsNotice, ObsReport,
   BridgeBootstrap, StopDevServerResult, RecoveryResult, RecoveryRun, AnnotateTake, BrowserCommand, BrowserReport, BrowserSnapshot, PickFolderOptions, SaveTextResult, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DevServer, DockedView, PopOutOutcome, ViewSpec, DataPlan, EditorId, HostChoice, HostInfo, HostSummary, IdxBridge, MenuCommand, MoveOutcome, PanelRect, Unsubscribe, UpdateStatus, WindowPatch, WindowState, RollbackInfo, RollbackProgress, RollbackResult,
 } from '../shared/bridge';
 import { toIdxFileUrl } from '../shared/file-url';
@@ -222,6 +222,7 @@ const bridge: IdxBridge = {
     bundlePreview: (note) => invoke<BundlePreview>(IPC.obsBundlePreview, note),
     bundleSave: (note) => invoke<BundleSaveResult>(IPC.obsBundleSave, note),
     revealLogs: () => invoke<void>(IPC.obsRevealLogs),
+    readLog: (name) => invoke<LogRead>(IPC.obsReadLog, name),
     report: (r: ObsReport) => { ipcRenderer.send(IPC.obsReport, r); },
     onNotice: (cb) => subscribe<ObsNotice>(IPC.obsNotice, cb),
   },

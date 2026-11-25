@@ -200,7 +200,12 @@ export interface ObsIpc {
   bundlePreview(note: string): Promise<BundlePreview>;
   bundleSave(note: string): Promise<BundleSaveResult>;
   revealLogs(): void;
+  /** IDX-1419: one log file for the in-app log view (redacted; only names from the logs folder). */
+  readLog(name: string): LogRead | Promise<LogRead>;
 }
+
+/** IDX-1419: a log file as main read it. `found` false: not a log in the logs folder (nothing was read). */
+export interface LogRead { name: string; text: string; bytes: number; found: boolean }
 
 /** IDX-51: what "Remove all IDX data…" deletes, exactly (main computes it; the renderer only shows it). */
 export interface DataPlan {
@@ -489,6 +494,7 @@ export interface IdxBridge {
     bundlePreview(note: string): Promise<BundlePreview>;
     bundleSave(note: string): Promise<BundleSaveResult>;
     revealLogs(): Promise<void>;
+    readLog(name: string): Promise<LogRead>;
     report(r: ObsReport): void;
     onNotice(cb: (n: ObsNotice) => void): Unsubscribe;
   };

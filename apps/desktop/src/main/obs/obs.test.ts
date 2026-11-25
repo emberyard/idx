@@ -182,6 +182,24 @@ describe('verifier round (IDX-67)', () => {
     expect(new MainObservability({ ...deps, now: () => 9_000 }).versionSince).toBe(5_000);
   });
 
+  it('IDX-1419: readLog reads only a log from the logs folder, redacted, with older lines kept', () => {
+    const { obs, dataDir } = setup();
+    obs.logger('main')('warn', 'request token=abc123 password=hunter2');
+    writeFileSync(join(dataDir, 'idx.db'), 'SECRET DATABASE');
+    const r = obs.readLog(OBSERVABILITY.log.mainFile);
+    expect(r.found).toBe(true);
+    expect(r.text).toContain('request');
+    expect(r.text).not.toMatch(/abc123|hunter2/);
+    expect(r.bytes).toBeGreaterThan(0);
+    for (const bad of ['../idx.db', 'idx.db', '/etc/passwd', 'nope.jsonl']) {
+      const x = obs.readLog(bad);
+      expect(x.found, bad).toBe(false);
+      expect(x.text).toBe('');
+    }
+    expect(parseArgs(IPC.obsReadLog, ['main.jsonl'])).toBeTruthy();
+    expect(() => parseArgs(IPC.obsReadLog, ['x'.repeat(500)])).toThrow();
+  });
+
   it('counts this week\'s errors over every record, not only the shown ones', () => {
     let t = Date.now();
     const { obs } = setup(() => t);

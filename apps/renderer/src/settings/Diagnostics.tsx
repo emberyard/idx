@@ -1,12 +1,13 @@
-import { FolderOpen, RefreshCw, ShieldCheck } from 'lucide-react';
+import { FileText, RefreshCw, ShieldCheck } from 'lucide-react';
 import { ApprovalsLog, BypassLog } from './ApprovalSettings';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
-import { type ReactNode, useState } from 'react';
-import { CHAT_PROCESSES, CLAUDE_CLI, FOLDS, GEMINI_CLI, geminiVersionStatus, HEALTH, LIST_CAPS, MODELS, OBSERVABILITY, PERF, PERMISSIONS, REAL_SMOKE, UNITS } from '#config';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { CHAT_PROCESSES, CLAUDE_CLI, FOLDS, GEMINI_CLI, geminiVersionStatus, HEALTH, HOST_WINDOW, LIST_CAPS, MODELS, OBSERVABILITY, PERF, PERMISSIONS, REAL_SMOKE, UNITS } from '#config';
 import { chatHealthLine } from '@idx/protocol/chat-facts';
 import { SYNC_CHECK } from '@idx/protocol/config-sync-check';
 import { useLab } from '../store/labs';
 import { LogHealth } from './LogHealth';
+import { LogViewer } from './LogViewer';
 import { groupPrefix, type MetricsWeek } from '@idx/protocol/observability';
 import { preload, type MainDiagnostics } from '../host/preload';
 import type { GeminiCheck, ShellEnvStatus } from '../host/rpc';
@@ -43,7 +44,8 @@ function SyncCheckSection() {
 /**
  * Settings ▸ Diagnostics (tickets 67, 1165): health, what is running, the Supervisor and approvals, the real-CLI check, log health, the Sync check, versions,
  * budgets vs measured timings, disk use, recent errors, Mac permissions, the tools PATH and the index rebuild. Everything here is local; nothing is sent anywhere.
- * Refresh, Show logs and Report an issue sit in the page head.
+ * Refresh, Show logs and Report an issue sit in the page head. IDX-1419: Show logs opens the Logs section here (readable lines), never a
+ * folder of `.jsonl` files in Finder that macOS has no app for.
  */
 export function Diagnostics() {
   const client = useClient();
@@ -59,16 +61,29 @@ export function Diagnostics() {
   }, [client]);
   const healthOn = useLab(HEALTH.labId).allows();
   const d = data.data;
+  // Diagnostics can sit below another page's content (About and updates), so opening Logs scrolls to it; the margin keeps its
+  // picker clear of the pane's top fade.
+  const [logsOpen, setLogsOpen] = useState(false);
+  const logsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = logsRef.current;
+    if (!logsOpen || !el) return;
+    // Only the settings pane scrolls (scrollIntoView would also move the Settings dialog itself).
+    let pane = el.parentElement;
+    while (pane && !/(auto|scroll)/.test(getComputedStyle(pane).overflowY)) pane = pane.parentElement;
+    if (pane) pane.scrollTop += el.getBoundingClientRect().top - pane.getBoundingClientRect().top - OBSERVABILITY.viewer.topGapPx;
+  }, [logsOpen]);
   return (
     <Sections>
       <PageActions>
         <Button size="sm" variant="secondary" onClick={data.retry}><RefreshCw aria-hidden />Refresh</Button>
-        <Button size="sm" variant="secondary" onClick={() => void preload().obs.revealLogs()}><FolderOpen aria-hidden />Show logs</Button>
+        <Button size="sm" variant="secondary" aria-expanded={logsOpen} data-testid="diagnostics-show-logs" onClick={() => setLogsOpen((o) => !o)}><FileText aria-hidden />{logsOpen ? OBSERVABILITY.viewer.copy.hide : HOST_WINDOW.showLogs}</Button>
         <Button size="sm" variant="secondary" onClick={openReport}>Report an issue…</Button>
       </PageActions>
       <p className="flex items-center gap-1.5 type-meta text-muted-foreground"><ShieldCheck aria-hidden className="size-icon" />Stays on this Mac. No chats, prompts or file contents are recorded.</p>
       <AsyncBoundary status={data.status} error={data.error} isEmpty={!d} onRetry={data.retry} errorTitle="Diagnostics didn't load" empty={null}
         skeleton={<SkeletonList rows={4} label="Loading diagnostics" />}>{null}</AsyncBoundary>
+      {logsOpen ? <div ref={logsRef} data-diagnostics-logs><Section name={OBSERVABILITY.viewer.copy.title} bare><LogViewer initialFiles={d?.main.logs.map((l) => l.name)} /></Section></div> : null}
       {d ? (
         <Section name="Health">
           <Row label="Background service" description={d.main.host.lastDown ? OBSERVABILITY.page.lastStopped(compactTime(d.main.host.lastDown.ts, Date.now()), d.main.host.lastDown.reason) : undefined} compact>

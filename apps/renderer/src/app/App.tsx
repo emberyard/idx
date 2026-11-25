@@ -1,4 +1,5 @@
-import { HOST_WINDOW } from '#config';
+import { HOST_WINDOW, OBSERVABILITY } from '#config';
+import { LogViewer } from '../settings/LogViewer';
 import { TrafficInset } from '../lib/useTrafficInset';
 import { VimSettingsLoad } from '../composer/vimSettings';
 import { UsageTimelineRecorder } from '../usage/UsageTimelineRecorder';
@@ -26,10 +27,11 @@ import { ForkToCli } from '../chat/ForkToCli';
 import { CloseProjectDialog } from '../shell/closeProjectConfirm';
 /**
  * The window keeps its drag strip and traffic-light inset. The service failure fills the rest with one next step, tries again by itself
- * (a visible countdown, "Try again" now), offers the logs, and lists the chats this window last saw so the work is still in sight.
+ * (a visible countdown, "Try again" now), offers the logs (IDX-1419: readable here, main reads them, never a folder in Finder), and lists the chats this window last saw so the work is still in sight.
  */
 function HostDown({ detail, trying, onRetry }: { detail: string | null; trying: boolean; onRetry: () => void }) {
   const [left, setLeft] = useState<number>(HOST_WINDOW.retryEverySec);
+  const [logsOpen, setLogsOpen] = useState(false);
   const retryRef = useRef(onRetry);
   retryRef.current = onRetry;
   useEffect(() => {
@@ -57,11 +59,12 @@ function HostDown({ detail, trying, onRetry }: { detail: string | null; trying: 
           action={<div className="flex flex-col items-center gap-2">
             <div className="flex items-center gap-2">
               <Button onClick={onRetry} disabled={trying}>{HOST_WINDOW.retry}</Button>
-              <Button variant="secondary" onClick={() => void preload().obs.revealLogs().catch(() => {})}>{HOST_WINDOW.showLogs}</Button>
+              <Button variant="secondary" aria-expanded={logsOpen} data-testid="host-down-show-logs" onClick={() => setLogsOpen((o) => !o)}>{logsOpen ? OBSERVABILITY.viewer.copy.hide : HOST_WINDOW.showLogs}</Button>
             </div>
             <p role="status" data-host-down-countdown className="text-meta text-muted-foreground tabular-nums">{trying ? HOST_WINDOW.trying : HOST_WINDOW.nextTry(left)}</p>
             {detailRef.current ? <Fold label={HOST_WINDOW.showDetails} data-host-down-details><p className="max-w-prose text-meta text-muted-foreground [overflow-wrap:anywhere]">{detailRef.current}</p></Fold> : null}
           </div>} />
+        {logsOpen ? <section aria-label={OBSERVABILITY.viewer.copy.title} data-host-down-logs className="w-full max-w-5xl"><LogViewer /></section> : null}
         {known.length > 0 ? (
           <section aria-label={HOST_WINDOW.lastKnown.title} data-host-down-chats className="w-full max-w-md">
             <h2 className="group-label text-muted-foreground">{HOST_WINDOW.lastKnown.title} <span className="opacity-70">· {HOST_WINDOW.lastKnown.note}</span></h2>

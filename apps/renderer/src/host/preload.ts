@@ -5,7 +5,7 @@
 
 // ---------- Bridge (subsystem C) ----------
 import type {
-  BundlePreview, BundleSaveResult, SaveTextResult, MainDiagnostics, ObsNotice, ObsReport,
+  BundlePreview, BundleSaveResult, LogRead, SaveTextResult, MainDiagnostics, ObsNotice, ObsReport,
   AnnotatePick, AnnotateTake, AnnotateView, BrowserCommand, BrowserReport, BrowserSnapshot, MarkdownRead, PathInfo, BrowserTab as BridgeTab, BrowserTabMove, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DataPlan, DevServer, StopDevServerResult, DeviceMode, DockedView, PopOutOutcome, ViewSpec, IdxBridge, MenuCommand, PermissionState, PreparedAttachment, UpdateStatus as BridgeUpdate, WindowState,
 } from '@idx/desktop/bridge';
 import type { RecoveryReport } from '@idx/protocol/config-db-safety';
@@ -16,7 +16,7 @@ import { layoutFromWire, layoutToWire } from './client';
 import type { PanelLayout, RendererLayout } from './rpc';
 
 export type { PermissionState, PathInfo, MarkdownRead };
-export type { AnnotatePick, AnnotateTake, StopDevServerResult, BrowserCommand, BrowserReport, BrowserSnapshot, BrowserUiRequest, ConsoleEntry, DevServer, DeviceMode, DockedView, IdxBridge, MenuCommand, PopOutOutcome, ViewSpec, BundlePreview, BundleSaveResult, SaveTextResult, MainDiagnostics, ObsNotice, ObsReport };
+export type { AnnotatePick, AnnotateTake, StopDevServerResult, BrowserCommand, BrowserReport, BrowserSnapshot, BrowserUiRequest, ConsoleEntry, DevServer, DeviceMode, DockedView, IdxBridge, MenuCommand, PopOutOutcome, ViewSpec, BundlePreview, BundleSaveResult, LogRead, SaveTextResult, MainDiagnostics, ObsNotice, ObsReport };
 
 // ---------- Renderer-facing contract ----------
 export interface Bounds { x: number; y: number; width: number; height: number }
@@ -236,6 +236,8 @@ export interface IdxPreload {
     bundlePreview(note: string): Promise<BundlePreview>;
     bundleSave(note: string): Promise<BundleSaveResult>;
     revealLogs(): Promise<void>;
+    /** IDX-1419: one log file, redacted, for the in-app log view. */
+    readLog(name: string): Promise<LogRead>;
     /** Fire-and-forget; never throws. */
     report(r: ObsReport): void;
     onNotice(cb: (n: ObsNotice) => void): () => void;
@@ -434,6 +436,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
       bundlePreview: (note) => b.obs.bundlePreview(note),
       bundleSave: (note) => b.obs.bundleSave(note),
       revealLogs: () => b.obs.revealLogs(),
+      readLog: (name) => b.obs.readLog(name),
       report: (r) => { try { b.obs.report(r); } catch { /* reporting never throws */ } },
       onNotice: (cb) => b.obs.onNotice(cb),
     },

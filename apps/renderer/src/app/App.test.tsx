@@ -59,8 +59,12 @@ describe('App', () => {
       const down = await screen.findByTestId('host-down');
       expect(within(down).getByText(HOST_WINDOW.nextTry(HOST_WINDOW.retryEverySec))).toBeInTheDocument();
       expect(within(down).getByRole('region', { name: HOST_WINDOW.lastKnown.title })).toHaveTextContent('Rename the column');
+      // IDX-1419: the logs open here, readable (main reads them; the service is down), never a folder of .jsonl files in Finder.
+      vi.mocked(pm().obs.readLog).mockImplementation(async (name: string) => ({ name, text: `${JSON.stringify({ ts: new Date().toISOString(), level: 'error', component: 'main', msg: 'host exited code=1' })}\n`, bytes: 90, found: true }));
       fireEvent.click(within(down).getByRole('button', { name: HOST_WINDOW.showLogs }));
-      expect(pm().obs.revealLogs).toHaveBeenCalled();
+      const logs = await within(down).findByTestId('log-viewer-lines');
+      expect(logs).toHaveTextContent('host exited code=1');
+      expect(pm().obs.revealLogs).not.toHaveBeenCalled();
       const before = calls;
       await act(async () => { await vi.advanceTimersByTimeAsync(HOST_WINDOW.retryEverySec * 1000 + 100); });
       expect(calls).toBeGreaterThan(before);

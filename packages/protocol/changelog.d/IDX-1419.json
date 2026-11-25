@@ -1,0 +1,5 @@
+{
+  "fixed": [
+    "Show logs in Settings and on the background-service-stopped screen opens the logs inside the app, one line per entry with time, level and message, instead of a folder of files macOS has no app for. Pick a log, Refresh, Copy, or Show in Finder."
+  ]
+}
