@@ -1,6 +1,7 @@
 {
   "name": "@idx/adapter-codex",
   "version": "0.1.76",
+  "license": "MIT",
   "private": true,
   "description": "IDX Codex driver (chat view over `codex app-server`, JSONL JSON-RPC on stdio; every write reaches IDX as an approval)",
   "type": "module",

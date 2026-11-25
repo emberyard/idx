@@ -1,6 +1,7 @@
 {
   "name": "@idx/relay",
   "version": "0.0.0",
+  "license": "MIT",
   "private": true,
   "description": "IDX Use anywhere relay: a Cloudflare Worker and one Durable Object per Mac. Forwards opaque frames. Does not read them.",
   "type": "module",

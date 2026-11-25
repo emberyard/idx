@@ -1,6 +1,7 @@
 {
   "name": "@idx/renderer",
   "version": "0.1.85",
+  "license": "MIT",
   "private": true,
   "description": "IDX renderer: the React UI loaded by every window",
   "type": "module",

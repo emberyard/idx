@@ -4,7 +4,7 @@ Pod::Spec.new do |s|
   s.version        = '1.0.0'
   s.summary        = 'IDX find: browses Bonjour for the Mac on this Wi-Fi and resolves it to an IPv4 address and port'
   s.description    = s.summary
-  s.license        = 'UNLICENSED'
+  s.license        = 'MIT'
   s.author         = 'IDX'
   s.homepage       = 'https://github.com/emberyard/idx'
   s.platforms      = { :ios => '16.4' }

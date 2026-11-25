@@ -1,7 +1,7 @@
 # IDX — agent notes
 
 - Read `docs/superpowers/specs/2026-10-11-idx-spec.md` first; it is the contract.
-- Product (Rahul, 14 Oct 2026): private and closed; open source undecided, a separate ticket owns the licence (do not edit `LICENSE` or `package.json` `license` fields in other work). "IDX" is a working name: never hardcode it in UI or docs prose where `PRODUCT_NAME` fits, and never claim it is final. Positioning: a cockpit for agentic-AI power users over their own agent CLIs: Claude Code, Gemini CLI, Grok Build, Cursor and Antigravity (terminal only). 4K-first display work (display size, readability, wide windows) has shipped.
+- Product: open source, MIT (IDX-1417, owner 25 Nov 2026; `LICENSE` and every `package.json` `license` field say MIT, and a packaging test keeps them so). "IDX" is a working name: never hardcode it in UI or docs prose where `PRODUCT_NAME` fits, and never claim it is final. Positioning: a cockpit for agentic-AI power users over their own agent CLIs: Claude Code, Gemini CLI, Grok Build, Cursor and Antigravity (terminal only). 4K-first display work (display size, readability, wide windows) has shipped.
 - Design values come from `docs/design/design-language.md` + `packages/tokens`. Never hardcode colours/sizes in components.
 - Never hardcode model IDs; use the SDK's `supportedModels()` (the one curated exception is `MODELS.early` in config.ts, dated and verified against the vendor docs).
 - Gate before every commit: `pnpm typecheck && pnpm test && pnpm build` (run them as separate commands; `pnpm test -- --maxWorkers=3` on a busy Mac).

@@ -25,7 +25,7 @@ interface Notice { name: string; version: string; license: string; repository: s
 /** Generated at build time by apps/desktop/scripts/third-party-notices.ts; loaded on demand (~350 KB). */
 const loadNotices = async (): Promise<Notice[]> => (await import('@idx/desktop/notices')).default.packages;
 
-/** The app's own licence (repo-root LICENSE; proprietary, not open source), bundled as text and loaded on demand. */
+/** The app's own licence (repo-root LICENSE, MIT), bundled as text and loaded on demand. */
 export const loadAppLicence = async (): Promise<string> => (await import('../../../../LICENSE?raw')).default;
 
 /** Settings ▸ About ▸ Licence: the licence id and copyright, with the full text one click away. */
@@ -37,7 +37,7 @@ function AppLicence() {
   const fold = useFold('app-licence', false, { memory: { value: memo, set: setMemo } });
   return (
     <>
-      <SettingRow label={ABOUT.page.licenceLabel} help={ABOUT.page.licenceHelp} more={`${productName()} is proprietary software, private beta use only. ${ABOUT.copyright}. ${ABOUT.licence.name}.`}>
+      <SettingRow label={ABOUT.page.licenceLabel} help={ABOUT.page.licenceHelp} more={ABOUT.page.licenceMore(productName(), ABOUT.copyright)}>
         <Badge>{ABOUT.licence.spdx}</Badge>
       </SettingRow>
       <div className="px-4 pb-2">

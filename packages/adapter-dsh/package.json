@@ -1,6 +1,7 @@
 {
   "name": "@idx/adapter-dsh",
   "version": "0.1.76",
+  "license": "MIT",
   "private": true,
   "description": "IDX DeepSeek Harness driver config (preview; chat view over `dsh acp`, on the shared ACP harness base)",
   "type": "module",

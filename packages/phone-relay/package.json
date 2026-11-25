@@ -1,6 +1,7 @@
 {
   "name": "@idx/phone-relay",
   "version": "0.0.1",
+  "license": "MIT",
   "private": true,
   "description": "Phone relay: an opaque room that forwards sealed frames, plus the phone-to-Mac handshake. Runs as a Node process or, later, a Cloudflare Durable Object. Nothing here is deployed.",
   "type": "module",

@@ -1,6 +1,7 @@
 {
   "name": "@idx/mcp",
   "version": "0.1.72",
+  "license": "MIT",
   "private": true,
   "description": "IDX CLI server (MCP over stdio): lets Claude Code and other CLIs read about the app and change a short allow-list of settings. A thin forwarder; the host decides.",
   "type": "module",
