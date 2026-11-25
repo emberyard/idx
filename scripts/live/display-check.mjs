@@ -34,8 +34,11 @@ import { DatabaseSync } from 'node:sqlite';
 import { AUDIT, CATS } from './layout-audit.mjs';
 import * as nav from './nav.mjs';
 import { ROOT, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, step as libStep, stallWatch, until, openAllProjects, livePorts } from './lib.mjs';
-import { CHAT_WIDTH, LAYOUT, MIN_TARGET_PX, MIN_TEXT_PX, READING_FRAME, SETTINGS_NAV, TOP_BAR } from '../../packages/protocol/src/config.ts';
+import { CHAT_WIDTH, LAYOUT, MIN_TARGET_PX, MIN_TEXT_PX, READING_FRAME, TOP_BAR } from '../../packages/protocol/src/config.ts';
+import { protocolModule } from './protocol-import.mjs';
 import { size as TOKEN_SIZE } from '../../packages/tokens/src/tokens.ts';
+// IDX-1433: config-settings-look.ts imports `./x.js` neighbours, which plain Node cannot resolve (a static import crashed this harness).
+const { SETTINGS_LOOK, lookLabelOf } = await protocolModule('config-settings-look');
 
 const args = process.argv.slice(2);
 const flag = (f) => args.includes(f);
@@ -188,11 +191,15 @@ const REPEATS = `(() => {
     while ((n = w.nextNode())) {
       const t = n.textContent.replace(/\\s+/g, ' ').trim(); const p = n.parentElement;
       if (t.length < 3 || !/[A-Za-z]{3}/.test(t) || !p || p.closest('.sr-only, svg, [aria-hidden=true], [role=tooltip], kbd, textarea') || !vis(p)) continue;
-      (seen.get(t) ?? seen.set(t, []).get(t)).push(p.closest('[data-testid]')?.dataset.testid ?? p.tagName.toLowerCase());
+      const strip = p.closest('[data-strip]');
+      (seen.get(t) ?? seen.set(t, []).get(t)).push(strip ? 'strip:' + strip.dataset.strip : (p.closest('[data-testid]')?.dataset.testid ?? p.tagName.toLowerCase()));
     }
   }
+  // IDX-1433: the v5 message box strip (IDX-1259, f12f51caf1, composer/ContextStrip.tsx) names the project and where the chat runs on purpose, beside
+  // the top bar's crumb and host chip; one copy there plus one elsewhere is the drawing, not a repeat. Two in the chrome outside the strip still fail.
+  const byDesign = (where) => where.length === 2 && where.some((w) => w.startsWith('strip:'));
   const cliNamed = new Set(['Claude', 'Gemini CLI', 'Antigravity', 'Grok Build', 'Cursor CLI']);
-  return [...seen].filter(([t, where]) => where.length > 1 && !(cliNamed.has(t) && where.length === 2)).map(([t, where]) => t.slice(0, 50) + ' x' + where.length + ' (' + where.slice(0, 3).join(', ') + ')');
+  return [...seen].filter(([t, where]) => where.length > 1 && !(cliNamed.has(t) && where.length === 2) && !byDesign(where)).map(([t, where]) => t.slice(0, 50) + ' x' + where.length + ' (' + where.slice(0, 3).join(', ') + ')');
 })()`;
 
 /**
@@ -346,10 +353,8 @@ try {
   // In a narrow window the Settings list is a drawer: open it, pick the section, and (IDX app fix) it closes itself again.
   const settingsPage = (target) => async () => { await openSettings(target); };
   // Simpler nav is ten sections. Shortcuts is its own section. Archive opens from a row on Data. Connections is a tab under Accounts, Diagnostics under About.
-  // (config-settings-look.ts cannot be imported by node's type stripping: it imports `./x.js` for a .ts file, so its rows are read as text.)
-  const LOOK_ITEMS = [...readFileSync(join(ROOT, 'packages/protocol/src/config-settings-look.ts'), 'utf8').matchAll(/\{ id: '(\w+)', label: '([^']+)', section: '(\w+)'(?![^\n]*devOnly)/g)].map((m) => ({ id: m[1], label: m[2], section: m[3] })).filter((x, i, a) => a.findIndex((y) => y.section === x.section) === i);
-  // IDX-1433: the page list is the Settings list itself (SETTINGS_LOOK.items), each opened by the stored page it shows.
-  LOOK_ITEMS.unshift({ id: 'capabilities', label: 'Capabilities', section: 'capabilities' }); // its label is a config reference, not a string the read above can match
+  // IDX-1433: the page list is the Settings list itself (SETTINGS_LOOK.items, IDX-1441), one screen per stored page it opens on.
+  const LOOK_ITEMS = SETTINGS_LOOK.items.filter((x) => !x.devOnly).filter((x, i, a) => a.findIndex((y) => y.section === x.section) === i);
   const PAGES = flag('--quick') ? LOOK_ITEMS.filter((i) => i.id === 'appearance') : LOOK_ITEMS;
   /** An approval card of the open chat: the tool card with its Allow / Deny buttons (not an auto-allowed note). */
   const cardUp = () => M.eval(`(() => { /* IDX-955: a serious request leads with Deny and offers Review, not Allow (#753) */ return !!document.querySelector('[data-testid=approval-allow],[data-testid=approval-review]') && !!document.querySelector('[data-testid=approval-deny]'); })()`);
@@ -450,7 +455,7 @@ try {
             const ok = smallN === 0 && tgt === 0 && low === 0 && m.clipped.length === 0 && !m.page && bad === 0 && layout.length === 0;
             const matrixCheck = STRICT ? check : (name, good, detail) => { if (good) check(name, good, detail); else log('WARN', name, JSON.stringify(detail ?? '').slice(0, 300)); };
             if (process.env.IDX_DEBUG_HEADER && !ok) log('HEADER ' + await M.eval(`JSON.stringify([...document.querySelectorAll('header[role=banner] *')].filter((e) => e.children.length < 4 || e.dataset.testid).map((e) => { const r = e.getBoundingClientRect(); return [e.tagName, e.dataset.testid || e.getAttribute('aria-label') || (e.className && String(e.className).slice(0, 50)), Math.round(r.left), Math.round(r.width), (e.innerText || '').slice(0, 20)]; }).filter((x) => x[3] > 0).slice(0, 80))`));
-            matrixCheck(`${id} ${screen}: text >= ${MIN_TEXT_PX}px, targets >= ${MIN_TARGET_PX}px, contrast, no clipping, layout audit, menus anchored`, ok, ok ? undefined : { smallChars: smallN, targets: tgt, ...(tgt ? { targetNames: Object.entries(m.targets).slice(0, 3).map(([k, v]) => `${k} ${v.size}`) } : {}), lowContrastChars: low, clipped: m.clipped.slice(0, 2), page: m.page, menus: bad, layout: layout.slice(0, 3) });
+            matrixCheck(`${id} ${screen}: text >= ${MIN_TEXT_PX}px, targets >= ${MIN_TARGET_PX}px, contrast, no clipping, layout audit, menus anchored`, ok, ok ? undefined : { smallChars: smallN, targets: tgt, ...(tgt ? { targetNames: Object.entries(m.targets).slice(0, 3).map(([k, v]) => `${k} ${v.size}`) } : {}), lowContrastChars: low, ...(low ? { lowNames: Object.entries(m.low).slice(0, 3).map(([k, v]) => `${k} ${v.ratio}:1 "${v.sample}"`) } : {}), clipped: m.clipped.slice(0, 2), page: m.page, menus: bad, layout: layout.slice(0, 3) });
             if (opt?.card) matrixCheck(`${id} ${screen}: a real approval card is on screen`, await cardUp());
           }
           await key('Escape');
@@ -479,9 +484,9 @@ try {
       await sleep(500);
       return opened && chosen;
     };
-    // IDX-1433: the section list is SETTINGS_LOOK.items now (Agents and accounts, Appearance, Data and privacy ...); labels are read from it.
-    const lookLabel = (id) => LOOK_ITEMS.find((e) => e.id === id)?.label ?? id;
-    for (const label of [lookLabel('agents'), lookLabel('appearance'), lookLabel('privacy'), lookLabel('limits')]) {
+    // IDX-1441: labels read from the one Settings list (the rows a stored page opens on).
+    const navLabel = (id) => lookLabelOf(id);
+    for (const label of [navLabel('profiles'), navLabel('appearance'), navLabel('data'), navLabel('permissions')]) {
       const chosen = await pick(label);
       const bad = await layoutAudit().catch((e) => [`audit failed: ${e}`]);
       const shows = await M.eval(`(() => { const b = [...document.querySelectorAll('button')].find((x) => /^Settings page:/i.test(x.getAttribute('aria-label') || '')); return b ? b.getAttribute('aria-label') : ''; })()`);

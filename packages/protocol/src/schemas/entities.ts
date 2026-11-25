@@ -1685,6 +1685,8 @@ export const RunningProcesses = z.object({
     perChatBytes: z.number().nonnegative(),
     /** maxLive x perChatBytes: what the limit may use. */
     maxBytes: z.number().nonnegative(),
+    /** IDX-1446: Claude terminal tabs open now; each takes one place of the limit (`maxLive` is what is left for chats). */
+    agentTerminals: z.number().int().nonnegative().optional(),
   }),
 });
 export type RunningProcesses = z.infer<typeof RunningProcesses>;

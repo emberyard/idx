@@ -44,7 +44,7 @@ export const SUPERVISOR = {
     },
     budget: {
       word: 'Budget', label: 'Chat spend crossed its budget',
-      help: 'The chat\'s cost, as its agent reports it, reached the chat budget in Settings ▸ Spend alerts. Without a budget there is nothing to cross; an agent that reports no cost is "not measured", never zero.',
+      help: 'The chat\'s cost, as its agent reports it, reached the chat budget in Settings ▸ Limits ▸ Spend alerts. Without a budget there is nothing to cross; an agent that reports no cost is "not measured", never zero.',
       unit: '', defaultValue: 0, limits: limits(0, 0),
     },
   } as Readonly<Record<SupervisorRuleId, RuleRow>>,
@@ -91,7 +91,7 @@ export const SUPERVISOR = {
     on: 'On', off2: 'Off',
     reset: 'Reset to default',
     invalid: (min: number, max: number): string => `Enter a whole number from ${min} to ${max}.`,
-    settingsNote: 'Rules only: nothing here calls a model or the network. Changes apply on the next check. The chat budget is Settings ▸ Spend alerts.',
+    settingsNote: 'Rules only: nothing here calls a model or the network. Changes apply on the next check. The chat budget is Settings ▸ Limits ▸ Spend alerts.',
   },
 } as const;
 

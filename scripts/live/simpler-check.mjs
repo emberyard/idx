@@ -112,9 +112,9 @@ try {
   await M.eval(`window.__idxTest.actions.openSettings('general')`);
   await until('settings', () => M.eval(`!!document.querySelector('nav[aria-label=Settings]')`), 10000);
   facts.nav = await M.eval(`[...document.querySelectorAll('nav[aria-label=Settings] button')].map((b) => b.innerText.trim()).filter((t) => t && !/^Back to /.test(t) && t !== 'Advanced')`);
-  const { SETTINGS_NAV } = await import('../../packages/protocol/src/config.ts');
+  const { SETTINGS_LOOK } = await import('../../packages/protocol/src/config-settings-look.ts');
   facts.settingsChrome = await M.eval(`(() => { const b = document.querySelector('[data-testid=settings-back]'); const name = (b?.getAttribute('aria-label') || '').trim(); return { search: !!document.querySelector('[role=combobox][aria-label="Search settings"], [data-settings-search]'), back: name }; })()`);
-  check('5 Settings lists the ten entries, with search and Back to Inbox', JSON.stringify(facts.nav) === JSON.stringify(SETTINGS_NAV.entries.map((g) => g.label)) && facts.settingsChrome.search && facts.settingsChrome.back === 'Back to Inbox', { nav: facts.nav, ...facts.settingsChrome });
+  check('5 Settings lists the one list (SETTINGS_LOOK), with search and Back to Inbox', JSON.stringify(facts.nav) === JSON.stringify(SETTINGS_LOOK.items.filter((g) => !g.devOnly).map((g) => g.label)) && facts.settingsChrome.search && facts.settingsChrome.back === 'Back to Inbox', { nav: facts.nav, ...facts.settingsChrome });
   const visible = () => M.eval(`[...document.querySelectorAll('[data-settings-row]')].filter((r) => !r.closest('[data-advanced-rows]')).length`);
   facts.rowsGeneral = await visible();
   await shot('5-settings-general');

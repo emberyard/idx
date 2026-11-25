@@ -43,4 +43,4 @@ Kimi Code (Moonshot, `kimi`) is the first CLI on the shared ACP harness base (`p
 
 ## Switch
 
-Off until the user turns it on: Settings > CLIs > Kimi Code (`kimiEnabled`). The "Kimi (your setup)" account is made then and listed; with the switch off the account is hidden (existing chats keep working). The path is `kimiPath`. Real-host check: `pnpm live:kimi` (fake CLI). Fake: `scripts/live/fake-kimi.mjs`; it rejects a `session/new` without `cwd` and `mcpServers`, a malformed prompt block, an unknown config option or value, and any unknown method.
+Off until the user turns it on: Settings > Agents and accounts > Kimi Code (`kimiEnabled`). The "Kimi (your setup)" account is made then and listed; with the switch off the account is hidden (existing chats keep working). The path is `kimiPath`. Real-host check: `pnpm live:kimi` (fake CLI). Fake: `scripts/live/fake-kimi.mjs`; it rejects a `session/new` without `cwd` and `mcpServers`, a malformed prompt block, an unknown config option or value, and any unknown method.

@@ -713,6 +713,8 @@ export interface EventMap {
   pr: PrEvent;
   /** Ticket 521: a warning kept repeating. */
   'health.notice': HealthNotice;
+  /** ticket 1446: memory is critical and another agent is starting. */
+  'memory.low': { agents: number; maxLive: number };
   /** ticket 729 */
   'orchestration.changed': { mainId: string };
   'lessons.changed': { lesson: Lesson };

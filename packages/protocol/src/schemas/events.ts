@@ -72,6 +72,8 @@ export const events = {
   'restart.carriedOn': z.object({ sessionIds: z.array(Id), at: z.number() }),
   /** IDX-1113: the agent updates changed (found, running, done, failed). */
   'agentUpdates.changed': z.object({ state: AgentUpdatesState }),
+  /** IDX-1446: memory pressure is critical and the agents running fill the limit; another one is starting (once per cooldown). */
+  'memory.low': z.object({ agents: z.number().int().nonnegative(), maxLive: z.number().int().positive() }),
   /** Ticket 521: a warning or error kept repeating (once per message per cooldown). */
   'health.notice': HealthNotice,
   /** IDX-729: a main chat's children changed (state, queue, result). */

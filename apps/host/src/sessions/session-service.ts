@@ -3,6 +3,7 @@ import { APPROVAL_CARD } from '@idx/protocol/config-approval-card';
 import { stepTitleNow } from '@idx/protocol/step-line';
 import { channelFor } from '@idx/protocol/working-rules';
 import { START_FAILURE } from '@idx/protocol/config-start-failure';
+import { redactCliOutput } from '@idx/protocol/observability';
 import { ChatLabeler } from './chat-labeler.js';
 import { SmartTitles } from './smart-title.js';
 import { completeFor } from './smart-engines.js';
@@ -413,7 +414,7 @@ const isKimiNotFound = (err: unknown): boolean => err instanceof RpcError && err
 const isOpenCodeNotFound = (err: unknown): boolean => err instanceof RpcError && err.code === RpcErrorCode.OpenCodeNotFound;
 const isDshNotFound = (err: unknown): boolean => err instanceof RpcError && err.code === RpcErrorCode.DshNotFound;
 const launchError = (verb: string, err: unknown): string => (isClaudeNotFound(err) ? CLAUDE_CLI.notFoundMessage
-  : isGeminiNotFound(err) ? GEMINI_CLI.notFoundMessage : isGrokNotFound(err) ? GROK_CLI.notFoundMessage : isCursorNotFound(err) ? CURSOR_CLI.notFoundMessage : isKimiNotFound(err) ? KIMI_CLI.notFoundMessage : isCodexNotFound(err) ? CODEX_CLI.notFoundMessage : isOpenCodeNotFound(err) ? OPENCODE_CLI.notFoundMessage : isDshNotFound(err) ? DSH_CLI.notFoundMessage : `${verb} failed: ${errorMessage(err)}`);
+  : isGeminiNotFound(err) ? GEMINI_CLI.notFoundMessage : isGrokNotFound(err) ? GROK_CLI.notFoundMessage : isCursorNotFound(err) ? CURSOR_CLI.notFoundMessage : isKimiNotFound(err) ? KIMI_CLI.notFoundMessage : isCodexNotFound(err) ? CODEX_CLI.notFoundMessage : isOpenCodeNotFound(err) ? OPENCODE_CLI.notFoundMessage : isDshNotFound(err) ? DSH_CLI.notFoundMessage : `${verb} failed: ${redactCliOutput(errorMessage(err))}`);
 
 /** Protocol `UserInput` → contract `SendInput`. */
 const toSendInput = (input: UserInput): SendInput => ({
@@ -1933,7 +1934,7 @@ export class SessionService {
       const message: Message = {
         id: `limit:${randomUUID()}`, sessionId, role: 'system', ts: this.deps.now(),
         parts: [{
-          type: 'notice', kind: 'limit', title, detail: f.message.slice(0, LIMIT_CARD.detailChars), tone: 'warning', limitStatus: 'rejected',
+          type: 'notice', kind: 'limit', title, detail: redactCliOutput(f.message).slice(0, LIMIT_CARD.detailChars), tone: 'warning', limitStatus: 'rejected',
           ...(hit?.kind === 'plan' && typeof hit.resetsAt === 'number' ? { resetsAt: hit.resetsAt } : {}),
         }],
       };
@@ -3330,6 +3331,15 @@ export class SessionService {
     return plan.overCap;
   }
 
+  /** IDX-1446: an agent terminal tab opened: idle chat CLIs over the limit (which now counts that tab) stop at once, never a busy one. */
+  async makeRoom(): Promise<string[]> {
+    const lc = this.deps.lifecycle;
+    if (!lc) return [];
+    const plan = pickStops(this.liveChats(), { idleStopMs: 0, maxLive: lc.maxLive() });
+    for (const id of plan.overCap) await this.quietStop(id, 'over the cap');
+    return plan.overCap;
+  }
+
   /**
    * Settings ▸ Diagnostics "Stop", and a chat closed with ⌘W (`force` false: a busy chat keeps running and stops once
    * idle). The conversation is kept; the next message resumes it.
@@ -3689,7 +3699,10 @@ export class SessionService {
       }
       // IDX-157/158: the CLI this spawns is labelled with the chat (Settings ▸ Diagnostics ▸ Running now).
       // IDX-157: make room first, so the cap holds even while this one starts.
-      if (!existing) await this.enforceCap(session.id);
+      if (!existing) {
+        await this.enforceCap(session.id);
+        this.deps.lifecycle?.agentStarting?.({ sessionId: session.id }); // IDX-1446: after making room, before the CLI starts; never blocks
+      }
       const ctx = { sessionId: session.id, kind: (session.kind === 'acp' ? 'other' : session.kind === 'gemini' ? 'gemini' : session.kind === 'grok' ? 'grok' : session.kind === 'cursor' ? 'cursor' : session.kind === 'kimi' ? 'kimi' : session.kind === 'codex' ? 'codex' : session.kind === 'opencode' ? 'opencode' : session.kind === 'dsh' ? 'dsh' : 'claude') as ChildKind };
       if (from.kind === 'resume') await procContext.run(ctx, () => entry.driver.resume({ ...opts, providerSessionId: from.providerSessionId, fork: from.fork, ...(from.at ? { resumeAt: from.at } : {}) }));
       else await procContext.run(ctx, () => entry.driver.start(opts));
@@ -4857,7 +4870,8 @@ export class SessionService {
   private setStatus(id: string, status: SessionStatus, detail: StatusDetail = {}): Session {
     const before = this.get(id);
     const now = this.deps.now();
-    const lastError = status === 'error' ? (detail.error ?? before.lastError) : undefined;
+    // IDX-1434: a CLI's own output can carry its launch line (the chat token, env, --mcp-config): never stored or shown raw.
+    const lastError = status === 'error' ? (detail.error === undefined ? before.lastError : redactCliOutput(detail.error)) : undefined;
     const session = this.store.updateSession(id, { status, lastError, updatedAt: now, lastEventAt: now });
     if (before.status !== status || before.lastError !== session.lastError) {
       this.emit(id, {

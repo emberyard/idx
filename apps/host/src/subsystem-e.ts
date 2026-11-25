@@ -34,6 +34,8 @@ export interface SubsystemEContext {
   pauseChatForHandoff(sessionId: string, terminalId?: string): Promise<HandoffTarget>;
   /** IDX-496: a new terminal tab was opened (not a reattach or a restore), for the usage ledger. */
   onTerminalOpened?: ((projectId: string) => void) | undefined;
+  /** IDX-1446: IDX started an agent CLI in a tab (open with a Claude launch, or Resume / Run again): idle chat CLIs over the limit stop, then memory may warn. Never for a reattach. */
+  onAgentTerminal?: ((terminalId: string) => void | Promise<unknown>) | undefined;
   /** IDX-77: a terminal tab closed or exited (a chat it held comes back). */
   onTerminalEnded?: ((terminalId: string) => void) | undefined;
   /** Plaintext profile env from A's profile store (personal = {}); decrypts saved secrets (IDX-34). */
@@ -138,18 +140,25 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
     onClaudeSession: ctx.onClaudeSession,
   });
   terminalsRef = terminals;
+  const agentStarted = (id: string): void => {
+    if (!terminals.tabs().some((t) => t.id === id && t.agentLaunch)) return;
+    void Promise.resolve().then(() => ctx.onAgentTerminal?.(id)).catch((err: unknown) => log('agent terminal budget check failed', err));
+  };
   const files = new FilesService();
   const watcher = new FilesWatcher((e) => ctx.server.broadcast('files.changed', e), undefined, log);
 
   // Params arrive already parsed by the server against the one protocol schema; results are validated on the way out.
-  ctx.server.handle('terminal.open', (p) => {
+  ctx.server.handle('terminal.open', async (p) => {
     if (p.terminalId === undefined && p.restore !== true) ctx.onTerminalOpened?.(p.projectId);
-    return terminals.open(p, { persist: true });
+    const r = await terminals.open(p, { persist: true });
+    // IDX-1446: a new tab that runs an agent counts in the live-agent budget (a reattach is not new; a saved tab comes back as a plain shell).
+    if (!r.reattached) agentStarted(r.terminalId);
+    return r;
   });
   ctx.server.handle('terminal.write', (p) => { terminals.write(p.terminalId, p.data); return ok; });
   ctx.server.handle('terminal.resize', (p) => { terminals.resize(p.terminalId, p.cols, p.rows); return ok; });
   ctx.server.handle('terminal.close', (p) => { terminals.close(p.terminalId); return ok; });
-  ctx.server.handle('terminal.rerun', async (p) => { await terminals.rerun(p.terminalId, p.again === true); return ok; });
+  ctx.server.handle('terminal.rerun', async (p) => { if (await terminals.rerun(p.terminalId, p.again === true)) agentStarted(p.terminalId); return ok; });
   ctx.server.handle('terminal.clear', (p) => { terminals.clearScrollback(p.terminalId); return ok; });
   ctx.server.handle('terminal.foreground', async (p) => ({ command: await terminals.foreground(p.terminalId) }));
   const guard = new ProjectRootGuard(() => ctx.projectRoots());
@@ -174,7 +183,7 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
 /** Builds the context from A's running host: rpc server, profile store, session service. */
 export function subsystemEContextFrom(
   host: Pick<HostContext, 'server' | 'profiles' | 'projects' | 'sessions' | 'deps'> & { labs?: Pick<LabsService, 'allows'> | undefined; accounts?: Pick<AccountService, 'login'> | undefined; geminiCli?: Pick<GeminiCliService, 'path' | 'choose' | 'agyPath' | 'agyModels'> | undefined; version?: string | undefined },
-  extra: Partial<Pick<SubsystemEContext, 'spawn' | 'exec' | 'onClaudeSession' | 'onTerminalOpened' | 'geminiWhich'>> = {},
+  extra: Partial<Pick<SubsystemEContext, 'spawn' | 'exec' | 'onClaudeSession' | 'onTerminalOpened' | 'onAgentTerminal' | 'geminiWhich'>> = {},
 ): SubsystemEContext {
   return {
     server: host.server,

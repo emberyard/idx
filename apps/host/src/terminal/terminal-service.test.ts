@@ -33,6 +33,19 @@ const last = () => { const p = FakePty.spawned.at(-1); if (!p) throw new Error('
 beforeEach(() => { FakePty.reset(); events = []; clock = 1_000 })
 
 describe('TerminalService', () => {
+  it('IDX-1446: agentTabs lists the open tabs that run a Claude terminal chat or a handoff, not plain shells or closed tabs', async () => {
+    const svc = make()
+    await svc.open({ ...params, terminalId: 'shell' })
+    await svc.open({ ...params, terminalId: 'c1', launch: { type: 'claude' } })
+    await svc.open({ ...params, terminalId: 'c2', launch: { type: 'claude-handoff', sessionId: 's1' } })
+    await svc.open({ ...params, terminalId: 'cmd', launch: { type: 'command', file: 'ls', args: [] } })
+    expect(svc.agentTabs().map((t) => t.id).sort()).toEqual(['c1', 'c2'])
+    expect(svc.agentTabs().every((t) => typeof t.pid === 'number')).toBe(true)
+    svc.close('c1')
+    expect(svc.agentTabs().map((t) => t.id)).toEqual(['c2'])
+    expect(svc.tabs().map((t) => [t.id, t.agentLaunch]).sort()).toEqual([['c2', true], ['cmd', false], ['shell', false]])
+  })
+
   it('spawns a login shell at the requested size with profile env', async () => {
     const svc = make()
     const r = await svc.open({ ...params, profileId: 'bedrock' })
@@ -264,13 +277,16 @@ describe('TerminalService persistence (IDX-69)', () => {
     await new Promise((r2) => setTimeout(r2, 20))
     expect(last().written).toEqual([]) // nothing auto-runs
     expect(pause).not.toHaveBeenCalled() // the chat keeps its driver until the user asks
+    expect(second.agentTabs()).toEqual([]) // IDX-1446: a restored tab is a plain shell until Resume: not an agent yet
     // Reattach (window reload) still says restored, until Resume is used.
     expect((await second.open(params, { persist: true })).restored).toBeDefined()
+    clock = 5_000
     await second.rerun('t1')
+    expect(second.tabs()).toMatchObject([{ id: 't1', agentLaunch: true, agentAt: 5_000 }]) // IDX-1446: Resume starts an agent: it counts from now
     expect(pause).toHaveBeenCalledWith('s1', 't1')
     expect(last().written).toEqual(['command claude --resume prov-1\r'])
     expect((await second.open(params, { persist: true })).restored).toBeUndefined()
-    await second.rerun('t1')
+    expect(await second.rerun('t1')).toBe(false) // ticket 1446: nothing launched, so no agent start is reported
     expect(last().written).toHaveLength(1) // once
   })
 

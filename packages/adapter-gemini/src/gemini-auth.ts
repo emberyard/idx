@@ -82,7 +82,7 @@ async function apiKeySource(geminiHome: string, o: { home: string; exists?: ((p:
   const env = join(geminiHome, '.gemini', '.env')
   if (o.exists && await o.exists(env)) return `API key chosen in Gemini settings; a ${tilde(env, o.home)} file exists (its content is not read)`
   const file = o.mentionedIn ? await o.mentionedIn(GEMINI_CLI.apiKeyEnv) : undefined
-  if (file) return `API key chosen in Gemini settings; ${GEMINI_CLI.apiKeyEnv} is set in ${file}, but IDX was not given it, so a chat started here may not see it (save the key in Settings ▸ Accounts)`
+  if (file) return `API key chosen in Gemini settings; ${GEMINI_CLI.apiKeyEnv} is set in ${file}, but IDX was not given it, so a chat started here may not see it (save the key in Settings ▸ Agents and accounts)`
   return `API key chosen in Gemini settings; no ${GEMINI_CLI.apiKeyEnv} found in IDX's environment or in ${tilde(env, o.home)}`
 }
 
