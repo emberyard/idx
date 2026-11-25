@@ -9464,18 +9464,26 @@ export const CHAT_PROCESSES = {
   idleStopMinutesMax: 24 * 60,
   /**
    * IDX-164: the resource budget for live chat CLIs, recomputed every `refreshMs` from the machine's real state.
-   *   room      = min(totalRam x usePct, available + whatChatsUseNow - reserve)      reserve = max(minFreeGb, totalRam x keepFreePct)
-   *   maxLive   = clamp(floor(room / memoryPerChat), floorChats, ceilingChats)
+   *   room      = min(totalRam x usePct, available + whatChatsUseNow - reserve)
+   *   reserve   = max(min(minFreeGb, totalRam x minFreeMaxPct), totalRam x keepFreePct)
+   *   maxLive   = clamp(floor(room / memoryPerChat), floor, ceilingChats)      floor = floorChatsSmall up to smallMacGb, else floorChats
    * `available` is macOS free + inactive + speculative pages (vm_stat), not os.freemem() (free pages only, near zero on a
    * healthy Mac). `memoryPerChat` is the measured average of the live chat CLIs (ps), else the estimate below.
-   * Memory pressure (macOS kern.memorystatus_vm_pressure_level; warn only while less than `warnHonourBelowFreePct` of RAM is available): warn halves the limit, critical drops it to the floor,
-   * and idle chats stop sooner; a busy chat is never stopped.
+   * Memory pressure (macOS kern.memorystatus_vm_pressure_level; warn only while less than `warnHonourBelowFreePct` of RAM is available): warn halves the limit, critical drops it below the floor
+   * (`criticalFloorFactor`, at least 1), and idle chats stop sooner; a busy chat is never stopped.
    */
   budget: {
     usePct: 0.25,
     keepFreePct: 0.15,
     minFreeGb: 3,
+    /** IDX-1445: on a small Mac the fixed reserve would eat all the room, so it is at most this share of the RAM (2 GB on 8 GB; from 12 GB up `minFreeGb` applies). */
+    minFreeMaxPct: 0.25,
     floorChats: 4,
+    /** IDX-1445: a Mac with this much RAM or less gets `floorChatsSmall` instead (4 x 500 MB does not fit next to macOS on 8 GB). */
+    smallMacGb: 8,
+    floorChatsSmall: 2,
+    /** IDX-1445: critical pressure drops the limit to this share of the floor, never below 1 (8 GB: 1; larger Macs: 2). */
+    criticalFloorFactor: 0.5,
     ceilingChats: 64,
     /** Also at most this many live chats per CPU core (busy chats run in parallel); the floor still wins. */
     maxChatsPerCore: 4,
@@ -9486,7 +9494,7 @@ export const CHAT_PROCESSES = {
     measuredMinFraction: 0.5,
     /** Pressure "warn" counts only while available memory is below this share of total RAM (on a big Mac the OS can say warn with half the RAM free); "critical" always counts. */
     warnHonourBelowFreePct: 0.25,
-    /** Pressure "warn": the limit is multiplied by this; "critical": the floor applies. */
+    /** Pressure "warn": the limit is multiplied by this (never below the floor); "critical": `criticalFloorFactor` of the floor. */
     warnLimitFactor: 0.5,
     /** Automatic idle stop: `idleAutoMinMinutes` when free memory is down to the reserve, `idleAutoMaxMinutes` at `idleAutoFullAtFreePct` free or more, in between in steps. */
     idleAutoMinMinutes: 5,
