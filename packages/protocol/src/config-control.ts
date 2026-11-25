@@ -359,6 +359,8 @@ export const CONTROL_COPY = {
   rateLimited: (seconds: number) => `Too many calls. Try again in ${seconds} s.`,
   tooBig: 'The answer is too big. Ask for fewer rows (limit) or one item.',
   selfTarget: 'A chat cannot do this to itself.',
+  /** IDX-1411: an agent's message into a chat that may do more than the sender may give. */
+  targetMorePermissive: 'That chat is allowed to do more without asking than this chat may hand out. Ask the person to send it.',
   needsMetered: 'That account is billed per token and this project has not been confirmed for it. The person confirms it once in the app.',
   bypassNeedsDangerous: `Starting or switching a chat to Run without asking needs "${CONTROL_GROUPS.dangerous.label}".`,
   replayed: 'Same key as an earlier call: the first answer is returned and nothing ran again.',

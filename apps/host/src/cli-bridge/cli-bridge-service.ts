@@ -301,7 +301,7 @@ export class CliBridge {
       case 'idx_undo': return this.undoFor(s('changeId')!, sw);
       case 'idx_chat_open': return this.open(s('chatId'), s('projectId'), caller);
       case 'idx_chat_create': return this.create(a, sw, caller, claimed);
-      case 'idx_chat_send': return this.send(s('chatId')!, s('text')!, s('delivery') as 'queue' | 'now' | 'redirect' | undefined, claimed);
+      case 'idx_chat_send': return this.send(s('chatId')!, s('text')!, s('delivery') as 'queue' | 'now' | 'redirect' | undefined, claimed, sw, caller);
       case 'idx_chat_interrupt': return this.interrupt(s('chatId')!, claimed);
       case 'idx_chat_archive': return this.archive(s('chatId')!, claimed);
       case 'idx_chat_rename': return this.rename(s('chatId')!, s('title')!, caller);
@@ -663,6 +663,17 @@ export class CliBridge {
     const rpc = this.rpc();
     if (a.mode === 'bypass' && !sw.dangerous) throw new ControlError('switch_off', CONTROL_COPY.bypassNeedsDangerous);
     const ceiling = await this.modeCeiling(sw, caller);
+    // IDX-1411: an agent starts chats only on agents whose approvals the app controls, as idx_worker_start does (an Antigravity account is refused).
+    let account: string | undefined = typeof a.accountId === 'string' ? a.accountId : undefined;
+    if (caller) {
+      const profiles = await rpc('profile.list', {}).catch(() => []);
+      const picked = pickWorkerAccount(a.cli as string, profiles, account);
+      if (picked.control !== 'controlled') {
+        const agent = approvalAgentOf(a.cli as string, picked.account?.kind ?? null);
+        throw new ControlError('not_allowed', ORCH_MCP.notControlled(agent ? AGENT_CHOICE_LABEL[agent as AgentChoice] ?? agent : (a.cli as string), picked.control));
+      }
+      account = picked.account?.id ?? account;
+    }
     const asked = typeof a.mode === 'string' ? a.mode : DEFAULT_MODE;
     const mode = ceiling ? stricterMode(asked, ceiling) : asked;
     void claimed;
@@ -676,7 +687,7 @@ export class CliBridge {
       // Always explicit: left out, a new chat takes the last mode used, which could be more permissive than the caller may give.
       permissionMode: mode as 'ask',
       ...(typeof a.title === 'string' ? { title: a.title } : {}),
-      ...(typeof a.accountId === 'string' ? { profileId: a.accountId } : {}),
+      ...(account !== undefined ? { profileId: account } : {}),
     }).catch((err: unknown) => {
       if (err instanceof RpcError && /metered|billed per token|consent/i.test(err.message)) throw new ControlError('needs_person', CONTROL_COPY.needsMetered);
       throw err;
@@ -687,10 +698,16 @@ export class CliBridge {
     return { chatId: session.id, projectId: session.projectId, cli: session.kind, model: session.model ?? null, mode: session.permissionMode ?? null, ...(mode !== asked ? { modeLowered: { asked, used: mode } } : {}), messageId, changeId: change.id };
   }
 
-  private async send(chatId: string, text: string, delivery: 'queue' | 'now' | 'redirect' | undefined, caller: string | undefined): Promise<Data> {
+  private async send(chatId: string, text: string, delivery: 'queue' | 'now' | 'redirect' | undefined, caller: string | undefined, sw: Switches, verified: string | undefined): Promise<Data> {
     this.notSelf(caller, chatId);
     const x = await this.session(chatId);
     if (x.archived) throw new ControlError('conflict', 'That chat is archived. Undo the archive (idx_undo) or start a new chat.');
+    // IDX-1411: the same ceiling as a new chat (modeCeiling): an agent's text runs under the target's own mode, so never into a more permissive one.
+    if (verified) {
+      const ceiling = await this.modeCeiling(sw, verified);
+      const target = x.permissionMode ?? DEFAULT_MODE;
+      if (ceiling && stricterMode(target, ceiling) !== stricterMode(target, target)) throw new ControlError('not_allowed', CONTROL_COPY.targetMorePermissive);
+    }
     this.brake('send');
     const r = await this.rpc()('session.send', { id: chatId, input: { text, ...(delivery ? { delivery } : {}) } });
     this.record({ key: 'idx_chat_send', tool: 'idx_chat_send', what: `Sent a message (${text.length} characters)`, caller, group: 'chats' });

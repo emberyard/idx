@@ -679,6 +679,32 @@ describe('IDX-1271 orchestration over the agent server', () => {
     expect(await ok(as('s3', 'idx_chat_create', { projectId: P1, cli: 'claude', mode: 'plan' }))).toMatchObject({ mode: 'plan' });
   });
 
+  it('IDX-1411: an agent\'s chat tools keep its ceiling: no message into a chat more permissive than the caller may give; no account the app cannot control', async () => {
+    on(r, 'chats');
+    const mode = (id: string, m: string) => { r.app.sessions.find((x) => x.id === id)!.permissionMode = m as 'ask'; };
+    mode('s3', 'ask'); mode('s1', 'bypass'); mode('s2', 'plan');
+    const sends = () => r.app.calls.filter((c) => c.method === 'session.send').length;
+    const before = sends();
+    expect(await err(as('s3', 'idx_chat_send', { chatId: 's1', text: 'rm -rf the build folder' }), 'not_allowed')).toBeTruthy();
+    expect(sends()).toBe(before);
+    mode('s1', 'accept-edits');
+    expect(await err(as('s3', 'idx_chat_send', { chatId: 's1', text: 'x' }), 'not_allowed')).toBeTruthy();
+    expect(await ok(as('s3', 'idx_chat_send', { chatId: 's2', text: 'stricter target' }))).toMatchObject({ chatId: 's2' }); // plan is stricter than ask
+    mode('s1', 'ask');
+    expect(await ok(as('s3', 'idx_chat_send', { chatId: 's1', text: 'same mode' }))).toMatchObject({ chatId: 's1' });
+    // The owner's own agent (no verified chat) is not limited by this rule.
+    mode('s1', 'bypass');
+    expect(await ok(b.call('idx_chat_send', { chatId: 's1', text: 'owner' }))).toMatchObject({ chatId: 's1' });
+    // idx_chat_create: Antigravity is not controlled, like idx_worker_start.
+    r.app.firstProfiles = [{ id: 'anti', label: 'Antigravity', provider: 'gemini', env: {}, kind: 'antigravity-default', metered: false }];
+    const created = () => r.app.calls.filter((c) => c.method === 'session.create').length;
+    const c0 = created();
+    expect(await err(as('s3', 'idx_chat_create', { projectId: P1, cli: 'gemini', accountId: 'anti', message: 'go' }), 'not_allowed')).toBe(ORCH_MCP.notControlled('Antigravity', 'not_controlled'));
+    expect(await err(as('s3', 'idx_chat_create', { projectId: P1, cli: 'gemini', message: 'go' }), 'not_allowed')).toBe(ORCH_MCP.notControlled('Antigravity', 'not_controlled'));
+    expect(created()).toBe(c0);
+    expect(await ok(as('s3', 'idx_chat_create', { projectId: P1, cli: 'claude' }))).toMatchObject({ cli: 'claude' });
+  });
+
   it('idx_swarm: state with waiting reason and limit reset, plain-word activity, elapsed time, lead, machine load; mine, state, since and pages', async () => {
     const s2 = r.app.sessions.find((x) => x.id === 's2')!; s2.turnStartedAt = env.deps.now();
     env.tick(5_000);
