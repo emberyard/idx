@@ -304,9 +304,12 @@ export class GitService {
       const fresh = paths.filter((x) => plan.data.untracked.has(x));
       if (fresh.length > 0) {
         const add = await run.git(repo.folder, ['add', '--', ...fresh]);
-        if (add.code === GUARD_REFUSED) throw conflict(SHIP_HOST.copy.ownProgram);
-        if (add.code === GUARD_UNKNOWN) throw conflict(SHIP_HOST.copy.settingsUnchecked);
-        if (add.code !== 0) throw conflict(SHIP_HOST.copy.commitFailed(lastLines(add.stderr || add.stdout, REVIEW.commit.hookOutputLines)));
+        if (add.code !== 0) {
+          if (p.newBranch !== undefined) await run.git(repo.folder, ['switch', branch], { ctx: { defaultBranch, switchBack: true } }).catch(() => undefined);
+          if (add.code === GUARD_REFUSED) throw conflict(SHIP_HOST.copy.ownProgram);
+          if (add.code === GUARD_UNKNOWN) throw conflict(SHIP_HOST.copy.settingsUnchecked);
+          throw conflict(SHIP_HOST.copy.commitFailed(lastLines(add.stderr || add.stdout, REVIEW.commit.hookOutputLines)));
+        }
       }
       const message = p.body.trim() === '' ? p.subject : `${p.subject}\n\n${p.body}`;
       const res = await run.git(repo.folder, ['commit', '-F', '-', '--only', '--', ...paths], { stdin: `${message}\n`, ctx, timeoutMs: SHIP_HOST.limits.pushMs });

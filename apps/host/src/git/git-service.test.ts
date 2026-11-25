@@ -214,6 +214,16 @@ describe('commit: refusals leave everything as it was', () => {
     expect(msg).toContain(SHIP_HOST.copy.ownProgram);
   });
 
+  it('IDX-1411: a refused add goes back to the branch the owner was on', async () => {
+    e = await makeShipEnv();
+    write('src/new.txt', 'brand new\n');
+    const plan = await e.git.commitPlan(e.sid);
+    const real = e.runner.git.bind(e.runner);
+    e.runner.git = (async (cwd: string, args: readonly string[], o?: never) => (args[0] === 'add' ? { code: -3, stdout: '', stderr: SHIP_HOST.copy.ownProgram, missing: false, timedOut: false } : real(cwd, args, o))) as typeof e.runner.git;
+    await refuses(e.git.commit({ sessionId: e.sid, paths: ['src/new.txt'], subject: 's', body: '', newBranch: 'idx/y', planToken: plan.token! }), new RegExp(SHIP_HOST.copy.ownProgram.slice(0, 20)));
+    expect(branchNow()).toBe('main');
+  });
+
   it('a detached HEAD: the plain words, nothing changed', async () => {
     e = await makeShipEnv();
     write('src/a.txt', 'changed\n');

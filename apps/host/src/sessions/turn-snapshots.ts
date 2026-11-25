@@ -469,7 +469,10 @@ export class TurnSnapshots {
       const top = await this.git(['rev-parse', '--show-toplevel'], cwd, DIFFS.gitLineMaxBytes);
       if (top.code !== 0) return null;
       const topDir = canonical(top.stdout.toString('utf8').trim());
-      const head = (await this.git(['rev-parse', '--verify', '-q', 'HEAD'], topDir, DIFFS.gitLineMaxBytes)).code === 0;
+      const headRun = await this.git(['rev-parse', '--verify', '-q', 'HEAD'], topDir, DIFFS.gitLineMaxBytes);
+      // IDX-1411: exit 1 is "no HEAD" (a repository with no commit); a refused start, a kill or a timeout is unknown, never "no HEAD".
+      if (headRun.code !== 0 && headRun.code !== 1) return null;
+      const head = headRun.code === 0;
       const status = await this.git(['status', '--porcelain=v1', '-z', '--untracked-files=all'], topDir, DIFFS.gitStatusMaxBytes);
       if (status.code !== 0) return null;
       const dirty = new Set<string>();

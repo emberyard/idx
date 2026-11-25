@@ -63,6 +63,18 @@ describe('TurnSnapshots', () => {
     expect(readFileSync(join(work, 'tracked.txt'), 'utf8')).toBe('edited by the agent\n');
   }, 30_000);
 
+  it('IDX-1411: only exit 1 from rev-parse HEAD means no HEAD; a refused start or a kill makes the git state unknown', async () => {
+    initRepo();
+    type Probe = { git: (args: string[], cwd: string, max: number) => Promise<{ code: number; stdout: Buffer }>; probeGit: (cwd: string) => Promise<{ head: boolean } | null> };
+    const probe = snaps as unknown as Probe;
+    const real = probe.git.bind(snaps);
+    expect((await probe.probeGit(work))?.head).toBe(false); // no commit yet: exit 1, a true "no HEAD"
+    for (const code of [-1, -2, 128]) {
+      probe.git = async (args, cwd, max) => (args.includes('--verify') ? { code, stdout: Buffer.from('') } : real(args, cwd, max));
+      expect(await probe.probeGit(work), `code ${code}`).toBeNull();
+    }
+  });
+
   it('falls back to git HEAD for a clean tracked file the hook did not see', async () => {
     initRepo();
     writeFileSync(join(work, 'a.txt'), 'base\n');

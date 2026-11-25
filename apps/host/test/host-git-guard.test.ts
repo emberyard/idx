@@ -241,15 +241,47 @@ describe('programs named by the folder never run for a host git', () => {
     await go(['reset', '--soft', 'HEAD~1']);
     await go(['fetch', 'origin']);
     for (const args of [['push'], ['push', 'origin', 'x'], ['reset', '--soft', 'HEAD'], ['fetch'], ['tag', 'v1']]) expect(levelFor(args), args.join(' ')).not.toBe('write');
+    for (const args of [['reset', '--soft', '--hard'], ['reset', '--soft', '--mixed'], ['reset', '--soft', '--', 'f.txt'], ['reset', '--mixed'], ['reset', '--merge'], ['reset', '--keep'], ['reset'], ['maintenance', 'run']]) expect(levelFor(args), args.join(' ')).toBe('write');
     for (const args of [['add', '.'], ['commit', '-m', 'x'], ['switch', 'x'], ['checkout', 'x'], ['restore', 'f'], ['worktree', 'add', 'p'], ['stash'], ['merge', 'x'], ['rebase', 'x'], ['cherry-pick', 'x'], ['am', 'p'], ['reset', '--hard']]) expect(levelFor(args), args.join(' ')).toBe('write');
   });
 
-  it('IDX-1411: a signing program still refuses commit, tag and push --signed, but not a plain push', async () => {
+  it('IDX-1411: a signing program refuses commit, tag and every push, but not a ref-only verb', async () => {
     const repo = makeRepo(); cfg(repo, 'gpg.program', '/tmp/x/gpg');
     expect((await gitGuard(repo, {}, levelFor(['commit', '-m', 'x']))).ok).toBe(false);
     expect((await gitGuard(repo, {}, levelFor(['tag', 'v1']))).ok).toBe(false);
     expect((await gitGuard(repo, {}, levelFor(['push', '--signed', 'origin']))).ok).toBe(false);
-    expect((await gitGuard(repo, {}, levelFor(['push', 'origin']))).ok).toBe(true);
+    expect((await gitGuard(repo, {}, levelFor(['push', 'origin']))).ok).toBe(false);
+    expect((await gitGuard(repo, {}, levelFor(['update-ref', 'refs/x', 'HEAD']))).ok).toBe(true);
+  });
+
+  it('IDX-1411: every push is a signing level; a folder push.gpgSign + gpg.program script never runs, whatever the spelling', async () => {
+    const bare = join(root, `bare${seq++}.git`);
+    mkdirSync(bare);
+    sh(bare, ['init', '-q', '--bare']);
+    sh(bare, ['config', 'receive.certNonceSeed', 'seed']);
+    const repo = makeRepo();
+    sh(repo, ['remote', 'add', 'origin', bare]);
+    cfg(repo, 'push.gpgSign', 'true');
+    cfg(repo, 'gpg.program', touch('gpg'));
+    reset();
+    for (const args of [['push', 'origin', 'HEAD'], ['push', '--sig', 'origin', 'HEAD'], ['-c', 'push.gpgSign=true', 'push', 'origin', 'HEAD'], ['push', '--signed=if-asked', 'origin']]) {
+      expect(levelFor(args), args.join(' ')).toBe('sign');
+      const g = await gitGuard(repo, CLEAN_ENV, levelFor(args));
+      expect(g.ok, args.join(' ')).toBe(false);
+    }
+    expect(planted()).toEqual([]);
+  });
+
+  it('IDX-1411: the plain level switches signing off in the environment', async () => {
+    const repo = makeRepo();
+    cfg(repo, 'push.gpgSign', 'true');
+    cfg(repo, 'gpg.program', touch('gpg'));
+    const g = await gitGuard(repo, CLEAN_ENV, levelFor(['reset', '--soft', 'HEAD']));
+    expect(g.ok).toBe(true);
+    if (g.ok) {
+      expect(execFileSync('git', ['config', 'push.gpgSign'], { cwd: repo, env: g.env }).toString().trim()).toBe('false');
+      expect(execFileSync('git', ['config', 'gpg.program'], { cwd: repo, env: g.env }).toString().trim()).toBe('');
+    }
   });
 
   it('a failed listing is never cached: one forced failure, then a normal call works', async () => {

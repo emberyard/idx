@@ -21,8 +21,9 @@ import { dirname, isAbsolute, join, resolve } from 'node:path';
 
 /**
  * `read`: questions only. `write`: stores or checks out file content (add, commit, switch, restore, stash, merge...): a folder-set filter or
- * signing program refuses. `sign`: stores no content but may sign (tag, push --signed): only a signing program refuses. `plain`: moves refs
- * or talks to a remote (push, gh pr create, reset --soft): neither refuses.
+ * signing program refuses. `sign`: stores no content but may sign (tag, every push: push.gpgSign can come from the folder): only a signing
+ * program refuses. `plain`: moves refs without storing content or signing (update-ref, notes, gc, gh pr create, reset --soft alone): neither
+ * refuses, and signing is switched off in the environment.
  */
 export type GitGuardLevel = 'read' | 'write' | 'sign' | 'plain';
 
@@ -33,6 +34,13 @@ const BASE_KEYS: ReadonlyArray<readonly [string, string]> = [
   ['protocol.ext.allow', 'never'],
   ['diff.external', ''],
   ['log.showSignature', 'false'],
+];
+/** Level `plain` never signs: whatever the folder says, push signing is off and the gpg programs are blank. */
+const PLAIN_KEYS: ReadonlyArray<readonly [string, string]> = [
+  ['push.gpgSign', 'false'],
+  ['gpg.program', ''],
+  ['gpg.ssh.program', ''],
+  ['gpg.x509.program', ''],
 ];
 const READ_KEYS: ReadonlyArray<readonly [string, string]> = [
   ['core.hooksPath', '/dev/null'],
@@ -226,7 +234,7 @@ export async function gitGuard(cwd: string, base: NodeJS.ProcessEnv = process.en
   if (programs === null) return { ok: false, reason: 'unknown' };
   if (level === 'write' && programs.ownFilters.length > 0) return { ok: false, reason: 'own-program' };
   if ((level === 'write' || level === 'sign') && programs.gpgPrograms.length > 0) return { ok: false, reason: 'own-program' };
-  const extra = [...BASE_KEYS, ...(level === 'read' ? READ_KEYS : []), ...driverOverrides(programs, level)];
+  const extra = [...BASE_KEYS, ...(level === 'read' ? READ_KEYS : level === 'plain' ? PLAIN_KEYS : []), ...driverOverrides(programs, level)];
   return { ok: true, env: withConfig(base, extra) };
 }
 
@@ -239,7 +247,7 @@ export async function gitGuardEnvFor(cwd: string, base: NodeJS.ProcessEnv = proc
 /** Verbs that only look (or only move refs and the network): they run at read level even from a runner that can also write. */
 const READ_VERBS = new Set(['status', 'diff', 'log', 'show', 'rev-parse', 'rev-list', 'symbolic-ref', 'ls-files', 'ls-tree', 'cat-file', 'config', 'remote', 'branch', 'blame', 'describe', 'merge-base', 'for-each-ref', 'show-ref', 'name-rev', 'ls-remote', 'fetch', 'diff-index', 'diff-files', 'diff-tree', 'check-ignore', 'var', 'version']);
 /** Verbs that move refs or talk to a remote and store no file content (a folder-set filter is irrelevant to them). */
-const PLAIN_VERBS = new Set(['push', 'update-ref', 'pack-refs', 'gc', 'prune', 'repack', 'maintenance', 'notes']);
+const PLAIN_VERBS = new Set(['push', 'update-ref', 'pack-refs', 'gc', 'prune', 'repack', 'notes']);
 /** Verbs that can sign but store no content. */
 const SIGN_VERBS = new Set(['tag']);
 
@@ -253,8 +261,12 @@ export function levelFor(args: readonly string[]): GitGuardLevel {
   const verb = args[at]!;
   if (READ_VERBS.has(verb)) return 'read';
   const rest = args.slice(at + 1);
-  if (verb === 'push') return rest.some((a) => a === '--signed' || a.startsWith('--signed=')) ? 'sign' : 'plain';
-  if (verb === 'reset') return rest.includes('--soft') ? 'plain' : 'write';
+  // Every push: push.gpgSign (and the gpg program) can come from the folder's own config, with any spelling of --signed.
+  if (verb === 'push') return 'sign';
+  if (verb === 'reset') {
+    const flags = rest.filter((a) => a.startsWith('-'));
+    return flags.length === 1 && flags[0] === '--soft' && !rest.includes('--') ? 'plain' : 'write';
+  }
   if (SIGN_VERBS.has(verb)) return 'sign';
   if (PLAIN_VERBS.has(verb)) return 'plain';
   return 'write';
