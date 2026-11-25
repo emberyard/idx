@@ -14627,26 +14627,22 @@ export const RECAP = {
   handoffTurns: 3,
   handoffTurnChars: 600,
   handoffFilesMax: 10,
+  /** IDX-1409: how many of the newest file names the card's Changed line lists in its hover text. */
+  hoverNames: 10,
   copy: {
     title: 'Where this chat stands',
-    started: 'Started',
-    lastAsked: 'Last you asked',
-    lastReply: 'Last reply',
-    doneLine: 'Done',
-    decisions: 'Decisions',
-    stillOpen: 'Still open',
     /** A pull request the chat named and did not merge. */
     prOpen: 'not merged',
-    changed: 'Changed',
-    state: 'State',
-    idle: 'Idle for',
     ticket: 'Ticket',
     pr: 'PR',
     merged: 'merged',
-    files: (n: number, add: number, del: number) => `${n === 1 ? '1 file' : `${n} files`} +${add} −${del}`,
-    noReply: 'No reply with text yet.',
-    /** ticket 925: Still open when the last message held nothing to do ("??", "ok"). */
-    nothingOpen: 'Nothing open',
+    /** IDX-1409: the label says the count covers the whole chat, not the last reply. */
+    changedInChat: 'Changed in this chat',
+    files: (n: number, add: number, del: number) => `${n === 1 ? '1 file' : `${n.toLocaleString('en-US')} files`} · +${add.toLocaleString('en-US')} −${del.toLocaleString('en-US')}`,
+    /** IDX-1409: the hover text of the Changed line: the newest file names, then how many more. */
+    changedNames: (names: readonly string[], more: number) => `${names.join(', ')}${more > 0 ? ` and ${more} more` : ''}`,
+    /** IDX-1409: the header's quiet time, e.g. "Idle 16h". */
+    idleFor: (age: string) => `Idle ${age}`,
     /** ticket 925: a finished reply, quiet: Needs you is only for an approval, a question, an error or a limit. */
     finished: 'Finished',
     continue: 'Continue here',
@@ -14658,7 +14654,7 @@ export const RECAP = {
     doneHelp: 'Archives the chat. Restore it from Projects ▸ All chats ▸ Archived. Nothing is deleted.',
     continueHelp: 'Hides this card; the chat goes on as it is.',
     settingLabel: 'Chat recap',
-    settingHelp: 'Opening a chat that has been idle for a while shows where it stands: what you first and last asked, the last reply (quoted, not rewritten), files changed, whose turn it is, and the ticket or pull request it names. Rules only, no model.',
+    settingHelp: 'Opening a chat that has been idle for a while shows where it stands: whose turn it is, how long it has been idle, the files it changed, the ticket or pull request it names and how big it has grown. Rules only, no model.',
     minutesLabel: 'Show it after this many idle minutes',
     minutesHelp: 'A chat idle for less than this opens without the card.',
     invalid: (min: number, max: number) => `A whole number from ${min} to ${max}.`,
@@ -15145,11 +15141,12 @@ export const REOPEN_COST = {
   bigTokens: 200_000,
   copy: {
     /** ticket 925: plain and short sentences. */
-    cold: (tokens: string) => `Continuing here re-reads about ${tokens} tokens.`,
+    /** IDX-1409: say what happens and why it matters: after the cache has gone cold the next message re-reads the whole context. */
+    cold: (tokens: string) => `After this long a break, your next message here re-reads about ${tokens} tokens from scratch, which uses more of your plan or budget.`,
     warm: (tokens: string) => `About ${tokens} tokens in context.`,
     unknown: (cli: string) => `Size not reported by ${cli}`,
-    compacted: 'It was compacted once.',
-    bigNote: 'Starting fresh with notes reads far less.',
+    compacted: 'It was compacted once already.',
+    bigNote: 'Start fresh with notes carries over short notes and a link back instead.',
   },
 } as const;
 
