@@ -32,6 +32,8 @@ export interface DiagnoseFacts {
   incomplete?: string | undefined;
   folderMatches?: boolean | undefined;
   outranking: string[];
+  /** IDX-1418: your plugins (ON) and MCP servers that a Share my setup account does not have (names; never a value). */
+  setupGap?: { plugins: string[]; mcp: string[]; settingsFile: string; mcpFile: string } | undefined;
 }
 
 export interface DiagnoseRepair { id: string; label: string; willDo: string }
@@ -39,7 +41,7 @@ export interface DiagnoseFinding { id: string; title: string; next: string; repa
 
 const F = ACCOUNT_DIAGNOSE.copy.findings;
 
-/** Repair ids: `make-folder`, `relink:<item id>`. The host re-runs the diagnosis and refuses an id that is not offered right now. */
+/** Repair ids: `make-folder`, `relink:<item id>`, `share-sync` (IDX-1418). The host re-runs the diagnosis and refuses an id that is not offered right now. */
 export function diagnoseFindings(f: DiagnoseFacts): DiagnoseFinding[] {
   const out: DiagnoseFinding[] = [];
   const fix = (willDo: string, id: string): DiagnoseRepair => ({ id, label: ACCOUNT_DIAGNOSE.copy.repair, willDo });
@@ -59,6 +61,12 @@ export function diagnoseFindings(f: DiagnoseFacts): DiagnoseFinding[] {
         out.push({ id: `link-missing:${l.id}`, title: F.linkMissing.title(l.label), next: F.linkMissing.next(l.label), repair: fix(F.linkMissing.willDo(l.target, l.source), `relink:${l.id}`) });
       }
     }
+  }
+  const g = f.setupGap;
+  if ((f.folderState === 'ok' || f.folderState === undefined) && g && g.plugins.length + g.mcp.length > 0) {
+    const names = [...g.plugins.map((x) => x.split('@')[0] ?? x), ...g.mcp];
+    const shown = names.length > 6 ? `${names.slice(0, 6).join(', ')} and ${names.length - 6} more` : names.join(', ');
+    out.push({ id: 'setup-gap', title: F.setupGap.title(g.plugins.length, g.mcp.length), next: F.setupGap.next(shown), repair: fix(F.setupGap.willDo(g.settingsFile, g.mcpFile), 'share-sync') });
   }
   if (!f.cli.found) out.push({ id: 'cli-missing', title: F.cliMissing.title, next: F.cliMissing.next(f.cliName) });
   else if (f.cli.timedOut) out.push({ id: 'timed-out', title: F.timedOut.title, next: F.timedOut.next(ACCOUNT_DIAGNOSE.statusTimeoutMs / 1000) });

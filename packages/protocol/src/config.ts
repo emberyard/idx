@@ -12108,6 +12108,12 @@ export const ACCOUNTS = {
      */
     riskyKeys: ['env', 'headers', 'apiKeyHelper', 'awsAuthRefresh', 'awsCredentialExport', 'gcpAuthRefresh'] as readonly string[],
     riskyKeyPattern: /^forceLogin|key|token|secret|password|credential|helper|refresh|export/i,
+    /**
+     * IDX-1418: settings keys whose direct children are NAMES of things (plugin ids, marketplace names), not setting names, so the key-name
+     * scan skips those names and still scans their values. Measured 25 Nov 2026: the plugin id `ui-tokenize@…` matched `token` and the
+     * whole `enabledPlugins` block was left out of the copy, so an added account started with 0 of 19 plugins on.
+     */
+    idMaps: ['enabledPlugins', 'extraKnownMarketplaces'] as readonly string[],
     copy: {
       heading: 'Shares with your setup',
       modes: { share: GLOSSARY.shareMySetup, clean: 'Start clean', selected: 'Choose what to share' } as Record<'share' | 'clean' | 'selected', string>,
@@ -12139,7 +12145,7 @@ export const ACCOUNTS = {
       pluginsUnconfirmed: 'Not confirmed here: the agent\'s list commands do not show seeded plugins, so check inside a chat.',
       pluginsMissing: 'You have no plugins folder yet.',
       mcpOn: 'Your MCP servers are written to a small file in this account\'s folder at each start and passed to Claude Code.',
-      mcpLeft: (names: string) => `Left out because they hold a sign-in (env or headers): ${names}.`,
+      mcpLeft: (names: string) => `Shared without their sign-in keys (env and headers are left out): ${names}. If one needs its key, add that server to this account with the key.`,
       mcpNone: 'You have no MCP servers of your own to share.',
       geminiSettingsPending: 'Copied from your settings the next time this account starts.',
       geminiSettingsOwn: (names: string) => `Kept as this account\'s own: ${names}.`,
@@ -16626,6 +16632,11 @@ export const ACCOUNT_DIAGNOSE = {
       folderUnreadable: { title: 'The account folder cannot be read', next: (path: string): string => `Open ${path} in Finder, check you own it and can open it, then Diagnose again. IDX will not change its permissions.` },
       folderNotFolder: { title: 'The account folder is a file, not a folder', next: (path: string): string => `Move or rename the file at ${path}, then Diagnose again. IDX will not touch it.` },
       linkBroken: { title: (label: string): string => `Shared link broken: ${label}`, next: (label: string): string => `Press Repair to link ${label} to your own copy again.`, nextNoSource: (label: string, source: string): string => `Your own ${label} is not at ${source} any more. Put it back there, or choose Start clean under Shares with your setup.`, willDo: (target: string, source: string): string => `Replace the dead link ${target} with a link to ${source}. Nothing is deleted except the dead link.` },
+      setupGap: {
+        title: (plugins: number, mcp: number): string => `${[plugins > 0 ? `${plugins} ${plugins === 1 ? 'plugin' : 'plugins'}` : '', mcp > 0 ? `${mcp} MCP ${mcp === 1 ? 'server' : 'servers'}` : ''].filter(Boolean).join(' and ')} from your setup ${plugins + mcp === 1 ? 'is' : 'are'} not in this account`,
+        next: (names: string): string => `Press Repair to bring them in: ${names}. Sign-in keys (env, headers) stay out.`,
+        willDo: (settings: string, mcp: string): string => `Turn the missing plugins on in ${settings} (what this account set itself is kept; its own file is backed up first) and rewrite ${mcp} with your MCP servers, sign-in keys left out. Your own files are only read.`,
+      },
       linkMissing: { title: (label: string): string => `Shared link missing: ${label}`, next: (label: string): string => `Press Repair to link ${label} to your own copy.`, willDo: (target: string, source: string): string => `Make a link ${target} pointing to ${source}. An existing file there is never replaced.` },
       cliMissing: { title: 'The agent is not installed', next: (cli: string): string => `Install ${cli}, or set its path on Accounts (the box above the account list), then Diagnose again.` },
       signedOut: { title: 'Signed out', next: 'Choose Sign in on this account row. It opens the agent\'s own login; IDX never sees your password.' },
