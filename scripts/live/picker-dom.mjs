@@ -112,3 +112,31 @@ export function pickInTray(re, account) {
   if (first) { first.click(); closeTray(); return true; }
   return false;
 }
+
+/**
+ * IDX-1433 (ticket 1388, #1345): the open tray's Effort row (`[data-switch-options]`) for the model in use. `none` = dimmed with "No effort setting for this model";
+ * `levels` = the segments' labels in order; `current` = the picked one (null = the agent's default); `canReset` = the "Agent default" button is showing. Null when the tray is closed.
+ */
+export function effortRow() {
+  const row = document.querySelector('[data-model-tray] [data-switch-options]');
+  if (!row) return null;
+  const text = (e) => String(e?.innerText ?? e?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  const radios = [...row.querySelectorAll('[role=radio]')];
+  return {
+    none: row.hasAttribute('data-effort-none'),
+    levels: radios.map(text),
+    current: text(radios.find((r) => r.getAttribute('aria-checked') === 'true')) || null,
+    canReset: !!row.querySelector('[data-effort=default]'),
+  };
+}
+
+/** IDX-1433: pick one effort level (by its label) in the open tray's Effort row, or `'default'` for the "Agent default" button. True when clicked. */
+export function pickEffort(level) {
+  const row = document.querySelector('[data-model-tray] [data-switch-options]');
+  if (!row) return false;
+  if (level === 'default') { const b = row.querySelector('[data-effort=default]'); if (!b) return false; b.click(); return true; }
+  const r = [...row.querySelectorAll('[role=radio]')].find((e) => String(e.innerText ?? e.textContent ?? '').replace(/\s+/g, ' ').trim() === level);
+  if (!r) return false;
+  r.click();
+  return true;
+}

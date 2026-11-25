@@ -33,12 +33,18 @@ install('claude', 'fake-claude-sdk.mjs');
 install('gemini', 'fake-gemini-acp.mjs');
 install('grok', 'fake-grok.mjs');
 install('cursor-agent', 'fake-cursor-acp.mjs');
+// IDX-1384 (agent-presence): an agent whose CLI is not found on this Mac is hidden from the pickers; give Antigravity a fake `agy` so it is present.
+install('agy', 'fake-agy-terminal.mjs');
 const LOG = join(DIR, 'fake.jsonl');
 writeFileSync(LOG, '');
+// IDX-1433: Grok counts as set up only with a saved login (the host stats <GROK_HOME>/auth.json, as live:grok seeds it); without one the tray dims its models.
+const GROK_HOME = join(DIR, 'grok-home');
+mkdirSync(GROK_HOME, { recursive: true });
+writeFileSync(join(GROK_HOME, 'auth.json'), '{}');
 const ENV = {
-  IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), IDX_GEMINI_PATH: join(BIN, 'gemini'), IDX_GROK_PATH: join(BIN, 'grok'), IDX_CURSOR_PATH: join(BIN, 'cursor-agent'),
+  IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), IDX_GEMINI_PATH: join(BIN, 'gemini'), IDX_GROK_PATH: join(BIN, 'grok'), IDX_CURSOR_PATH: join(BIN, 'cursor-agent'), IDX_AGY_PATH: join(BIN, 'agy'), FAKE_AGY_LOG: LOG,
   GEMINI_API_KEY: 'fake-key-never-sent', FAKE_CLAUDE_LOG: LOG, FAKE_GEMINI_LOG: LOG, FAKE_GROK_LOG: LOG, FAKE_CURSOR_LOG: LOG, FAKE_CURSOR_HOME: join(DIR, 'cursor-home'),
-  IDX_EMPTY_CHAT_IDLE_MS: '60000',
+  IDX_EMPTY_CHAT_IDLE_MS: '60000', GROK_HOME,
 };
 
 // ticket 1266: the agent chip is gone from the message box row; the model chip carries the agent in data-cli, and a rail account in the model tray picks another one.
@@ -47,17 +53,23 @@ const chip = (M, kind) => kind === 'profile'
   ? M.eval(`(() => { const c = document.querySelector('[data-picker=model]')?.getAttribute('data-cli'); return c ? (${JSON.stringify(CLI_LABEL)}[c] ?? c) : null; })()`)
   : M.eval(`document.querySelector('[data-picker=${kind}]')?.getAttribute('aria-label') ?? null`);
 const pick = async (M, kind, re) => {
-  await M.eval(`window.__idxMoreOpened = false; document.querySelector('[data-picker=${kind === 'profile' ? 'model' : kind}]').click()`);
+  await M.eval(`window.__idxMoreOpened = false; (document.querySelector('[data-picker=${kind === 'profile' ? 'model' : kind}]') ?? document.querySelector('[data-picker=${kind}]')).click()`); // IDX-1259: the Antigravity start card has no model chip; its own agent chip (data-picker=profile) opens the agent menu);
   // ticket 793: Auto and Don't ask sit under More modes, so open that group once when the row is not on the top list.
   const ok = await until(`${kind} menu row ${re}`, () => M.eval(`(() => {
     const rows = () => [...document.querySelectorAll('[role^=menuitem], [role=option]')];
+    // Antigravity has no model list: its agent mark switches the draft at once and the model chip goes (the draft is shown as kept), so that is the pick done.
+    if (${JSON.stringify(kind === 'profile' && re === `^${CLI_LABEL.agy}`)} && document.querySelector('[data-testid=antigravity-kept-draft]')) return true;
     if ((${pickInTray})(${JSON.stringify(re)})) return true; // ticket 1379: also narrows by an agent mark, then picks its first row
     if (!window.__idxMoreOpened) {
       const more = rows().find((e) => /^More modes/.test((e.innerText || '').trim()));
       if (more) { window.__idxMoreOpened = true; more.click(); }
     }
     return false;
-  })()`), 6000);
+  })()`), 6000).catch(async (e) => {
+    // IDX-1433: say what the tray offered when the row never came.
+    log('pick failed', kind, re, JSON.stringify(await M.eval(`({ marks: [...document.querySelectorAll('[data-model-tray] [data-switch-agent]')].map((m) => m.getAttribute('data-switch-agent') + ':' + (m.getAttribute('aria-label') || '') + ':' + m.getAttribute('aria-pressed')), rows: [...document.querySelectorAll('[role^=menuitem], [role=option]')].map((o) => (o.innerText || '').trim().split('\\n')[0] + (o.getAttribute('aria-disabled') === 'true' ? ' (dimmed)' : '')).slice(0, 20), tray: (document.querySelector('[data-model-tray]')?.innerText || '').replace(/\\s+/g, ' ').slice(0, 300) })`).catch(() => null)));
+    throw e;
+  });
   await sleep(350);
   return ok;
 };
@@ -82,6 +94,9 @@ try {
   await openProject(M, alpha.id);
   await until('alpha in sidebar', async () => (await clickButton(M, '^Expand alpha$')) || M.eval(`!!document.querySelector('[data-new-chat-in="${alpha.id}"]')`), 15000);
   const profiles = await host.call('profile.list', {});
+  // IDX-1433: IDX-1389 (2d734fd1e2) made the tray's model list cache-only (opening it never starts an agent); ask the fake Grok and Cursor once so
+  // their rows exist, as a person's earlier use would have.
+  for (const p of profiles.filter((x) => x.kind === 'grok' || x.kind === 'cursor')) await host.call('account.models', { id: p.id, refresh: true }, 20_000).catch((e) => log('models', p.id, String(e)));
   // ticket 472: the CLI chip's menu rows are named by the CLI (one account each), not by the account label.
   const L = { claude: 'Claude', gemini: 'Gemini', agy: 'Antigravity', grok: 'Grok', cursor: 'Cursor' };
   log('accounts', JSON.stringify(L));
@@ -122,7 +137,8 @@ try {
   // 3. Antigravity keeps the draft visible
   await pick(M, 'profile', `^${L.agy}`);
   const kept = await until('kept draft box', () => keptText(M), 6000).catch(() => null);
-  check('3. Antigravity shows the draft as kept, with its text', /Your draft is kept/.test(lc(kept)) && /keep this draft/.test(lc(kept)), kept);
+  // IDX-1259: the start card keeps the message box's look with the draft in it (no separate "Your draft is kept" heading any more).
+  check('3. Antigravity shows the draft as kept, with its text', /keep this draft/.test(lc(kept)), kept);
   check('3. Antigravity has no message box', (await boxText(M)) === null);
   await pick(M, 'profile', `^${L.claude}`);
   await until('composer back', async () => (await boxText(M)) !== null, 6000);

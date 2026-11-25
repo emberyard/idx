@@ -171,7 +171,7 @@ function ConfigFields({ kind, values, saved, onChange, accountId }: {
       {kind === 'claude-custom' ? <CustomEndpointFields values={values} saved={saved} onChange={onChange} accountId={accountId} /> : null}
       {GOOGLE_ROUTES.licenceKinds.includes(kind) ? <LicenceField values={values} saved={saved} onChange={onChange} /> : null}
       {hasAdvanced && !advanced ? (
-        <TextLink className="inline-flex h-control-xs items-center self-start" onClick={() => setAdvanced(true)}>
+        <TextLink className="my-0 inline-flex h-control-xs items-center self-start py-0" onClick={() => setAdvanced(true)}>
           Advanced…
         </TextLink>
       ) : null}

@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { hostRpc, launch, log, rendererFor, sleep, until, openAllProjects, livePorts } from './lib.mjs';
+import * as nav from './nav.mjs';
 import { pressNamed, press, seedMessy, seedPairs, typeText } from './dogfood-lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-dogfood-'));
@@ -50,9 +51,10 @@ try {
   await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`));
   await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
   await sleep(500);
+  // IDX-1433: open by id through the store (sidebar rows are no longer a reliable way in); the seeded ids are 'long', 'big' and 'other'.
   const openChat = async (re) => {
-    await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => ${re}.test(b.innerText))?.click()`);
-    await until('that chat', () => M.eval(`[...document.querySelectorAll('[data-chat-row] button')].some((b) => ${re}.test(b.innerText) && b.getAttribute('aria-current') === 'true')`), 8000);
+    const id = /long/.test(re) ? 'long' : /five/.test(re) ? 'big' : 'other';
+    await nav.chat(M, id, { projectId: proj.id });
   };
   const theme = (t) => M.eval(`document.documentElement.dataset.theme = ${JSON.stringify(t)}`);
   const dpr = (d) => M.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: d, mobile: false });

@@ -98,7 +98,7 @@ export function Segmented<V extends string>({ label, options, value, onValueChan
               className?.includes('w-full') && 'flex-1 justify-center',
               size === 'xs' ? 'min-h-control-xs text-xs' : 'min-h-control-sm text-sm',
               on ? (o.quiet ? 'border-muted-foreground bg-transparent text-foreground-strong' : 'border-muted-foreground bg-overlay-selected text-foreground-strong') : o.disabled ? 'cursor-not-allowed text-muted-foreground opacity-(--idx-effect-disabled-opacity)' : 'text-muted-foreground hover:bg-overlay-hover hover:text-foreground active:bg-overlay-pressed')}>
-            {o.badge ? <span className="inline-flex min-w-0 items-center gap-1"><Truncate text={o.label} /><span data-segment-badge className="shrink-0 rounded-sm bg-hover px-1 text-xs tabular-nums text-muted-foreground">{o.badge}</span></span> : <Truncate text={o.label} />}
+            {o.badge ? <span className="inline-flex min-w-0 items-center gap-1"><Truncate text={o.label} /><span data-segment-badge className="shrink-0 rounded-sm bg-hover px-1 text-xs tabular-nums text-foreground">{o.badge}</span></span> : <Truncate text={o.label} />}
           </button>
           </Tooltip>
         );

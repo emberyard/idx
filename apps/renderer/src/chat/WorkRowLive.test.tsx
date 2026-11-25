@@ -72,3 +72,13 @@ describe('failed run in an errored chat', () => {
     expect(document.querySelector<HTMLElement>('[data-work-head] button')!).toHaveAttribute('aria-expanded', 'false');
   });
 });
+
+// IDX-1486 (live:display width section): the kit Button is shrink-0, so a long work line pushed "Open changes" out of a narrow chat.
+describe('work row in a narrow chat', () => {
+  it('the work line may shrink (and cut its words) beside Open changes', () => {
+    renderWithIdx(<WorkRow item={work({ id: 'narrow', live: false, durationMs: 4000, entries: [{ ...bash('ls'), call: { ...bash('ls').call, output: 'x' } }] })} now={9000} />);
+    const line = document.querySelector('[data-work-head] button') as HTMLElement;
+    expect(line.className.split(/\s+/)).toContain('shrink');
+    expect(line.className.split(/\s+/)).not.toContain('shrink-0');
+  });
+});
