@@ -108,7 +108,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
   // card that still waits for the user's answer, or it was sent into the running turn / as Send now.
   const card = useIdx((s) => s.permissions[sessionId]?.[0]);
   const waitingCard = card !== undefined;
-  // IDX-1407: a message queued behind a card is never stuck there: its row offers Skip the card and send now (the card is dismissed,
+  // ticket 1407: a message queued behind a card is never stuck there: its row offers Skip the card and send now (the card is dismissed,
   // nothing approved) and, for a one-question card, Use as the answer. Only where the agent itself holds the message (Claude steers);
   // a message the app holds (Gemini) goes after the turn and has Edit / Cancel.
   const questionCard = card !== undefined && (card.isQuestion === true || card.tool === 'AskUserQuestion');

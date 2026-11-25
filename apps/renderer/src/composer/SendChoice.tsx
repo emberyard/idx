@@ -14,7 +14,7 @@ export function SendChoice({ question, canAnswer, mode, enterSkips = false, onPi
   canAnswer: boolean;
   /** Which key opened it: decides which button is the one ↵ / ⌃↵ confirms. */
   mode: 'queue' | 'now';
-  /** IDX-1407: a question waits, so Enter (not only ⌃↵) confirms Skip the card and send now; Send anyway has no key. */
+  /** ticket 1407: a question waits, so Enter (not only ⌃↵) confirms Skip the card and send now; Send anyway has no key. */
   enterSkips?: boolean;
   onPick: (choice: BlockedChoice) => void;
 }) {
@@ -23,7 +23,7 @@ export function SendChoice({ question, canAnswer, mode, enterSkips = false, onPi
   return (
     <div role="group" aria-label={title} data-testid="send-choice" data-mode={mode}
       className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-muted px-3 py-2 text-sm text-foreground">
-      {/* IDX-1407: the words keep a readable width; the buttons wrap below them in a narrow window (they were crushing it to one word a line). */}
+      {/* ticket 1407: the words keep a readable width; the buttons wrap below them in a narrow window (they were crushing it to one word a line). */}
       <span className="min-w-0 flex-1 basis-64">
         <span className="block font-medium">{title}</span>
         <span className="block text-xs text-muted-foreground">{mode === 'now' ? c.skipCardDetail : c.sendAnywayDetail}</span>

@@ -165,7 +165,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const waitingCard = useIdx((s) => (sessionId ? s.permissions[sessionId]?.[0] : undefined));
   const pending = waitingCard !== undefined;
   const kind = useIdx((s) => (sessionId ? s.sessions[sessionId]?.kind : undefined));
-  // IDX-1407: with a QUESTION waiting in a chat whose CLI can skip a card (SENDING.blocked.skipClis), Enter Enter skips it and sends now.
+  // ticket 1407: with a QUESTION waiting in a chat whose CLI can skip a card (SENDING.blocked.skipClis), Enter Enter skips it and sends now.
   const enterSkips = waitingCard !== undefined && (waitingCard.isQuestion === true || waitingCard.tool === 'AskUserQuestion')
     && SENDING.blocked.skipClis.includes(kind ?? '');
   /** ticket 77: the chat continues in a terminal tab: one writer at a time, so the composer waits for Return to chat. */
@@ -588,7 +588,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       toast({ title: `/${termCmd} opened in a terminal` });
       return;
     }
-    // ticket 199: Gemini takes no message while it works. Say so; nothing is faked as sent. (Before the IDX-1407 switch below, so a Skip
+    // ticket 199: Gemini takes no message while it works. Say so; nothing is faked as sent. (Before the ticket 1407 switch below, so a Skip
     // reaches only a CLI that takes Send now.)
     if (mode === 'now' && midTurn && words.noNow !== undefined) {
       toast({ title: `${SENDING.names.sendNow} isn't available for ${words.name}`, description: words.noNow, tone: 'warning' });
@@ -596,7 +596,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     }
     // ticket 199: an approval or question is waiting. The agent cannot read the message until it is answered, so ask first
     // (the text stays); a second press of the same key is the answer. Typing never approves anything.
-    // IDX-1407: with a QUESTION waiting, a new message is a new instruction: Enter's choice is Skip the card and send now (the question is
+    // ticket 1407: with a QUESTION waiting, a new message is a new instruction: Enter's choice is Skip the card and send now (the question is
     // dismissed, never answered for the person). An approval keeps Send anyway on Enter.
     if (pending && sessionId && mode !== 'redirect' && !confirmed && choice === null) {
       setChoice(mode === 'now' || enterSkips ? 'now' : 'queue');

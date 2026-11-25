@@ -270,7 +270,7 @@ export interface Actions {
   withdrawQueued(sessionId: string, messageId: string, edit: boolean): Promise<boolean>;
   /** ticket 689: Send now on one message already queued with Send (the running step moves to the background; nothing is stopped). */
   promoteQueued(sessionId: string, messageId: string): Promise<boolean>;
-  /** IDX-1407: a message queued behind a one-question card becomes that question's answer (taken back from the queue first, so it is read once). */
+  /** ticket 1407: a message queued behind a one-question card becomes that question's answer (taken back from the queue first, so it is read once). */
   answerWithQueued(sessionId: string, messageId: string): Promise<boolean>;
   /**
    * ticket 340: put the chat's queued messages in `order` (the ids as shown, the wanted order). Only ever called by a person's gesture (buttons,
