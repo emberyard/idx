@@ -9,6 +9,7 @@ import type { Db } from '../db/database.js';
 import type { LabsService } from '../labs/labs-service.js';
 import { projectCanBeCopied } from '../worktree/can-copy.js';
 import { answersOnlyCall, branchFor, commandsFromPackage, compareAnswers, type DiffStat, laneTitle, parseNumstat, portFor, riskNotes, runnerFromLocks, summaryOf } from './compare-rules.js';
+import { gitGuardEnv } from '../git/safe-git.js';
 
 const T = TRY_N_WAYS;
 
@@ -20,7 +21,7 @@ export type Shell = (cwd: string, command: string) => Promise<{ code: number | n
 export const realGit: Git = (cwd, args) => new Promise((resolve, reject) => {
   execFile('git', ['-C', cwd, ...T.gitIdentity, ...args], {
     timeout: T.git.timeoutMs, maxBuffer: T.git.maxBufferBytes, windowsHide: true,
-    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_PAGER: 'cat', LC_ALL: 'C' },
+    env: gitGuardEnv({ ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_PAGER: 'cat', LC_ALL: 'C' }, 'write'),
   }, (err, stdout, stderr) => (err ? reject(new Error(String(stderr || err.message).trim())) : resolve(String(stdout))));
 });
 

@@ -5,6 +5,7 @@ import { sep } from 'node:path';
 import { JIRA_LINKS } from '@idx/protocol/config-jira';
 import { SHIP_ALLOW, SHIP_HOST } from '@idx/protocol/config-review';
 import { assertShipGhAllowed, assertShipGitAllowed, type ShipGitContext } from './git-allow.js';
+import { gitGuardEnv } from './safe-git.js';
 
 /**
  * IDX-1166 lane C: how the host runs git and gh for review and ship. Every command is checked by the allow-list FIRST and runs as an
@@ -106,7 +107,7 @@ export class ShipRunner {
     assertShipGitAllowed(args, o.ctx);
     this.deps.onCall?.({ tool: 'git', cwd, args });
     const push = args[0] === 'push';
-    return runHostCommand('git', args, cwd, { ...this.base(), ...SHIP_ALLOW.git.env, GCM_INTERACTIVE: 'never' }, o, push ? SHIP_HOST.limits.pushMs : SHIP_HOST.limits.gitMs);
+    return runHostCommand('git', args, cwd, gitGuardEnv({ ...this.base(), ...SHIP_ALLOW.git.env, GCM_INTERACTIVE: 'never' }, 'write'), o, push ? SHIP_HOST.limits.pushMs : SHIP_HOST.limits.gitMs);
   }
 
   /** `gh <args>` in `cwd`, after the allow-list says yes. Same env as `links-service.ts` (never prompt, page or update-check); never signs in. */

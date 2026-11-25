@@ -9,6 +9,7 @@ import { isProtectedBranch } from '../git/git-allow.js';
 import type { Db } from '../db/database.js';
 import { projectCanBeCopied } from './can-copy.js';
 import { cloneFile, seedCopy } from './copy-seed.js';
+import { gitGuardEnv } from '../git/safe-git.js';
 
 const W = WORKTREE_TASK;
 
@@ -40,7 +41,7 @@ export const realGit: Git = (cwd, args, allowRemove = false) => new Promise((res
   assertGitAllowed(args, allowRemove);
   execFile('git', ['-C', cwd, ...args], {
     timeout: W.gitTimeoutMs, maxBuffer: W.maxBufferBytes, windowsHide: true,
-    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_PAGER: 'cat', LC_ALL: 'C' },
+    env: gitGuardEnv({ ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_PAGER: 'cat', LC_ALL: 'C' }, 'write'),
   }, (err, stdout, stderr) => (err ? reject(new Error(String(stderr || err.message).trim().slice(0, W.gitErrorChars))) : resolve(String(stdout))));
 });
 

@@ -3,6 +3,7 @@ import { realpathSync } from 'node:fs';
 import { CHAT_LABELS } from '@idx/protocol/config';
 import type { ChatLabels, Message, Session } from '@idx/protocol/schemas';
 import { deriveLabels, sameLabels, stripTicketPrefix, withTicketPrefix } from './chat-labels.js';
+import { gitGuardEnv } from '../git/safe-git.js';
 
 export interface LabelerDeps {
   getSession(id: string): Session | undefined;
@@ -23,7 +24,7 @@ export interface LabelerDeps {
 export function gitBranch(folder: string): Promise<string | undefined> {
   return new Promise((resolve) => {
     try {
-      execFile('git', ['-C', folder, 'rev-parse', '--abbrev-ref', 'HEAD'], { timeout: CHAT_LABELS.gitTimeoutMs, windowsHide: true }, (err, stdout) => {
+      execFile('git', ['-C', folder, 'rev-parse', '--abbrev-ref', 'HEAD'], { timeout: CHAT_LABELS.gitTimeoutMs, windowsHide: true, env: gitGuardEnv() }, (err, stdout) => {
         const b = err ? '' : String(stdout).trim();
         resolve(b && b !== 'HEAD' ? b : undefined);
       });
