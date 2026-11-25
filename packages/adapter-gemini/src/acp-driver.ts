@@ -138,6 +138,13 @@ export class GeminiAcpDriver implements SessionDriver {
   /** gemini tools the user chose "always" for in this chat (IDX answers their later requests). */
   /** IDX-660: "Always allow" remembers a shell command's patterns (aws ec2 describe-*), any other tool by name; `alwaysScope` labels it. */
   #alwaysAllowed = new AlwaysAllowMemory()
+  #shipHold: ((tool: string, input: unknown) => string | null) | undefined
+  /** IDX-1411: the host's ship-hold check; a held request is never answered from the Always memory or an auto-approve rule. */
+  setShipHold(check: (tool: string, input: unknown) => string | null): void { this.#shipHold = check }
+  #shipHeld(tool: string, input: unknown): boolean {
+    if (!this.#shipHold) return false
+    try { return this.#shipHold(tool, input) !== null } catch { return true }
+  }
   /** Auto-approval IDX does itself when gemini refuses autoEdit/yolo (untrusted folder). */
   #emulate: 'none' | 'edits' | 'all' = 'none'
 
@@ -497,7 +504,7 @@ export class GeminiAcpDriver implements SessionDriver {
     const isEdit = kind === 'edit' || kind === 'delete' || kind === 'move'
     const { name, input } = presentTool(req.toolCall)
     const command = name === 'Bash' && typeof input.command === 'string' ? input.command : null
-    if (this.#alwaysAllowed.allows(tool, command) || this.#emulate === 'all' || (this.#emulate === 'edits' && isEdit && editsAutoAllowed(this.#cwd, editPathsOf(before, known, req.toolCall)))) {
+    if (!this.#shipHeld(name, input) && (this.#alwaysAllowed.allows(tool, command) || this.#emulate === 'all' || (this.#emulate === 'edits' && isEdit && editsAutoAllowed(this.#cwd, editPathsOf(before, known, req.toolCall))))) {
       // IDX-1417: emulated Accept edits (untrusted folder) covers edits inside the chat folder only, like the other ACP drivers.
       return Promise.resolve(permissionOutcome(req.options, { decision: 'allow' }))
     }
