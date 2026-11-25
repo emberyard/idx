@@ -103,3 +103,22 @@ describe('agents view workers', () => {
     expect(document.querySelector('[data-agents-tab="all"]')).toHaveAttribute('data-agents-count', '0');
   });
 });
+
+describe('IDX-1408: workers above the sub-agent list never cut a row against the filter chips', () => {
+  it('the workers are not a short scroll box of their own, and the list under them scrolls with the pane', async () => {
+    const reply = [
+      { id: 'u1', sessionId: U(0), role: 'user', ts: 1, parts: [{ type: 'text', text: 'go' }] },
+      { id: 'a1', sessionId: U(0), role: 'assistant', ts: 2, parts: [{ type: 'tool_use', id: 'w', name: 'Agent', input: { description: 'Open bugs', subagent_type: 'Explore', prompt: 'p' } }] },
+      { id: 'task:w', sessionId: U(0), role: 'system', ts: 3, parts: [{ type: 'task', taskId: 'k-w', toolUseId: 'w', taskType: 'local_agent', description: 'Open bugs', status: 'running', background: true, startedAt: 1_000 }] },
+    ];
+    const client = createFakeHost({ 'orchestration.board': () => board({ rows: [1, 2, 3, 4, 5].map((n) => row(n, { sessionId: U(n), doing: `Step ${n}` })) }) });
+    renderWithIdx(<AgentsPane projectId="p1" />, { client, state: { ...state, activeSessionByProject: { p1: U(0) }, messages: { [U(0)]: reply }, messagesLoad: { [U(0)]: { status: 'ready', error: null } } } as never });
+    await waitFor(() => expect(screen.getAllByTestId('worker-row')).toHaveLength(5));
+    const box = screen.getByTestId('lead-workers');
+    expect(box.className).not.toMatch(/max-h-|overflow-y-auto/);
+    const all = document.querySelector('[data-agents-all]')!;
+    expect(all).toHaveAttribute('data-stacked', 'true');
+    expect(all.querySelector('[role="list"]')!.className).not.toMatch(/overflow-y-auto|min-h-0/);
+    expect(box.compareDocumentPosition(all) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
