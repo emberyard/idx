@@ -13,7 +13,7 @@
 //   5. pictures at 1440x900, 2576x1449 and 3840x2160, dark and light, go to outDir.
 // `--before`: the same seeding against an older build, pictures only (no checks fail). Exit 0 only when every check passes.
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -105,8 +105,8 @@ try {
   lanes.fix = startDetached('fix-lane', [join(BIN, 'claude'), '-p', 'Fix lane: make the failing approval tests pass', '--model', 'sonnet'], ['reproduced 3 failures', 'fixed 1 of 3']);
   lanes.ci = startDetached('ci-watch', ['node', join(BIN, 'watch-ci.js'), '--interval', '30'], ['waiting for the CI run']);
   await until('three programs running', async () => pidsOf().length >= 3, 10000);
-  const started = pidsOf();
-  check('0 three detached programs run (fake lanes, scratch folders)', started.length === 3, started);
+  const started = { pids: pidsOf(), at: Date.now() };
+  check('0 three detached programs run (fake lanes, scratch folders)', started.pids.length === 3, started.pids);
 
   step('relaunch');
   run = await launch(DIR, PORTS);
@@ -118,10 +118,12 @@ try {
   await until('chat open', () => M.eval(`document.querySelector('[role=log]')?.innerText.includes('security audit')`));
   await M.eval(`${A}.openPanel('info'); 0`);
   await until('details open', () => M.eval(`!!document.querySelector('[data-testid=chat-info]')`));
-  if (BEFORE) await sleep(20000);
-  else await until('agents listed', async () => (await facts()).rows.length === 3, 40000).catch(() => undefined);
+  // Every step of the audit lane is in its STATUS.log (the fake writes one per 1.5 s).
+  const auditLines = () => (existsSync(join(lanes.audit, 'STATUS.log')) ? readFileSync(join(lanes.audit, 'STATUS.log'), 'utf8').trim().split('\n').length : 0);
+  await until('audit lane wrote every step', async () => auditLines() >= 3, 20000);
+  if (BEFORE) await until('a host scan had time to run (pollMs)', async () => Date.now() - started.at >= 20000, 30000);
+  else await until('agents listed with the newest status', async () => { const f = await facts(); return f.rows.length === 3 && f.rows.some((r) => /issues so far/.test(r.text)); }, 40000).catch(() => undefined);
   await M.eval(`document.querySelector('[data-bg-toggle][aria-expanded=false]')?.click(); 0`);
-  await sleep(4000); // status lines written meanwhile
   const f1 = await facts();
   writeFileSync(join(OUT, 'facts-running.json'), JSON.stringify(f1, null, 2));
   check('1 Details lists the three programs under the lead, each with its state', f1.rows.length === 3 && f1.rows.every((r) => r.state === 'working'), f1.rows);
@@ -133,7 +135,8 @@ try {
 
   step('finish a lane');
   writeFileSync(join(lanes.fix, 'FINISH'), '');
-  if (BEFORE) await sleep(20000);
+  await until('fix lane exited', async () => pidsOf().length === started.pids.length - 1, 20000);
+  if (BEFORE) { const t = Date.now(); await until('a host scan had time to run (pollMs)', async () => Date.now() - t >= 20000, 30000); }
   else await until('fix lane finished', async () => (await facts()).rows.some((r) => r.state === 'finished'), 40000).catch(() => undefined);
   const f2 = await facts();
   writeFileSync(join(OUT, 'facts-finished.json'), JSON.stringify(f2, null, 2));
