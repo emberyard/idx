@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { closeSync, constants, fstatSync, openSync, readSync, statSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { classify, lastStatusLine, parseLsofCwd, parseScan, pickChatPrograms, type ScanRow } from '@idx/protocol/chat-agents';
@@ -54,8 +54,9 @@ function realReadStatus(path: string, maxBytes: number = CHAT_AGENTS.statusTailB
   let fd: number | undefined;
   try {
     // A FIFO or device named STATUS.log must never block the host: only a regular file is opened, and never waiting.
-    if (!statSync(path).isFile()) return null;
-    fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
+    // A symlink named STATUS.log is never followed (lstat here, O_NOFOLLOW below).
+    if (!lstatSync(path).isFile()) return null;
+    fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
     const st = fstatSync(fd);
     if (!st.isFile()) return null;
     const len = Math.min(maxBytes, st.size);
@@ -198,9 +199,10 @@ export class ChatAgentsService {
     if (!s) return none;
     const bytes = s.size ?? Buffer.byteLength(s.text);
     const cut = bytes > CHAT_AGENTS.logTailBytes;
-    const lines = s.text.split('\n');
+    // Redacted as one text (a key printed over several lines is matched BEGIN to END), then the cut first line is dropped.
+    const lines = redact(s.text, { home: this.home }).split('\n');
     if (cut) lines.shift();
-    return { found: true, text: lines.map((l) => redact(l, { home: this.home })).join('\n'), bytes, cut };
+    return { found: true, text: lines.join('\n'), bytes, cut };
   }
 
   /**

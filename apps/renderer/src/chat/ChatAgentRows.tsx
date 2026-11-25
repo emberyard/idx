@@ -41,11 +41,11 @@ function ChatAgentRow({ p, now }: { p: ChatAgentProc; now: number }) {
   const setLogOpen = (f: (o: boolean) => boolean) => setLogOpenState((o) => { const n = f(o); if (n) openLogs.add(logKey); else openLogs.delete(logKey); return n; });
   const statusPath = p.statusPath;
   const source = useMemo<LogSource | undefined>(() => (statusPath ? {
-    key: `${p.sessionId}:${p.pid}:${statusPath}:${p.statusAt ?? 0}`,
+    key: `${p.sessionId}:${p.pid}:${statusPath}`,
     label: p.name,
     read: () => actions.readChatAgentLog(p.sessionId, p.pid),
     reveal: () => { void Promise.resolve().then(() => preload().revealInFinder(statusPath)).catch(() => {}); },
-  } : undefined), [actions, p.sessionId, p.pid, p.name, statusPath, p.statusAt]);
+  } : undefined), [actions, p.sessionId, p.pid, p.name, statusPath]);
   const { state } = chatAgentState(p, now);
   const ran = formatDuration(Math.max(0, (p.alive ? now : (p.endedAt ?? now)) - p.startedAt));
   const hover = CHAT_AGENTS.copy.hover(p.program, p.folder ?? null);
