@@ -532,6 +532,7 @@ async function main(): Promise<void> {
       }
     },
     revealLogs: () => { void shell.openPath(join(userData, 'logs')); },
+    readLog: (name: string) => obs.readLog(name),
     report: (windowId: string, r: { component: string; kind: string; message: string; stack?: string | undefined }) => { obs.rendererError(windowId, r, false); },
   };
   if (FLAVOR === 'dev' && process.env[C.ENV_TEST_OBS_HOOK] === '1') {

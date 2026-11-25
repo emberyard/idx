@@ -12410,6 +12410,37 @@ export const OBSERVABILITY = {
     /** One line: when the background service last stopped and why. */
     lastStopped: (when: string, reason: string) => `Last stopped ${when}: ${reason}`,
   },
+  /**
+   * IDX-1419: "Show logs" (Settings ▸ Diagnostics, the background-service-stopped screen) opens the logs here, readable, never
+   * in another app (the files are `.jsonl`; macOS has no app for them). Main reads only names from the logs folder, redacted.
+   */
+  viewer: {
+    /** The newest part of a log that is read (bytes). */
+    tailBytes: 512 * 1024,
+    /** At most this many lines are shown, newest last. */
+    maxLines: 1000,
+    /** A log name the window may ask for (no folders, no dots first). */
+    namePattern: /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/,
+    /** Room left above the Logs section when Settings scrolls to it (clear of the pane's top fade). */
+    topGapPx: 16,
+    copy: {
+      title: 'Logs',
+      pick: 'Log file',
+      refresh: 'Refresh',
+      copy: 'Copy',
+      finder: 'Show in Finder',
+      hide: 'Hide logs',
+      none: 'No logs yet.',
+      empty: 'This log has no lines yet.',
+      failed: 'This log could not be read.',
+      loading: 'Reading the log…',
+      newest: (shown: number) => `The newest ${shown} lines, newest at the bottom.`,
+      whole: (shown: number) => (shown === 1 ? 'One line.' : `All ${shown} lines, newest at the bottom.`),
+      /** Friendly names for the known files; a rotated copy reads "<name> (older, 1)". */
+      names: { 'main.jsonl': 'App', 'host.jsonl': 'Background service', 'host.log': 'Background service output' } as Readonly<Record<string, string>>,
+      older: (name: string, n: string) => `${name} (older, ${n})`,
+    },
+  },
   /** Per-day aggregates in the host database; never content. */
   metrics: {
     retentionDays: 90,

@@ -106,6 +106,7 @@ export function createPreloadMock(): IdxPreload {
       bundlePreview: vi.fn(async (): Promise<BundlePreview> => ({ fileName: 'IDX-diagnostics-20261013-050709.zip', totalBytes: 30, files: [{ name: 'manifest.json', bytes: 10, preview: '{"app":"IDX"}' }, { name: 'errors.json', bytes: 20, preview: '[]' }] })),
       bundleSave: vi.fn(async (): Promise<BundleSaveResult> => ({ ok: true, path: '/Users/r/Downloads/IDX-diagnostics-20261013-050709.zip' })),
       revealLogs: vi.fn(async () => {}),
+      readLog: vi.fn(async (name: string) => ({ name, text: '', bytes: 0, found: true, cut: false, files: [name] })),
       report: vi.fn(),
       onNotice: vi.fn(() => () => {}),
     },
