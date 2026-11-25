@@ -343,7 +343,7 @@ function activity(actions: readonly BypassAction[], ctx: EmailContext, fullCap: 
   }
   const rest = list.length - shown;
   if (rest > 0) {
-    const more = `And ${plural(rest, 'more command')}: Settings ▸ Diagnostics ▸ What Run without asking did lists every one.`;
+    const more = `And ${plural(rest, 'more command')}: Settings ▸ About and updates > Diagnostics ▸ What Run without asking did lists every one.`;
     body.push(row(note(esc(more), 0, 'muted'), 22, 0));
     plain.para(more);
   }
