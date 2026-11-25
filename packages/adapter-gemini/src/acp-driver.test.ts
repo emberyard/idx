@@ -381,6 +381,34 @@ describe('GeminiAcpDriver (recorded gemini 0.63.0 exchange)', () => {
       await d.stop()
     })
 
+    it('IDX-1411: an earlier Always on `git push` does not skip the chat\'s ship hold; without the hold it still auto-allows', async () => {
+      const push = (id: number): FixtureLine => ({ proc: 'A', dir: 'in', msg: { jsonrpc: '2.0', id, method: 'session/request_permission', params: {
+        sessionId: SID, options: [{ optionId: 'proceed_always', name: 'Allow for this session', kind: 'allow_always' }, { optionId: 'proceed_once', name: 'Allow', kind: 'allow_once' }, { optionId: 'cancel', name: 'Reject', kind: 'reject_once' }],
+        toolCall: { toolCallId: `run_shell_command__run_shell_command_${id}_0`, status: 'pending', title: 'git push origin HEAD', kind: 'execute', rawInput: { command: 'git push origin HEAD' }, content: [] } } } })
+      const r = replay([...head, out(3, 'session/prompt'), push(300), answer(300), ended(3), out(4, 'session/prompt'), push(301), answer(301), ended(4), out(5, 'session/prompt'), push(302), answer(302), ended(5)], ['A'])
+      const perms: DriverPermission[] = []
+      const st: StatusEvent[] = []
+      const d = new GeminiAcpDriver('s1', { geminiPath: () => '/g', spawn: r.spawn })
+      d.events.on('permission', (p) => perms.push(p))
+      d.events.on('status', (x) => st.push(x))
+      await d.start({ cwd: CWD, mode: 'ask', profileEnv: {} })
+      await d.send({ text: 'PUSH' })
+      await until(() => perms.length === 1, 'first card')
+      d.answerPermission(perms[0]!.id, { decision: 'always' })
+      await until(() => last(st) === 'done', 'turn 1')
+      await d.send({ text: 'PUSH again' })
+      await until(() => r.sent.filter((m) => m.method === undefined).length === 2, 'auto answer')
+      expect(perms).toHaveLength(1) // no hold: the memory answers
+      await until(() => last(st) === 'done', 'turn 2')
+      d.setShipHold((_tool, input) => ((input as { command?: string }).command?.startsWith('git push') ? 'held' : null))
+      await d.send({ text: 'PUSH held' })
+      await until(() => perms.length === 2, 'held push reaches the host')
+      d.answerPermission(perms[1]!.id, { decision: 'deny' })
+      await until(() => r.sent.filter((m) => m.method === undefined).length === 3, 'deny sent')
+      expect(r.errors).toEqual([])
+      await d.stop()
+    })
+
     it('IDX-739: Bypass runs gemini in its default mode (no yolo) and every ask reaches the host, which applies the held list', async () => {
       const r = replay([...head, out(3, 'session/prompt'), ask(200), answer(200), ended(3)], ['A'])
       const perms: DriverPermission[] = []

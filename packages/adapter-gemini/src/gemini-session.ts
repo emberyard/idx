@@ -61,6 +61,17 @@ export class GeminiSession implements SessionDriver {
   /** The PTY id when the terminal transport runs (any window can attach a TerminalView to it). */
   get terminalId(): string | undefined { return this.#inner instanceof GeminiDriver ? this.#inner.terminalId : undefined }
 
+  /** IDX-1411: the host's ship-hold check, kept here because the inner driver is made later (#pick); every inner ACP driver (Gemini, agy) gets it. The terminal driver asks nothing of IDX. */
+  #shipHold: ((tool: string, input: unknown) => string | null) | undefined
+  setShipHold(check: (tool: string, input: unknown) => string | null): void {
+    this.#shipHold = check
+    this.#giveShipHold(this.#inner)
+  }
+  #giveShipHold(inner: unknown): void {
+    const d = inner as { setShipHold?: (c: (tool: string, input: unknown) => string | null) => void } | null
+    if (this.#shipHold && d?.setShipHold) d.setShipHold(this.#shipHold)
+  }
+
   async start(opts: StartOptions): Promise<void> { return this.#oneAtATime(async () => { await (await this.#pick(opts, undefined)).start(opts) }) }
   async resume(opts: ResumeOptions): Promise<void> { return this.#oneAtATime(async () => { await (await this.#pick(opts, opts.providerSessionId)).resume(opts) }) }
   send(input: SendInput): Promise<{ messageId: string }> { return this.#require().send(input) }
@@ -98,6 +109,7 @@ export class GeminiSession implements SessionDriver {
     for (const name of EVENTS) {
       inner.events.on(name, ((...args: unknown[]) => { (this.events.emit as (n: string, ...a: unknown[]) => boolean)(name, ...args) }) as never)
     }
+    this.#giveShipHold(inner)
     if (this.#modelSet) await inner.setModel(this.#model)
     this.#inner = inner
     return inner
