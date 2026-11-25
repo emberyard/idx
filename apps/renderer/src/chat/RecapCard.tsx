@@ -144,19 +144,19 @@ export function RecapCard({ sessionId, summary = null }: { sessionId: string; /*
           <h3 className="flex-1 group-label text-foreground">{C.title}</h3>
           <span data-recap-idle className="shrink-0 text-xs text-muted-foreground">{C.idleFor(formatAge(idleMs))}</span>
         </div>
-        <p data-recap-lead className="text-sm font-medium text-foreground-strong">{lead}</p>
+        {lead ? <p data-recap-lead className="text-sm font-medium text-foreground-strong">{lead}</p> : null}
         {rows.length > 0 ? (
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
             {rows.map((row) => {
               const prUrl = row.id === 'decisions' && view.pr?.url ? view.pr.url : '';
               const tip = prUrl || row.hover || '';
               const dd = (
-                <dd className="min-w-0 break-words text-foreground" {...(prUrl ? { 'aria-description': prUrl } : {})}>{row.text}</dd>
+                <dd className="min-w-0 break-words text-foreground" {...(tip ? { 'aria-description': tip } : {})}>{row.text}</dd>
               );
               return (
                 <div key={row.id} data-recap-row={row.id} className="contents">
                   <dt className="text-muted-foreground">{row.label}</dt>
-                  {tip ? <Tooltip label={tip} className="block w-full min-w-0">{dd}</Tooltip> : dd}
+                  {tip ? <Tooltip label={tip} describe={false} className="block w-full min-w-0">{dd}</Tooltip> : dd}
                 </div>
               );
             })}

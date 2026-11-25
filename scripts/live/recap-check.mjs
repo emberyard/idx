@@ -51,13 +51,13 @@ async function seed() {
   const db = new DatabaseSync(join(DIR, 'data', 'idx.db'));
   const now = Date.now();
   const sess = (id, title, last, o = {}) => db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, provider_session_id, created_at, updated_at, last_event_at, last_activity_at, pinned, preview)
-    VALUES (?, ?, 'personal', 'claude', ?, 'idle', ?, ?, ?, ?, ?, ?, ?)`).run(id, pid, title, `prov-${id.slice(-3)}`, last - H, last, last, last, o.pinned ? 1 : 0, o.preview ?? title);
+    VALUES (?, ?, 'personal', 'claude', ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, pid, title, o.status ?? 'idle', `prov-${id.slice(-3)}`, last - H, last, last, last, o.pinned ? 1 : 0, o.preview ?? title);
   let m = 0;
   const msg = (sid, role, parts, ts) => db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)').run(`seed-${++m}`, sid, role, JSON.stringify(parts), ts);
   const text = (t) => [{ type: 'text', text: t }];
   // 1. A chat idle for 3 h: quotes, one changed file, a big usage row.
   const t1 = now - 3 * H;
-  sess(CHAT.labels, 'Chat labels', t1, { preview: 'Build the IDX-702 chat labels' });
+  sess(CHAT.labels, 'Chat labels', t1, { preview: 'Build the IDX-702 chat labels', status: 'done' });
   msg(CHAT.labels, 'user', text('Build the IDX-702 chat labels'), t1 - 60_000);
   msg(CHAT.labels, 'assistant', text('Labels are in.\nThe sidebar shows them now.'), t1 - 50_000);
   msg(CHAT.labels, 'system', [{ type: 'files_changed', files: [{ path: 'apps/renderer/src/labels.ts', add: 3, del: 1 }] }], t1 - 40_000);
@@ -81,7 +81,7 @@ async function seed() {
   if (SHOTS) {
     // IDX-1409: the owner's chat, idle 16 h: his own typed ask (typos kept), a reply whose first line is a fragment, 21 files, 454k tokens, compacted.
     const t8 = now - 16 * H;
-    sess(CHAT.owner, 'Plan value research', t8);
+    sess(CHAT.owner, 'Plan value research', t8, { status: 'done' });
     msg(CHAT.owner, 'user', text('look at the plan value numbers'), t8 - 9 * 60_000);
     const files = Array.from({ length: 21 }, (_, i) => ({ path: i === 18 ? 'research/web_landing_techniques_nov2026.md' : i === 19 ? 'package.json' : i === 20 ? 'notes/plan-value-measured-2026-11-24.md' : `research/part-${i + 1}.md`, add: i === 20 ? 98 : 95, del: i < 11 ? 25 : 0 }));
     msg(CHAT.owner, 'system', [{ type: 'files_changed', files }], t8 - 8 * 60_000);
@@ -122,6 +122,8 @@ try {
     await T(C, `return s.actions.openChat(${JSON.stringify(pid)}, ${JSON.stringify(CHAT.owner)})`);
     const ownerCard = await until('owner recap card', () => C.eval(`document.querySelector('[data-recap-card="${CHAT.owner}"]')?.innerText ?? null`), 20000).catch(() => null);
     check('0 the owner-shaped chat shows its recap card', !!ownerCard, ownerCard);
+    const ownerLead = await C.eval(`document.querySelector('[data-recap-card="${CHAT.owner}"] [data-recap-lead]')?.innerText ?? null`);
+    check('0 its lead line reads Finished, and it quotes neither his typing nor the reply', ownerLead === 'Finished' && !/research online|people have tried/.test(ownerCard ?? ''), { ownerLead });
     writeFileSync(join(SHOTS, 'owner-card.txt'), String(ownerCard));
     for (const [w, h] of [[1440, 900], [2576, 1449]]) {
       await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`);
@@ -131,8 +133,9 @@ try {
         await C.eval(`document.querySelector('[data-recap-card="${CHAT.owner}"]')?.scrollIntoView({ block: 'center' })`);
         await sleep(300);
         writeFileSync(join(SHOTS, `recap-${w}-${t}.png`), Buffer.from((await C.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
-        const r = await C.eval(`(() => { const b = document.querySelector('[data-recap-card="${CHAT.owner}"]')?.getBoundingClientRect(); return b ? { x: Math.max(0, b.x - 16), y: Math.max(0, b.y - 16), width: b.width + 32, height: b.height + 32, scale: 1 } : null; })()`);
-        if (r) writeFileSync(join(SHOTS, `recap-${w}-${t}-card.png`), Buffer.from((await C.send('Page.captureScreenshot', { format: 'png', clip: r })).data, 'base64'));
+        // The card's box and the viewport width, so the card can be cut out of the full picture at any device pixel ratio.
+        const r = await C.eval(`(() => { const b = document.querySelector('[data-recap-card="${CHAT.owner}"]')?.getBoundingClientRect(); return b ? { x: b.x, y: b.y, width: b.width, height: b.height, viewport: window.innerWidth } : null; })()`);
+        if (r) writeFileSync(join(SHOTS, `recap-${w}-${t}-card.json`), JSON.stringify(r));
       }
     }
     await theme('dark');
@@ -147,13 +150,13 @@ try {
   const rows = await C.eval(`Object.fromEntries([...document.querySelectorAll('[data-recap-row]')].map((e) => [e.dataset.recapRow, e.querySelector('dd')?.innerText ?? '']))`);
   const head = await C.eval(`({ lead: document.querySelector('[data-recap-lead]')?.innerText ?? null, idle: document.querySelector('[data-recap-idle]')?.innerText ?? null })`);
   // IDX-1409: a lead status line, the idle time in the header, then only facts (files in this chat, ticket); never a quote of the person or the reply.
-  check('1 lead status, idle in the header, facts only: files and ticket', !!head.lead && head.idle === 'Idle 3h'
+  check('1 lead status (Finished), idle in the header, facts only: files and ticket', head.lead === 'Finished' && head.idle === 'Idle 3h'
     && /^1 file · \+3 .1$/.test(rows.changed ?? '') && rows.decisions === 'IDX-702' && Object.keys(rows).sort().join() === 'changed,decisions', { rows, head });
   check('1 the card quotes neither the person nor the reply', !/now add them to the tab strip|the tab strip shows the label/.test(card ?? ''), card);
   const order = await C.eval(`[...document.querySelectorAll('[data-recap-action]')].map((b) => b.dataset.recapAction)`);
   // Reopen cost is finished (always on). 230k tokens idle 3h makes Fresh first, and the cost line is on the card. The third button is Put away (data-recap-action=done).
   const cost = await C.eval(`document.querySelector('[data-recap-cost]')?.innerText ?? ''`);
-  check('1 Fresh is first and the cost hint is on the recap', JSON.stringify(order) === JSON.stringify(['fresh', 'continue', 'done']) && /sends the whole chat again, about 230k tokens/.test(cost), { order, cost });
+  check('1 Fresh is first and the cost hint is on the recap', JSON.stringify(order) === JSON.stringify(['fresh', 'continue', 'done']) && /re-reads about 230k tokens from scratch/.test(cost), { order, cost });
   // The merged chat's card names the PR as merged.
   await T(C, `return s.actions.openChat(${JSON.stringify(pid)}, ${JSON.stringify(CHAT.merged)})`);
   const prRow = await until('merged recap', () => C.eval(`document.querySelector('[data-recap-card="${CHAT.merged}"] [data-recap-row=decisions] dd')?.innerText ?? null`), 15000).catch(() => null);
@@ -165,7 +168,7 @@ try {
   await sleep(500);
   await T(C, `return s.actions.openChat(${JSON.stringify(pid)}, ${JSON.stringify(CHAT.labels)})`);
   const fresh = await until('fresh primary', () => C.eval(`document.querySelector('[data-recap-card="${CHAT.labels}"]')?.dataset.recapFreshPrimary === 'true' ? document.querySelector('[data-recap-cost]')?.innerText : null`), 15000).catch(() => null);
-  check('2 Simpler IDX: 230k tokens idle 3 h makes Fresh with hand-off first, with the re-read line', !!fresh && /sends the whole chat again, about 230k tokens/.test(fresh), fresh);
+  check('2 Simpler IDX: 230k tokens idle 3 h makes Fresh with hand-off first, with the re-read line', !!fresh && /re-reads about 230k tokens from scratch/.test(fresh), fresh);
   await C.eval(`document.querySelector('[data-recap-action=fresh]')?.click()`);
   const box = await until('hand-off in New chat', () => C.eval(`(() => { const t = document.querySelector('textarea[aria-label=Message]'); return t && t.value.startsWith('Hand-off from an earlier chat') ? t.value : null; })()`), 15000).catch(() => null);
   const draft = await T(C, `const st = s.getState(); return { active: st.activeSessionByProject[${JSON.stringify(pid)}] ?? null, sessions: Object.keys(st.sessions).length }`);

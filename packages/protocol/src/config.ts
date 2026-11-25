@@ -14617,17 +14617,8 @@ export const RECAP = {
   handoffFilesMax: 10,
   copy: {
     title: 'Where this chat stands',
-    started: 'Started',
-    lastAsked: 'Last you asked',
-    lastReply: 'Last reply',
-    doneLine: 'Done',
-    decisions: 'Decisions',
-    stillOpen: 'Still open',
     /** A pull request the chat named and did not merge. */
     prOpen: 'not merged',
-    changed: 'Changed',
-    state: 'State',
-    idle: 'Idle for',
     ticket: 'Ticket',
     pr: 'PR',
     merged: 'merged',
@@ -14638,11 +14629,6 @@ export const RECAP = {
     changedNames: (names: readonly string[], more: number) => `${names.join(', ')}${more > 0 ? ` and ${more} more` : ''}`,
     /** IDX-1409: the header's quiet time, e.g. "Idle 16h". */
     idleFor: (age: string) => `Idle ${age}`,
-    /** IDX-1409: the lead line when nothing waits on the person and no reply just finished. */
-    nothingPending: 'Nothing waiting on you',
-    noReply: 'No reply with text yet.',
-    /** ticket 925: Still open when the last message held nothing to do ("??", "ok"). */
-    nothingOpen: 'Nothing open',
     /** ticket 925: a finished reply, quiet: Needs you is only for an approval, a question, an error or a limit. */
     finished: 'Finished',
     continue: 'Continue here',
@@ -15141,8 +15127,8 @@ export const REOPEN_COST = {
   bigTokens: 200_000,
   copy: {
     /** ticket 925: plain and short sentences. */
-    /** IDX-1409: say what happens, not a mechanism: the whole chat is sent again on the next message. */
-    cold: (tokens: string) => `Your next message here sends the whole chat again, about ${tokens} tokens.`,
+    /** IDX-1409: say what happens and why it matters: after the cache has gone cold the next message re-reads the whole context. */
+    cold: (tokens: string) => `After this long a break, your next message here re-reads about ${tokens} tokens from scratch, which uses more of your plan or budget.`,
     warm: (tokens: string) => `About ${tokens} tokens in context.`,
     unknown: (cli: string) => `Size not reported by ${cli}`,
     compacted: 'It was compacted once already.',

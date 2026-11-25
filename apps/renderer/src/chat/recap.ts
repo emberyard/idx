@@ -62,11 +62,12 @@ export function changedDetail(f: ChatRecap): { text: string; hover: string } | n
 }
 
 /**
- * IDX-1409: the card's lead line: whose turn it is in the one status vocabulary (Finished, Needs you, Error), or that nothing waits.
- * Never a quote: the owner read "Done: Yes, people have tried" (a fragment of a reply) and his own typed message as "Still open".
+ * IDX-1409: the card's lead line: whose turn it is in the one status vocabulary (Finished, Needs you, Error). No known state = no lead
+ * line (missing data never reads as "nothing waits on you"). Never a quote: the owner read "Done: Yes, people have tried" (a fragment
+ * of a reply) and his own typed message as "Still open".
  */
-export function recapLead(state: string | null): string {
-  return state ?? RECAP.copy.nothingPending;
+export function recapLead(state: string | null): string | null {
+  return state;
 }
 
 /**

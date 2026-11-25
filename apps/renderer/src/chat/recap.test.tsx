@@ -57,6 +57,9 @@ describe('recap words (pure)', () => {
     expect(plainLine('| a | b |')).toBe('');
     expect(plainLine('|:--|--:|')).toBe('');
   });
+  it('ticket 925: a last message with no words ("??") is not an open item (the hand-off reads lastAsked)', () => {
+    expect(recapView(facts({ lastAsks: ['Build the IDX-702 labels', '??'] })).lastAsked).toBeNull();
+  });
   it('IDX-1409: the card lines never quote the person or the reply: only counts and names; the lead is a status', () => {
     const owner = facts({ lastAsks: ['research online if someone have tried this thing valuations'], lastReply: 'Yes, people have tried.', ticket: null, pr: null,
       files: { count: 21, add: 1998, del: 275, paths: Array.from({ length: 21 }, (_, i) => `docs/f${i}.md`) } });
@@ -68,7 +71,7 @@ describe('recap words (pure)', () => {
     expect(lines[0]!.label).toBe(RECAP.copy.changedInChat);
     expect(lines[0]!.text).toBe('21 files · +1,998 −275');
     expect(lines[0]!.hover).toBe(RECAP.copy.changedNames(Array.from({ length: 10 }, (_, i) => `f${20 - i}.md`), 11));
-    expect(recapLead(null)).toBe(RECAP.copy.nothingPending);
+    expect(recapLead(null)).toBeNull();
     expect(recapLead(RECAP.copy.finished)).toBe(RECAP.copy.finished);
     expect(recapLines(recapView(facts({ files: { count: 0, add: 0, del: 0, paths: [] }, ticket: null, pr: null })), { changed: null })).toEqual([]);
   });
@@ -113,9 +116,9 @@ describe('recap words (pure)', () => {
 });
 
 describe('RecapCard', () => {
-  const setup = (o: { idleMs: number; labs?: LabsSnapshot; f?: ChatRecap }) => {
+  const setup = (o: { idleMs: number; labs?: LabsSnapshot; f?: ChatRecap; status?: 'done' | 'idle' }) => {
     const now = Date.now();
-    const s = makeSession({ id: 's1', projectId: 'p1', lastEventAt: now - o.idleMs, lastActivityAt: now - o.idleMs });
+    const s = makeSession({ id: 's1', projectId: 'p1', lastEventAt: now - o.idleMs, lastActivityAt: now - o.idleMs, ...(o.status ? { status: o.status } : {}) });
     if (o.labs) useLabsStore.setState({ snapshot: o.labs, load: 'ready' });
     const client = createFakeHost({ 'session.recap': () => o.f ?? facts() });
     return renderWithIdx(<RecapCard sessionId="s1" />, {
@@ -127,14 +130,20 @@ describe('RecapCard', () => {
   const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
 
   it('IDX-1409: the card leads with a status, puts the idle time in the header and quotes nothing', async () => {
-    setup({ idleMs: 2 * HOUR, f: facts({ lastReply: 'Shipped **labels** in `RecapCard.tsx`:\n| File | State |\n|---|---|' }) });
+    setup({ idleMs: 2 * HOUR, status: 'done', f: facts({ lastReply: 'Shipped **labels** in `RecapCard.tsx`:\n| File | State |\n|---|---|' }) });
     const card = await screen.findByRole('region', { name: RECAP.copy.title });
-    expect(card.querySelector('[data-recap-lead]')).toBeInTheDocument();
+    await waitFor(() => expect(card.querySelector('[data-recap-lead]')).toHaveTextContent(RECAP.copy.finished));
     expect(card.querySelector('[data-recap-idle]')).toHaveTextContent(RECAP.copy.idleFor('2h'));
     expect(card).not.toHaveTextContent('Shipped');
     expect(card).not.toHaveTextContent('now open the PR');
     expect(card.querySelector('[data-recap-row="done"], [data-recap-row="open"], [data-recap-row="started"]')).toBeNull();
     expect(card.querySelector('[data-recap-row="changed"] dt')).toHaveTextContent(RECAP.copy.changedInChat);
+  });
+
+  it('IDX-1409: no known state = no lead line (missing data never claims nothing waits on you)', async () => {
+    setup({ idleMs: 2 * HOUR, status: 'idle' });
+    const card = await screen.findByRole('region', { name: RECAP.copy.title });
+    expect(card.querySelector('[data-recap-lead]')).toBeNull();
   });
 
   it('shows the facts after the idle threshold, with Fresh first and the cost line; Continue hides it', async () => {
