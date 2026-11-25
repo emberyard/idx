@@ -39,7 +39,7 @@ describe('IDX-46: a missing Claude Code never loses the prompt', () => {
     expect(notice).toHaveTextContent(CLAUDE_CLI.notFoundMessage);
     expect(screen.getAllByTestId('claude-setup-notice')).toHaveLength(1);
     expect(store.getState().claudeCheckNonce).toBe(1);
-    await user.click(within(notice).getByRole('button', { name: 'Install Claude Code' }));
+    await user.click(within(notice).getByRole('button', { name: 'Install Claude' }));
     expect(pm().openExternal).toHaveBeenCalledWith(CLAUDE_CLI.installDocsUrl);
     await user.click(within(notice).getByRole('button', { name: 'Set path in Settings' }));
     expect(store.getState()).toMatchObject({ view: 'settings', settingsSection: 'profiles' });
@@ -62,9 +62,9 @@ describe('IDX-46: a missing Claude Code never loses the prompt', () => {
     client.handlers['session.send'] = () => (fail ? Promise.reject(notFound()) : undefined as never);
     await user.type(box(), 'fix the header{Enter}');
     const notice = await screen.findByRole('alert');
-    expect(notice).toHaveTextContent('Claude Code not found — install it or set its path in Settings');
+    expect(notice).toHaveTextContent('Claude not found — install it or set its path in Settings');
     expect(box().value).toBe('fix the header');
-    for (const name of ['Install Claude Code', 'Set path in Settings', 'Try again']) expect(within(notice).getByRole('button', { name })).toBeInTheDocument();
+    for (const name of ['Install Claude', 'Set path in Settings', 'Try again']) expect(within(notice).getByRole('button', { name })).toBeInTheDocument();
     fail = false;
     await user.click(within(notice).getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(client.calls.filter((c) => c.method === 'session.send')).toHaveLength(2));
@@ -124,7 +124,7 @@ describe('IDX-47: Home pre-flight', () => {
     expect(notice).toHaveTextContent(CLAUDE_CLI.notFoundMessage);
     expect(notice).not.toHaveTextContent(missing.tried[0]!);
     expect(notice).not.toHaveTextContent(/Checked /);
-    expect(within(notice).getByRole('button', { name: 'Install Claude Code' })).toBeInTheDocument();
+    expect(within(notice).getByRole('button', { name: 'Install Claude' })).toBeInTheDocument();
     expect(within(notice).getByRole('button', { name: 'Set path in Settings' })).toBeInTheDocument();
   });
 });

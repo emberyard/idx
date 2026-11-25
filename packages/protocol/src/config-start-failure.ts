@@ -1,4 +1,5 @@
 import { PRODUCT_NAME } from './config.js';
+import { redactCliOutput } from './observability.js';
 
 /**
  * IDX-531: every start or resume failure screen reads its words from this one table. A new table in its own file
@@ -99,7 +100,7 @@ const clip = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n -
  * The first line is the reason; `classifyStartFailure` recognises it again on the renderer side.
  */
 export function describeStartProblem(p: StartProblem): string {
-  const lines = (p.lines ?? []).map((l) => clip(l.trim(), START_FAILURE.detect.lineChars)).filter((l) => l !== '').slice(-START_FAILURE.detect.junkLines);
+  const lines = (p.lines ?? []).map((l) => clip(redactCliOutput(l.trim()), START_FAILURE.detect.lineChars)).filter((l) => l !== '').slice(-START_FAILURE.detect.junkLines);
   const sample = lines[0] ? clip(lines[0], START_FAILURE.detect.sampleChars) : '';
   const first = p.kind === 'hung' ? `${p.cli} did not answer within ${p.seconds ?? 0} seconds, so IDX stopped it.`
     : p.kind === 'garbage' ? `${p.cli} printed something IDX could not read${sample ? `: "${sample}"` : '.'}`

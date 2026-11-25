@@ -8,7 +8,7 @@ import { toast } from '../ui';
 
 const readSeen = (): string | null => { try { return localStorage.getItem(CAPABILITIES_SEEN_KEY); } catch { return null; } };
 
-/** Once, after boot, when this update's list has not been opened. A first run shows the list itself. */
+/** Once, after boot, when this update's list has not been opened. After the first-run card closes (ticket 1437: the card no longer lists the switches), it points at them once. */
 export function CapabilitiesNotice() {
   const actions = useActions();
   const boot = useIdx((s) => s.boot.status);
