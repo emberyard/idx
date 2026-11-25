@@ -38,3 +38,10 @@ describe('IDX-1408: an entrance animation never traps a fixed bar', () => {
     expect(bad).toEqual([]);
   });
 });
+
+describe('IDX-1408: the solo card does not move while it enters', () => {
+  it('the card that holds the fixed answer row fades in, it does not slide', () => {
+    expect(css).toMatch(/\.cards-solo \.needs-card \{ animation-name: fade-in; \}/);
+    expect(css).toMatch(/@keyframes fade-in \{ from \{ opacity: 0; \} \}/);
+  });
+});

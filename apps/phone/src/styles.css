@@ -980,6 +980,8 @@ b, strong, .rich strong { font-weight: 600; }
 .msg-streaming { animation: fade-in var(--idx-motion-stream-fade) var(--ease-out) both; }
 /* IDX-1408: entrances fill backwards only. A transform animation still filling after it ends makes the card the containing block of its fixed Deny / Allow row (see fixedTrap.test.ts). */
 .needs-card, .dock-card .card { animation: msg-in var(--idx-motion-base) var(--ease-out) backwards; }
+/* The one waiting request's card holds a fixed answer row: it enters with a fade only, so that row never rides inside the card while it plays. */
+.cards-solo .needs-card { animation-name: fade-in; }
 .needs-card[data-leaving], .dock-card .card[data-leaving] { animation: card-out var(--idx-motion-panel) var(--ease-out) both; pointer-events: none; }
 @keyframes card-out { to { opacity: 0; transform: translateY(calc(var(--s) * -1)) scale(0.98); } }
 
