@@ -37,7 +37,7 @@ export function orderedBackups(r: RecoveryReport): BackupInfo[] {
   return [...r.backups].sort((a, b) => Number(open(b)) - Number(open(a)) || b.createdAt - a.createdAt);
 }
 
-/** IDX-1444: the steps that move a synced data folder back to this Mac. */
+/** Ticket 1444: the steps that move a synced data folder back to this Mac. */
 export const syncedSteps = (r: RecoveryReport): string[] => !r.synced ? [] : r.synced.linked ? C.synced.linkedSteps(r.dataDir, r.synced.realPath) : C.synced.plainSteps(r.synced.realPath);
 const titleOf = (r: RecoveryReport): string => (r.kind === 'synced-folder' && r.synced ? C.synced.title(r.synced.service) : C.kinds[r.kind].title);
 
@@ -131,7 +131,8 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
       e.preventDefault();
       const name = restoreName();
       if (name) void run('restoreBackup', name);
-      else if (!(showList && first === 'restoreLatest')) onExit(exits[0]!);
+      // A synced-folder warning is never passed by a stray Enter: Open it anyway takes a click.
+      else if (!(showList && first === 'restoreLatest') && report.kind !== 'synced-folder') onExit(exits[0]!);
     }
   };
   const newest = some[0];
@@ -164,9 +165,9 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
             </p>
           )}
           {report.kind === 'synced-folder' && report.synced ? (
-            <Card size="sm" data-testid="recovery-synced" className="flex w-full max-w-prose flex-col items-start gap-2 text-sm">
-              <p className="font-medium text-foreground">{C.synced.stepsTitle}</p>
-              <ol className="list-decimal space-y-1 pl-5 text-muted-foreground [overflow-wrap:anywhere]">
+            <Card size="sm" data-testid="recovery-synced" className="flex w-full max-w-prose flex-col items-start gap-2">
+              <p className="text-sm font-medium text-foreground">{C.synced.stepsTitle}</p>
+              <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground [overflow-wrap:anywhere]">
                 {syncedSteps(report).map((s) => <li key={s}>{s}</li>)}
               </ol>
               <p className="text-xs text-muted-foreground">{C.synced.each}</p>

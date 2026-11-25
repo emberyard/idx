@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, lstatSync, realpathSync } from 'node:fs';
+import { lstatSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, sep } from 'node:path';
 import { SYNCED_FOLDER, type SyncedFolderInfo } from '@idx/protocol/config-db-safety';
@@ -16,7 +16,7 @@ export interface Mount { point: string; type: string }
 const under = (path: string, root: string): boolean => path === root || path.startsWith(root.endsWith(sep) ? root : root + sep);
 
 /** Pure: which service, if any, holds `real` (an already resolved path). */
-export function classifySyncedPath(real: string, o: { home: string; mounts: readonly Mount[]; exists: (p: string) => boolean }): Pick<SyncedFolderInfo, 'service' | 'network'> | null {
+export function classifySyncedPath(real: string, o: { home: string; mounts: readonly Mount[] }): Pick<SyncedFolderInfo, 'service' | 'network'> | null {
   const S = SYNCED_FOLDER;
   const icloud = join(o.home, ...S.icloudRoot);
   if (under(real, icloud)) return { service: S.services.icloud, network: false };
@@ -26,9 +26,12 @@ export function classifySyncedPath(real: string, o: { home: string; mounts: read
     const hit = S.providers.find((p) => first.startsWith(p.prefix));
     return { service: hit ? hit.service : S.services.other, network: false };
   }
-  for (const p of S.providers) for (const name of p.homeFolders) if (under(real, join(o.home, name))) return { service: p.service, network: false };
-  // iCloud "Desktop & Documents Folders": ~/Desktop and ~/Documents are synced when iCloud Drive holds a folder of the same name.
-  for (const name of S.icloudDesktopFolders) if (under(real, join(o.home, name)) && o.exists(join(icloud, ...S.icloudDrive, name))) return { service: S.services.icloud, network: false };
+  // A folder right under home named after a provider: "Dropbox", "Dropbox (Personal)", "OneDrive - Company".
+  if (under(real, o.home) && real !== o.home) {
+    const first = real.slice(o.home.length + 1).split(sep)[0] ?? '';
+    const named = (n: string): boolean => first === n || first.startsWith(`${n} (`) || first.startsWith(`${n} - `);
+    for (const p of S.providers) if (p.homeFolders.some(named)) return { service: p.service, network: false };
+  }
   // The deepest mount point that holds the path decides its file system.
   const mount = [...o.mounts].filter((m) => under(real, m.point)).sort((a, b) => b.point.length - a.point.length)[0];
   if (mount && (S.networkTypes as readonly string[]).includes(mount.type.toLowerCase())) return { service: S.services.network, network: true };
@@ -53,11 +56,11 @@ function readMounts(): Mount[] {
 /** The data folder's place when it is synced or on a network volume, else null. */
 export function syncedDataFolder(dataDir: string, o: { home?: string; mounts?: readonly Mount[] } = {}): SyncedFolderInfo | null {
   let real = dataDir;
-  try { real = realpathSync(dataDir); } catch { /* not made yet: judge the path as given */ }
+  try { real = realpathSync.native(dataDir); } catch { /* not made yet: judge the path as given */ }
   let home = o.home ?? homedir();
-  try { home = realpathSync(home); } catch { /* keep as given */ }
+  try { home = realpathSync.native(home); } catch { /* keep as given */ }
   let linked = false;
   try { linked = lstatSync(dataDir).isSymbolicLink(); } catch { /* none */ }
-  const hit = classifySyncedPath(real, { home, mounts: o.mounts ?? readMounts(), exists: existsSync });
+  const hit = classifySyncedPath(real, { home, mounts: o.mounts ?? readMounts() });
   return hit ? { ...hit, realPath: real, linked } : null;
 }

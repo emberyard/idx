@@ -72,8 +72,6 @@ export interface SyncedFolderInfo {
  */
 export const SYNCED_FOLDER = {
   icloudRoot: ['Library', 'Mobile Documents'],
-  icloudDrive: ['com~apple~CloudDocs'],
-  icloudDesktopFolders: ['Desktop', 'Documents'],
   cloudStorageRoot: ['Library', 'CloudStorage'],
   services: { icloud: 'iCloud Drive', other: 'a cloud storage folder', network: 'a network drive' },
   providers: [
@@ -81,8 +79,13 @@ export const SYNCED_FOLDER = {
     { prefix: 'GoogleDrive', service: 'Google Drive', homeFolders: ['Google Drive'] },
     { prefix: 'OneDrive', service: 'OneDrive', homeFolders: ['OneDrive'] },
     { prefix: 'Box', service: 'Box', homeFolders: ['Box', 'Box Sync'] },
+    { prefix: 'Nextcloud', service: 'Nextcloud', homeFolders: ['Nextcloud'] },
+    { prefix: 'SynologyDrive', service: 'Synology Drive', homeFolders: ['SynologyDrive', 'Synology Drive'] },
+    { prefix: 'MEGA', service: 'MEGA', homeFolders: ['MEGA', 'MEGAsync'] },
+    { prefix: 'Sync', service: 'Sync.com', homeFolders: ['Sync'] },
   ],
-  networkTypes: ['smbfs', 'nfs', 'afpfs', 'webdav', 'cifs', 'ftp'],
+  /** Network file systems, and FUSE mounts (sshfs, rclone), whose locks are not the disk's. */
+  networkTypes: ['smbfs', 'nfs', 'afpfs', 'webdav', 'cifs', 'ftp', 'macfuse', 'osxfuse', 'fuse'],
   mountTimeoutMs: 2000,
 } as const;
 

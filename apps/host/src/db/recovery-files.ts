@@ -283,10 +283,23 @@ export const writeProblem = (dataDir: string, r: RecoveryReport): void => { writ
 export const clearProblem = (dataDir: string): void => { rmSync(control(dataDir, DB_SAFETY.files.problem), { force: true }); };
 
 /** "Open it anyway": the person's answer to a warning, good for one start soon after. */
-export const writeAck = (dataDir: string, kind: DbProblemKind, now: number): void => { writeJson(control(dataDir, DB_SAFETY.files.ack), { kind, at: now }); };
+type AckFile = { kind?: string; at?: number; kinds?: Record<string, number> };
+/** Every kind answered with Open it anyway, and when. One start can pass several warnings (IDX-1444: a synced folder that also shrank). */
+const ackKinds = (dataDir: string): Record<string, number> => {
+  const a = readJson<AckFile>(control(dataDir, DB_SAFETY.files.ack));
+  if (!a) return {};
+  const out: Record<string, number> = {};
+  if (a.kinds && typeof a.kinds === 'object') for (const [k, v] of Object.entries(a.kinds)) if (typeof v === 'number') out[k] = v;
+  if (typeof a.kind === 'string' && typeof a.at === 'number') out[a.kind] = a.at; // the older one-kind file
+  return out;
+};
+export const writeAck = (dataDir: string, kind: DbProblemKind, now: number): void => {
+  const kinds = Object.fromEntries(Object.entries(ackKinds(dataDir)).filter(([, at]) => now - at >= 0 && now - at <= DB_SAFETY.ackTtlMs));
+  writeJson(control(dataDir, DB_SAFETY.files.ack), { kinds: { ...kinds, [kind]: now } });
+};
 export const hasAck = (dataDir: string, kind: DbProblemKind, now: number): boolean => {
-  const a = readJson<{ kind: string; at: number }>(control(dataDir, DB_SAFETY.files.ack));
-  return a !== null && a.kind === kind && now - a.at >= 0 && now - a.at <= DB_SAFETY.ackTtlMs;
+  const at = ackKinds(dataDir)[kind];
+  return at !== undefined && now - at >= 0 && now - at <= DB_SAFETY.ackTtlMs;
 };
 export const clearAck = (dataDir: string): void => { rmSync(control(dataDir, DB_SAFETY.files.ack), { force: true }); };
 

@@ -3,12 +3,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { DbProblemError, preflightDatabase } from '../src/db/safety.js';
-import { writeAck } from '../src/db/recovery-files.js';
+import { hasAck, writeAck } from '../src/db/recovery-files.js';
 import { classifySyncedPath, parseMounts, syncedDataFolder } from '../src/db/synced-folder.js';
 
 /** IDX-1444: a data folder on iCloud Drive, Dropbox or a network drive is warned about before idx.db opens. */
 const HOME = '/Users/me';
-const none = { home: HOME, mounts: [], exists: () => false };
+const none = { home: HOME, mounts: [] };
 const log = () => undefined;
 
 describe('IDX-1444 synced data folder', () => {
@@ -27,10 +27,22 @@ describe('IDX-1444 synced data folder', () => {
     expect(classifySyncedPath('/Volumes/USB/IDX', { ...none, mounts })).toBeNull();
   });
 
-  it('~/Documents counts only when iCloud Desktop & Documents is on', () => {
-    const icloudDocs = `${HOME}/Library/Mobile Documents/com~apple~CloudDocs/Documents`;
+  it('names the variant folders and FUSE mounts; ~/Documents is not guessed', () => {
+    expect(classifySyncedPath(`${HOME}/Dropbox (Personal)/IDX`, none)?.service).toBe('Dropbox');
+    expect(classifySyncedPath(`${HOME}/OneDrive - Acme/IDX`, none)?.service).toBe('OneDrive');
+    expect(classifySyncedPath(`${HOME}/Nextcloud/IDX`, none)?.service).toBe('Nextcloud');
     expect(classifySyncedPath(`${HOME}/Documents/IDX`, none)).toBeNull();
-    expect(classifySyncedPath(`${HOME}/Documents/IDX`, { ...none, exists: (p) => p === icloudDocs })?.service).toBe('iCloud Drive');
+    expect(classifySyncedPath('/Volumes/remote/IDX', { ...none, mounts: [{ point: '/Volumes/remote', type: 'macfuse' }] })?.network).toBe(true);
+  });
+
+  it('a synced folder that also shrank: both warnings can be passed in one start, no loop', () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'idx-1444-ack-')));
+    const t = 1_900_000_000_000;
+    writeAck(dir, 'synced-folder', t);
+    writeAck(dir, 'shrunk', t + 1000);
+    expect(hasAck(dir, 'synced-folder', t + 2000)).toBe(true);
+    expect(hasAck(dir, 'shrunk', t + 2000)).toBe(true);
+    expect(hasAck(dir, 'backup-failed', t + 2000)).toBe(false);
   });
 
   it('follows a link: the default folder moved into iCloud Drive with a link left behind', () => {

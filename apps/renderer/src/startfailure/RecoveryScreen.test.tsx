@@ -116,3 +116,13 @@ describe('IDX-1444 data folder on a synced drive', () => {
     expect(pm().recovery.run).toHaveBeenCalledWith('openAnyway', undefined);
   });
 });
+
+describe('IDX-1444 Enter does not pass the synced warning', () => {
+  it('a stray Enter runs nothing', async () => {
+    const r: RecoveryReport = { ...report('synced-folder'), synced: { service: 'Dropbox', network: false, realPath: '/x', linked: false } };
+    render(<RecoveryScreen report={r} />);
+    pm().recovery.run.mockClear();
+    await userEvent.keyboard('{Enter}');
+    expect(pm().recovery.run).not.toHaveBeenCalled();
+  });
+});
