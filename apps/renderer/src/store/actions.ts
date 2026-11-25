@@ -940,7 +940,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     };
     const holdNew = (reason: string | undefined): SendResult => {
       const w = place(out.id);
-      set((s) => ({ outgoing: patchOutgoing(s.outgoing, w.key, out.id, { state: 'failed', error: reason || undefined }) }));
+      set((s) => ({ outgoing: patchOutgoing(s.outgoing, w.key, out.id, { state: 'failed', error: reason ? redactCliOutput(reason) : undefined }) }));
       return notSent(true);
     };
     let ahead = aheadOf();
@@ -1010,7 +1010,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         set((s) => ({ outgoing: removeOutgoing(s.outgoing, at, out.id) }));
         return notSent();
       }
-      set((s) => ({ outgoing: patchOutgoing(s.outgoing, at, out.id, { state: 'failed', error: text || undefined }) }));
+      set((s) => ({ outgoing: patchOutgoing(s.outgoing, at, out.id, { state: 'failed', error: text ? redactCliOutput(text) : undefined }) })); // ticket 1434: kept in local storage, never raw
       return notSent(true);
     };
     if (!sessionId) {

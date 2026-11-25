@@ -1934,7 +1934,7 @@ export class SessionService {
       const message: Message = {
         id: `limit:${randomUUID()}`, sessionId, role: 'system', ts: this.deps.now(),
         parts: [{
-          type: 'notice', kind: 'limit', title, detail: f.message.slice(0, LIMIT_CARD.detailChars), tone: 'warning', limitStatus: 'rejected',
+          type: 'notice', kind: 'limit', title, detail: redactCliOutput(f.message).slice(0, LIMIT_CARD.detailChars), tone: 'warning', limitStatus: 'rejected',
           ...(hit?.kind === 'plan' && typeof hit.resetsAt === 'number' ? { resetsAt: hit.resetsAt } : {}),
         }],
       };
