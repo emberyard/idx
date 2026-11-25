@@ -1,4 +1,5 @@
 import { pickPermissionOption, resolvedChangePath } from '@idx/protocol'
+import { editsAutoAllowed } from '@idx/protocol/safe-path'
 import type { EffortId, FileChange, IdxPermissionMode, ModelOption, PermissionAnswer } from '@idx/protocol/driver'
 import type { AcpPermissionOption, AcpPermissionOutcome, AcpToolCall, AcpToolCallContent } from '../types.js'
 import type { AcpHarnessConfig, HarnessModelMethod } from './config.js'
@@ -202,10 +203,13 @@ export function aggregateChanges(list: FileChange[]): FileChange[] {
 
 export const isEditKind = (k: string | undefined): boolean => k === 'edit' || k === 'delete' || k === 'move'
 
-/** Whether IDX answers a permission request itself under `mode`. */
-export function autoApproves(cfg: AcpHarnessConfig, mode: IdxPermissionMode, kind: string | undefined): boolean {
+/**
+ * Whether IDX answers a permission request itself under `mode`. IDX-1417: an Edits-only answer covers an edit only when every
+ * path it names is inside the chat folder `cwd` and not sensitive (`editsAutoAllowed`); anything else becomes a card.
+ */
+export function autoApproves(cfg: AcpHarnessConfig, mode: IdxPermissionMode, kind: string | undefined, cwd: string, paths: readonly string[]): boolean {
   const a = cfg.modes.idxAnswers[mode]
-  return a === 'all' || (a === 'edits' && isEditKind(kind))
+  return a === 'all' || (a === 'edits' && isEditKind(kind) && editsAutoAllowed(cwd, paths))
 }
 
 /** IDX decision -> the ACP outcome. "Always" is kept by IDX for the chat and answered "once" (the CLI's own allow-always would write its allow list). */
