@@ -14615,6 +14615,8 @@ export const RECAP = {
   handoffTurns: 3,
   handoffTurnChars: 600,
   handoffFilesMax: 10,
+  /** IDX-1409: how many of the newest file names the card's Changed line lists in its hover text. */
+  hoverNames: 10,
   copy: {
     title: 'Where this chat stands',
     /** A pull request the chat named and did not merge. */

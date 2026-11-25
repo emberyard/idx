@@ -51,18 +51,15 @@ export interface RecapLine { id: string; label: string; text: string; hover?: st
 
 const baseName = (p: string): string => p.split(/[/\\]/).pop() || p;
 
-/** IDX-1409: how many file names the Changed line's hover text lists. */
-const HOVER_NAMES = 10;
-
 /** Changed line: the count and the lines added and removed over the whole chat; the newest file names go in the hover text. */
 export function changedDetail(f: ChatRecap): { text: string; hover: string } | null {
   if (f.files.count === 0) return null;
-  const names = f.files.paths.slice(-HOVER_NAMES).reverse().map(baseName);
+  const names = f.files.paths.slice(-RECAP.hoverNames).reverse().map(baseName);
   return { text: RECAP.copy.files(f.files.count, f.files.add, f.files.del), hover: RECAP.copy.changedNames(names, f.files.count - names.length) };
 }
 
 /**
- * IDX-1409: the card's lead line: whose turn it is in the one status vocabulary (Finished, Needs you, Error). No known state = no lead
+ * ticket 1409: the card's lead line: whose turn it is in the one status vocabulary (Finished, Needs you, Error). No known state = no lead
  * line (missing data never reads as "nothing waits on you"). Never a quote: the owner read "Done: Yes, people have tried" (a fragment
  * of a reply) and his own typed message as "Still open".
  */
@@ -71,7 +68,7 @@ export function recapLead(state: string | null): string | null {
 }
 
 /**
- * IDX-1409: the facts under the lead line, only counts and names the chat itself produced: files changed in this chat, then the
+ * ticket 1409: the facts under the lead line, only counts and names the chat itself produced: files changed in this chat, then the
  * ticket and pull request it names. No quotes of the person or the reply (the latest turn summary and the transcript sit right above).
  */
 export function recapLines(v: RecapView, extra: { changed: { text: string; hover: string } | null }): RecapLine[] {

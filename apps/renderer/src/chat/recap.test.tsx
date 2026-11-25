@@ -60,7 +60,7 @@ describe('recap words (pure)', () => {
   it('ticket 925: a last message with no words ("??") is not an open item (the hand-off reads lastAsked)', () => {
     expect(recapView(facts({ lastAsks: ['Build the IDX-702 labels', '??'] })).lastAsked).toBeNull();
   });
-  it('IDX-1409: the card lines never quote the person or the reply: only counts and names; the lead is a status', () => {
+  it('ticket 1409: the card lines never quote the person or the reply: only counts and names; the lead is a status', () => {
     const owner = facts({ lastAsks: ['research online if someone have tried this thing valuations'], lastReply: 'Yes, people have tried.', ticket: null, pr: null,
       files: { count: 21, add: 1998, del: 275, paths: Array.from({ length: 21 }, (_, i) => `docs/f${i}.md`) } });
     const lines = recapLines(recapView(owner), { changed: changedDetail(owner) });
@@ -129,7 +129,7 @@ describe('RecapCard', () => {
   const lab = (state: 'on' | 'off'): LabsSnapshot => ({ features: [{ id: REOPEN_COST.labId, name: 'Reopen cost hint', what: 'w', writes: 'w', since: '0.1.57', ships: 'off', limited: { kind: 'projects' }, state, projects: [], cap: null }] });
   const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
 
-  it('IDX-1409: the card leads with a status, puts the idle time in the header and quotes nothing', async () => {
+  it('ticket 1409: the card leads with a status, puts the idle time in the header and quotes nothing', async () => {
     setup({ idleMs: 2 * HOUR, status: 'done', f: facts({ lastReply: 'Shipped **labels** in `RecapCard.tsx`:\n| File | State |\n|---|---|' }) });
     const card = await screen.findByRole('region', { name: RECAP.copy.title });
     await waitFor(() => expect(card.querySelector('[data-recap-lead]')).toHaveTextContent(RECAP.copy.finished));
@@ -140,7 +140,7 @@ describe('RecapCard', () => {
     expect(card.querySelector('[data-recap-row="changed"] dt')).toHaveTextContent(RECAP.copy.changedInChat);
   });
 
-  it('IDX-1409: no known state = no lead line (missing data never claims nothing waits on you)', async () => {
+  it('ticket 1409: no known state = no lead line (missing data never claims nothing waits on you)', async () => {
     setup({ idleMs: 2 * HOUR, status: 'idle' });
     const card = await screen.findByRole('region', { name: RECAP.copy.title });
     expect(card.querySelector('[data-recap-lead]')).toBeNull();

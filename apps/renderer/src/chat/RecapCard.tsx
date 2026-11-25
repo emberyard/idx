@@ -19,7 +19,7 @@ import { changedDetail, costHint, handoffMessage, recapLead, recapLines, recapVi
 
 /**
  * ticket 705 O1: "where this chat stands", at the end of the transcript of a chat opened after being idle (Settings ▸ General ▸ Chat recap).
- * IDX-1409: plain facts in one hierarchy: the title with the idle time, one lead line (whose turn it is), then counts and names the chat
+ * ticket 1409: plain facts in one hierarchy: the title with the idle time, one lead line (whose turn it is), then counts and names the chat
  * produced (files changed in this chat, ticket, PR), the size line and the actions. It never quotes the person's typing or a reply
  * fragment (the owner read both as noise); the hand-off still carries the quotes. No model is called. It goes away on Continue, on Done with this, or as soon as anything new happens in the chat.
  */
