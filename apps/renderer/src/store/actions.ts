@@ -289,6 +289,8 @@ export interface Actions {
   stopTask(sessionId: string, taskId: string): Promise<void>;
   /** ticket 399: the last lines of a running background job's output; empty when there are none (or the host cannot say). ticket 758: `cpu` is the host's latest sample. */
   jobTail(sessionId: string, taskId: string): Promise<{ lines: string[]; cpu: { pct: number; quietMs: number } | null }>;
+  /** ticket 1410: the job's log for Details (the host reads only the job's own file); `reason` says why there is none. Never throws. */
+  jobLog(sessionId: string, taskId: string): Promise<{ lines: string[]; reason: 'no_file' | 'refused' | 'unreadable' | 'failed' | null; truncated: boolean }>;
   /**
    * ticket 357: run a command typed in shell mode (`!`). False = it did not start (the reason is a toast: shell mode off, an approval waiting, too many running).
    * Only ever called by the person's Enter in the message box.
@@ -2301,6 +2303,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     jobTail: (sessionId, taskId) => client.call('session.jobTail', { sessionId, taskId }).then(
       (r) => ({ lines: Array.isArray(r?.lines) ? r.lines : [], cpu: r?.cpu && typeof r.cpu.pct === 'number' && typeof r.cpu.quietMs === 'number' ? r.cpu : null }),
       () => ({ lines: [], cpu: null }),
+    ),
+    jobLog: (sessionId, taskId) => client.call('session.jobTail', { sessionId, taskId, full: true }).then(
+      (r) => ({ lines: Array.isArray(r?.lines) ? r.lines : [], reason: r?.reason ?? null, truncated: r?.truncated === true }),
+      () => ({ lines: [], reason: 'failed' as const, truncated: false }),
     ),
     async runShell(sessionId, command) {
       try {

@@ -1,4 +1,4 @@
-import { ACCOUNTS, AGENT_ACTIVITY, CHECKLIST, CLI_FEATURES, CONTEXT_MAP, LONG_CHAT, TASKS_CHIP, DETAILS, RENDERER } from '#config';
+import { ACCOUNTS, AGENT_ACTIVITY, BACKGROUND_WORK, CHECKLIST, CLI_FEATURES, CONTEXT_MAP, LONG_CHAT, TASKS_CHIP, DETAILS, RENDERER } from '#config';
 import { OpenChip } from '../details/OpenChip';
 import { useIsAntigravityChat } from '../antigravity/AntigravityChat';
 import { chatCli } from './cliFeatures';
@@ -8,7 +8,6 @@ import { Bot, PanelRight, ChevronsRight, Circle, CircleCheck, CircleDashed, Circ
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import type { Message } from '../host/rpc';
 import { cn } from '../lib/cn';
-import { useEditor } from '../lib/editor';
 import { useReadingWidth } from '../lib/readingWidth';
 import { formatDuration, formatTokens } from '../lib/format';
 import { useNow } from '../lib/useNow';
@@ -68,7 +67,6 @@ export function outputFileOf(task: TaskPart, messages: readonly Message[]): stri
 function TaskRow({ task, sessionId, messages, now, nested = false, onOpened }: { task: TaskPart; sessionId: string; messages: readonly Message[]; now: number; nested?: boolean; onOpened?: () => void }) {
   const actions = useActions();
   const details = useDetails(sessionId);
-  const editor = useEditor();
   const state = taskState(task, task.status === 'running');
   const Icon = taskIcon(task);
   const file = outputFileOf(task, messages);
@@ -94,8 +92,9 @@ function TaskRow({ task, sessionId, messages, now, nested = false, onOpened }: {
         {task.taskType === 'local_agent' && task.toolUseId ? (
           <IconButton label={`Open ${task.description || taskKind(task)} in Details`} size="xs" variant="quiet" onClick={() => { details.open({ kind: 'agent', id: task.toolUseId! }); onOpened?.(); }}><PanelRight /></IconButton>
         ) : null}
+        {/* ticket 1410: a job's output opens as its log in Details, never in another app. */}
         {file ? (
-          <IconButton label={`Open output in ${editor.label}`} size="xs" variant="quiet" onClick={() => editor.open(file)}><FileText /></IconButton>
+          <IconButton label={`${BACKGROUND_WORK.viewLog}: ${task.description || taskKind(task)}`} size="xs" variant="quiet" data-task-view-log onClick={() => { details.open({ kind: 'job', id: task.taskId }); onOpened?.(); }}><FileText /></IconButton>
         ) : null}
         {/* ticket 200: a task the turn is waiting on can go to the background (the terminal's Ctrl+B); the SDK moves it, the turn goes on. */}
         {task.status === 'running' && !task.background && task.toolUseId ? (

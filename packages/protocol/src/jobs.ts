@@ -320,6 +320,22 @@ export function tailLines(text: string, n: number = BACKGROUND_JOBS.tailLines, m
   return out;
 }
 
+/**
+ * IDX-1410: a job's log for the Details view: the last `n` lines, blank lines kept (a log reads as written), colour codes and control
+ * characters removed, a progress line rewritten with \r shown as its latest state, each line capped at `maxChars`.
+ */
+export function logLines(text: string, n: number = BACKGROUND_JOBS.logLines, maxChars: number = BACKGROUND_JOBS.logLineMaxChars): string[] {
+  const lines = text.replace(ANSI, '').split('\n');
+  if (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
+  return lines.slice(-n).map((line) => {
+    const segs = line.split('\r').map((x) => x.trimEnd());
+    const shown = [...segs].reverse().find((x) => x.trim() !== '') ?? '';
+    // eslint-disable-next-line no-control-regex
+    const clean = shown.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '');
+    return clean.length > maxChars ? `${clean.slice(0, maxChars - 1)}…` : clean;
+  });
+}
+
 export interface JobProgress {
   /** 0 to 100, from "15%" or from an n/m count. */
   percent: number | null;
