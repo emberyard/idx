@@ -61,7 +61,7 @@ export function SearchField({ value, onValueChange, label, placeholder, clearLab
         aria-expanded={listbox ? listbox.expanded : undefined} aria-controls={listbox?.controls} aria-autocomplete={listbox ? 'list' : undefined}
         aria-activedescendant={listbox?.expanded && listbox.activeId ? listbox.activeId : undefined}
         onChange={(e: ChangeEvent<HTMLInputElement>) => { onValueChange(e.target.value); inputOnChange?.(e); }} onKeyDown={onKeyDown}
-        className={cn('h-full min-w-0 flex-1 self-stretch bg-transparent type-ui outline-none placeholder:text-subtle-foreground [&::-webkit-search-cancel-button]:hidden', inputClassName)}
+        className={cn('min-w-0 flex-1 self-stretch bg-transparent type-ui outline-none placeholder:text-subtle-foreground [&::-webkit-search-cancel-button]:hidden', inputClassName)}
       />
       {loading ? <Loader className="size-icon-status" /> : null}
       {value !== '' ? <IconButton label={clearLabel} size="xs" variant="quiet" onClick={() => { onValueChange(''); input.current?.focus(); }}><X aria-hidden /></IconButton> : null}
