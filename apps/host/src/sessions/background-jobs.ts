@@ -365,6 +365,9 @@ export class BackgroundJobs {
     this.ended(m.sessionId, part, m.id, reason);
   }
 
+  /** IDX-1399: the pids of the detached jobs IDX watches (they have their own rows; the chat-program scan skips them). */
+  watchedPids(): number[] { return [...this.watched.values()].map((w) => w.pid); }
+
   /** True when `taskId` is a detached job IDX watches (Stop goes to its process, not to the agent). */
   isDetached(sessionId: string, taskId: string): boolean {
     return [...this.watched.values()].some((w) => w.sessionId === sessionId && this.taskOf(w.messageId)?.taskId === taskId);

@@ -33,6 +33,7 @@ import { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from './safe
 import { CliBridgeCallParams, CliBridgeCallResult, CliBridgeState, CliBridgeUndoParams, MemoryDecideParams } from './cli-bridge.js';
 import { LabsSetParams, LabsSnapshot, RollbackLosses, RollbackLossesParams } from './labs.js';
 import { Snooze, SnoozeSetParams } from './snooze.js';
+import { ChatAgentProc } from './chat-agents.js';
 import { LimitResume, LimitResumeArmParams } from './limit-resume.js';
 import { AgentUpdatesGetParams, AgentUpdatesRunParams, AgentUpdatesState } from './agent-updates.js';
 import { AcpAgentRow, AcpAgentsAddParams, AcpAgentsRemoveParams, AcpCatalogRow, AgentInventoryRow } from './acp-agents.js';
@@ -1105,6 +1106,10 @@ export const methods = {
   'acpAgents.catalog': { params: Empty, result: z.array(AcpCatalogRow) },
   'acpAgents.add': { params: AcpAgentsAddParams, result: AcpAgentRow },
   'acpAgents.remove': { params: AcpAgentsRemoveParams, result: Ok },
+  /** IDX-1399: programs the chats started on their own (detached agent CLIs and jobs carrying the chat id); `chatAgents.changed` follows every change. */
+  'chatAgents.list': { params: Empty, result: z.array(ChatAgentProc) },
+  /** IDX-1399: one SIGTERM to one listed program, only when a fresh scan still shows it (same pid, start time and chat). */
+  'chatAgents.stop': { params: z.object({ sessionId: Id, pid: z.number().int().positive() }).strict(), result: z.object({ stopped: z.boolean() }) },
   'snooze.list': { params: Empty, result: z.array(Snooze) },
   'snooze.set': { params: SnoozeSetParams, result: z.array(Snooze) },
   /** Wake now: the chat is back in its list with the New reply dot (`quiet` = without the dot: Undo of a snooze). */

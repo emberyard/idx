@@ -1263,6 +1263,22 @@ Labs `agents.background` ("Background agents", ships On; Limited = only the chos
 | Limits | Not covered: other accounts' agents (the default CLI home only), ⌘K, Home, attention/Needs-you integration, a live stream of the last line (it is polled). |
 | Tests | `packages/protocol/test/bg-agents.test.ts`, `apps/host/test/bg-agents.test.ts`, `apps/renderer/src/bgagents/bgAgents.test.tsx`, `shell/placeMenuModel.test.ts`; live (not run in the cloud): `scripts/live/live-lock.sh bgagents pnpm live:bgagents`. |
 
+## Agents a chat started on its own (IDX-1399)
+
+A lead chat often starts lanes as separate processes (`nohup claude -p "…" &`, a `node` job). They outlive the turn, are re-parented to launchd, and the CLI does not track them. Every program a chat's CLI starts inherits `IDX_CHAT_ID=<chat id>` (`ENV_CONTROL_CALLER`), so the host finds them by that id. Words and limits: `CHAT_AGENTS` (`packages/protocol/src/config-chat-agents.ts`). Labs `chats.started-agents` (ships On, Limited = chosen projects), read at every scan and before Stop.
+
+| Part | How |
+|---|---|
+| Scan | `ChatAgentsService` (`apps/host/src/chat-agents/`): every `CHAT_AGENTS.pollMs` one `ps -ww -U <uid>` and one `ps -E -ww -U <uid>` (the person's own processes only), parsed by `@idx/protocol/chat-agents`. The environment is the part of the `-E` line after the arguments; only the chat id is taken, the rest is dropped at once (never stored, logged or sent). |
+| Which | A known chat's id (this data folder), not IDX's own processes or below them (the host, each chat CLI and terminal, watched detached jobs, which keep their own rows), and top level only (a lane's own children are not listed). At most `maxPrograms`. |
+| Shown | Program, CLI mark and model (from argv), the first words of `-p` (redacted with `redact`, cut), the working folder (`lsof -d cwd`, home as `~`). Never the full argv or any environment value. |
+| Status lines | **A worker writes `STATUS.log` lines in its working folder; IDX shows the last one** and its time. `DONE` as the last line = Finished. A file not written for `quietAfterMs` = Quiet for N min. A process that is gone = Ended (exit code unknown), kept `keepEndedMs`. |
+| Counts | An agent CLI, or a job that writes a `STATUS.log`, counts as the chat's work. A bare job with no status file (a dev server, a daemon that inherited the id) is listed in Details but never keeps the chat Working (`programCounts`). |
+| Where | Details ▸ Agents in this chat (under the lead: name, state, time, last status line, Open log, Stop…), the Details top line ("3 agents working", never Ready while they run), the background strip and header chip count ("N running"), the sidebar row reads Working (`chatAttention` `agentsRunning`). |
+| Stop | `chatAgents.stop`: a fresh scan must show the same pid with the same start time (`startToleranceMs`) and the same chat id; then one SIGTERM to that pid only (never its group, never by name), after the person's confirm (Cancel focused). |
+| Limits | macOS only (`ps -E`). macOS shows no environment for system binaries (`/bin/sleep`, `/bin/zsh`), so a bare shell loop is found only through a non-system program it runs (node, the agent CLIs). A chat gets `IDX_CHAT_ID` only when the app's own server or a lead is on for it (`chatLaunch` in `start-host.ts`). |
+| Tests | `packages/protocol/test/chat-agents.test.ts` (real `ps` line shapes, fake ids), `apps/host/test/chat-agents.test.ts`, `apps/renderer/src/chat/chatAgents.test.tsx`; live: `scripts/live/live-lock.sh chatagents node scripts/live/chatagents-check.mjs [outDir]`. |
+
 ## Frecency (IDX-539)
 
 "The things I open most come first." Settings ▸ Labs ▸ Frecency (`nav.frecency`, ships Off; Limited = only opens inside the chosen projects). No new screens: it only reorders lists that exist. Constants and words: `FRECENCY` in `packages/protocol/src/config-frecency.ts`.

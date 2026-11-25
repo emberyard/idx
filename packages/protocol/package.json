@@ -48,6 +48,8 @@
     "./preview-proxy": { "@idx/source": "./src/preview-proxy.ts", "types": "./dist/preview-proxy.d.ts", "default": "./dist/preview-proxy.js" },
     "./config-bg-agents": { "@idx/source": "./src/config-bg-agents.ts", "types": "./dist/config-bg-agents.d.ts", "default": "./dist/config-bg-agents.js" },
     "./bg-agents": { "@idx/source": "./src/bg-agents.ts", "types": "./dist/bg-agents.d.ts", "default": "./dist/bg-agents.js" },
+    "./chat-agents": { "@idx/source": "./src/chat-agents.ts", "types": "./dist/chat-agents.d.ts", "default": "./dist/chat-agents.js" },
+    "./config-chat-agents": { "@idx/source": "./src/config-chat-agents.ts", "types": "./dist/config-chat-agents.d.ts", "default": "./dist/config-chat-agents.js" },
     "./config-found-folders": { "@idx/source": "./src/config-found-folders.ts", "types": "./dist/config-found-folders.d.ts", "default": "./dist/config-found-folders.js" },
     "./config-recall": { "@idx/source": "./src/config-recall.ts", "types": "./dist/config-recall.d.ts", "default": "./dist/config-recall.js" },
     "./config-search": { "@idx/source": "./src/config-search.ts", "types": "./dist/config-search.d.ts", "default": "./dist/config-search.js" },
