@@ -448,7 +448,7 @@ try {
   const findShow = `[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((e) => (e.innerText || '').trim().startsWith(${JSON.stringify(CHAT_ACTIONS.showTerminal.label)}))`;
   await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
   const offered = await until('Show terminal in the chat menu', () => M.eval(`(() => { const e = ${findShow}; if (e) return e.getAttribute('aria-disabled') === 'true' ? 'dimmed' : 'enabled'; const more = [...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => /^More$/.test((x.innerText || '').trim())); if (more && !window.__idxMoreOpen) { window.__idxMoreOpen = true; more.click(); } return null; })()`), 5000).catch(() => null);
-  await M.eval(`window.__idxMoreOpen = false; document.querySelectorAll('[role=menu]').forEach((m) => m.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))`); await sleep(300);
+  await M.eval(`window.__idxMoreOpen = false; document.querySelectorAll('[role=menu]').forEach((m) => m.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))`);
   check('5b: the chat is shown as a chat (no way back yet) and Show terminal is the way in (⌥⌘.)', onChat && offered === 'enabled', { onChat, offered });
   check('5b: before the switch the chat\'s Grok process is running', acpProcs().length === 1, acpProcs());
   const termBefore = events().filter((e) => e.event === 'terminal').length;

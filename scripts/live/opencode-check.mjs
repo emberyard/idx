@@ -154,7 +154,7 @@ try {
   try { await run?.close(); } catch { /* gone */ }
   for (let i = 0; i < 20 && killLeftovers.length === 0; i++) await sleep(50);
   const left = killLeftovers(DIR);
-  if (!runFailed) check('run completed', true, {});
+  if (!runFailed) check('run completed', !runFailed, {});
   check('teardown: nothing of this run outlives it', left.length === 0, left.map((r) => r.command.slice(0, 120)));
   rmSync(DIR, { recursive: true, force: true });
 }
