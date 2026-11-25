@@ -9,7 +9,7 @@ import { EMPTY_MESSAGES } from '../store/store';
 import { useIdx } from '../store/context';
 import { latestContext } from './timeline';
 import { chatTotals } from './chatTotals';
-import { formatTokens, formatUsd } from '../lib/format';
+import { formatTokens, formatUsd, joinSentences } from '../lib/format';
 import { headerMeterWindows } from '../usage/barModel';
 import { setUsagePanelOpen } from '../usage/usagePanel';
 import { stripAccounts } from '../usage/stripModel';
@@ -67,7 +67,7 @@ export function ChatHeaderMeter({ sessionId, profileId, className }: { sessionId
   const tip = [...bits, ...detail, cacheLine, gap, CHAT_HEADER_METER.open].filter((x): x is string => !!x).join('\n');
   return (
     <Tooltip label={tip} className="min-w-0 max-w-full">
-      <Button variant="quiet" size="sm" data-testid="chat-header-meter" data-ttl={cache?.ttl} aria-haspopup="dialog" aria-label={`${CHAT_HEADER_METER.aria}. ${[...bits, ...detail, cacheCountdown, gap].filter((x): x is string => !!x).join('. ')}. ${CHAT_HEADER_METER.open}`}
+      <Button variant="quiet" size="sm" data-testid="chat-header-meter" data-ttl={cache?.ttl} aria-haspopup="dialog" aria-label={joinSentences([CHAT_HEADER_METER.aria, ...bits, ...detail, cacheCountdown, gap, CHAT_HEADER_METER.open])}
         aria-description={tip} onClick={() => setUsagePanelOpen(true)} className={cn('inline-flex min-w-0 max-w-full items-center gap-x-2 tabular-nums text-muted-foreground', className)}>
         {showWindows ? windows.map((w) => <Seg key={w.id} name={w.short} percent={w.percent ?? 100} />) : null}
         {context !== undefined ? <Seg name={CHAT_HEADER_METER.context} percent={context} /> : null}

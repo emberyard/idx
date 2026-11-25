@@ -1,6 +1,6 @@
 import { ACCOUNTS, ACCOUNT_KIND_INFO, CAPABILITY_COPY, GOOGLE_ROUTES, googleRoute, CAPABILITY_IDS, CAPABILITY_LABELS, type AccountKindId } from '#config';
 import type { AccountDetails, AccountInfo, AccountStatus, AccountUsage, Profile } from '../host/rpc';
-import { relativeAge } from '../lib/format';
+import { joinSentences, relativeAge } from '../lib/format';
 import { accountKind } from './parts';
 import { capabilitiesOf } from './capabilities';
 import { resetText, shortEmail, topWindow, windowInfo } from './meta';
@@ -40,7 +40,7 @@ export function infoRows(a: {
   const usageStamp = usage ? ` (${I.asLastReported(relativeAge(now - usage.updatedAt))})` : '';
   const lines = usageLines(usage, now);
   const usageValue = caps.usageStyle === 'plan-windows'
-    ? (lines.length > 0 ? `${lines.join('. ')}${usageStamp}` : NR)
+    ? (lines.length > 0 ? `${joinSentences(lines)}${usageStamp}` : NR)
     : caps.usageStyle === 'tokens-cost' ? CAPABILITY_COPY.usage['tokens-cost'] : NR;
   const folder = account.folder;
   const route = googleRoute(kind, account.config);
