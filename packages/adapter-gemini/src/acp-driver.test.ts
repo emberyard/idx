@@ -361,6 +361,26 @@ describe('GeminiAcpDriver (recorded gemini 0.63.0 exchange)', () => {
       await d.stop()
     })
 
+    it('IDX-1417: emulated Accept edits (untrusted folder) answers an edit inside the chat folder, and shows a card for one outside it', async () => {
+      const askAt = (id: number, path: string): FixtureLine => ({ proc: 'A', dir: 'in', msg: { jsonrpc: '2.0', id, method: 'session/request_permission', params: {
+        sessionId: SID, options: [{ optionId: 'proceed_once', name: 'Allow', kind: 'allow_once' }, { optionId: 'cancel', name: 'Reject', kind: 'reject_once' }],
+        toolCall: { toolCallId: `write_file__write_file_${id}_0`, status: 'pending', title: `Writing to ${path}`, kind: 'edit', locations: [{ path }], content: [] } } } })
+      const r = replay([...head, out(3, 'session/set_mode'), err(3, 'Cannot enable privileged approval modes in an untrusted folder'), out(4, 'session/set_mode'), res(4, {}),
+        out(5, 'session/prompt'), askAt(300, `${CWD}/src/a.ts`), answer(300), askAt(301, '/etc/idx-1417'), answer(301), ended(5)], ['A'])
+      const perms: DriverPermission[] = []
+      const d = new GeminiAcpDriver('s1', { geminiPath: () => '/g', spawn: r.spawn })
+      d.events.on('permission', (p) => perms.push(p))
+      await d.start({ cwd: CWD, mode: 'accept-edits', profileEnv: {} })
+      await d.send({ text: 'WRITE' })
+      await until(() => perms.length === 1, 'card for the outside edit')
+      expect(perms[0]).toMatchObject({ title: 'Writing to /etc/idx-1417' })
+      d.answerPermission(perms[0]!.id, { decision: 'deny' })
+      await until(() => r.sent.filter((m) => m.method === undefined).length === 2, 'both answered')
+      const answers = r.sent.filter((m) => m.method === undefined).map((m) => (m as { result: { outcome: unknown } }).result.outcome)
+      expect(answers).toEqual([{ outcome: 'selected', optionId: 'proceed_once' }, { outcome: 'selected', optionId: 'cancel' }])
+      await d.stop()
+    })
+
     it('IDX-739: Bypass runs gemini in its default mode (no yolo) and every ask reaches the host, which applies the held list', async () => {
       const r = replay([...head, out(3, 'session/prompt'), ask(200), answer(200), ended(3)], ['A'])
       const perms: DriverPermission[] = []

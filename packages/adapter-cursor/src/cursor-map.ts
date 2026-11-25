@@ -1,4 +1,5 @@
 import { pickPermissionOption, resolvedChangePath } from '@idx/protocol'
+import { editsAutoAllowed } from '@idx/protocol/safe-path'
 import { CURSOR_CLI, type PermissionModeId } from '@idx/protocol/config'
 import { stripAnsi } from './cursor-cli.js'
 import type { FileChange, ModelOption, PermissionAnswer } from '@idx/protocol/driver'
@@ -261,10 +262,13 @@ export function permissionOutcome(options: AcpPermissionOption[], answer: Permis
 
 export const isEditKind = (k: string | undefined): boolean => k === 'edit' || k === 'delete' || k === 'move'
 
-/** Whether IDX answers a permission request itself under `mode`: the CLI has no mode switch, so IDX is the gate. */
-export function autoApproves(mode: PermissionModeId, kind: string | undefined): boolean {
+/**
+ * Whether IDX answers a permission request itself under `mode`: the CLI has no mode switch, so IDX is the gate. IDX-1417: an
+ * Edits-only answer covers an edit only when every path it names is inside the chat folder `cwd` and not sensitive.
+ */
+export function autoApproves(mode: PermissionModeId, kind: string | undefined, cwd: string, paths: readonly string[]): boolean {
   const a = CURSOR_CLI.modes[mode].approve
-  return a === 'all' || (a === 'edits' && isEditKind(kind))
+  return a === 'all' || (a === 'edits' && isEditKind(kind) && editsAutoAllowed(cwd, paths))
 }
 
 /** Launch args for the mode (root flags go before `acp`) and the chat to resume. */
