@@ -10,8 +10,11 @@ const code = text.split('\n').filter((l) => !l.trimStart().startsWith('#')).join
 test('no pull_request_target, push trigger, secrets or self-hosted runner', () => {
   assert.doesNotMatch(code, /pull_request_target/);
   assert.doesNotMatch(code, /^\s*push\s*:/m);
-  assert.doesNotMatch(code, /secrets\./);
-  assert.doesNotMatch(code, /self-hosted/);
+  assert.doesNotMatch(code, /secrets\s*[.\[]/);
+  assert.doesNotMatch(code, /self-hosted/i);
+  assert.doesNotMatch(code, /github\.event\./); // no event text in run: steps (script injection)
+  assert.doesNotMatch(code, /write-all|:\s*write\b/); // no write permission at any level
+  for (const m of code.matchAll(/runs-on:\s*(.+)/g)) assert.equal(m[1].trim(), 'ubuntu-latest', `runs-on ${m[1]}`);
 });
 
 test('top-level permissions are contents: read and the trigger is pull_request', () => {

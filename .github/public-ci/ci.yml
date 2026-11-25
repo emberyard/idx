@@ -29,6 +29,9 @@ jobs:
           node-version-file: .nvmrc
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
-      # Tests that need macOS (Electron live suites, signing) are not part of
-      # this job; `pnpm test` runs the per-package unit tests only.
+      # NOT YET PROVEN on ubuntu-latest: run it once by hand (workflow_dispatch) in the public repo first.
+      # The private CI builds before testing and sets ELECTRON_SKIP_BINARY_DOWNLOAD=1; some desktop tests read
+      # macOS files or branch on darwin. `pnpm test` runs every workspace package's `test` script (apps/desktop's
+      # also runs scripts/dev and scripts/live unit tests); the root scripts/ci tests are not included.
+      # The Electron live suites, signing and notarizing are never part of this job.
       - run: pnpm test

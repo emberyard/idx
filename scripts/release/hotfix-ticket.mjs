@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // IDX-543: opens a Jira hotfix ticket when the post-publish full regression fails (scripts/release/regression.sh calls this).
 //   node scripts/release/hotfix-ticket.mjs --version 0.1.42 --sha <sha> --suites a,b [--log path] [--relates IDX-123] [--dry-run]
-// Prints the new key and URL (or the payload with --dry-run). Env: JIRA_SITE (default https://only4values.atlassian.net), JIRA_EMAIL (default git user.email),
+// Prints the new key and URL (or the payload with --dry-run). Env: JIRA_SITE (then IDX_JIRA_SITE, default https://only4values.atlassian.net), JIRA_EMAIL (default git user.email),
 // JIRA_TOKEN_FILE (default ~/.atlassian-token), JIRA_PROJECT (default IDX), JIRA_ASSIGNEE (account id; default the "Claude Code (AI)" user).
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
