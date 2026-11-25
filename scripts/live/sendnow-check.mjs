@@ -103,8 +103,16 @@ try {
     const present = () => M.eval(`!!document.querySelector('[data-chat-row="${id}"] button, [data-needs-row="${id}"] button')`);
     if (!(await present())) {
       await M.eval(`[...document.querySelectorAll('[data-show-all-chats]')].forEach((b) => b.click())`);
+      // After the relaunch in section 5 the project's fold can come back closed: open it (as bgjobs-check does).
+      if (!(await present())) { await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`); await sleep(500); }
     }
-    await until('chat row', present, 10000);
+    await until('chat row', present, 10000).catch(async (e) => {
+      // Say what the sidebar held instead, so a missing row is diagnosable (IDX-1407).
+      const seen = await M.eval(`JSON.stringify({ rows: [...document.querySelectorAll('[data-chat-row]')].map((r) => r.getAttribute('data-chat-row').slice(0, 8)), projects: [...document.querySelectorAll('[data-project-row]')].map((r) => r.textContent.slice(0, 40)), more: [...document.querySelectorAll('[data-show-all-chats]')].map((b) => b.textContent.slice(0, 40)), page: [...document.querySelectorAll('[data-home-page],[data-projects-page],[data-new-chat-page],[data-placement]')].map((x) => x.getAttributeNames().filter((n) => n.startsWith('data-')).join(' ')) })`).catch(() => 'n/a');
+      log('openChat: row missing for', id.slice(0, 8), seen);
+      await M.shot(join(OUT, `openchat-missing-${id.slice(0, 8)}.png`)).catch(() => null);
+      throw e;
+    });
     await M.eval(`document.querySelector('[data-chat-row="${id}"] button, [data-needs-row="${id}"] button').click()`);
     await sleep(900);
   };
@@ -125,7 +133,7 @@ try {
   };
   const cardShown = (s) => M.eval(`!!document.querySelector('[data-permission-card="${s.id}"]')`);
   const maybe = (label, fn, ms) => until(label, fn, ms).then(() => true, () => false);
-  {
+  if (process.env.SENDNOW_SKIP !== '1407') {
     const q = await chat();
     await host.call('approvals.focus', { windowId: first.id, focused: true, sessionId: q.id });
     await send(q, '!question which images');
@@ -190,6 +198,8 @@ try {
     await maybe('dismissed', () => cl(qb).some((x) => x.event === 'now' && x.dismissed), 8000);
     check('IDX-1407 box: the second Enter sends now: the question is dismissed (not answered) and the message is read', sentNow && userLog(qb, 'forget that')?.priority === 'now' && cl(qb).some((x) => x.event === 'now' && x.dismissed) && !cl(qb).some((x) => x.event === 'asked' && x.behavior === 'allow'), cl(qb).filter((x) => /now|asked|user/.test(x.event)));
     await maybe('calm', async () => ['idle', 'done'].includes(await status(qb)), 15000);
+    // Leave the project as the later sections expect it: their new chats must still be within the sidebar's per-project list.
+    for (const x of [q, qa, qb]) await host.call('session.archive', { id: x.id }).catch(() => null);
   }
   if (process.env.SENDNOW_ONLY !== '1407') {
 
@@ -398,8 +408,9 @@ try {
   // ---------- 7. the window ----------
   const live = await chat();
   await host.call('approvals.focus', { windowId: first.id, focused: true, sessionId: live.id });
-  await openChat(live.id);
+  // A chat with no message yet is not listed in the sidebar: send first, then open it (it is working, so it is listed).
   await send(live, '!long step');
+  await openChat(live.id);
   // The mid-turn hint row was removed so the composer stays one line. Stop is the sign the turn is running. The next checks prove Enter and ⌃↵.
   const stopShown = () => M.eval(`[...document.querySelectorAll('button')].some((b) => (b.getAttribute('aria-label') ?? b.textContent ?? '').trim() === 'Stop')`);
   await until('working in the window', stopShown, 10000);
@@ -413,8 +424,8 @@ try {
 
   const ask = await chat();
   await host.call('approvals.focus', { windowId: first.id, focused: true, sessionId: ask.id });
-  await openChat(ask.id);
   await send(ask, '!ask run something');
+  await openChat(ask.id);
   await until('card in the window', () => M.eval(`!!document.querySelector('[data-permission-card]')`), 15000);
   await typeInto('use staging please');
   await press('Enter');
@@ -433,8 +444,8 @@ try {
 
   if (geminiAcct) {
     const gem = await chat('gemini', 'ask');
-    await openChat(gem.id);
     await send(gem, '!hold another job');
+    await openChat(gem.id);
     await until('gemini turn in the window', stopShown, 10000);
     check('window: Gemini shows Stop and no Send now while a turn runs', (await stopShown()) && !(await M.eval(`!!document.querySelector('button[aria-label="Send now"]')`)));
     await host.call('session.interrupt', { id: gem.id });
@@ -465,7 +476,9 @@ try {
     }, 8000, 200);
     check('IDX-689 fact (CLI rule, documented): a Send message is not read while the one shell command runs', held === 'unread' && !replayLog(k, 'status and eta'));
     const line = await until('state line', () => M.eval(`document.querySelector('[data-queued-state]')?.innerText ?? null`), 5000);
-    check('IDX-689 window: the queued line names the step it waits for and its time', /^Queued · waits for the current step: Install local Kokoro TTS into a venv and retry the test line · \d+s$/.test(line), line);
+    // The running step is already the status line, so the queue says Queued once; the step and its time are the line's hover text (TranscriptRow).
+    const why = await M.eval(`document.querySelector('[data-queued-state]')?.getAttribute('aria-description') ?? ''`);
+    check('IDX-689 window: the queued line says Queued; its hover text names the step it waits for and its time', line === 'Queued' && /waits for the current step: Install local Kokoro TTS into a venv and retry the test line · \d+s/.test(why), { line, why });
     const card = await M.eval(`(() => { const c = document.querySelector('[data-status-answer]'); return c ? { text: c.innerText, step: c.querySelector('[data-status-row="Current step"]')?.innerText ?? null } : null; })()`);
     check('IDX-689 window: the status question gets IDX\'s own answer at once (current step and time), no interrupt', card !== null && /Install local Kokoro TTS/.test(card.step ?? '') && /still goes to the agent/.test(card.text) && !cl(k).some((e) => e.event === 'interrupt'), card);
     const heldBox = await M.eval(`(() => { const b = document.querySelector('[data-queued-now]'); if (!b) return null; const r = b.getBoundingClientRect(); return { state: b.dataset.queuedNow, vis: getComputedStyle(b).visibility, w: r.width, h: r.height, top: Math.round(b.closest('[data-queued]').getBoundingClientRect().top) }; })()`);
