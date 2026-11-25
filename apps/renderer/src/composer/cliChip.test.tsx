@@ -128,15 +128,15 @@ describe('ticket 472: the agent is fixed once the chat has started', () => {
 });
 
 describe('IDX-1408: a chip hover never doubles a full stop', () => {
-  for (const [profileId, kind] of [['agy', 'antigravity'], ['personal', 'claude'], ['cur', 'cursor']] as const) {
-    it(`a started ${kind} chat: the agent chip's hover reads one sentence after another`, () => {
+  for (const [profileId, kind, agent] of [['agy', 'gemini', 'antigravity'], ['personal', 'claude', 'claude'], ['cur', 'cursor', 'cursor']] as const) {
+    it(`a started ${agent} chat: the agent chip's hover reads one sentence after another`, () => {
       renderWithIdx(<CliPicker />, { client: host([]), state: {
         activeProjectId: 'p1', projects: { p1: project('p1') }, profiles: ALL, activeSessionByProject: { p1: 's1' },
         sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind, profileId }) }, draft: { model: null, mode: 'ask', profileId },
       } as never });
       const chip = document.querySelector('[data-picker="profile"]')!;
       const tip = chip.getAttribute('aria-description') ?? '';
-      expect(tip).toContain(CLI_CHIP.fixed(AGENT_CHOICE_LABEL[kind === 'antigravity' ? 'antigravity' : kind]));
+      expect(tip).toContain(CLI_CHIP.fixed(AGENT_CHOICE_LABEL[agent]));
       expect(tip).not.toMatch(/\.\s*\./);
     });
   }

@@ -108,6 +108,21 @@ describe('IDX-941: tokens and cost in the header', () => {
     expect(title).toContain('Tokens: 80k in, 2k out');
     expect(title).toContain(`estimate from Gemini 3.8 Flash list prices, checked ${PRICE_TABLE.checked}`);
   });
+  it('ticket 1408: the spoken label reads one sentence after another, never a doubled full stop', () => {
+    const messages = { s1: [usage({}), usage({ cacheReadTokens: 20_000 })] };
+    renderWithIdx(<ChatHeaderMeter sessionId="s1" profileId="gem" />, { state: { profiles: [gemini], messages, sessions: { s1: makeSession({ id: 's1', kind: 'gemini' }) } } });
+    const label = screen.getByTestId('chat-header-meter').getAttribute('aria-label') ?? '';
+    expect(label.startsWith(CHAT_HEADER_METER.aria)).toBe(true);
+    expect(label.endsWith(CHAT_HEADER_METER.open)).toBe(true);
+    expect(label).not.toMatch(/\.\s*\./);
+  });
+  it('ticket 1408: a Cursor chat with plan windows and no token report: the spoken label never doubles a full stop', () => {
+    useAccountMeta.setState({ usage: { cur: { ...usage([]), accountId: 'cur', windows: [{ id: 'five_hour', percent: 30, resetsAt: NOW + 2 * 3_600_000 }] } as never } });
+    renderWithIdx(<ChatHeaderMeter sessionId="s1" profileId="cur" />, { state: { profiles: [cursor], sessions: { s1: makeSession({ id: 's1', kind: 'cursor' }) } } });
+    const label = screen.getByTestId('chat-header-meter').getAttribute('aria-label') ?? '';
+    expect(label).toContain('Cursor');
+    expect(label).not.toMatch(/\.\s*\./);
+  });
   it('a CLI-reported cost is used as is; an unknown model gets no invented price', () => {
     renderWithIdx(<ChatHeaderMeter sessionId="s1" profileId="personal" />, { state: { profiles, messages: { s1: [usage({ costUsd: 0.5, model: 'x' })] }, sessions: { s1: makeSession({ id: 's1', kind: 'claude' }) } } });
     expect(screen.getByTestId('chat-header-cost')).toHaveTextContent('$0.50');
