@@ -10,7 +10,9 @@ import { PRODUCT_NAME } from './config.js';
 export type DbProblemKind =
   | 'empty' | 'missing' | 'not-sqlite' | 'corrupt' | 'newer' | 'shrunk' | 'locked' | 'unreadable' | 'backup-failed' | 'restore-failed'
   /** IDX-550: not a database problem. The host did not say it was ready in time; the same screen shows its last output and Retry. */
-  | 'host-silent';
+  | 'host-silent'
+  /** IDX-1444: a warning. The data folder is on iCloud Drive, Dropbox, a network drive or the like, where SQLite can be damaged. */
+  | 'synced-folder';
 
 /** The exits of the Recovery screen. An exit that does not apply is left out, never reordered. */
 export type RecoveryAction = 'restoreLatest' | 'chooseBackup' | 'startFresh' | 'openAnyway' | 'retry' | 'openFolder' | 'copy' | 'quit';
@@ -48,7 +50,44 @@ export interface RecoveryReport {
   appVersion: string | null;
   /** Newest first. */
   backups: BackupInfo[];
+  /** IDX-1444: where the data folder really is, for kind `synced-folder`. */
+  synced?: SyncedFolderInfo;
 }
+
+/** IDX-1444: the data folder's real place when it is synced or shared. */
+export interface SyncedFolderInfo {
+  /** Plain name: "iCloud Drive", "Dropbox", "a network drive". */
+  service: string;
+  network: boolean;
+  /** The folder's real path (links resolved). */
+  realPath: string;
+  /** The data folder itself is a link (someone moved it and left a link behind). */
+  linked: boolean;
+}
+
+/**
+ * IDX-1444: the places that copy or share files behind SQLite's back. Paths are relative to the home folder.
+ * Sources: Apple (iCloud Drive lives in ~/Library/Mobile Documents; File Provider apps in ~/Library/CloudStorage, macOS 12.3+),
+ * the vendors' default folders. Network file systems: the `mount` type names macOS uses.
+ */
+export const SYNCED_FOLDER = {
+  icloudRoot: ['Library', 'Mobile Documents'],
+  cloudStorageRoot: ['Library', 'CloudStorage'],
+  services: { icloud: 'iCloud Drive', other: 'a cloud storage folder', network: 'a network drive' },
+  providers: [
+    { prefix: 'Dropbox', service: 'Dropbox', homeFolders: ['Dropbox'] },
+    { prefix: 'GoogleDrive', service: 'Google Drive', homeFolders: ['Google Drive'] },
+    { prefix: 'OneDrive', service: 'OneDrive', homeFolders: ['OneDrive'] },
+    { prefix: 'Box', service: 'Box', homeFolders: ['Box', 'Box Sync'] },
+    { prefix: 'Nextcloud', service: 'Nextcloud', homeFolders: ['Nextcloud'] },
+    { prefix: 'SynologyDrive', service: 'Synology Drive', homeFolders: ['SynologyDrive', 'Synology Drive'] },
+    { prefix: 'MEGA', service: 'MEGA', homeFolders: ['MEGA', 'MEGAsync'] },
+    { prefix: 'Sync', service: 'Sync.com', homeFolders: ['Sync'] },
+  ],
+  /** Network file systems, and FUSE mounts (sshfs, rclone), whose locks are not the disk's. */
+  networkTypes: ['smbfs', 'nfs', 'afpfs', 'webdav', 'cifs', 'ftp', 'macfuse', 'osxfuse', 'fuse'],
+  mountTimeoutMs: 2000,
+} as const;
 
 /** The host's startup line for a database it refuses. Matched by type on stdout; the exit code is `DB_SAFETY.exitCode`. */
 export interface DbProblemLine { type: 'db-problem'; report: RecoveryReport }
@@ -147,6 +186,7 @@ export const DB_RECOVERY = {
     'backup-failed': { title: 'No safety copy could be made', reason: `${PRODUCT_NAME} makes a copy of your data before it upgrades it, and that copy failed (often a full disk). Free some space and try again.`, warn: true },
     'host-silent': { title: 'The background service did not start', reason: `${PRODUCT_NAME} started its service, but it never said it was ready, so no windows were restored. Your chats and data were not touched.`, warn: false },
     'restore-failed': { title: 'The backup could not be restored', reason: 'Your current data was not changed.', warn: true },
+    'synced-folder': { title: 'Your data folder is in a synced folder', reason: `${PRODUCT_NAME} keeps your chats in a database that can be damaged when a sync service copies it while it is open, or when two Macs open it. Nothing was changed.`, warn: true },
   },
   /** Labels, in the fixed order of the screen. */
   exits: {
@@ -162,6 +202,17 @@ export const DB_RECOVERY = {
   /** `Open it anyway` reads differently for a failed backup. */
   openAnywayBackup: 'Continue without a backup',
   openAnywayRestore: 'Keep my current data',
+  /** IDX-1444: words for a data folder on iCloud Drive, Dropbox or a network drive. */
+  synced: {
+    title: (service: string) => `Your data folder is on ${service}`,
+    stepsTitle: 'Move it back to this Mac',
+    /** The data folder is a link to the synced folder: put the real folder back where the link is. */
+    linkedSteps: (link: string, real: string) => [`Quit ${PRODUCT_NAME}.`, `In Finder, remove the shortcut at ${link}.`, `Move the folder ${real} to that place, with the same name.`, `Open ${PRODUCT_NAME} again.`],
+    /** The folder was chosen directly (IDX_DATA_DIR) or the home folder is shared. */
+    plainSteps: (real: string) => [`Quit ${PRODUCT_NAME}.`, `Move ${real} to a folder on this Mac's own disk.`, 'If you set IDX_DATA_DIR, point it at the new place.', `Open ${PRODUCT_NAME} again.`],
+    openAnyway: 'Open it anyway this time',
+    each: 'This warning shows at every start until the folder is moved.',
+  },
   screen: {
     detailsLabel: 'Details',
     foldersLine: (dir: string) => `Your data folder: ${dir}`,

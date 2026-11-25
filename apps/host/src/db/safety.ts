@@ -2,7 +2,8 @@ import { accessSync, chmodSync, constants, existsSync, mkdirSync, renameSync, rm
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { DATA_PERMISSIONS } from '@idx/protocol/config';
-import { DB_SAFETY, type BackupInfo, type BackupReason, type DbProblemKind, type RecoveryReport } from '@idx/protocol/config-db-safety';
+import { DB_SAFETY, type BackupInfo, type BackupReason, type DbProblemKind, type RecoveryReport, type SyncedFolderInfo } from '@idx/protocol/config-db-safety';
+import { syncedDataFolder } from './synced-folder.js';
 import type { Log } from '../context.js';
 import { migrations, type Db } from './database.js';
 import {
@@ -188,10 +189,20 @@ export function recordCleanState(dataDir: string, schema: number, now: number): 
  * Decides whether the host may open idx.db. Applies a restore asked for in Settings first, then checks the file, then takes
  * the backup before a pending migration. Throws `DbProblemError` with the Recovery screen's report; returns when it is safe to open.
  */
-export async function preflightDatabase(dataDir: string, o: { appSchema: number; now: () => number; log: Log; appVersion: string | null }): Promise<void> {
-  const problem = (kind: DbProblemKind, detail: string, bytes: number, schema: number | null): DbProblemError =>
-    new DbProblemError(buildReport(dataDir, { kind, detail, bytes, schema, appSchema: o.appSchema, now: o.now(), appVersion: o.appVersion }));
+export async function preflightDatabase(dataDir: string, o: { appSchema: number; now: () => number; log: Log; appVersion: string | null; synced?: (dataDir: string) => SyncedFolderInfo | null }): Promise<void> {
+  const problem = (kind: DbProblemKind, detail: string, bytes: number, schema: number | null, synced?: SyncedFolderInfo): DbProblemError =>
+    new DbProblemError(buildReport(dataDir, { kind, detail, bytes, schema, appSchema: o.appSchema, now: o.now(), appVersion: o.appVersion, ...(synced ? { synced } : {}) }));
   const file = dbFile(dataDir);
+
+  // IDX-1444: before anything touches idx.db. A warning: Open it anyway counts for this start only, so it shows again next time.
+  const synced = (o.synced ?? syncedDataFolder)(dataDir);
+  if (synced) {
+    o.log(`data folder is on ${synced.service}: ${synced.realPath}`);
+    if (!hasAck(dataDir, 'synced-folder', o.now())) {
+      const bytes = existsSync(file) ? statSync(file).size : 0;
+      throw problem('synced-folder', `The data folder ${synced.linked ? 'is a link to' : 'is'} ${synced.realPath} (${synced.service}).`, bytes, null, synced);
+    }
+  }
 
   const request = readRestoreRequest(dataDir);
   if (request) {

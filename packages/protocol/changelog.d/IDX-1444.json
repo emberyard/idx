@@ -1,0 +1,9 @@
+{
+  "headline": "A warning when the data folder is on iCloud Drive, Dropbox or a network drive",
+  "new": [
+    "At start-up the app checks where its data folder really is. On iCloud Drive, Dropbox, Google Drive, OneDrive, Box or a network drive it says so, lists the steps to move it back to this Mac, and lets you open it anyway this time."
+  ],
+  "behind": [
+    "A sync service copying the database while it is open, or two Macs opening it, can damage it. The check only reads the folder's path and the Mac's list of drives; nothing is moved."
+  ]
+}
