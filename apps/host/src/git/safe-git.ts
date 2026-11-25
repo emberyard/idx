@@ -128,7 +128,7 @@ function gitDirsOf(cwd: string): { gitDir: string; common: string } | null {
 /** A key that changes whenever any config file that can hold a driver changes; null when that cannot be told (then nothing is cached). */
 function configKey(cwd: string): string | null {
   const d = gitDirsOf(cwd);
-  if (!d) return null;
+  if (!d) return 'no-git-dir'; // no repo here: only the person's own config applies, and a repo made later is found by the next call
   const parts: string[] = [];
   for (const f of new Set([join(d.common, 'config'), join(d.gitDir, 'config.worktree'), join(d.common, 'config.worktree')])) {
     try {
