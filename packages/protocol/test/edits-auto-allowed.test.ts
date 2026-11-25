@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { editPathsOf, editsAutoAllowed, sensitiveEditPath } from '../src/safe-path';
+import { editPathsOf, editsAutoAllowed, sensitiveEditPath } from '../src/safe-path.js';
 
 const base = mkdtempSync(join(tmpdir(), 'idx-1417-'));
 const cwd = join(base, 'proj');
