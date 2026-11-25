@@ -147,3 +147,18 @@ export function pluralWord(one: string): string {
 export function plural(n: number, one: string, many?: string): string {
   return `${n.toLocaleString()} ${n === 1 ? one : many ?? pluralWord(one)}`;
 }
+
+/**
+ * ticket 1408: join phrases into one line of sentences ("Model: Opus 5.5. Effort: High. Most capable"). A phrase that already ends a
+ * sentence (. ! ? … or :, before any closing quote or bracket) gets a space, never a second full stop ("…another agent.. Most capable").
+ * Empty and missing phrases drop out. Use it for any hover or spoken label built from phrases whose words may already end a sentence.
+ */
+export function joinSentences(parts: ReadonlyArray<string | null | undefined | false>): string {
+  let out = '';
+  for (const raw of parts) {
+    const p = typeof raw === 'string' ? raw.trim() : '';
+    if (p === '') continue;
+    out = out === '' ? p : `${out}${/[.!?…:]["'”’)\]]*$/u.test(out) ? ' ' : '. '}${p}`;
+  }
+  return out;
+}

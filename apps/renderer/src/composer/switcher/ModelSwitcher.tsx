@@ -1,5 +1,5 @@
 import { ACCOUNTS, AGENT_CHOICE_LABEL, AGENT_PRESENCE, SHORTCUTS, STRIP_SLOTS, CAPABILITY_COPY, CLI_CHIP, MODEL_MENU, MODEL_SWITCHER, MODELS, permissionModeInfo, type AgentChoice } from '#config';
-import { formatShortcut, relativeAge } from '../../lib/format';
+import { formatShortcut, joinSentences, relativeAge } from '../../lib/format';
 import { useUsedModelEntries } from '../../chat/usedModels';
 import { CustomModelDialog, nextCustomList } from '../CustomModelDialog';
 import { Check, ChevronDown, SlidersHorizontal, Star } from 'lucide-react';
@@ -114,7 +114,7 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
     else st.open(scope, 'search');
   };
   const locked = chatId !== null;
-  const agentTitle = `${name}${locked ? `. ${CLI_CHIP.fixed(cliName)}` : ''}`;
+  const agentTitle = joinSentences([name, locked ? CLI_CHIP.fixed(cliName) : null]);
   // ticket 98 / ticket 472 (kept from the old model menu): a new chat keeps only a model its agent offers, and a billed model that came
   // back from memory is not used silently; both fall back to Auto. Never for a started chat (its model is the chat's).
   const store = useIdxStore();
@@ -131,7 +131,7 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
   const row = menu.rows.find((r) => r.value === current);
   const said = isAutoChoice(current, menu) ? menu.auto.description : row?.description && !row.unsourced ? row.description.trim() : undefined;
   const shown = tag ? `${label} ${MODEL_SWITCHER.copy.chipAccount(tag)}` : label;
-  const modelTitle = [`Model: ${shown}`, effort ? MODEL_MENU.copy.effort(effortWord(effort)) : null, agentTitle, said].filter(Boolean).join('. ');
+  const modelTitle = joinSentences([`Model: ${shown}`, effort ? MODEL_MENU.copy.effort(effortWord(effort)) : null, agentTitle, said]);
   // Ticket 1370: ⌥P (Switch model) opens the picker from anywhere in the chat window, not only from the message box (which handles it
   // itself first). Another text field keeps the key, so ⌥P still types there.
   const activeScope = useIdx((st) => switcherScope(selectActiveSessionId(st), st.activeProjectId));
