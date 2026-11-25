@@ -17,6 +17,7 @@ import { resolveBase, syncBase } from './check-pr-sync.mjs';
 import { classify, depsFromManifests, LIGHT_PACKAGES } from '../ci/classify-changes.mjs';
 import { loadGuardMap } from '../ci/guard-map.mjs';
 import { commandFor, planRelated, readTests, runnerOf } from '../ci/related-tests.mjs';
+import { findGitleaks } from '../ci/secret-scan.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const git = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', maxBuffer: 64 << 20 }).split('\n').filter(Boolean);
@@ -79,6 +80,8 @@ add('changelog fragments valid', vitest('packages/protocol', ['run', 'test/chang
 add('changelog has entry for version', node(['scripts/release-notes.ts', '--check']), 'add the version entry in packages/protocol/src/changelog.ts');
 add('README version matches package.json', node(['scripts/check-readme-version.mjs']), 'update the version in README.md header line');
 add('no personal strings in shipped source', node(['scripts/check-personal-strings.mjs']), 'remove the string, or add a reason in scripts/personal-strings.allow.json');
+// IDX-1416: the gate's secret scan, plus staged, unstaged and untracked files. SKIP (not FAIL) where gitleaks is not installed.
+add(`secret scan (gitleaks)${findGitleaks() ? '' : ': gitleaks not installed'}`, findGitleaks() ? node(['scripts/ci/secret-scan.mjs', '--base', baseRef, '--worktree']) : 'skip', 'remove the value (rotate it if it was ever real); a checked fake goes in .gitleaks.toml: one file, its rule, the exact value');
 if (flags.versionBump) add('rollback schema table', node(['scripts/check-rollback-schemas.mjs']), 'add the previous release to ROLLBACK.knownSchemas in packages/protocol/src/config.ts');
 
 // IDX-1207: CI job `ticket-key`: the PR title carries a Jira key. Read from the open PR (gh); nothing to check before the PR exists.
