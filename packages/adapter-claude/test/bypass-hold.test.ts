@@ -68,7 +68,11 @@ describe('IDX-739 Claude Bypass hold callback', () => {
     expect(await h(pre('Bash', { command: 'git push origin feat/x' }, 'bypassPermissions'), 't', { signal })).toEqual(ask(/^Held in Run without asking: You asked to review fixes before they are pushed/));
     expect(await h(pre('Bash', { command: 'gh pr create --fill' }, 'bypassPermissions'), 't', { signal })).toEqual(ask(/review fixes/));
     expect(await h(pre('Bash', { command: 'git status' }, 'bypassPermissions'), 't', { signal })).toEqual({ continue: true });
-    expect(await h(pre('Bash', { command: 'git push' }, 'default'), 't', { signal })).toEqual({ continue: true }); // other modes: the canUseTool path (approval service) holds it
+    // IDX-1411: every other mode too: a settings allow rule skips canUseTool, so the hook is the only place the hold can act.
+    for (const mode of ['default', 'acceptEdits', 'plan', 'auto', 'dontAsk']) {
+      expect(await h(pre('Bash', { command: 'git push' }, mode), 't', { signal })).toEqual(ask(/review fixes/));
+      expect(await h(pre('Bash', { command: 'git status' }, mode), 't', { signal })).toEqual({ continue: true });
+    }
     on = false; // "Let the agent push"
     expect(await h(pre('Bash', { command: 'git push origin feat/x' }, 'bypassPermissions'), 't', { signal })).toEqual({ continue: true });
     const broken = bypassHoldHook('/Users/me/proj', () => ({ askSecrets: true, alwaysAsk: [], heldCategories: [], shipHold: () => { throw new Error('db closed'); } }), '/Users/me', same);
