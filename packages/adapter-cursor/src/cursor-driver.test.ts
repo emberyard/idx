@@ -148,6 +148,27 @@ describe('CursorAcpDriver against the fake cursor-agent', () => {
     expect(s.log().filter((l) => l.event === 'permission_answer').every((l) => (l.outcome as { optionId: string }).optionId === 'allow-once')).toBe(true)
   })
 
+  it('IDX-1411: Always on one command does not allow a different command that shares its title', async () => {
+    const s = setup()
+    const { d, ev } = s.make()
+    await start(d)
+    await d.send({ text: '!titledperm Terminal :: echo a' })
+    await until('first card', () => ev.permissions.length === 1)
+    expect(ev.permissions[0]!.input).toMatchObject({ command: 'echo a' })
+    d.answerPermission(ev.permissions[0]!.id, { decision: 'always' })
+    await until('done', () => d.status === 'done')
+    await d.send({ text: '!titledperm Terminal :: echo a' })
+    await until('same command answered by memory', () => s.log().filter((l) => l.event === 'permission_answer').length === 2)
+    expect(ev.permissions).toHaveLength(1)
+    await until('idle', () => d.status === 'done')
+    await d.send({ text: '!titledperm Terminal :: echo b' })
+    await until('second command asks or is answered', () => ev.permissions.length === 2 || s.log().filter((l) => l.event === 'permission_answer').length === 3)
+    expect(ev.permissions).toHaveLength(2) // before the fix the memory (keyed on the title) answered it silently
+    expect(ev.permissions[1]!.input).toMatchObject({ command: 'echo b' })
+    d.answerPermission(ev.permissions[1]!.id, { decision: 'deny' })
+    await until('done again', () => d.status === 'done')
+  })
+
   it('IDX-1411: an earlier Always on `git push` does not skip the chat\'s ship hold; without the hold it still auto-allows', async () => {
     const s = setup()
     const { d, ev } = s.make()

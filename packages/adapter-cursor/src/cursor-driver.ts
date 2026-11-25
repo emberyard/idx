@@ -423,8 +423,9 @@ export class CursorAcpDriver implements SessionDriver {
     if (!turn || turn.interrupted) return Promise.resolve({ outcome: 'cancelled' })
     this.#trackTool(turn, req.toolCall)
     const kind = req.toolCall.kind
-    const key = `${kind ?? 'other'}:${req.toolCall.title ?? req.toolCall.toolCallId}`
     const { name, input } = presentTool(req.toolCall)
+    // IDX-1411: Always binds the command the card shows, never a title the CLI may share between commands.
+    const key = `${kind ?? 'other'}:${kind === 'execute' && typeof input.command === 'string' ? input.command : req.toolCall.title ?? req.toolCall.toolCallId}`
     if (!this.#shipHeld(name, input) && (this.#alwaysAllowed.has(key) || autoApproves(this.#mode, kind))) return Promise.resolve(permissionOutcome(req.options, { decision: 'allow' }))
     const id = (this.#d.newId ?? randomUUID)()
     const permission: DriverPermission = {
