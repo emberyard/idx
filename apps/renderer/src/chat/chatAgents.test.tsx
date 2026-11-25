@@ -31,10 +31,11 @@ const state = (agents: ChatAgentProc[]) => ({
 const host = () => createFakeHost({ 'mcp.status': () => ({ sessionId: null, servers: [] }) as never });
 
 describe('IDX-1399 agents a chat started on its own', () => {
-  it('Details: the top line says "2 agents working", never "Ready… Nothing needs you", and lists each under the lead', () => {
+  it('Details: the top line says "1 agent working", never "Ready… Nothing needs you", and lists each under the lead', () => {
     renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(), state: state([lane(700), lane(710, { statusLine: 'DONE', alive: false, endedAt: now }), lane(720, { kind: 'job', cli: undefined, name: 'writer', statusLine: undefined, statusPath: undefined })]) });
     const status = screen.getByRole('region', { name: 'Status' });
-    expect(status).toHaveTextContent(CHAT_AGENTS.copy.count(2));
+    // The bare job (no STATUS.log) is listed but never counts as the chat's work (a daemon would keep it Working forever).
+    expect(status).toHaveTextContent(CHAT_AGENTS.copy.count(1));
     expect(status).not.toHaveTextContent(/Nothing needs you/);
     const block = screen.getByRole('region', { name: 'Agents in this chat' });
     const rows = block.querySelectorAll('[data-chat-agent]');

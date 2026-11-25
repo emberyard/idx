@@ -1,4 +1,4 @@
-import { AGENT_CHOICE_LABEL, CHAT_AGENTS, CHAT_INFO, CLI_MARK, COMPOSER, CONTEXT_MAP, MCP, MODEL_SWITCHER, USAGE_LIMIT_LABELS, USAGE_STRIP, type AgentChoice } from '#config';
+import { AGENT_CHOICE_LABEL, CHAT_AGENTS, CHAT_INFO, RENDERER, CLI_MARK, COMPOSER, CONTEXT_MAP, MCP, MODEL_SWITCHER, USAGE_LIMIT_LABELS, USAGE_STRIP, type AgentChoice } from '#config';
 import { plainStop } from '../lib/plainError';
 import { CHAT_SURFACE, branchChipText } from '@idx/protocol/config-chatstd';
 import { BrandIcon } from '../ui/BrandIcon';
@@ -235,7 +235,7 @@ function AgentsBlock({ sessionId }: { sessionId: string }) {
   const nowModel = useIdx((s) => latestUsage(s.messages[sessionId] ?? [])?.model ?? s.sessions[sessionId]?.model ?? null);
   // IDX-1399: what this chat started on its own, under the lead (one clock while any runs).
   const own = useChatAgents(sessionId);
-  const now = useNow(own.some((p) => p.alive) ? USAGE_STRIP.tickMs : 0);
+  const now = useNow(own.some((p) => p.alive) ? RENDERER.clockTickMs : 0);
   if (!session) return null;
   const agent = agentOfSession(session, profiles);
   return (

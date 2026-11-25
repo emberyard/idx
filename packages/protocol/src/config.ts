@@ -15972,6 +15972,13 @@ export const LABS = {
       since: '0.1.58', ships: 'off', retired: true, limited: { kind: 'projects' },
     },
 {
+      // IDX-1399: a capped scan of the person's own process list (ps -E, lsof cwd) and a read of each program's STATUS.log; Stop is one SIGTERM after a confirm.
+      id: 'chats.started-agents', name: 'Agents a chat started',
+      what: 'Shows the agents and jobs a chat started on its own (a lane run with nohup, a detached job) under that chat: Details, the background strip and the sidebar, with the last line of each one\'s STATUS.log. Stop ends one after you confirm.',
+      writes: 'Writes nothing. Reads your own process list and each program\'s STATUS.log every few seconds; only the chat id is taken from a program\'s environment. Stop sends one stop signal to that one program.',
+      since: '0.1.86', ships: 'on', limited: { kind: 'projects' },
+    },
+{
       // IDX-716: a background reader of other apps' files (the CLIs' own chat stores), so it is a Labs feature.
       id: 'chats.started-elsewhere', name: 'Chats started elsewhere',
       what: 'Lists the chats each agent saved for a project\'s folder outside the app (terminal, other apps), lets you preview, hide or open one here, and adds their text to ⌘K search.',

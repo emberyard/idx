@@ -76,6 +76,7 @@ import { ResourceBudget, simFromEnv } from './proc/resource-budget.js';
 import type { ChatLifecycleSettings } from './sessions/chat-lifecycle.js';
 import { children } from '@idx/protocol/proc';
 import { ChatAgentsService } from './chat-agents/chat-agents-service.js';
+import { CHAT_AGENTS } from '@idx/protocol/config-chat-agents';
 import { ViewService } from './views/view-service.js';
 
 import { HOST_VERSION } from './version.js';
@@ -1157,7 +1158,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // IDX-1399: agents and jobs a chat started on its own (they carry its IDX_CHAT_ID), outside its CLI and the jobs IDX already watches.
   const chatAgents = new ChatAgentsService({
     now, log: (m) => log(m),
-    knownChat: (id) => snoozeStore.getSession(id) !== undefined,
+    // A chat of this data folder whose project the Labs switch allows (read at every scan and before Stop).
+    knownChat: (id) => { const s = snoozeStore.getSession(id); return s !== undefined && labs.allows(CHAT_AGENTS.labId, { projectId: s.projectId }); },
     exclude: () => new Set([process.pid, ...children.list().map((c) => c.pid), ...sessions.jobs.watchedPids()]),
     changed: (items) => deps.broadcast('chatAgents.changed', { items }),
   });
@@ -1482,8 +1484,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   phase('working watchdog', () => { sessions.startWorkingWatchdog(); }, undefined); // IDX-561
   phase('orchestration', () => { orchestration.start_(); }, undefined); // IDX-729: starts queued children that fit, notices Stuck
   phase('schedules', () => { schedules.start(); }, undefined);
-  phase('snooze', () => { snooze.start(); }, undefined);
-  phase('chat agents', () => { chatAgents.start(); }, undefined); // IDX-1399: programs the chats started on their own, one capped scan per poll // IDX-698: wakes every snooze whose time passed while closed, then checks on a timer
+  phase('snooze', () => { snooze.start(); }, undefined); // IDX-698: wakes every snooze whose time passed while closed, then checks on a timer
+  phase('chat agents', () => { chatAgents.start(); }, undefined); // IDX-1399: programs the chats started on their own, one capped scan per poll
   // IDX-897: the reset time from the account's own usage report when a CLI's limit failure gave none (a rejected window, latest reset).
   resetForResume = (profileId) => {
     const t = now();

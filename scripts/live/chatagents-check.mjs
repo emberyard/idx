@@ -103,7 +103,7 @@ try {
   step('start detached lanes');
   lanes.audit = startDetached('security-audit', [join(BIN, 'claude'), '-p', 'Security audit of the host: report every finding with a file and line', '--model', 'opus', '--output-format', 'stream-json'], ['reading apps/host/src/proc', 'checked 14 of 31 files', 'found 2 issues so far']);
   lanes.fix = startDetached('fix-lane', [join(BIN, 'claude'), '-p', 'Fix lane: make the failing approval tests pass', '--model', 'sonnet'], ['reproduced 3 failures', 'fixed 1 of 3']);
-  lanes.ci = startDetached('ci-watch', ['node', join(BIN, 'watch-ci.js'), '--interval', '30'], []);
+  lanes.ci = startDetached('ci-watch', ['node', join(BIN, 'watch-ci.js'), '--interval', '30'], ['waiting for the CI run']);
   await until('three programs running', async () => pidsOf().length >= 3, 10000);
   const started = pidsOf();
   check('0 three detached programs run (fake lanes, scratch folders)', started.length === 3, started);

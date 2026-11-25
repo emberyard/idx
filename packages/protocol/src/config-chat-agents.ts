@@ -10,6 +10,8 @@
  */
 
 export const CHAT_AGENTS = {
+  /** The Labs row (`LABS.features`, config.ts); checked per chat's project at every scan and before Stop. */
+  labId: 'chats.started-agents',
   /** The environment variable the app gives every agent program it starts (`ENV_CONTROL_CALLER`, config-control.ts). */
   envName: 'IDX_CHAT_ID',
   /** One scan this often. */

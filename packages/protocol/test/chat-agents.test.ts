@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chatIdIn, classify, lastStatusLine, parseLsofCwd, parseScan, pickChatPrograms, programRuns, programState } from '../src/chat-agents.js';
+import { chatIdIn, classify, lastStatusLine, parseLsofCwd, parseScan, pickChatPrograms, programCounts, programRuns, programState } from '../src/chat-agents.js';
 import { CHAT_AGENTS } from '../src/config-chat-agents.js';
 
 /*
@@ -128,6 +128,11 @@ describe('IDX-1399 status and state', () => {
     expect(programState({ alive: true, statusLine: 'x', statusAt: now - 1000 }, now).state).toBe('working');
     expect(programState({ alive: true }, now).state).toBe('working');
     expect(programRuns('quiet') && programRuns('working') && !programRuns('ended') && !programRuns('finished')).toBe(true);
+  });
+  it('an agent CLI or a job with a STATUS.log counts as the chat working; a bare job (a daemon that inherited the id) does not', () => {
+    expect(programCounts({ kind: 'agent' })).toBe(true);
+    expect(programCounts({ kind: 'job', statusPath: '/x/STATUS.log' })).toBe(true);
+    expect(programCounts({ kind: 'job' })).toBe(false);
   });
   it('reads lsof cwd lines', () => {
     expect([...parseLsofCwd('p700\nfcwd\nn/tmp/a\np710\nfcwd\nn/tmp/b c\n')]).toEqual([[700, '/tmp/a'], [710, '/tmp/b c']]);

@@ -1,4 +1,4 @@
-import { programRuns, programState, type ChatProgramState } from '@idx/protocol/chat-agents';
+import { programCounts, programRuns, programState, type ChatProgramState } from '@idx/protocol/chat-agents';
 import type { ChatAgentProc } from '../host/rpc';
 import { useIdx } from '../store/context';
 import type { IdxState } from '../store/store';
@@ -16,8 +16,8 @@ export function chatAgentState(p: ChatAgentProc, now: number): { state: ChatProg
   return programState({ alive: p.alive, statusLine: p.statusLine ?? null, statusAt: p.statusAt ?? null }, now);
 }
 
-/** Running (working or quiet) programs of a list. The time only moves a program between working and quiet, both of which run. */
-export const runningChatAgents = (list: readonly ChatAgentProc[]): ChatAgentProc[] => list.filter((p) => programRuns(chatAgentState(p, 0).state));
+/** Running (working or quiet) programs that count as the chat's work (agents, and jobs that write a STATUS.log). The time only moves a program between working and quiet, both of which run. */
+export const runningChatAgents = (list: readonly ChatAgentProc[]): ChatAgentProc[] => list.filter((p) => programCounts(p) && programRuns(chatAgentState(p, 0).state));
 
 export function useChatAgents(sessionId: string): readonly ChatAgentProc[] {
   return useIdx((s) => chatAgentsOf(s, sessionId));

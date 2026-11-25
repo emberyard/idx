@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { closeSync, fstatSync, openSync, readSync } from 'node:fs';
+import { closeSync, constants, fstatSync, openSync, readSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { classify, lastStatusLine, parseLsofCwd, parseScan, pickChatPrograms, type ScanRow } from '@idx/protocol/chat-agents';
@@ -27,9 +27,9 @@ export interface ChatAgentsDeps {
   platform?: NodeJS.Platform | undefined;
 }
 
-const run = (file: string, args: string[], timeout: number, maxBuffer: number): Promise<string | null> => new Promise((done) => {
-  // lsof exits 1 when one of the pids is gone; its output is still good.
-  execFile(file, args, { timeout, maxBuffer }, (err, stdout) => done(err && !stdout ? null : String(stdout)));
+/** `partialOk`: lsof exits 1 when one of the pids is gone and its output is still good. A ps that failed, timed out or overflowed is never used (a partial list would mark live programs Ended). */
+const run = (file: string, args: string[], timeout: number, maxBuffer: number, partialOk = false): Promise<string | null> => new Promise((done) => {
+  execFile(file, args, { timeout, maxBuffer }, (err, stdout) => done(err && !(partialOk && stdout && (err as { code?: unknown }).code === 1) ? null : String(stdout)));
 });
 
 /** The person's own processes only (`-U <uid>`); `-ww` so long arguments are whole. */
@@ -45,7 +45,7 @@ async function realPs(): Promise<{ plain: string; withEnv: string } | null> {
 
 async function realCwds(pids: readonly number[]): Promise<Map<number, string>> {
   if (pids.length === 0) return new Map();
-  const out = await run('/usr/sbin/lsof', ['-a', '-p', pids.join(','), '-d', 'cwd', '-Fn'], CHAT_AGENTS.lsofTimeoutMs, 1_000_000);
+  const out = await run('/usr/sbin/lsof', ['-a', '-p', pids.join(','), '-d', 'cwd', '-Fn'], CHAT_AGENTS.lsofTimeoutMs, 1_000_000, true);
   return out ? parseLsofCwd(out) : new Map();
 }
 
@@ -53,7 +53,9 @@ async function realCwds(pids: readonly number[]): Promise<Map<number, string>> {
 function realReadStatus(path: string): { text: string; mtimeMs: number } | null {
   let fd: number | undefined;
   try {
-    fd = openSync(path, 'r');
+    // A FIFO or device named STATUS.log must never block the host: only a regular file is opened, and never waiting.
+    if (!statSync(path).isFile()) return null;
+    fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
     const st = fstatSync(fd);
     if (!st.isFile()) return null;
     const len = Math.min(CHAT_AGENTS.statusTailBytes, st.size);

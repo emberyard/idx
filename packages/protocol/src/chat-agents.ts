@@ -154,8 +154,15 @@ export function programState(p: { alive: boolean; statusLine?: string | null | u
   return quietMs >= CHAT_AGENTS.quietAfterMs ? { state: 'quiet', quietMs } : { state: 'working', quietMs };
 }
 
-/** Whether the program is still running (working or quiet): what counts towards "N agents working" and the chat's working state. */
+/** Whether the program is still running (working or quiet). */
 export const programRuns = (s: ChatProgramState): boolean => s === 'working' || s === 'quiet';
+
+/**
+ * Whether a running program counts as work the chat is doing ("N agents working", the strip, the sidebar's Working): an agent CLI, or a job
+ * that writes a STATUS.log. A bare job with no status file (a dev server, a daemon that inherited the id) is listed but never keeps the chat
+ * Working forever.
+ */
+export const programCounts = (p: { kind: 'agent' | 'job'; statusPath?: string | undefined }): boolean => p.kind === 'agent' || p.statusPath !== undefined;
 
 /** The `lsof -a -p <pids> -d cwd -Fn` answer as pid -> folder. */
 export function parseLsofCwd(out: string): Map<number, string> {
