@@ -10,6 +10,7 @@ import { DIFFS } from '@idx/protocol/config';
 import { REVIEW } from '@idx/protocol/config-review';
 import type { FileDiff } from '@idx/protocol/schemas';
 import type { Log } from '../context.js';
+import { gitReadEnv, guardArgs } from '../git/safe-git.js';
 import { applyOps, type FileOp } from '../review/file-ops.js';
 import { describe as describeDiff, hunkHashes, hunkLines, splitHunks } from '../review/hunks.js';
 import { type Content, UNDO_DIR, UndoStore } from '../review/undo-store.js';
@@ -51,9 +52,12 @@ interface Pending {
 const MANIFEST = 'manifest.json';
 const PENDING_PREFIX = 'pending-';
 
-function run(args: string[], cwd: string, maxBuffer: number): Promise<{ code: number; stdout: Buffer }> {
+async function run(args: string[], cwd: string, maxBuffer: number): Promise<{ code: number; stdout: Buffer }> {
+  // IDX-1411: the folder's own config can name programs (fsmonitor, filters); a host read never runs them.
+  const env = await gitReadEnv(cwd);
+  if (env === null) return { code: -1, stdout: Buffer.from('') }; // could not list the folder's programs: no git, "unknown"
   return new Promise((done) => {
-    execFile('git', args, { cwd, encoding: 'buffer', maxBuffer, timeout: DIFFS.gitTimeoutMs }, (err, stdout) => {
+    execFile('git', guardArgs(args), { cwd, env, encoding: 'buffer', maxBuffer, timeout: DIFFS.gitTimeoutMs }, (err, stdout) => {
       const code = err === null ? 0 : typeof (err as { code?: unknown }).code === 'number' ? (err as { code: number }).code : -1;
       done({ code, stdout: Buffer.isBuffer(stdout) ? stdout : Buffer.from('') });
     });

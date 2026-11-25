@@ -12,7 +12,7 @@ import type { SnapshotService, TurnOwner } from '../snapshots/snapshot-service.j
 import type { RevertDetail, TurnSnapshots } from '../sessions/turn-snapshots.js';
 import { revertHunk, parseHunks } from '../sessions/turn-snapshots.js';
 import { applyOps, type FileOp } from './file-ops.js';
-import { generatedByAttribute, gitRead, headBlob, mapInOrder, relativeToFolder, repoInfo, statusEntries } from './git-read.js';
+import { GitCouldNotCheck, generatedByAttribute, gitRead, headBlob, mapInOrder, relativeToFolder, repoInfo, statusEntries } from './git-read.js';
 import { describe as describeDiff, hunkHashes, hunkLines, splitHunks } from './hunks.js';
 import { ReviewStore, type NoteEntry } from './review-store.js';
 import { folderPath, PathRefused, realFolder } from './safe-path.js';
@@ -171,7 +171,8 @@ export class ReviewService {
   /** "Since last commit": `git status` in the chat's folder, each file's bytes now against its bytes at HEAD. Read-only. */
   private async changesCommit(s: { id: string; projectId: string; cwd: string }, ws: boolean, chatFiles: string[]): Promise<SessionChangesResult> {
     const none = (unavailable?: string): SessionChangesResult => ({ source: 'git', files: [], base: { label: '', at: null, sha: null }, chatFiles, truncated: false, ...(unavailable === undefined ? {} : { unavailable }) });
-    const info = await repoInfo(s.cwd);
+    let info: Awaited<ReturnType<typeof repoInfo>>;
+    try { info = await repoInfo(s.cwd); } catch (err) { if (err instanceof GitCouldNotCheck) return none(REVIEW.copy.scopeDisabled.couldNotCheck); throw err; }
     if (!info) return none(REVIEW.copy.scopeDisabled.notGit);
     const base: ChangesBase = { label: info.head === null ? 'No commits yet' : `HEAD ${info.head.slice(0, 7)}`, at: null, sha: info.head };
     // IDX-1349: the commit time and the status are independent reads: both at once.
@@ -269,7 +270,8 @@ export class ReviewService {
 
   private async revertCommit(s: { id: string; projectId: string; cwd: string }, rel: string, hunk: number | undefined, hunkHash: string | undefined): Promise<{ path: string; reverted: 'file' | 'hunk'; undoToken: string }> {
     const E = REVIEW.copy.revertErrors;
-    const info = await repoInfo(s.cwd);
+    let info: Awaited<ReturnType<typeof repoInfo>>;
+    try { info = await repoInfo(s.cwd); } catch (err) { if (err instanceof GitCouldNotCheck) throw conflict(REVIEW.copy.scopeDisabled.couldNotCheck); throw err; }
     if (!info) throw conflict(E.notGit);
     const folder = realFolder(s.cwd);
     const abs = join(folder, rel);
