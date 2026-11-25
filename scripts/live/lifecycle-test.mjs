@@ -223,7 +223,8 @@ try {
     check('mac8: the two busy chats are never stopped, even over the limit', stillWorking && heldLive, { live: liveChatGroups().length, statuses: busy.map((b) => l.find((s) => s.id === b.id)?.status) });
     for (const b of busy) await host.call('processes.stop', { sessionId: b.id }).catch(() => undefined);
     sim({});
-    await until('limit recovers to 3', async () => ((await view()).maxLive === 3 ? true : null), 20_000).then(() => check('mac8: when pressure ends the limit comes back to 3', true, {}), (e) => check('mac8: when pressure ends the limit comes back to 3', false, String(e)));
+    const recovered = await until('limit recovers to 3', async () => ((await view()).maxLive === 3 ? view() : null), 20_000).catch(async () => view());
+    check('mac8: when pressure ends the limit comes back to 3', recovered.maxLive === 3 && recovered.budget.pressure === 'normal', { maxLive: recovered.maxLive, pressure: recovered.budget.pressure });
   } else if (AUTO) {
     // Automatic: the budget decides. Plentiful memory keeps idle chats; an explicit Settings choice wins; pressure sheds.
     const view = async () => host.call('processes.list', {});

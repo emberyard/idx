@@ -150,6 +150,14 @@ export function chatSlots(maxLive: number, agentTerminals: number): number {
   return Math.max(1, maxLive - Math.max(0, agentTerminals));
 }
 
+/**
+ * IDX-1446: warn before one more agent starts? Only at critical pressure, only when the agents running (chat CLIs + agent terminal
+ * tabs) already fill the limit, and once per cooldown. It only warns: the start goes ahead, and nothing busy is ever stopped.
+ */
+export function shouldWarnLowMemory(b: Pick<Budget, 'pressure' | 'maxLive'>, agents: number, now: number, lastWarnedAt: number, cooldownMs: number = CHAT_PROCESSES.lowMemory.cooldownMs): boolean {
+  return b.pressure === 'critical' && agents >= b.maxLive && now - lastWarnedAt >= cooldownMs;
+}
+
 /** IDX-1446: resident memory of each process group whose leader pid is given (the agent terminal tabs' shells), from `ps`. */
 export async function readGroupMemory(pids: readonly number[], ps: () => Promise<PsRow[]> = readPs): Promise<Array<{ rssBytes: number }>> {
   if (pids.length === 0) return [];

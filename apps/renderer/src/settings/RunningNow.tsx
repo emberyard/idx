@@ -20,7 +20,8 @@ export function budgetSentence(d: RunningProcesses): string {
     : b.pressure !== 'normal' ? `${idle} because memory is tight right now.`
     : b.automatic ? `${idle} while memory is plentiful.` : `${idle}.`;
   if (b.totalBytes <= 0) return `At most ${d.maxLive} chats run at once; starting another stops the one used longest ago. ${tail}`;
-  return `Up to ${d.maxLive} chats can stay live on this Mac (using about ${gbWords(b.maxBytes)} of ${gbWords(b.totalBytes)}). ${tail}`;
+  const terms = b.agentTerminals ? ` ${CHAT_PROCESSES.terminalsShare(b.agentTerminals)}` : ''; // IDX-1446
+  return `Up to ${d.maxLive} ${d.maxLive === 1 ? 'chat' : 'chats'} can stay live on this Mac (using about ${gbWords(b.maxBytes)} of ${gbWords(b.totalBytes)}).${terms} ${tail}`;
 }
 
 /**

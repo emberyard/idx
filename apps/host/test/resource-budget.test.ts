@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHAT_PROCESSES } from '@idx/protocol/config';
-import { computeBudget, defaultBudgetConfig, floorFor, parsePressureLevel, parseVmStat, ResourceBudget, type MachineState } from '../src/proc/resource-budget.js';
+import { chatSlots, computeBudget, defaultBudgetConfig, floorFor, parsePressureLevel, parseVmStat, ResourceBudget, shouldWarnLowMemory, type MachineState } from '../src/proc/resource-budget.js';
 import { pickStops } from '../src/sessions/chat-lifecycle.js';
 
 const MB = 1024 * 1024;
@@ -182,5 +182,52 @@ describe('small Macs (IDX-1445, bug-bash #10): Automatic follows the RAM instead
     expect(plan.overCap.sort()).toEqual(['idle1', 'idle2']);
     expect(plan.overCap).not.toContain('busy1');
     expect(plan.overCap).not.toContain('busy2');
+  });
+});
+
+describe('Claude terminals count in the budget (IDX-1446, bug-bash #21)', () => {
+  it('ten Claude terminals on an 8 GB Mac leave one chat slot, not ten more', () => {
+    const b = computeBudget({ machine: mac(8, 3.5), liveChats: none, agentTerminals: Array.from({ length: 10 }, () => ({ rssBytes: 300 * MB })) });
+    expect(b.agentTerminals).toBe(10);
+    expect(chatSlots(b.maxLive, b.agentTerminals)).toBe(1);
+    // The one slot goes to the most recently used chat; every other idle chat CLI is over the limit.
+    const slots = chatSlots(b.maxLive, b.agentTerminals);
+    const idle = [{ id: 'front', lastUsed: 9, idleMs: 0 }, { id: 'old1', lastUsed: 1, idleMs: 9e5 }, { id: 'old2', lastUsed: 2, idleMs: 9e5 }];
+    expect(pickStops(idle, { idleStopMs: 0, maxLive: slots }).overCap.sort()).toEqual(['old1', 'old2']);
+    // A busy chat holds the slot itself and is never stopped; the idle ones stop (they resume on the next message).
+    const withBusy = [...idle, { id: 'busy', lastUsed: 0, idleMs: 9e5, busy: 'working' }];
+    const plan = pickStops(withBusy, { idleStopMs: 0, maxLive: slots });
+    expect(plan.overCap).not.toContain('busy');
+    expect(plan.overCap.sort()).toEqual(['front', 'old1', 'old2']);
+  });
+
+  it('terminal memory sits outside "available", like a running chat: it counts as room, not against it', () => {
+    const without = computeBudget({ machine: mac(16, 3.5), liveChats: none });
+    const withTabs = computeBudget({ machine: mac(16, 3.5), liveChats: none, agentTerminals: [{ rssBytes: GB }, { rssBytes: GB }] });
+    expect(withTabs.maxLive).toBeGreaterThan(without.maxLive);
+    expect(chatSlots(withTabs.maxLive, 2)).toBe(withTabs.maxLive - 2);
+  });
+
+  it('chatSlots never drops below 1', () => {
+    expect(chatSlots(4, 0)).toBe(4);
+    expect(chatSlots(4, 3)).toBe(1);
+    expect(chatSlots(2, 9)).toBe(1);
+  });
+
+  it('ResourceBudget reads the agent tabs and their memory at each refresh', async () => {
+    let tabs = [{ pid: 11 }, { pid: 12 }];
+    const b = new ResourceBudget({ machine: async () => mac(8, 3.5), chats: async () => [], terminals: () => tabs, terminalMemory: async (pids) => pids.map(() => ({ rssBytes: 300 * MB })) });
+    expect((await b.refresh()).agentTerminals).toBe(2);
+    tabs = [];
+    expect((await b.refresh()).agentTerminals).toBe(0);
+  });
+
+  it('warns before another agent starts only at critical pressure with the limit full, once per cooldown', () => {
+    const crit = { pressure: 'critical' as const, maxLive: 1 };
+    expect(shouldWarnLowMemory(crit, 1, 1_000_000, Number.NEGATIVE_INFINITY)).toBe(true);
+    expect(shouldWarnLowMemory(crit, 0, 1_000_000, Number.NEGATIVE_INFINITY)).toBe(false);
+    expect(shouldWarnLowMemory({ pressure: 'warn', maxLive: 1 }, 5, 1_000_000, Number.NEGATIVE_INFINITY)).toBe(false);
+    expect(shouldWarnLowMemory(crit, 3, 1_000_000, 1_000_000 - CHAT_PROCESSES.lowMemory.cooldownMs + 1)).toBe(false);
+    expect(shouldWarnLowMemory(crit, 3, 1_000_000, 1_000_000 - CHAT_PROCESSES.lowMemory.cooldownMs)).toBe(true);
   });
 });

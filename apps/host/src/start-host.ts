@@ -72,7 +72,7 @@ import { visibleSessionIds } from './sessions/visible-sessions.js';
 import { onRowProblem } from './util/tolerant.js';
 import { reapOrphans } from './sessions/orphans.js';
 import { ChildRegistry } from './proc/child-registry.js';
-import { ResourceBudget, chatSlots, simFromEnv } from './proc/resource-budget.js';
+import { ResourceBudget, chatSlots, shouldWarnLowMemory, simFromEnv } from './proc/resource-budget.js';
 import type { ChatLifecycleSettings } from './sessions/chat-lifecycle.js';
 import { children } from '@idx/protocol/proc';
 import { ChatAgentsService } from './chat-agents/chat-agents-service.js';
@@ -694,7 +694,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     // IDX-1446: critical pressure and the agents running already fill the limit: say so before one more starts (never blocks).
     const b = budget.current();
     const agents = liveChatCount() + agentTabs().length;
-    if (b.pressure !== 'critical' || agents < b.maxLive || now() - lowMemoryAt < CHAT_PROCESSES.lowMemory.cooldownMs) return;
+    if (!shouldWarnLowMemory(b, agents, now(), lowMemoryAt)) return;
     lowMemoryAt = now();
     deps.broadcast('memory.low', { agents, maxLive: b.maxLive });
   });
@@ -1405,7 +1405,12 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     deps, server, profiles, accounts, projects, sessions, labs, version: HOST_VERSION,
     // IDX-38: real CLIs → Gemini chats over ACP; the fake-driver/test host keeps terminal-only Gemini.
     ...(options.claudePreflight ? { geminiCli } : {}),
-  }, { onTerminalOpened: (projectId) => { usage.recordEvent('terminal', 'terminal.open', { projectId }); }, ...options.subsystemE }));
+  }, {
+    onTerminalOpened: (projectId) => { usage.recordEvent('terminal', 'terminal.open', { projectId }); },
+    // IDX-1446: a Claude terminal is an agent like a chat: warn first at critical memory, then stop idle chat CLIs over the limit.
+    onAgentTerminal: (phase) => (phase === 'before' ? lifecycle.beforeAgentStart?.() : sessions.makeRoom()),
+    ...options.subsystemE,
+  }));
   terminalCount = () => subsystemE.terminals.count;
   agentTabs = () => subsystemE.terminals.agentTabs();
   liveChatCount = () => sessions.liveChats().length;

@@ -33,6 +33,18 @@ const last = () => { const p = FakePty.spawned.at(-1); if (!p) throw new Error('
 beforeEach(() => { FakePty.reset(); events = []; clock = 1_000 })
 
 describe('TerminalService', () => {
+  it('IDX-1446: agentTabs lists the open tabs that run a Claude terminal chat or a handoff, not plain shells or closed tabs', async () => {
+    const svc = make()
+    await svc.open({ ...params, terminalId: 'shell' })
+    await svc.open({ ...params, terminalId: 'c1', launch: { type: 'claude' } })
+    await svc.open({ ...params, terminalId: 'c2', launch: { type: 'claude-handoff', sessionId: 's1' } })
+    await svc.open({ ...params, terminalId: 'cmd', launch: { type: 'command', file: 'ls', args: [] } })
+    expect(svc.agentTabs().map((t) => t.id).sort()).toEqual(['c1', 'c2'])
+    expect(svc.agentTabs().every((t) => typeof t.pid === 'number')).toBe(true)
+    svc.close('c1')
+    expect(svc.agentTabs().map((t) => t.id)).toEqual(['c2'])
+  })
+
   it('spawns a login shell at the requested size with profile env', async () => {
     const svc = make()
     const r = await svc.open({ ...params, profileId: 'bedrock' })
