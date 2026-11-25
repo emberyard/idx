@@ -64,7 +64,9 @@ export function main(argv, env = process.env, log = console.log) {
   // gitleaks always reads a .gitleaksignore (finding fingerprints) from the folder it scans, whatever -i says: one would silence findings
   // outside .gitleaks.toml, so any such file (committed, untracked or ignored at the root) stops the scan.
   let ignores = [];
-  try { ignores = execFileSync('git', ['-C', repo, 'ls-files', '-z', '-c', '-o', '--', '.gitleaksignore', '**/.gitleaksignore'], { encoding: 'utf8' }).split('\0').filter(Boolean); } catch { /* not a git repo: the base check below says so */ }
+  // Tracked and untracked-not-ignored, by pathspec (fast: -o with --exclude-standard never walks node_modules); an ignored one at the root by stat.
+  const ls = (extra) => execFileSync('git', ['-C', repo, 'ls-files', '-z', ...extra, '--', ':(glob)**/.gitleaksignore'], { encoding: 'utf8' }).split('\0').filter(Boolean);
+  try { ignores = [...ls(['-c']), ...ls(['-o', '--exclude-standard'])]; } catch { /* not a git repo: the base check below says so */ }
   if (existsSync(join(repo, '.gitleaksignore'))) ignores.push('.gitleaksignore');
   if (ignores.length) { log(`secret scan: ${[...new Set(ignores)].join(', ')} found: allowing is only in .gitleaks.toml (one file, its rule, the exact value); remove it, nothing was scanned`); return 2; }
   if (!full) {
