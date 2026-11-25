@@ -270,7 +270,7 @@ async function main(): Promise<void> {
       }),
       isPidAlive: (pid) => isPidAlive(pid),
       killPid: (pid, signal) => { try { process.kill(pid, signal); } catch { /* already gone */ } },
-      proveHost: (port, token) => proveHost(port, token, C.HOST_PING_TIMEOUT_MS),
+      proveHost: (port, pid, token) => proveHost(port, pid, token, C.HOST_PING_TIMEOUT_MS),
       ping: (endpoint) => pingHost(endpoint, C.HOST_PING_TIMEOUT_MS, protocolClientFactory),
       now: Date.now,
       log: createLogger('host'),

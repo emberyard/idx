@@ -34,6 +34,7 @@ function setup(overrides: Partial<SupervisorDeps> = {}) {
     waitForLock: async (pid) => (pid === undefined ? null : { pid, port: 4000 + pid, token: `t${pid}` }),
     isPidAlive: () => false,
     killPid: vi.fn(),
+    proveHost: async () => true,
     ping: async () => true,
     now: () => clock,
     log: () => {},
@@ -57,7 +58,7 @@ describe('HostSupervisor', () => {
   });
 
   it('IDX-1334: a spawned host is reached with the token this desktop gave it, not one from the lockfile', async () => {
-    const { sup } = setup({ hostToken: () => 'mine', waitForLock: async (pid) => (pid === undefined ? null : { pid, port: 4000 + pid }) });
+    const { sup } = setup({ hostToken: () => 'mine', proveHost: async () => true, waitForLock: async (pid) => (pid === undefined ? null : { pid, port: 4000 + pid }) });
     await expect(sup.start()).resolves.toEqual({ port: 4100, token: 'mine' });
   });
 
@@ -82,7 +83,7 @@ describe('HostSupervisor', () => {
     const killPid = vi.fn((_pid: number, signal: string) => { if (signal === 'SIGKILL') alive = false; });
     const ping = vi.fn(async () => true);
     const { sup, children } = setup({
-      hostToken: () => 'mine', proveHost: async () => false, readLock: async () => ({ pid: 42, port: 4200 }), isPidAlive: (pid) => (pid === 42 ? alive : false), killPid, ping,
+      hostToken: () => 'mine', proveHost: async (port) => port !== 4200, readLock: async () => ({ pid: 42, port: 4200 }), isPidAlive: (pid) => (pid === 42 ? alive : false), killPid, ping,
       waitForLock: async (pid) => (pid === undefined ? null : { pid, port: 4000 + pid }),
     });
     const started = sup.start();
@@ -94,17 +95,49 @@ describe('HostSupervisor', () => {
 
   it('IDX-1411: no proveHost wired means no adoption with this desktop\'s own token', async () => {
     const ping = vi.fn(async () => true);
-    const { sup } = setup({ hostToken: () => 'mine', readLock: async () => ({ pid: 42, port: 4200 }), isPidAlive: (pid) => pid === 42, killPid: () => undefined, ping, waitForLock: async (pid) => (pid === undefined ? null : { pid, port: 4000 + pid }) });
-    const started = sup.start();
+    const { sup } = setup({ hostToken: () => 'mine', proveHost: undefined, readLock: async () => ({ pid: 42, port: 4200 }), isPidAlive: (pid) => pid === 42, killPid: () => undefined, ping, waitForLock: async (pid) => (pid === undefined ? null : { pid, port: 4000 + pid }) });
+    void sup.start();
     await vi.advanceTimersByTimeAsync(5_000);
-    await started;
     expect(ping).not.toHaveBeenCalled();
   });
 
-  it('IDX-1334: an older host whose lockfile still has its token is adopted (upgrade with the old host running)', async () => {
-    const { sup, children } = setup({ hostToken: () => 'mine', readLock: async () => ({ pid: 42, port: 4200, token: 'legacy' }), isPidAlive: () => true });
-    await expect(sup.start()).resolves.toEqual({ port: 4200, token: 'legacy' });
-    expect(children).toHaveLength(0);
+  it('IDX-1411: a host with an old-style token in its lockfile is not adopted without proof: stopped and replaced', async () => {
+    let alive = true;
+    const killPid = vi.fn((_pid: number, signal: string) => { if (signal === 'SIGKILL') alive = false; });
+    const ping = vi.fn(async () => true);
+    const proveHost = vi.fn(async (port: number) => port !== 4200);
+    const { sup } = setup({ hostToken: () => 'mine', proveHost, readLock: async () => ({ pid: 42, port: 4200, token: 'legacy' }), isPidAlive: (pid) => (pid === 42 ? alive : false), killPid, ping, waitForLock: async (pid) => (pid === undefined ? null : { pid, port: 4000 + pid }) });
+    const started = sup.start();
+    await vi.advanceTimersByTimeAsync(5_000);
+    await expect(started).resolves.toEqual({ port: 4100, token: 'mine' });
+    expect(killPid).toHaveBeenCalledWith(42, 'SIGTERM');
+    expect(proveHost).toHaveBeenCalledWith(4200, 42, 'mine');
+    expect(ping).not.toHaveBeenCalledWith({ port: 4200, token: 'legacy' });
+  });
+
+  it('IDX-1411: a lockfile written by a forger for the child pid is never trusted: no proof, no token sent, child killed', async () => {
+    const proveHost = vi.fn(async () => false);
+    const ping = vi.fn(async () => true);
+    const { sup, children } = setup({ hostToken: () => 'mine', proveHost, ping, waitForLock: async (pid) => (pid === undefined ? null : { pid, port: 9999, token: 'x' }) });
+    let ready = false;
+    sup.onReady(() => { ready = true; });
+    void sup.start();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(proveHost).toHaveBeenCalledWith(9999, 100, 'mine');
+    expect(proveHost.mock.calls.length).toBeGreaterThan(1); // retried until the deadline
+    expect(ready).toBe(false);
+    expect(ping).not.toHaveBeenCalled();
+    expect(children[0]?.signals).toContain('SIGKILL');
+  });
+
+  it('IDX-1411: a spawned host that proves itself is used with this desktop\'s token, not the lockfile\'s', async () => {
+    let tries = 0;
+    const proveHost = vi.fn(async () => ++tries >= 3);
+    const { sup } = setup({ hostToken: () => 'mine', proveHost, waitForLock: async (pid) => (pid === undefined ? null : { pid, port: 4321, token: 'forged' }) });
+    const started = sup.start();
+    await vi.advanceTimersByTimeAsync(2_000);
+    await expect(started).resolves.toEqual({ port: 4321, token: 'mine' });
+    expect(proveHost).toHaveBeenLastCalledWith(4321, 100, 'mine');
   });
 
   it('spawns when the lockfile host is dead and resolves with the new lockfile endpoint', async () => {

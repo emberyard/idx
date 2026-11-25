@@ -81,9 +81,11 @@ describe('IDX-1411: /health proves the token without sending it', () => {
     server = await startRpcServer({ host: '127.0.0.1', port: 0, token: TOKEN });
     const nonce = newProofNonce();
     const withNonce = await (await fetch(`http://127.0.0.1:${server.port}/health?nonce=${nonce}`)).json() as { proof?: string };
-    expect(withNonce.proof).toBe(hostProof(TOKEN, nonce));
-    expect(proofMatches(TOKEN, nonce, withNonce.proof)).toBe(true);
-    expect(proofMatches('other-token-0123456789', nonce, withNonce.proof)).toBe(false);
+    expect(withNonce.proof).toBe(hostProof(TOKEN, nonce, server.port, process.pid));
+    expect(proofMatches(TOKEN, nonce, server.port, process.pid, withNonce.proof)).toBe(true);
+    expect(proofMatches('other-token-0123456789', nonce, server.port, process.pid, withNonce.proof)).toBe(false);
+    expect(proofMatches(TOKEN, nonce, server.port + 1, process.pid, withNonce.proof)).toBe(false);
+    expect(proofMatches(TOKEN, nonce, server.port, process.pid + 1, withNonce.proof)).toBe(false);
     expect(JSON.stringify(withNonce)).not.toContain(TOKEN);
     const none = await (await fetch(`http://127.0.0.1:${server.port}/health`)).json() as { proof?: string };
     expect(none.proof).toBeUndefined();

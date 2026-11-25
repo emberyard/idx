@@ -1,6 +1,8 @@
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer, type Server } from 'node:net';
+import http from 'node:http';
+import { connect, createServer, type Server } from 'node:net';
+import { hostProof } from '@idx/protocol/host-proof';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -46,7 +48,7 @@ describe('adopting a host from host.json', () => {
       waitForLock: async () => null,
       isPidAlive: (pid) => isPidAlive(pid),
       killPid: () => undefined,
-      proveHost: (port, token) => proveHost(port, token, 800),
+      proveHost: (port, pid, token) => proveHost(port, pid, token, 800),
       ping: (e) => pingHost(e, 800, protocolClientFactory),
       now: Date.now,
       log: () => undefined,
@@ -63,19 +65,50 @@ describe('adopting a host from host.json', () => {
 });
 
 describe('proveHost', () => {
-  it('accepts a listener that answers the nonce with the HMAC of the token, rejects any other', async () => {
-    const { createServer: http } = await import('node:http');
-    const { hostProof } = await import('@idx/protocol/host-proof');
-    const make = (tok: string) => http((req, res) => {
-      const nonce = new URL(req.url ?? '/', 'http://x').searchParams.get('nonce') ?? '';
-      res.setHeader('content-type', 'application/json');
-      res.end(JSON.stringify({ ok: true, proof: hostProof(tok, nonce) }));
+  const { createServer: httpServer } = http;
+  const listen = async (s: http.Server): Promise<number> => new Promise((r) => { s.listen(0, '127.0.0.1', () => { r((s.address() as { port: number }).port); }); });
+  /** A fake host: signs with ITS port and pid, like the real server. */
+  const fakeHost = (tok: string, pid: number): http.Server => httpServer((req, res) => {
+    const nonce = new URL(req.url ?? '/', 'http://x').searchParams.get('nonce') ?? '';
+    res.setHeader('content-type', 'application/json');
+    res.end(JSON.stringify({ ok: true, proof: hostProof(tok, nonce, req.socket.localPort ?? 0, pid) }));
+  });
+  const servers: Array<http.Server | Server> = [];
+  afterEach(() => { for (const s of servers.splice(0)) s.close(); });
+
+  it('accepts the host that holds the token on that port and pid, rejects any other token, pid or port', async () => {
+    const good = fakeHost(FULL, 4242); const bad = fakeHost('another-token-0123456789abcdef', 4242);
+    servers.push(good, bad);
+    const gp = await listen(good); const bp = await listen(bad);
+    expect(await proveHost(gp, 4242, FULL, 800)).toBe(true);
+    expect(await proveHost(gp, 4243, FULL, 800)).toBe(false);
+    expect(await proveHost(bp, 4242, FULL, 800)).toBe(false);
+  });
+
+  it('rejects a TCP relay in front of the real host (the host signed its own port, not the relay\'s)', async () => {
+    const real = fakeHost(FULL, 4242); servers.push(real);
+    const realPort = await listen(real);
+    const relay = createServer((c) => {
+      const up = connect(realPort, '127.0.0.1');
+      c.pipe(up); up.pipe(c);
+      c.on('error', () => up.destroy()); up.on('error', () => c.destroy());
     });
-    const good = make(FULL); const bad = make('another-token-0123456789abcdef');
-    const port = async (s: ReturnType<typeof make>): Promise<number> => new Promise((r) => { s.listen(0, '127.0.0.1', () => { r((s.address() as { port: number }).port); }); });
-    try {
-      expect(await proveHost(await port(good), FULL, 800)).toBe(true);
-      expect(await proveHost(await port(bad), FULL, 800)).toBe(false);
-    } finally { good.close(); bad.close(); }
+    servers.push(relay);
+    const relayPort = await new Promise<number>((r) => { relay.listen(0, '127.0.0.1', () => { r((relay.address() as { port: number }).port); }); });
+    expect(await proveHost(realPort, 4242, FULL, 800)).toBe(true);
+    expect(await proveHost(relayPort, 4242, FULL, 800)).toBe(false);
+  });
+
+  it('gives up at a hard total deadline even when the listener keeps dripping bytes', async () => {
+    const slow = httpServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      const t = setInterval(() => { res.write(' '); }, 50);
+      res.on('close', () => { clearInterval(t); });
+    });
+    servers.push(slow);
+    const port = await listen(slow);
+    const t0 = Date.now();
+    expect(await proveHost(port, 1, FULL, 400)).toBe(false);
+    expect(Date.now() - t0).toBeLessThan(1500);
   });
 });

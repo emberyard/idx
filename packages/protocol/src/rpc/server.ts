@@ -224,7 +224,8 @@ export async function startRpcServer(opts: RpcServerOptions): Promise<RpcServer>
       delete body.token;
       // IDX-1411: a caller that sent a nonce is shown that this host holds the full token (HMAC, the token never leaves).
       const nonce = url.searchParams.get(HOST_PROOF.param);
-      if (nonce !== null && HOST_PROOF.noncePattern.test(nonce)) body[HOST_PROOF.field] = hostProof(opts.token, nonce);
+      const listening = req.socket.localPort;
+      if (nonce !== null && HOST_PROOF.noncePattern.test(nonce) && listening !== undefined) body[HOST_PROOF.field] = hostProof(opts.token, nonce, listening, process.pid);
       if (!healthOk(JSON.stringify(body))) body.ok = body.ok === true;
       sendJson(res, body.ok === true ? 200 : 503, body);
       return;
