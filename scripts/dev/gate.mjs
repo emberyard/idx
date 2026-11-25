@@ -9,7 +9,8 @@
 //      vitest `related` / jest `--findRelatedTests`, the whole import graph); a changed file outside the packages pulls in the tests that
 //      name it; minus the daily-only tests of scripts/ci/test-tiers.json; plus the SAFETY entries whose paths changed.
 //      A failed package group runs once more on its own (timing tests fail falsely on a loaded Mac); it fails only if both runs fail.
-//   5. IDX-1332, whatever files changed: the ALWAYS set of scripts/ci/test-tiers.json: the custom lint rules (raw controls, motion, icons)
+//   5. IDX-1416: a secret scan (gitleaks, .gitleaks.toml) of the branch commits; the whole history is a safety entry, so daily.
+//   6. IDX-1332, whatever files changed: the ALWAYS set of scripts/ci/test-tiers.json: the custom lint rules (raw controls, motion, icons)
 //      and the tests that read the whole source tree or pin a repo-wide count (wording, look, kit and source guards; the migration count
 //      and fingerprints). One hop never selects them, so 54 guard failures and 5 raw buttons reached dev unseen on 21-22 Nov.
 // Everything else (full suites, meta-tests, drift, live suites) is daily or pre-stable.
@@ -236,6 +237,8 @@ async function main(argv) {
     safety = safetyFor(all, tiers);
     console.log(`gate: ${all.length} changed file(s) against ${base}`);
     if (title) await step('PR title has a ticket key', async () => ({ ok: KEY.test(title), out: KEY.test(title) ? '' : `no key like IDX-12 in: ${title}` }));
+    // IDX-1416: no key or token in what the branch brings (gitleaks over base..HEAD, under a second; skips with one line where gitleaks is missing).
+    await step('secret scan (gitleaks): the branch commits', () => sh('node', [join(root, 'scripts/ci/secret-scan.mjs'), '--base', base], root));
     // Not a refusal: the merge script (local-gate.sh) checks a local merge of the PR head onto the current dev, so a branch behind dev is fine.
     try { execFileSync('git', ['-C', root, 'merge-base', '--is-ancestor', base, 'HEAD']); console.log('note: the branch contains the dev tip'); }
     catch { console.log(`note: the branch is behind ${base}; these checks see the branch alone (local-gate.sh checks the merge with the current dev)`); }

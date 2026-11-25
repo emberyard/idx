@@ -176,6 +176,28 @@
       ]
     },
     {
+      "name": "secret-scan",
+      "why": "IDX-1416: no key or token is committed. The gate scans each branch's own commits (gate.mjs, check:pr); this entry scans the whole history (about 9 s), daily and whenever the scanner or its allowlist changes",
+      "paths": [
+        ".gitleaks.toml",
+        "scripts/ci/secret-scan.mjs",
+        "scripts/ci/secret-scan.test.mjs"
+      ],
+      "commands": [
+        [
+          "node",
+          "--test",
+          "scripts/ci/secret-scan.test.mjs"
+        ],
+        [
+          "node",
+          "scripts/ci/secret-scan.mjs",
+          "--full"
+        ]
+      ],
+      "tests": []
+    },
+    {
       "name": "personal-strings",
       "why": "no name, personal domain, real user path or e-mail in shipped source",
       "paths": [
