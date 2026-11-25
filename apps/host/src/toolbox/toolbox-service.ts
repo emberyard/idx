@@ -262,9 +262,9 @@ export class ToolboxService {
   }
 
   /** True only for a gateway agent that is not already handed the server another way. */
-  handsServer(kind: string): boolean {
+  handsServer(kind: string, chatId?: string): boolean {
     if (!agentGetsGateway(kind) || (ORCH_MCP.serverAgents as readonly string[]).includes(kind)) return false;
-    return this.hasGatewayWork(kind);
+    return this.hasGatewayWork(kind, chatId);
   }
 
   readNames(chatId: string, kind: string): string[] {
@@ -298,7 +298,7 @@ export class ToolboxService {
     if (!session) return { text: TOOLBOX.copy.noCaller, isError: true };
     const cat = this.load();
     const off = cat.chatOff[chatId] ?? [];
-    if (tool === TOOLBOX_COMPAT.secretTool) return this.readSecret(cat, session.kind, chatId, args);
+    if (tool === TOOLBOX_COMPAT.secretTool) return this.readSecret(cat, session.kind, chatId, args, off, session.projectId);
     const exposed = exposeTools(cat.items, session.kind, off, session.projectId);
     const hit = matchExposed(exposed, tool);
     if (!hit) return { text: this.hiddenReason(cat, session.kind, off, tool, session.projectId), isError: true };
@@ -329,7 +329,7 @@ export class ToolboxService {
   }
 
   private hiddenReason(cat: ToolboxCatalogue, kind: string, off: readonly string[], tool: string, projectId: string | null): string {
-    const named = cat.items.find((item) => item.kind === 'server' && item.trusted === false && tool.includes(item.name.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 12)));
+    const named = cat.items.find((item) => item.kind === 'server' && item.trusted === false && inChatProject(item, projectId) && tool.includes(item.name.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 12)));
     if (named) return TOOLBOX_COMPAT.copy.confirmFirst;
     if (!agentGetsGateway(kind) && tool.startsWith(TOOLBOX.prefix) && tool !== TOOLBOX.skillsList && tool !== TOOLBOX.skillLoad && tool !== TOOLBOX_COMPAT.secretTool) {
       return TOOLBOX_COMPAT.cell('toolServers', kind).why;
@@ -341,14 +341,14 @@ export class ToolboxService {
     return TOOLBOX.copy.offForAgent;
   }
 
-  private async readSecret(cat: ToolboxCatalogue, agent: string, chatId: string, args: Record<string, unknown>): Promise<{ text: string; isError: boolean }> {
+  private async readSecret(cat: ToolboxCatalogue, agent: string, chatId: string, args: Record<string, unknown>, off: readonly string[], projectId: string | null): Promise<{ text: string; isError: boolean }> {
     const blocked = refusalFor(agent, 'store');
     if (blocked) return { text: blocked, isError: true };
     const name = typeof args.name === 'string' ? args.name : '';
     if (!storeArgv('x {name}', name)) return { text: TOOLBOX_COMPAT.copy.secretName, isError: true };
-    const store = cat.items.find((item) => item.secretStore && item.trusted === true && agentOn(item, agent) && item.command);
+    const store = cat.items.find((item) => item.secretStore && item.trusted === true && agentOn(item, agent) && item.command && !off.includes(item.id) && inChatProject(item, projectId));
     if (!store) {
-      const waiting = cat.items.find((item) => item.secretStore && item.trusted !== true);
+      const waiting = cat.items.find((item) => item.secretStore && item.trusted !== true && inChatProject(item, projectId));
       return { text: waiting ? TOOLBOX_COMPAT.copy.confirmFirst : TOOLBOX_COMPAT.copy.noStore, isError: true };
     }
     const grants = cat.grants ?? {};

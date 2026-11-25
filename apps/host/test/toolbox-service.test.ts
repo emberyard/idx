@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TOOLBOX } from '@idx/protocol/config-toolbox';
+import { TOOLBOX_COMPAT } from '@idx/protocol/config-toolbox-compat';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ToolboxService } from '../src/toolbox/toolbox-service.js';
 import { QuietFiles } from '../src/trust/quiet-files.js';
@@ -288,5 +289,29 @@ describe('toolbox catalogue', () => {
     expect(await box.handle('tb_alpha__ping', {}, 'chat-a')).toEqual({ text: 'pong', isError: false });
     expect(await box.handle('tb_glob__ping', {}, 'chat-a')).toEqual({ text: 'pong', isError: false });
     expect(await box.handle('tb_beta__ping', {}, 'chat-b')).toEqual({ text: 'pong', isError: false });
+  });
+  it('IDX-1411: a project A chat cannot run project B\'s secret store, and an untrusted project B server is not named to it', async () => {
+    let ran = 0;
+    const { box } = rig({
+      sessions: { get: (id) => ({ id, kind: 'claude', projectId: id === 'chat-b' ? 'pB' : 'pA' }) },
+      runStore: async () => { ran++; return { code: 0, stdout: 'supersecret-value\n' }; },
+      secretWaitMs: 50,
+    });
+    await box.add({ kind: 'server', name: 'Vault', scope: 'project', projectId: 'pB', command: 'op read {name}', store: true });
+    await box.trust(box.status().servers[0]!.id);
+    const refused = await box.handle('tb_secret', { name: 'GITHUB' }, 'chat-a');
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toBe(TOOLBOX_COMPAT.copy.noStore);
+    expect(ran).toBe(0);
+    await box.add({ kind: 'server', name: 'Hidden', scope: 'project', projectId: 'pB', command: process.execPath, args: [fixture] });
+    const leak = await box.handle('tb_hidden__ping', {}, 'chat-a');
+    expect(leak.text).not.toBe(TOOLBOX_COMPAT.copy.confirmFirst);
+  });
+
+  it('IDX-1411: handsServer counts project-scoped items for the chat that has them, not for another project', async () => {
+    const { box } = rig({ sessions: { get: (id) => ({ id, kind: 'acpx', projectId: id === 'chat-b' ? 'pB' : 'pA' }) } });
+    await box.add({ kind: 'skill', name: 'OnlyB', about: 'x', scope: 'project', projectId: 'pB', body: 'Do it.' });
+    expect(box.handsServer('acpx', 'chat-b')).toBe(true);
+    expect(box.handsServer('acpx', 'chat-a')).toBe(false);
   });
 });
