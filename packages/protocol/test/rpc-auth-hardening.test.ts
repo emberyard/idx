@@ -74,3 +74,22 @@ describe('host socket auth hardening', () => {
     expect(g.fail()).toEqual({ kind: 'now' });
   });
 });
+
+describe('IDX-1411: /health proves the token without sending it', () => {
+  it('answers a nonce with the HMAC of the full token; no nonce, no proof; the token is never in the body', async () => {
+    const { hostProof, proofMatches, newProofNonce } = await import('../src/host-proof.js');
+    server = await startRpcServer({ host: '127.0.0.1', port: 0, token: TOKEN });
+    const nonce = newProofNonce();
+    const withNonce = await (await fetch(`http://127.0.0.1:${server.port}/health?nonce=${nonce}`)).json() as { proof?: string };
+    expect(withNonce.proof).toBe(hostProof(TOKEN, nonce, server.port, process.pid));
+    expect(proofMatches(TOKEN, nonce, server.port, process.pid, withNonce.proof)).toBe(true);
+    expect(proofMatches('other-token-0123456789', nonce, server.port, process.pid, withNonce.proof)).toBe(false);
+    expect(proofMatches(TOKEN, nonce, server.port + 1, process.pid, withNonce.proof)).toBe(false);
+    expect(proofMatches(TOKEN, nonce, server.port, process.pid + 1, withNonce.proof)).toBe(false);
+    expect(JSON.stringify(withNonce)).not.toContain(TOKEN);
+    const none = await (await fetch(`http://127.0.0.1:${server.port}/health`)).json() as { proof?: string };
+    expect(none.proof).toBeUndefined();
+    const bad = await (await fetch(`http://127.0.0.1:${server.port}/health?nonce=zz`)).json() as { proof?: string };
+    expect(bad.proof).toBeUndefined();
+  });
+});
