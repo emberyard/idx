@@ -75,6 +75,7 @@ const toSlashCommands = (list: readonly CommandInfo[]): SlashCommand[] => list.m
 import { TurnSnapshots } from './turn-snapshots.js';
 import { ReviewService } from '../review/review-service.js';
 import type { ShipStore } from '../git/ship-store.js';
+import { shipHoldReason } from '../git/ship-hold.js';
 import { REVIEW } from '@idx/protocol/config-review';
 import { SnapshotService, type TurnOwner } from '../snapshots/snapshot-service.js';
 import type { SnapReason } from '../snapshots/shadow-store.js';
@@ -215,7 +216,7 @@ export interface SessionServiceDeps extends HostDeps {
    */
   readonly chatLaunch?: ((session: Session) => { env: Record<string, string>; idxServer?: IdxServerSpec | undefined } | null) | undefined;
   /** True when this agent should take the app server because the Toolbox has something for it, and it is not already on the server list. */
-  readonly toolboxHandsServer?: ((kind: string) => boolean) | undefined;
+  readonly toolboxHandsServer?: ((kind: string, chatId?: string) => boolean) | undefined;
   /** Slash commands and skill text from the Toolbox, merged under the agent's own commands. */
   readonly toolboxCommands?: ((kind: string | null, projectId: string | undefined) => SlashCommand[]) | undefined;
   /** IDX-63: Claude transcript access (terminal chats, history, change marks); the real SDK functions when absent. */
@@ -3554,6 +3555,16 @@ export class SessionService {
     if (this.deps.labs?.allows(CODEX_CLI.labId, { projectId }) !== true) throw invalid(CODEX_CLI.gate.off);
   }
 
+  /** IDX-1411: a driver that answers from its own "Always allow" memory asks the chat's ship hold first (a failing lookup holds, like the Claude path). */
+  private withShipHold<D extends SessionDriver>(sessionId: string, driver: D): D {
+    driver.setShipHold?.((tool, input) => {
+      let held = true;
+      try { held = this.deps.ship?.get(sessionId)?.shipHold === true; } catch { /* a failing lookup holds a push rather than letting it through */ }
+      return shipHoldReason(held, tool, input);
+    });
+    return driver;
+  }
+
   private factoryFor(kind: SessionKind): DriverFactory {
     const factory = this.deps.drivers[kind];
     if (!factory) throw invalid(`No driver registered for ${kind} sessions`);
@@ -3640,7 +3651,7 @@ export class SessionService {
       await this.stop(session.id);
       existing = undefined;
     }
-    const entry = existing ?? this.attach(session.id, this.factoryFor(session.kind)(session.id));
+    const entry = existing ?? this.attach(session.id, this.withShipHold(session.id, this.factoryFor(session.kind)(session.id)));
     entry.cliPath = cliPath;
     const opts: StartOptions = {
       cwd: this.cwdFor(session),
@@ -3673,7 +3684,7 @@ export class SessionService {
         // The agents on the server list, plus any other agent the Toolbox has something for.
         // A worker never gets the server: it would ask to start workers of its own. Antigravity never does (terminal by default).
         const worker = this.workerSessions.has(session.id) || this.deps.orchestration?.isChild?.(session.id) === true;
-        const hand = ORCH_MCP.serverAgents.includes(session.kind) || this.deps.toolboxHandsServer?.(session.kind) === true;
+        const hand = ORCH_MCP.serverAgents.includes(session.kind) || this.deps.toolboxHandsServer?.(session.kind, session.id) === true;
         if (own.idxServer && !worker && hand && !this.agyAgent(session)) opts.idxServer = own.idxServer;
       }
       // IDX-157/158: the CLI this spawns is labelled with the chat (Settings ▸ Diagnostics ▸ Running now).
@@ -4007,7 +4018,7 @@ export class SessionService {
     let session: Session;
     try { session = this.get(sessionId); } catch { return null; }
     const worker = this.workerSessions.has(session.id) || this.deps.orchestration?.isChild?.(session.id) === true;
-    const hand = ORCH_MCP.serverAgents.includes(session.kind) || this.deps.toolboxHandsServer?.(session.kind) === true;
+    const hand = ORCH_MCP.serverAgents.includes(session.kind) || this.deps.toolboxHandsServer?.(session.kind, session.id) === true;
     if (worker || !hand || this.agyAgent(session)) return null;
     const spec = this.deps.chatLaunch(session);
     if (!spec?.idxServer) return null;

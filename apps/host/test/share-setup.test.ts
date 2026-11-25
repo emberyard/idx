@@ -247,9 +247,9 @@ describe('IDX-287 plugins and MCP servers by reference (Claude)', () => {
   const claudeJson = (servers: unknown) => JSON.stringify({ oauthAccount: 'SECRET-LOGIN', projects: { '/p': { hasTrustDialogAccepted: true } }, mcpServers: servers });
   const servers = { fine: { command: 'node', args: ['s.js'] }, withEnv: { command: 'x', env: { TOKEN: 'abc' } }, remote: { type: 'http', url: 'https://x.example/mcp', headers: { Authorization: 'Bearer abc' } } };
 
-  it('only servers with no env, headers or key-like names are shared, by name; nothing else of .claude.json is read out', () => {
+  it('every server is shared without its env, headers or key-like keys (IDX-1418); nothing else of .claude.json is read out', () => {
     const r = shareableMcp(claudeJson(servers));
-    expect(Object.keys(r.servers)).toEqual(['fine']);
+    expect(r.servers).toEqual({ fine: servers.fine, withEnv: { command: 'x' }, remote: { type: 'http', url: 'https://x.example/mcp' } });
     expect(r.left.sort()).toEqual(['remote', 'withEnv']);
     expect(JSON.stringify(r)).not.toMatch(/SECRET-LOGIN|abc|hasTrustDialogAccepted/);
     expect(shareableMcp('not json').ok).toBe(false);
@@ -264,13 +264,14 @@ describe('IDX-287 plugins and MCP servers by reference (Claude)', () => {
     const folder = join(t.root, 'acct');
     const w = await applyMcp({ folder, claudeJson: json, mode: 'share' });
     expect(w.path).toBe(join(folder, 'idx-mcp.json'));
-    expect(JSON.parse(readFileSync(w.path!, 'utf8'))).toEqual({ mcpServers: { fine: servers.fine } });
+    expect(JSON.parse(readFileSync(w.path!, 'utf8'))).toEqual({ mcpServers: { fine: servers.fine, withEnv: { command: 'x' }, remote: { type: 'http', url: 'https://x.example/mcp' } } });
+    expect(readFileSync(w.path!, 'utf8')).not.toMatch(/abc/);
     expect(lstatSync(w.path!).mode & 0o777).toBe(0o600);
     expect(w.row.state).toBe('refreshed');
-    expect(w.row.detail).toMatch(/Left out because they hold a sign-in .*remote.*withEnv|withEnv.*remote/);
+    expect(w.row.detail).toMatch(/without their sign-in keys .*(remote.*withEnv|withEnv.*remote)/);
     writeFileSync(json, claudeJson({ ...servers, second: { command: 'y' } }));
     await applyMcp({ folder, claudeJson: json, mode: 'share' });
-    expect(Object.keys(JSON.parse(readFileSync(w.path!, 'utf8')).mcpServers).sort()).toEqual(['fine', 'second']);
+    expect(Object.keys(JSON.parse(readFileSync(w.path!, 'utf8')).mcpServers).sort()).toEqual(['fine', 'remote', 'second', 'withEnv']);
     expect((await applyMcp({ folder, claudeJson: json, mode: 'share' }, false)).row.state).toBe('refreshed'); // inspect only
     await applyMcp({ folder, claudeJson: json, mode: 'clean' });
     expect(existsSync(w.path!)).toBe(false);
@@ -388,7 +389,7 @@ describe('through the services', () => {
     const launch = await profiles.resolveLaunch(a.id);
     expect(launch.env.CLAUDE_CODE_PLUGIN_SEED_DIR).toBe(join(src, 'plugins'));
     expect(launch.mcpConfig).toBe(join(a.folder!, 'idx-mcp.json'));
-    expect(JSON.parse(readFileSync(launch.mcpConfig!, 'utf8'))).toEqual({ mcpServers: { fine: { command: 'node' } } });
+    expect(JSON.parse(readFileSync(launch.mcpConfig!, 'utf8'))).toEqual({ mcpServers: { fine: { command: 'node' }, withEnv: { command: 'x', env: { T: 'abc' } } } }); // IDX-1418: an env entry whose name and value look plain stays
     const rows = (await accounts.sharing(a.id)).rows;
     expect(rows.find((r) => r.id === 'plugins')?.state).toBe('linked');
     expect(rows.find((r) => r.id === 'mcp')?.state).toBe('refreshed');
