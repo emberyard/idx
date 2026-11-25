@@ -144,6 +144,7 @@ function bashVerdict(raw: string, outer: WalkContext, depth: number): BypassVerd
     if (stopAt(p, ctx)) return p;
   }
   const written = new Map<string, string>(); // IDX-916: files `echo '…' > f` wrote earlier in this line, and what they hold
+  noteHeredocWrites(command, written);
   const vars = new Map<string, string>([['HOME', ctx.home], ['PWD', ctx.cwd], ['TMPDIR', '/tmp']]);
   let worst: Judgement | null = null;
   const downloads = new Set<string>(); // files curl / wget wrote earlier in this line (IDX-741)
@@ -263,6 +264,31 @@ function noteWritten(seg: Segment, written: Map<string, string>): void {
   if ((w[0] !== 'echo' && w[0] !== 'printf') || seg.redirects.length === 0) return;
   const text = w.slice(1).filter((x) => !/^-[neE]+$/.test(x)).join(' ');
   for (const r of seg.redirects) if (r !== '/dev/null' && !r.startsWith('&')) written.set(plainPath(r), text);
+}
+
+/**
+ * IDX-1411: `cat > f <<'EOF' … EOF`, `tee f <<EOF … EOF`, `cat > f <<< "text"`: the body is what f now holds, so a later step that runs f is
+ * judged on it, like an `echo '…' > f` script. A body fed to a shell or a pipe is already a step of the line and is not remembered here.
+ */
+function noteHeredocWrites(cmd: string, written: Map<string, string>): void {
+  const targets = (head: string): string[] => {
+    const out: string[] = [];
+    for (const seg of splitCommand(head).segments) {
+      const w = stripPrefixes(seg.words);
+      const prog = base(w[0] ?? '');
+      if (prog === 'cat') out.push(...seg.redirects);
+      else if (prog === 'tee') out.push(...positionals(w.slice(1)), ...seg.redirects);
+    }
+    return out.filter((r) => r !== '/dev/null' && !r.startsWith('&') && r !== '-');
+  };
+  for (const h of heredocs(cmd)) {
+    if (!h.closed || /\|\s*\S/.test(h.head.slice(h.head.indexOf('<<')))) continue;
+    for (const t of targets(h.head.replace(/<<-?\s*['"]?[A-Za-z_][A-Za-z0-9_]*['"]?/, ''))) written.set(plainPath(t), h.body);
+  }
+  for (const m of cmd.matchAll(/^[^\n]*?\b(?:cat|tee)\b[^\n;&|]*<<<\s*("(?:[^"\\]|\\.)*"|'[^']*'|[^\s;&|]+)[^\n;&|]*$/gm)) {
+    const text = m[1]!.replace(/^(["'])([\s\S]*)\1$/, '$2');
+    for (const t of targets(m[0].replace(/<<<\s*("(?:[^"\\]|\\.)*"|'[^']*'|[^\s;&|]+)/, ''))) written.set(plainPath(t), text);
+  }
 }
 
 /** IDX-916: the text of a file this line wrote, when this step runs it (`bash f`, `sh f`, `./f`, `source f`); null otherwise. */

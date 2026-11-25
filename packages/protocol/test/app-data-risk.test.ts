@@ -160,3 +160,33 @@ describe('IDX-1406 review: no new misses for an opted-in person', () => {
     expect(sh(`sqlite3 -readonly '${S}/idx.db' .tables`).learnable).toBe(false);
   });
 });
+
+/**
+ * IDX-1411: a script written with a `cat` / `tee` here-doc (or here-string) and run later in the same line is judged on what it holds,
+ * like an `echo '…' > f` script. Which kinds are held does not change; the classifier now sees the body.
+ */
+describe('IDX-1411 a here-doc script that is run is judged on its content', () => {
+  const body = "import sqlite3\nsqlite3.connect('idx.db').execute('select 1')";
+  const written = (head: string, run = 'python3 /tmp/x.py') => `${head}\n${body}\nEOF\n${run}`;
+  it.each([
+    ["cat > /tmp/x.py <<'EOF'", 'python3 /tmp/x.py'],
+    ['cat > /tmp/x.py <<EOF', 'python3 /tmp/x.py'],
+    ["cat >/tmp/x.py <<-'EOF'", 'python3 /tmp/x.py'],
+    ["tee /tmp/x.py <<'EOF'", 'python3 /tmp/x.py'],
+    ["cat <<'EOF' > /tmp/x.py", 'python3 /tmp/x.py'],
+  ])('`%s` then `%s` is held with app data chosen and noticed by default', (head, run) => {
+    const command = written(head, run);
+    expect(sh(command)).toMatchObject({ held: true, category: 'app-data' });
+    expect(bypassVerdict('Bash', { command }, byDefault)).toMatchObject({ held: false, notices: expect.arrayContaining([expect.objectContaining({ category: 'app-data' })]) });
+  });
+  it('a here-string script is judged too', () => {
+    expect(sh("cat > /tmp/x.sh <<< \"sqlite3 idx.db .dump\"\nbash /tmp/x.sh")).toMatchObject({ held: true, category: 'app-data' });
+  });
+  it('a harmless here-doc script stays allowed, and so does one that is only written', () => {
+    const ok = "cat > /tmp/x.py <<'EOF'\nprint('hi')\nEOF\npython3 /tmp/x.py";
+    expect(sh(ok)).toMatchObject({ held: false });
+    expect(sh(ok).notices?.some((n) => n.category === 'app-data') ?? false).toBe(false);
+    const onlyWritten = `cat > /tmp/x.py <<'EOF'\n${body}\nEOF\necho done`;
+    expect(sh(onlyWritten).held).toBe(false);
+  });
+});
