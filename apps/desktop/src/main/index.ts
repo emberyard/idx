@@ -34,6 +34,7 @@ import { createElectronView, debugPages, windowViewHost } from './browser/electr
 import { setPageProjectFolders, shownUrlOf } from './browser/page-protocol';
 import { toHostInfo } from './host/endpoint';
 import { HostConnection, pingHost } from './host/host-api';
+import { proveHost } from './host/prove-host';
 import { isPidAlive, readHostLock, waitForHostLock } from './host/lockfile';
 import { resolveHostToken } from './host/host-token';
 import { protocolClientFactory } from './host/protocol-client';
@@ -269,6 +270,7 @@ async function main(): Promise<void> {
       }),
       isPidAlive: (pid) => isPidAlive(pid),
       killPid: (pid, signal) => { try { process.kill(pid, signal); } catch { /* already gone */ } },
+      proveHost: (port, token) => proveHost(port, token, C.HOST_PING_TIMEOUT_MS),
       ping: (endpoint) => pingHost(endpoint, C.HOST_PING_TIMEOUT_MS, protocolClientFactory),
       now: Date.now,
       log: createLogger('host'),

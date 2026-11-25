@@ -31,6 +31,11 @@ export interface SupervisorDeps {
   isPidAlive(pid: number): boolean;
   killPid(pid: number, signal: NodeJS.Signals): void;
   ping(endpoint: HostEndpoint): Promise<boolean>;
+  /**
+   * IDX-1411: before this desktop's own full token is sent to the port a lockfile names, the listener must prove it holds that token (it
+   * answers a nonce with an HMAC, nothing secret travels). Absent or false: the host is not adopted (it is stopped and a new one spawned).
+   */
+  proveHost?: ((port: number, token: string) => Promise<boolean>) | undefined;
   now(): number;
   log: Log;
   /** IDX-67: the host went down unexpectedly (crash, kill, unresponsive) and a restart is scheduled. */
@@ -97,6 +102,15 @@ export class HostSupervisor {
     return { port: lock.port, token: lock.token ?? this.deps.hostToken?.() ?? '' };
   }
 
+  /** IDX-1411: a token from an older lockfile is used as it is; this desktop's own token goes only to a listener that proves it holds it. */
+  private async mayTalkTo(lock: HostLock): Promise<boolean> {
+    if (lock.token !== undefined) return true;
+    const mine = this.deps.hostToken?.();
+    if (mine === undefined || mine === '') return true; // nothing to leak: the ping carries an empty token
+    if (this.deps.proveHost === undefined) return false;
+    try { return await this.deps.proveHost(lock.port, mine); } catch { return false; }
+  }
+
   /** IDX-1334: a live host this desktop cannot talk to (it holds the data folder): SIGTERM, wait out the grace, then SIGKILL. */
   private async stopStray(pid: number): Promise<void> {
     this.deps.log('info', `host pid=${pid} from an earlier run cannot be adopted (its token is not on disk); stopping it`);
@@ -143,7 +157,7 @@ export class HostSupervisor {
   async start(): Promise<HostEndpoint> {
     const lock = await this.deps.readLock();
     const alive = lock !== null && this.deps.isPidAlive(lock.pid);
-    if (lock && alive && (await this.deps.ping(this.endpointOf(lock)))) {
+    if (lock && alive && (await this.mayTalkTo(lock)) && (await this.deps.ping(this.endpointOf(lock)))) {
       this.deps.log('info', `adopting running host pid=${lock.pid} port=${lock.port}`);
       this.adoptedPid = lock.pid;
       this.markReady(this.endpointOf(lock));
