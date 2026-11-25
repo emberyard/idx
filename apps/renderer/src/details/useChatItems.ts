@@ -25,12 +25,15 @@ export type Resolved =
   | { kind: 'agent'; item: AgentItem }
   | { kind: 'output' | 'diff' | 'plan'; call: ToolCall; live: boolean }
   | { kind: 'todos' }
-  | { kind: 'file'; path: string };
+  | { kind: 'file'; path: string }
+  | { kind: 'job'; taskId: string };
 
 export function resolveItem(items: readonly TimelineItem[], ref: ItemRef): Resolved | undefined {
   if (ref.kind === 'agent') { const item = resolveAgent(items, ref); return item ? { kind: 'agent', item } : undefined; }
   if (ref.kind === 'todos') return { kind: 'todos' };
   if (ref.kind === 'file') return { kind: 'file', path: ref.id };
+  // ticket 1410: the view finds the job in the chat itself (its row can arrive after the tab was restored).
+  if (ref.kind === 'job') return { kind: 'job', taskId: ref.id };
   const hit = findCall(items, ref.id);
   return hit ? { kind: ref.kind, call: hit.call, live: hit.live } : undefined;
 }
@@ -38,7 +41,7 @@ export function resolveItem(items: readonly TimelineItem[], ref: ItemRef): Resol
 /** The chat's items of one kind in thread order: what [ and ] step through. */
 export function itemsOfKind(items: readonly TimelineItem[], kind: ItemKind, root = ''): ItemRef[] {
   if (kind === 'agent') return agentItemsOf(items).map(agentRef);
-  if (kind === 'todos') return [];
+  if (kind === 'todos' || kind === 'job') return [];
   if (kind === 'file') return chatFiles(items, root).map((id) => ({ kind: 'file' as const, id }));
   return allCalls(items).filter((c) => kindOfCall(c.call) === kind).flatMap((c) => { const r = refOfCall(c.call); return r ? [r] : []; });
 }

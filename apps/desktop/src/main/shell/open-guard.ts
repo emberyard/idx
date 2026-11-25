@@ -4,9 +4,10 @@ import { OPEN_PATH_SAFETY } from '@idx/protocol/config-desktop';
 /**
  * IDX-1333 (security review 22 Nov, finding 4): `shell.openPath` RUNS an app bundle, an installer or a script on macOS. Every
  * request from the app to open a path outside it comes through here first: `open` hands the resolved path to the OS, `reveal`
- * shows it in Finder (`showItemInFolder`) and runs nothing, `missing` opens nothing.
+ * shows it in Finder (`showItemInFolder`) and runs nothing, `missing` opens nothing. IDX-1410: `text` is a plain text file with no app of its
+ * own (`.output`, `.log`, no extension): it opens in the default text editor, so macOS never asks which app to use.
  */
-export type OpenDecision = { kind: 'open'; path: string } | { kind: 'reveal'; path: string } | { kind: 'missing' };
+export type OpenDecision = { kind: 'open'; path: string } | { kind: 'text'; path: string } | { kind: 'reveal'; path: string } | { kind: 'missing' };
 
 export interface OpenGuardDeps {
   /** Resolves every symlink (fs.realpath); throws when the path is not there. */
@@ -17,6 +18,7 @@ export interface OpenGuardDeps {
 
 const RUNNABLE: ReadonlySet<string> = new Set(OPEN_PATH_SAFETY.runnableExtensions);
 const DOCUMENT: ReadonlySet<string> = new Set(OPEN_PATH_SAFETY.documentExtensions);
+const PLAIN_TEXT: ReadonlySet<string> = new Set(OPEN_PATH_SAFETY.plainTextExtensions);
 const ANY_EXECUTE_BIT = 0o111;
 
 const extOf = (p: string): string => extname(p).toLowerCase();
@@ -50,11 +52,14 @@ export async function decideOpen(absPath: string, d: OpenGuardDeps, folders: 're
   if (st.isDirectory) return folders === 'open' ? { kind: 'open', path: real } : { kind: 'reveal', path: real };
   if (!st.isFile) return { kind: 'reveal', path: real }; // sockets, devices, fifos: never handed to an app
   if (isExecutableNonDocument(basename(real), st.mode)) return { kind: 'reveal', path: real };
+  if (PLAIN_TEXT.has(extOf(basename(real))) || PLAIN_TEXT.has(extOf(basename(absPath)))) return { kind: 'text', path: real };
   return { kind: 'open', path: real };
 }
 
 export interface GuardedOpenDeps extends OpenGuardDeps {
   openPath(p: string): Promise<boolean>;
+  /** IDX-1410: opens a plain text file in the default text editor (macOS `open -t`). Absent off macOS: openPath is used. */
+  openText?: ((p: string) => Promise<boolean>) | undefined;
   showItemInFolder(p: string): void;
 }
 
@@ -63,6 +68,7 @@ export async function guardedOpenPath(absPath: string, d: GuardedOpenDeps, folde
   const decision = await decideOpen(absPath, d, folders);
   if (decision.kind === 'missing') return false;
   if (decision.kind === 'reveal') { d.showItemInFolder(decision.path); return true; }
+  if (decision.kind === 'text' && d.openText) return d.openText(absPath);
   // The path as asked: it was checked with every symlink resolved (resolving again here would not close a swap race either).
   return d.openPath(absPath);
 }

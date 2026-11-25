@@ -833,10 +833,13 @@ export const methods = {
    * `reason` says why there is none: `no_file` (the job reports no output file), `refused` (outside the allowed places), `unreadable`.
    */
   'session.jobTail': {
-    params: z.object({ id: Id, taskId: Id }),
+    /** IDX-1410: `full` = the log view in Details: the same file under the same rules, up to `BACKGROUND_JOBS.logLines` lines, blank lines kept. */
+    params: z.object({ id: Id, taskId: Id, full: z.boolean().optional() }),
     result: z.object({
       lines: z.array(z.string()),
       reason: z.enum(['no_file', 'refused', 'unreadable']).optional(),
+      /** IDX-1410: the file is longer than what was read; `lines` is its end. */
+      truncated: z.boolean().optional(),
       /** IDX-758: latest processor sample for this job's pid (and its process group when it leads one). Absent until the poll has seen it. */
       cpu: z.object({ pct: z.number().nonnegative(), quietMs: z.number().int().nonnegative() }).optional(),
     }),
