@@ -222,7 +222,17 @@ export function applyTrust(item: ToolboxItem, fingerprint: string): ToolboxItem 
   return { ...item, trusted: true, fingerprint, enabled: true, agents: null, future: true, health };
 }
 
-export function trustFingerprint(command: string | null, args: readonly string[], binStamp: string | null): string {
+/**
+ * What trust was given for. IDX-1411: the environment is part of it (names and stored values: a secret is its sealed id, so no secret text is
+ * here), because `NODE_OPTIONS` or `LD_PRELOAD` added to a trusted server changes what the command runs.
+ */
+export function trustFingerprint(command: string | null, args: readonly string[], binStamp: string | null, env: Readonly<Record<string, string>>): string {
+  const pairs = Object.keys(env).sort().map((k) => [k, env[k] ?? '']);
+  return JSON.stringify([command ?? '', [...args], packagePin(command, args) ?? '', binStamp ?? '', pairs]);
+}
+
+/** The fingerprint written before IDX-1411 (no environment). Only used to move an existing trusted row to the new form once. */
+export function legacyTrustFingerprint(command: string | null, args: readonly string[], binStamp: string | null): string {
   return JSON.stringify([command ?? '', [...args], packagePin(command, args) ?? '', binStamp ?? '']);
 }
 

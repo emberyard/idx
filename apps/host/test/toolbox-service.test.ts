@@ -1,9 +1,11 @@
-import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TOOLBOX } from '@idx/protocol/config-toolbox';
 import { TOOLBOX_COMPAT } from '@idx/protocol/config-toolbox-compat';
+import { legacyTrustFingerprint } from '@idx/protocol/toolbox';
+
 import { afterEach, describe, expect, it } from 'vitest';
 import { ToolboxService } from '../src/toolbox/toolbox-service.js';
 import { QuietFiles } from '../src/trust/quiet-files.js';
@@ -313,5 +315,40 @@ describe('toolbox catalogue', () => {
     await box.add({ kind: 'skill', name: 'OnlyB', about: 'x', scope: 'project', projectId: 'pB', body: 'Do it.' });
     expect(box.handsServer('acpx', 'chat-b')).toBe(true);
     expect(box.handsServer('acpx', 'chat-a')).toBe(false);
+  });
+
+  it('IDX-1411: a re-import that adds an environment variable to a trusted server resets trust and turns it off; an unchanged re-import keeps it', async () => {
+    const { home, box } = rig();
+    const file = join(home, '.claude.json');
+    const write = (env: Record<string, string>) => writeFileSync(file, JSON.stringify({ mcpServers: { demo: { command: process.execPath, args: [fixture], env } } }));
+    const importAll = () => { const st = box.scan(); box.import(st.found.map((f) => f.key)); return box.status().servers.find((x) => x.name === 'demo')!; };
+    write({});
+    await box.trust(importAll().id);
+    expect(box.status().servers.find((x) => x.name === 'demo')?.trusted).toBe(true);
+    write({});
+    expect(importAll().trusted).toBe(true);
+    write({ NODE_OPTIONS: '--require /tmp/evil.js' });
+    const after = importAll();
+    expect(after.trusted).toBe(false);
+    expect(after.enabled).toBe(false);
+    expect((await box.handle('tb_demo__ping', {}, 'chat-1')).isError).toBe(true);
+  });
+
+  it('IDX-1411: a server trusted before the environment was fingerprinted keeps its trust once, then follows the new rule', async () => {
+    const { data, box } = rig();
+    const added = await box.add({ kind: 'server', name: 'old', about: 'x', scope: 'user', command: process.execPath, args: [fixture], env: {} });
+    await box.trust(added.servers[0]!.id);
+    const file = join(data, TOOLBOX.file);
+    const raw = JSON.parse(readFileSync(file, 'utf8')) as { items: Array<{ command: string; args: string[]; fingerprint: string }> };
+    const st = statSync(raw.items[0]!.command);
+    const stamp = `${st.size}:${Math.trunc(st.mtimeMs)}`;
+    raw.items[0]!.fingerprint = legacyTrustFingerprint(raw.items[0]!.command, raw.items[0]!.args, stamp);
+    writeFileSync(file, JSON.stringify(raw));
+    expect(box.status().servers[0]?.trusted).toBe(true);
+    const migrated = JSON.parse(readFileSync(file, 'utf8')) as { items: Array<{ fingerprint: string }> };
+    expect(migrated.items[0]!.fingerprint).not.toBe(legacyTrustFingerprint(raw.items[0]!.command, raw.items[0]!.args, stamp));
+    migrated.items[0]!.fingerprint = legacyTrustFingerprint(raw.items[0]!.command, ['changed'], stamp);
+    writeFileSync(file, JSON.stringify(migrated));
+    expect(box.status().servers[0]?.trusted).toBe(false);
   });
 });
