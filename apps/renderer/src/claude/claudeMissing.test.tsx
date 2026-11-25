@@ -1,11 +1,12 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { CLAUDE_CLI, SEND_LATENCY } from '#config';
+import { CLAUDE_CLI, SEND_HOLD, SEND_LATENCY } from '#config';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import type { ClaudeCheck } from '../host/rpc';
-import { makeProject, makeSession } from '../test/fixtures';
+import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { renderWithIdx } from '../test/render';
+import { createFakeHost } from '../test/fakeHost';
 import { NEW_CHAT_TITLE } from '../home/HomeHero';
 
 vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async (c: string) => `<pre>${c}</pre>` }));
@@ -194,5 +195,32 @@ describe('verifier regressions', () => {
       messagesLoad: { s1: { status: 'ready', error: null } },
     } });
     expect(await screen.findByRole('alert')).toHaveTextContent(CLAUDE_CLI.notFoundMessage);
+  });
+});
+
+describe('tickets 1435 + 1436: a project New chat shows the set-up notice and holds a send that could only fail', () => {
+  const signedOut: ClaudeCheck = { found: true, path: '/Users/me/.local/bin/claude', source: 'common', version: '2.1.295', signedIn: false, tried: [] };
+  it('signed out, Open a folder landing: the notice is there, the first Enter keeps the text and starts nothing; a second Enter sends anyway', async () => {
+    const { user, client } = renderWithIdx(<ChatView />, { state: inProject, client: createFakeHost({ 'claude.check': () => signedOut, 'session.create': () => makeSession({ id: 's1', projectId: 'p1' }) }) });
+    const notice = await screen.findByTestId('claude-setup-notice');
+    expect(notice).toHaveTextContent(/not signed in/i);
+    await waitFor(() => expect(document.querySelector('[data-preflights]')?.getAttribute('data-blocked')).toBe('claude'));
+    await user.type(box(), 'hello{Enter}');
+    expect(box().value).toBe('hello');
+    expect(client.calls.some((c) => c.method === 'session.create' || c.method === 'session.send')).toBe(false);
+    expect(await screen.findByText(SEND_HOLD.copy.held)).toBeInTheDocument();
+    await user.type(box(), '{Enter}');
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'session.create')).toBe(true));
+  });
+  it('missing CLI in a project: the install notice shows before any send', async () => {
+    renderWithIdx(<ChatView />, { state: inProject, client: createFakeHost({ 'claude.check': () => missing }) });
+    expect(await screen.findByTestId('claude-setup-notice')).toHaveTextContent(CLAUDE_CLI.notFoundMessage);
+  });
+  it('a second Claude account is never held by the default sign-in check', async () => {
+    const second = makeProfile({ id: 'c2', label: 'Second Claude Sub', provider: 'claude', kind: 'claude-subscription' });
+    const { user, client } = renderWithIdx(<ChatView />, { state: { ...inProject, profiles: [makeProfile(), second], draft: { ...inProject.draft, profileId: 'c2' } }, client: createFakeHost({ 'claude.check': () => signedOut, 'session.create': () => makeSession({ id: 's2', projectId: 'p1', profileId: 'c2' }) }) });
+    await screen.findByTestId('claude-setup-notice');
+    await user.type(box(), 'hi{Enter}');
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'session.create')).toBe(true));
   });
 });

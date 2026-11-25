@@ -1203,6 +1203,18 @@ export const SENDING = {
  * was already under 40 ms. Now the window shows its own copy of the message at once and the host's row replaces it; the CLI starts behind
  * it. A send that fails keeps its bubble, marked, with Retry and Edit, so nothing is lost.
  */
+/**
+ * ticket 1436: a new chat's first send is held when the notice above the box says its agent is not installed or not signed in
+ * (it could only fail). The text stays in the box; this line says why and how to go on.
+ */
+export const SEND_HOLD = {
+  /** How long the notice is ringed after a held Enter. */
+  ringMs: 1600,
+  copy: {
+    held: 'Not sent: fix the notice above first, or press Enter again to send anyway.',
+  },
+} as const;
+
 export const SEND_LATENCY = {
   /** The target from key or click to the first visual (live:latency asserts the median, and 3x for any one send). */
   firstVisualMs: 100,
