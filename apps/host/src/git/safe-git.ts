@@ -75,20 +75,32 @@ export function foldersOwnDrivers(raw: string): string[] {
   return [...keys];
 }
 
-/** Asks git (config read only: it starts nothing) which drivers the folder's own config names. [] when git is missing or it fails. */
+const DRIVER_CACHE_MS = 1000;
+const driverCache = new Map<string, { at: number; drivers: Promise<string[]> }>();
+
+/**
+ * Asks git (config read only: it starts nothing) which drivers the folder's own config names. [] when git is missing or it fails.
+ * One answer per folder is shared for `DRIVER_CACHE_MS` (a burst of host git calls, e.g. a turn's status, show and rev-parse, asks once).
+ */
 function listFolderDrivers(cwd: string, base: NodeJS.ProcessEnv): Promise<string[]> {
-  return new Promise((done) => {
+  const hit = driverCache.get(cwd);
+  const now = Date.now();
+  if (hit && now - hit.at < DRIVER_CACHE_MS) return hit.drivers;
+  const drivers = new Promise<string[]>((done) => {
     try {
       execFile('git', ['config', '--null', '--show-scope', '--get-regexp', '^(filter|diff|merge|mergetool|difftool)\\.'], {
         cwd, env: withConfig(base, BASE_KEYS), timeout: 5000, maxBuffer: 1 << 20, windowsHide: true,
       }, (err, stdout) => done(err ? [] : foldersOwnDrivers(String(stdout))));
     } catch { done([]); }
   });
+  if (driverCache.size > 64) driverCache.clear();
+  driverCache.set(cwd, { at: now, drivers });
+  return drivers;
 }
 
 /**
  * The environment for a host git READ in `cwd`: the guard keys plus an empty override for every program driver the folder's own config
- * names. Drivers are listed with one cheap config read per call (a driver planted between two calls is caught by the next one).
+ * names. Drivers are listed with one cheap config read, shared for a second per folder (a driver planted later is caught by the next burst).
  */
 export async function gitReadEnv(cwd: string, base: NodeJS.ProcessEnv = process.env): Promise<NodeJS.ProcessEnv> {
   const drivers = await listFolderDrivers(cwd, base);
