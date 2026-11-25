@@ -104,13 +104,17 @@ export function listBackups(dataDir: string): BackupInfo[] {
  * The names pruning keeps (IDX-1443): the newest `keep`; the newest readable copy of each of the newest
  * `DB_SAFETY.prune.schemas` schema versions; the newest pre-migration copy of a version when it is younger than
  * `prune.preMigrationMaxAgeMs` (at most `prune.preMigrationMax`, newest first); and always the newest readable copy. Pure: `all` is `listBackups` (newest first).
+ * `appSchema` is the running build's schema: the recent versions are counted at or below it (after Install previous version,
+ * the next step back needs the copy below), and the newest copy of every version above it stays (the data you came from).
+ * `pinned` names stay whatever the rules say (a restore asked for and not yet applied).
  */
-export function backupsToKeep(all: readonly BackupInfo[], keep: number, now: number): Set<string> {
+export function backupsToKeep(all: readonly BackupInfo[], keep: number, now: number, appSchema = Number.POSITIVE_INFINITY, pinned: readonly string[] = []): Set<string> {
   const stay = new Set(all.slice(0, Math.max(1, keep)).map((b) => b.name));
   const newestUsable = all.find((b) => b.usable);
   if (newestUsable) stay.add(newestUsable.name);
   const versions = [...new Set(all.filter((b) => b.usable && b.schema !== null).map((b) => b.schema as number))].sort((a, b) => b - a);
-  const recent = new Set(versions.slice(0, DB_SAFETY.prune.schemas));
+  const recent = new Set([...versions.filter((v) => v <= appSchema).slice(0, DB_SAFETY.prune.schemas), ...versions.filter((v) => v > appSchema)]);
+  for (const n of pinned) stay.add(n);
   const seenSchema = new Set<number>();
   const seenPreMigration = new Set<number | null>();
   let upgrades = 0;
@@ -126,15 +130,14 @@ export function backupsToKeep(all: readonly BackupInfo[], keep: number, now: num
   return stay;
 }
 
-/** Every byte in the backups folder: the named copies, the spare maintenance copy and any leftover. */
+/** Every byte of safety copies: the backups folder (named copies, the spare maintenance copy, leftovers) and the files kept aside by recoveries. */
 export function backupsFolderBytes(dataDir: string): number {
+  const size = (f: string): number => { try { const s = statSync(f); return s.isFile() ? s.size : 0; } catch { return 0; } };
   const dir = backupsDir(dataDir);
-  let names: string[];
-  try { names = readdirSync(dir); } catch { return 0; }
-  let total = 0;
-  for (const n of names) {
-    try { const s = statSync(join(dir, n)); if (s.isFile()) total += s.size; } catch { /* gone meanwhile */ }
-  }
+  let names: string[] = [];
+  try { names = readdirSync(dir); } catch { /* none yet */ }
+  let total = names.reduce((t, n) => t + size(join(dir, n)), 0);
+  for (const a of listAsides(dataDir)) for (const s of SIDE_FILES) total += size(join(dataDir, `${a}${s}`));
   return total;
 }
 
@@ -142,9 +145,10 @@ export function backupsFolderBytes(dataDir: string): number {
  * Keeps what `backupsToKeep` says and removes the other named backups. Returns the removed names.
  * Also drops `.broken` / `.replaced` asides whose stamp is older than `aside.maxAgeMs`.
  */
-export function pruneBackups(dataDir: string, keep: number, now = Date.now()): string[] {
+export function pruneBackups(dataDir: string, keep: number, now = Date.now(), appSchema?: number): string[] {
   const all = listBackups(dataDir);
-  const stay = backupsToKeep(all, keep, now);
+  const asked = readRestoreRequest(dataDir)?.name;
+  const stay = backupsToKeep(all, keep, now, appSchema, asked ? [asked] : []);
   const gone: string[] = [];
   for (const b of all) {
     if (stay.has(b.name)) continue;

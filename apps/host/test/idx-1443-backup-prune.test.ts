@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { DB_SAFETY } from '@idx/protocol/config-db-safety';
-import { backupFileName, backupsDir, backupsFolderBytes, listBackups, pruneBackups } from '../src/db/recovery-files.js';
+import { backupFileName, backupsDir, backupsFolderBytes, listBackups, pruneBackups, writeRestoreRequest } from '../src/db/recovery-files.js';
 
 /** IDX-1443: one full copy per schema version used to stay forever (38 versions in 31 days on the Nightly). */
 const DAY = DB_SAFETY.retention.msPerDay;
@@ -58,6 +58,29 @@ describe('IDX-1443 backup pruning', () => {
     for (let i = 0; i < 5; i++) put(NOW - i * 1000, 'daily', 31, false);
     pruneBackups(dir, 1, NOW);
     expect(listBackups(dir).map((b) => b.name)).toContain(good);
+  });
+
+  it('after two steps back (running v61, copies of v63 and v62 on disk) the copy a third step needs (v60) stays', () => {
+    const { dir, put } = folder();
+    const v60 = put(NOW - 40 * DAY, 'pre-migration', 60);
+    put(NOW - 39 * DAY, 'pre-migration', 59);
+    for (let i = 0; i < 10; i++) put(NOW - i * 1000, 'daily', 61);
+    put(NOW - 2 * DAY, 'daily', 62);
+    put(NOW - 3 * DAY, 'daily', 63);
+    pruneBackups(dir, 3, NOW, 61);
+    const left = listBackups(dir);
+    expect(left.map((b) => b.name)).toContain(v60);
+    expect(left.some((b) => b.schema === 63) && left.some((b) => b.schema === 62)).toBe(true); // the data you came from stays
+    expect(left.some((b) => b.schema === 59)).toBe(true);
+  });
+
+  it('a backup picked for restore and not yet applied is never pruned', () => {
+    const { dir, put } = folder();
+    const picked = put(NOW - 50 * DAY, 'daily', 10);
+    for (let i = 0; i < 5; i++) put(NOW - i * 1000, 'daily', 20);
+    writeRestoreRequest(dir, picked, NOW);
+    pruneBackups(dir, 1, NOW, 20);
+    expect(listBackups(dir).map((b) => b.name)).toContain(picked);
   });
 
   it('counts every byte in the backups folder, the spare maintenance copy included', () => {

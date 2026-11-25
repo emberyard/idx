@@ -212,7 +212,7 @@ export const DB_RECOVERY = {
     keepLabel: 'Backups to keep',
     keepHint: `Older copies beyond this number are removed, except the newest copy of each of the last ${DB_SAFETY.prune.schemas} database versions and up to ${DB_SAFETY.prune.preMigrationMax} upgrade copies from the last ${Math.round(DB_SAFETY.prune.preMigrationMaxAgeMs / DB_SAFETY.retention.msPerDay)} days. The newest copy is never removed.`,
     /** IDX-1443: the backups folder's total, so its disk use is never a surprise. */
-    total: (copies: number, size: string): string => `${copies} cop${copies === 1 ? 'y' : 'ies'} · ${size} on disk`,
+    total: (copies: number, size: string): string => `${copies} cop${copies === 1 ? 'y' : 'ies'} · ${size} on disk, with the spare copy and files kept from recoveries`,
     reset: 'Reset',
     backupNow: 'Back up now',
     backingUp: 'Backing up…',

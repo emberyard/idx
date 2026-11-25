@@ -131,7 +131,7 @@ async function runBackup(source: Db, dataDir: string, o: { reason: BackupReason;
     rmSync(`${partial}-shm`, { force: true });
     throw err instanceof DbBackupError ? err : new DbBackupError(err instanceof Error ? err.message : String(err));
   }
-  pruneBackups(dataDir, o.keep);
+  pruneBackups(dataDir, o.keep, Date.now(), migrations.length);
   return listBackups(dataDir).find((b) => b.name === name) ?? { name, bytes: statSync(final).size, createdAt: stamp, reason: o.reason, schema, usable: true };
 }
 
@@ -282,7 +282,7 @@ export class BackupService {
   setKeep(keep: number | null, shortenDays?: number | null): { keep: number; shortenDays: number } {
     const n = writeBackupKeep(this.deps.dataDir, keep);
     const days = shortenDays === undefined ? readBackupPrefs(this.deps.dataDir).shortenDays : writeShortenDays(this.deps.dataDir, shortenDays);
-    pruneBackups(this.deps.dataDir, n);
+    pruneBackups(this.deps.dataDir, n, this.deps.now(), migrations.length);
     return { keep: n, shortenDays: days };
   }
 
