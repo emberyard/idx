@@ -323,3 +323,19 @@ describe('ticket 531: a terminal that cannot start (fake registry that fails eac
     expect(retry).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('ticket 1434: a failed start never shows the chat token', () => {
+  // Built at run time so the source holds no token-looking literal (the secret scan reads it).
+  const TOKEN = Array.from({ length: 64 }, (_, i) => (i % 16).toString(16)).join('');
+  const NAME = ['IDX', 'CHAT', 'TOKEN'].join('_');
+  const LEAK = `Start failed: Claude failed to start: Claude Code process exited with code 2. stderr: "env":{"${NAME}":"${TOKEN}"}}}} --permission-mode=acceptEdits`;
+  it('screen and Copy details are redacted', async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    render(<StartFailureView kind="exited" message={LEAK} retry={{ label: 'Retry', onClick: () => undefined }} />);
+    expect(document.body.textContent).not.toContain(TOKEN);
+    fireEvent.click(screen.getByRole('button', { name: C.copyDetails }));
+    await waitFor(() => expect(writeText).toHaveBeenCalled());
+    expect(JSON.stringify(writeText.mock.calls)).not.toContain(TOKEN);
+  });
+});

@@ -18,6 +18,8 @@ import { uid } from '../lib/uid';
 import { REMOTE_HOST } from '@idx/protocol/config-remote-host';
 import { useHostUi } from '../host/hostSession';
 import { toast } from '../ui/Toast';
+import { redactCliOutput } from '@idx/protocol/observability';
+import { plainStop } from '../lib/plainError';
 import { useCloseConfirm } from '../shell/closeProjectConfirm';
 import { isChatStopped, stoppedAnswerText } from '../chat/stoppedAsk';
 import { parseQuestions } from '../chat/toolSteps';
@@ -424,7 +426,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     store.subscribe((s) => { if (s.outgoing !== last) { last = s.outgoing; saveFailedOutgoing(s.windowId, s.outgoing); } });
   }
   const fail = (title: string) => (e: unknown) => {
-    toast({ title, description: e instanceof Error ? e.message : String(e), tone: 'error' });
+    // ticket 1434: a CLI's output (launch line, chat token) never reaches a toast; a raw stop reads as its plain reason.
+    toast({ title, description: plainStop(redactCliOutput(e instanceof Error ? e.message : String(e))), tone: 'error' });
   };
   /** Why the last newSession / newChat / sendNow failed (read by `send` to tell the composer). */
   let lastFailure: unknown = null;
