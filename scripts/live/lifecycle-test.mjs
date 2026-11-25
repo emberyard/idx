@@ -197,13 +197,15 @@ try {
     numbers.mac8Normal = { maxLive: before.maxLive, budget: before.budget, idle: before.idleStopMinutes };
     check('mac8: Automatic limit on an 8 GB Mac with 3.5 GB available is 3 (was a fixed 4)', before.maxLive === 3 && before.budget.automatic && before.budget.totalBytes === 8192 * 1048576, numbers.mac8Normal);
     // Two chats start a turn that never ends (working), one more is idle.
-    const busy = chats.filter((c) => c.kind === 'claude').slice(0, 2);
+    // Not the first Claude chat: section 4 resumes that one and counts its messages.
+    const claudes = chats.filter((c) => c.kind === 'claude');
+    const busy = claudes.slice(1, 3);
     for (const c of busy) await host.call('session.send', { id: c.id, input: { text: '!hold busy' } });
     await until('two busy chats working', async () => {
       const l = await host.call('session.list', { projectId: project.id });
       return busy.every((b) => l.find((s) => s.id === b.id)?.status === 'working') ? true : null;
     }, 30_000);
-    const idleOne = chats.find((c) => c.kind === 'claude' && !busy.includes(c));
+    const idleOne = claudes[3];
     await host.call('session.send', { id: idleOne.id, input: { text: 'one more idle chat' } });
     await until('idle chat replied', async () => (await host.call('session.messages', { id: idleOne.id })).messages.filter((m) => m.role === 'assistant').length >= 2 ? true : null, 30_000);
     numbers.mac8BeforeCritical = { live: liveChatGroups().length };
