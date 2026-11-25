@@ -1,7 +1,7 @@
 import { CHAT_LIST, CHAT_WIDTH, DETAIL_LEVEL, DISPLAY, FILE_OPEN, KEEP_AWAKE, LABS, OPEN_LINKS, OPEN_MODE, PHONE_REMOTE, SETTING_HOMES, SETTINGS_NAV, SETTINGS_SEARCH, SIDEBAR_ITEMS, SMART_TITLES, type DisplaySizeId } from '#config';
-import { CAPABILITIES_PAGE, labAlreadyDrawn, labHeld, labHome, labStaysInLabs } from '@idx/protocol/config-default-on';
+import { labAlreadyDrawn, labHeld, labHome, labStaysInLabs } from '@idx/protocol/config-default-on';
 import { CONTROL_SETTINGS } from '@idx/protocol/config-control';
-import { SETTINGS_LOOK, type LookId } from '@idx/protocol/config-settings-look';
+import { SETTINGS_LOOK, SETTINGS_PAGES, settingsPageLabel, type LookId } from '@idx/protocol/config-settings-look';
 import { DICTATION, VOICE_NOTES } from '@idx/protocol/config-voice';
 import { PHONE_FIND, findPairingOn } from '@idx/protocol/config-phone-find';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
@@ -112,38 +112,23 @@ const WORDS: Readonly<Record<string, string>> = {
   'action:backupNow': 'backup copy safety', 'action:removeAllData': 'uninstall delete everything', 'action:rebuildIndexes': 'search index rebuild',
   'action:forgetCliMemory': 'forget last model mode effort account remembered cli', 'action:detectAll': 'find clis path binary',
 };
-const PAGE_WORDS: Partial<Record<SettingsSection, string>> = {
-  general: 'new chats links files restart terminals browser',
-  notifications: 'alerts sound banner email spend watch phone',
-  appearance: 'look theme colours colors dark light display size zoom font',
-  shortcuts: 'keys keyboard hotkeys keybindings shortcuts hints',
-  profiles: 'accounts logins sign in clis claude gemini grok cursor kimi codex',
-  connections: 'jira integrations mcp tools',
-  phone: 'mobile iphone remote pair',
-  rules: 'memory instructions claude.md agents.md context lessons',
-  permissions: 'approvals bypass run without asking allow deny ask safety permission',
-  data: 'storage backups disk delete uninstall privacy archive',
-  labs: 'experiments beta features',
-  diagnostics: 'health logs errors debug versions',
-  about: 'version updates licence notices',
-  capabilities: 'features on off what it can do switches tools',
-};
-
-/** The capability list, then the 10 entries, then the 3 of Advanced. */
-export const PAGE_LIST: readonly { id: SettingsSection; label: string; icon: string; advanced: boolean }[] = [
-  { id: 'capabilities', label: CAPABILITIES_PAGE.label, icon: CAPABILITIES_PAGE.icon, advanced: false },
-  ...SETTINGS_NAV.entries.map((e) => ({ id: e.id as SettingsSection, label: e.label, icon: e.icon, advanced: false })),
-  ...SETTINGS_NAV.advanced.map((e) => ({ id: e.id as SettingsSection, label: e.label, icon: e.icon, advanced: true })),
-];
+/**
+ * ticket 1441: every stored page, named from the ONE Settings list (`SETTINGS_LOOK` + `SETTINGS_PAGES`). A page shown under another row's title
+ * (Keyboard shortcuts under Appearance, Diagnostics under About and updates) keeps its own name; every other page is named by its row.
+ */
+export const PAGE_LIST: readonly { id: SettingsSection; label: string; icon: string; look: LookId }[] = (Object.keys(SETTINGS_PAGES) as SettingsSection[]).map((id) => ({
+  id, label: settingsPageLabel(id), icon: lookById(SETTINGS_PAGES[id].look).icon, look: SETTINGS_PAGES[id].look,
+}));
 /** The label of a Settings page. */
-export const pageLabel = (id: SettingsSection): string => PAGE_LIST.find((p) => p.id === id)?.label ?? id;
+export const pageLabel = (id: SettingsSection): string => (Object.hasOwn(SETTINGS_PAGES, id) ? settingsPageLabel(id) : id);
 
+/** One result per row of the list, and one per page that sits inside a row under its own name. Nothing names a page that is not on screen. */
 function pageEntries(): SettingEntry[] {
-  const stored = PAGE_LIST.map((p) => ({ id: `page:${p.id}`, page: p.id, title: p.label, isPage: true as const, ...(PAGE_WORDS[p.id] ? { words: PAGE_WORDS[p.id]! } : {}) }));
-  const renamed = SETTINGS_LOOK.items.filter((item) => item.label !== pageLabel(item.section)).map((item) => ({
-    id: `look:${item.id}`, page: item.section, title: item.label, isPage: true as const, lens: item.id, words: item.words,
+  const rows = SETTINGS_LOOK.items.map((item) => ({ id: `look:${item.id}`, page: item.section as SettingsSection, title: item.label, isPage: true as const, lens: item.id, words: item.words }));
+  const parts = (Object.entries(SETTINGS_PAGES) as [SettingsSection, (typeof SETTINGS_PAGES)[SettingsSection]][]).filter(([, spec]) => spec.part).map(([id, spec]) => ({
+    id: `page:${id}`, page: id, title: spec.part!, isPage: true as const, lens: spec.look, ...(spec.words ? { words: spec.words } : {}),
   }));
-  return [...stored, ...renamed];
+  return [...rows, ...parts];
 }
 
 /** Places that left Settings: a result that opens Activity or Projects. */
@@ -197,14 +182,14 @@ let all: readonly SettingEntry[] | null = null;
 export const settingEntries = (): readonly SettingEntry[] => (all ??= [...pageEntries(), ...placeEntries(), ...homeEntries()]);
 
 /** The icon name of the entry's Settings page (as in the Settings nav). */
-export const iconNameOf = (e: SettingEntry): string => (e.place ? 'ArrowUpRight' : PAGE_LIST.find((p) => p.id === e.page)?.icon ?? 'SlidersHorizontal');
+export const iconNameOf = (e: SettingEntry): string => (e.place ? 'ArrowUpRight' : lookById(e.lens ?? lookForHome(e.page, e.section)).icon);
 
 /** The breadcrumb of an entry: the entry, then the section, then Advanced when it is folded away. A place says where it opens. */
 export function whereOf(e: SettingEntry): string {
   if (e.place) return SETTINGS_NAV.copy.placeResult(e.place.name);
   const id = e.lens ?? (e.isPage ? null : lookForHome(e.page, e.section));
   const page = id ? lookById(id).label : pageLabel(e.page);
-  if (e.isPage) return '';
+  if (e.isPage) return e.id.startsWith('page:') ? page : '';
   const parts = [page, ...(e.section && e.section !== page ? [e.section] : []), ...(e.fold ? [SETTINGS_NAV.copy.advanced] : [])];
   return parts.join(' › ');
 }

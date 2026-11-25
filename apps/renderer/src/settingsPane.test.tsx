@@ -1,4 +1,5 @@
-import { LABS, LAYOUT, SETTING_HOMES, SETTINGS_NAV, SMART_TITLES, USAGE_STRIP } from '#config';
+import { pageLabel } from './settings/settingsIndex';
+import { LABS, LAYOUT, SETTING_HOMES, SMART_TITLES, USAGE_STRIP } from '#config';
 import { folderShown } from '@idx/protocol/config';
 import { screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
@@ -35,7 +36,7 @@ describe('settings, projects, usage copy', () => {
   it('plain words for the assistant choice, labs, and a shortened folder', () => {
     const home = SETTING_HOMES.newChatCli;
     expect(home && home.kind === 'setting' ? home.help : '').toMatch(/The agent a new chat starts on/);
-    expect(SETTINGS_NAV.entries.find((e) => e.id === 'profiles')?.label).toBe('Accounts & agents');
+    expect(pageLabel('profiles')).toBe('Agents and accounts');
     expect(SMART_TITLES.copy.gemini).toBe('Fast online model (Google)');
     expect(LABS.copy.keepsData).toBe('Turning it off keeps what it made.');
     expect(folderShown('/private/tmp/idx-lab/repo')).toBe('/tmp/idx-lab/repo');

@@ -119,9 +119,9 @@ export const VOICE_NOTES = {
       noSpeech: 'No speech heard. Try again a little closer to the phone.',
       unreachable: 'Can\'t reach your Mac, so the note was not turned into text. Try again when it is back.',
       off: 'Voice notes are off on your Mac. Turn on Settings ▸ Labs ▸ Voice notes from the phone.',
-      noEngine: 'Your Mac has no speech key yet. Add one on the Mac in Settings ▸ General ▸ Dictation.',
+      noEngine: 'Your Mac has no speech key yet. Add one on the Mac in Settings ▸ Voice.',
       locked: 'Your Mac\'s saved keys are locked. Open IDX on the Mac, then try again.',
-      keyRefused: 'The speech provider refused the key saved on your Mac. Check the key in Settings ▸ General ▸ Dictation.',
+      keyRefused: 'The speech provider refused the key saved on your Mac. Check the key in Settings ▸ Voice.',
       noCredit: 'The speech provider says the account is out of credit or over its limit. Check it with the provider.',
       tooBig: 'That note is too large. Keep notes under 5 minutes.',
       tooMany: 'Too many voice notes this hour. Try again later.',
@@ -255,9 +255,9 @@ export const DICTATION = {
       micMissing: 'No microphone found. Connect one, then try again.',
       micBusy: 'The microphone is in use by another app. Close it, then try again.',
       off: 'Dictation is off. Turn on Settings ▸ Labs ▸ Voice notes from the phone.',
-      noEngine: 'This Mac cannot turn speech into text yet. Set it up in Settings ▸ General ▸ Dictation.',
+      noEngine: 'This Mac cannot turn speech into text yet. Set it up in Settings ▸ Voice.',
       locked: 'Your saved keys are locked. Try again in a moment.',
-      keyRefused: 'The speech provider refused the saved key. Check it in Settings ▸ General ▸ Dictation.',
+      keyRefused: 'The speech provider refused the saved key. Check it in Settings ▸ Voice.',
       noCredit: 'The speech provider says the account is out of credit or over its limit.',
       noSpeech: 'No speech heard. Try again a little closer to the microphone.',
       tooMany: 'Too many dictations this hour. Try again later.',
@@ -279,7 +279,7 @@ export const DICTATION = {
       unreachable: 'Lost the connection. Try again.',
       failed: 'Could not turn that into text.',
     },
-    /** Settings ▸ General: the same card as Settings ▸ Phone ▸ Voice notes (one engine for both). */
+    /** Settings ▸ Chats: the same card as Settings ▸ Phone ▸ Voice notes (one engine for both). */
     settings: {
       name: 'Dictation',
       title: 'Dictation and voice notes',

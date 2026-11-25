@@ -8,7 +8,7 @@ import { PRODUCT_NAME } from './config.js';
  * Standing rules (also in CLAUDE.md): the source (`~/.claude/CLAUDE.md`, the project's CLAUDE.md) is only ever READ and is never
  * changed; the CLI gets a POINTER to it (an import line), never a copy, so nothing is duplicated or leaked into a second file; IDX
  * writes only inside its own marked block or in a file it created with its own name; nothing is written until the person presses
- * Apply for that CLI, after a preview of the exact lines; every write is backed up and listed in Settings > Files IDX changed, with
+ * Apply for that CLI, after a preview of the exact lines; every write is backed up and listed in Settings > Trust and permissions > Files IDX changed, with
  * Undo. One new file (not config.ts) so parallel work does not collide. Browser-safe: no node built-ins.
  */
 
@@ -40,7 +40,7 @@ export const SHARED_INSTRUCTIONS = {
   markers: { begin: '<!-- idx-shared-instructions:begin -->', end: '<!-- idx-shared-instructions:end -->' },
   /** The line a rule file created by IDX carries, so IDX can tell it from one the person wrote. */
   ownedMark: '<!-- idx-shared-instructions: this file was created by the app; Undo in Settings removes it -->',
-  /** The entry kind in Settings > Files IDX changed. */
+  /** The entry kind in Settings > Trust and permissions > Files IDX changed. */
   kind: 'shared-instructions',
   clis: SHARED_INSTRUCTIONS_CLIS,
   cliName: { gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok Build', cursor: 'Cursor' } as Record<SharedCli, string>,
@@ -124,7 +124,7 @@ export const SHARED_INSTRUCTIONS = {
     undoFailed: "Couldn't undo",
     nativeLine: (src: string): string => `Reads ${src} on its own.`,
     sharesLine: (name: string): string => `Uses the ${name} file.`,
-    listedIn: `Every change is listed in Settings > Files ${PRODUCT_NAME} changed, with Undo.`,
+    listedIn: `Every change is listed in Settings > Trust and permissions > Files ${PRODUCT_NAME} changed, with Undo.`,
     changeMark: (cli: string, project: string | null): string => `${cli}: read your CLAUDE.md${project ? ` in ${project}` : ' for every project'}`,
     later: 'Not in this version: Claude’s saved memory, .claude/rules, skills and MCP servers.',
     pickHint: 'Choose a project to see its agents.',

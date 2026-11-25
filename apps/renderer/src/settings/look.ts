@@ -1,4 +1,4 @@
-import { SETTINGS_LOOK, type LookId, type SettingsLookItem } from '@idx/protocol/config-settings-look';
+import { SETTINGS_LOOK, SETTINGS_PAGES, type LookId, type SettingsLookItem } from '@idx/protocol/config-settings-look';
 import { create } from 'zustand';
 import type { SettingsSection } from '../store/store';
 
@@ -27,16 +27,10 @@ export const lookById = (id: LookId): SettingsLookItem => byId.get(id) ?? byId.g
 export const visibleLooks = (dev: boolean): readonly SettingsLookItem[] =>
   SETTINGS_LOOK.items.filter((item) => dev || !('devOnly' in item && item.devOnly));
 
-const DEFAULTS: Partial<Record<SettingsSection, LookId>> = {
-  capabilities: 'capabilities',
-  general: 'chats', notifications: 'notifications', appearance: 'appearance', shortcuts: 'appearance',
-  profiles: 'agents', connections: 'toolbox', phone: 'phone', rules: 'memory', permissions: 'privacy',
-  data: 'privacy', labs: 'labs', diagnostics: 'updates', about: 'updates',
-};
 
 /** The list row a stored page opens on when nothing else was chosen. */
 export function defaultLook(section: SettingsSection): LookId {
-  return DEFAULTS[section] ?? 'chats';
+  return SETTINGS_PAGES[section]?.look ?? 'chats';
 }
 
 /** True when this list row is allowed to stay while `section` is the stored page. */

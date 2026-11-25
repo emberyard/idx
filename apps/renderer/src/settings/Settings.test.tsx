@@ -109,7 +109,7 @@ describe('Settings', () => {
   });
   it('IDX-786 S1: new chats start in one control, with no second mode switch or dropdown', async () => {
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
-    await user.click(screen.getByRole('button', { name: 'Data and privacy' }));
+    await user.click(screen.getByRole('button', { name: 'Trust and permissions' }));
     expect(screen.queryByRole('switch', { name: 'Start new chats in the mode I used last' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Default permission mode/ })).toBeNull();
     const group = screen.getByRole('tablist', { name: 'Trust level' });

@@ -97,7 +97,7 @@ export const EMAIL = {
   },
   copy: {
     footerWhy: (what: string) => `You get this because ${what}.`,
-    settingsBypass: 'Settings ▸ Trust & permissions ▸ Run without asking',
+    settingsBypass: 'Settings ▸ Trust and permissions ▸ Run without asking',
     footerChange: (where: string) => `Change what ${PRODUCT_NAME} emails you about in ${where}.`,
     sample: 'Sample email with example data.',
     open: 'Open the chat',
@@ -113,7 +113,7 @@ export const EMAIL = {
     statusNow: {
       working: 'Still working', needs_you: 'Needs you', done: 'Finished', error: 'Failed', idle: 'Nothing running', gone: 'Chat closed',
     } as Readonly<Record<string, string>>,
-    /** Settings ▸ Trust & permissions ▸ Bypass ▸ email (folded part). */
+    /** Settings ▸ Trust and permissions ▸ Bypass ▸ email (folded part). */
     settings: {
       domainLabel: 'Sending domain',
       domainHelp: 'A domain you verified at Resend. Each kind of email then comes from its own address on it, so your inbox can sort them. Empty = Resend’s test sender (it only reaches your own Resend address).',

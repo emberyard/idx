@@ -8,7 +8,7 @@ import { LEAD } from './config-lead.js';
 import { CHAT_PROCESSES, KEEP_AWAKE, PHONE_ACCESS, PRODUCT_NAME, QUIET_FILES, SANDBOX_CLEANUP_DEFAULT_DAYS, SMART_TITLES } from './config.js';
 
 /**
- * Who may do what. Each group is one switch in Settings > Connections (a host setting); the Labs switch for the whole server sits above them.
+ * Who may do what. Each group is one switch in Settings > Toolbox (a host setting); the Labs switch for the whole server sits above them.
  * `read` and `chatText` decide what a CLI may see, `settings` and `chats` what it may change, `dangerous` what could cost money, leak work or
  * act for the person. A group never turns another on. Nothing here ever asks the person: a switch that is off is a plain refusal that names it.
  */
@@ -60,7 +60,7 @@ export const PROJECT_MEMORY = {
   copy: {
     label: 'Project memory for agents',
     help: 'A chat can search and read this project’s chats and text files. Read-only, and it stays on this Mac.',
-    off: 'Project memory is off in Settings > Connections.',
+    off: 'Project memory is off in Settings > Toolbox.',
     noCaller: 'This tool only runs inside a chat, so it stays in that chat’s project.',
     otherProject: 'That chat is in another project.',
     noProject: 'This chat has no project folder to read.',
@@ -96,7 +96,7 @@ export const CONTROL_LIMITS = {
   idempotencyMs: 10 * 60 * 1000,
   idempotencyMax: 500,
   idempotencyKeyChars: 128,
-  /** Rows kept in the change log (Settings > Connections > Recent changes). */
+  /** Rows kept in the change log (Settings > Toolbox > Recent changes). */
   auditMax: 200,
   /** idx_chat_wait: longest and default wait, and how often it looks. */
   waitMaxSec: 120,
@@ -190,7 +190,7 @@ export const ORCH_MCP = {
   orchestrationOff: 'Orchestration is off in Labs. Ask the person to turn it on.',
   quotaAsk: (msg: string) => `${msg} The person decides this in the app.`,
   memorySecret: 'Not saved: the text looks like it holds a key or password.',
-  memoryProposed: 'Saved as a suggestion. The person keeps or dismisses it in Settings > Connections.',
+  memoryProposed: 'Saved as a suggestion. The person keeps or dismisses it in Settings > Toolbox.',
   auditTitle: 'Agent activity',
   auditNone: 'No agent calls yet.',
   auditHelp: 'Every call an agent made to the app, newest first. Reads are listed once a minute per tool.',
@@ -352,7 +352,7 @@ export const SCOPED_COPY = {
 } as const;
 
 export const CONTROL_COPY = {
-  switchOff: (label: string) => `"${label}" is off in Settings > Connections > Let agents talk to ${PRODUCT_NAME}. Ask the person to turn it on.`,
+  switchOff: (label: string) => `"${label}" is off in Settings > Toolbox > Let agents talk to ${PRODUCT_NAME}. Ask the person to turn it on.`,
   hiddenSetting: (key: string) => `"${key}" is not a setting an agent may use. Call idx_settings_list for the ones it may.`,
   badValue: (key: string, why: string) => `"${key}" was not changed: ${why}`,
   notFound: (what: string, id: string) => `No ${what} with id "${id}". List them first.`,

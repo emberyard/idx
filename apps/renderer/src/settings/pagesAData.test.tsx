@@ -1,8 +1,8 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { CLI_BRIDGE, LABS, settingsOf, type LabFeature, type SettingsEntryId } from '#config';
+import { LABS, settingsOf, type LabFeature, type SettingsEntryId } from '#config';
 import type { LabRow } from '@idx/protocol/schemas';
-import { labStaysInLabs } from '@idx/protocol/config-default-on';
+import { labHeld, labStaysInLabs } from '@idx/protocol/config-default-on';
 import { labEntries } from './settingsIndex';
 import { startLabsFeed, useLabsStore } from '../store/labs';
 import { createFakeHost } from '../test/fakeHost';
@@ -60,14 +60,19 @@ describe('IDX-1165 L1: Data, Labs, About', () => {
     });
   }
 
-  it('Labs has no row for Codex (its switch is on Accounts and agents since ticket 1383), and no row for the Connections master switch', async () => {
+  it('IDX-1440: Labs lists every Labs switch; a switch placed on another page sits under that page with a way there (Codex: Agents and accounts)', async () => {
     await page('labs');
+    await waitFor(() => expect(document.querySelectorAll('[data-lab]').length).toBeGreaterThan(0));
     const rows = document.querySelectorAll('[data-lab]');
-    expect([...rows].map((li) => li.getAttribute('data-lab'))).toEqual([]);
+    const listed = [...rows].map((li) => li.getAttribute('data-lab'));
+    const expected = LABS.features.filter((f) => !('retired' in f && f.retired) && !labHeld(f.id)).map((f) => f.id);
+    expect([...listed].sort()).toEqual([...expected].sort());
+    expect(screen.queryByText(LABS.copy.empty)).toBeNull();
     expect(labStaysInLabs('agents.codex')).toBe(false);
+    expect(document.querySelector('[data-lab-home="profiles"] [data-lab="agents.codex"]')).not.toBeNull();
+    expect(screen.getByRole('region', { name: LABS.copy.placedSection('Agents and accounts') })).toBeInTheDocument();
     // Ticket 1383: Codex is not held any more, so Settings search finds its switch on Accounts and agents.
     expect(labEntries([{ id: 'agents.codex', name: 'Codex as an agent', state: 'off' }]).map((e) => e.page)).toEqual(['profiles']);
-    expect(document.querySelector(`[data-lab="${CLI_BRIDGE.labId}"]`)).toBeNull();
     for (const li of rows) {
       expect(within(li as HTMLElement).getByRole('switch')).toBeInTheDocument();
       const on = (li as HTMLElement).getAttribute('data-lab-state') !== 'off';

@@ -1,6 +1,7 @@
 import { FlaskConical, TriangleAlert } from 'lucide-react';
 import { AUTO_PARK, LABS, type LabState } from '#config';
-import { labAlreadyDrawn, labHome, labStaysInLabs, type LabHome } from '@idx/protocol/config-default-on';
+import { labAlreadyDrawn, labHeld, labHome, type LabHome } from '@idx/protocol/config-default-on';
+import { lookLabelOf } from '@idx/protocol/config-settings-look';
 import type { LabRow } from '@idx/protocol/schemas';
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { LAB_EXTRAS, useAutoParkPreview } from './labExtras';
@@ -13,22 +14,37 @@ import { Section, Sections, SettingRow } from './row';
 /**
  * ticket 708 / ticket 1165 Settings ▸ Labs: one line per registered feature: its name, one line of help, and the Off / Limited / On switch. What it writes and the
  * long words sit behind More. "Limited means…" is said once at the top. The host owns the answer; a flip reaches every window at once (`labs.changed`) and never
- * deletes the feature's data. The Connections master switch lives on Connections, so its Labs row is left out. Words: `LABS.copy`.
+ * deletes the feature's data. Words: `LABS.copy`.
+ * ticket 1440: Labs lists EVERY switchable Labs feature, so it is never an empty page while its switches sit elsewhere. A feature that also sits on the page it
+ * changes (`LAB_HOMES`) is listed under that page's name with a way there; it is the same switch, the same stored value, in both places.
  */
 export function LabsSettings() {
   const snapshot = useLabsStore((s) => s.snapshot);
   const load = useLabsStore((s) => s.load);
-  const rows = (snapshot?.features ?? []).filter((f) => !f.retired && labStaysInLabs(f.id));
+  const actions = useActions();
+  const rows = (snapshot?.features ?? []).filter((f) => !f.retired && !labHeld(f.id));
+  const own = rows.filter((f) => labHome(f.id) === 'labs');
+  const homes = [...new Set(rows.map((f) => labHome(f.id)).filter((h): h is LabHome => h !== 'labs'))];
   return (
     <Sections>
       {load === 'unreachable' ? <p role="status" className="type-meta text-muted-foreground"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{LABS.copy.unreachable}</p> : null}
-      <Section name={LABS.section} title={LABS.copy.sectionTitle} more={<><span>{LABS.copy.intro}</span> <span>{LABS.copy.limitedNote}</span></>}>
-        {rows.length === 0 ? (
-          <EmptyState compact icon={FlaskConical} title={LABS.section} description={LABS.copy.empty} />
-        ) : (
-          <ul aria-label={LABS.section}>{rows.map((r) => <LabItem key={r.id} row={r} />)}</ul>
-        )}
-      </Section>
+      {rows.length === 0 || own.length > 0 ? (
+        <Section name={LABS.section} title={LABS.copy.sectionTitle} more={<><span>{LABS.copy.intro}</span> <span>{LABS.copy.limitedNote}</span></>}>
+          {rows.length === 0 ? (
+            <EmptyState compact icon={FlaskConical} title={LABS.copy.sectionTitle} description={LABS.copy.empty} />
+          ) : (
+            <ul aria-label={LABS.section}>{own.map((r) => <LabItem key={r.id} row={r} />)}</ul>
+          )}
+        </Section>
+      ) : <p data-labs-intro className="type-meta text-muted-foreground"><span>{LABS.copy.intro}</span> <span>{LABS.copy.limitedNote}</span></p>}
+      {homes.map((home) => {
+        const page = lookLabelOf(home);
+        return (
+          <Section key={home} name={LABS.copy.placedSection(page)} menu={[{ kind: 'item', id: `open-${home}`, label: LABS.copy.openPage(page), onSelect: () => actions.openSettings(home) }]}>
+            <ul aria-label={LABS.copy.placedSection(page)} data-lab-home={home}>{rows.filter((f) => labHome(f.id) === home).map((r) => <LabItem key={r.id} row={r} />)}</ul>
+          </Section>
+        );
+      })}
     </Sections>
   );
 }
