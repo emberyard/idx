@@ -27,7 +27,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, clickButton, hold, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 import { CLI_MARK, MODEL_SWITCHER } from '../../packages/protocol/src/config.ts';
-const NOT_READY = (cli) => MODEL_SWITCHER.copy.cannot.notReady(CLI_MARK.names[cli]);
+// ticket 1379: a not-set-up agent's state is its rail mark's hover tooltip, "<name>: Not set up" (ModelSwitcher chipState).
+const NOT_READY = (cli) => MODEL_SWITCHER.copy.chipTip(CLI_MARK.names[cli], MODEL_SWITCHER.copy.notReady);
 
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-cursor-scratch-')));
 const PORTS = await livePorts(['cdp', 'inspector']);
@@ -289,13 +290,14 @@ try {
   };
   await M2.eval(`window.__idxTest.setState((s) => ({ activeProjectId: null, draft: { ...s.draft, profileId: null }, claudeCheckNonce: s.claudeCheckNonce + 1 }))`);
   const folded = await until('cli menu folds Cursor under Not set up', async () => {
-    await M2.eval(`document.querySelector('[data-model-tray]') || document.querySelector('[data-picker=model]')?.click()`); // ticket 1266: the agents and their "Not set up" state are the model tray's rail
-    // IDX-1433 (review): the mark's place in the rail proved nothing (AGENT_ORDER already puts it after Claude). Pressing a not-set-up agent's mark
-    // shows MODEL_SWITCHER.copy.cannot.notReady in the tray (switcherModel.ts: blocked, notReady): that is the state a person reads.
-    return M2.eval(`(() => { const t = document.querySelector('[data-model-tray]'); const m = t?.querySelector('[data-switch-agent=cursor]'); if (!m) return null; if (m.getAttribute('aria-pressed') !== 'true') { m.click(); return null; } return (t.innerText || '').includes(${JSON.stringify(NOT_READY('cursor'))}) ? 'cursor: ' + ${JSON.stringify(NOT_READY('cursor'))} : null; })()`);
-  }, 15000).catch(() => '');
+    await M2.eval(`void (document.querySelector('[data-model-tray]') || document.querySelector('[data-picker=model]')?.click())`); // ticket 1266: the agents and their "Not set up" state are the model tray's rail
+    // IDX-1433 (review): the mark's place in the rail proved nothing (AGENT_ORDER already puts it after Claude). Hover the mark and read its
+    // tooltip, where ticket 1379 put the state: "<name>: Not set up".
+    return M2.eval(`(() => { const m = document.querySelector('[data-model-tray] [data-switch-agent=cursor]'); if (!m) return null; if (window.__idxHoverMark !== m) { window.__idxHoverMark = m; m.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' })); } const tip = [...document.querySelectorAll('[role=tooltip]')].map((e) => e.innerText.trim()).find((x) => x.includes(${JSON.stringify(NOT_READY('cursor'))})); return tip ? 'cursor: ' + tip : null; })()`);
+  }, 15000).catch((e) => { log('tray wait', String(e?.message).slice(0, 400)); return ''; });
+  const trayText = await M2.eval(`({ text: (document.querySelector('[data-model-tray]')?.innerText || '').replace(/\\s+/g, ' ').slice(0, 200), marks: [...document.querySelectorAll('[data-switch-agent]')].map((m) => m.getAttribute('data-switch-agent')), tips: [...document.querySelectorAll('[role=tooltip]')].map((e) => e.innerText.trim()) })`).catch(() => null);
   await M2.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
-  check('New chat page, signed out, composer on Claude: the tray says Cursor is not set up on this Mac, no Cursor card', /cursor/.test(folded) && await M2.eval(`!document.querySelector('[data-testid=cursor-setup-notice]')`), { folded });
+  check('New chat page, signed out, composer on Claude: the tray says Cursor is not set up on this Mac, no Cursor card', /cursor/.test(folded) && await M2.eval(`!document.querySelector('[data-testid=cursor-setup-notice]')`), { folded, tray: trayText });
   check('New chat page, signed out: one inline notice (run `cursor-agent login`)', await homeNotice('signed-out'));
   check('Settings account row, signed out: not-signed-in', (await host.call('account.status', { id: 'cursor' })).state === 'not-signed-in');
   const oldDir = join(BIN, 'old-build');

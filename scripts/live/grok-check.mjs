@@ -27,7 +27,8 @@ import { join } from 'node:path';
 import { ROOT, clickButton, hold, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 import { press, pressNamed } from './dogfood-lib.mjs';
 import { CHAT_ACTIONS, CLI_MARK, GLOSSARY, MODEL_SWITCHER } from '../../packages/protocol/src/config.ts';
-const NOT_READY = (cli) => MODEL_SWITCHER.copy.cannot.notReady(CLI_MARK.names[cli]);
+// ticket 1379: a not-set-up agent's state is its rail mark's hover tooltip, "<name>: Not set up" (ModelSwitcher chipState).
+const NOT_READY = (cli) => MODEL_SWITCHER.copy.chipTip(CLI_MARK.names[cli], MODEL_SWITCHER.copy.notReady);
 import { pickInTray, effortRow, pickEffort, closeTray } from './picker-dom.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-grok-'));
@@ -503,12 +504,13 @@ try {
     await M.eval(`window.__idxTest.setState((s) => ({ activeProjectId: null, draft: { ...s.draft, profileId: null }, claudeCheckNonce: s.claudeCheckNonce + 1 }))`);
     await M.eval(`document.querySelector('[data-picker=model]')?.click()`); // ticket 1266: the agents and their "Not set up" state are the model tray's rail
     const folded = await until('tray says Grok is not set up', () => {
-    // IDX-1433 (review): the mark's place in the rail proved nothing (AGENT_ORDER already puts it after Claude). Pressing a not-set-up agent's mark
-    // shows MODEL_SWITCHER.copy.cannot.notReady in the tray (switcherModel.ts: blocked, notReady): that is the state a person reads.
-      return M.eval(`(() => { const t = document.querySelector('[data-model-tray]'); const m = t?.querySelector('[data-switch-agent=grok]'); if (!m) return null; if (m.getAttribute('aria-pressed') !== 'true') { m.click(); return null; } return (t.innerText || '').includes(${JSON.stringify(NOT_READY('grok'))}) ? 'grok: ' + ${JSON.stringify(NOT_READY('grok'))} : null; })()`);
+    // IDX-1433 (review): the mark's place in the rail proved nothing (AGENT_ORDER already puts it after Claude). Hover the mark and read its
+    // tooltip, where ticket 1379 put the state: "<name>: Not set up".
+      return M.eval(`(() => { const m = document.querySelector('[data-model-tray] [data-switch-agent=grok]'); if (!m) return null; if (window.__idxHoverMark !== m) { window.__idxHoverMark = m; m.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' })); } const tip = [...document.querySelectorAll('[role=tooltip]')].map((e) => e.innerText.trim()).find((x) => x.includes(${JSON.stringify(NOT_READY('grok'))})); return tip ? 'grok: ' + tip : null; })()`);
     }, 8000).catch(() => '');
+    const trayText = await M.eval(`(document.querySelector('[data-model-tray]')?.innerText || '').replace(/\\s+/g, ' ').slice(0, 300)`).catch(() => null);
     await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
-    check('New chat page, signed out, composer on Claude: the tray says Grok is not set up on this Mac, no Grok card', /grok/.test(folded) && await M.eval(`!document.querySelector('[data-testid=grok-setup-notice]')`), { folded });
+    check('New chat page, signed out, composer on Claude: the tray says Grok is not set up on this Mac, no Grok card', /grok/.test(folded) && await M.eval(`!document.querySelector('[data-testid=grok-setup-notice]')`), { folded, tray: trayText });
     await M.eval(`window.__idxTest.setState((s) => ({ draft: { ...s.draft, profileId: ${JSON.stringify(grok.id)} }, claudeCheckNonce: s.claudeCheckNonce + 1 }))`);
     check('New chat page, signed out: one inline notice (run `grok` once)', await until('Home grok signed-out', () => M.eval(`document.querySelector('[data-testid=grok-setup-notice]')?.getAttribute('data-kind') === 'signed-out'`), 15000).then(() => true, () => false));
     if (process.argv[2]) { mkdirSync(process.argv[2], { recursive: true }); await M.shot(join(process.argv[2], 'grok-home-signed-out.png')).catch(() => undefined); }
