@@ -1,4 +1,5 @@
 import { BrowserWindow, Menu, Notification, app, crashReporter, dialog, ipcMain, nativeTheme, net, powerMonitor, powerSaveBlocker, safeStorage, screen, session, shell, systemPreferences, webContents } from 'electron';
+import { refusedDebugSwitch } from './shell/debug-switches';
 import { createPermissions } from './permissions';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
@@ -103,6 +104,12 @@ let devCommitCache: DevCommit | null | undefined;
 function devCommit(): DevCommit | null {
   if (devCommitCache === undefined) devCommitCache = loadDevCommit(FLAVOR);
   return devCommitCache;
+}
+// IDX-1411: a packaged app never runs with a debugger port open (no fuse covers the Chromium switches). Before anything starts.
+const refusedSwitch = refusedDebugSwitch(app.isPackaged, (n) => app.commandLine.hasSwitch(n));
+if (refusedSwitch !== null) {
+  process.stderr.write(`${IDENTITY.productName} refuses --${refusedSwitch} (a debugger would bypass every approval)\n`);
+  app.exit(1);
 }
 const PRODUCT_NAME = IDENTITY.productName;
 app.setName(PRODUCT_NAME); // first thing: before ready, so the menu, About and Keychain item use it
