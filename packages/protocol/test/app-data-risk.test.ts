@@ -189,4 +189,21 @@ describe('IDX-1411 a here-doc script that is run is judged on its content', () =
     const onlyWritten = `cat > /tmp/x.py <<'EOF'\n${body}\nEOF\necho done`;
     expect(sh(onlyWritten).held).toBe(false);
   });
+  it('`||` after the here-doc opener is not a pipe', () => {
+    expect(sh(`cat > /tmp/x.py <<'EOF' || exit 1\n${body}\nEOF\npython3 /tmp/x.py`)).toMatchObject({ held: true, category: 'app-data' });
+  });
+  it('a target named by a variable is judged after expansion', () => {
+    expect(sh(`F=/tmp/x.sh\ncat > $F <<'EOF'\nsqlite3 idx.db .dump\nEOF\nbash $F`)).toMatchObject({ held: true, category: 'app-data' });
+    expect(sh(`F=/tmp/x.sh; cat > "$F" <<'EOF'\necho hi\nEOF\nbash $F`).held).toBe(false);
+  });
+  it('only cat\'s stdout file is the script: 2> is not', () => {
+    expect(sh(`cat 2> /tmp/err.sh <<'EOF'\nsqlite3 idx.db .dump\nEOF\nbash /tmp/err.sh`).held).toBe(false);
+    expect(sh(`cat 2>/dev/null > /tmp/x.sh <<'EOF'\nsqlite3 idx.db .dump\nEOF\nbash /tmp/x.sh`)).toMatchObject({ held: true, category: 'app-data' });
+  });
+  it('a 128k-char line of `cat ` classifies fast', () => {
+    const line = 'cat '.repeat(32000);
+    const t = Date.now();
+    sh(line);
+    expect(Date.now() - t).toBeLessThan(1000);
+  });
 });

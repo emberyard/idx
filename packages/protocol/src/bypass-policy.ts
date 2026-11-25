@@ -144,7 +144,7 @@ function bashVerdict(raw: string, outer: WalkContext, depth: number): BypassVerd
     if (stopAt(p, ctx)) return p;
   }
   const written = new Map<string, string>(); // IDX-916: files `echo '…' > f` wrote earlier in this line, and what they hold
-  noteHeredocWrites(command, written);
+  const heredocFiles = heredocWrites(command); // IDX-1411
   const vars = new Map<string, string>([['HOME', ctx.home], ['PWD', ctx.cwd], ['TMPDIR', '/tmp']]);
   let worst: Judgement | null = null;
   const downloads = new Set<string>(); // files curl / wget wrote earlier in this line (IDX-741)
@@ -158,6 +158,7 @@ function bashVerdict(raw: string, outer: WalkContext, depth: number): BypassVerd
     // IDX-916: `cd X` moves where the rest of the line's relative paths start (`cd .. && rm -rf proj2` deletes outside the project).
     const lead = stripPrefixes(seg.words);
     if ((lead[0] === 'cd' || lead[0] === 'pushd') && seg.redirects.length === 0) { ctx = { ...ctx, base: cdTarget(lead[1], ctx) }; continue; }
+    for (const f of heredocFiles) written.set(plainPath(subst(f.target, vars)), f.body); // IDX-1411: re-expanded as the line sets variables
     // IDX-916: a script this line wrote a moment ago (`echo 'rm -rf ~/x' > /tmp/a.sh; bash /tmp/a.sh`) is read as the command it holds.
     const script = ranWritten(seg, written);
     if (script !== null) { const v = bashVerdict(script, ctx, depth + 1); if (stopAt(v, ctx)) return v; }
@@ -267,28 +268,24 @@ function noteWritten(seg: Segment, written: Map<string, string>): void {
 }
 
 /**
- * IDX-1411: `cat > f <<'EOF' … EOF`, `tee f <<EOF … EOF`, `cat > f <<< "text"`: the body is what f now holds, so a later step that runs f is
- * judged on it, like an `echo '…' > f` script. A body fed to a shell or a pipe is already a step of the line and is not remembered here.
+ * IDX-1411: `cat > f <<'EOF' … EOF` and `tee f <<EOF … EOF`: the body is what f now holds, so a later step that runs f is judged on it, like
+ * an `echo '…' > f` script. Returns the (unexpanded) target and body pairs; the caller expands variables in the target as the line is walked.
+ * A body fed to a shell or a pipe is already a step of the line. (`cat > f <<< "text"` needs nothing: here-string text is never stripped.)
  */
-function noteHeredocWrites(cmd: string, written: Map<string, string>): void {
-  const targets = (head: string): string[] => {
-    const out: string[] = [];
+function heredocWrites(cmd: string): { target: string; body: string }[] {
+  const out: { target: string; body: string }[] = [];
+  for (const h of heredocs(cmd)) {
+    if (!h.closed || /(?<!\|)\|(?!\|)/.test(h.head.slice(h.head.indexOf('<<')))) continue;
+    const head = h.head.replace(/<<-?\s*['"]?[A-Za-z_][A-Za-z0-9_]*['"]?/, '');
     for (const seg of splitCommand(head).segments) {
       const w = stripPrefixes(seg.words);
       const prog = base(w[0] ?? '');
-      if (prog === 'cat') out.push(...seg.redirects);
-      else if (prog === 'tee') out.push(...positionals(w.slice(1)), ...seg.redirects);
+      if (prog === 'tee') for (const t of positionals(w.slice(1))) out.push({ target: t, body: h.body });
+      // Only stdout (`>`, `>>`, `1>`, `&>`) is where cat writes; `2> log` and `< in` are not its output file.
+      if (prog === 'cat') for (const piece of head.split(/&&|\|\||[;&|(\n]/).filter((x) => /^\s*(?:[A-Za-z_]\w*=\S*\s+)*cat\b/.test(x))) for (const m of piece.matchAll(/(?:^|\s)(?:1|&)?>>?\s*("[^"]*"|'[^']*'|[^\s;&|<>]+)/g)) out.push({ target: m[1]!.replace(/^(["'])(.*)\1$/, '$2'), body: h.body });
     }
-    return out.filter((r) => r !== '/dev/null' && !r.startsWith('&') && r !== '-');
-  };
-  for (const h of heredocs(cmd)) {
-    if (!h.closed || /\|\s*\S/.test(h.head.slice(h.head.indexOf('<<')))) continue;
-    for (const t of targets(h.head.replace(/<<-?\s*['"]?[A-Za-z_][A-Za-z0-9_]*['"]?/, ''))) written.set(plainPath(t), h.body);
   }
-  for (const m of cmd.matchAll(/^[^\n]*?\b(?:cat|tee)\b[^\n;&|]*<<<\s*("(?:[^"\\]|\\.)*"|'[^']*'|[^\s;&|]+)[^\n;&|]*$/gm)) {
-    const text = m[1]!.replace(/^(["'])([\s\S]*)\1$/, '$2');
-    for (const t of targets(m[0].replace(/<<<\s*("(?:[^"\\]|\\.)*"|'[^']*'|[^\s;&|]+)/, ''))) written.set(plainPath(t), text);
-  }
+  return out.filter((r) => r.target !== '/dev/null' && r.target !== '-');
 }
 
 /** IDX-916: the text of a file this line wrote, when this step runs it (`bash f`, `sh f`, `./f`, `source f`); null otherwise. */
