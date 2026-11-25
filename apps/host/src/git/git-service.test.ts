@@ -1,7 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { RpcErrorCode } from '@idx/protocol/rpc';
-import { REVIEW } from '@idx/protocol/config-review';
+import { REVIEW, SHIP_HOST } from '@idx/protocol/config-review';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ShipRunner, type RunOpts } from './git-run.js';
 import { GitService } from './git-service.js';
@@ -201,6 +201,27 @@ describe('commit: refusals leave everything as it was', () => {
     expect(count()).toBe(before.log);
     expect(head()).toBe(before.head);
     expect(branchNow()).toBe('main'); // the new branch was undone with the failed commit
+  });
+
+  it('IDX-1411: a commit the guard refused or could not check says so, not "a git hook stopped the commit"', async () => {
+    e = await makeShipEnv();
+    write('src/a.txt', 'changed\n');
+    e.fx.git(['switch', '-q', '-c', 'idx/x']); // already off the protected branch: the commit itself is what runs
+    const plan = await e.git.commitPlan(e.sid);
+    e.fx.git(['config', 'filter.pw.clean', 'tr a-z A-Z']);
+    const msg = await refuses(e.git.commit({ sessionId: e.sid, paths: ['src/a.txt'], subject: 's', body: '', planToken: plan.token! }));
+    expect(msg).not.toMatch(/hook stopped/);
+    expect(msg).toContain(SHIP_HOST.copy.ownProgram);
+  });
+
+  it('IDX-1411: a refused add goes back to the branch the owner was on', async () => {
+    e = await makeShipEnv();
+    write('src/new.txt', 'brand new\n');
+    const plan = await e.git.commitPlan(e.sid);
+    const real = e.runner.git.bind(e.runner);
+    e.runner.git = (async (cwd: string, args: readonly string[], o?: never) => (args[0] === 'add' ? { code: -3, stdout: '', stderr: SHIP_HOST.copy.ownProgram, missing: false, timedOut: false } : real(cwd, args, o))) as typeof e.runner.git;
+    await refuses(e.git.commit({ sessionId: e.sid, paths: ['src/new.txt'], subject: 's', body: '', newBranch: 'idx/y', planToken: plan.token! }), new RegExp(SHIP_HOST.copy.ownProgram.slice(0, 20)));
+    expect(branchNow()).toBe('main');
   });
 
   it('a detached HEAD: the plain words, nothing changed', async () => {
