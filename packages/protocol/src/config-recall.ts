@@ -21,7 +21,7 @@ export const RECALL = {
   /** IDX-1405: how long the list of Claude account folders is reused (labelling a page of rows asks the profiles once). */
   accountFoldersCacheMs: 5000,
   schemaVersion: 2, // IDX-1405: Cursor chats carry their folder, Grok's opening line drops the <user_query> tags (a rebuild fills both)
-  /** Defaults of the two host settings (Settings > Data and Settings > Connections; each has Reset to default). */
+  /** Defaults of the two host settings (Settings > Data and privacy and Settings > Toolbox; each has Reset to default). */
   defaults: { index: true, tools: true },
 
   /** Where each CLI keeps its chats, relative to the home folder (or to the CLI's own env override). */
@@ -267,8 +267,8 @@ export const RECALL = {
     unreadable: (cli: string) => `Can't read ${cli} history`,
     toolSearchHelp: PAST_CHAT_TOOLS.searchHelp,
     toolReadHelp: PAST_CHAT_TOOLS.readHelp,
-    toolOff: 'Looking up past chats is off in Settings > Connections.',
-    indexOff: 'Past-chat search is off in Settings > Data.',
+    toolOff: 'Looking up past chats is off in Settings > Toolbox.',
+    indexOff: 'Past-chat search is off in Settings > Data and privacy.',
     notFound: 'No past chat with that id.',
     tooMany: 'Read limit for this reply reached. Ask the person before reading more past chats.',
     stepTitle: 'Past chats',

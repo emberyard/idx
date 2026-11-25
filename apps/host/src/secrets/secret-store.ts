@@ -213,7 +213,7 @@ export class SecretStore {
   read(ref: string): string {
     const key = this.#requireKey();
     const row = this.deps.db.prepare('SELECT * FROM secrets WHERE id = ?').get(ref) as SecretRow | undefined;
-    if (!row) throw conflict(`A saved key is missing (${ref}); enter it again in Settings ▸ Accounts`);
+    if (!row) throw conflict(`A saved key is missing (${ref}); enter it again in Settings ▸ Agents and accounts`);
     return open(key, row, row.id);
   }
 

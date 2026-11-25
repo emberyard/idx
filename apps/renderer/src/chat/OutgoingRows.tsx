@@ -1,4 +1,6 @@
 import { SEND_LATENCY } from '#config';
+import { redactCliOutput } from '@idx/protocol/observability';
+import { plainStop } from '../lib/plainError';
 import { useEffect, useMemo, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useActions, useIdx } from '../store/context';
@@ -33,6 +35,8 @@ function OutgoingBubble({ outKey, out, retry }: { outKey: string; out: Outgoing;
     const t = window.setTimeout(() => setSlow(true), Math.max(0, SEND_LATENCY.startingAfterMs - (Date.now() - out.at)));
     return () => window.clearTimeout(t);
   }, [failed, out.at]);
+  // ticket 1434: the reason is shown in plain words; the hover keeps the detail, with the CLI's launch line and secrets removed.
+  const error = out.error ? redactCliOutput(out.error) : '';
   const images = out.attachments.filter((a) => a.kind === 'image').map((a) => a.path);
   return (
     <div data-outgoing={out.state} data-outgoing-id={out.id} className="flex items-center justify-end [[data-user-row]+&]:-mt-3 animate-message-in">
@@ -43,9 +47,9 @@ function OutgoingBubble({ outKey, out, retry }: { outKey: string; out: Outgoing;
         </div>
         {failed ? (
           <div role="status" className="flex flex-wrap items-center justify-end gap-1 px-1 text-xs text-error-foreground">
-            {out.error ? (
-              <Tooltip label={out.error} className="min-w-0">
-                <span data-outgoing-error aria-description={out.error}>{`${SEND_LATENCY.copy.failed} · ${out.error}`}</span>
+            {error ? (
+              <Tooltip label={error} className="min-w-0">
+                <span data-outgoing-error aria-description={error}>{`${SEND_LATENCY.copy.failed} · ${plainStop(error)}`}</span>
               </Tooltip>
             ) : <span data-outgoing-error className="min-w-0">{SEND_LATENCY.copy.failed}</span>}
             {retry ? <Tooltip label={SEND_LATENCY.copy.retryHint}>

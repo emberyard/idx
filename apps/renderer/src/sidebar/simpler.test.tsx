@@ -202,7 +202,7 @@ describe('Settings sections', () => {
     renderWithIdx(<SettingsNav />, { state: { view: 'settings', settingsSection: 'general' } });
     const nav = screen.getByRole('navigation', { name: 'Settings' });
     const labels = within(nav).getAllByRole('button').map((b) => b.textContent);
-    expect(labels).toEqual(['What IDX can do', 'Agents and accounts', 'Limits', 'Chats', 'Memory and instructions', 'Toolbox', 'Phone', 'Voice', 'Notifications', 'Appearance', 'Data and privacy', 'Labs', 'About and updates']);
+    expect(labels).toEqual(['What IDX can do', 'Agents and accounts', 'Trust and permissions', 'Limits', 'Chats', 'Memory and instructions', 'Toolbox', 'Phone', 'Voice', 'Notifications', 'Appearance', 'Data and privacy', 'Labs', 'About and updates']);
     expect(screen.queryByTestId('settings-nav-advanced')).toBeNull();
   });
   it('General shows a short list before Advanced is opened; Advanced opens the rest', async () => {

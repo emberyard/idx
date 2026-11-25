@@ -187,9 +187,9 @@ describe('ticket 274: Check always answers in place', () => {
     expect(r.querySelector('[data-account-problem="timed-out"]')).toHaveTextContent(/^Timed out/);
     await user.click(within(problem).getByRole('button', { name: 'Retry check Claude account 2' }));
     await waitFor(() => expect(client.calls.some((c) => c.method === 'account.status' && (c.params as { patient?: boolean }).patient === true)).toBe(true));
-    answer = { id: 'second', state: 'unknown', problem: 'cli-missing', detail: 'Claude Code not found — install it or set its path in Settings', checkedAt: Date.now() };
+    answer = { id: 'second', state: 'unknown', problem: 'cli-missing', detail: 'Claude not found — install it or set its path in Settings', checkedAt: Date.now() };
     await pick(user, r, 'Claude account 2', 'Check');
-    expect(await within(r).findByText('Claude Code not found', { exact: false, selector: '[data-account-problem] span' })).toBeInTheDocument();
+    expect(await within(r).findByText('Claude not found', { exact: false, selector: '[data-account-problem] span' })).toBeInTheDocument();
   });
 
   it('a host error (the check itself failed) becomes a line on the row', async () => {
@@ -241,7 +241,7 @@ describe('ticket 274: Check always answers in place', () => {
 
   it('IDX-787: a missing agent is unknown, the date is UTC, Repair is not promised, and the dump stays under Details', async () => {
     const at = Date.parse('2026-11-02T10:28:00.000Z');
-    const diag = { id: 'second', text: 'raw dump', findings: [{ id: 'cli-missing', title: 'The agent is not installed', next: 'Install Claude, or set its path on Accounts (the box above the account list), then Diagnose again.' }], identity: 'Claude Code not found — install it or set its path in Settings', lastCheckedAt: at, folderHas: [], outranking: [], links: [] };
+    const diag = { id: 'second', text: 'raw dump', findings: [{ id: 'cli-missing', title: 'The agent is not installed', next: 'Install Claude, or set its path on Accounts (the box above the account list), then Diagnose again.' }], identity: 'Claude not found — install it or set its path in Settings', lastCheckedAt: at, folderHas: [], outranking: [], links: [] };
     const { user, row } = setup(() => SIGNED_OUT, { 'account.diagnose': (() => diag) as never });
     const r = await row();
     await pick(user, r, 'Claude account 2', 'Diagnose…');

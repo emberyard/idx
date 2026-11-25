@@ -23,7 +23,7 @@ describe('detectGeminiAuth (no token reads)', () => {
     expect((await detectGeminiAuth({ ...base })).detail).toBe("API key chosen in Gemini settings; no GEMINI_API_KEY found in IDX's environment or in ~/.gemini/.env")
     expect((await detectGeminiAuth({ ...base, exists: async (p) => p === '/h/.gemini/.env' })).detail).toBe('API key chosen in Gemini settings; a ~/.gemini/.env file exists (its content is not read)')
     expect((await detectGeminiAuth({ ...base, mentionedIn: async (n) => (n === 'GEMINI_API_KEY' ? '~/.zshrc' : undefined) })).detail)
-      .toBe('API key chosen in Gemini settings; GEMINI_API_KEY is set in ~/.zshrc, but IDX was not given it, so a chat started here may not see it (save the key in Settings ▸ Accounts)')
+      .toBe('API key chosen in Gemini settings; GEMINI_API_KEY is set in ~/.zshrc, but IDX was not given it, so a chat started here may not see it (save the key in Settings ▸ Agents and accounts)')
     expect((await detectGeminiAuth({ ...base, hostEnv: { GEMINI_API_KEY: 'AIzaSECRET' } })).detail).toBe('GEMINI_API_KEY found in the environment IDX runs in (value not shown)')
   })
 

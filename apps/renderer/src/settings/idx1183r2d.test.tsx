@@ -25,7 +25,7 @@ describe('IDX-1183 round 2: Settings', () => {
 
   it('R2-48: a row\'s long words are an info button that shows on hover, not a "More" link in the line', async () => {
     const { user } = page('general');
-    await screen.findByRole('heading', { level: 1, name: 'General' });
+    await screen.findByRole('heading', { level: 1, name: 'Chats' });
     const more = screen.getAllByRole('button', { name: 'More' });
     expect(more.length).toBeGreaterThan(0);
     expect(more[0]!).toHaveAttribute('data-reveal'); // ticket 1339: the kit reveal (row hover or focus)
@@ -44,7 +44,7 @@ describe('IDX-1183 round 2: Settings', () => {
 
   it('R2-49: a `command` in a help line is drawn as code, never as backticks', async () => {
     page('connections', { 'jira.status': () => ({ configured: false }), 'mcp.status': () => ({ servers: [], sessionId: null }) });
-    await screen.findByRole('heading', { level: 1, name: 'Connections' });
+    await screen.findByRole('heading', { level: 1, name: 'Toolbox' });
     await waitFor(() => expect(document.body.textContent ?? '').not.toContain('`'));
   });
 
@@ -52,11 +52,11 @@ describe('IDX-1183 round 2: Settings', () => {
     const { user } = renderWithIdx(<SettingsView />, { client: createFakeHost({ 'settings.get': () => ({}) } as never), state: { view: 'settings', settingsSection: 'general' } });
     const { useSettingsSearch } = await import('./searchStore');
     useSettingsSearch.getState().clear();
-    await screen.findByRole('heading', { level: 1, name: 'General' });
+    await screen.findByRole('heading', { level: 1, name: 'Chats' });
     useSettingsSearch.getState().setQuery('notif');
     const list = await screen.findByTestId('settings-search-results');
     expect(within(list).getAllByRole('option').length).toBeGreaterThan(0);
-    expect(screen.queryByRole('heading', { level: 1, name: 'General' })).toBeNull();
+    expect(screen.queryByRole('heading', { level: 1, name: 'Chats' })).toBeNull();
     void user;
     useSettingsSearch.getState().clear();
   });

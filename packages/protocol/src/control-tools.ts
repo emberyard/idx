@@ -60,7 +60,7 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
   t('idx_approvals_list', 'read', 'read', true, 'List approvals waiting', 'Approvals and questions waiting for the person, oldest first: chat, approval id, tool, kind, risk and since. What it asks (command, path, question) only with "Chat titles and text".', { limit }),
   t('idx_alerts_get', 'read', 'read', true, 'Read alert settings', 'Mac notification switches and, per paired phone, whether alerts are on and which kinds.', {}),
   t('idx_accounts_list', 'read', 'read', true, 'List accounts', 'Accounts per CLI: id, label, CLI, kind, billed per token or not, signed-in state and plan usage as last reported. Never keys, tokens or environment values.', {}),
-  // IDX-920: past chats (any CLI's saved chats on this Mac). Read-only; also needs Settings > Connections > Chats can look up past chats.
+  // IDX-920: past chats (any CLI's saved chats on this Mac). Read-only; also needs Settings > Toolbox > Chats can look up past chats.
   t(RECALL.tools.bridgeSearch, 'read', 'read', true, 'Search past chats', RECALL.copy.toolSearchHelp, {
     query: z.string().min(1).max(RECALL.tools.queryMaxChars).describe('Words you remember from the chat.'),
     cli: z.enum(RECALL_CLIS).optional().describe('Only chats of this tool.'),
@@ -104,7 +104,7 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
     scope: z.enum(['user', 'project', 'both']).optional().describe('Default both (project = this chat\'s project).'),
     limit: z.number().int().min(1).max(M.listMax).optional(),
   }),
-  t('idx_memory_propose', 'memory', 'change', false, 'Suggest a memory', 'Suggest something the app should remember. Nothing is saved until the person keeps it in Settings > Connections. Never include keys or passwords.', {
+  t('idx_memory_propose', 'memory', 'change', false, 'Suggest a memory', 'Suggest something the app should remember. Nothing is saved until the person keeps it in Settings > Toolbox. Never include keys or passwords.', {
     scope: z.enum(['user', 'project']).describe('user = for the person everywhere; project = this chat\'s project.'),
     text: z.string().min(1).max(L.memoryTextChars), why: z.string().max(L.memoryWhyChars).optional().describe('Where this came from.'),
     expiresInDays: z.number().int().min(1).max(L.memoryExpiryMaxDays).optional(),

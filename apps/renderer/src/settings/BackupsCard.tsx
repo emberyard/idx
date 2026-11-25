@@ -100,6 +100,11 @@ export function BackupsSection({ status }: { status: BackupStatus }) {
       <SettingRow k="action:backupNow" label={C.backupNow} help={s ? (newest ? C.last(backupAge(Date.now() - newest.createdAt), formatBytes(newest.bytes)) : C.none) : undefined} more={C.cardIntro}>
         <Button size="sm" variant="secondary" loading={busy} disabled={busy || !s} data-testid="backup-now" onClick={() => void backupNow()}>{C.backupNow}</Button>
       </SettingRow>
+      {s && s.totalBytes !== undefined && all.length > 0 ? (
+        <SettingRow label={C.folderLabel} help={C.total(all.length, formatBytes(s.totalBytes))}>
+          <Button size="sm" variant="secondary" data-testid="backups-total" onClick={() => void preload().revealInFinder(s.dir)}>{C.openFolder}</Button>
+        </SettingRow>
+      ) : null}
       {s && all.length === 0 ? <SettingRow label={C.none} help={C.emptyCopies} /> : null}
       {all.filter((b) => !blocked(b, s?.appSchema)).map((b) => (
         <SettingRow key={b.name} label={when(b.createdAt)} help={facts(b)}>

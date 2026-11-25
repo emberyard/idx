@@ -1,4 +1,5 @@
-import { DISPLAY, GEMINI_MODE_COPY, LAYOUT, GEMINI_UNAVAILABLE_MODES, MCP, SETTINGS_NAV, SIMPLER } from '#config';
+import { SETTINGS_LOOK } from '@idx/protocol/config-settings-look';
+import { DISPLAY, GEMINI_MODE_COPY, LAYOUT, GEMINI_UNAVAILABLE_MODES, MCP, SIMPLER } from '#config';
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { renderWithIdx } from '../test/render';
@@ -17,9 +18,9 @@ describe('IDX-792 settings round 2', () => {
     expect(document.querySelector('[data-settings-section="Archive rules"]')).toHaveTextContent(/Projects.*Archived/);
   });
 
-  it('S21 (IDX-1165): ten entries, then Advanced with Labs, Diagnostics and About; no tabs', () => {
+  it('S21 (IDX-1165, IDX-1441): one list (SETTINGS_LOOK); no tabs', () => {
     renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'data' } });
-    expect(SETTINGS_NAV.entries).toHaveLength(10);
+    expect(SETTINGS_LOOK.items.length).toBeGreaterThan(0);
     expect(screen.queryAllByRole('tab')).toHaveLength(0);
     expect(document.querySelector('[data-testid="settings-group-tabs"]')).toBeNull();
   });
