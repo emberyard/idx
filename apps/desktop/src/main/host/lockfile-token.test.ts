@@ -147,7 +147,7 @@ describe('which pids may be signalled', () => {
   it('a process whose command line names the host entry is recognised', async () => {
     expect(isHostCommandLine('/x/node_modules/@idx/host/dist/main.js')).toBe(true);
     expect(isHostCommandLine('sleep 30')).toBe(false);
-    sleeper = spawn(process.execPath, ['-e', 'setInterval(()=>{},1e6)', '/x/node_modules/@idx/host/dist/main.js'], { stdio: 'ignore' });
+    sleeper = spawn('sh', ['-c', 'sleep 30; true', '/x/node_modules/@idx/host/dist/main.js'], { stdio: 'ignore' });
     await new Promise((r) => setTimeout(r, 300));
     expect(await isHostProcess(sleeper.pid!)).toBe(true);
   });
