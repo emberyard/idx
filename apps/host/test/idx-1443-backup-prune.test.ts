@@ -27,17 +27,24 @@ describe('IDX-1443 backup pruning', () => {
     for (let i = 0; i < 20; i++) put(NOW - i * DAY, 'daily', 63);
     pruneBackups(dir, 7, NOW);
     const left = listBackups(dir);
-    // newest 7 dailies (v63) + newest of the 3 newest versions (v63 is already in; v62, v61) + upgrade copies under 30 days (v56..v62 are 29..23 days old).
-    expect(left.length).toBeLessThanOrEqual(7 + 2 + 7);
+    // newest 7 dailies (v63) + newest of the 3 newest versions (v63 is already in; v62, v61); no upgrade copy is under 7 days old.
+    expect(left.length).toBe(7 + 2);
     expect(left.some((b) => b.schema === 25)).toBe(false); // the oldest version's copy goes
     expect(left.some((b) => b.schema === 62)).toBe(true);
     expect(left.some((b) => b.schema === 61)).toBe(true);
   });
 
-  it('keeps an upgrade copy younger than 30 days even for an old version, and drops it once it is older', () => {
+  it('a daily-upgrading Nightly: at most 5 recent upgrade copies stay, newest first', () => {
+    const { dir, put } = folder();
+    for (let i = 0; i < 30; i++) put(NOW - i * DAY / 2, 'pre-migration', 90 - i); // two upgrades a day for 15 days
+    pruneBackups(dir, 7, NOW);
+    expect(listBackups(dir).length).toBeLessThanOrEqual(7 + DB_SAFETY.prune.schemas + DB_SAFETY.prune.preMigrationMax);
+  });
+
+  it('keeps an upgrade copy younger than 7 days even for an old version, and drops it once it is older', () => {
     const { dir, put } = folder();
     const young = put(NOW - 5 * DAY, 'pre-migration', 40);
-    const old = put(NOW - 45 * DAY, 'pre-migration', 39);
+    const old = put(NOW - 9 * DAY, 'pre-migration', 39);
     for (let i = 0; i < 3; i++) put(NOW - i * 1000, 'daily', 50 + i);
     pruneBackups(dir, 3, NOW);
     const names = listBackups(dir).map((b) => b.name);

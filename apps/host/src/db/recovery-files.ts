@@ -103,7 +103,7 @@ export function listBackups(dataDir: string): BackupInfo[] {
 /**
  * The names pruning keeps (IDX-1443): the newest `keep`; the newest readable copy of each of the newest
  * `DB_SAFETY.prune.schemas` schema versions; the newest pre-migration copy of a version when it is younger than
- * `prune.preMigrationMaxAgeMs`; and always the newest readable copy. Pure: `all` is `listBackups` (newest first).
+ * `prune.preMigrationMaxAgeMs` (at most `prune.preMigrationMax`, newest first); and always the newest readable copy. Pure: `all` is `listBackups` (newest first).
  */
 export function backupsToKeep(all: readonly BackupInfo[], keep: number, now: number): Set<string> {
   const stay = new Set(all.slice(0, Math.max(1, keep)).map((b) => b.name));
@@ -113,12 +113,13 @@ export function backupsToKeep(all: readonly BackupInfo[], keep: number, now: num
   const recent = new Set(versions.slice(0, DB_SAFETY.prune.schemas));
   const seenSchema = new Set<number>();
   const seenPreMigration = new Set<number | null>();
+  let upgrades = 0;
   for (const b of all) {
     if (!b.usable) continue;
     // `all` is newest first: one copy before each upgrade is the record; a start that failed and was retried made more of the same file.
     if (b.reason === 'pre-migration' && !seenPreMigration.has(b.schema)) {
       seenPreMigration.add(b.schema);
-      if (now - b.createdAt < DB_SAFETY.prune.preMigrationMaxAgeMs) stay.add(b.name);
+      if (now - b.createdAt < DB_SAFETY.prune.preMigrationMaxAgeMs && upgrades < DB_SAFETY.prune.preMigrationMax) { upgrades += 1; stay.add(b.name); }
     }
     if (b.schema !== null && recent.has(b.schema) && !seenSchema.has(b.schema)) { seenSchema.add(b.schema); stay.add(b.name); }
   }
