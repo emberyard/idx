@@ -50,6 +50,21 @@ describe('editsAutoAllowed', () => {
   });
 });
 
+describe('editsAutoAllowed: review of IDX-1417', () => {
+  it('folds like the Mac disk (NFKC): `ſ` is `s`, so `.vscode/taſks.json` and friends still ask', () => {
+    for (const r of ['.vscode/taſks.json', '.huſky/pre-commit', '.github/workflowſ/ci.yml', 'AGENTſ.md', '.agentſ/x', '.vscode/ſettings.json'])
+      expect(editsAutoAllowed(cwd, [join(cwd, r)]), r).toBe(false);
+  });
+  it('a path starting with ~ is never automatic (some CLIs expand it)', () => {
+    for (const r of ['~/.local/bin/git', '~/other-repo/x', '~', '~/proj/src/a.ts']) expect(editsAutoAllowed(cwd, [r]), r).toBe(false);
+  });
+  it('agent config, code-running tool config and home-level folders ask', () => {
+    for (const r of ['opencode.json', 'opencode.jsonc', '.mcp.json', '.vscode/mcp.json', 'CLAUDE.local.md', '.cursorrules', '.github/copilot-instructions.md',
+      '.envrc', '.yarnrc.yml', '.pre-commit-config.yaml', 'lefthook.yml', '.local/bin/git', '.config/git/config', 'Library/Containers/x'])
+      expect(editsAutoAllowed(cwd, [join(cwd, r)]), r).toBe(false);
+  });
+});
+
 describe('editPathsOf', () => {
   it('collects diff paths, locations and a move\'s raw-input target, without duplicates', () => {
     expect(editPathsOf(
@@ -58,5 +73,8 @@ describe('editPathsOf', () => {
       undefined,
     )).toEqual(['/p/a.ts', '/p/b.ts', '/p/c.ts', '/elsewhere/d.ts', '/p/e.ts']);
     expect(editPathsOf({ title: 'Edit' } as never)).toEqual([]);
+    expect(editPathsOf({ rawInput: { files: [{ path: '/etc/x' }, { file_path: '/p/y' }] } })).toEqual(['/etc/x', '/p/y']);
+    expect(editPathsOf({ rawInput: { patchText: '*** Begin Patch\n*** Update File: /p/a.ts\n*** Move to: /etc/b.ts\n*** Add File: c.ts\n*** End Patch' } })).toEqual(['/p/a.ts', '/etc/b.ts', 'c.ts']);
+    expect(editPathsOf({ rawInput: { diff: '--- a/src/x.ts\n+++ b/src/x.ts\n@@\n-1\n+2' } })).toEqual(['src/x.ts']);
   });
 });

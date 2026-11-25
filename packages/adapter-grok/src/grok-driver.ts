@@ -558,13 +558,14 @@ export class GrokDriver implements SessionDriver {
   #askPermission(req: AcpRequestPermission): Promise<AcpPermissionOutcome> {
     const turn = this.#turn
     if (!turn || turn.interrupted) return Promise.resolve({ outcome: 'cancelled' })
+    const before = turn.tools.get(req.toolCall.toolCallId) // its paths count too: the merge below lets the request's fields replace them
     const known = this.#trackTool(turn, req.toolCall)
     const tool = grokToolName(req.toolCall) ?? req.toolCall.title ?? req.toolCall.toolCallId
     const kind = req.toolCall.kind
     const isEdit = kind === 'edit' || kind === 'delete' || kind === 'move'
     const { name, input } = presentTool(req.toolCall)
     const command = name === 'Bash' && typeof input.command === 'string' ? input.command : null
-    if (this.#alwaysAllowed.allows(tool, command) || (this.#mode === 'accept-edits' && isEdit && editsAutoAllowed(this.#cwd, editPathsOf(known, req.toolCall)))) {
+    if (this.#alwaysAllowed.allows(tool, command) || (this.#mode === 'accept-edits' && isEdit && editsAutoAllowed(this.#cwd, editPathsOf(before, known, req.toolCall)))) {
       // IDX-1417: Edits-only covers an edit inside the chat folder only; anything outside it or sensitive is a card.
       return Promise.resolve(permissionOutcome(req.options, { decision: 'allow' }))
     }

@@ -298,6 +298,19 @@ describe('AcpHarnessDriver', () => {
     expect(ev.permissions).toHaveLength(0)
   })
 
+  it('IDX-1417 review: a request that names an in-folder path cannot hide the outside path its earlier tool_call named', async () => {
+    const a = agent()
+    a.on('session/prompt', () => { a.reply({ sessionUpdate: 'tool_call', toolCallId: 's1', title: 'Edit', kind: 'edit', status: 'pending', locations: [{ path: '/etc/idx-swap' }] }); return undefined })
+    const { d, ev } = make(a)
+    await d.start({ cwd: '/tmp', mode: 'accept-edits', profileEnv: {} })
+    await d.send({ text: 'go' })
+    await until('tool', () => ev.messages.some((m) => m.parts.some((p) => p.type === 'tool_use')))
+    const asked = a.request('session/request_permission', { sessionId: 'sess-1', options: [{ optionId: 'o1', name: 'Once', kind: 'allow_once' }, { optionId: 'no', name: 'No', kind: 'reject_once' }], toolCall: { toolCallId: 's1', title: 'Edit', kind: 'edit', locations: [{ path: '/tmp/ok.ts' }] } })
+    await until('card', () => ev.permissions.length === 1)
+    d.answerPermission(ev.permissions[0]!.id, { decision: 'deny' })
+    expect(await asked).toEqual({ outcome: { outcome: 'selected', optionId: 'no' } })
+  })
+
   it('IDX-1417: Accept edits shows a card for an edit to a Git hook, Claude settings, a shell start-up file, outside the chat folder or with no path', async () => {
     const a = agent()
     let release: (() => void) | undefined

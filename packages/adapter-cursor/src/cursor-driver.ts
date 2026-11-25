@@ -415,10 +415,11 @@ export class CursorAcpDriver implements SessionDriver {
   #askPermission(req: AcpRequestPermission): Promise<AcpPermissionOutcome> {
     const turn = this.#turn
     if (!turn || turn.interrupted) return Promise.resolve({ outcome: 'cancelled' })
+    const before = turn.tools.get(req.toolCall.toolCallId) // its paths count too: the merge below lets the request's fields replace them
     const known = this.#trackTool(turn, req.toolCall)
     const kind = req.toolCall.kind
     const key = `${kind ?? 'other'}:${req.toolCall.title ?? req.toolCall.toolCallId}`
-    if (this.#alwaysAllowed.has(key) || autoApproves(this.#mode, kind, this.#cwd, editPathsOf(known, req.toolCall))) return Promise.resolve(permissionOutcome(req.options, { decision: 'allow' }))
+    if (this.#alwaysAllowed.has(key) || autoApproves(this.#mode, kind, this.#cwd, editPathsOf(before, known, req.toolCall))) return Promise.resolve(permissionOutcome(req.options, { decision: 'allow' }))
     const id = (this.#d.newId ?? randomUUID)()
     const { name, input } = presentTool(req.toolCall)
     const permission: DriverPermission = {
