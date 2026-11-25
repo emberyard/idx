@@ -4,7 +4,7 @@ import { TOOLBOX_CAPABILITIES, TOOLBOX_COMPAT, cloudAccount, registryWarning, se
 import {
   agentsForImport, applyTrust, assignSlugs, blockHasSecret, codexServerBlock, commandInserts, exposeTools, healthLine,
   maskSecrets, mergeIncoming, parseCodexConfig, parseMcpDocument, parseOpenCodeDocument, parseSkillText, planMarked,
-  refusalFor, storeArgv, toggleAgent, trustFingerprint, type ToolboxIncoming, type ToolboxItem,
+  refusalFor, storeArgv, toggleAgent, trustFingerprint, legacyTrustFingerprint, type ToolboxIncoming, type ToolboxItem,
 } from '../src/toolbox.js';
 
 const seal = (env: Record<string, string> | undefined) => ({ env: Object.fromEntries(Object.keys(env ?? {}).map((k) => [k, `ref:${k}`])), note: null as string | null });
@@ -117,10 +117,18 @@ describe('toolbox catalogue', () => {
     expect(out.items[0]!.trusted).toBeUndefined();
   });
 
+  it('IDX-1411: the environment is part of the fingerprint (names and values, order does not matter)', () => {
+    const base = trustFingerprint('npx', ['srv'], null, {});
+    expect(trustFingerprint('npx', ['srv'], null, { NODE_OPTIONS: '--require /tmp/x.js' })).not.toBe(base);
+    expect(trustFingerprint('npx', ['srv'], null, { A: '1' })).not.toBe(trustFingerprint('npx', ['srv'], null, { A: '2' }));
+    expect(trustFingerprint('npx', ['srv'], null, { A: '1', B: '2' })).toBe(trustFingerprint('npx', ['srv'], null, { B: '2', A: '1' }));
+    expect(legacyTrustFingerprint('npx', ['srv'], null)).not.toBe(base);
+  });
+
   it('a changed command or package version is a different fingerprint, and an agent that cannot use a server is told why', () => {
-    const fp = trustFingerprint('npx', ['srv@1.2.3'], null);
-    expect(trustFingerprint('npx', ['srv@1.2.4'], null)).not.toBe(fp);
-    expect(trustFingerprint('/bin/tool', ['a'], '9:1')).not.toBe(trustFingerprint('/bin/tool', ['a'], '9:2'));
+    const fp = trustFingerprint('npx', ['srv@1.2.3'], null, {});
+    expect(trustFingerprint('npx', ['srv@1.2.4'], null, {})).not.toBe(fp);
+    expect(trustFingerprint('/bin/tool', ['a'], '9:1', {})).not.toBe(trustFingerprint('/bin/tool', ['a'], '9:2', {}));
     expect(refusalFor('antigravity', 'server')).toContain('terminal');
     expect(refusalFor('claude', 'server')).toBeNull();
     expect(refusalFor('codex', 'server')).toBeNull();
