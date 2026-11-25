@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { allowedEditTools, askModeGuardHook, settingsPaths } from '../src/edit-guard.js';
 
@@ -40,12 +43,59 @@ describe('ask-mode guard (regression: a plugin hook answering "allow" let edits 
     for (const file of ['/proj/.claude/settings.json', '/proj/a.ts', '/x/docs/a.md', '/proj/docs/../.claude/hooks/h.sh', '../x', '/proj/../x/docs/a.md']) {
       expect(await hook(pre('Edit', 'default', file), 't', { signal })).toEqual(ASK);
     }
-    files['/home/.claude/settings.json'] = { permissions: { allow: ['Write(*.md)', 'Edit(//etc/hosts)'] } };
-    expect(await hook(pre('Write', 'default', '/proj/README.md'), 't', { signal })).toEqual({ continue: true });
-    expect(await hook(pre('Write', 'default', '/proj/a.ts'), 't', { signal })).toEqual(ASK);
+    // IDX-1411 review: only Edit(path) takes a path in Claude Code; Write/MultiEdit/NotebookEdit(path) match nothing, so the guard still asks.
+    files['/home/.claude/settings.json'] = { permissions: { allow: ['Write(*.md)', 'MultiEdit(src/**)', 'NotebookEdit(**)', 'Edit(//etc/hosts)'] } };
+    expect(await hook(pre('Write', 'default', '/proj/README.md'), 't', { signal })).toEqual(ASK);
+    expect(await hook(pre('MultiEdit', 'default', '/proj/src/a.ts'), 't', { signal })).toEqual(ASK);
+    expect(await hook(pre('NotebookEdit', 'default', '/proj/a.ipynb'), 't', { signal })).toEqual(ASK);
     expect(await hook(pre('Edit', 'default', '/etc/hosts'), 't', { signal })).toEqual({ continue: true });
-    files['/home/.claude/settings.json'] = { permissions: { allow: ['Edit(**)', 'Write()'] } };
+    // `Edit(*)` and `Edit(**)` mean under the working folder, not everywhere.
+    files['/home/.claude/settings.json'] = { permissions: { allow: ['Edit(**)'] } };
     expect(await hook(pre('Edit', 'default', '/proj/a/b.ts'), 't', { signal })).toEqual({ continue: true });
+    expect(await hook(pre('Edit', 'default', '/x/a.ts'), 't', { signal })).toEqual(ASK);
+    files['/home/.claude/settings.json'] = { permissions: { allow: ['Edit(*)'] } };
+    expect(await hook(pre('Edit', 'default', '/x/a.ts'), 't', { signal })).toEqual(ASK);
+    expect(await hook(pre('Edit', 'default', '/proj/a.ts'), 't', { signal })).toEqual({ continue: true });
+  });
+  it('a bare Edit/Write means everywhere, except under a .claude folder, which always asks (IDX-1411 review)', async () => {
+    const files: Record<string, unknown> = { '/home/.claude/settings.json': { permissions: { allow: ['Edit', 'Write'] } } };
+    const hook = askModeGuardHook('/proj', (p) => files[p], '/home');
+    expect(await hook(pre('Edit', 'default', '/x/a.ts'), 't', { signal })).toEqual({ continue: true });
+    expect(await hook(pre('Write', 'default', '/proj/a.ts'), 't', { signal })).toEqual({ continue: true });
+    for (const f of ['/proj/.claude/settings.json', '/proj/.claude/hooks/h.sh', '/proj/sub/.claude/agents/a.md', '/home/.claude/settings.json']) {
+      expect(await hook(pre('Edit', 'default', f), 't', { signal })).toEqual(ASK);
+      expect(await hook(pre('Write', 'default', f), 't', { signal })).toEqual(ASK);
+    }
+  });
+  it('a /path rule is anchored at ~/.claude in user settings and at the project root in project settings', async () => {
+    const files: Record<string, unknown> = { '/home/.claude/settings.json': { permissions: { allow: ['Edit(/docs/**)'] } } };
+    const hook = askModeGuardHook('/proj', (p) => files[p], '/home');
+    expect(await hook(pre('Edit', 'default', '/proj/docs/a.md'), 't', { signal })).toEqual(ASK);
+    delete files['/home/.claude/settings.json'];
+    files['/proj/.claude/settings.json'] = { permissions: { allow: ['Edit(/docs/**)'] } };
+    expect(await hook(pre('Edit', 'default', '/proj/docs/a.md'), 't', { signal })).toEqual({ continue: true });
+    files['/proj/.claude/settings.local.json'] = { permissions: { allow: ['Edit(/src/**)'] } };
+    expect(await hook(pre('Edit', 'default', '/proj/src/a.ts'), 't', { signal })).toEqual({ continue: true });
+  });
+  it('uses the guard\'s own folder, not the cwd the hook input claims', async () => {
+    const files: Record<string, unknown> = { '/proj/.claude/settings.json': { permissions: { allow: ['Edit(/docs/**)'] } }, '/other/.claude/settings.json': { permissions: { allow: ['Edit(/docs/**)'] } } };
+    const hook = askModeGuardHook('/proj', (p) => files[p], '/home');
+    const input = { ...pre('Edit', 'default', '/other/docs/a.md'), cwd: '/other' };
+    expect(await hook(input, 't', { signal })).toEqual(ASK);
+    expect(await hook({ ...pre('Edit', 'default', '/proj/docs/a.md'), cwd: '/other' }, 't', { signal })).toEqual({ continue: true });
+  });
+  it('a symlink out of the allowed folder asks: the written path and its real path must both match', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'idx-guard-'));
+    try {
+      const proj = realpathSync(root);
+      mkdirSync(join(proj, 'docs')); mkdirSync(join(proj, 'outside'));
+      symlinkSync(join(proj, 'outside'), join(proj, 'docs', 'link'));
+      const files: Record<string, unknown> = { [join(proj, '.claude', 'settings.json')]: { permissions: { allow: ['Edit(docs/**)'] } } };
+      const hook = askModeGuardHook(proj, (p) => files[p], '/home');
+      const at = (f: string) => ({ ...pre('Edit', 'default', f), cwd: proj });
+      expect(await hook(at(join(proj, 'docs', 'a.md')), 't', { signal })).toEqual({ continue: true });
+      expect(await hook(at(join(proj, 'docs', 'link', 'a.md')), 't', { signal })).toEqual(ASK);
+    } finally { rmSync(root, { recursive: true, force: true }); }
   });
   it('reads the three settings files and ignores non-edit rules and junk', () => {
     expect(settingsPaths('/p', '/h')).toEqual(['/h/.claude/settings.json', '/p/.claude/settings.json', '/p/.claude/settings.local.json']);

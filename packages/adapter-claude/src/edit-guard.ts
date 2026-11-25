@@ -1,6 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
 import type { HookCallback } from '@anthropic-ai/claude-agent-sdk';
 import { FILE_TOOLS } from './files-changed.js';
 import { isObj } from './mapper.js';
@@ -35,21 +35,24 @@ export function settingsPaths(cwd: string, home: string = homedir()): string[] {
   ];
 }
 
-type Rule = { tool: string; spec: string | null };
+type Rule = { tool: string; spec: string | null; source: 'user' | 'project' };
 
-/** Edit-family allow rules from the settings files (`Tool` or `Tool(specifier)`). */
+/**
+ * Edit-family allow rules from the settings files (`Tool` or `Tool(specifier)`). `paths` is the `settingsPaths` order:
+ * the first is the user's file, the rest are the project's (a `/path` rule is anchored differently for each).
+ */
 function editRules(paths: readonly string[], read: ReadSettings): Rule[] {
   const out: Rule[] = [];
-  for (const p of paths) {
+  paths.forEach((p, i) => {
     const s = read(p);
     const allow = isObj(s) && isObj(s.permissions) && Array.isArray(s.permissions.allow) ? s.permissions.allow : [];
     for (const rule of allow) {
       const m = typeof rule === 'string' ? RULE.exec(rule.trim()) : null;
       if (!m) continue;
       const spec = m[2]?.trim();
-      out.push({ tool: m[1]!, spec: spec ? spec : null });
+      out.push({ tool: m[1]!, spec: spec ? spec : null, source: i === 0 ? 'user' : 'project' });
     }
-  }
+  });
   return out;
 }
 
@@ -78,41 +81,68 @@ function globToRegExp(glob: string): RegExp {
   return new RegExp(`^${re}$`);
 }
 
-/**
- * Does one allow rule cover this file? Claude's path rules: `//abs` = absolute, `~/x` = home, `/x` = project root,
- * `x` or `./x` = relative to the working folder. A file outside the folder only matches an absolute or `~` rule, and a
- * `..` segment never matches (the CLI resolves it; we stay careful and ask).
- */
-export function ruleCoversPath(spec: string | null, file: unknown, cwd: string, home: string = homedir()): boolean {
-  if (spec === null || spec === '*' || spec === '**') return true;
-  if (typeof file !== 'string' || file === '') return false;
-  const segs = file.split(/[\\/]+/);
-  if (segs.includes('..')) return false;
-  const abs = isAbsolute(file) ? normalize(file) : resolve(cwd, file);
-  let target: string; // the path the glob is matched against
-  let base: string;
-  if (spec.startsWith('//')) { target = abs; base = ''; spec = spec.slice(1); }
-  else if (spec.startsWith('~/')) { base = home; spec = spec.slice(2); target = abs; }
-  else if (spec.startsWith('/')) { base = cwd; spec = spec.slice(1); target = abs; }
-  else { base = cwd; spec = spec.replace(/^\.\//, ''); target = abs; }
-  if (base === '') return globToRegExp(spec).test(target);
-  const rel = relative(base, target);
-  if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) return false;
-  return globToRegExp(spec).test(rel.split(sep).join('/'));
+/** The path with its deepest existing parent resolved (symlinks), so a link out of the folder is seen. */
+function realOf(p: string): string {
+  let cur = p;
+  const rest: string[] = [];
+  for (;;) {
+    try { return join(realpathSync(cur), ...rest.reverse()); } catch {
+      const up = dirname(cur);
+      if (up === cur) return p;
+      rest.push(basename(cur));
+      cur = up;
+    }
+  }
 }
 
-/** Does the user's own allow list already cover this edit? Only then is it left to the CLI. */
+/** Any `.claude` folder in the path: IDX's own safeguard zone (settings, hooks, agents). */
+const inClaudeDir = (p: string): boolean => p.split(/[\\/]+/).includes('.claude');
+
+/**
+ * Does one path rule cover this file, never looser than the CLI? `//abs` = absolute, `~/x` = home, `/x` = the project root
+ * (from the user's settings: ~/.claude), `x` / `./x` = relative to the working folder. `*` and `**` mean everything under the
+ * working folder. A `..` segment never matches. The written path and its symlink-resolved path must both match.
+ */
+export function ruleCoversPath(spec: string, file: unknown, cwd: string, home: string = homedir(), source: 'user' | 'project' = 'project'): boolean {
+  if (typeof file !== 'string' || file === '') return false;
+  if (file.split(/[\\/]+/).includes('..')) return false;
+  const abs = isAbsolute(file) ? normalize(file) : resolve(cwd, file);
+  const one = (target: string, real: boolean): boolean => {
+    const rb = (b: string): string => (real ? realOf(b) : b);
+    let base: string; let g = spec;
+    if (g === '*') g = '**';
+    if (g.startsWith('//')) { const ga = g.slice(1); return globToRegExp(real && !/[*?]/.test(ga) ? realOf(ga) : ga).test(target); }
+    if (g.startsWith('~/')) { base = rb(home); g = g.slice(2); }
+    else if (g.startsWith('/')) { base = rb(source === 'user' ? join(home, '.claude') : cwd); g = g.slice(1); }
+    else { base = rb(cwd); g = g.replace(/^\.\//, ''); }
+    const rel = relative(base, target);
+    if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) return false;
+    return globToRegExp(g).test(rel.split(sep).join('/'));
+  };
+  return one(abs, false) && one(realOf(abs), true);
+}
+
+/**
+ * Does the user's own allow list already cover this edit? Only then is it left to the CLI. Never looser than Claude Code:
+ * only `Edit(path)` takes a path (a Write/MultiEdit/NotebookEdit rule counts only with no specifier), only a bare `Edit`
+ * (no specifier) means everywhere, and nothing under a `.claude` folder is ever skipped.
+ */
 export function editAllowed(paths: readonly string[], tool: string, file: unknown, cwd: string, read: ReadSettings = readJson, home?: string): boolean {
-  return editRules(paths, read).some((r) => (r.tool === tool || r.tool === 'Edit') && ruleCoversPath(r.spec, file, cwd, home));
+  if (typeof file === 'string' && (inClaudeDir(file) || inClaudeDir(realOf(isAbsolute(file) ? file : resolve(cwd, file))))) return false;
+  return editRules(paths, read).some((r) => {
+    if (r.tool !== tool && r.tool !== 'Edit') return false;
+    if (r.spec === null) return true;
+    if (r.tool !== 'Edit') return false;
+    return ruleCoversPath(r.spec, file, cwd, home, r.source);
+  });
 }
 
 export function askModeGuardHook(cwd: string, read: ReadSettings = readJson, home?: string): HookCallback {
   return async (input) => {
     if (input.hook_event_name !== 'PreToolUse') return { continue: true };
     if (input.permission_mode !== ASK_MODE_CLI || !FILE_TOOLS.has(input.tool_name)) return { continue: true };
-    const dir = input.cwd || cwd;
     const file = isObj(input.tool_input) ? (input.tool_input.file_path ?? input.tool_input.notebook_path) : undefined;
-    if (editAllowed(settingsPaths(dir, home), input.tool_name, file, dir, read, home)) return { continue: true };
+    if (editAllowed(settingsPaths(cwd, home), input.tool_name, file, cwd, read, home)) return { continue: true };
     return {
       continue: true,
       hookSpecificOutput: {
