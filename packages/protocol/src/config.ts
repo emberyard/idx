@@ -35,7 +35,7 @@ export const BYPASS_HELD = {
     download: { label: 'Download a model', examples: 'ollama pull.', learnable: true },
     // IDX-1406 (was IDX-1334: always held): opt-in like every other kind. Matches only what a command acts on, never here-doc text, echo / printf words or comments.
     'app-data': { label: 'Touch IDX’s own data', examples: 'Its database, connection file or secrets key.', learnable: false },
-    'always-ask': { label: 'A kind you asked to always be asked for', examples: 'Settings ▸ About and updates ▸ Diagnostics ▸ Approvals ▸ Always ask for this kind', learnable: false },
+    'always-ask': { label: 'A kind you asked to always be asked for', examples: 'Settings ▸ About and updates ▸ Diagnostics ▸ Approvals log ▸ Always ask for this kind', learnable: false },
   } as Readonly<Record<HeldCategory, { label: string; examples: string; learnable: boolean }>>,
   /**
    * IDX-916: the kinds Bypass holds BY DEFAULT: none. Every risky kind runs and the person is told. A kind the person sets to "Hold and
@@ -203,7 +203,7 @@ export const BYPASS_HELD = {
     emailIntro: 'These ran without asking, as you set it. Nothing was blocked.',
     emailMore: (n: number) => `and ${n} more (Settings ▸ About and updates ▸ Diagnostics ▸ What Run without asking did)`,
     emailOpen: 'Open the chat',
-    emailFooter: 'Change what Run without asking tells you about in IDX ▸ Settings ▸ Trust and permissions ▸ Run without asking.',
+    emailFooter: 'Change what Run without asking tells you about in IDX ▸ Settings ▸ Notifications ▸ Email.',
     /** Phone alert's second line (kinds only: an alert never carries commands or paths). */
     phoneLine: (labels: string) => `Ran in Run without asking: ${labels}`,
     /** Diagnostics. */
@@ -631,7 +631,7 @@ export const DATA_PAGE = {
 
 export const SANDBOX_CLEANUP_DEFAULT_DAYS = 0;
 export const SANDBOX_CLEANUP_MAX_DAYS = 3650;
-/** Settings > Chats > "Archive idle sandboxes after": Never first; a saved custom number is added to the list. */
+/** Settings > Data and privacy > Archive rules > "Archive idle sandboxes after": Never first; a saved custom number is added to the list. */
 export const SANDBOX_CLEANUP_CHOICES: readonly number[] = [0, 14, 30, 90, 180, 365];
 export const SANDBOX_CLEANUP_COPY = {
   label: 'Archive idle sandboxes after',
@@ -749,7 +749,7 @@ export const HOST_RPC_SCOPE = {
 } as const;
 /** Bytes of entropy in the host's WebSocket token. */
 export const HOST_TOKEN_BYTES = 32;
-/** IDX-1212: how long the host waits for macOS to say the Mac's own name (System Settings > Chats > About) before using the host name. */
+/** IDX-1212: how long the host waits for macOS to say the Mac's own name (System Settings > General > About) before using the host name. */
 export const HOST_MAC_NAME_TIMEOUT_MS = 2000;
 
 export const ENV_DATA_DIR = 'IDX_DATA_DIR';
@@ -4444,7 +4444,7 @@ export const PROJECTS_PAGE = {
  * `perProject` rows are shown (picked by creation time too, so membership is stable), then "See more" adds `pageSize` more, then
  * "View all N chats" opens the full list in the chat browser. A chat you parked ("Done with this", IDX-617) folds into one "N parked" row; it
  * comes back by itself when it needs you or starts working. A chat that works, waits on you, or is in front is always listed, and one listed
- * from past the cap stays for the window's life. Settings ▸ Chats ▸ Sidebar chats changes `perProject` (blank = the default).
+ * from past the cap stays for the window's life. Settings ▸ Appearance ▸ Chat list changes `perProject` (blank = the default).
  */
 /**
  * IDX-698: Snooze a chat. It leaves the normal list and folds into one quiet "N snoozed" row per project; at its time (or when its turn ends
@@ -4649,7 +4649,7 @@ export const CHAT_LIST = {
     cancel: 'Cancel',
     viewAll: (n: number) => `Show all ${n}`,
     sortRecent: 'Chats: Latest activity first',
-    /** IDX-653: Settings ▸ Chats ▸ Sidebar chats. */
+    /** IDX-653: Settings ▸ Appearance ▸ Chat list. */
     orderLabel: 'Chat order',
     orderHelp: 'Latest activity puts the chat where something was last said (by you or the agent) at the top. Rows never move while your pointer or keyboard is in the sidebar; they slide into place after you leave it. Newest created keeps the order chats were made in. A window can still pick its own order from the Open projects menu.',
     orderChoices: { recent: 'Latest activity', created: 'Newest created' } as Readonly<Record<'recent' | 'created', string>>,
@@ -4797,7 +4797,7 @@ export const resolveChatListPerProject = (raw: number | null | undefined): numbe
  * first and the latest message you wrote, by rules, no model, no network, no cost), which CLI it runs (two-letter mark and name), and
  * whose turn it is with the cause (approval, question, error, finished) on a rail at the row's left edge. The words stay readable when
  * colour is not (shape + word + accessible name). A name you gave the chat, a CLI-made title and a pinned chat keep line 1; the about line
- * then sits beneath. Settings ▸ Chats ▸ Sidebar chats: the line on or off and its length, each with its default and Reset.
+ * then sits beneath. Settings ▸ Appearance ▸ Chat list: the line on or off and its length, each with its default and Reset.
  */
 export const CHAT_IDENTITY = {
   /** The about line is cut to this many characters (Settings changes it; blank = this default). */
@@ -5014,7 +5014,7 @@ export const resolveAboutChars = (raw: number | null | undefined): number =>
 /**
  * IDX-402: the end-of-turn card, one compact summary under a long or busy turn (what changed, what failed, what is still running).
  * It reads only what the CLI already reported (the changed-files report, tool results, task events); a part with nothing to say is left out,
- * and nothing is guessed or asked of a model. The thresholds are Settings ▸ Chats ▸ End-of-turn summary, each with Reset.
+ * and nothing is guessed or asked of a model. The thresholds are Settings ▸ Chats ▸ Reply summary, each with Reset.
  */
 /**
  * IDX-401 / IDX-241: next-step chips. A CLI's own "predicted next message" (Claude SDK `prompt_suggestion`, needs the
@@ -6504,7 +6504,7 @@ export const ATTENTION = {
    * Main counts the union over its windows; with no window it falls back to the host's needs-you items (never a finished reply).
    */
   reportMax: 500,
-  /** Settings ▸ Chats (host settings `notifyAttention`, `notifySound`, IDX-636 `notifyFinished`). */
+  /** Settings ▸ Notifications ▸ On this Mac (host settings `notifyAttention`, `notifySound`, IDX-636 `notifyFinished`). */
   copy: {
     settingLabel: 'Notify when a chat needs me',
     settingHelp: 'A macOS notification and one Dock bounce when a chat needs you (approve, answer, error, stuck, failing), only while you are not looking at that chat. The Dock badge counts these chats. Do Not Disturb is honoured by macOS.',
@@ -9272,7 +9272,7 @@ export const SHORTCUT_LEARNING = {
      */
     learnedAfterKeyUses: 2,
     /**
-     * ticket 602: the two pacing modes (Settings ▸ Chats ▸ Hint style). `default` is Relentless for now (Rahul, 26 Oct: keep showing the key, again and again, until he marks it).
+     * ticket 602: the two pacing modes (Settings ▸ Appearance ▸ Keyboard shortcuts ▸ Hint style). `default` is Relentless for now (Rahul, 26 Oct: keep showing the key, again and again, until he marks it).
      * - cooldownMs: at most one hint in this window, across all shortcuts. Normal 10 min; Relentless 60 s (a hint is a 12 s toast, so at worst one every minute, and only after a click on a control that has a key).
      * - dismissMs: how long the toast stays. Normal 6 s; Relentless 12 s, long enough to read the key and reach "Don't remind me about this".
      * - resurfaceAfterClicks: further clicks before the hint returns. Normal 5, 15, then 40 (the last repeats); Relentless 3, then 3 forever (a few clicks and the key is shown again).
@@ -9325,7 +9325,7 @@ export const SHORTCUT_LEARNING = {
     resetHints: 'Reset shortcut hints',
     resetHintsDescription: 'Forget which shortcuts you have learned or muted and start counting again.',
     resetDone: 'Shortcut hints reset',
-    allOffDone: 'Shortcut hints are off. Turn them back on in Settings ▸ Chats.',
+    allOffDone: 'Shortcut hints are off. Turn them back on in Settings ▸ Appearance ▸ Keyboard shortcuts.',
     learnNextTitle: 'Learn these next',
     learnNextBlurb: 'The actions you click most that have a key',
     learnNextEmpty: 'Click around as usual: the actions you use most with the mouse will be listed here.',
@@ -10795,7 +10795,7 @@ export const LIMIT_CARD = {
 /**
  * IDX-221: stopping a running turn is never an accident. Esc on a turn that has been working a while (or has run tools)
  * opens a small confirm right above the composer (Enter = Stop, Esc = Keep going); ⌘. and the Stop button stop at once.
- * Settings ▸ Chats ▸ "Stop with a single Esc" (default off) skips the confirm, like the claude CLI.
+ * Settings ▸ Appearance ▸ Keyboard shortcuts ▸ "Stop with a single Esc" (default off) skips the confirm, like the claude CLI.
  */
 /**
  * IDX-561: a chat can never stay Working for ever. Stop always returns it to idle, and a Working chat whose process is idle, gone or
@@ -12753,7 +12753,7 @@ export const USAGE_PAGE = {
     creditClear: 'Clear',
     creditRunsOut: (when: string, perDay: string) => `Runs out about ${when} at the 7-day average of ${perDay} a day`,
     costNone: 'cost not reported',
-    ledgerOff: 'Usage recording is off (Settings > About and updates > Diagnostics), so chats and costs are not listed.',
+    ledgerOff: 'Usage recording is off (Settings > Data and privacy > Recorded activity), so chats and costs are not listed.',
     eatTitle: 'What used it',
     eatLead: 'Chats that ran in this period, by tokens. Claude reports the account\'s percent, not each chat\'s, so a share of the week is split from each change in percent by the tokens that ran in between.',
     eatEmpty: 'No chats recorded in this period.',
@@ -12934,7 +12934,7 @@ export const USAGE_ACTIVITY = {
     failed: (why: string) => (why ? `Activity didn't load. ${why}` : "Activity didn't load."),
     retry: 'Try again',
     ledgerOffTitle: 'Usage recording is off',
-    ledgerOff: 'Turn on usage recording in Settings > About and updates > Diagnostics to see activity here.',
+    ledgerOff: 'Turn on usage recording in Settings > Data and privacy > Recorded activity to see activity here.',
     emptyTitle: 'Nothing recorded yet',
     empty: 'Run a chat in the app and its tokens and time will appear here.',
     emptyFiltered: 'No replies match these filters.',
@@ -13223,7 +13223,7 @@ export const TRUST = {
     granted: 'Full Disk Access is on.',
     notGranted: 'Full Disk Access is off.',
     unknown: 'Could not tell whether Full Disk Access is on.',
-    never: 'IDX never asks for Screen Recording, Input Monitoring, Contacts, Calendars, Photos or Location. Settings ▸ Trust and permissions lists everything else.',
+    never: 'IDX never asks for Screen Recording, Input Monitoring, Contacts, Calendars, Photos or Location. Settings ▸ About and updates ▸ Diagnostics ▸ Mac permissions lists everything else.',
     open: 'Open Full Disk Access',
     openPrivacy: 'Open Privacy & Security',
     introTitle: 'Fewer macOS prompts',
@@ -13403,7 +13403,7 @@ export const PERMISSIONS = {
     help: 'Off: IDX tells agents not to use osascript or System Events, blocks the attempt, and records it in Diagnostics. On: agents may try, and macOS asks you once per app.',
     /** Appended to Claude\'s system prompt while the guard is off. */
     promptNote: 'Do not run osascript, AppleScript, JXA or anything that controls other Mac apps (System Events, Finder, Terminal, browsers). The user has switched this off in IDX because each attempt opens a macOS permission pop-up. Use shell commands and file tools instead, or say what you would have scripted and ask the user.',
-    blockedReason: 'IDX: controlling other Mac apps is turned off (Settings ▸ About and updates ▸ Diagnostics ▸ Mac permissions ▸ "Let agents control other Mac apps"). Use shell commands or file tools instead.',
+    blockedReason: 'IDX: controlling other Mac apps is turned off (Settings ▸ Trust and permissions ▸ Agents on this Mac ▸ "Let agents control other Mac apps"). Use shell commands or file tools instead.',
     /** A Bash command that scripts other apps. */
     commandPattern: /(^|[\s;&|`(])(?:\/usr\/bin\/)?(?:osascript|osacompile|jxa)\b|\bopen\s+-a\s+["']?System Events|\btell\s+application\s+["']System Events/i,
     diagnosticsLine: (blocked: boolean) => `automation guard: an agent tried osascript (${blocked ? 'blocked' : 'allowed'})`,
@@ -14645,7 +14645,7 @@ const LONG_REPLY_COMPACT = 40;
 /**
  * IDX-739 long reply: a finished reply over `foldAfterLines` lines shows its opening block (up to the first heading or the end of the first
  * table) and folds the rest under one line. Display only: the text is never cut, rewritten or dropped, and Copy answer keeps all of it.
- * IDX-940: that is now the "off" side of Settings ▸ Chats ▸ Show long answers in full; on (the default) only `hugeAfterLines` folds.
+ * IDX-940: that is now the "off" side of Settings ▸ Appearance ▸ Replies ▸ Show long answers in full; on (the default) only `hugeAfterLines` folds.
  */
 export const LONG_REPLY = {
   /** With "Show long answers in full" off: the old compact fold (the opening block, then the rest folded). */
@@ -15334,7 +15334,7 @@ export const USAGE_STRIP = {
   fullPercent: 100,
   /** The usage icon in the sidebar footer shows an amber dot when any account has less than this share of its plan window left. */
   dotBelowLeft: 30,
-  /** Where the strip lives (Settings ▸ Chats ▸ Usage strip): the sidebar footer (default), the top bar, or nowhere. */
+  /** Where the strip lives (the sidebar footer menu ▸ Usage strip): the sidebar footer (default), the top bar, or nowhere. */
   places: ['sidebar', 'topbar', 'off'] as const,
   default: 'sidebar' as 'sidebar' | 'topbar' | 'off',
   labels: { sidebar: 'Sidebar footer', topbar: 'Top bar', off: 'Off' } as Readonly<Record<'sidebar' | 'topbar' | 'off', string>>,

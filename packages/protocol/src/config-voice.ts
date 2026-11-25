@@ -279,7 +279,7 @@ export const DICTATION = {
       unreachable: 'Lost the connection. Try again.',
       failed: 'Could not turn that into text.',
     },
-    /** Settings ▸ Chats: the same card as Settings ▸ Phone ▸ Voice notes (one engine for both). */
+    /** Settings ▸ Voice: the same card as Settings ▸ Phone ▸ Voice notes (one engine for both). */
     settings: {
       name: 'Dictation',
       title: 'Dictation and voice notes',
