@@ -15,3 +15,9 @@ coverage/
 .tokenize/
 # Metro / watchman (apps/mobile)
 .watchman-cookie-*
+
+# Local agent / editor scratch
+.context/
+.idea/
+.vscode/
+*.swp

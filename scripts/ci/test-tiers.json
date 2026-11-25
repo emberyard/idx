@@ -337,6 +337,10 @@
     ],
     "tests": [
       {
+        "path": "scripts/ci/public-ci.test.mjs",
+        "why": "IDX-1417: the disabled public CI template stays fork-safe (no secrets, SHA-pinned, read-only). 0.1 s"
+      },
+      {
         "path": "scripts/ci/no-hosted-runners.test.mjs",
         "why": "ticket 1386: every workflow job runs only on the owner's Mac runner; the guard's rules and the repo's workflows. 0.1 s"
       },
