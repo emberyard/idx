@@ -170,6 +170,24 @@ function startTurn(m) {
     // The reply is on screen while it is still being written, then finishes after STREAM_MS.
     setTimeout(() => { if (turn === t) assistant([{ type: 'text', text: 'a long wri' }]); }, 400);
     t.timer = setTimeout(() => { assistant([{ type: 'text', text: 'a long written reply' }]); end('done', 'a long written reply'); }, STREAM_MS);
+  } else if (prompt.startsWith('!question')) {
+    // IDX-1407: an AskUserQuestion card (one question, three options). Dismissed by a 'now' message exactly like an approval (cutNow, phase ask).
+    t.phase = 'ask';
+    const id = randomUUID();
+    t.askId = id;
+    const input = { questions: [{ question: 'Which images should I fix?', header: 'Images', multiSelect: false, options: [{ label: 'The unit PDFs (Recommended)', description: 'Add labelled diagrams to the four PDFs.' }, { label: 'A different project', description: 'Tell me which folder.' }, { label: 'Something said elsewhere', description: 'Tell me what was asked.' }] }] };
+    waiting.set(id, (answer) => {
+      waiting.delete(id);
+      if (turn !== t) return;
+      const answers = answer?.updatedInput?.answers ?? null;
+      log({ event: 'asked', tool: 'AskUserQuestion', behavior: answer?.behavior ?? 'cancelled', answers });
+      toolResult(`toolu_${id}`, answer?.behavior === 'allow' ? `answered: ${JSON.stringify(answers)}` : 'denied');
+      for (const x of inbox.splice(0).filter((y) => y.priority !== 'later')) { replay({ uuid: x.uuid, message: x.message }); t.folded.push(text(x.message?.content)); }
+      assistant([{ type: 'text', text: `question: ${answer?.behavior ?? 'cancelled'}; read ${t.folded.length} message(s)` }]);
+      end('done', 'done');
+    });
+    assistant([{ type: 'tool_use', id: `toolu_${id}`, name: 'AskUserQuestion', input }]);
+    send({ type: 'control_request', request_id: id, request: { subtype: 'can_use_tool', tool_name: 'AskUserQuestion', input, tool_use_id: `toolu_${id}` } });
   } else if (prompt.startsWith('!ask')) {
     t.phase = 'ask';
     const id = randomUUID();

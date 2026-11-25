@@ -12,7 +12,7 @@ const ALLOWED: Record<string, { n: number; why: string }> = {
   // A press by the person
   'apps/renderer/src/approval/useAnswerFlow.ts': { n: 1, why: 'press on an approval card (Low: after the 5 s Undo window of that card)' },
   'apps/renderer/src/approval/AllowAllSafeButton.tsx': { n: 1, why: 'Allow all safe: press, list, Undo window' },
-  'apps/renderer/src/store/actions.ts': { n: 1, why: 'the store action every renderer press goes through' },
+  'apps/renderer/src/store/actions.ts': { n: 2, why: 'the store action every renderer press goes through; IDX-1407 Use as the answer: a press on a message queued behind a one-question card answers it with that message (text only, taken back from the queue first)' },
   'apps/renderer/src/chat/PermissionCard.tsx': { n: 1, why: 'press (question / plan cards)' },
   'apps/renderer/src/chat/ElicitationCard.tsx': { n: 1, why: 'press (MCP form)' },
   'apps/renderer/src/composer/Composer.tsx': { n: 1, why: 'the person typed the answer to a question' },
