@@ -56,7 +56,7 @@ export function notRunChecks(source, ranNames) {
   const ran = new Set(ranNames);
   const literal = new Set();
   let templated = 0;
-  for (const m of source.matchAll(/\bcheck\(\s*(['"`])((?:\\.|(?!\1)[^\\])*)\1(\s*,\s*false\b)?/g)) {
+  for (const m of source.matchAll(/(?<![.\w$])check\(\s*(['"`])((?:\\.|(?!\1)[^\\])*)\1(\s*,\s*false\b)?/g)) {
     if (m[3]) continue; // `check(name, false, err)`: recorded only when the run crashes (a catch), never expected to run
     if (m[1] === '`' && m[2].includes('${')) { templated++; continue; }
     literal.add(m[2].replace(/\\(.)/g, '$1'));
