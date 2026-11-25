@@ -13,7 +13,10 @@
 //      Send now dismisses the card (never allows it) and sends. A stopped chat is resumed and then sent to.
 //   5. Nothing is lost: the CLI killed with a message unread, and the whole app killed with one unread, both hand it back.
 //   6. Gemini: the host holds the message (one prompt only reaches the CLI), refuses Send now with the reason, sends it when the turn ends.
-//   7. The window: hint text, ⌃↵ sends now, Enter with a card waiting asks first and sends nothing, a second Enter queues it.
+//   7. The window: hint text, ⌃↵ sends now, Enter with an approval waiting asks first and sends nothing, a second Enter queues it.
+//   0. IDX-1407 (owner, 25 Nov): a message queued behind a QUESTION card says so and offers, at once, Skip the card and send now (dismissed,
+//      nothing approved, read once) and Use as the answer; in the box the second Enter skips the question and sends now. Pictures at
+//      2576x1449 and 1440x900. `SENDNOW_ONLY=1407` runs this section alone.
 //   9. IDX-739: a message read mid-run with no reply after it makes the Stop hook ask once (and not when the agent did reply); the wait guard holds an
 //      endless sleep / uncapped loop / self-matching pgrep -f with a reason (also in Bypass); the Delivered chip, the Expected chip and the long-reply fold show.
 //   8. IDX-689: a message waiting behind ONE long shell command (with a background sub-agent): IDX holds nothing, the line names the step and
@@ -109,6 +112,82 @@ try {
   const typeInto = async (text) => { await M.eval(`document.querySelector('textarea[aria-label=Message]').focus()`); await M.send('Input.insertText', { text }); await sleep(150); };
   const CTRL = 2;
   const draftText = () => M.eval(`document.querySelector('textarea[aria-label=Message]')?.value ?? null`);
+
+  // ---------- 0. IDX-1407: a message sent while a QUESTION card waits is never stuck behind it ----------
+  // Owner, 25 Nov: a note typed while a question card waited was queued ("Queued · Needs you on the card") with no way to send it except
+  // answering the card. Now the queued message says what it waits for and offers, at once, Skip the card and send now (the card is
+  // dismissed, nothing is approved, the agent reads the message) and, for a one-question card, Use as the answer. With a question waiting,
+  // the second Enter in the box skips the question and sends (approvals keep Send anyway, section 7).
+  const viewport = async (width, height) => { await M.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }); await sleep(500); };
+  const shotAt = async (name) => {
+    for (const [w, h] of [[2576, 1449], [1440, 900]]) { await viewport(w, h); await M.eval(`document.querySelector('[data-queued]')?.scrollIntoView({ block: 'center' })`).catch(() => null); await sleep(300); await M.shot(join(OUT, `${name}-${w}.png`)).catch(() => null); }
+    await M.send('Emulation.clearDeviceMetricsOverride', {}).catch(() => null);
+  };
+  const cardShown = (s) => M.eval(`!!document.querySelector('[data-permission-card="${s.id}"]')`);
+  const maybe = (label, fn, ms) => until(label, fn, ms).then(() => true, () => false);
+  {
+    const q = await chat();
+    await host.call('approvals.focus', { windowId: first.id, focused: true, sessionId: q.id });
+    await send(q, '!question which images');
+    await until('question waits', async () => (await messages(q)).pendingPermissions.length === 1 && (await status(q)) === 'needs_you', 15000);
+    await openChat(q.id);
+    await until('question card in the window', () => cardShown(q), 15000);
+    await send(q, 'ah wrong chat, I dropped info in', 'queue');
+    await until('queued behind the question', () => userLog(q, 'ah wrong chat'), 8000);
+    await until('queued row', () => M.eval(`!!document.querySelector('[data-queued]')`), 5000);
+    await sleep(400);
+    await shotAt('idx1407-queued');
+    const line = await M.eval(`document.querySelector('[data-queued-state]')?.innerText ?? ''`);
+    check('IDX-1407: the queued message names what it waits for (the question) and that it can go now', /^Queued · waits for your answer to the question/.test(line), line);
+    const skip = await M.eval(`(() => { const b = document.querySelector('[data-queued-skip]'); if (!b) return null; const r = b.getBoundingClientRect(); return { vis: getComputedStyle(b).visibility, w: r.width, h: r.height, text: b.innerText }; })()`);
+    check('IDX-1407: the queued message has a visible "Skip the card and send now" at once (no hover, no 30 s wait)', skip !== null && skip.vis === 'visible' && skip.w > 0 && skip.h > 0 && /Skip the card and send now/.test(skip.text), skip);
+    check('IDX-1407: a one-question card also offers "Use as the answer" on the queued message', await M.eval(`!!document.querySelector('[data-queued-answer]')`));
+    check('IDX-1407: nothing was answered or approved while it waited', !cl(q).some((x) => x.event === 'asked') && (await messages(q)).pendingPermissions.length === 1);
+    await M.eval(`document.querySelector('[data-queued-skip]')?.click()`);
+    const skipped = await maybe('promoted to now', () => cl(q).some((x) => x.event === 'now' && x.dismissed), 8000);
+    await maybe('read', () => replayLog(q, 'ah wrong chat'), 8000);
+    await maybe('calm', async () => ['idle', 'done'].includes(await status(q)), 15000);
+    const qm = await messages(q);
+    check('IDX-1407: Skip the card and send now: the card is dismissed (never answered or allowed) and the agent reads the message', skipped && qm.pendingPermissions.length === 0 && !cl(q).some((x) => x.event === 'asked' && x.behavior === 'allow') && !!replayLog(q, 'ah wrong chat'), cl(q).filter((x) => /now|asked|replay|cancel/.test(x.event)));
+    check('IDX-1407: the message reached the CLI as Send now (priority now, origin human), read once, nothing left queued or handed back', cl(q).filter((x) => x.event === 'user' && x.text.startsWith('ah wrong chat')).at(-1)?.priority === 'now' && cl(q).filter((x) => x.event === 'replay' && x.text.startsWith('ah wrong chat')).length === 1 && (await queued(q)).length === 0 && (await host.call('session.takeReturned', { id: q.id })).length === 0);
+    check('IDX-1407: the card is gone from the window and the message shows once', await maybe('card gone', async () => !(await cardShown(q)), 5000) && (await M.eval(`[...document.querySelectorAll('[data-testid=user-message]')].filter((b) => b.innerText.includes('ah wrong chat')).length`)) === 1);
+    await shotAt('idx1407-after-skip');
+
+    // Use as the answer, from the queued message.
+    const qa = await chat();
+    await host.call('approvals.focus', { windowId: first.id, focused: true, sessionId: qa.id });
+    await send(qa, '!question which images');
+    await until('question waits', async () => (await messages(qa)).pendingPermissions.length === 1, 15000);
+    await openChat(qa.id);
+    await until('card', () => cardShown(qa), 15000);
+    await send(qa, 'the phone catalogue images', 'queue');
+    await until('queued row', () => M.eval(`!!document.querySelector('[data-queued-answer]')`), 5000).catch(() => null);
+    await M.eval(`document.querySelector('[data-queued-answer]')?.click()`);
+    const answered = await maybe('answered', () => cl(qa).some((x) => x.event === 'asked'), 8000);
+    await maybe('calm', async () => ['idle', 'done'].includes(await status(qa)), 15000);
+    const asked = cl(qa).find((x) => x.event === 'asked');
+    check('IDX-1407: Use as the answer: the question is answered with the queued text (allow + answers), nothing else approved', answered && asked?.behavior === 'allow' && JSON.stringify(asked.answers ?? {}).includes('the phone catalogue images'), asked);
+    check('IDX-1407: ...and the queued copy was withdrawn (the agent does not read it a second time), nothing left queued', !replayLog(qa, 'the phone catalogue') && (await queued(qa)).length === 0 && (await host.call('session.takeReturned', { id: qa.id })).length === 0);
+
+    // The message box: with a QUESTION waiting, the second Enter skips the question and sends now.
+    const qb = await chat();
+    await host.call('approvals.focus', { windowId: first.id, focused: true, sessionId: qb.id });
+    await send(qb, '!question which images');
+    await until('question waits', async () => (await messages(qb)).pendingPermissions.length === 1, 15000);
+    await openChat(qb.id);
+    await until('card', () => cardShown(qb), 15000);
+    await typeInto('forget that, look at the logs');
+    await press('Enter');
+    const bar = await maybe('choice bar', () => M.eval(`!!document.querySelector('[data-testid=send-choice]')`), 5000);
+    await shotAt('idx1407-choice');
+    check('IDX-1407 box: Enter with a question waiting asks first; nothing sent; the primary (Enter) choice is Skip the question and send now', bar && !userLog(qb, 'forget that') && (await M.eval(`document.querySelector('[data-testid=send-choice] [data-choice=skip-card]')?.getAttribute('data-enter') === 'true'`)));
+    await press('Enter');
+    const sentNow = await maybe('sent', () => userLog(qb, 'forget that'), 8000);
+    await maybe('dismissed', () => cl(qb).some((x) => x.event === 'now' && x.dismissed), 8000);
+    check('IDX-1407 box: the second Enter sends now: the question is dismissed (not answered) and the message is read', sentNow && userLog(qb, 'forget that')?.priority === 'now' && cl(qb).some((x) => x.event === 'now' && x.dismissed) && !cl(qb).some((x) => x.event === 'asked' && x.behavior === 'allow'), cl(qb).filter((x) => /now|asked|user/.test(x.event)));
+    await maybe('calm', async () => ['idle', 'done'].includes(await status(qb)), 15000);
+  }
+  if (process.env.SENDNOW_ONLY !== '1407') {
 
   // ---------- 1. Send: read in the same turn ----------
   const a = await chat();
@@ -341,8 +420,9 @@ try {
   await press('Enter');
   await until('queued behind the card', () => userLog(ask, 'use staging'), 8000);
   check('window: a second Enter is "Send anyway": queued as next, the card still waits, nothing approved', userLog(ask, 'use staging').priority === 'next' && (await messages(ask)).pendingPermissions.length === 1 && !cl(ask).some((x) => x.event === 'asked'));
-  // The row uses SENDING.state.waitingCard: the message stays queued until the card is answered.
-  check('window: the queued message says it waits for the answer on the card', await until('state line', () => M.eval(`document.querySelector('[data-queued-state]')?.innerText ?? null`), 5000).then((t) => /Queued · Needs you on the card/.test(t), () => false));
+  // The row uses SENDING.state.waitingCard: the message stays queued until the card is answered, or Skip the card and send now on it (IDX-1407).
+  check('window: the queued message says it waits for the answer on the card', await until('state line', () => M.eval(`document.querySelector('[data-queued-state]')?.innerText ?? null`), 5000).then((t) => /Queued · waits for your answer on the card/.test(t), () => false));
+  check('IDX-1407 window: behind an approval the queued message offers Skip the card and send now, not Use as the answer', await M.eval(`!!document.querySelector('[data-queued-skip]') && !document.querySelector('[data-queued-answer]')`));
   await host.call('session.answerPermission', { id: ask.id, permissionId: (await messages(ask)).pendingPermissions[0].id, decision: 'deny' });
   await calm(ask);
   check('window: after the answer the message is "Seen" and nothing is left queued', await until('seen', () => M.eval(`!!document.querySelector('[data-seen]')`), 8000).then(() => true, () => false) && (await queued(ask)).length === 0);
@@ -508,6 +588,7 @@ try {
     await M.shot(join(OUT, 'idx739-longreply.png')).catch(() => null);
   }
 
+  } // SENDNOW_ONLY=1407 runs section 0 alone (a quick check while working on it)
   const shot = await M.shot(join(OUT, 'sendnow-window.png')).catch(() => null);
   log('screenshot (CDP only):', shot);
 } catch (err) {

@@ -592,10 +592,14 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     }
     // ticket 199: an approval or question is waiting. The agent cannot read the message until it is answered, so ask first
     // (the text stays); a second press of the same key is the answer. Typing never approves anything.
+    // IDX-1407: with a QUESTION waiting, a new message is a new instruction: Enter's choice is Skip the card and send now (the question is
+    // dismissed, never answered for the person). An approval keeps Send anyway on Enter.
+    const questionWaits = waitingCard !== undefined && (waitingCard.isQuestion === true || waitingCard.tool === 'AskUserQuestion');
     if (pending && sessionId && mode !== 'redirect' && !confirmed && choice === null) {
-      setChoice(mode === 'now' ? 'now' : 'queue');
+      setChoice(mode === 'now' || questionWaits ? 'now' : 'queue');
       return;
     }
+    if (pending && !confirmed && choice === 'now' && questionWaits && mode === 'queue') mode = 'now';
     setChoice(null);
     textRef.current = '';
     setText('');
@@ -890,7 +894,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       ) : null}
       <UsageWarningMemo profileId={accountId} sessionId={sessionId} />
       <SpendBannerMemo profileId={accountId} sessionId={sessionId} />
-      {choice !== null && pending ? <SendChoice question={questions !== null} canAnswer={canAnswer} mode={choice} onPick={pick} /> : null}
+      {choice !== null && pending ? <SendChoice question={questions !== null} canAnswer={canAnswer} mode={choice} enterSkips={questions !== null} onPick={pick} /> : null}
       <span aria-live="polite" className="sr-only">{modeNote}</span>
       {sessionId ? null : <SwitchNote />}
       {editing ? <EditingNote editor={editor.label} onDone={() => { void finishEdit(); }} /> : null}

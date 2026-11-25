@@ -201,11 +201,22 @@ describe('ticket 199: a message typed while a question waits', () => {
     expect(client.calls.some((c) => c.method === 'session.send')).toBe(false);
     expect(box()).toHaveFocus();
   });
-  it('Enter on a question does not answer it: Send anyway just queues the text', async () => {
+  it('IDX-1407: Enter on a question does not answer it and does not leave the text stuck behind it: the second Enter skips the question and sends now', async () => {
     const { user, client } = renderWithIdx(<Composer />, { state: state('needs_you', question()) });
-    await user.type(box(), 'hmm{Enter}{Enter}');
+    await user.type(box(), 'hmm{Enter}');
+    const bar = screen.getByTestId('send-choice');
+    expect(bar).toHaveAttribute('data-mode', 'now');
+    expect(within(bar).getByRole('button', { name: new RegExp(SENDING.blocked.skipCard) })).toHaveAttribute('data-enter', 'true');
+    expect(calls(client.calls)).toEqual([]);
+    await user.keyboard('{Enter}');
     expect(client.calls.some((c) => c.method === 'session.answerPermission')).toBe(false);
-    expect(client.calls.filter((c) => c.method === 'session.send')).toHaveLength(1);
+    expect(calls(client.calls)).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'hmm', attachments: [], delivery: 'now' } }]);
+  });
+  it('IDX-1407: with a question waiting, Send anyway is still there by mouse and only queues', async () => {
+    const { user, client } = renderWithIdx(<Composer />, { state: state('needs_you', question()) });
+    await user.type(box(), 'later{Enter}');
+    await user.click(screen.getByRole('button', { name: new RegExp(SENDING.blocked.sendAnyway) }));
+    expect(calls(client.calls)).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'later', attachments: [] } }]);
   });
   it('with several questions the text cannot be "the answer": the button is not offered', async () => {
     const two = { permissions: { s1: [makePermission({ id: 'q2', sessionId: 's1', tool: 'AskUserQuestion', isQuestion: true, input: { questions: [{ question: 'A?', options: [] }, { question: 'B?', options: [] }] } })] } };

@@ -1083,7 +1083,9 @@ export const SENDING = {
   },
   /** The one state line that does not depend on the agent. */
   state: {
-    waitingCard: `${QUEUED_WORD} · Needs you on the card; the agent reads it right after`,
+    /** IDX-1407: what a message queued behind a card waits for. The row itself offers Skip the card and send now (and Use as the answer). */
+    waitingCard: `${QUEUED_WORD} · waits for your answer on the card above`,
+    waitingQuestion: `${QUEUED_WORD} · waits for your answer to the question above`,
     /** IDX-689: what a message queued with Send waits for, said plainly (Claude reads it only when the running step ends). */
     waitingStep: (step: string, time: string | null) => `${QUEUED_WORD} · waits for the current step: ${step}${time ? ` · ${time}` : ''}`,
     waitingStepHint: 'Send now moves that step to the background (it keeps running).',
@@ -1130,7 +1132,11 @@ export const SENDING = {
     busy: 'The next message is being sent right now. Try again in a moment.',
     gone: 'That message is no longer waiting.',
   },
-  /** The choice offered when a message is typed while an approval or a question is waiting. */
+  /**
+   * The choice offered when a message is typed while an approval or a question is waiting. IDX-1407: with a QUESTION waiting, Enter confirms
+   * Skip the card and send now (a new message is a new instruction; the owner was left with notes stuck behind a question); with an
+   * approval waiting, Enter keeps Send anyway. The same Skip and Use as the answer sit on a message already queued behind a card.
+   */
   blocked: {
     approvalTitle: 'Needs you: the card above.',
     questionTitle: 'Needs you: the question above.',
@@ -1141,6 +1147,10 @@ export const SENDING = {
     useAsAnswerDetail: 'Sends your text as the answer to the question.',
     skipCard: 'Skip the card and send now',
     skipCardDetail: 'Dismisses the card (nothing is approved) and sends this next.',
+    /** IDX-1407: on a message already queued behind a card. */
+    skipQueuedDetail: 'Dismisses the card (nothing is approved) and the agent reads this message now.',
+    answerQueuedDetail: 'Answers the question with this message. The agent gets it once, as the answer.',
+    answerFailed: "Couldn't use it as the answer",
   },
   /** Why a message came back to the message box. */
   returned: {

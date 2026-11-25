@@ -20,6 +20,7 @@ import { useHostUi } from '../host/hostSession';
 import { toast } from '../ui/Toast';
 import { useCloseConfirm } from '../shell/closeProjectConfirm';
 import { isChatStopped, stoppedAnswerText } from '../chat/stoppedAsk';
+import { parseQuestions } from '../chat/toolSteps';
 import { clearAnswerDraft, clearQuestionDrafts } from './answerDrafts';
 import { isAdopting, nextWindowRev, seenWindowSeq, windowRevFailed } from './adoptEcho';
 import { closeTry, isTryLane } from '../compare/tryHide';
@@ -269,6 +270,8 @@ export interface Actions {
   withdrawQueued(sessionId: string, messageId: string, edit: boolean): Promise<boolean>;
   /** ticket 689: Send now on one message already queued with Send (the running step moves to the background; nothing is stopped). */
   promoteQueued(sessionId: string, messageId: string): Promise<boolean>;
+  /** IDX-1407: a message queued behind a one-question card becomes that question's answer (taken back from the queue first, so it is read once). */
+  answerWithQueued(sessionId: string, messageId: string): Promise<boolean>;
   /**
    * ticket 340: put the chat's queued messages in `order` (the ids as shown, the wanted order). Only ever called by a person's gesture (buttons,
    * the handle's keys, drag). Resolves the queue's new ids in order (the agent's own queue gets new ids for messages that moved), or null when
@@ -2245,6 +2248,26 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (edit && text) {
         set((s) => ({ composerPut: { key: sessionId, text, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + 1 }));
       } else if (!edit) toast({ title: SENDING.withdraw.cancelled });
+      return true;
+    },
+    async answerWithQueued(sessionId, messageId) {
+      const card = get().permissions[sessionId]?.[0];
+      const q = card && (card.isQuestion === true || card.tool === 'AskUserQuestion') ? parseQuestions(card.input) : [];
+      const msg = get().messages[sessionId]?.find((m) => m.id === messageId);
+      const text = msg?.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim() ?? '';
+      if (!card || q.length !== 1 || !text) { toast({ title: SENDING.blocked.answerFailed, tone: 'warning' }); return false; }
+      let cancelled = false;
+      try {
+        cancelled = (await client.call('session.cancelQueued', { sessionId, messageId }))?.cancelled === true;
+      } catch (e) {
+        fail(SENDING.blocked.answerFailed)(e);
+        return false;
+      }
+      // Too late: the agent already has the message, so it is not also sent as the answer (never twice).
+      if (!cancelled) { toast({ title: SENDING.withdraw.tooLate(sendingCopyFor(get().sessions[sessionId]?.kind).name), tone: 'warning' }); return false; }
+      set((s) => ({ messages: { ...s.messages, [sessionId]: (s.messages[sessionId] ?? []).filter((m) => m.id !== messageId) } }));
+      const only = q[0]!;
+      await api.answerPermission(sessionId, card.id, 'allow', { answers: { [only.question]: only.multiSelect ? [text] : text } });
       return true;
     },
     async promoteQueued(sessionId, messageId) {
