@@ -29,6 +29,8 @@ export interface BudgetInput {
   liveChats: ReadonlyArray<{ kind: string; rssBytes: number }>;
   /** Overrides the measured average (tests, simulated machine). */
   perChatBytes?: number | undefined;
+  /** IDX-1446: terminal tabs running an agent CLI (Claude terminal chats): their memory sits outside `available` like a chat's. */
+  agentTerminals?: ReadonlyArray<{ rssBytes: number }> | undefined;
 }
 
 export interface Budget {
@@ -42,6 +44,8 @@ export interface Budget {
   totalBytes: number;
   availableBytes: number;
   reserveBytes: number;
+  /** IDX-1446: agent terminal tabs counted at this sample (they take a share of `maxLive`; the lifecycle uses the live count). */
+  agentTerminals: number;
 }
 
 const MB = UNITS.kb * UNITS.kb;
@@ -61,6 +65,7 @@ export function computeBudget(i: BudgetInput, cfg: BudgetConfig = defaultBudgetC
   const freeShare = m.totalBytes > 0 ? m.availableBytes / m.totalBytes : 0;
   const pressure: Pressure = m.pressure === 'warn' && freeShare >= cfg.warnHonourBelowFreePct ? 'normal' : m.pressure;
   const used = i.liveChats.reduce((n, c) => n + c.rssBytes, 0);
+  const terminalsUsed = (i.agentTerminals ?? []).reduce((n, c) => n + c.rssBytes, 0);
   const estimate = (kind: string): number => (kind === 'gemini' ? cfg.estimateMbGemini : cfg.estimateMbClaude) * MB;
   // The average of what live chats really use; with none running, the estimate for the agent (Claude, the larger, when unknown).
   const perChatBytes = i.perChatBytes ?? (i.liveChats.length > 0 ? Math.max(used / i.liveChats.length, cfg.measuredMinFraction * estimate('claude')) : estimate('claude'));
@@ -68,7 +73,7 @@ export function computeBudget(i: BudgetInput, cfg: BudgetConfig = defaultBudgetC
   const reserveBytes = Math.max(Math.min(cfg.minFreeGb * GB, m.totalBytes * cfg.minFreeMaxPct), m.totalBytes * cfg.keepFreePct);
   // What chats may use: a share of the RAM, and no more than what is free once the chats already running are counted
   // in (they sit outside `available`) and the reserve is left alone.
-  const roomBytes = Math.max(0, Math.min(m.totalBytes * cfg.usePct, m.availableBytes + used - reserveBytes));
+  const roomBytes = Math.max(0, Math.min(m.totalBytes * cfg.usePct, m.availableBytes + used + terminalsUsed - reserveBytes));
   const byCpu = Math.max(1, m.cpuCount) * cfg.maxChatsPerCore;
   // IDX-1445: the floor follows the RAM (2 on 8 GB), and critical pressure goes below it (1 on 8 GB).
   const floor = floorFor(m.totalBytes, cfg);
@@ -86,7 +91,7 @@ export function computeBudget(i: BudgetInput, cfg: BudgetConfig = defaultBudgetC
   if (pressure === 'warn') idle = Math.min(idle, cfg.idleWarnMinutes);
   else if (pressure === 'critical') idle = Math.min(idle, cfg.idleCriticalMinutes);
 
-  return { maxLive, perChatBytes, maxBytes: maxLive * perChatBytes, idleAutoMinutes: idle, pressure, totalBytes: m.totalBytes, availableBytes: m.availableBytes, reserveBytes };
+  return { maxLive, perChatBytes, maxBytes: maxLive * perChatBytes, idleAutoMinutes: idle, pressure, totalBytes: m.totalBytes, availableBytes: m.availableBytes, reserveBytes, agentTerminals: i.agentTerminals?.length ?? 0 };
 }
 
 // ---------- reading the machine ----------
@@ -140,12 +145,30 @@ export async function readChatMemory(ps: () => Promise<PsRow[]> = readPs, list: 
   return out;
 }
 
+/** IDX-1446: chat slots left once the agent terminal tabs are counted: `maxLive` minus the tabs, never below 1 (the chat in use keeps its CLI). */
+export function chatSlots(maxLive: number, agentTerminals: number): number {
+  return Math.max(1, maxLive - Math.max(0, agentTerminals));
+}
+
+/** IDX-1446: resident memory of each process group whose leader pid is given (the agent terminal tabs' shells), from `ps`. */
+export async function readGroupMemory(pids: readonly number[], ps: () => Promise<PsRow[]> = readPs): Promise<Array<{ rssBytes: number }>> {
+  if (pids.length === 0) return [];
+  const want = new Set(pids);
+  const byGroup = new Map<number, number>();
+  for (const r of await ps()) if (want.has(r.pgid)) byGroup.set(r.pgid, (byGroup.get(r.pgid) ?? 0) + r.rssKb * UNITS.kb);
+  return pids.filter((p) => byGroup.has(p)).map((p) => ({ rssBytes: byGroup.get(p)! }));
+}
+
 /** Test-only: pretend another machine (env `IDX_CHAT_BUDGET_SIM_FILE`, a JSON file re-read at each refresh). */
 export interface BudgetSim { system?: { totalMb?: number; availableMb?: number; pressure?: Pressure; cpuCount?: number; perChatMb?: number }; config?: Partial<BudgetConfig> }
 
 export interface ResourceBudgetDeps {
   machine?: () => Promise<MachineState>;
   chats?: () => Promise<Array<{ kind: string; rssBytes: number }>>;
+  /** IDX-1446: the agent terminal tabs now (pid = the shell's process group); absent = none. */
+  terminals?: () => ReadonlyArray<{ pid: number }>;
+  /** Their memory (tests); default reads `ps`. */
+  terminalMemory?: (pids: readonly number[]) => Promise<Array<{ rssBytes: number }>>;
   /** Re-read at each refresh; may change the machine or config while the host runs. */
   sim?: (() => BudgetSim | undefined) | undefined;
   log?: ((m: string) => void) & { debug?: (m: string) => void };
@@ -171,7 +194,8 @@ export class ResourceBudget {
     const sample = ++this.#sample;
     const sim = this.deps.sim?.();
     const cfg = { ...defaultBudgetConfig(), ...(sim?.config ?? {}) };
-    const [real, chats] = await Promise.all([(this.deps.machine ?? readMachine)(), (this.deps.chats ?? readChatMemory)()]);
+    const tabPids = (this.deps.terminals?.() ?? []).map((t) => t.pid);
+    const [real, chats, tabs] = await Promise.all([(this.deps.machine ?? readMachine)(), (this.deps.chats ?? readChatMemory)(), (this.deps.terminalMemory ?? readGroupMemory)(tabPids)]);
     if (sample !== this.#sample) return this.latest;
     const s = sim?.system;
     const machine: MachineState = {
@@ -180,9 +204,9 @@ export class ResourceBudget {
       pressure: s?.pressure ?? real.pressure,
       cpuCount: s?.cpuCount ?? real.cpuCount,
     };
-    this.latest = computeBudget({ machine, liveChats: chats, perChatBytes: s?.perChatMb !== undefined ? s.perChatMb * MB : undefined }, cfg);
+    this.latest = computeBudget({ machine, liveChats: chats, agentTerminals: tabs, perChatBytes: s?.perChatMb !== undefined ? s.perChatMb * MB : undefined }, cfg);
     const b = this.latest;
-    const line = `chat budget: up to ${b.maxLive} live (${Math.round(b.perChatBytes / MB)} MB each), idle stop ${b.idleAutoMinutes} min, ${Math.round(b.availableBytes / GB)} of ${Math.round(b.totalBytes / GB)} GB available, pressure ${b.pressure}`;
+    const line = `chat budget: up to ${b.maxLive} live (${Math.round(b.perChatBytes / MB)} MB each; ${b.agentTerminals} agent terminal(s) count), idle stop ${b.idleAutoMinutes} min, ${Math.round(b.availableBytes / GB)} of ${Math.round(b.totalBytes / GB)} GB available, pressure ${b.pressure}`;
     if (line !== this.lastLogged) { this.lastLogged = line; logDebug(this.deps.log, line); }
     return b;
   }

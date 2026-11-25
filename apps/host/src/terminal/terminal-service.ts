@@ -301,6 +301,20 @@ export class TerminalService {
 
   /** IDX-67: open PTYs (Settings ▸ Diagnostics). */
   get count(): number { return this.#terms.size }
+
+  /**
+   * IDX-1446: the tabs that run an agent CLI (a Claude terminal chat, or a chat handed to its terminal), with their shell's
+   * process group. They count in the live-agent memory budget; IDX never stops one. A tab restored as a plain shell that has
+   * not run its saved command yet does not count.
+   */
+  agentTabs(): Array<{ id: string; pid: number }> {
+    const out: Array<{ id: string; pid: number }> = []
+    for (const e of this.#terms.values()) {
+      if (e.closed || e.restored?.launch !== undefined) continue
+      if (e.launch?.type === 'claude' || e.launch?.type === 'claude-handoff') out.push({ id: e.id, pid: e.pty.pid })
+    }
+    return out
+  }
   closeAll(): void { for (const id of [...this.#terms.keys()]) this.close(id) }
 
   #now(): number { return (this.#deps.now ?? Date.now)() }

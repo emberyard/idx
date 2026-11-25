@@ -9545,6 +9545,19 @@ export const CHAT_PROCESSES = {
   envEmptyChatIdleMs: 'IDX_EMPTY_CHAT_IDLE_MS',
   /** Test-only: a JSON file `{ system?: { totalMb, availableMb, pressure, perChatMb }, config?: partial budget }` re-read at every refresh, to pretend another machine. */
   envBudgetSimFile: 'IDX_CHAT_BUDGET_SIM_FILE',
+  /**
+   * IDX-1446: Claude terminal chats (and chats handed to their terminal) count in the same live limit: idle chat CLIs stop to
+   * make room; a terminal or a busy chat is never stopped. While memory pressure is critical and the agents running already
+   * fill the limit, starting another one shows this warning (once per `cooldownMs`); the start goes ahead.
+   */
+  lowMemory: {
+    cooldownMs: 2 * 60_000,
+    title: (agents: number): string => `This Mac is low on memory: ${agents} ${agents === 1 ? 'agent' : 'agents'} running`,
+    body: 'Another agent will make it slower. Stop the chats and Claude terminals you are not using; busy chats keep running.',
+    open: "See what's running",
+  },
+  /** IDX-1446: Settings ▸ Diagnostics: how many Claude terminals share the limit. */
+  terminalsShare: (n: number): string => (n === 1 ? '1 Claude terminal counts toward it.' : `${n} Claude terminals count toward it.`),
 } as const;
 
 /**

@@ -72,7 +72,7 @@ import { visibleSessionIds } from './sessions/visible-sessions.js';
 import { onRowProblem } from './util/tolerant.js';
 import { reapOrphans } from './sessions/orphans.js';
 import { ChildRegistry } from './proc/child-registry.js';
-import { ResourceBudget, simFromEnv } from './proc/resource-budget.js';
+import { ResourceBudget, chatSlots, simFromEnv } from './proc/resource-budget.js';
 import type { ChatLifecycleSettings } from './sessions/chat-lifecycle.js';
 import { children } from '@idx/protocol/proc';
 import { ChatAgentsService } from './chat-agents/chat-agents-service.js';
@@ -684,9 +684,20 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const drivers: DriverRegistry = { ...given };
   const modelProbe = options.modelProbe?.({ claudeCli, paths });
   // IDX-164: the live-chat limit and the Automatic idle stop come from the machine's memory, read once now and then every few seconds.
-  const budget = new ResourceBudget({ log: (m) => log(m), sim: simFromEnv(process.env[CHAT_PROCESSES.envBudgetSimFile]) });
+  // IDX-1446: Claude terminal tabs count in the same budget; the terminal service exists later (subsystem E), hence the reference.
+  let agentTabs = (): ReadonlyArray<{ pid: number }> => [];
+  let liveChatCount = (): number => 0;
+  const budget = new ResourceBudget({ log: (m) => log(m), sim: simFromEnv(process.env[CHAT_PROCESSES.envBudgetSimFile]), terminals: () => agentTabs() });
   await budget.refresh().catch(() => undefined);
-  const lifecycle = chatLifecycle(settings, budget);
+  let lowMemoryAt = Number.NEGATIVE_INFINITY;
+  const lifecycle = chatLifecycle(settings, budget, () => agentTabs().length, () => {
+    // IDX-1446: critical pressure and the agents running already fill the limit: say so before one more starts (never blocks).
+    const b = budget.current();
+    const agents = liveChatCount() + agentTabs().length;
+    if (b.pressure !== 'critical' || agents < b.maxLive || now() - lowMemoryAt < CHAT_PROCESSES.lowMemory.cooldownMs) return;
+    lowMemoryAt = now();
+    deps.broadcast('memory.low', { agents, maxLive: b.maxLive });
+  });
   // IDX-916: what Bypass ran without asking reaches the person (phone alert, email, Diagnostics). The phone is wired once it exists.
   let phonePushRef: { bypassAlert(sessionId: string, line: string): boolean } | null = null;
   let phoneBaseRef: (() => Promise<string | null>) | null = null;
@@ -1396,6 +1407,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     ...(options.claudePreflight ? { geminiCli } : {}),
   }, { onTerminalOpened: (projectId) => { usage.recordEvent('terminal', 'terminal.open', { projectId }); }, ...options.subsystemE }));
   terminalCount = () => subsystemE.terminals.count;
+  agentTabs = () => subsystemE.terminals.agentTabs();
+  liveChatCount = () => sessions.liveChats().length;
   // IDX-77: Return to chat closes the terminal tab that holds the chat.
   sessions.setHandoffTerminals({
     close: (id) => subsystemE.terminals.close(id), has: (id) => subsystemE.terminals.has(id),
@@ -1607,18 +1620,20 @@ function envNumber(name: string): number | undefined {
  * the user's explicit Settings ▸ Diagnostics choice when there is one, else Automatic (follows free memory). Env overrides
  * (tests) win over both.
  */
-function chatLifecycle(settings: SettingsService, budget: ResourceBudget): ChatLifecycleSettings {
+function chatLifecycle(settings: SettingsService, budget: ResourceBudget, agentTerminals: () => number = () => 0, beforeAgentStart?: () => void): ChatLifecycleSettings {
   const chosen = (): number | undefined => {
     const m = settings.get().chatIdleStopMinutes;
     return m === undefined || m === CHAT_PROCESSES.idleStopAutomatic ? undefined : m;
   };
   return {
     idleStopMs: () => envNumber(CHAT_PROCESSES.envIdleStopMs) ?? (chosen() ?? budget.current().idleAutoMinutes) * UNITS.minuteMs,
-    maxLive: () => envNumber(CHAT_PROCESSES.envMaxLive) ?? budget.current().maxLive,
+    // IDX-1446: the Claude terminal tabs open now take their share of the limit (live count, not the last sample).
+    maxLive: () => envNumber(CHAT_PROCESSES.envMaxLive) ?? chatSlots(budget.current().maxLive, agentTerminals()),
     view: () => {
       const b = budget.current();
-      return { automatic: chosen() === undefined, pressure: b.pressure, totalBytes: b.totalBytes, availableBytes: b.availableBytes, perChatBytes: b.perChatBytes, maxBytes: b.maxBytes };
+      return { automatic: chosen() === undefined, pressure: b.pressure, totalBytes: b.totalBytes, availableBytes: b.availableBytes, perChatBytes: b.perChatBytes, maxBytes: b.maxBytes, agentTerminals: agentTerminals() };
     },
+    ...(beforeAgentStart ? { beforeAgentStart } : {}),
   };
 }
 
