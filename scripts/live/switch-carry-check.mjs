@@ -37,10 +37,14 @@ install('cursor-agent', 'fake-cursor-acp.mjs');
 install('agy', 'fake-agy-terminal.mjs');
 const LOG = join(DIR, 'fake.jsonl');
 writeFileSync(LOG, '');
+// IDX-1433: Grok counts as set up only with a saved login (the host stats <GROK_HOME>/auth.json, as live:grok seeds it); without one the tray dims its models.
+const GROK_HOME = join(DIR, 'grok-home');
+mkdirSync(GROK_HOME, { recursive: true });
+writeFileSync(join(GROK_HOME, 'auth.json'), '{}');
 const ENV = {
   IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), IDX_GEMINI_PATH: join(BIN, 'gemini'), IDX_GROK_PATH: join(BIN, 'grok'), IDX_CURSOR_PATH: join(BIN, 'cursor-agent'), IDX_AGY_PATH: join(BIN, 'agy'), FAKE_AGY_LOG: LOG,
   GEMINI_API_KEY: 'fake-key-never-sent', FAKE_CLAUDE_LOG: LOG, FAKE_GEMINI_LOG: LOG, FAKE_GROK_LOG: LOG, FAKE_CURSOR_LOG: LOG, FAKE_CURSOR_HOME: join(DIR, 'cursor-home'),
-  IDX_EMPTY_CHAT_IDLE_MS: '60000',
+  IDX_EMPTY_CHAT_IDLE_MS: '60000', GROK_HOME,
 };
 
 // ticket 1266: the agent chip is gone from the message box row; the model chip carries the agent in data-cli, and a rail account in the model tray picks another one.
@@ -61,7 +65,11 @@ const pick = async (M, kind, re) => {
       if (more) { window.__idxMoreOpened = true; more.click(); }
     }
     return false;
-  })()`), 6000);
+  })()`), 6000).catch(async (e) => {
+    // IDX-1433: say what the tray offered when the row never came.
+    log('pick failed', kind, re, JSON.stringify(await M.eval(`({ marks: [...document.querySelectorAll('[data-model-tray] [data-switch-agent]')].map((m) => m.getAttribute('data-switch-agent') + ':' + (m.getAttribute('aria-label') || '') + ':' + m.getAttribute('aria-pressed')), rows: [...document.querySelectorAll('[role^=menuitem], [role=option]')].map((o) => (o.innerText || '').trim().split('\\n')[0] + (o.getAttribute('aria-disabled') === 'true' ? ' (dimmed)' : '')).slice(0, 20), tray: (document.querySelector('[data-model-tray]')?.innerText || '').replace(/\\s+/g, ' ').slice(0, 300) })`).catch(() => null)));
+    throw e;
+  });
   await sleep(350);
   return ok;
 };
@@ -86,6 +94,9 @@ try {
   await openProject(M, alpha.id);
   await until('alpha in sidebar', async () => (await clickButton(M, '^Expand alpha$')) || M.eval(`!!document.querySelector('[data-new-chat-in="${alpha.id}"]')`), 15000);
   const profiles = await host.call('profile.list', {});
+  // IDX-1433: IDX-1389 (2d734fd1e2) made the tray's model list cache-only (opening it never starts an agent); ask the fake Grok and Cursor once so
+  // their rows exist, as a person's earlier use would have.
+  for (const p of profiles.filter((x) => x.kind === 'grok' || x.kind === 'cursor')) await host.call('account.models', { id: p.id, refresh: true }, 20_000).catch((e) => log('models', p.id, String(e)));
   // ticket 472: the CLI chip's menu rows are named by the CLI (one account each), not by the account label.
   const L = { claude: 'Claude', gemini: 'Gemini', agy: 'Antigravity', grok: 'Grok', cursor: 'Cursor' };
   log('accounts', JSON.stringify(L));

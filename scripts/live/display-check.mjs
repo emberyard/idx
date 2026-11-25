@@ -786,7 +786,13 @@ try {
     // Divider drag: share width between columns 1 and 2, never under the minimum; double click resets.
     await setCols(['chat-claude', cA], 0); await sleep(500);
     const before = await colDom();
-    const div = await M.eval(`(() => { const b = document.querySelector('[role=separator][aria-label^="Resize chats 1 and 2"]')?.getBoundingClientRect(); return b ? { x: b.left + b.width / 2, y: b.top + b.height / 2 } : null; })()`);
+    // IDX-1433: aim at a point of the handle a person can actually reach (the first x across its box where it is the topmost element), and keep
+    // its box and what covers its centre for the report.
+    const div = await M.eval(`(() => { const h = document.querySelector('[role=separator][aria-label^="Resize chats 1 and 2"]'); const b = h?.getBoundingClientRect(); if (!b) return null;
+      const y = b.top + b.height / 2; const on = (x) => { const e = document.elementFromPoint(x, y); return e === h || !!h.contains(e); };
+      let x = null; for (let i = 0; i <= 8; i++) { const xi = b.left + (b.width * i) / 8; if (on(xi)) { x = xi; break; } }
+      const c = document.elementFromPoint(b.left + b.width / 2, y);
+      return { x: x ?? b.left + b.width / 2, y, reachable: x !== null, box: [Math.round(b.left), Math.round(b.width)], centre: c ? c.tagName.toLowerCase() + (c.dataset.chatColumn !== undefined ? '[chat ' + c.dataset.chatColumn + ']' : '') + '.' + String(c.className).split(' ').slice(0, 4).join('.') : null, cols: [...document.querySelectorAll('[data-chat-column]')].map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; }) }; })()`);
     if (div) {
       const z = await M.eval('outerWidth / innerWidth');
       const mouse = (type, x, y) => M.send('Input.dispatchMouseEvent', { type, x: x * z, y: y * z, button: 'left', buttons: 1, clickCount: 1 });
@@ -795,7 +801,7 @@ try {
       const moved = await colDom();
       // IDX-1433: what was under the pointer and the handle's value, so a drag that does nothing says why.
       const sep = await M.eval(`(() => { const h = document.querySelector('[role=separator][aria-label^="Resize chats 1 and 2"]'); const at = document.elementFromPoint(${div.x}, ${div.y}); return { hit: at === h || !!h?.contains(at) ? 'handle' : (at ? at.tagName.toLowerCase() + '.' + String(at.className).split(' ').slice(0, 3).join('.') : null), now: h?.getAttribute('aria-valuenow'), max: h?.getAttribute('aria-valuemax') }; })()`).catch(() => null);
-      check('columns: dragging the divider gives the left column more width and the right less, none under the minimum', moved[0].w > before[0].w + 20 && moved[1].w < before[1].w - 20 && moved[1].w >= COLS.minWidth - 1 && Math.abs(moved[0].w + moved[1].w - before[0].w - before[1].w) < 3, { before: before.map((c) => c.w), moved: moved.map((c) => c.w), sep });
+      check('columns: dragging the divider gives the left column more width and the right less, none under the minimum', moved[0].w > before[0].w + 20 && moved[1].w < before[1].w - 20 && moved[1].w >= COLS.minWidth - 1 && Math.abs(moved[0].w + moved[1].w - before[0].w - before[1].w) < 3, { before: before.map((c) => c.w), moved: moved.map((c) => c.w), sep, div });
     } else check('columns: a divider exists between two columns', false, null);
     await setCols(['chat-claude'], 0);
     await T(`const p = s.activeProjectId; const c = { ...s.columns }; delete c[p]; t.setState({ columns: c }); return 1`);
