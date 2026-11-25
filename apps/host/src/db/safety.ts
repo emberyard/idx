@@ -7,7 +7,7 @@ import { syncedDataFolder } from './synced-folder.js';
 import type { Log } from '../context.js';
 import { migrations, type Db } from './database.js';
 import {
-  backupFileName, backupsDir, buildReport, clearRestoreRequest, dbFile, hasAck, listAsides, listBackups, parseBackupName, pruneBackups, readBackupKeep,
+  backupFileName, backupsDir, backupsFolderBytes, buildReport, clearRestoreRequest, dbFile, hasAck, listAsides, listBackups, parseBackupName, pruneBackups, readBackupKeep,
   readBackupPrefs, readMarker, readRestoreRequest, removeStalePartials, restoreBackup, writeBackupKeep, writeMarker, writeRestoreRequest, writeShortenDays,
 } from './recovery-files.js';
 import { hostIsQuiet, incrementalVacuum, maintenanceIsDue, readMaintenanceNote, trimLargeBlobs, vacuumInto, writeMaintenanceNote, type MaintenanceNote } from './retention.js';
@@ -132,7 +132,7 @@ async function runBackup(source: Db, dataDir: string, o: { reason: BackupReason;
     rmSync(`${partial}-shm`, { force: true });
     throw err instanceof DbBackupError ? err : new DbBackupError(err instanceof Error ? err.message : String(err));
   }
-  pruneBackups(dataDir, o.keep);
+  pruneBackups(dataDir, o.keep, Date.now(), migrations.length);
   return listBackups(dataDir).find((b) => b.name === name) ?? { name, bytes: statSync(final).size, createdAt: stamp, reason: o.reason, schema, usable: true };
 }
 
@@ -257,6 +257,8 @@ export interface BackupStatus {
   /** Files kept aside by earlier recoveries. */
   asides: number;
   dbBytes: number;
+  /** IDX-1443: every byte in the backups folder. */
+  totalBytes: number;
   /** Newest schema this build can open. A backup above this is listed and refused. */
   appSchema: number;
   /** The last quiet shorten, or null when it has never run. */
@@ -278,7 +280,7 @@ export class BackupService {
     return {
       dir: backupsDir(dataDir), keep: readBackupKeep(dataDir), keepDefault: DB_SAFETY.keep.default, keepMin: DB_SAFETY.keep.min, keepMax: DB_SAFETY.keep.max,
       shortenDays: readBackupPrefs(dataDir).shortenDays, shortenDefault: DB_SAFETY.retention.ageDays.default, shortenMin: DB_SAFETY.retention.ageDays.min, shortenMax: DB_SAFETY.retention.ageDays.max,
-      backups: listBackups(dataDir), asides: listAsides(dataDir).length, dbBytes, appSchema: migrations.length,
+      backups: listBackups(dataDir), asides: listAsides(dataDir).length, dbBytes, totalBytes: backupsFolderBytes(dataDir), appSchema: migrations.length,
       maintenance: readMaintenanceNote(dataDir),
     };
   }
@@ -291,7 +293,7 @@ export class BackupService {
   setKeep(keep: number | null, shortenDays?: number | null): { keep: number; shortenDays: number } {
     const n = writeBackupKeep(this.deps.dataDir, keep);
     const days = shortenDays === undefined ? readBackupPrefs(this.deps.dataDir).shortenDays : writeShortenDays(this.deps.dataDir, shortenDays);
-    pruneBackups(this.deps.dataDir, n);
+    pruneBackups(this.deps.dataDir, n, this.deps.now(), migrations.length);
     return { keep: n, shortenDays: days };
   }
 

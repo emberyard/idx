@@ -99,6 +99,14 @@ export const DB_SAFETY = {
   fileSuffix: '.db',
   /** How many backups are kept (the oldest beyond this are pruned, the only automatic delete). */
   keep: { default: 7, min: 1, max: 60 },
+  /**
+   * IDX-1443: what survives pruning beyond the newest `keep`. The newest readable copy of each of the newest `schemas`
+   * database versions (what Install previous version needs), and the newest pre-migration copy of a version younger
+   * than `preMigrationMaxAgeMs`, at most `preMigrationMax` of them (newest first). The newest readable copy overall is
+   * never removed. At most keep + schemas + preMigrationMax copies stay. Before this, the newest copy of EVERY version
+   * stayed forever (the Nightly moved 38 versions in 31 days: 38 full copies).
+   */
+  prune: { schemas: 3, preMigrationMaxAgeMs: 7 * 24 * 60 * 60 * 1000, preMigrationMax: 5 },
   /** At most one automatic daily backup per this long, counted from the newest backup of any kind. */
   minIntervalMs: 24 * 60 * 60 * 1000,
   /** While the host runs it looks again this often (the host can stay up for days). */
@@ -253,7 +261,9 @@ export const DB_RECOVERY = {
     emptyCopies: 'No copies yet. Back up now, before you need one.',
     where: (dir: string) => dir,
     keepLabel: 'Backups to keep',
-    keepHint: 'Older daily copies beyond this number are removed. The newest copy from before each upgrade stays.',
+    keepHint: `Older copies beyond this number are removed, except the newest copy of each of the last ${DB_SAFETY.prune.schemas} database versions and up to ${DB_SAFETY.prune.preMigrationMax} upgrade copies from the last ${Math.round(DB_SAFETY.prune.preMigrationMaxAgeMs / DB_SAFETY.retention.msPerDay)} days. The newest copy is never removed.`,
+    /** IDX-1443: the backups folder's total, so its disk use is never a surprise. */
+    total: (copies: number, size: string): string => `${copies} cop${copies === 1 ? 'y' : 'ies'} · ${size} on disk, with the spare copy and files kept from recoveries`,
     reset: 'Reset',
     backupNow: 'Back up now',
     backingUp: 'Backing up…',
