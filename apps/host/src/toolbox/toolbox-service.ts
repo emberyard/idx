@@ -11,7 +11,7 @@ import {
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import type { SlashCommand, ToolboxBridgeTool, ToolboxPreview, ToolboxStatus } from '@idx/protocol/schemas';
 import {
-  agentOn, applyTrust, commandInserts, commandSlug, emptyCatalogue, exposeTools, healthLine, maskSecrets, matchExposed, mergeIncoming,
+  agentOn, applyTrust, inChatProject, commandInserts, commandSlug, emptyCatalogue, exposeTools, healthLine, maskSecrets, matchExposed, mergeIncoming,
   pushActivity, redact, refusalFor, setAllAgents, shownCommandLine, storeArgv, toggleAgent, trustFingerprint,
   type ToolboxCatalogue, type ToolboxIncoming, type ToolboxItem,
 } from '@idx/protocol/toolbox';
@@ -253,8 +253,9 @@ export class ToolboxService {
     if (!agentGetsGateway(kind)) return false;
     const cat = this.load();
     const off = new Set(chatId ? cat.chatOff[chatId] ?? [] : []);
+    const projectId = chatId ? this.d.sessions.get(chatId)?.projectId ?? null : null;
     return cat.items.some((item) => {
-      if (!agentOn(item, kind) || off.has(item.id)) return false;
+      if (!agentOn(item, kind) || off.has(item.id) || !inChatProject(item, projectId)) return false;
       if (item.kind === 'skill') return true;
       return item.kind === 'server' && item.transport === 'stdio' && !!item.command;
     });
@@ -268,7 +269,7 @@ export class ToolboxService {
 
   readNames(chatId: string, kind: string): string[] {
     const cat = this.load();
-    return exposeTools(cat.items, kind, cat.chatOff[chatId] ?? []).filter((t) => t.readOnly).map((t) => t.name);
+    return exposeTools(cat.items, kind, cat.chatOff[chatId] ?? [], this.d.sessions.get(chatId)?.projectId ?? null).filter((t) => t.readOnly).map((t) => t.name);
   }
 
   commands(kind: string | null, projectId: string | undefined): SlashCommand[] {
@@ -285,9 +286,9 @@ export class ToolboxService {
     if (!chatId) return { control, tools: [] };
     const session = this.d.sessions.get(chatId);
     if (!session) return { control, tools: [] };
-    await this.warm(session.kind, chatId);
+    await this.warm(session.kind, chatId, session.projectId);
     const cat = this.load();
-    const tools = exposeTools(cat.items, session.kind, cat.chatOff[chatId] ?? []);
+    const tools = exposeTools(cat.items, session.kind, cat.chatOff[chatId] ?? [], session.projectId);
     return { control, tools: tools.map(({ name, title, description, readOnly, args }) => ({ name, title, description, readOnly, args })) };
   }
 
@@ -298,16 +299,16 @@ export class ToolboxService {
     const cat = this.load();
     const off = cat.chatOff[chatId] ?? [];
     if (tool === TOOLBOX_COMPAT.secretTool) return this.readSecret(cat, session.kind, chatId, args);
-    const exposed = exposeTools(cat.items, session.kind, off);
+    const exposed = exposeTools(cat.items, session.kind, off, session.projectId);
     const hit = matchExposed(exposed, tool);
-    if (!hit) return { text: this.hiddenReason(cat, session.kind, off, tool), isError: true };
+    if (!hit) return { text: this.hiddenReason(cat, session.kind, off, tool, session.projectId), isError: true };
     if (tool === TOOLBOX.skillsList) {
-      const lines = cat.items.filter((i) => i.kind === 'skill' && agentOn(i, session.kind) && !off.includes(i.id)).map((i) => `${i.name}: ${i.about}`);
+      const lines = cat.items.filter((i) => i.kind === 'skill' && agentOn(i, session.kind) && !off.includes(i.id) && inChatProject(i, session.projectId)).map((i) => `${i.name}: ${i.about}`);
       return { text: lines.join('\n'), isError: false };
     }
     if (tool === TOOLBOX.skillLoad) {
       const name = typeof args.name === 'string' ? args.name : '';
-      const skill = cat.items.find((i) => i.kind === 'skill' && agentOn(i, session.kind) && !off.includes(i.id) && (i.name === name || commandSlug(i.name) === name));
+      const skill = cat.items.find((i) => i.kind === 'skill' && agentOn(i, session.kind) && !off.includes(i.id) && inChatProject(i, session.projectId) && (i.name === name || commandSlug(i.name) === name));
       if (!skill) return { text: TOOLBOX.copy.notFound, isError: true };
       return { text: skill.body ?? '', isError: false };
     }
@@ -327,13 +328,13 @@ export class ToolboxService {
     }
   }
 
-  private hiddenReason(cat: ToolboxCatalogue, kind: string, off: readonly string[], tool: string): string {
+  private hiddenReason(cat: ToolboxCatalogue, kind: string, off: readonly string[], tool: string, projectId: string | null): string {
     const named = cat.items.find((item) => item.kind === 'server' && item.trusted === false && tool.includes(item.name.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 12)));
     if (named) return TOOLBOX_COMPAT.copy.confirmFirst;
     if (!agentGetsGateway(kind) && tool.startsWith(TOOLBOX.prefix) && tool !== TOOLBOX.skillsList && tool !== TOOLBOX.skillLoad && tool !== TOOLBOX_COMPAT.secretTool) {
       return TOOLBOX_COMPAT.cell('toolServers', kind).why;
     }
-    const exposed = exposeTools(cat.items, kind, []);
+    const exposed = exposeTools(cat.items, kind, [], projectId);
     if (matchExposed(exposed, tool)) return TOOLBOX.copy.offForChat;
     const why = refusalFor(kind, tool === TOOLBOX.skillLoad || tool === TOOLBOX.skillsList ? 'skill' : 'server');
     if (why) return why;
@@ -422,10 +423,10 @@ export class ToolboxService {
     }
   }
 
-  private async warm(kind: string, chatId: string): Promise<void> {
+  private async warm(kind: string, chatId: string, projectId: string | null): Promise<void> {
     const cat = this.load();
     const off = new Set(cat.chatOff[chatId] ?? []);
-    const need = cat.items.filter((i) => i.kind === 'server' && i.transport === 'stdio' && i.command && agentOn(i, kind) && !off.has(i.id) && i.toolsCache.length === 0 && i.health.state !== 'failed').slice(0, 3);
+    const need = cat.items.filter((i) => i.kind === 'server' && i.transport === 'stdio' && i.command && agentOn(i, kind) && !off.has(i.id) && inChatProject(i, projectId) && i.toolsCache.length === 0 && i.health.state !== 'failed').slice(0, 3);
     if (need.length === 0) return;
     await Promise.all(need.map((item) => this.probeItem(item)));
     this.save(cat);

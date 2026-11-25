@@ -268,4 +268,25 @@ describe('toolbox catalogue', () => {
       expect(told.isError).toBe(true);
     }
   });
+  it('IDX-1411: a server scoped to project B is neither listed nor callable from a project A chat; global and project A ones are', async () => {
+    const { box } = rig({ sessions: { get: (id) => ({ id, kind: 'claude', projectId: id === 'chat-b' ? 'pB' : 'pA' }) } });
+    const mk = async (name: string, scope: 'user' | 'project', projectId?: string) => {
+      const added = await box.add({ kind: 'server', name, about: 'pong', scope, ...(projectId ? { projectId } : {}), command: process.execPath, args: [fixture], env: {} });
+      await box.trust(added.servers.find((x) => x.name === name)!.id);
+    };
+    await mk('glob', 'user');
+    await mk('alpha', 'project', 'pA');
+    await mk('beta', 'project', 'pB');
+    const inA = (await box.bridge({ caller: 'chat-a' })).tools.map((t) => t.name);
+    expect(inA.some((n) => n.includes('glob'))).toBe(true);
+    expect(inA.some((n) => n.includes('alpha'))).toBe(true);
+    expect(inA.some((n) => n.includes('beta'))).toBe(false);
+    expect(box.readNames('chat-a', 'claude').some((n) => n.includes('beta'))).toBe(false);
+    const refused = await box.handle('tb_beta__ping', {}, 'chat-a');
+    expect(refused.isError).toBe(true);
+    expect(refused.text).not.toBe('pong');
+    expect(await box.handle('tb_alpha__ping', {}, 'chat-a')).toEqual({ text: 'pong', isError: false });
+    expect(await box.handle('tb_glob__ping', {}, 'chat-a')).toEqual({ text: 'pong', isError: false });
+    expect(await box.handle('tb_beta__ping', {}, 'chat-b')).toEqual({ text: 'pong', isError: false });
+  });
 });

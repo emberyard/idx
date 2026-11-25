@@ -62,10 +62,10 @@ describe('toolbox catalogue', () => {
   it('namespaced tools and skill tools are exposed only when that agent is on', () => {
     const skill = item({ id: 's', kind: 'skill', name: 'Ship', toolsCache: [], body: 'Do the thing.', command: null, transport: null });
     const server = item({ agents: { claude: true, grok: false }, future: false });
-    const claude = exposeTools([server, skill], 'claude', []);
+    const claude = exposeTools([server, skill], 'claude', [], null);
     expect(claude.map((t) => t.name)).toEqual(['tb_skills_list', 'tb_skill_load', 'tb_ping__ping']);
-    expect(exposeTools([server], 'grok', []).map((t) => t.name)).toEqual([]);
-    expect(exposeTools([server, skill], 'claude', ['i1']).some((t) => t.name.includes('ping'))).toBe(false);
+    expect(exposeTools([server], 'grok', [], null).map((t) => t.name)).toEqual([]);
+    expect(exposeTools([server, skill], 'claude', ['i1'], null).some((t) => t.name.includes('ping'))).toBe(false);
     expect(assignSlugs([{ id: 'a', name: 'Ping' }, { id: 'b', name: 'Ping' }]).get('b')).toBe('ping_2');
   });
 
@@ -117,6 +117,24 @@ describe('toolbox catalogue', () => {
     expect(out.items[0]!.trusted).toBeUndefined();
   });
 
+  it('IDX-1411: a project-scoped server or skill is exposed only to chats of its own project; global ones everywhere', () => {
+    const global = item({ id: 'g', name: 'Global' });
+    const a = item({ id: 'a', name: 'Alpha', scope: 'project', projectId: 'pA' });
+    const b = item({ id: 'b', name: 'Beta', scope: 'project', projectId: 'pB' });
+    const skillB = item({ id: 'sb', kind: 'skill', name: 'SkillB', scope: 'project', projectId: 'pB', transport: null, command: null, toolsCache: [] });
+    const names = (project: string | null) => exposeTools([global, a, b, skillB], 'claude', [], project).map((t) => t.name);
+    const inA = names('pA');
+    expect(inA.some((n) => n.includes('global'))).toBe(true);
+    expect(inA.some((n) => n.includes('alpha'))).toBe(true);
+    expect(inA.some((n) => n.includes('beta'))).toBe(false);
+    expect(inA).not.toContain(TOOLBOX.skillsList);
+    expect(names('pB').some((n) => n.includes('beta'))).toBe(true);
+    expect(names('pB')).toContain(TOOLBOX.skillsList);
+    const none = names(null);
+    expect(none.some((n) => n.includes('alpha') || n.includes('beta'))).toBe(false);
+    expect(none.some((n) => n.includes('global'))).toBe(true);
+  });
+
   it('a changed command or package version is a different fingerprint, and an agent that cannot use a server is told why', () => {
     const fp = trustFingerprint('npx', ['srv@1.2.3'], null);
     expect(trustFingerprint('npx', ['srv@1.2.4'], null)).not.toBe(fp);
@@ -124,7 +142,7 @@ describe('toolbox catalogue', () => {
     expect(refusalFor('antigravity', 'server')).toContain('terminal');
     expect(refusalFor('claude', 'server')).toBeNull();
     expect(refusalFor('codex', 'server')).toBeNull();
-    expect(exposeTools([item({ trusted: false, enabled: false })], 'claude', [])).toEqual([]);
+    expect(exposeTools([item({ trusted: false, enabled: false })], 'claude', [], null)).toEqual([]);
     expect(cloudAccount({ name: 'Gmail', url: 'https://gmail.mcp.claude.com/mcp' }).cloud).toBe(true);
     expect(cloudAccount({ name: 'docs', url: 'https://example.com/mcp', command: 'npx' }).cloud).toBe(false);
     expect(cloudAccount({ name: 'claude.ai Slack' }).note).toContain('Claude account');
