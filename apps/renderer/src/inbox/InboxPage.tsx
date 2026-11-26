@@ -272,7 +272,8 @@ function WorkingColumn({ rows, activeKey, narrow, stacked }: { rows: ReturnType<
   // N10-81-08: one pass per tick, not two.
   const stalled: typeof held = [];
   const live: typeof held = [];
-  for (const r of held) (isStalled(r.session.id, now) ? stalled : live).push(r);
+  // IDX-1478: a chat kept working only by its own agents has no turn whose silence could mean stuck; its agents carry their own state.
+  for (const r of held) (!r.agentsOnly && isStalled(r.session.id, now) ? stalled : live).push(r);
   const [all, setAll] = useState(false);
   const shown = all ? live : live.slice(0, HOME_PAGE.workingShown);
   const hidden = live.length - shown.length;
@@ -402,7 +403,8 @@ function Body({ width }: { width: number | null }) {
     return ids;
   }, [queuedMap, messageMap]);
   const waitingIds = useMemo(() => new Set(needsList.map((e) => e.sessionId)), [needsList]);
-  const working = useMemo(() => workingRows({ sessions, projects, pendingArchive, waiting: waitingIds, queued: queuedIds }), [sessions, projects, pendingArchive, waitingIds, queuedIds]);
+  const chatAgents = useIdx((s) => s.chatAgents);
+  const working = useMemo(() => workingRows({ sessions, projects, pendingArchive, waiting: waitingIds, queued: queuedIds, agents: chatAgents }), [sessions, projects, pendingArchive, waitingIds, queuedIds, chatAgents]);
   const busy = useMemo(() => new Set([...waitingIds, ...working.map((w) => w.session.id)]), [waitingIds, working]);
   const snoozes = useIdx((s) => s.snoozes);
   const parked = usePrefs((p) => p.parked);
