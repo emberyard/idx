@@ -53,8 +53,8 @@ describe('usageView (IDX-747 P6, IDX-1529: through the desktop limit view)', () 
     expect(usageGlance(null, NOW)).toBeNull();
     expect(usageGlance({ enabled: true, accounts: [acct('Grok', [{ id: 'five_hour' }])] }, NOW)).toBeNull();
     const u = { enabled: true, accounts: [acct('Claude', [{ id: 'five_hour', percent: 42 }, { id: 'seven_day', percent: 18 }], NOW), acct('Work', [{ id: 'seven_day', percent: 63 }], NOW)] };
-    expect(usageGlance(u, NOW)).toBe(PHONE_REMOTE.v2.usage.glance('Work · This week', 63));
-    expect(usageTopLine(u, NOW)).toBe('63% · This week');
+    expect(usageGlance(u, NOW)).toBe(PHONE_REMOTE.v2.usage.glance('Work · This week', '37% left'));
+    expect(usageTopLine(u, NOW)).toBe('37% left · This week');
   });
 });
 

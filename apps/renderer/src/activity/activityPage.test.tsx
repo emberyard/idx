@@ -107,7 +107,7 @@ describe('Activity page: limits (ticket 1165)', () => {
     expect(tipOf(within(work).getByTestId('activity-limit-paused'))).toContain('Inferred by IDX');
     const max = cards().find((x) => x.dataset.account === 'max')!;
     expect(max).toHaveTextContent('Near limit');
-    expect(within(max).getAllByTestId('activity-limit-percent')[0]).toHaveTextContent('91%');
+    expect(within(max).getAllByTestId('activity-limit-percent')[0]).toHaveTextContent('9% left');
   });
   it('the reset line gives a local clock time and the countdown', async () => {
     renderWithIdx(<ActivityPage />, { client: host(), state });
@@ -305,7 +305,7 @@ describe('the Inbox line and the footer (ticket 1165)', () => {
     const b = renderWithIdx(<InboxLimitsLine />, { state });
     const line = screen.getByTestId('inbox-limits-line');
     expect(line).toHaveTextContent('Near limit');
-    expect(line).toHaveTextContent('Claude Max · weekly 91% · resets');
+    expect(line).toHaveTextContent('Claude Max · weekly 9% left · resets');
     await b.user.click(line);
     expect(b.store.getState().view).toBe('activity');
   });

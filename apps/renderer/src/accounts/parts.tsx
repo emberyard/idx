@@ -66,7 +66,7 @@ export function UsageMeter({ usage, className, asOf = false }: { usage: AccountU
         return (
           <div key={w.id} data-usage-window={w.id} className="contents">
             <span className="truncate" title={info.tooltip}>{name}</span>
-            <Meter value={p} label={`${name} usage`} valueText={limitFigureText({ used: limitUsed(w.percent), reached: false }, 'used')} />
+            <Meter value={p} label={`${name} usage`} valueText={limitFigureText({ used: limitUsed(w.percent), reached: false })} />
             <span className="text-right tabular-nums" title={(w.percent ?? 0) >= 100 ? ACCOUNTS.copy.meterFull : (w.percent ?? 0) >= ACCOUNTS.usage.warnAtPercent ? ACCOUNTS.copy.meterNear : undefined}>{limitPercentText(limitUsed(w.percent))}{(w.percent ?? 0) >= 100 ? <CircleAlert aria-hidden className="ml-0.5 inline size-icon-sm text-danger" /> : null}{(w.percent ?? 0) >= ACCOUNTS.usage.warnAtPercent ? <span className="sr-only"> {(w.percent ?? 0) >= 100 ? ACCOUNTS.copy.meterFull : ACCOUNTS.copy.meterNear}</span> : null}</span>
             <span className={cn('hidden truncate sm:inline', p >= ACCOUNTS.usage.warnAtPercent && 'font-medium', p >= 100 ? 'text-danger-text' : p >= ACCOUNTS.usage.warnAtPercent ? 'text-attn-text' : undefined)}>{p >= ACCOUNTS.usage.warnAtPercent ? `${p >= 100 ? ACCOUNTS.copy.meterFull : ACCOUNTS.copy.meterNear}${reset ? ' \u00b7 ' : ''}` : ''}{reset ? <span className="font-normal text-muted-foreground">{`${ACCOUNTS.copy.usageResets} ${reset}`}</span> : null}</span>
           </div>
@@ -75,7 +75,7 @@ export function UsageMeter({ usage, className, asOf = false }: { usage: AccountU
       {pots.map((w) => {
         const info = windowInfo(w.id, w.resetsAt);
         const reset = resetText(w.resetsAt, now);
-        const money = w.left !== undefined ? `$${w.left.toFixed(2)}${w.cap !== undefined ? ` of $${w.cap.toFixed(2)}` : ''}` : limitFigureText({ used: limitUsed(w.percent), reached: false }, 'used');
+        const money = w.left !== undefined ? `$${w.left.toFixed(2)}${w.cap !== undefined ? ` of $${w.cap.toFixed(2)}` : ''}` : limitFigureText({ used: limitUsed(w.percent), reached: false });
         return (
           <p key={w.id} data-usage-pot={w.id} title={info.tooltip} className="col-span-full text-xs text-muted-foreground">
             {info.label} · {money}{reset ? ` · ${ACCOUNTS.copy.usageResets} ${reset}` : ''}{info.applies ? ` · ${info.applies}` : ''}

@@ -126,7 +126,7 @@ describe('ticket 78: the calm usage warning near the composer', () => {
     expect(screen.queryByTestId('usage-warning')).toBeNull();
     act(() => useAccountMeta.setState({ usage: { personal: usage('personal', 84, 50) } }));
     // Spend alerts left Labs and stay on, so a window that runs out before its reset uses the pace line.
-    expect(screen.getByTestId('usage-warning')).toHaveTextContent(/Personal: 5-hour at 84%\. At this pace it runs out ~.+?, before the .+ reset\./);
+    expect(screen.getByTestId('usage-warning')).toHaveTextContent(/Personal: 5-hour 16% left\. At this pace it runs out ~.+?, before the .+ reset\./);
     // ticket 81: the weekly window reads as a plain phrase. A further rise does not invent a second line.
     act(() => useAccountMeta.setState({ usage: { personal: usage('personal', 10, 90) } }));
     expect(screen.getAllByTestId('usage-warning')).toHaveLength(1);
@@ -143,7 +143,7 @@ describe('ticket 78: the calm usage warning near the composer', () => {
     expect(screen.queryByTestId('usage-warning')).toBeNull();
     act(() => useAccountMeta.setState({ usage: { personal: usage('personal', 96, 50) } }));
     expect(screen.getAllByTestId('usage-warning')).toHaveLength(1);
-    expect(screen.getByTestId('usage-warning')).toHaveTextContent(/Personal: 5-hour at 96%\. At this pace it runs out/);
+    expect(screen.getByTestId('usage-warning')).toHaveTextContent(/Personal: 5-hour 4% left\. At this pace it runs out/);
     expect(screen.getByTestId('usage-warning')).not.toHaveTextContent('86%');
     expect(screen.getByTestId('usage-warning')).not.toHaveTextContent('Personal has used');
   });

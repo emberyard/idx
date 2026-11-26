@@ -176,7 +176,7 @@ function LimitRow({ w, kind, first }: { w: LimitWindowView; kind: string | undef
       <View style={st.limit}>
         {kind && isBrandIcon(kind) ? <BrandMark id={kind} size={16} /> : null}
         <T style={[TYPE.rowTitle, st.grow, { color: c['foreground-strong'] }]} numberOfLines={1}>{label}</T>
-        <T style={[TYPE.code, { color: low ? c['attn-text'] : c['ink-2'] }]} testID={`sheet-limit-figure-${w.id}`}>{limitFigureText(w, 'left')}</T>
+        <T style={[TYPE.code, { color: low ? c['attn-text'] : c['ink-2'] }]} testID={`sheet-limit-figure-${w.id}`}>{limitFigureText(w)}</T>
       </View>
       {left !== null ? <View style={[st.track, { backgroundColor: c.fill }]} accessibilityRole="progressbar" accessibilityLabel={label} accessibilityValue={{ min: 0, max: 100, now: left }}><View style={[st.trackFill, { width: `${left}%`, backgroundColor: low ? c.attn : c['ink-3'] }]} /></View> : null}
       {reset ? <T style={[TYPE.meta, TYPE.num, { color: c['ink-3'] }]} testID={`sheet-limit-reset-${w.id}`}>{reset}</T> : null}

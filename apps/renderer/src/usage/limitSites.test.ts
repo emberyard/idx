@@ -27,6 +27,7 @@ const SELF_FORMAT: ReadonlyArray<[RegExp, string]> = [
   [/\b100\s*-\s*[\w.!?()]*(percent|used|pct|Used|Percent)/, 'works out "left" from "used" (use limitLeft)'],
   [/(fullPercent|usage\.percent)\s*-\s/, 'works out "left" from "used" (use limitLeft)'],
   [/\$\{[^}]*\b(w|lead|top|win|window|account|a|l)\.(percent|used|percentUsed)\b[^}]*\}%/, 'prints a limit percent with its own template (use limitFigureText / limitPercentText)'],
+  [/\}%\s+(used|left)\b/, 'writes the direction word of a limit itself (the one direction is LIMIT_VIEW.direction; use limitFigureText / limitPercentText)'],
   [/limits\.resetsIn|function resetsIn\(/, 'keeps its own reset formatter (use limitResetText via resetText)'],
 ];
 
