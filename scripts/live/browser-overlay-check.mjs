@@ -20,6 +20,7 @@ import { createServer as createHttp } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import * as nav from './nav.mjs';
 import { hostRpc, launch, livePorts, log, openAllProjects, rendererFor, results, sleep, stallWatch, step, until } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-browseroverlay-'));
@@ -61,12 +62,12 @@ try {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0], WAIT);
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`);
   const M = await rendererFor(PORTS, first.id);
+  await M.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => undefined); // IDX-1433: a hidden window has no page focus, and a menu only closes on Esc when the page has it
   await M.eval(`document.documentElement.dataset.theme = 'dark'`);
   await openAllProjects(M);
   await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`), WAIT);
-  await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
-  await sleep(500);
-  await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /overlay chat/i.test(b.innerText))?.click()`);
+  // IDX-1433: open the chat through the window's store; the project row has no Expand button now and its chats are not drawn while it is folded.
+  await nav.chat(M, 'chat-ov', { projectId: proj.id });
   await until('chat open', () => M.eval(`document.querySelectorAll('[data-web-link]').length >= 1`), WAIT);
   await M.eval(`window.__idxTest.prefs.getState().update({ linkMode: 'panel' })`);
   await M.eval(`document.querySelector('[data-web-link]').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))`);

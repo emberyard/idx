@@ -48,7 +48,7 @@ try {
 
   await host.call('labs.set', { id: LAB, state: 'on' });
   await host.call('worktree.setupSet', { projectId: alpha.id, command: 'echo setup-ok' });
-  const copyChat = await host.call('session.create', { projectId: alpha.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask', title: 'Own copy' });
+  const copyChat = await host.call('session.create', { projectId: alpha.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask', title: 'Own copy', ownCopy: true }); // IDX-1433: a chat works in the project folder unless it asks for a copy (CHAT_SURFACE.defaultOwnCopy false; the branch chip's "Work in a copy")
   const badge = await until('copy badge', async () => {
     const b = (await host.call('branch.badges', { ids: [copyChat.id] })).badges.find((x) => x.sessionId === copyChat.id);
     return b?.copy && b.branch.startsWith('idx/') ? b : null;

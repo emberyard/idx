@@ -42,6 +42,9 @@ const ALLOW = [
   ['voice', 'models-status', 'No models listed', 'the model rail\'s one status line (it also says "Reading models…" with a spinner); a whole EmptyState would not fit the 1-line rail'],
   ['filler', 'settings-column', 'Checking…', 'each account card is checked on its own; the line is true per card while its own check runs'],
   ['filler', 'settings-column', 'Check failed · checked', 'each account card\'s own check result and time (the host failed every check on purpose in this condition); Retry sits beside each'],
+  // IDX-1433: added with the two findings that went red after the IDX-1384 / IDX-1388 redesigns (each is a true per-row fact, not filler).
+  ['filler', 'settings-column', 'Not installed', 'Agents on this Mac: each agent card states its own presence; this scratch Mac has none of the CLIs, so every row is true (IDX-1384)'],
+  ['voice', 'switch-options', 'No effort setting for this model', 'the model tray\'s Effort row for a model without effort levels: a dimmed control with its reason, never removed (IDX-1388, CLI_FEATURES rule)'],
   ['filler', 'settings-column', "Couldn't check this path.", 'each agent card\'s own path check (the host failed every call on purpose in this condition)'],
 ];
 const { list, check } = results();
