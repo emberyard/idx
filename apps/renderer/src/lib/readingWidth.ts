@@ -37,7 +37,7 @@ export function chatWidthVars(drawn: ChatWidthDrawn | 'auto'): Record<string, st
   // Auto uses the room the chat really has (the chat region shrinks when Details or panes are open): clamp(820, 62% of it, 1200). Prose keeps at most autoMaxLineChars characters a line.
   if (drawn === 'auto') {
     const measure = fit(`clamp(${CHAT_WIDTH.autoMin}px, ${CHAT_WIDTH.autoShare}cqw, ${CHAT_WIDTH.autoMax}px)`);
-    // IDX-1485: the prose line is set in em from the config cap (a `ch` is wider than a letter), so Auto never passes autoMaxLineChars.
+    // ticket 1485: the prose line is set in em from the config cap (a `ch` is wider than a letter), so Auto never passes autoMaxLineChars.
     return { '--chat-measure': measure, '--chat-prose': `${Math.floor(CHAT_WIDTH.autoMaxLineChars / CHAT_WIDTH.charsPerEm)}em`, '--chat-block': measure };
   }
   if (drawn === 'standard') return { '--chat-measure': fit(`${CHAT_WIDTH.autoMin}px`), '--chat-prose': PROSE, '--chat-block': fit(`${CHAT_WIDTH.autoMin}px`) };

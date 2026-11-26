@@ -140,7 +140,7 @@ describe('Auto column: clamp(820, 62% of the chat region, 1200), never past the 
     expect(v['--chat-measure']).toContain('clamp(820px, 62cqw, 1200px)');
     expect(v['--chat-measure']).toContain('100cqw - 48px');
     // IDX-1485: the prose line obeys the config cap (live:display measured 105-148 characters with 110ch).
-    const em = Number.parseFloat(v['--chat-prose']);
+    const em = Number.parseFloat(v['--chat-prose']!);
     expect(v['--chat-prose']).toMatch(/em$/);
     expect(em * CHAT_WIDTH.charsPerEm).toBeLessThanOrEqual(CHAT_WIDTH.autoMaxLineChars);
   });
