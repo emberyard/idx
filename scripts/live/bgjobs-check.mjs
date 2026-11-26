@@ -238,7 +238,7 @@ try {
     await until('row', () => row(t.taskId), 10000);
     await M.eval(`[...document.querySelectorAll('[data-bg-job="${t.taskId}"] button')].find((b) => /^Stop /.test(b.getAttribute('aria-label') ?? '')).click()`);
     await sleep(300);
-    await M.eval(`[...document.querySelectorAll('[data-bg-job="${t.taskId}"] button')].find((b) => b.innerText.trim() === 'Stop')?.click()`);
+    await M.eval(`[...document.querySelectorAll('[data-bg-job="${t.taskId}"] button')].find((b) => b.innerText.trim() === 'Stop' && !/^Stop /.test(b.getAttribute('aria-label') ?? ''))?.click()`); // the confirm's Stop, not the row's own Stop
     const gone = await until('process gone', () => { try { process.kill(t.pid, 0); return false; } catch { return true; } }, 8000).catch(() => false);
     check('E: Stop (after the inline confirm) ends that job\'s process', gone, t.pid);
     const after = (await host.call('session.messages', { id: e.id, limit: 200 })).messages.find((m) => m.id === job.id)?.parts[0];

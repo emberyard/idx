@@ -5580,8 +5580,18 @@ export const BACKGROUND_WORK = {
     running.length > 0 ? `${running.length} running behind this chat: ${running.join(', ')}` : null,
     finished.length > 0 ? `${finished.length} finished: ${finished.join(', ')}` : null,
   ].filter(Boolean).join('. '),
-  /** Stop, with the ellipsis that means a question follows. */
-  stopAsk: 'Stop…',
+  /** Stop. It still asks first (the question opens in the row); the word carries no ellipsis. */
+  stopAsk: 'Stop',
+  /** The one block's header: the one count, then the notes folded inside it. */
+  head: (running: number, finished: number, notes: number): string => ['Background work', BACKGROUND_WORK.counts(running, finished) || null, notes > 0 ? `${notes} ${notes === 1 ? 'note' : 'notes'}` : null].filter(Boolean).join(' · '),
+  oldest: (age: string): string => `oldest ${age}`,
+  notesFold: (n: number): string => `${n} ${n === 1 ? 'note' : 'notes'} from background work`,
+  notesHelp: 'Commands helpers ran on their own, and jobs that ended. Nothing here needs you.',
+  finishedNames: (names: readonly string[]): string => `${names.length} finished: ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''}`,
+  /** A row named by a raw command line reads as its program; the whole line stays on hover. */
+  commandName: (program: string): string => `${program} command`,
+  /** A name longer than this that carries shell punctuation is a raw command line. */
+  commandNameAfter: 40,
   /** One line while the list is folded. `oldest` is already in words ("3 h 44 m"). */
   summary: (running: number, oldest: string | null, failed: number): string => {
     // IDX-755: the count first and in the one phrase every surface uses (`count`); the rows say which is a job and which a sub-agent.
