@@ -45,6 +45,22 @@ describe('App', () => {
     act(() => { store.setState({ view: 'chat' }); });
     await waitFor(() => expect(document.querySelector('[data-details-column]')).not.toBeNull());
   });
+  it('a page that is not a chat (Activity, Projects, Home, Archive) draws no Details column; the chat brings it back unchanged', async () => {
+    mockMatchMedia(() => true);
+    const store = createIdxStore('w1');
+    render(<App client={populated()} store={store} />);
+    await waitFor(() => expect(document.querySelector('[data-project-row]')).not.toBeNull());
+    act(() => { store.setState({ view: 'chat', activeProjectId: 'p1', rightPanel: { open: true, tab: 'info' } }); });
+    await waitFor(() => expect(document.querySelector('[data-details-column]')).not.toBeNull());
+    for (const view of ['activity', 'projects', 'home', 'archive'] as const) {
+      act(() => { store.setState({ view }); });
+      await waitFor(() => expect(document.querySelector('[data-details-column]')).toBeNull());
+      expect(store.getState().rightPanel).toEqual({ open: true, tab: 'info' });
+    }
+    act(() => { store.setState({ view: 'chat' }); });
+    await waitFor(() => expect(document.querySelector('[data-details-column]')).not.toBeNull());
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'info' });
+  });
   it('boot error offers retry', async () => {
     let fail = true;
     const client = createFakeHost({ 'project.list': () => (fail ? Promise.reject(new Error('ECONNREFUSED')) : []) });
