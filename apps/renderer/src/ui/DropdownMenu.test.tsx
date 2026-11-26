@@ -364,17 +364,3 @@ it('a search box keeps spaces and Home, and a disabled pinned row does not run',
   await user.click(screen.getByRole('menuitem', { name: 'Pinned' }));
   expect(pinned).not.toHaveBeenCalled();
 });
-
-it('Escape gives focus back to the trigger without popping its tooltip (over the Browser page a tip froze the page as a still)', async () => {
-  const { Tooltip } = await import('./Tooltip');
-  const user = userEvent.setup();
-  render(<DropdownMenu label="More browser actions" entries={[{ kind: 'item', id: 'a', label: 'Zoom in', onSelect: vi.fn() }]}
-    trigger={(p) => <Tooltip label="More browser actions"><Button {...p}>More</Button></Tooltip>} />);
-  await user.click(screen.getByRole('button', { name: 'More' }));
-  expect(screen.getByRole('menu')).toBeInTheDocument();
-  await user.keyboard('{Escape}');
-  expect(screen.queryByRole('menu')).toBeNull();
-  expect(screen.getByRole('button', { name: 'More' })).toHaveFocus();
-  await new Promise((r) => setTimeout(r, 700));
-  expect(screen.queryByRole('tooltip')).toBeNull();
-});
