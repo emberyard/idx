@@ -63,7 +63,7 @@ export function DeviceList({ devices, now, viaWord, onRemove, onPairAgain, canPa
                 {d.pairAgain && canPairAgain ? (
                   <span className="flex flex-wrap items-center gap-2 type-meta text-muted-foreground" data-testid="phone-pair-again">
                     {PHONE_LINK.copy.pairAgain}
-                    <Button size="xs" variant="secondary" onClick={onPairAgain}>{D.addTitle}</Button>
+                    <Button size="sm" variant="secondary" onClick={onPairAgain}>{D.addTitle}</Button>
                   </span>
                 ) : null}
                 {d.pending ? <span className="type-meta text-muted-foreground" data-testid="phone-pending">{PHONE_ENTRY.pending}</span> : null}
@@ -105,8 +105,8 @@ export function HowCards({ inUse }: { inUse: ReadonlySet<string> }) {
       {D.how.map((h) => {
         const on = inUse.has(h.id);
         return (
-          <li key={h.id} data-device-how={h.id} data-in-use={on || undefined}>
-            <Card className={cn('flex h-full flex-col gap-1', on ? 'border-foreground/40' : null)}>
+          <li key={h.id} data-device-how={h.id} data-in-use={on || undefined} className="flex">
+            <Card className={cn('flex flex-1 flex-col gap-1', on ? 'border-foreground/40' : null)}>
               <span className="flex items-start justify-between gap-2 type-ui font-medium text-foreground">
                 {h.name}
                 {on ? <span className="shrink-0 type-caption font-normal text-muted-foreground" data-testid="device-how-in-use">{D.inUse}</span> : null}
