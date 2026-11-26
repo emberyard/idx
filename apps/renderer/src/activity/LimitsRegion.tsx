@@ -1,3 +1,4 @@
+import { limitPercentText, limitUsed } from '@idx/protocol/limit-view';
 import { ACCOUNTS, USAGE_ACTIVITY, USAGE_PAGE } from '#config';
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
 import { creditOutlook } from '@idx/protocol/observability';
@@ -29,7 +30,7 @@ const P = USAGE_ACTIVITY.page;
 function WindowMeter({ w }: { w: StripWindow }) {
   return (
     <PaceMeter percent={w.percent === undefined ? undefined : Math.min(ACCOUNTS.usage.percent, Math.max(0, w.percent))} evenPace={w.evenPace} reached={w.reached} className="w-full"
-      label={`${w.label} usage`} valueText={w.percent === undefined ? L.notReported : `${w.percent}%`} testId="activity-limit-meter" paceTestId="activity-limit-pace" />
+      label={`${w.label} usage`} valueText={w.percent === undefined ? L.notReported : limitPercentText(limitUsed(w.percent))} testId="activity-limit-meter" paceTestId="activity-limit-pace" />
   );
 }
 
@@ -41,7 +42,7 @@ function WindowBlock({ w, now }: { w: StripWindow; now: number }) {
     <li data-usage-window={w.id} data-state={state} className="flex flex-col gap-1.5">
       <span className="flex items-baseline justify-between gap-3">
         <Tooltip bare label={w.applies ? `${w.tooltip}. ${w.applies}` : w.tooltip}><span className="type-ui" aria-description={w.applies ? `${w.tooltip}. ${w.applies}` : w.tooltip}>{w.label}</span></Tooltip>
-        {w.percent === undefined && !w.reached ? <NotReported /> : <span className="type-ui font-medium tabular-nums" data-testid="activity-limit-percent">{w.percent === undefined ? '' : `${w.percent}%`}</span>}
+        {w.percent === undefined && !w.reached ? <NotReported /> : <span className="type-ui font-medium tabular-nums" data-testid="activity-limit-percent">{w.percent === undefined ? '' : limitPercentText(limitUsed(w.percent))}</span>}
       </span>
       <WindowMeter w={w} />
       {state === 'reached' ? (

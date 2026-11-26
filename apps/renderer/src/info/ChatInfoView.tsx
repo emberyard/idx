@@ -1,4 +1,4 @@
-import { AGENT_CHOICE_LABEL, AGENT_RUNS, BACKGROUND_WORK, agentAccountName, CHAT_AGENTS, CHAT_INFO, CLI_MARK, COMPOSER, CONTEXT_MAP, MCP, MODEL_SWITCHER, USAGE_LIMIT_LABELS, USAGE_STRIP, type AgentChoice } from '#config';
+import { AGENT_CHOICE_LABEL, AGENT_RUNS, BACKGROUND_WORK, agentAccountName, CHAT_AGENTS, CHAT_INFO, CLI_MARK, COMPOSER, CONTEXT_MAP, LIMIT_VIEW, MCP, USAGE_STRIP, type AgentChoice } from '#config';
 import { plainStop } from '../lib/plainError';
 import { CHAT_SURFACE, branchChipText } from '@idx/protocol/config-chatstd';
 import { BrandIcon } from '../ui/BrandIcon';
@@ -8,7 +8,8 @@ import { modelLabel } from '../composer/models';
 import { CircleAlert, Copy, FileText, FolderOpen, Gauge, Image as ImageIcon, ShieldAlert, GitBranch, Laptop, RefreshCw, Smartphone } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import type { ContextMap, McpServer } from '../host/rpc';
-import { useAccountMeta, planOf, resetText, shortEmail, usageIsStale } from '../accounts/meta';
+import { useAccountMeta, planOf, resetText, shortEmail } from '../accounts/meta';
+import { limitFigureText, limitHoverText, limitSentence, limitView, type LimitWindowView } from '@idx/protocol/limit-view';
 import { accountTag, agentNameOf, withAccount } from '../accounts/shortName';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
 import { useBranchBadge, shortBranch, isOwnCopyBranch } from '../chat/branchBadge';
@@ -18,7 +19,7 @@ import { detailsMemory } from '../details/detailsMemory';
 import { allCalls, chatFiles, editedPath } from '../details/itemKinds';
 import { useChatTimeline } from '../details/useChatItems';
 import { cn } from '../lib/cn';
-import { formatTokens, formatUsd, relativeAge } from '../lib/format';
+import { formatTokens, formatUsd } from '../lib/format';
 import { chatTotals } from '../chat/chatTotals';
 import { kindInfo } from '../store/profiles';
 import { errorMessage } from '../lib/useAsync';
@@ -486,49 +487,35 @@ function Legend({ tone, label, tokens, share, quiet = false, title }: { tone: Sl
 
 // ---------------------------------------------------------------- Limits
 
-/** The least that is left of an account's plan windows (the one that binds), as a whole percent; null when nothing is reported. */
-function bindingWindow(a: ReturnType<typeof stripAccounts>[number]): { pct: number; label: string; short: string; resetsAt: number | undefined; reached: boolean } | null {
-  let best: { pct: number; label: string; short: string; resetsAt: number | undefined; reached: boolean } | null = null;
-  for (const w of a.windows) {
-    if (w.percent === undefined && !w.reached) continue;
-    const pct = w.reached ? 100 : Math.round(w.percent ?? 0);
-    if (!best || pct > best.pct) best = { pct, label: w.label, short: w.short, resetsAt: w.resetsAt, reached: w.reached };
-  }
-  return best;
-}
-
-/** Under this share left, a plan's reading turns amber (the one hue a limit may wear). */
-const LOW_LEFT = 30;
-
-/** ticket 1403: one word for a week on every Limits row: Claude's "This week" and Grok's or Antigravity's "Weekly limit" read alike. */
-const limitWindowName = (label: string): string => label.replace(/^This week\b/, USAGE_LIMIT_LABELS.weekly);
-
 /**
- * One row for each account (ticket 1403, read at a glance): its mark and name on the first line with what is left at the right; a 3 px bar that
- * fills with what is LEFT (the same thing the words say, so an empty plan shows an empty track, not a loud full bar); then one plain line with
- * the window and its reset on every account. A key-billed account says how it is billed; an account with no reading shows its name only.
+ * One row for each account, read at a glance: its mark and name with what is left at the right; a thin bar that fills with what is LEFT
+ * (the same thing the words say); then the window that binds first, named, with its reset and, for an old reading, its age. The account's
+ * other windows are one click away in the vendor's order. Every figure, word and reset comes from the one limit view, so the sentence
+ * under the row can never carry a different figure from the bar beside it.
  */
 function LimitsBlock({ sessionId, only }: { sessionId: string; only: 'own' | 'others' }) {
   const profileId = useIdx((s) => s.sessions[sessionId]?.profileId);
+  const chatModel = useIdx((s) => latestUsage(s.messages[sessionId] ?? [])?.model ?? s.sessions[sessionId]?.model ?? null);
   const profiles = useIdx((s) => s.profiles);
   const usage = useAccountMeta((s) => s.usage);
   const details = useAccountMeta((s) => s.details);
   const now = useNow(USAGE_STRIP.tickMs);
-  // A warning that the limit is near (the agent still answers) lives here, in amber, under the account in use.
+  // A notice from the agent with no reading behind it (an agent that reports no figures) still says the limit is near.
   const near = useIdx((s) => latestLimit(s.messages[sessionId] ?? EMPTY_MESSAGES));
-  const nearText = near !== null && near.tone !== 'info' && !limitIsReached(near) && (near.resetsAt === undefined || near.resetsAt > now) ? near.title : null;
+  const nearNotice = near !== null && near.tone !== 'info' && !limitIsReached(near) && (near.resetsAt === undefined || near.resetsAt > now) ? near.title : null;
   const strip = useMemo(() => stripAccounts(profiles, usage, details, now), [profiles, usage, details, now]);
   const rows = useMemo(() => profiles.flatMap((p) => {
     const account = strip.find((a) => a.id === p.id);
     const perUse = capabilitiesOf(p).billing === 'per-token';
-    return account || perUse ? [{ profile: p, account, perUse }] : [];
-  }), [profiles, strip]);
+    if (!account && !perUse) return [];
+    const view = account?.planWindows ? limitView(usage[p.id], now, p.id === profileId ? { model: chatModel } : {}) : { windows: [], tightest: undefined };
+    return [{ profile: p, account, perUse, view }];
+  }), [profiles, strip, usage, now, profileId, chatModel]);
   type LimitRowData = (typeof rows)[number];
   const isOwn = (r: LimitRowData): boolean => r.profile.id === profileId;
-  // Ticket 1505: an account with nothing to show folds into ONE quiet line; a row that only repeats its name explains nothing.
-  const hasFigure = (r: LimitRowData): boolean => !!r.account?.planWindows && bindingWindow(r.account) !== null;
-  const leftOf = (r: LimitRowData): number => Math.max(0, 100 - bindingWindow(r.account!)!.pct);
-  const spentOf = (r: LimitRowData): boolean => leftOf(r) === 0 || bindingWindow(r.account!)!.reached === true;
+  const hasFigure = (r: LimitRowData): boolean => r.view.tightest !== undefined && (r.view.tightest.used !== undefined || r.view.tightest.reached);
+  const leftOf = (r: LimitRowData): number => (r.view.tightest?.reached ? 0 : r.view.tightest?.left ?? 0);
+  const spentOf = (r: LimitRowData): boolean => r.view.tightest?.reached === true || leftOf(r) === 0;
   const several = (r: LimitRowData): boolean => profiles.filter((x) => kindInfo(x).agent === kindInfo(r.profile).agent).length > 1;
   // Inside the fold an agent with several accounts is named in full ("Antigravity · Rahul"), never by the account alone.
   const nameOf = (r: LimitRowData): string => {
@@ -536,52 +523,66 @@ function LimitsBlock({ sessionId, only }: { sessionId: string; only: 'own' | 'ot
     return !isOwn(r) && several(r) && tag !== agentNameOf(r.profile) ? agentAccountName(agentNameOf(r.profile), tag, ' \u00b7 ') : tag;
   };
   const quietWhy = (r: LimitRowData): string => `${nameOf(r)}: ${r.perUse ? CHAT_INFO.limits.payPerUse : CHAT_INFO.limits.notReported(kindInfo(r.profile).agent === 'acp' ? agentNameOf(r.profile) : cliNameOf(r.profile))}`;
+  const windowLine = (w: LimitWindowView): string => [w.name, w.reset ? LIMIT_VIEW.copy.resets(w.reset) : null, w.age ?? null].filter(Boolean).join(' \u00b7 ');
   const row = (r: LimitRowData) => {
-    const { profile: p, account } = r;
+    const { profile: p } = r;
     const agent = kindInfo(p).agent;
     const own = isOwn(r);
-    const win = bindingWindow(account!)!;
+    const win = r.view.tightest!;
     const left = leftOf(r);
-    // Ticket 1505: an old reading is shown with its age and never in the warning tone (it may no longer be true).
-    const stale = usageIsStale(account!.asOf, now);
-    // Amber only on this chat's own account; another account that is low or spent stays in plain ink.
-    const low = own && left < LOW_LEFT && !stale;
+    // An old reading is shown with its age and never in the warning tone (it may no longer be true).
+    const low = own && left < LIMIT_VIEW.lowLeftPercent && !win.stale;
     const spent = spentOf(r);
-    const mins = win.resetsAt !== undefined ? Math.round((win.resetsAt - now) / 60_000) : null;
-    const when = mins !== null && mins > 0 ? CHAT_INFO.limits.resetsIn(mins) : null;
-    const exact = win.resetsAt !== undefined && when ? resetText(win.resetsAt, now) : null;
-    const value = spent ? CHAT_INFO.limits.reached : CHAT_INFO.limits.left(left);
-    const age = stale && account!.asOf !== undefined ? CHAT_INFO.limits.readAgo(relativeAge(now - account!.asOf)) : null;
-    const windowLine = [limitWindowName(win.label), when ? CHAT_INFO.limits.resets(when) : null, age].filter(Boolean).join(' \u00b7 ');
-    const line = <p data-limit-window className="ml-6.5 min-w-0 text-caption font-normal text-subtle-foreground [overflow-wrap:anywhere]">{windowLine}</p>;
+    const value = limitFigureText(win, 'left');
+    const sentence = own ? limitSentence(win) : undefined;
+    const others = r.view.windows.filter((w) => w.id !== win.id);
     return (
       <li key={p.id} data-limits-account={p.id} data-active={own || undefined} className="flex flex-col gap-1">
         <div className="flex min-w-0 items-center gap-2.5 type-meta">
           <span aria-hidden className="inline-grid size-icon-sm shrink-0 place-items-center [&_svg]:size-icon-sm">{agent === 'acp' ? <span className="type-caption">{(p.config?.acpMark || 'Aa').slice(0, 2)}</span> : <BrandIcon id={agent} size="icon" />}</span>
           <Truncate text={nameOf(r)} full={`${agentNameOf(p)} \u00b7 ${p.label}`} className={cn('min-w-0 flex-1', own ? 'font-medium text-foreground' : 'text-foreground')} />
-          <span data-limit-value data-low={low || undefined} data-spent={spent || undefined} className={cn('shrink-0 text-caption font-medium tabular-nums', low ? 'text-attn-text' : stale || (spent && !own) ? 'text-muted-foreground' : 'text-foreground')}>{value}</span>
+          <Tooltip label={limitHoverText(win, now)}>
+            <span data-limit-value data-low={low || undefined} data-spent={spent || undefined} data-stale={win.stale || undefined} className={cn('shrink-0 text-caption font-medium tabular-nums', low ? 'text-attn-text' : win.stale || (spent && !own) ? 'text-muted-foreground' : 'text-foreground')}>{value}</span>
+          </Tooltip>
         </div>
         {/* The bar is what is LEFT (the words say "left"); its track is visible, so an empty plan reads as an empty bar, not as no bar. */}
         <div aria-hidden data-limit-bar data-low={low || undefined}
           className="ml-6.5 h-bar-thin overflow-hidden rounded-full bg-border">
           <div data-limit-fill className={cn('h-full rounded-full', low ? 'bg-attn' : 'bg-muted-foreground')} style={{ width: `${left}%` }} />
         </div>
-        {own && nearText ? <p data-limit-near className="ml-6.5 type-caption font-normal text-attn-text">{/[.!?]$/.test(nearText) ? nearText : `${nearText}.`}</p> : null}
-        {exact ? <Tooltip label={CHAT_INFO.limits.resets(exact)}>{line}</Tooltip> : line}
-        {/* ticket 1403 / 1505: offered only where it helps: on the chat's own account when that plan is low or used up; one wording. */}
+        {sentence ? <p data-limit-near className="ml-6.5 type-caption font-normal text-attn-text">{sentence}</p> : null}
+        <p data-limit-window className="ml-6.5 min-w-0 text-caption font-normal text-subtle-foreground [overflow-wrap:anywhere]">{windowLine(win)}</p>
+        {others.length > 0 ? (
+          <Fold id={`info.limits.more.${p.id}`} defaultOpen={false} className="ml-6.5" headerClassName="type-caption font-normal text-subtle-foreground"
+            label={<span data-limit-more>{LIMIT_VIEW.copy.more(others.length)}</span>}>
+            <ul className="flex flex-col gap-1 pt-1">
+              {others.map((w) => (
+                <li key={w.id} data-limit-other={w.id} className="flex min-w-0 items-baseline gap-2 type-caption font-normal">
+                  <span className="min-w-0 flex-1 text-subtle-foreground [overflow-wrap:anywhere]">{windowLine(w)}</span>
+                  <Tooltip label={limitHoverText(w, now)}>
+                    <span data-limit-other-value className={cn('shrink-0 tabular-nums', w.stale ? 'text-muted-foreground' : 'text-foreground')}>{limitFigureText(w, 'left')}</span>
+                  </Tooltip>
+                </li>
+              ))}
+            </ul>
+          </Fold>
+        ) : null}
+        {/* Offered only where it helps: on the chat's own account when that plan is low or used up; one wording. */}
         {own && (low || spent) ? <p data-limit-switch className="ml-6.5 type-caption font-normal"><ContinueWithAccount sessionId={sessionId} label={CHAT_INFO.limits.switchAccount} link /></p> : null}
       </li>
     );
   };
+  // An older notice may still carry the figure it had when it was written; only its words are shown, never that old figure.
+  const noticeLine = nearNotice ? nearNotice.replace(/ \u00b7 \d+% used\.?$/, '').replace(/[.!?]?$/, '.') : null;
   if (only === 'own') {
     const mine = rows.filter(isOwn);
     const figured = mine.filter(hasFigure);
-    if (figured.length === 0 && !nearText && mine.length === 0) return null;
+    if (figured.length === 0 && !noticeLine && mine.length === 0) return null;
     return (
       <Block id="limits" title={CHAT_INFO.sections.limits}>
         <ul className="flex flex-col gap-3">
           {figured.map(row)}
-          {nearText && figured.length === 0 ? <li><p data-limit-near className="type-caption font-normal text-attn-text">{/[.!?]$/.test(nearText) ? nearText : `${nearText}.`}</p></li> : null}
+          {noticeLine && figured.length === 0 ? <li><p data-limit-near className="type-caption font-normal text-attn-text">{noticeLine}</p></li> : null}
           {mine.filter((r) => !hasFigure(r)).map((r) => <li key={r.profile.id} data-limits-quiet className="type-caption font-normal text-subtle-foreground">{quietWhy(r)}</li>)}
         </ul>
       </Block>

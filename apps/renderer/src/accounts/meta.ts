@@ -1,4 +1,5 @@
-import { ACCOUNTS, AGE_LABELS, DAY_MS, UNITS, usageLimitLabel, usagePercent , modelScopeOf } from '#config';
+import { ACCOUNTS, usageLimitLabel } from '#config';
+import { limitApplies, limitClockText, limitReached, limitResetText, limitUsed } from '@idx/protocol/limit-view';
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import type { AccountDetails, AccountStatus, AccountUsage, HostClient, Profile } from '../host/rpc';
@@ -91,10 +92,7 @@ export const usageWarns = (w: UsageWindowShape | undefined): boolean => w?.perce
  * this applies that same function again so a surface can never invent its own rounding.
  */
 export function displayUsagePercent(points: number | undefined): number | undefined {
-  if (points === undefined) return undefined;
-  const n = usagePercent(points, 'points');
-  if (n === undefined) return undefined;
-  return Math.min(ACCOUNTS.usage.percent, n);
+  return limitUsed(points);
 }
 
 /** When the account's current figures were written (the freshest merged reading). */
@@ -144,25 +142,14 @@ export function usageAnnouncement(sessionId: string | null, percent: number | un
   return usageAnnouncedAt.has(sessionId);
 }
 
-/** "3:30 PM" today, "Sun 3:30 PM" another day (the device's own clock style): the one reset-time format everywhere. */
+/** "Today 15:30", "Sun 03:30", "Sun 4 Dec 03:30": the one clock form of a limit's time (shared with the reset formatter). */
 export function whenText(at: number, now = Date.now()): string {
-  const d = new Date(at);
-  const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  if (new Date(now).toDateString() === d.toDateString()) return time;
-  // Within a week the weekday is enough; further out it would repeat ("Mon" on a Monday), so say the date.
-  const far = Math.abs(at - now) > AGE_LABELS.resetDateAfterDays * DAY_MS;
-  return `${d.toLocaleDateString([], far ? { weekday: 'short', day: 'numeric', month: 'short' } : { weekday: 'short' })} ${time}`;
+  return limitClockText(at, now);
 }
 
-/** "in 2 h 5 min" / "Tue 14:00" — a calm reset hint. */
+/** The one reset formatter (shared with every limit surface): "in 2 h 5 min" when close, "Fri 03:30" further out. */
 export function resetText(at: number | undefined, now = Date.now()): string | undefined {
-  if (at === undefined) return undefined;
-  const { minuteMs, minutesPerHour: perHour, hoursPerDay } = UNITS;
-  const mins = Math.round((at - now) / minuteMs);
-  if (mins <= 0) return undefined;
-  if (mins < perHour) return `in ${mins} min`;
-  if (mins < hoursPerDay * perHour) return `in ${Math.floor(mins / perHour)} h${mins % perHour ? ` ${mins % perHour} min` : ''}`;
-  return whenText(at, now);
+  return limitResetText(at, now);
 }
 
 export type UsageTone = 'ok' | 'approaching' | 'reached';
@@ -175,18 +162,11 @@ export interface UsageGlance {
 }
 /** ticket 364: does a window bind this chat's model? Opus / Sonnet windows only bind their own family; an unknown model is not bound by them. */
 export function windowApplies(id: string, model?: string | null): boolean {
-  const scope = modelScopeOf(id);
-  return scope === undefined ? true : !!model && model.toLowerCase().includes(scope);
+  return limitApplies(id, model);
 }
-/**
- * ticket 364, THE rule: a window is "reached" only on a genuine `rejected` verdict from the CLI that still stands: not covered by
- * extra usage, not information-only (the extra-usage budget), for this chat's model, before its reset (or, with no reset time,
- * within `rejectionNoResetMs` of being reported). A percentage never makes a window "reached" (99.6% rounds to 100 and still sends).
- */
+/** The one "reached" rule lives with the limit view (a standing `rejected` verdict, never a percentage). */
 export function isReached(w: UsageWindowShape, now = Date.now(), model?: string | null): boolean {
-  if (w.status !== 'rejected' || w.covered || ACCOUNTS.usage.infoOnly.includes(w.id) || !windowApplies(w.id, model)) return false;
-  if (w.resetsAt !== undefined) return w.resetsAt > now;
-  return w.statusAt !== undefined && now - w.statusAt < ACCOUNTS.usage.rejectionNoResetMs;
+  return limitReached(w, now, model);
 }
 const isApproaching = (w: UsageWindowShape): boolean => w.status === 'allowed_warning' || w.covered === true || (w.percent !== undefined && w.percent >= ACCOUNTS.usage.warnAtPercent);
 
