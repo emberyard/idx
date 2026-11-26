@@ -69,6 +69,7 @@ export function Appearance() {
       <Section name="Chat list">
         <SwitchRow k="rowLine" enc={NULL_IS_ON} />
         <SwitchRow k="showRowModel" enc={NULL_IS_ON} />
+        <SwitchRow k="sidebarItems.rowAge" />
         <SwitchRow k="sidebarItems.modeBadge" />
         <SwitchRow k="sidebarItems.cliMark" />
         <NumberRow k="chatListPerProject" enc={PER_PROJECT} unit="chats" min={CHAT_LIST.limits.perProject.min} max={CHAT_LIST.limits.perProject.max} placeholder={String(CHAT_LIST.perProject)} />

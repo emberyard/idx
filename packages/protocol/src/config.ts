@@ -5157,7 +5157,18 @@ export const SIDEBAR_ITEMS = [
   { id: 'cliMark', kind: 'detail', label: 'Agent mark on chat rows', help: 'Cc, Ge, Ag, Gk, Cu: which agent a chat runs on. Always in the row\u2019s hover text.', default: false },
   { id: 'rowMeta', kind: 'detail', label: 'Second line on chat rows', help: 'Model, what the chat is about and its last words, under the title. Always in the row\u2019s hover text.', default: false },
   { id: 'modeBadge', kind: 'detail', label: 'Mode badge on chat rows', help: 'A small ink mark when this chat is not in the project\u2019s mode. The row\u2019s hover text still names the mode when the mark is off.', default: true },
+  // IDX-1496 (H1): when something was last said in a chat, at the row's right edge (a row that works or needs you keeps its mark there).
+  { id: 'rowAge', kind: 'detail', label: 'Time on chat rows', help: 'How long ago something was last said in each chat (2m, 3h, 4d). The exact time is in the row\u2019s hover text.', default: true },
 ] as const;
+/**
+ * IDX-1496 (H1-H2): finding a chat from the sidebar. The row's hover text says when it was last active and where it stands.
+ */
+export const SIDEBAR_FIND = {
+  /** The row's hover text after its title: "Last activity Today 14:32", then where the chat stands. */
+  lastActivity: (when: string) => `Last activity ${when}`,
+  /** H2: a folded project's hover text names its chats (the count is no longer drawn; the time of its newest activity is). */
+  projectChats: (n: number) => (n === 1 ? '1 chat' : `${n} chats`),
+} as const;
 export type SidebarItemId = (typeof SIDEBAR_ITEMS)[number]['id'];
 export const SIDEBAR_ITEM_IDS: readonly SidebarItemId[] = SIDEBAR_ITEMS.map((i) => i.id);
 export const SIDEBAR_LAYOUT = {

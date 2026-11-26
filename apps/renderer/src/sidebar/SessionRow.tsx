@@ -32,8 +32,8 @@ import { usePreferredModel } from '../composer/modelPrefs';
 import { quietModelName } from '../composer/models';
 import { START_FAILURE } from '@idx/protocol/config-start-failure';
 import { useFailedStarts } from '../startfailure/failedStarts';
-import { distinctPreview, limitLine, modeBadge, modeHoverLabel, previewLine, rowDetail } from './rowDetail';
-import { Age, LEADING, ModeBadge, RowAgentMark, RowMark, rowMarkKind, STATE_WORD } from './marks';
+import { distinctPreview, limitLine, modeBadge, modeHoverLabel, previewLine, rowDetail, standsLine } from './rowDetail';
+import { Age, LEADING, ModeBadge, RestAge, RowAgentMark, RowMark, rowMarkKind, rowWhenLine, STATE_WORD } from './marks';
 import { itemShown } from './layout';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { useActions, useIdx, useIdxStore } from '../store/context';
@@ -189,6 +189,9 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   const yieldLevel = useYieldLevel(rowBtn, droppable, hasChips, `${stateWord}|${titleKey(session, about)}|${pr?.number ?? 0}|${modeWord}`);
   // ticket 1176 (SB11): the first ask names a chat whose title is a raw id. Ticket 1259: read as a string, so a streamed token does not redraw the row.
   const title = useIdx((s) => displayedChatTitle(session, s.messages[session.id]));
+  // IDX-1496 (H1): the hover text says when the chat was last active and where it stands; the time is drawn at rest unless a state mark is there.
+  const stands = useIdx((s) => (slim ? '' : standsLine(session, title, s.messages[session.id], s.permissions[session.id], LISTS.previewChars)));
+  const ageOn = usePrefs((p) => itemShown(p, 'rowAge'));
   if (renaming) {
     return (
       <div className="flex min-h-row-slim items-center px-1">
@@ -228,6 +231,8 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   // ticket 1191: the chips a squeezed row drops are said in the title's kit tooltip (it was a browser title on the whole row).
   const baseFull = (leaf ? workerTaskOf(session.id) : undefined) ?? session.titleFull;
   const yieldedTip = yieldLevel >= 2 && chipText ? chipText : '';
+  const rowFull = slim ? (yieldedTip ? `${baseFull ?? withoutInnerCutMark(title)} \u00b7 ${yieldedTip}` : baseFull)
+    : [baseFull ?? withoutInnerCutMark(title), yieldedTip, rowWhenLine(activityAt(session), now, stands)].filter(Boolean).join(' \u00b7 ');
   // ticket 1353: opening a chat from its row (a click or Enter) puts the caret in its message box, so the next key types.
   return (
     // ticket 1164 (K2): the row is the kit `Row` (list, 28): its outer element carries the reorder target, the yield measure and the data hooks; the meta sits on the Row's right edge and the hover actions overlay it.
@@ -243,7 +248,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
                     extra: branch?.copy ? [{ kind: 'item', id: 'remove-copy', label: WORKTREE_TASK.copy.remove, icon: Trash2, onSelect: () => useRemoveCopy.getState().open(session.id) }] : [] })} />
         }
         className={cn('group w-full', DROP_LINE)}
-        title={withoutInnerCutMark(title)} titleFull={yieldedTip ? `${baseFull ?? withoutInnerCutMark(title)} \u00b7 ${yieldedTip}` : baseFull}
+        title={withoutInnerCutMark(title)} titleFull={rowFull}
         meta={
           <span className="inline-flex items-center gap-1.5">
             {showMode && mode ? <ModeBadge info={mode} /> : null}
@@ -256,7 +261,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
               <span data-row-mark data-reveal-out data-nest-dot={workerDot ?? undefined} className="inline-flex pl-2">
                 <RowMark kind={rowMark} label={markLabel} quiet={quietMark} {...(quietMark ? { title: MOTION_RULES.quietTitle } : {})} />
               </span>
-            ) : null}
+            ) : !slim && ageOn ? <RestAge at={activityAt(session)} now={now} /> : null}
           {/* ticket 1339: these join the row while it is active, left of the actions (the Row's title narrows to make room; nothing is drawn over it). */}
           <span data-reveal-in className="grid">
             {/* Ticket 1183 (R3): at rest the title has the row. Age and secondary marks (CLI, pin, PR) appear on hover. One leading glyph only. */}

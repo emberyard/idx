@@ -9,7 +9,7 @@ import { cn } from '../lib/cn';
 import { StatusGlyph, TextLink, Tooltip, type GlyphKind } from '../ui';
 import { formatAge, plainWhen } from '../lib/format';
 import { modeIcon } from '../composer/modeIcons';
-import { CHAT_PILL, permissionModeInfo } from '#config';
+import { CHAT_PILL, permissionModeInfo, SIDEBAR_FIND } from '#config';
 import type { ModeBadgeInfo } from './rowDetail';
 
 /**
@@ -31,6 +31,23 @@ export function Age({ at, now, what = 'Last activity' }: { at: number; now: numb
       </time>
     </Tooltip>
   );
+}
+
+/**
+ * IDX-1496 (H1): the same age, drawn at rest at a row's right edge (it leaves while the row is hovered, where `Age` and the actions take its
+ * place). Plain text, no tooltip of its own: the row's hover text carries the exact time. Settings ▸ Chat list ▸ Time on chat rows.
+ */
+export function RestAge({ at, now }: { at: number; now: number }) {
+  return (
+    <span data-row-age-rest data-reveal-out className="inline-flex shrink-0 pl-2">
+      <time dateTime={new Date(at).toISOString()} aria-hidden className="type-caption text-sidebar-subtle-foreground tabular-nums">{formatAge(Math.max(0, now - at))}</time>
+    </span>
+  );
+}
+
+/** IDX-1496 (H1): what a chat row's hover text says after the title: when it was last active, then where it stands (empty parts left out). */
+export function rowWhenLine(at: number, now: number, stands: string): string {
+  return [SIDEBAR_FIND.lastActivity(plainWhen(at, now)), stands].filter(Boolean).join(' · ');
 }
 
 /**

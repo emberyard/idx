@@ -59,11 +59,14 @@ describe('ticket 652 the roll-up on tabs and folded sidebar headers', () => {
     expect(tab('notes').querySelector('[data-needs-you-count]')).toBeNull();
     expect(tab('notes').querySelector('[data-rollup]')).toBeNull();
   });
-  it('design v5: a folded project row shows how many chats it holds (a new reply is no mark); expanded, it shows neither; its chats show their own marks', () => {
+  it('IDX-1496 (H2): a folded project row shows when its newest chat was last active, its chat count in the hover text (a new reply is no mark); expanded, it shows neither; its chats show their own marks', () => {
     const { store } = renderWithIdx(<Sidebar />, { state: { ...state, attention: [done('c', 'p3')] } });
-    expect(row('p3').querySelector('[data-project-count]')).toHaveTextContent('2');
+    expect(row('p3').querySelector('[data-project-age] [data-row-age-rest]')).not.toBeNull();
+    expect(row('p3').querySelector('[data-project-count]')).toBeNull();
+    expect(row('p3').querySelector('[data-row-title]')).toHaveAttribute('aria-description', expect.stringMatching(/^notes · 2 chats · Last activity /));
     expect(row('p3').querySelector('[data-row-mark-kind]')).toBeNull();
     act(() => store.setState({ nav: { ...DEFAULT_NAV, expanded: ['p3'] } }));
+    expect(row('p3').querySelector('[data-project-age]')).toBeNull();
     expect(row('p3').querySelector('[data-project-count]')).toBeNull();
     expect(document.querySelector('[data-chat-row="c"]')).not.toBeNull();
     expect(document.querySelector('[data-chat-row="c"] [data-row-mark-kind]')).toBeNull();
