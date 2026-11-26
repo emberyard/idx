@@ -163,7 +163,7 @@ try {
   rmSync(l);
   symlinkSync(join(DIR, 'gone', 'CLAUDE.md'), l);
   // The row re-renders while its first check runs: press the ⋯ again until the menu is really open (it opens, never toggles, when closed).
-  await until('account menu', async () => { if (!(await M.eval(`!!document.querySelector('[role=menuitem]')`))) await click(`^${sub.label ?? 'Kind subscription'}: more$`); await sleep(300); return M.eval(`!!document.querySelector('[role=menuitem]')`); }, 8000);
+  await until('account menu', async () => { if (!(await M.eval(`!!document.querySelector('[role=menuitem]')`))) { await M.eval(`[...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === ${JSON.stringify(`${sub.label ?? 'Kind subscription'}: more`)})?.scrollIntoView({ block: 'center' })`); await sleep(200); } if (!(await M.eval(`!!document.querySelector('[role=menuitem]')`))) await click(`^${sub.label ?? 'Kind subscription'}: more$`); await sleep(300); return M.eval(`!!document.querySelector('[role=menuitem]')`); }, 8000);
   await click('^Diagnose');
   const shown = await until('dialog with the finding', () => M.eval(`document.querySelector('[data-testid=diagnose-findings]')?.innerText ?? null`), 20000).catch(() => null);
   check('dialog: the broken link is listed with a Next step', !!shown && /Shared link broken/.test(shown) && /Next step/.test(shown), shown);
