@@ -1,0 +1,9 @@
+{
+  "headline": "Agents use your vault secrets without ever seeing them",
+  "fixed": [
+    "Asking for a secret from your secret store no longer puts its value in the chat. The agent learns that the secret exists, and runs a command with it through a new tool that passes the value in the command's environment and hides any copy of it in the output."
+  ],
+  "behind": [
+    "A store can still hand values back as text if you turn on Let agents read secret values for it in Settings. It is off by default, because a value in the chat also sits in its saved history and the AI provider's logs."
+  ]
+}

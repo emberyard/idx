@@ -156,11 +156,29 @@ function checklistCount(messages: readonly Message[]): string {
  * ticket 1207: a header title cut in the middle. The tail (its last few characters) never shrinks; the head ellipsizes, so a narrow header reads
  * "Fix the upload re…in Safari" instead of losing the end. A short title is one piece. The full text is the hover title.
  */
+/**
+ * ticket 1467: where the kept tail starts. A cut inside a word read as "…r rename" on a laptop with a panel open; the tail now starts at a word:
+ * back to the start of the word it cut (up to `tailMaxChars`), else forward to the next word, else (one long unbroken word) the plain `tailChars`.
+ */
+export function titleTailStart(text: string, tailChars: number = HEADER_TITLE.tailChars, maxChars: number = HEADER_TITLE.tailMaxChars): number {
+  const cut = text.length - tailChars;
+  if (cut <= 0) return 0;
+  const isSpace = (c: string | undefined) => c !== undefined && /\s/.test(c);
+  if (isSpace(text[cut - 1])) return cut;
+  if (isSpace(text[cut])) return cut + 1;
+  let back = cut;
+  while (back > 0 && !isSpace(text[back - 1])) back--;
+  if (back > 0 && text.length - back <= maxChars) return back;
+  for (let i = cut; i < text.length - 1; i++) if (isSpace(text[i])) return i + 1;
+  return cut;
+}
+
 export function MiddleTitle({ text, full }: { text: string; full: string }) {
   const tailChars = HEADER_TITLE.tailChars;
   if (text.length <= tailChars * 2) return <Truncate text={text} full={full} />;
-  const head = text.slice(0, text.length - tailChars);
-  const tail = text.slice(text.length - tailChars);
+  const at = titleTailStart(text);
+  const head = text.slice(0, at);
+  const tail = text.slice(at);
   return (
     <span data-middle-title title={full} className="flex min-w-0 max-w-full whitespace-pre">
       <span className="min-w-0 overflow-hidden text-ellipsis">{head}</span>
@@ -258,7 +276,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   // ⌘⇧E (shortcut table): rename lives where the title is, so it works while this row is shown.
   useShortcuts({
     'session.rename': () => { if (sessionId) setEditing(true); },
-    // ticket 1207: ⌥⌘. shows this chat as its terminal (the same as ⋯ ▸ More ▸ Show terminal; ⌘⇧. is the way back).
+    // ticket 1207: ⌥⌘. shows this chat as its terminal (the same as ⋯ ▸ Show terminal; ⌘⇧. is the way back).
     'chat.showTerminal': () => { if (toggle.state === 'offered' && !chatTerm) switchSurface('terminal'); },
   }, focused);
   // ticket 218: a crowded header gives up its chips in order so the title keeps room.
@@ -463,7 +481,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       {/* Needs you (an approval, a question, an error) owns the header. A finished reply is still your turn to type, and Chat | CLI stays: it is the switch for every CLI that can hand off. */}
       {/* Fixed slot. The status pill and this control both stay: dropping the control made the icons jump between chats. A waiting chat dims it. The reason sits on a wrapper, because a disabled button does not receive hover. The dim is the shared disabled opacity over the full ink, so it is measurably weaker than the live control and stays above the 3:1 icon floor in both themes (the muted ink at that opacity falls under it on a light header). */}
       {/* ticket 1259 (header): in the bar the switch shows only while the chat is shown as its terminal (the way back, ⌘⇧.).
-          Showing it as a terminal is ⋯ ▸ More ▸ Show terminal (chatActions `showTerminal`), so the bar's right zone is the panels and ⋯. */}
+          Showing it as a terminal is ⋯ ▸ Show terminal (chatActions `showTerminal`), so the bar's right zone is the panels and ⋯. */}
       {/* ticket 1273: a chat group's header is narrow: like the bar, it shows the switch only while the chat is shown as its terminal (⋯ has Show terminal). */}
       {toggle.state !== 'hidden' && ((!inBar && !multi) || chatTerm) ? (
         inBar || multi ? (
