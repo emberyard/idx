@@ -2803,7 +2803,7 @@ export const CHAT_INFO = {
   title: 'Details',
   label: 'Chat details',
   noChat: 'Open a chat to see its details.',
-  sections: { waiting: 'Waiting for', environment: 'Environment', context: 'Context', limits: 'Limits', used: 'Used in this chat', connectors: 'Tool servers', outputs: 'Outputs', agents: 'Agents in this chat', more: 'More', usage: 'Usage of this chat' },
+  sections: { waiting: 'Waiting for', environment: 'Environment', context: 'Context', limits: 'Limits', used: 'Used in this chat', connectors: 'Tool servers', outputs: 'Outputs', agents: 'Runs on', more: 'More', usage: 'Usage of this chat', otherAccounts: 'Other accounts' },
   /** v5: the first block of Details: what the chat is doing or waiting for, one label and one plain sentence. */
   status: { working: 'Working', needsYou: 'Needs you', failed: 'Failed', limit: 'Limit reached', ready: 'Ready', nothingNeeded: 'Nothing needs you in this chat.', workingNoStep: 'Working on your last message.', readyText: 'Waiting for your next message.' },
   /** v5: the agents in this chat: the one it runs on now, and the earlier ones (each its own chat, openable). */
@@ -2815,6 +2815,8 @@ export const CHAT_INFO = {
   },
   context: {
     used: (pct: string): string => `${pct} used`,
+    /** Under More: what fills the window, by kind (the block above is one line and one bar). */
+    byKind: 'Context by kind',
     summary: (pct: string, used: string, max: string): string => `${pct} used · ${used} of ${max}`,
     ofWindow: (used: string, max: string): string => `${used} / ${max}`,
     /** A row's share of the whole window: one decimal under 10%, whole numbers above. */
@@ -2873,6 +2875,10 @@ export const CHAT_INFO = {
     quietLine: (n: number): string => `${n} more: no plan limit to show`,
     open: 'Every account',
     openHelp: 'Limits of every account on this Mac',
+    /** The fold that holds every account this chat does not use: what matters, counted. */
+    others: (room: number, spent: number, quiet: number): string => [room > 0 ? `${room} with room` : null, spent > 0 ? `${spent} at limit` : null, quiet > 0 ? `${quiet} no figure` : null].filter(Boolean).join(' \u00b7 '),
+    /** One way to say a reset in Details: always "in …"; the exact day and time are on hover. */
+    resetsIn: (mins: number): string => (mins < 60 ? `in ${Math.max(1, mins)} min` : mins < 48 * 60 ? `in ${Math.round(mins / 60)} h` : `in ${Math.round(mins / (24 * 60))} days`),
   },
   used: {
     tools: 'Tools', servers: 'Tool servers', files: 'Instruction files', agents: 'Helpers',

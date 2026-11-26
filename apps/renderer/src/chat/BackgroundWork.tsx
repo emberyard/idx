@@ -251,7 +251,8 @@ export function BackgroundWork({ sessionId }: { sessionId: string }) {
         <ul>
           {failed.map((t) => <FailedJob key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} />)}
           {shown.map((t) => <Job key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} />)}
-          {own.length > 0 ? <li data-bg-own className="px-2 py-0.5"><ChatAgentRows list={own} now={now} /></li> : null}
+          {/* Every program this chat started: the running ones, and the ones that ended (they read Finished or Ended). */}
+          {own.length > 0 ? <li data-bg-own className="px-2 py-0.5"><ChatAgentRows list={ownAll} now={now} /></li> : null}
           {finishedAgents.length >= LONG_CHAT.foldAt ? <FinishedAgentJobs tasks={finishedAgents} /> : null}
         </ul>
       ) : null}

@@ -18,6 +18,7 @@ const base = (kind: 'claude' | 'codex', extra: Record<string, unknown> = {}) => 
 const section = (name: string) => screen.getByRole('region', { name });
 
 const openMore = async (user: ReturnType<typeof renderWithIdx>['user']) => { await user.click(within(section('More')).getByRole('button', { name: /More/ })); };
+const openOthers = async (user: ReturnType<typeof renderWithIdx>['user']) => { await user.click(within(section('Other accounts')).getByRole('button')); };
 const NO_SERVERS = () => createFakeHost({ 'mcp.status': () => ({ sessionId: null, servers: [] }) as never });
 
 describe('Details column (v5)', () => {
@@ -57,28 +58,30 @@ describe('Details column (v5)', () => {
   it('Context for an agent with no breakdown shows the same total as the ring, never "Not reported"', () => {
     renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: geminiState([reading]) });
     const block = section('Context');
-    expect(block).toHaveTextContent('5.0% used');
+    expect(within(block).getByRole('heading', { name: 'Context · 5.0% used' })).toBeInTheDocument();
     expect(block.querySelector('[data-context-window]')).toHaveTextContent('50k / 1M');
     expect(within(block).queryByText(/Not reported/)).toBeNull();
     expect(block.querySelector('[data-context-estimate]')).toBeNull();
   });
 
-  it('Context for an agent with no breakdown splits the total from the chat itself and marks it as an estimate', () => {
+  it('Context for an agent with no breakdown splits the total from the chat itself and marks it as an estimate (the split is under More)', async () => {
     const talk = [
       makeMessage({ id: 'u', sessionId: 's1', role: 'user', parts: [{ type: 'text', text: 'x'.repeat(4000) }] as never }),
       makeMessage({ id: 'a', sessionId: 's1', role: 'assistant', parts: [{ type: 'text', text: 'y'.repeat(8000) }] as never }),
       reading,
     ];
-    renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: geminiState(talk) });
-    const block = section('Context');
-    expect(block.querySelector('[data-context-estimate]')).toHaveTextContent('estimate');
+    const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: geminiState(talk) });
+    expect(section('Context').querySelector('[data-context-estimate]')).toHaveTextContent('estimate');
+    await openMore(user);
+    await user.click(screen.getByRole('button', { name: /Context by kind/ }));
+    const block = section('Context by kind');
     expect(block.querySelector('[data-bucket-row="yours"]')).toHaveTextContent('Your messages');
     expect(block.querySelector('[data-bucket-row="replies"]')).toHaveTextContent('Agent replies');
     expect(block.querySelector('[data-bucket-row="other"]')).toHaveTextContent('Everything else');
     expect(block.querySelector('[data-bucket-row="free"]')).toBeInTheDocument();
   });
 
-  it('Context: "N% used" with used / window in mono at the label, ONE stacked bar, a row per plain-word bucket and the free space last', async () => {
+  it('Context: one line "Context · N% used" with used / window in mono, ONE stacked bar; the rows per plain-word bucket (free space last) are under More', async () => {
     const ctx = makeMessage({ id: 'c', sessionId: 's1', role: 'system', ts: Date.now(), parts: [{ type: 'context', usedTokens: 134_500, maxTokens: 1_000_000, percentage: 13.5 }] as never });
     const client = createFakeHost({
       'mcp.status': () => ({ sessionId: null, servers: [] }) as never,
@@ -87,31 +90,36 @@ describe('Details column (v5)', () => {
         { key: 'system', tokens: 20_000 }, { key: 'skills', tokens: 10_700 }, { key: 'buffer', tokens: 33_000 }, { key: 'free', tokens: 832_500 },
       ] }) as never,
     });
-    renderWithIdx(<ChatInfo sessionId="s1" />, { client, state: base('claude', { messages: { s1: [ctx] } }) });
-    const block = section('Context');
+    const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client, state: base('claude', { messages: { s1: [ctx] } }) });
+    const ctxBlock = section('Context');
+    // The block is one line: "Context · 13% used" at the label, the window in mono, one bar.
+    expect(within(ctxBlock).getByRole('heading', { name: 'Context · 13% used' })).toBeInTheDocument();
+    expect(ctxBlock.querySelector('[data-context-window]')).toHaveTextContent('134.5k / 1M');
+    expect(ctxBlock.querySelector('[data-context-estimate]')).toBeNull(); // reported by the agent: no tag
+    expect(ctxBlock.querySelectorAll('[role="img"]')).toHaveLength(1);
+    expect(ctxBlock.querySelector('[data-bucket-row]')).toBeNull();
+    // The rows by kind are under More.
+    await openMore(user);
+    await user.click(await screen.findByRole('button', { name: /Context by kind/ }));
+    const block = section('Context by kind');
     expect(await within(block).findByText('Memory and instructions')).toBeInTheDocument();
-    expect(within(block).getByText('13% used')).toBeInTheDocument();
-    expect(block.querySelector('[data-context-window]')).toHaveTextContent('134.5k / 1M');
-    expect(block.querySelector('[data-context-estimate]')).toBeNull(); // reported by the agent: no tag
+    expect([...ctxBlock.querySelectorAll('[data-bucket]')].map((s) => s.getAttribute('data-bucket'))).toEqual(['messages', 'memory', 'servers', 'tools', 'other']);
     const rows = [...block.querySelectorAll('[data-bucket-row]')].map((r) => r.getAttribute('data-bucket-row'));
     expect(rows).toEqual(['messages', 'memory', 'servers', 'tools', 'other', 'free']);
     expect(within(block).getByText('Free')).toBeInTheDocument();
     for (const name of ['Messages', 'Tool servers', 'Built-in tools', 'Everything else']) expect(within(block).getByText(name)).toBeInTheDocument();
-    // ONE bar: its segments are the five used buckets (the free space is the empty track).
-    expect(block.querySelectorAll('[role="img"]')).toHaveLength(1);
-    expect([...block.querySelectorAll('[data-bucket]')].map((s) => s.getAttribute('data-bucket'))).toEqual(['messages', 'memory', 'servers', 'tools', 'other']);
   });
   it('Context of an agent that reports only a total: the bar and "N% used", no rows and no explanation', () => {
     const ctx = makeMessage({ id: 'c', sessionId: 's1', role: 'system', ts: Date.now(), parts: [{ type: 'context', usedTokens: 200_000, maxTokens: 1_000_000, percentage: 20 }] as never });
     renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('codex', { messages: { s1: [ctx] } }) });
     const block = section('Context');
-    expect(within(block).getByText('20% used')).toBeInTheDocument();
+    expect(within(block).getByRole('heading', { name: 'Context · 20% used' })).toBeInTheDocument();
     expect(block.querySelectorAll('[role="img"]')).toHaveLength(1);
     expect(block.querySelector('[data-bucket-row]')).toBeNull();
-    expect(block.querySelectorAll('p')).toHaveLength(1);
+    expect(block.querySelectorAll('p')).toHaveLength(0);
   });
 
-  it('leads with what the chat is doing, then limits, outputs, agents and the context in one line; everything else is under More', () => {
+  it('this chat first: what it is doing, what it runs on, its limit, its context in one line, its files; everything else is under More', () => {
     const msgs = [makeMessage({ id: 'm', sessionId: 's1', role: 'assistant', parts: [
       { type: 'tool_use', id: 't1', name: 'Write', input: { file_path: '/r/research/report.html', content: 'x' } },
       { type: 'tool_result', id: 't1', output: 'ok', isError: false },
@@ -121,7 +129,7 @@ describe('Details column (v5)', () => {
     const permission = makePermission({ id: 'p', sessionId: 's1', tool: 'Bash', input: { command: 'ls' } });
     renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { messages: { s1: msgs }, permissions: { s1: [permission] } }) });
     const regions = screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'));
-    expect(regions).toEqual(['Status', 'Limits', 'Outputs', 'Agents in this chat', 'Context', 'More']);
+    expect(regions).toEqual(['Status', 'Runs on', 'Limits', 'Context', 'Outputs', 'More']);
     const status = section('Status');
     expect(within(status).getByText('Needs you')).toBeInTheDocument();
     expect(within(status).getByText('You: 1 question or approval.')).toBeInTheDocument();
@@ -130,7 +138,7 @@ describe('Details column (v5)', () => {
     expect(within(outputs).getByText('Changed files')).toBeInTheDocument();
   });
 
-  it('a chat with an agent run names that run by its count, and "Agents in this chat" appears once', () => {
+  it('the work behind the chat is ONE count line (the one the thread and the sidebar say), and "Runs on" appears once', () => {
     const msgs = [
       makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', ts: 2, parts: [{ type: 'tool_use', id: 'd', name: 'Agent', input: { description: 'Jira open items', subagent_type: 'Explore', prompt: 'p' } }] as never }),
       makeMessage({ id: 'task:d', sessionId: 's1', role: 'system', ts: 5, parts: [{ type: 'task', taskId: 'k-d', toolUseId: 'd', taskType: 'local_agent', description: 'Jira open items', status: 'completed', background: true, startedAt: 1_000, endedAt: 5_000, summary: 'Done. 12 open' }] as never }),
@@ -138,15 +146,17 @@ describe('Details column (v5)', () => {
     ];
     renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { messages: { s1: msgs } }) });
     const labels = screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'));
-    expect(labels.filter((l) => l === 'Agents in this chat')).toHaveLength(1);
-    expect(labels.some((l) => l?.startsWith('1 agent'))).toBe(true);
+    expect(labels.filter((l) => l === 'Runs on')).toHaveLength(1);
+    // The helper ended before the person last wrote? No message from the person here, so it counts as finished now.
+    expect(section('Background work').querySelector('[data-info-background]')).toHaveTextContent('1 finished');
+    expect(labels.some((l) => l?.startsWith('1 agent'))).toBe(false);
   });
 
   it('Context is one line: the share and the window in mono; the breakdown is under More', () => {
     const msgs = [makeMessage({ id: 'c', sessionId: 's1', role: 'assistant', parts: [{ type: 'context', usedTokens: 61_200, maxTokens: 272_000, percentage: 22.5 }] as never })];
     renderWithIdx(<ChatInfo sessionId="s1" />, { state: base('codex', { messages: { s1: msgs } }) });
     const ctx = section('Context');
-    expect(within(ctx).getByText('23% used')).toBeInTheDocument();
+    expect(within(ctx).getByRole('heading', { name: 'Context · 23% used' })).toBeInTheDocument();
     expect(within(ctx).getByText('61.2k / 272k')).toBeInTheDocument();
   });
 
@@ -195,20 +205,21 @@ describe('Details column (v5)', () => {
     expect(within(servers).queryByText('No tool servers in this chat.')).toBeNull();
   });
 
-  it('Limits: one row for each account with what is left; amber only under 30% left, a plain reading above it', () => {
+  it('Limits: one row for each account with what is left; amber only under 30% left, a plain reading above it', async () => {
     const now = Date.now();
     useAccountMeta.setState({ loaded: true, details: {}, usage: {
       a: { accountId: 'a', updatedAt: now, windows: [{ id: 'seven_day', percent: 74, resetsAt: now + 86_400_000 }] },
       b: { accountId: 'b', updatedAt: now, windows: [{ id: 'seven_day', percent: 40, resetsAt: now + 86_400_000 }] },
     } } as never);
-    renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { profiles: [
+    const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { profiles: [
       makeProfile({ id: 'a', label: 'Personal', provider: 'claude', kind: 'claude-subscription' }),
       makeProfile({ id: 'b', label: 'Work', provider: 'claude', kind: 'claude-subscription' }),
     ] }) });
-    const rows = section('Limits').querySelectorAll('[data-limits-account]');
+    await openOthers(user);
+    const rows = document.querySelectorAll('[data-limits-account]');
     expect(rows).toHaveLength(2);
-    const a = section('Limits').querySelector('[data-limits-account="a"]')!;
-    const b = section('Limits').querySelector('[data-limits-account="b"]')!;
+    const a = document.querySelector('[data-limits-account="a"]')!;
+    const b = document.querySelector('[data-limits-account="b"]')!;
     expect(within(a as HTMLElement).getByText('Personal')).toBeInTheDocument();
     expect(a.querySelector('[data-limit-value]')).toHaveTextContent(/^26% left$/);
     expect(a.querySelector('[data-limit-value]')).toHaveAttribute('data-low');
@@ -217,7 +228,7 @@ describe('Details column (v5)', () => {
     expect(a.querySelector('[data-limit-bar]')).not.toBeNull();
   });
 
-  it('ticket 1403: the owner\'s accounts read at a glance: own names, plain window words, a reset on every row, a bar that fills with what is left', () => {
+  it('ticket 1403: the owner\'s accounts read at a glance: own names, plain window words, a reset on every row, a bar that fills with what is left', async () => {
     const now = Date.now();
     const D = 86_400_000;
     useAccountMeta.setState({ loaded: true, details: {}, usage: {
@@ -228,7 +239,7 @@ describe('Details column (v5)', () => {
       cur: { accountId: 'cur', updatedAt: now, windows: [{ id: 'plan_weekly', percent: 62, resetsAt: now + 9 * D }, { id: 'cursor_models_weekly', percent: 100, resetsAt: now + 9 * D }] },
       grok: { accountId: 'grok', updatedAt: now, windows: [{ id: 'weekly', percent: 100, resetsAt: now + D }] },
     } } as never);
-    renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { profiles: [
+    const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { profiles: [
       makeProfile({ id: 'main', label: 'Main Claude Sub', provider: 'claude', kind: 'claude-subscription' }),
       makeProfile({ id: 'second', label: 'Second Claude Sub', provider: 'claude', kind: 'claude-subscription' }),
       makeProfile({ id: 'dub', label: 'Claude Dubmate', provider: 'claude', kind: 'claude-subscription' }),
@@ -236,13 +247,15 @@ describe('Details column (v5)', () => {
       makeProfile({ id: 'cur', label: 'Cursor', provider: 'cursor', kind: 'cursor-default' } as never),
       makeProfile({ id: 'grok', label: 'Grok', provider: 'grok', kind: 'grok-default' } as never),
     ] }) });
-    const row = (id: string) => section('Limits').querySelector(`[data-limits-account="${id}"]`) as HTMLElement;
+    await openOthers(user);
+    const row = (id: string) => document.querySelector(`[data-limits-account="${id}"]`) as HTMLElement;
     // The account's short name (ticket 1402's one rule; the mark says Claude), not "Claude · Main Claude Sub" cut to "Claude · Main…".
-    expect(within(row('main')).getByText('Main')).toBeInTheDocument();
-    expect(within(row('second')).getByText('Second')).toBeInTheDocument();
-    expect(within(row('dub')).getByText('Dubmate')).toBeInTheDocument();
+    // Inside the Other accounts fold an agent with several accounts is named in full ("Claude · Main"), never "Main" alone.
+    expect(within(row('main')).getByText('Claude · Main')).toBeInTheDocument();
+    expect(within(row('second')).getByText('Claude · Second')).toBeInTheDocument();
+    expect(within(row('dub')).getByText('Claude · Dubmate')).toBeInTheDocument();
     // The mark is decorative: the agent and the full account name stay on hover and for a screen reader.
-    expect(within(row('dub')).getByText('Dubmate')).toHaveAttribute('aria-description', 'Claude \u00b7 Claude Dubmate');
+    expect(within(row('dub')).getByText('Claude · Dubmate')).toHaveAttribute('aria-description', 'Claude \u00b7 Claude Dubmate');
     // One account of an agent: the agent's name.
     expect(within(row('grok')).getByText('Grok')).toBeInTheDocument();
     // What is left is the whole figure; the window and its reset are the line under it, on every account, not only the one in use.
@@ -251,7 +264,7 @@ describe('Details column (v5)', () => {
     // A vendor's quota id never shows raw ("claude And Gpt Models", "cursor Models").
     expect(row('agy').querySelector('[data-limit-window]')).toHaveTextContent(/^Weekly limit · Claude and GPT Models · Resets /);
     expect(row('cur').querySelector('[data-limit-window]')).toHaveTextContent(/^Cursor Models · Resets /);
-    expect(section('Limits').textContent).not.toMatch(/claude And Gpt|cursor Models/);
+    expect(document.body.textContent).not.toMatch(/claude And Gpt|cursor Models/);
     // The bar fills with what is left: 54% left fills 54%; a used-up plan is an empty track (calm), never a full amber bar.
     expect((row('agy').querySelector('[data-limit-fill]') as HTMLElement).style.width).toBe('54%');
     // Ticket 1505: a spent plan says so in words, and its bar is an empty bar on a visible track.
@@ -260,7 +273,7 @@ describe('Details column (v5)', () => {
     expect(row('grok').querySelector('[data-limit-bar]')!.className).toContain('bg-border');
   });
 
-  it('ticket 1505: the bar is what is LEFT on every row (0 left empty, 30 left 30%, 88 left 88%, 100 left full), and a window with no percent is never a bar', () => {
+  it('ticket 1505: the bar is what is LEFT on every row (0 left empty, 30 left 30%, 88 left 88%, 100 left full), and a window with no percent is never a bar', async () => {
     const now = Date.now();
     const D = 86_400_000;
     useAccountMeta.setState({ loaded: true, details: {}, usage: {
@@ -269,11 +282,12 @@ describe('Details column (v5)', () => {
       c: { accountId: 'c', updatedAt: now, windows: [{ id: 'seven_day', percent: 12, resetsAt: now + D }] },
       d: { accountId: 'd', updatedAt: now, windows: [{ id: 'seven_day', percent: 0, resetsAt: now + D }] },
     } } as never);
-    renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { profiles: ['a', 'b', 'c', 'd'].map((id) => makeProfile({ id, label: `Acct ${id}`, provider: 'claude', kind: 'claude-subscription' })) }) });
-    const fill = (id: string) => (section('Limits').querySelector(`[data-limits-account="${id}"] [data-limit-fill]`) as HTMLElement).style.width;
+    const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { profiles: ['a', 'b', 'c', 'd'].map((id) => makeProfile({ id, label: `Acct ${id}`, provider: 'claude', kind: 'claude-subscription' })) }) });
+    await openOthers(user);
+    const fill = (id: string) => (document.querySelector(`[data-limits-account="${id}"] [data-limit-fill]`) as HTMLElement).style.width;
     expect([fill('a'), fill('b'), fill('c'), fill('d')]).toEqual(['0%', '30%', '88%', '100%']);
-    // Only the low and the spent are amber; a healthy one is plain; the spent one says "Limit reached" (not "0% left").
-    const val = (id: string) => section('Limits').querySelector(`[data-limits-account="${id}"] [data-limit-value]`) as HTMLElement;
+    // Amber only on this chat's own account (a, spent); another account stays plain; the spent one says "Limit reached" (not "0% left").
+    const val = (id: string) => document.querySelector(`[data-limits-account="${id}"] [data-limit-value]`) as HTMLElement;
     expect(val('a')).toHaveTextContent('Limit reached');
     expect(val('a')).toHaveAttribute('data-low');
     expect(val('b')).not.toHaveAttribute('data-low');
@@ -281,13 +295,13 @@ describe('Details column (v5)', () => {
     expect(val('c')).not.toHaveAttribute('data-low');
   });
 
-  it('ticket 1505: an old reading shows its age and never the warning tone; the switch link is offered only on the chat\'s own low or spent account; accounts with no figure fold into one line', () => {
+  it('ticket 1505: an old reading shows its age and never the warning tone; the switch link is offered only on the chat\'s own low or spent account; accounts with no figure fold into one line', async () => {
     const now = Date.now();
     useAccountMeta.setState({ loaded: true, details: {}, usage: {
       own: { accountId: 'own', updatedAt: now - 3 * 86_400_000, windows: [{ id: 'seven_day', percent: 95, resetsAt: now + 86_400_000 }] },
       other: { accountId: 'other', updatedAt: now, windows: [{ id: 'seven_day', percent: 99, resetsAt: now + 86_400_000 }] },
     } } as never);
-    renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', {
+    const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', {
       sessions: { s1: makeSession({ id: 's1', projectId: 'p1', profileId: 'own', kind: 'claude' as never }) },
       profiles: [
         makeProfile({ id: 'own', label: 'Own', provider: 'claude', kind: 'claude-subscription' }),
@@ -295,14 +309,40 @@ describe('Details column (v5)', () => {
         makeProfile({ id: 'g', label: 'Gemini', provider: 'gemini' as never, kind: 'gemini-default' as never }),
         makeProfile({ id: 'k', label: 'Kimi', provider: 'kimi' as never, kind: 'kimi-default' as never }),
       ] }) });
-    const own = section('Limits').querySelector('[data-limits-account="own"]') as HTMLElement;
+    await openOthers(user);
+    const own = document.querySelector('[data-limits-account="own"]') as HTMLElement;
     expect(own.querySelector('[data-limit-window]')).toHaveTextContent(/Read 3d ago$/);
     expect(own.querySelector('[data-limit-value]')).not.toHaveAttribute('data-low');
     expect(own.querySelector('[data-limit-switch]')).toBeNull(); // stale: not shown as low
-    const other = section('Limits').querySelector('[data-limits-account="other"]') as HTMLElement;
+    const other = document.querySelector('[data-limits-account="other"]') as HTMLElement;
     expect(other.querySelector('[data-limit-switch]')).toBeNull(); // never on an account the chat is not using
     expect(other.querySelector('[data-limit-window]')).not.toHaveTextContent(/Read /);
-    expect(section('Limits').querySelectorAll('[data-limits-quiet]')).toHaveLength(1);
-    expect(section('Limits').querySelector('[data-limits-account="g"]')).toBeNull();
+    expect(document.querySelectorAll('[data-limits-quiet]')).toHaveLength(1);
+    expect(document.querySelector('[data-limits-account="g"]')).toBeNull();
+  });
+
+  it('this chat\'s account leads; every other account is ONE fold that counts what matters; a reset always reads "in …" with the exact time on hover', async () => {
+    const now = Date.now();
+    const H = 3_600_000;
+    useAccountMeta.setState({ loaded: true, details: {}, usage: {
+      a: { accountId: 'a', updatedAt: now, windows: [{ id: 'seven_day', percent: 71, resetsAt: now + 13 * H }] },
+      b: { accountId: 'b', updatedAt: now, windows: [{ id: 'seven_day', percent: 12, resetsAt: now + 4 * 24 * H }] },
+      c: { accountId: 'c', updatedAt: now, windows: [{ id: 'seven_day', percent: 100, resetsAt: now + 3 * 24 * H }] },
+    } } as never);
+    const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { profiles: [
+      makeProfile({ id: 'a', label: 'Dubmate', provider: 'claude', kind: 'claude-subscription' }),
+      makeProfile({ id: 'b', label: 'Second', provider: 'claude', kind: 'claude-subscription' }),
+      makeProfile({ id: 'c', label: 'Main', provider: 'claude', kind: 'claude-subscription' }),
+      makeProfile({ id: 'k', label: 'Kimi', provider: 'kimi' as never, kind: 'kimi-default' as never }),
+    ] }) });
+    expect([...section('Limits').querySelectorAll('[data-limits-account]')].map((r) => r.getAttribute('data-limits-account'))).toEqual(['a']);
+    expect(section('Limits').querySelector('[data-limit-window]')).toHaveTextContent(/^Weekly limit · Resets in 13 h$/);
+    const others = section('Other accounts');
+    expect(others.querySelector('[data-limits-others-count]')).toHaveTextContent('1 with room · 1 at limit · 1 no figure');
+    expect(others.querySelector('[data-limits-account]')).toBeNull();
+    await openOthers(user);
+    expect(others.querySelector('[data-limits-account="b"] [data-limit-window]')).toHaveTextContent(/Resets in 4 days$/);
+    expect(others.querySelector('[data-limits-account="c"] [data-limit-value]')).toHaveTextContent('Limit reached');
+    expect(others.querySelector('[data-limits-account="c"] [data-limit-value]')).not.toHaveAttribute('data-low');
   });
 });

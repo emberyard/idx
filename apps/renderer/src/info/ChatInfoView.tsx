@@ -1,4 +1,4 @@
-import { AGENT_CHOICE_LABEL, CHAT_AGENTS, CHAT_INFO, RENDERER, CLI_MARK, COMPOSER, CONTEXT_MAP, MCP, MODEL_SWITCHER, USAGE_LIMIT_LABELS, USAGE_STRIP, type AgentChoice } from '#config';
+import { AGENT_CHOICE_LABEL, AGENT_RUNS, BACKGROUND_WORK, agentAccountName, CHAT_AGENTS, CHAT_INFO, CLI_MARK, COMPOSER, CONTEXT_MAP, MCP, MODEL_SWITCHER, USAGE_LIMIT_LABELS, USAGE_STRIP, type AgentChoice } from '#config';
 import { plainStop } from '../lib/plainError';
 import { CHAT_SURFACE, branchChipText } from '@idx/protocol/config-chatstd';
 import { BrandIcon } from '../ui/BrandIcon';
@@ -31,8 +31,8 @@ import { setUsagePanelOpen } from '../usage/usagePanel';
 import { capabilitiesOf, useAccountCapabilities } from '../accounts/capabilities';
 import { agentOfSession, CliMark } from '../ui/CliMark';
 import { agentLine } from '../agentruns/agentName';
-import { RunsBlock } from '../agentruns/RunsBlock';
-import { ChatAgentRows } from '../chat/ChatAgentRows';
+import { useBackgroundCount } from '../chat/backgroundCount';
+import { showAllAgents } from '../agentruns/agentsMemory';
 import { runningChatAgents, useChatAgents } from '../chat/chatAgents';
 import { liveStepText } from '../chat/ToolStep';
 import { Button, Fold, IconButton, Loader, Meter, Row as KitRow, Switch, TextLink, Tooltip, Truncate, toast } from '../ui';
@@ -66,12 +66,14 @@ export function ChatInfo({ sessionId }: { sessionId: string }) {
     <div data-testid="chat-info" aria-label={CHAT_INFO.label} className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4.5 pb-4">
       {/* v5 (owner, 21 Nov): one sheet, no boxes. He directs agents and manages by exception, so Details leads with what the chat is doing or waits for,
           then the limits, the results, the agents, and the context in one line. Everything else waits under More. */}
+      {/* This chat first: what it runs on, its own limit, its context in one line, the work behind it, its files. Every other account is one fold. */}
       <StatusBlock sessionId={sessionId} />
-      <LimitsBlock sessionId={sessionId} />
-      <OutputsBlock sessionId={sessionId} />
-      <RunsBlock sessionId={sessionId} Block={Block} />
       <AgentsBlock sessionId={sessionId} />
+      <LimitsBlock sessionId={sessionId} only="own" />
       <ContextBlock sessionId={sessionId} />
+      <BackgroundBlock sessionId={sessionId} />
+      <OutputsBlock sessionId={sessionId} />
+      <LimitsBlock sessionId={sessionId} only="others" />
       <MoreBlock sessionId={sessionId} />
     </div>
   );
@@ -81,9 +83,9 @@ export function ChatInfo({ sessionId }: { sessionId: string }) {
 const BLOCK_LABEL = 'type-caption text-muted-foreground';
 
 /** A block of Details: a 6% hairline above it, a capitals label in tertiary ink (with an optional quiet action at the end), then its content. */
-function Block({ id, title, action, children }: { id: string; title: string; action?: ReactNode; children: ReactNode }) {
+function Block({ id, title, label, action, children }: { id: string; title: string; /** The region's name when the heading carries a figure. */ label?: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <section aria-label={title} data-info-block={id} className="border-t border-separator py-3.5">
+    <section aria-label={label ?? title} data-info-block={id} className="border-t border-separator py-3.5">
       <div className="mb-2.5 flex min-h-4 items-center justify-between gap-2">
         <div role="heading" aria-level={3} className={BLOCK_LABEL}>{title}</div>
         {action}
@@ -233,9 +235,6 @@ function AgentsBlock({ sessionId }: { sessionId: string }) {
   const legs = useMemo(() => (JSON.parse(legsKey) as EarlierLeg[]).reverse(), [legsKey]);
   // The model that answers here now: the latest reply's own model, else the chat's pick.
   const nowModel = useIdx((s) => latestUsage(s.messages[sessionId] ?? [])?.model ?? s.sessions[sessionId]?.model ?? null);
-  // ticket 1399: what this chat started on its own, under the lead (one clock while any runs).
-  const own = useChatAgents(sessionId);
-  const now = useNow(own.some((p) => p.alive) ? RENDERER.clockTickMs : 0);
   if (!session) return null;
   const agent = agentOfSession(session, profiles);
   return (
@@ -258,12 +257,22 @@ function AgentsBlock({ sessionId }: { sessionId: string }) {
           );
         })}
       </ul>
-      {own.length > 0 ? (
-        <div data-chat-agents-under-lead className="mt-1 border-l border-separator pl-3">
-          <p className="type-caption text-subtle-foreground">{CHAT_AGENTS.copy.startedHere}</p>
-          <ChatAgentRows list={own} now={Math.max(now, Date.now())} />
-        </div>
-      ) : null}
+    </Block>
+  );
+}
+
+/** The work behind this chat: the one count the thread block and the sidebar row say, and Open all (the Agents panel lists every run). */
+function BackgroundBlock({ sessionId }: { sessionId: string }) {
+  const actions = useActions();
+  const c = useBackgroundCount(sessionId);
+  if (c.running + c.finished === 0) return null;
+  const names = [...c.runningNames, ...c.finishedNames];
+  return (
+    <Block id="background" title={BACKGROUND_WORK.title}
+      action={<Button size="sm" variant="quiet" data-agent-runs-open-all onClick={() => showAllAgents(actions, sessionId)}>{AGENT_RUNS.details.openAll}</Button>}>
+      <Tooltip label={BACKGROUND_WORK.rowTip(c.runningNames, c.finishedNames)}>
+        <p data-info-background data-running={c.running} data-finished={c.finished} aria-description={names.join(', ')} className="type-meta text-muted-foreground">{BACKGROUND_WORK.counts(c.running, c.finished)}</p>
+      </Tooltip>
     </Block>
   );
 }
@@ -277,6 +286,7 @@ function MoreBlock({ sessionId }: { sessionId: string }) {
       <Fold id="info.more" defaultOpen={false} headerClassName={BLOCK_LABEL} panelClassName="pb-1"
         label={<span>{CHAT_INFO.sections.more}</span>}>
         <UsageSection sessionId={sessionId} />
+        <ContextKindsSection sessionId={sessionId} />
         <ContextSection sessionId={sessionId} />
         <UsedSection sessionId={sessionId} />
         <ConnectorsSection sessionId={sessionId} />
@@ -319,27 +329,14 @@ function ContextBlock({ sessionId }: { sessionId: string }) {
   const buckets = useMemo(() => contextBuckets(view), [view]);
   const known = view.usedShare !== undefined && view.used !== undefined && view.max !== undefined;
   return (
-    <Block id="context" title={CHAT_INFO.sections.context}
+    <Block id="context" label={CHAT_INFO.sections.context} title={known ? `${CHAT_INFO.sections.context} \u00b7 ${CHAT_INFO.context.used(view.usedShare!)}` : CHAT_INFO.sections.context}
       action={known ? <span data-context-window className="font-mono text-caption tabular-nums text-muted-foreground">{CHAT_INFO.context.ofWindow(formatTokens(view.used!), formatTokens(view.max!))}</span> : undefined}>
       {known ? (
         <div data-testid="info-context" data-level={view.level} className="flex flex-col gap-2.5">
-          <p className="type-ui text-foreground">{CHAT_INFO.context.used(view.usedShare!)}</p>
           <div role="img" aria-label={`${CONTEXT_MAP.barLabel}: ${view.usedShare!}`} className="flex h-1 w-full overflow-hidden rounded-full bg-overlay-hover">
             {(buckets.length > 0 ? buckets.filter((b) => b.id !== 'free') : [{ id: 'other', percent: view.usedPercent ?? 0 }]).map((b) => <span key={b.id} data-bucket={b.id} className={cn('h-full', BUCKET_TONE[b.id])} style={{ width: `${b.percent}%` }} />)}
           </div>
           {view.level === 'estimate' ? <p data-context-estimate className="type-meta text-subtle-foreground">{CHAT_INFO.context.estimate}</p> : null}
-          {buckets.length > 0 ? (
-            <ul aria-label={CONTEXT_MAP.title} className="flex flex-col gap-1.5">
-              {buckets.map((b) => (
-                <li key={b.id} data-bucket-row={b.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto_3rem] items-center gap-2 type-meta tabular-nums">
-                  <span aria-hidden className={cn('size-2 rounded-xs', BUCKET_TONE[b.id], b.id === 'free' && 'ring-1 ring-inset ring-border bg-transparent')} />
-                  <Truncate text={b.label} className={b.id === 'free' ? 'text-muted-foreground' : 'text-foreground'} />
-                  <span className="text-right font-mono text-caption text-muted-foreground">{formatTokens(b.tokens)}</span>
-                  <span className="text-right font-mono text-caption text-muted-foreground">{b.share}</span>
-                </li>
-              ))}
-            </ul>
-          ) : null}
         </div>
       ) : <p data-testid="info-context-empty" className="type-meta text-subtle-foreground">{level === 'none' ? CHAT_INFO.context.notReported(name) : updating ? CHAT_INFO.context.updating : CHAT_INFO.context.noReadingYet}</p>}
     </Block>
@@ -370,6 +367,38 @@ function useContextMap(sessionId: string, wanted: boolean, after: unknown): { ma
     return () => { live = false; };
   }, [client, sessionId, wanted, after, n]);
   return { map, error, reading, reload: () => setN((x) => x + 1) };
+}
+
+/** Under More: what fills the window, by kind (the Context block above is one line and one bar). */
+function ContextKindsSection({ sessionId }: { sessionId: string }) {
+  const { key } = useChatCli(sessionId);
+  const level = key ? CONTEXT_MAP.cli[key]?.level ?? 'none' : 'none';
+  const total = useIdx((s) => latestContext(s.messages[sessionId] ?? EMPTY_MESSAGES));
+  // After a compaction every place shows the one figure or says it is updating: no stale breakdown here either.
+  const updating = useIdx((s) => contextUpdating(s.messages[sessionId] ?? EMPTY_MESSAGES));
+  const { map: liveMap } = useContextMap(sessionId, level === 'breakdown', total);
+  const map = updating ? null : liveMap;
+  const store = useIdxStore();
+  const view = useMemo(() => {
+    const reported = contextView(map, total, level);
+    return estimatedContext(reported, store.getState().messages[sessionId] ?? EMPTY_MESSAGES) ?? reported;
+  }, [map, total, level, store, sessionId]);
+  const buckets = useMemo(() => contextBuckets(view), [view]);
+  if (buckets.length === 0) return null;
+  return (
+    <Section id="context-kinds" title={CHAT_INFO.context.byKind} defaultOpen={false}>
+      <ul aria-label={CONTEXT_MAP.title} className="flex flex-col gap-1.5">
+        {buckets.map((b) => (
+          <li key={b.id} data-bucket-row={b.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto_3rem] items-center gap-2 type-meta tabular-nums">
+            <span aria-hidden className={cn('size-2 rounded-xs', BUCKET_TONE[b.id], b.id === 'free' && 'ring-1 ring-inset ring-border bg-transparent')} />
+            <Truncate text={b.label} className={b.id === 'free' ? 'text-muted-foreground' : 'text-foreground'} />
+            <span className="text-right font-mono text-caption text-muted-foreground">{formatTokens(b.tokens)}</span>
+            <span className="text-right font-mono text-caption text-muted-foreground">{b.share}</span>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
 }
 
 /** Under More: the things inside the big rows (which tool servers, which memory files), for whoever wants them. The rows themselves are in the Context block. */
@@ -479,7 +508,7 @@ const limitWindowName = (label: string): string => label.replace(/^This week\b/,
  * fills with what is LEFT (the same thing the words say, so an empty plan shows an empty track, not a loud full bar); then one plain line with
  * the window and its reset on every account. A key-billed account says how it is billed; an account with no reading shows its name only.
  */
-function LimitsBlock({ sessionId }: { sessionId: string }) {
+function LimitsBlock({ sessionId, only }: { sessionId: string; only: 'own' | 'others' }) {
   const profileId = useIdx((s) => s.sessions[sessionId]?.profileId);
   const profiles = useIdx((s) => s.profiles);
   const usage = useAccountMeta((s) => s.usage);
@@ -489,66 +518,95 @@ function LimitsBlock({ sessionId }: { sessionId: string }) {
   const near = useIdx((s) => latestLimit(s.messages[sessionId] ?? EMPTY_MESSAGES));
   const nearText = near !== null && near.tone !== 'info' && !limitIsReached(near) && (near.resetsAt === undefined || near.resetsAt > now) ? near.title : null;
   const strip = useMemo(() => stripAccounts(profiles, usage, details, now), [profiles, usage, details, now]);
-  // The chat's own account first.
-  const rows = useMemo(() => [...profiles].sort((a, b) => Number(b.id === profileId) - Number(a.id === profileId)).flatMap((p) => {
+  const rows = useMemo(() => profiles.flatMap((p) => {
     const account = strip.find((a) => a.id === p.id);
     const perUse = capabilitiesOf(p).billing === 'per-token';
     return account || perUse ? [{ profile: p, account, perUse }] : [];
-  }), [profiles, strip, profileId]);
-  if (rows.length === 0) return null;
-  const several = strip.filter((a) => a.planWindows).length > 1;
+  }), [profiles, strip]);
+  type LimitRowData = (typeof rows)[number];
+  const isOwn = (r: LimitRowData): boolean => r.profile.id === profileId;
   // Ticket 1505: an account with nothing to show folds into ONE quiet line; a row that only repeats its name explains nothing.
-  const figured = rows.filter((r) => r.account?.planWindows && bindingWindow(r.account) !== null);
-  const quiet = rows.filter((r) => !figured.includes(r));
+  const hasFigure = (r: LimitRowData): boolean => !!r.account?.planWindows && bindingWindow(r.account) !== null;
+  const leftOf = (r: LimitRowData): number => Math.max(0, 100 - bindingWindow(r.account!)!.pct);
+  const spentOf = (r: LimitRowData): boolean => leftOf(r) === 0 || bindingWindow(r.account!)!.reached === true;
+  const several = (r: LimitRowData): boolean => profiles.filter((x) => kindInfo(x).agent === kindInfo(r.profile).agent).length > 1;
+  // Inside the fold an agent with several accounts is named in full ("Antigravity · Rahul"), never by the account alone.
+  const nameOf = (r: LimitRowData): string => {
+    const tag = accountTag(r.profile, profiles) ?? agentNameOf(r.profile);
+    return !isOwn(r) && several(r) && tag !== agentNameOf(r.profile) ? agentAccountName(agentNameOf(r.profile), tag, ' \u00b7 ') : tag;
+  };
+  const quietWhy = (r: LimitRowData): string => `${nameOf(r)}: ${r.perUse ? CHAT_INFO.limits.payPerUse : CHAT_INFO.limits.notReported(kindInfo(r.profile).agent === 'acp' ? agentNameOf(r.profile) : cliNameOf(r.profile))}`;
+  const row = (r: LimitRowData) => {
+    const { profile: p, account } = r;
+    const agent = kindInfo(p).agent;
+    const own = isOwn(r);
+    const win = bindingWindow(account!)!;
+    const left = leftOf(r);
+    // Ticket 1505: an old reading is shown with its age and never in the warning tone (it may no longer be true).
+    const stale = usageIsStale(account!.asOf, now);
+    // Amber only on this chat's own account; another account that is low or spent stays in plain ink.
+    const low = own && left < LOW_LEFT && !stale;
+    const spent = spentOf(r);
+    const mins = win.resetsAt !== undefined ? Math.round((win.resetsAt - now) / 60_000) : null;
+    const when = mins !== null && mins > 0 ? CHAT_INFO.limits.resetsIn(mins) : null;
+    const exact = win.resetsAt !== undefined && when ? resetText(win.resetsAt, now) : null;
+    const value = spent ? CHAT_INFO.limits.reached : CHAT_INFO.limits.left(left);
+    const age = stale && account!.asOf !== undefined ? CHAT_INFO.limits.readAgo(relativeAge(now - account!.asOf)) : null;
+    const windowLine = [limitWindowName(win.label), when ? CHAT_INFO.limits.resets(when) : null, age].filter(Boolean).join(' \u00b7 ');
+    const line = <p data-limit-window className="ml-6.5 min-w-0 text-caption font-normal text-subtle-foreground [overflow-wrap:anywhere]">{windowLine}</p>;
+    return (
+      <li key={p.id} data-limits-account={p.id} data-active={own || undefined} className="flex flex-col gap-1">
+        <div className="flex min-w-0 items-center gap-2.5 type-meta">
+          <span aria-hidden className="inline-grid size-icon-sm shrink-0 place-items-center [&_svg]:size-icon-sm">{agent === 'acp' ? <span className="type-caption">{(p.config?.acpMark || 'Aa').slice(0, 2)}</span> : <BrandIcon id={agent} size="icon" />}</span>
+          <Truncate text={nameOf(r)} full={`${agentNameOf(p)} \u00b7 ${p.label}`} className={cn('min-w-0 flex-1', own ? 'font-medium text-foreground' : 'text-foreground')} />
+          <span data-limit-value data-low={low || undefined} data-spent={spent || undefined} className={cn('shrink-0 text-caption font-medium tabular-nums', low ? 'text-attn-text' : stale || (spent && !own) ? 'text-muted-foreground' : 'text-foreground')}>{value}</span>
+        </div>
+        {/* The bar is what is LEFT (the words say "left"); its track is visible, so an empty plan reads as an empty bar, not as no bar. */}
+        <div aria-hidden data-limit-bar data-low={low || undefined}
+          className="ml-6.5 h-bar-thin overflow-hidden rounded-full bg-border">
+          <div data-limit-fill className={cn('h-full rounded-full', low ? 'bg-attn' : 'bg-muted-foreground')} style={{ width: `${left}%` }} />
+        </div>
+        {own && nearText ? <p data-limit-near className="ml-6.5 type-caption font-normal text-attn-text">{/[.!?]$/.test(nearText) ? nearText : `${nearText}.`}</p> : null}
+        {exact ? <Tooltip label={CHAT_INFO.limits.resets(exact)}>{line}</Tooltip> : line}
+        {/* ticket 1403 / 1505: offered only where it helps: on the chat's own account when that plan is low or used up; one wording. */}
+        {own && (low || spent) ? <p data-limit-switch className="ml-6.5 type-caption font-normal"><ContinueWithAccount sessionId={sessionId} label={CHAT_INFO.limits.switchAccount} link /></p> : null}
+      </li>
+    );
+  };
+  if (only === 'own') {
+    const mine = rows.filter(isOwn);
+    const figured = mine.filter(hasFigure);
+    if (figured.length === 0 && !nearText && mine.length === 0) return null;
+    return (
+      <Block id="limits" title={CHAT_INFO.sections.limits}>
+        <ul className="flex flex-col gap-3">
+          {figured.map(row)}
+          {nearText && figured.length === 0 ? <li><p data-limit-near className="type-caption font-normal text-attn-text">{/[.!?]$/.test(nearText) ? nearText : `${nearText}.`}</p></li> : null}
+          {mine.filter((r) => !hasFigure(r)).map((r) => <li key={r.profile.id} data-limits-quiet className="type-caption font-normal text-subtle-foreground">{quietWhy(r)}</li>)}
+        </ul>
+      </Block>
+    );
+  }
+  const others = rows.filter((r) => !isOwn(r));
+  if (others.length === 0) return null;
+  const figured = others.filter(hasFigure).sort((a, b) => leftOf(b) - leftOf(a));
+  const quiet = others.filter((r) => !hasFigure(r));
+  const spent = figured.filter(spentOf).length;
   return (
-    <Block id="limits" title={CHAT_INFO.sections.limits}
-      action={several ? <Tooltip label={CHAT_INFO.limits.openHelp}><TextLink onClick={() => setUsagePanelOpen(true)}>{CHAT_INFO.limits.open}</TextLink></Tooltip> : undefined}>
-      <ul className="flex flex-col gap-3">
-        {figured.map(({ profile: p, account }) => {
-          const agent = kindInfo(p).agent;
-          // ticket 1403 / 1402: the one short account name used everywhere ("Main", "Dubmate"; the mark beside it says the agent), the agent's name when it has one account.
-          const name = accountTag(p, profiles) ?? agentNameOf(p);
-          const own = p.id === profileId;
-          const win = bindingWindow(account!)!;
-          const left = Math.max(0, 100 - win.pct);
-          // Ticket 1505: an old reading is shown with its age and never in the warning tone (it may no longer be true).
-          const stale = usageIsStale(account!.asOf, now);
-          const low = left < LOW_LEFT && !stale;
-          const spent = left === 0 || win.reached;
-          const when = resetText(win.resetsAt, now);
-          const value = spent ? CHAT_INFO.limits.reached : CHAT_INFO.limits.left(left);
-          const age = stale && account!.asOf !== undefined ? CHAT_INFO.limits.readAgo(relativeAge(now - account!.asOf)) : null;
-          const windowLine = [limitWindowName(win.label), when ? CHAT_INFO.limits.resets(when) : null, age].filter(Boolean).join(' \u00b7 ');
-          return (
-            <li key={p.id} data-limits-account={p.id} data-active={own || undefined} className="flex flex-col gap-1">
-              <div className="flex min-w-0 items-center gap-2.5 type-meta">
-                <span aria-hidden className="inline-grid size-icon-sm shrink-0 place-items-center [&_svg]:size-icon-sm">{agent === 'acp' ? <span className="type-caption">{(p.config?.acpMark || 'Aa').slice(0, 2)}</span> : <BrandIcon id={agent} size="icon" />}</span>
-                <Truncate text={name} full={`${agentNameOf(p)} \u00b7 ${p.label}`} className={cn('min-w-0 flex-1', own ? 'font-medium text-foreground' : 'text-foreground')} />
-                <span data-limit-value data-low={low || undefined} data-spent={spent || undefined} className={cn('shrink-0 text-caption font-medium tabular-nums', low ? 'text-attn-text' : stale ? 'text-muted-foreground' : 'text-foreground')}>{value}</span>
-              </div>
-              {/* The bar is what is LEFT (the words say "left"); its track is visible, so an empty plan reads as an empty bar, not as no bar. */}
-              <div aria-hidden data-limit-bar data-low={low || undefined}
-                className="ml-6.5 h-bar-thin overflow-hidden rounded-full bg-border">
-                <div data-limit-fill className={cn('h-full rounded-full', low ? 'bg-attn' : 'bg-muted-foreground')} style={{ width: `${left}%` }} />
-              </div>
-              {own && nearText ? <p data-limit-near className="ml-6.5 type-caption font-normal text-attn-text">{/[.!?]$/.test(nearText) ? nearText : `${nearText}.`}</p> : null}
-              <p data-limit-window className="ml-6.5 min-w-0 text-caption font-normal text-subtle-foreground [overflow-wrap:anywhere]">{windowLine}</p>
-              {/* ticket 1403 / 1505: offered only where it helps: on the chat's own account when that plan is low or used up; one wording. */}
-              {own && (low || spent) ? <p data-limit-switch className="ml-6.5 type-caption font-normal"><ContinueWithAccount sessionId={sessionId} label={CHAT_INFO.limits.switchAccount} link /></p> : null}
+    <Block id="limits-others" title={CHAT_INFO.sections.otherAccounts}>
+      <Fold id="info.limits.others" defaultOpen={false} headerClassName="type-meta text-muted-foreground"
+        label={<span data-limits-others-count>{CHAT_INFO.limits.others(figured.length - spent, spent, quiet.length)}</span>}>
+        <ul className="flex flex-col gap-3 pt-2">
+          {figured.map(row)}
+          {quiet.length > 0 ? (
+            <li data-limits-quiet className="flex min-w-0 items-center gap-2.5 type-caption font-normal text-subtle-foreground">
+              <Tooltip label={quiet.map(quietWhy).join('\n')}>
+                <span>{CHAT_INFO.limits.quietLine(quiet.length)}</span>
+              </Tooltip>
             </li>
-          );
-        })}
-        {nearText && !figured.some((r) => r.profile.id === profileId) ? (
-          <li><p data-limit-near className="type-caption font-normal text-attn-text">{/[.!?]$/.test(nearText) ? nearText : `${nearText}.`}</p></li>
-        ) : null}
-        {quiet.length > 0 ? (
-          <li data-limits-quiet className="flex min-w-0 items-center gap-2.5 type-caption font-normal text-subtle-foreground">
-            <Tooltip label={quiet.map((r) => (r.perUse ? `${accountTag(r.profile, profiles) ?? agentNameOf(r.profile)}: ${CHAT_INFO.limits.payPerUse}` : `${accountTag(r.profile, profiles) ?? agentNameOf(r.profile)}: ${CHAT_INFO.limits.notReported(kindInfo(r.profile).agent === 'acp' ? agentNameOf(r.profile) : cliNameOf(r.profile))}`)).join('\n')}>
-              <span>{CHAT_INFO.limits.quietLine(quiet.length)}</span>
-            </Tooltip>
-          </li>
-        ) : null}
-      </ul>
+          ) : null}
+        </ul>
+      </Fold>
     </Block>
   );
 }
