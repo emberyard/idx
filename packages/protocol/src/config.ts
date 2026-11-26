@@ -582,6 +582,11 @@ export const CHAT_TITLE = {
   ellipsis: '…',
   /** The full (uncut) cleaned text kept for the tooltip and the rename field. */
   fullMaxChars: 300,
+  /**
+   * Only the start of a message is read for its title (after code fences are taken out). A first message can be hundreds of
+   * thousands of characters (a log, minified JSON); every title step after this cut is bounded, so it never holds up the host.
+   */
+  readMaxChars: 4_000,
   /** Nothing usable in the first message: the chat is named for what it carried. */
   imageOnly: 'Image chat',
   screenshotOnly: 'Screenshot',
@@ -1238,6 +1243,8 @@ export const SEND_LATENCY = {
     failed: 'Not sent',
     /** A schema or validation failure on a send, said plainly; the technical text stays in the log. */
     refused: 'The app could not take that message. Try again, or send it in smaller parts.',
+    /** A message with no text (only spaces) and no picture: refused by the host for every caller (window, phone, tools). */
+    blank: 'There is nothing to send: the message is empty.',
     phoneTooLong: (max: number): string => `That message is too long to send from the phone (over ${max.toLocaleString('en-US')} characters). Send it in smaller parts.`,
     retry: 'Retry',
     retryHint: 'Send the messages that did not go, in order',
@@ -10624,6 +10631,8 @@ export const SHELL_MODE = {
     firstUseRun: 'Run it',
     firstUseCancel: 'Cancel',
     needsChat: 'Send a first message to start this chat, then ! commands run here.',
+    /** A command over `commandMaxChars`: refused before it is sent, with the limit in words. */
+    tooLong: (chars: number, max: number) => `This command is ${chars.toLocaleString('en-US')} characters long. A command can be at most ${max.toLocaleString('en-US')}; put a long script in a file and run that.`,
     /** IDX-1183 (UX-28): the inline way out of that dead end. */
     sendAsMessage: 'Send as message',
     toolbarHint: 'The agent reads the output with your next message',
@@ -10671,6 +10680,8 @@ export const DRAFT_EDIT = {
     couldNotOpen: "Couldn't open the editor",
     couldNotOpenDetail: 'Pick another in Settings \u25b8 Chats \u25b8 Links and files, or the text stays here.',
     fileGone: 'The file was removed, so editing ended.',
+    /** A draft over `maxChars`: said before trying, the text stays in the box. */
+    tooLong: (chars: number, max: number) => `This draft is ${chars.toLocaleString('en-US')} characters long. The editor takes at most ${max.toLocaleString('en-US')}, so the text stays here.`,
   },
 } as const;
 

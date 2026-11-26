@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, permissionModeDescription, phoneStartMode, type PhoneKind, type PhoneMode } from '@idx/protocol/config';
-import { bypassAskNeeded, bypassFlag, rememberBypass } from '@idx/phone-core';
+import { bypassAskNeeded, bypassFlag, firstSend, firstSendKey, rememberBypass, rpcReason, type FirstSendMade } from '@idx/phone-core';
 import { BrandIcon } from '../parts/ui';
-import type { Profile } from '@idx/protocol/schemas';
+import type { Profile, Session } from '@idx/protocol/schemas';
 import { go, loadSafety, useConn } from '../app';
 import { upsertSession, usePhone } from '../store';
 import { BypassOnce, BypassSheet, Header, ModeMark, bypassNoticeDismissed, dismissBypassNotice } from '../parts/ui';
@@ -63,6 +63,8 @@ function NewChatV1({ projectId }: { projectId: string }) {
   const [error, setError] = useState<string | null>(null);
   const agent = kind ?? agents[0] ?? null;
 
+  // A first send that failed keeps the chat it made; the next tap sends into it (never a second chat).
+  const made = useRef<FirstSendMade<Session> | null>(null);
   const start = async () => {
     if (!agent || !text.trim()) return;
     if (!projectId) { setError(PHONE_WEB.copy.newChatEmpty.pickProject); return; }
@@ -70,12 +72,16 @@ function NewChatV1({ projectId }: { projectId: string }) {
     setBusy(true);
     setError(null);
     try {
-      const session = await conn.call('session.create', { projectId, kind: agent, permissionMode: mode, ...bypassFlag(mode), ...(account ? { profileId: account.id } : {}) });
-      upsertSession(session);
-      await conn.call('session.send', { id: session.id, input: { text: text.trim() } });
+      const session = await firstSend({
+        made: made.current, key: firstSendKey([projectId, agent, account?.id, mode]),
+        create: () => conn.call('session.create', { projectId, kind: agent, permissionMode: mode, ...bypassFlag(mode), ...(account ? { profileId: account.id } : {}) }),
+        onMade: (m) => { made.current = m; upsertSession(m.session); },
+        send: (s) => conn.call('session.send', { id: s.id, input: { text: text.trim() } }),
+      });
+      made.current = null;
       go({ name: 'chat', id: session.id }, true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(rpcReason(e instanceof Error ? e.message : String(e)).text);
       setBusy(false);
     }
   };

@@ -1,7 +1,7 @@
 import { draftPartsOf } from '../composer/paste';
 import { nameHintOf } from '@idx/protocol/name-hint';
 import type { AllChatsFilter } from '#config';
-import { LIBRARY, OUTPUTS } from '#config';
+import { LIBRARY, OUTPUTS, SHELL_MODE } from '#config';
 import { AGENT_CHOICE_LABEL, CLOSE_MANY, EDIT_PROMPT, OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, OPENCODE_CLI, KIMI_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK, LAST_USED, AGENT_PRESENCE, agyPermissionModes } from '#config';
 import { markChatSwitch } from '../obs/obs';
 import { normalizeProjectsTab, resolveSettingsTarget, type Reveal, type SettingsTarget } from '../settings/routes';
@@ -288,6 +288,8 @@ export interface Actions {
   keepChatBranch(sessionId: string, markerId: string): Promise<void>;
   /** ticket 375: the CLI has no conversation for this chat: give the same chat a fresh provider session id (title, settings and rows stay). */
   startChatOver(sessionId: string): Promise<void>;
+  /** The chat's own copy could not be made: start it in the project folder instead (this chat only). */
+  startInProjectFolder(sessionId: string): Promise<void>;
   /** ticket 63: a terminal chat: open the chat that already holds it, else import it first, then open it. */
   openTerminalChat(chat: TerminalChat): Promise<void>;
   /** ticket 63: phone access (Remote Control) on/off for one chat; the new state lands in `phone`. */
@@ -2163,7 +2165,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     openHome,
     async send({ text, attachments, mode }) {
       // A New chat is opening: the session in front is about to change, so nothing is sent to it (the composer keeps the text).
-      if (get().startingChat) return { sent: false, cliMissing: false };
+      // A second Enter on the No project New chat page joins the start that is running (the `creating` map), like a project draft.
+      const joinsStart = creating.has('') && !get().activeProjectId && selectActiveSessionId(get()) === null;
+      if (get().startingChat && !joinsStart) return { sent: false, cliMissing: false };
       lastFailure = null;
       inSend += 1;
       try {
@@ -2192,7 +2196,15 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
           if (!cur || cur.state !== 'failed') continue;
           const r = await resendOutgoing(at, cur, false);
           if (!r.sent) {
-            if (r.kept !== true) set((s) => ({ composerPut: putBack(at, cur!.text, s.composerPut?.nonce), composerFocus: s.composerFocus + 1 }));
+            // Signed out / CLI missing took the bubble off the screen: its text AND its pictures and files go back to the box.
+            if (r.kept !== true) {
+              const lost = cur;
+              set((s) => ({
+                composerPut: putBack(at, lost.text, s.composerPut?.nonce),
+                composerFocus: s.composerFocus + 1,
+                ...(lost.attachments.length > 0 ? { composerAttach: { paths: lost.attachments.map((a) => a.path), nonce: (s.composerAttach?.nonce ?? 0) + 1 } } : {}),
+              }));
+            }
             return r;
           }
           last = r;
@@ -2234,6 +2246,14 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         toast({ title: START_OVER.copy.toast, tone: 'success' });
       } catch (e) {
         fail("Couldn't start the chat over")(e);
+        throw e;
+      }
+    },
+    async startInProjectFolder(sessionId) {
+      try {
+        putSession(await client.call('session.startInFolder', { sessionId }));
+      } catch (e) {
+        fail("Couldn't start the chat")(e);
         throw e;
       }
     },
@@ -2360,6 +2380,11 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       () => ({ lines: [], reason: 'failed' as const, truncated: false }),
     ),
     async runShell(sessionId, command) {
+      const chars = Array.from(command).length; // the host's limit counts characters, not UTF-16 units
+      if (chars > SHELL_MODE.commandMaxChars) {
+        toast({ title: "The command didn't run", description: SHELL_MODE.copy.tooLong(chars, SHELL_MODE.commandMaxChars), tone: 'warning' });
+        return false;
+      }
       try {
         await client.call('session.runShell', { sessionId, command });
         return true;

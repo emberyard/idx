@@ -233,6 +233,8 @@ export interface RpcMap {
   /** ticket 77: a terminal branched the chat; continue the chat's own branch in a new chat. */
   'session.keepChatBranch': { params: { sessionId: string; messageId: string }; result: Session };
   'session.startOver': { params: { sessionId: string }; result: Session };
+  /** The chat's own copy could not be made: start it in the project folder instead (this chat only). */
+  'session.startInFolder': { params: { sessionId: string }; result: Session };
   /** ticket 63: withdraw a queued message (cancel, or take it back to edit). `cancelled: false` = it was already delivered. */
   'session.cancelQueued': { params: { sessionId: string; messageId: string }; result: { cancelled: boolean } };
   'session.promoteQueued': { params: { sessionId: string; messageId: string }; result: { state: 'now' | 'read'; messageId: string } };

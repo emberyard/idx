@@ -23,14 +23,24 @@ export function mediaTypeFor(path: string): ImageMediaType {
  */
 const HUMAN = { kind: 'human' } as const;
 
+/**
+ * A picture that cannot be read at send time (a temporary screenshot cleaned up, a Retry after a restart) is left out and its path
+ * is added to `unread`; the text still goes, like the other drivers. An unsupported picture type still throws.
+ */
 export async function buildUserMessage(args: {
-  uuid: UUID; text: string; imagePaths: readonly string[]; readFile?: ReadFileFn | undefined;
+  uuid: UUID; text: string; imagePaths: readonly string[]; readFile?: ReadFileFn | undefined; unread?: string[] | undefined;
 }): Promise<SDKUserMessage> {
   const read: ReadFileFn = args.readFile ?? ((p) => fsReadFile(p));
-  const images = await Promise.all(args.imagePaths.map(async (path) => ({
-    type: 'image' as const,
-    source: { type: 'base64' as const, media_type: mediaTypeFor(path), data: (await read(path)).toString('base64') },
-  })));
+  const loaded = await Promise.all(args.imagePaths.map(async (path) => {
+    const media_type = mediaTypeFor(path);
+    try {
+      return { type: 'image' as const, source: { type: 'base64' as const, media_type, data: (await read(path)).toString('base64') } };
+    } catch {
+      args.unread?.push(path);
+      return null;
+    }
+  }));
+  const images = loaded.filter((x): x is NonNullable<typeof x> => x !== null);
   if (images.length === 0) {
     return { type: 'user', message: { role: 'user', content: args.text }, parent_tool_use_id: null, uuid: args.uuid, origin: HUMAN };
   }

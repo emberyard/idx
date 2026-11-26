@@ -845,6 +845,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     laneWorkspace: (sessionId) => laneWorktreeOf(db, sessionId),
     copyWorkspace: (sessionId) => copies?.pathFor(sessionId) ?? null,
     prepareCopy: (session, opts) => copies?.prepare(session, opts) ?? Promise.resolve(),
+    copyInFolder: (sessionId) => { copies?.markInProjectFolder(sessionId); },
     copyChoice: (projectId) => copies?.ownsCopy(projectId),
     rememberCopyChoice: (projectId, own) => { copies?.choiceSet(projectId, own ? 'copy' : 'folder'); },
     afterLaunch: (session) => copies?.maybeSetup(session),

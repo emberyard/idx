@@ -43,7 +43,9 @@ export function StartFailureView({ kind = 'unknown', copy, moreExits, idPrefix =
   const details = rawDetails === undefined ? undefined : redactCliOutput(rawDetails);
   // Ticket 551: a CLI that never spoke: the host's own sentence is the reason, and the CLI's last lines are open, not folded away.
   const spoken = kind === 'hung' || kind === 'garbage' || kind === 'silent-exit';
-  const info = copy ?? (spoken ? { ...START_FAILURE.kinds[kind], reason: message.split('\n')[0]?.replace(/^(Start|Resume|Send) failed:\s*/, '') || START_FAILURE.kinds[kind].reason } : START_FAILURE.kinds[kind]);
+  // A copy that could not be made: the host's sentence says why (in words); the kind's own reason sits with the fix.
+  const ownWords = spoken || kind === 'no-copy';
+  const info = copy ?? (ownWords ? { ...START_FAILURE.kinds[kind], reason: message.split('\n')[0]?.replace(/^(Start|Resume|Send) failed:\s*/, '') || START_FAILURE.kinds[kind].reason } : START_FAILURE.kinds[kind]);
   const C = START_FAILURE.copy;
   const retryRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
