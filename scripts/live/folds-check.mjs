@@ -16,6 +16,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import * as nav from './nav.mjs';
 import { ROOT, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, settled, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-folds-'));
@@ -65,9 +66,10 @@ try {
   const focusRow = (p) => M.eval(`document.querySelector('[role=treeitem][data-path=${JSON.stringify(p)}]')?.focus()`);
   const sameRows = async (want, what) => { const got = await until(what, async () => { const r = await rows(); return JSON.stringify(r) === JSON.stringify(want) ? r : null; }, 6000).catch(async () => rows()); return JSON.stringify(got) === JSON.stringify(want) ? got : { want, got }; };
 
-  await M.eval(`window.__idxTest.setState({ view: 'chat', rightPanel: { open: true, tab: 'files' } })`);
-  await until('panel', () => M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]')`), 15000);
-  if ((await M.eval(`document.querySelector('[role=tab][aria-selected=true]')?.innerText ?? document.querySelector('[role=tab][aria-selected=true]')?.getAttribute('aria-label') ?? ''`)) !== 'Files') await click('^Files$');
+  // IDX-1433: the side panel (`[role=tablist][aria-label=Panel]`, `rightPanel` state) is retired; panes open from the chat header's toggles (nav.pane), so the check needs a chat.
+  const paneChat = await host.call('session.create', { projectId: proj.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask' });
+  await nav.chat(M, paneChat.id, { projectId: proj.id });
+  await nav.pane(M, 'files');
   await until('tree', () => M.eval(`!!document.querySelector('[role=tree]')`), 30000);
 
   // 1. the tree
@@ -114,8 +116,15 @@ try {
   // remembered per project: a page reload keeps what is open
   const before = await rows();
   await M.eval('location.reload()');
-  await until('reloaded', () => M.eval(`!!document.querySelector('[data-placement], [data-home-page], [data-projects-page], [data-new-chat-page], [role=tablist][aria-label=Panel]')`), 30000);
-  await until('tree after reload', async () => { if (!(await M.eval(`!!document.querySelector('[role=tree]')`))) { if (!(await M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]')`))) await M.eval(`document.querySelector('button[data-panel-toggle=files]')?.click()`); await M.eval(`[...document.querySelectorAll('[role=tablist][aria-label=Panel] [role=tab]')].find((x) => /^Files$/.test((x.getAttribute('aria-label') || x.innerText || '').trim()))?.click()`); } return M.eval(`!!document.querySelector('[role=tree]')`); }, 30000);
+  await until('reloaded', () => M.eval(`!!window.__idxTest && !!document.querySelector('[data-placement], [data-home-page], [data-projects-page], [data-new-chat-page], form[aria-label=Composer]')`), 30000);
+  await until('tree after reload', async () => {
+    if (await M.eval(`!!document.querySelector('[role=tree]')`)) return true;
+    await nav.chat(M, paneChat.id, { projectId: proj.id }).catch(() => undefined);
+    await nav.pane(M, 'files').catch(() => undefined);
+    return M.eval(`!!document.querySelector('[role=tree]')`);
+  }, 30000);
+  // A reload lands on the Inbox with the pane still open beside it; the widths below test the pane in a chat window, where a narrow window gives the chat's place to the pane.
+  await nav.chat(M, paneChat.id, { projectId: proj.id });
   await sleep(900);
   const after = await rows();
   check('1 tree: what was open is still open after a reload (remembered per project)', JSON.stringify(after) === JSON.stringify(before) && after.includes('docs/x.md'), { before, after });
@@ -124,6 +133,8 @@ try {
   const wid = {};
   for (const [w, h] of [[720, 520], [1280, 800], [1920, 1080], [2560, 1440], [3840, 2160]]) {
     await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`); await sleep(900);
+    if (!(await M.eval(`!!document.querySelector('[role=tree]')`))) await nav.pane(M, 'files').catch(() => undefined); // a narrow window may have put the pane away
+    await sleep(300);
     const o = await M.eval(`(() => { const t = document.querySelector('[role=tree]'); return !t ? 'no tree' : document.documentElement.scrollWidth > document.documentElement.clientWidth + 1; })()`);
     if (o !== false) wid[`${w}x${h}`] = o;
   }
@@ -133,13 +144,9 @@ try {
   await theme('light');
 
   // 3. Settings: licences are folds
-  await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', metaKey: true, bubbles: true }))`);
-  await sleep(800);
-  await until('About', async () => {
-    if (!(await M.eval(`!!document.querySelector('[data-testid=settings-nav-about]')`))) await M.eval(`document.querySelector('[data-testid=settings-nav-advanced]')?.click()`);
-    await M.eval(`document.querySelector('[data-testid=settings-nav-about]')?.click()`);
-    return M.eval(`/Third-party notices/.test(document.body.innerText)`);
-  }, 10000);
+  // IDX-1433: Settings is one list now (IDX-1439); go to About by id (nav.settings), not by clicking section names.
+  await nav.settings(M, 'about');
+  await until('About', () => M.eval(`/Third-party notices/.test(document.body.innerText)`), 10000);
   await click('^View third-party notices$');
   await until('notices list', () => M.eval(`!!document.querySelector('ul[aria-label="Third-party packages"] li')`), 15000);
   const lic = await M.eval(`(() => { const l = document.querySelector('ul[aria-label="Third-party packages"]'); const b = [...l.querySelectorAll(':scope > li > button[aria-expanded]')]; return { n: b.length, chevronFirst: b.every((x) => x.firstElementChild?.hasAttribute('data-fold-chevron')), details: l.querySelectorAll('details, summary').length, closed: b.every((x) => x.getAttribute('aria-expanded') === 'false') }; })()`);
@@ -159,12 +166,11 @@ try {
   // 6. long code blocks in an answer fold to a preview (ticket 253). IDX-955: since IDX-940 only past 200 lines, so the block is 250 lines
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }))`);
   await sleep(400);
-  await click('^Back to '); // section 3 left Settings open (the label is Back to Inbox)
+  await nav.leaveSettings(M); // section 3 left Settings open
   await sleep(600);
   const chat = await host.call('session.create', { projectId: proj.id, kind: 'claude' });
   await host.call('session.send', { id: chat.id, input: { text: 'LONGCODE 250' } });
-  await until('chat row', () => M.eval(`!!document.querySelector('[data-chat-row=${JSON.stringify(chat.id)}]')`), 10000);
-  await M.eval(`document.querySelector('[data-chat-row=${JSON.stringify(chat.id)}] button').click()`);
+  await nav.chat(M, chat.id, { projectId: proj.id });
   const codeLines = () => M.eval(`document.querySelectorAll('[data-testid=code-block] .line').length`);
   await until('long block', () => M.eval(`!!document.querySelector('[data-testid=code-block] [data-code-fold]')`), 15000).catch(() => null);
   check('6 code: a long block shows only its first lines (12) while folded', (await until('preview', async () => ((await codeLines()) === 12 ? 12 : null), 6000).catch(() => null)) === 12, await codeLines());
@@ -176,8 +182,8 @@ try {
   check('6 code: Show all opens every line', (await until('all lines', async () => ((await codeLines()) === 250 ? 250 : null), 6000).catch(() => null)) === 250, await codeLines());
   check('6 code: the footer now says Show fewer lines', (await foot())?.text === 'Show fewer lines');
   await M.eval('location.reload()');
-  await until('reloaded 6', () => M.eval(`!!document.querySelector('[data-placement], [data-home-page], [data-projects-page], [data-new-chat-page], [role=tablist][aria-label=Panel]')`), 30000);
-  await until('chat after reload', async () => { await M.eval(`document.querySelector('[data-chat-row=${JSON.stringify(chat.id)}] button')?.click()`); return M.eval(`!!document.querySelector('[data-testid=code-block]')`); }, 20000).catch(() => null);
+  await until('reloaded 6', () => M.eval(`!!document.querySelector('[data-placement], [data-home-page], [data-projects-page], [data-new-chat-page], form[aria-label=Composer]')`), 30000);
+  await until('chat after reload', async () => { await nav.chat(M, chat.id, { projectId: proj.id }).catch(() => undefined); return M.eval(`!!document.querySelector('[data-testid=code-block]')`); }, 20000).catch(() => null);
   check('6 code: what you opened stays open after a reload (remembered with the chat)', (await until('still open', async () => ((await codeLines()) === 250 ? 250 : null), 8000).catch(() => null)) === 250, await codeLines());
   await M.shot(join(OUT, 'code-fold.png'));
   host.close();

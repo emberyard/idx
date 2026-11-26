@@ -109,6 +109,8 @@ try {
     const lastCov = (await diag())[0]?.last;
     check('364: a rejection that extra usage covers is not a limit (and says so)', (await stripGone()) && (await pill())?.state !== 'limit' && /extra usage is covering/.test(coverNote?.title ?? '') && coverNote?.status !== 'rejected' && lastCov?.isUsingOverage === true, { coverNote, pill: await pill(), last: lastCov });
     // a genuine rejection
+    // IDX-1433 (IDX-1286, #1262): the default of `limitContinueMode` is now Automatic (config-control.ts), so the Ask-me-first behaviour below is a stored choice; set it first.
+    await host.call('settings.set', { limitContinueMode: 'ask' });
     await ev(a, { status: 'rejected', rateLimitType: 'seven_day', utilization: 1, resetsAt: 2 * 86400 });
     const s1 = await until('strip', strip, 6000).catch(() => null);
     const hint = await placeholder();
@@ -120,7 +122,7 @@ try {
       /^Claude Personal hit its limit · resets .+/.test(s1 ?? '') && /This chat waits until .+|Waits until /.test(`${s1 ?? ''}\n${hint}`) && !/You can still send/.test(`${s1 ?? ''} ${hint}`)
       && p1?.state === 'limit' && /^Weekly limit reached/.test(p1?.name ?? '') && !/danger|error/.test(p1?.cls ?? '') && u1?.tone === 'empty' && /Personal · weekly · 0% left/.test(u1?.name ?? ''), [p1?.name, u1?.name, hint, s1?.slice(0, 60)]);
     const beforePrompts = clog().length;
-    // IDX-897 / IDX-1286 (#1262): what the host does at a rejection is Settings ▸ Usage limits. "Ask me first" is the default, so the host
+    // IDX-897 / IDX-1286 (#1262): what the host does at a rejection is Settings ▸ Usage limits. "Ask me first" is set above, so the host
     // schedules nothing by itself; "Automatic" with no other account waits for the reset and continues once (source 'auto').
     // IDX-1341: since IDX-1328 the banner's tick / armed line / Undo are one "At the reset" choice (`limit-when`, kit Segmented): the
     // "Continue by itself" option is picked while a continue is armed (its hint names when), pressing it again cancels, pressing it arms again.
@@ -138,7 +140,7 @@ try {
       return { ok: ok(held), ...held };
     };
     const ask0 = await agree('cleared');
-    check('897: by default (Ask me first) the rejection schedules nothing by itself and the choice is empty, nothing sent', ask0.ok && clog().length === beforePrompts, { ...ask0, prompts: clog().length });
+    check('897: with Ask me first (a stored choice) the rejection schedules nothing by itself and the choice is empty, nothing sent', ask0.ok && clog().length === beforePrompts, { ...ask0, prompts: clog().length });
     await pressContinue();
     const armed = await agree('armed');
     check('800: picking Continue by itself schedules one continue at the reset (host and choice agree) and sends nothing yet', armed.ok && /^Waiting for Claude limit · resumes /.test(armed.ui?.hint ?? '') && armed.host[0]?.at > Date.now() && armed.host[0]?.source === 'you' && clog().length === beforePrompts, { ...armed, prompts: clog().length });
