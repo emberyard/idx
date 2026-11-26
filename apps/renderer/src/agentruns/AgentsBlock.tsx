@@ -29,10 +29,10 @@ function AgentsBlockImpl({ items, sessionId }: { items: readonly AgentItem[]; se
     <section data-agents-block={runs.length} aria-label={AGENT_RUNS.name} className="min-w-0 overflow-hidden rounded-xl bg-overlay-hover py-1">
       <div className="flex min-h-8 items-center gap-2 px-3.5 type-meta text-muted-foreground">
         {allDone ? (
-          <button type="button" data-agents-header data-agents-done-fold aria-expanded={open} aria-label={AGENT_RUNS.doneFoldLabel(done.length, open)} onClick={() => setOpen((v) => !v)} className="flex min-w-0 items-center gap-1 truncate text-left">
+          <Button look="text" variant="quiet" size="sm" data-agents-done-fold aria-expanded={open} aria-label={AGENT_RUNS.doneFoldLabel(done.length, open)} onClick={() => setOpen((v) => !v)} className="min-w-0 justify-start gap-1">
             <ChevronRight aria-hidden className={cn('size-icon-sm shrink-0 transition-quick', open && 'rotate-90')} />
-            <span className="min-w-0 truncate"><span className="font-medium text-foreground">{head.lead}</span>{head.rest ? ` · ${head.rest}` : ''}</span>
-          </button>
+            <span data-agents-header className="min-w-0 truncate"><span className="font-medium text-foreground">{head.lead}</span>{head.rest ? ` · ${head.rest}` : ''}</span>
+          </Button>
         ) : (
           <span data-agents-header className="min-w-0 truncate"><span className="font-medium text-foreground">{head.lead}</span>{head.rest ? ` · ${head.rest}` : ''}</span>
         )}
