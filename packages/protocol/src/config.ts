@@ -5598,7 +5598,7 @@ export const BACKGROUND_JOBS = {
   /** Tool names (all CLIs, after their own mapping) whose input `command` is a shell command line. */
   shellTools: ['Bash', 'run_shell_command', 'run_terminal_command', 'shell'] as readonly string[],
   /** Words that only change how the real command runs; a job is named after what follows them. */
-  wrappers: ['nohup', 'setsid', 'exec', 'time', 'caffeinate', 'env', 'nice', 'disown', 'command', 'builtin'] as readonly string[],
+  wrappers: ['nohup', 'setsid', 'exec', 'time', 'timeout', 'gtimeout', 'caffeinate', 'env', 'nice', 'disown', 'command', 'builtin'] as readonly string[],
   /** `ps` (process list) call: time limit and output cap; `etime` units ([days-]hours:minutes:seconds) in ms, largest first. */
   psTimeoutMs: 5000,
   psMaxBytes: 8 * 1024 * 1024,
@@ -11492,6 +11492,11 @@ export const SUBAGENT_BOARD = {
     treeToggleHide: 'Hide sub-agents',
     more: (n: number): string => `and ${n} more`,
     states: { running: 'Running', done: 'Done', failed: 'Failed', stopped: 'Stopped' } as const,
+    /**
+     * IDX-1495: a running row's time, at the board's own pace (it redraws once a minute, `refreshMs`): whole minutes, and this under the
+     * first one. Seconds read as a frozen "Running · 0s" on every row for that minute.
+     */
+    underAMinute: 'under 1m',
     kinds: { agent: 'Sub-agent', job: 'Background job' } as const,
     openChat: 'Open chat',
     openAgent: 'Open',

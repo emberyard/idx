@@ -55,7 +55,7 @@ afterEach(() => { usePaneStore.setState({ byChat: {} }); });
 describe('IDX-1259 the agents block', () => {
   it('counts by state in its header, lists every agent that is not done, and folds the done ones', () => {
     const { container } = renderWithIdx(<AgentsBlock items={items()} sessionId="s1" />, { state: stateWith(reply()) });
-    expect(container.querySelector('[data-agents-header]')).toHaveTextContent('5 agents · 1 working · 1 needs you · 2 stopped · 1 done');
+    expect(container.querySelector('[data-agents-header]')!.textContent).toBe('5 agents · 1 working · 1 needs you · 2 stopped');
     expect([...container.querySelectorAll('[data-run-row]')].map((r) => r.getAttribute('data-run-state'))).toEqual(['working', 'needs', 'stopped', 'stopped']);
     expect(container.querySelector('[data-agents-done-fold]')).toHaveTextContent('1 done');
     expect(container.querySelector('[data-run-row="d"]')).toBeNull();
@@ -84,6 +84,17 @@ describe('IDX-1259 the agents block', () => {
     const { container } = renderWithIdx(<AgentsBlock items={agentItemsOf(buildTimeline(one, true))} sessionId="s1" />, { state: stateWith(one) });
     expect(container.querySelector('[data-agents-header]')).toHaveTextContent('1 agent · 1 working');
     expect(container.querySelector('[data-agents-done-fold]')).toBeNull();
+  });
+  it('IDX-1495: the done count is said once; with every agent done the header is the fold', () => {
+    const one = reply().filter((m) => ['u1', 'a1', 'task:d', 'tool:d'].includes(m.id)).map((m) => (m.id === 'a1' ? { ...m, parts: [use('d', 'Jira open items')] } : m));
+    const { container } = renderWithIdx(<AgentsBlock items={agentItemsOf(buildTimeline(one, false))} sessionId="s1" />, { state: stateWith(one) });
+    expect(container.textContent).not.toMatch(/1 done.*1 done/);
+    const head = container.querySelector('[data-agents-header]')!;
+    expect(head.textContent).toBe('1 agent · 1 done');
+    expect(container.querySelectorAll('[data-agents-done-fold]')).toHaveLength(1);
+    expect(container.querySelector('[data-run-row="d"]')).toBeNull();
+    fireEvent.click(head);
+    expect(container.querySelector('[data-run-row="d"]')).not.toBeNull();
   });
   it('counts come from the runs: failed and stopped are both stopped', () => {
     const runs = runsOf(items(), 10_000, asks);
