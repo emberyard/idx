@@ -6,7 +6,7 @@ import { Row, StatusGlyph } from '../ui';
 import { CliMark } from '../ui/CliMark';
 import { rowElapsedMs, type RowState, type SubagentRow } from './rows';
 
-/** IDX-1495: a running row counts whole minutes (the board redraws once a minute), never a frozen "0s". */
+/** ticket 1495: a running row counts whole minutes (the board redraws once a minute), never a frozen "0s". */
 const MINUTE_MS = UNITS.secondMs * UNITS.secondsPerMinute;
 export const runningTime = (ms: number): string => (ms < MINUTE_MS ? SUBAGENT_BOARD.copy.underAMinute : formatDuration(Math.floor(ms / MINUTE_MS) * MINUTE_MS).replace(/ 0s$/, ''));
 

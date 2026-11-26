@@ -143,7 +143,7 @@ describe('IDX-704 first line', () => {
   });
 });
 
-describe('IDX-1495: the tree after a restart (8 agents, 5 jobs)', () => {
+describe('ticket 1495: the tree after a restart (8 agents, 5 jobs)', () => {
   // Hand-written shapes: one general agent started in this reply, seven resumed ones whose Agent calls are not in the loaded chat,
   // and jobs whose starting call is not loaded (named from the task's own command).
   const resumed = Array.from({ length: 7 }, (_, i) => taskMsg(task({ taskId: `r${i}`, toolUseId: `old_${i}`, subagentType: undefined, description: `Lane ${i} worker`, startedAt: NOW - 30_000 })));

@@ -51,7 +51,7 @@ export function subagentRows(messages: readonly Message[], working: boolean, now
     // A failed run says why: its own error, else the CLI's closing line, else the generic result line.
     const failedWhy = s === 'failed' && task && !task.error && task.summary && !isLaunchAck(task.summary) ? task.summary : null;
     const line = failedWhy ?? agentResultLine(item);
-    // IDX-1495: a general agent is named by what it does ("Side panel PR 1362 review"), never by the bare word "Agent".
+    // ticket 1495: a general agent is named by what it does ("Side panel PR 1362 review"), never by the bare word "Agent".
     const generic = type === DETAILS.copy.agentName && description.trim() !== '';
     rows.push({
       key: `agent:${item.call.id}`, kind: 'agent', name: generic ? description : type, role: generic ? '' : description, state: s,
@@ -62,7 +62,7 @@ export function subagentRows(messages: readonly Message[], working: boolean, now
   const agentCalls = new Set(rows.map((r) => r.key.slice('agent:'.length)));
   for (const t of runningWork(messages, working)) {
     if (t.taskType === 'local_agent') {
-      // IDX-1495: a running sub-agent with no Agent call in the chat (one resumed after a restart, or whose call is on an older page) is
+      // ticket 1495: a running sub-agent with no Agent call in the chat (one resumed after a restart, or whose call is on an older page) is
       // still a sub-agent: listed, so the tree's rows agree with its running count.
       if (t.toolUseId && agentCalls.has(t.toolUseId)) continue;
       const key = `agent:task:${t.taskId}`;

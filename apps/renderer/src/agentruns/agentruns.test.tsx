@@ -85,7 +85,7 @@ describe('IDX-1259 the agents block', () => {
     expect(container.querySelector('[data-agents-header]')).toHaveTextContent('1 agent · 1 working');
     expect(container.querySelector('[data-agents-done-fold]')).toBeNull();
   });
-  it('IDX-1495: the done count is said once; with every agent done the header is the fold', () => {
+  it('ticket 1495: the done count is said once; with every agent done the header is the fold', () => {
     const one = reply().filter((m) => ['u1', 'a1', 'task:d', 'tool:d'].includes(m.id)).map((m) => (m.id === 'a1' ? { ...m, parts: [use('d', 'Jira open items')] } : m));
     const { container } = renderWithIdx(<AgentsBlock items={agentItemsOf(buildTimeline(one, false))} sessionId="s1" />, { state: stateWith(one) });
     expect(container.textContent).not.toMatch(/1 done.*1 done/);
