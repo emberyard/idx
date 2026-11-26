@@ -10,8 +10,8 @@ const byId = (id: string, input = {}) => resolveRules(input).find((r) => r.id ==
 describe('IDX-547 working rules: resolution layers', () => {
   it('built-in: every rule is on (ticket 1383 turned on Save waiting time and Capture real behaviour)', () => {
     const on = resolveRules().filter((r) => r.on).map((r) => r.id);
-    expect(on).toEqual(['parallel-thinking', 'wall-clock-first', 'capture-real-behaviour', 'verify-before-done', 'no-unverified-claims', 'expected-vs-actual', 'answer-every-question', 'short-answer-first', 'project-memory', 'bounded-waits']);
-    expect(resolveRules()).toHaveLength(10);
+    expect(on).toEqual(['parallel-thinking', 'wall-clock-first', 'capture-real-behaviour', 'verify-before-done', 'no-unverified-claims', 'expected-vs-actual', 'answer-every-question', 'short-answer-first', 'ask-with-question-tool', 'project-memory', 'bounded-waits']);
+    expect(resolveRules()).toHaveLength(11);
     expect(resolveRules().every((r) => r.source === 'built-in' && !r.edited)).toBe(true);
   });
   it('user layer beats built-in, project layer beats user, per rule', () => {
@@ -39,7 +39,7 @@ describe('IDX-547 working rules: resolution layers', () => {
 describe('IDX-547 working rules: the pack', () => {
   it('contains the header and only enabled rules, in table order, with their exact text', () => {
     const { text, ruleIds } = composePack({ user: { 'wall-clock-first': { on: false } } });
-    expect(ruleIds).toEqual(['parallel-thinking', 'capture-real-behaviour', 'verify-before-done', 'no-unverified-claims', 'expected-vs-actual', 'answer-every-question', 'short-answer-first', 'project-memory', 'bounded-waits']);
+    expect(ruleIds).toEqual(['parallel-thinking', 'capture-real-behaviour', 'verify-before-done', 'no-unverified-claims', 'expected-vs-actual', 'answer-every-question', 'short-answer-first', 'ask-with-question-tool', 'project-memory', 'bounded-waits']);
     expect(text.startsWith(WORKING_RULES.packHeader)).toBe(true);
     expect(text).toContain(`## ${WORKING_RULES.rules[0]!.title}\n${WORKING_RULES.rules[0]!.text}`);
     expect(text).not.toContain('Human wall-clock first');
@@ -76,6 +76,16 @@ describe('IDX-547 working rules: the pack', () => {
     expect(r.defaultOn).toBe(true);
     for (const needle of ['number', 'file', 'tool result', 'test result', 'price', 'version', '"done"', 'this turn\'s output', '"not checked"', 'Never invent an earlier estimate', 'not money spent']) expect(r.text).toContain(needle);
     expect(WORKING_RULES.rules.find((x) => x.id === 'verify-before-done')!.defaultOn).toBe(true);
+  });
+  it('IDX-1481: a question that blocks the agent goes through the question tool (a card Needs you counts); otherwise a stated default and carry on', () => {
+    const r = WORKING_RULES.rules.find((x) => x.id === 'ask-with-question-tool')!;
+    expect(r.defaultOn).toBe(true);
+    for (const needle of ['AskUserQuestion', 'question tool', 'recommend', 'say the default in one line, take it, and carry on', 'spend, deleting, publishing, secrets']) expect(r.text).toContain(needle);
+    // It reaches every chat by default, Claude and the first-turn CLIs alike.
+    expect(composePack().ruleIds).toContain('ask-with-question-tool');
+    expect(composePack().text).toContain('AskUserQuestion');
+    // The reply-shape rule no longer invites a blocking question at the end of a reply.
+    expect(WORKING_RULES.rules.find((x) => x.id === 'short-answer-first')!.text).toContain('uses the question tool');
   });
   it('IDX-594: the rule stays editable with default + Reset (an edit wins; blank text returns the default)', () => {
     const edited = byId('expected-vs-actual', { user: { 'expected-vs-actual': { text: 'my words' } } });

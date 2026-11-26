@@ -14600,7 +14600,23 @@ export const WORKING_RULES = {
         'Lead with the result or the decision in the first lines, then only the evidence that changes a decision.',
         '- No recap, no restating the request, no warm-up or closing summary.',
         '- Prefer a table or a short list to prose. Bold at most 3 key points.',
-        '- Ask at most 3 questions, each with your default, and recommend one option.',
+        '- Ask at most 3 questions, each with your default, and recommend one option. A question you must have answered before you can go on uses the question tool (see "Ask with the question tool").',
+      ].join('\n'),
+    },
+    {
+      // IDX-1481: a question at the end of a reply reads as a finished turn (IDX-101: IDX never parses reply text), so a person who stepped
+      // away never sees it and the chat sits for hours. A question tool call is a card, and Needs you, the Dock badge, banners, the phone and
+      // Answer for me all count a card, in every mode (Run without asking never answers a question).
+      id: 'ask-with-question-tool',
+      title: 'Ask with the question tool',
+      summary: 'A question that blocks you goes through the question tool, so it shows as Needs you; otherwise state your default and carry on.',
+      defaultOn: true,
+      text: [
+        'The user often steps away. A question written at the end of a reply looks like a finished reply: nobody sees it, and the chat waits for hours.',
+        '- When you need the user\'s answer before you can go on, ask with your question tool (in Claude: AskUserQuestion). Give options and mark the one you recommend.',
+        '- When a safe, reversible default exists, do not stop: say the default in one line, take it, and carry on.',
+        '- Stop and ask only for what you cannot undo or must not decide alone: spend, deleting, publishing, secrets.',
+        '- If your CLI has no question tool, put the question in the first line of your reply.',
       ].join('\n'),
     },
     {
