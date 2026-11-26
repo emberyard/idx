@@ -1069,6 +1069,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     activeProjectId: s.activeProjectId,
     layout: {
       sidebarOpen: s.sidebarOpen, rightPanel: s.rightPanel, sizes: s.sizes, drawer: s.drawer,
+      ...(s.panelMaximized && s.rightPanel.open ? { panelExpanded: true } : {}),
       nav: s.nav,
       ...(s.chatHistory.places.length > 0 ? { chatHistory: s.chatHistory } : {}),
       ...(s.dedicatedProjectId ? { dedicatedProjectId: s.dedicatedProjectId } : {}),
