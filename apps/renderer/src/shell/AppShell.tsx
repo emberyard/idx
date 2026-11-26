@@ -15,7 +15,7 @@ import { writeBootLayout } from './BootSkeleton';
 import { SidebarBand } from './TopBar';
 import { SidebarRail } from '../sidebar/SidebarRail';
 import { useReadingFrame } from '../lib/readingFrame';
-import { clamp, DEFAULT_SIZES, detailsFit, detailsRoom, paneAreaBounds, panePlacement, sidebarBounds, sidebarDragValue, sidebarWidthFor } from './layout';
+import { clamp, DEFAULT_SIZES, detailsFit, detailsRoom, paneAreaBounds, panePlacement, sidebarBounds, sidebarDragValue, sidebarWidthFor, undraggedPaneWidth } from './layout';
 
 /** `panelReplaces`: the window is too narrow for chat and panel side by side, so the open panel takes the chat's place (R2-63/64). */
 interface ShellCtx { wide: boolean; /** ticket 1183 (R2A2): under the wide breakpoint the sidebar is the icon rail (docked, 56 px); the full sidebar opens over the page. */ rail: boolean; overlayOpen: boolean; setOverlayOpen(o: boolean | ((o: boolean) => boolean)): void; panelReplaces: boolean }
@@ -92,7 +92,11 @@ export function AppShell({ topBar, sidebar, main, panel, details }: { topBar: Re
   const pb = paneAreaBounds(windowWidth, docked + detailsPx);
   const chatKey = paneLayout;
   const savedWidth = usePaneStore((st) => (chatKey ? st.sizes[chatKey]?.panel : undefined));
-  const panelDefault = clamp((windowWidth - docked) * PANES.areaShare, pb);
+  // An undragged panel leaves the chat's text column its reading width when the window allows it; Files alone is as wide as its tree needs.
+  const kinds = groupKinds(layoutHere);
+  const onlyFiles = kinds.length > 0 ? kinds.length === 1 && kinds[0] === 'files' : askedTab === 'files';
+  const filesWant = usePaneStore((st) => st.filesWant);
+  const panelDefault = undraggedPaneWidth(windowWidth - docked, detailsPx, onlyFiles ? filesWant : null, pb);
   // ticket 1331: the rule asks "would the panes fit beside the chat?", whether or not they are open now. Asked of the open state alone,
   // putting the panel away made room (so it came back), which took the room away (so it left again): a loop that blanked the app.
   useNarrowKeepsChat(panePlacement(windowWidth, docked, wantsDetails && !!details, wantsGroups, detailsW), panelOpen, `${windowWidth}|${docked}`);

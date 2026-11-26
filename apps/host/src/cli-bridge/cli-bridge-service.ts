@@ -11,6 +11,7 @@ import { PANES_DRIVE } from '@idx/protocol/config-panes';
 import type { BrowserDriveAsk, BrowserDriveOp, BrowserDriveResult } from '@idx/protocol/browser-drive';
 import { CONTROL_TOOLS, controlTool, type ControlTool } from '@idx/protocol/control-tools';
 import { RECALL } from '@idx/protocol/config-recall';
+import { chatLinkMarkdown } from '@idx/protocol/config-chat-links';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { HostSettings, type McpAuditRow, type CliBridgeCallResult, type CliBridgeChange, type CliBridgeState, type LabsSnapshot, type OrchBoard, type OrchBringIn, type OrchDelegateParams, type OrchDelegateResult, type OrchRow } from '@idx/protocol/schemas';
 import type { MethodName, MethodParams, MethodResult } from '@idx/protocol/schemas';
@@ -90,6 +91,11 @@ const DEFAULT_MODE = 'ask';
 const NEEDS: Record<string, 'approve' | 'answer' | 'error'> = { permission: 'approve', question: 'answer', error: 'error' };
 const settingShape = (key: string): z.ZodType | undefined => (HostSettings.shape as Record<string, z.ZodType>)[key];
 /** "notifySound" → "notify sound"; for the change log the person reads. */
+/** IDX-1497: `{ link }` for a chat id a link may carry, else nothing. */
+const linkOf = (id: string, title: string | null): { link?: string } => {
+  const link = chatLinkMarkdown(title === null ? null : clip(title, L.titleMaxChars), id);
+  return link ? { link } : {};
+};
 const words = (key: string): string => key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/Usd\b/g, 'USD').toLowerCase();
 const shown = (v: unknown): string => (v === true ? 'on' : v === false ? 'off' : typeof v === 'number' ? String(v) : typeof v === 'string' ? (v === '' ? 'empty' : clip(v, L.shownValueChars)) : v === null || v === undefined ? 'default' : 'changed');
 
@@ -442,6 +448,8 @@ export class CliBridge {
       ...(state === 'needs_you' && needs.get(x.id) ? { needs: needs.get(x.id)! } : {}),
       archived: x.archived, pinned: x.pinned, lastActivityAt: x.lastActivityAt ?? x.lastEventAt,
       ...(titles ? { title: clip(x.title, L.titleMaxChars) } : {}),
+      // IDX-1497: a Markdown link that opens the chat when clicked (the title is its text only when titles may be shown).
+      ...linkOf(x.id, titles ? x.title : null),
     };
   }
 
@@ -551,7 +559,7 @@ export class CliBridge {
       phones.push({ deviceId: dev.id, name: dev.name, enabled: st?.enabled ?? null, kinds: st ? { ...st.kinds } : null, subscribed: st?.subscribed ?? null });
     }
     return {
-      mac: { notifyAttention: s.notifyAttention ?? true, notifySound: s.notifySound ?? false, notifyFinished: s.notifyFinished !== false },
+      mac: { notifyAttention: s.notifyAttention ?? true, notifySound: s.notifySound ?? false, notifyFinished: s.notifyFinished === true },
       phones,
     };
   }

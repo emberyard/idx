@@ -830,6 +830,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     setAccount: (id, profileId) => sessions.setAccount(id, profileId),
     send: (id, text) => sessions.send(id, { text }),
     create: (input) => sessions.create(input),
+    linkChats: (parentId, childId) => memory.linkFork(parentId, childId),
     addRow: (id, message) => sessions.addRow(id, message),
     limitHit: (id, hit) => { arming.current = true; try { limitResume.limitHit(id, hit); } finally { arming.current = false; } },
     parentOf: (id) => { const row = orchestrationRef?.mainOf(id); return row ? { mainId: row.mainId, task: row.task } : undefined; },
