@@ -1266,6 +1266,11 @@ export const TRANSCRIPT_REPAIR = {
  */
 export const CHAT_SYNC = {
   bannerTitle: 'Continuing in terminal',
+  /**
+   * IDX-1495: a slash command IDX itself sent ("/model fable") that the CLI writes back under its own id is IDX's, not a terminal turn.
+   * Matched against this many of the chat's newest prompts.
+   */
+  ownCommandLookBack: 8,
   returnLabel: 'Return to chat',
   bannerDetail: 'One place at a time: this chat is open in a terminal tab. Return to chat closes that tab and brings its replies here.',
   /** Host refusal when something tries to write while the terminal holds the chat. */
@@ -10437,6 +10442,13 @@ export const CLI_MARKUP = {
   command: { name: 'command-name', message: 'command-message', args: 'command-args', contents: 'command-contents', skill: 'skill-format' },
   /** Output of a local slash command; stderr = the command failed. */
   localStdout: 'local-command-stdout',
+  /**
+   * IDX-1495: a local command's own report of a model switch (Claude Code 2.1.332 writes `Set model to \`name (id)\``; older builds bold it).
+   * IDX's own "Model changed to …" line says the same, so this one is folded into it.
+   */
+  modelOutput: /^(Set model to|Kept model as|Current model:) /,
+  /** IDX-1495: the slash command that switches the model, as typed. */
+  modelCommand: /^\/model(\s|$)/,
   localStderr: 'local-command-stderr',
   /** The CLI's note to the model that the next rows are a local command: never shown. */
   localCaveat: 'local-command-caveat',
