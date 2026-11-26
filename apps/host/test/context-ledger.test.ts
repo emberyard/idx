@@ -42,7 +42,7 @@ describe('IDX-460 memory record (host)', () => {
     expect(ContextRecord.safeParse(rec).success).toBe(true);
     expect(texts(rec, 'goal')).toEqual(['Build the IDX-460 record']);
     expect(texts(rec, 'state')).toEqual(['echo: Build the IDX-460 record']);
-    expect(texts(rec, 'link')).toEqual([CHAT_MEMORY.copy.ticket('IDX-460')]);
+    expect(texts(rec, 'link')).toEqual([]); // IDX-1530: a key in the ask is not the chat's ticket (its label is)
     const ids = new Set(e.sessions.messages(s.id).messages.map((m) => m.id));
     for (const x of rec.entries) {
       expect(ContextEntry.safeParse(x).success).toBe(true);
@@ -99,6 +99,10 @@ describe('IDX-460 memory record (host)', () => {
     const b = await e.sessions.create({ projectId: e.projectId, kind: 'claude' });
     await e.sessions.send(a.id, { text: 'Chat A work on IDX-1' });
     await e.sessions.send(b.id, { text: 'Chat B work on IDX-1' });
+    ledger.rebuild(a.id); ledger.rebuild(b.id);
+    // IDX-1530: a key only in the text of a message is no ticket line; the ticket of a chat is its stored label.
+    expect(texts(ledger.read({ projectId: e.projectId }), 'link')).toEqual([]);
+    for (const id of [a.id, b.id]) e.deps.db.prepare('UPDATE sessions SET labels = ? WHERE id = ?').run(JSON.stringify({ ticket: 'IDX-1' }), id);
     ledger.rebuild(a.id); ledger.rebuild(b.id);
     const rec = ledger.read({ projectId: e.projectId });
     expect(rec.scope).toBe('project');
