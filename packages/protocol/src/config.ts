@@ -13721,8 +13721,8 @@ export const CHAT_WIDTH = {
   fullMargin: 32,
   /** The most characters a line of answer text may reach in Auto (IDX-1259: the prose measure keeps it near 90 at every width); live:display checks it. */
   autoMaxLineChars: 100,
-  /** IDX-1485: characters of answer text per em, the most seen in live:display (105 characters on 41em = 2.56; rounded up). Auto's prose line is autoMaxLineChars / charsPerEm em: a `ch` is the width of a 0, wider than an average letter, so 110ch drew 131-148 characters. */
-  charsPerEm: 2.6,
+  /** IDX-1485: characters of answer text per em, measured in live:display: 82 characters on 38em = 2.16 on a wide window; rounded up. Auto's prose line is autoMaxLineChars / charsPerEm em: a `ch` is the width of a 0, wider than an average letter, so 110ch drew 131-148 characters. */
+  charsPerEm: 2.2,
   /** IDX-406: Reset in Settings puts the width back to `default`. */
   resetLabel: 'Reset',
   copy: {
