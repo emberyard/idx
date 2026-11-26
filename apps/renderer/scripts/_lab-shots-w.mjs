@@ -131,7 +131,7 @@ for (const story of stories) {
       }
       const height = await page.evaluate(() => {
         // ticket 1259: Settings is the kit Dialog. Grow the dialog box itself and let its page area and list show all their rows.
-        const inner = document.querySelector('[data-settings-dialog]');
+        const inner = document.querySelector('[data-settings-page]');
         const box = inner?.closest('[data-kit="dialog"]');
         if (!(inner instanceof HTMLElement) || !(box instanceof HTMLElement)) return 900;
         for (const el of [box, inner, ...inner.querySelectorAll('.overflow-y-auto'), ...inner.querySelectorAll('.min-h-0')]) {

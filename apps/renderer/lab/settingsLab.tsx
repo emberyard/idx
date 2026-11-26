@@ -672,7 +672,7 @@ export function LabSettings({ page, mode, find, folded = false }: { page: Settin
     let calm = 0;
     const id = window.setInterval(() => {
       left -= 1;
-      const dialog = document.querySelector('[data-settings-dialog]');
+      const dialog = document.querySelector('[data-settings-page]');
       const buttons = dialog ? [...dialog.querySelectorAll<HTMLButtonElement>('[data-advanced-toggle][aria-expanded="false"]')] : [];
       for (const button of buttons) button.click();
       // Three quiet ticks after the dialog is up: a fold that mounts a moment later still gets opened.

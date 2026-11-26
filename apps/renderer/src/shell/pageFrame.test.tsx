@@ -42,9 +42,9 @@ describe('page column', () => {
     } finally { restore(); }
   });
 
-  it('ticket 1259: settings is the kit dialog over the page and its page area keeps a stable scrollbar gutter', () => {
+  it('settings covers the window (a kit dialog at its window size) and its page area keeps a stable scrollbar gutter', () => {
     renderWithIdx(<SettingsShell />, { state: { view: 'settings', settingsSection: 'general' } });
-    const dialog = document.querySelector('[data-settings-dialog]') as HTMLElement;
+    const dialog = document.querySelector('[data-settings-page]') as HTMLElement;
     expect(dialog.closest('[data-kit="dialog"]')).not.toBeNull();
     const scroller = dialog.querySelector('.scrollbar-gutter-stable');
     expect(scroller).not.toBeNull();

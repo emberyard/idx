@@ -98,7 +98,8 @@ function Block({ entry, onJump }: { entry: NeedsYouEntry; onJump(): void }) {
  * The bell at the right end of the sidebar's top band. It shows a count only while a chat needs you. The popover lists waiting chats
  * newest within each project, then long runs, limits, and workers, and answers a request with the card's own steps. It reads the one Needs you list.
  */
-export function AttentionBell() {
+/** `align="end"`: the bell sits at the right edge of a header (Settings), so its list opens leftward under it. */
+export function AttentionBell({ align = 'start' }: { align?: 'start' | 'end' } = {}) {
   const actions = useActions();
   const client = useClient();
   const all = useNeedsYouList();
@@ -166,8 +167,8 @@ export function AttentionBell() {
         </Tooltip>
         {count > 0 ? <span aria-hidden data-testid="attention-badge" className="pointer-events-none absolute top-0.5 right-0 grid h-badge-count min-w-badge-count place-items-center rounded-full bg-attn px-1 text-center type-caption text-on-attn tabular-nums">{count}</span> : null}
       </span>
-      <Popover open={open} onOpenChange={setOpen} anchorRef={anchor} label={C.popover} side="bottom" align="start"
-        className="mt-1 ml-3 w-bell-popover rounded-dialog border-popover-border p-1.5">
+      <Popover open={open} onOpenChange={setOpen} anchorRef={anchor} label={C.popover} side="bottom" align={align}
+        className={cn('mt-1 w-bell-popover rounded-dialog border-popover-border p-1.5', align === 'start' ? 'ml-3' : null)}>
         <div ref={body} onKeyDown={move} data-testid="bell-popover">
           <div className="flex items-center justify-between px-2.5 pt-2 pb-1.5 type-caption text-sidebar-header-foreground">
             <span data-testid="bell-header">{count > 0 ? C.header(count) : ATTENTION_INBOX.copy.allClear}</span>
