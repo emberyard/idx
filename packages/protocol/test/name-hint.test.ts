@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { NAME_HINT_CHARS } from '../src/config';
-import { nameHintOf } from '../src/name-hint';
-import { methods } from '../src/schemas/methods';
+import { NAME_HINT_CHARS } from '../src/config.js';
+import { nameHintOf } from '../src/name-hint.js';
+import { methods } from '../src/schemas/methods.js';
 
 describe('nameHintOf', () => {
   it('keeps a short text and cuts a long one to the limit', () => {
