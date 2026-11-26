@@ -10,7 +10,7 @@ import { leafRows, placeMenu, projectPaletteRows, runProjectRow } from './placeM
 
 const actions = () => ({
   archivedCount: () => 3, newChatInProject: vi.fn(), openProjectWindow: vi.fn(), bringProjectHere: vi.fn(), pinProject: vi.fn(), openTerminalIn: vi.fn(),
-  openAllChats: vi.fn(), openNow: vi.fn(), putAwayFinished: vi.fn(), openImport: vi.fn(), openArchive: vi.fn(), keepProject: vi.fn(), closeProject: vi.fn(), archiveProject: vi.fn(), discardProject: vi.fn(),
+  openNow: vi.fn(), putAwayFinished: vi.fn(), openImport: vi.fn(), openArchive: vi.fn(), keepProject: vi.fn(), closeProject: vi.fn(), archiveProject: vi.fn(), discardProject: vi.fn(),
 }) as never;
 const folder = makeProject({ id: 'p1', name: 'site', kind: 'repo', path: '/r/site' });
 const sandbox = makeProject({ id: 'p2', name: 'sb', kind: 'sandbox', quick: false, path: '/sb' });
@@ -30,17 +30,10 @@ describe('ticket 639: the project menu on the one menu model', () => {
       expect(topRows(m)).toBeLessThanOrEqual(12);
       expect(labels(m)).toEqual([
         'Open in new window', 'Bring here', 'Move to window',
-        'Pin project', 'Rename project…', 'Open terminal here', p === folder ? 'Find a chat in site' : 'Find a chat in sb', 'Open in', 'Project settings', 'More',
+        'Pin project', 'Rename project…', 'Open terminal here', 'Open in', 'Project settings', 'More',
         'Close project', p === folder ? 'Archive project' : 'Discard sandbox',
       ]);
     }
-  });
-  it('ticket 1504: finding a chat in the project is a menu row that opens All chats for it', () => {
-    const a = actions() as unknown as { openAllChats: ReturnType<typeof vi.fn> };
-    const row = all(placeMenu(folder, a as never, everything)).find((r) => r.id === 'find-chats')!;
-    expect(row.label).toBe('Find a chat in site');
-    row.onSelect();
-    expect(a.openAllChats).toHaveBeenCalledWith('p1');
   });
   it('no dimmed rows, no second lines (explanations are tooltips), nothing red', () => {
     const rows = all(placeMenu(folder, actions(), everything));

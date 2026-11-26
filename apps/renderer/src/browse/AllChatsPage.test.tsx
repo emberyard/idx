@@ -140,6 +140,16 @@ describe('ticket 1264 All chats page', () => {
       expect(await screen.findByText('No archived chats in billing')).toBeInTheDocument();
       expect(document.querySelector('[data-all-chats-preview]')).toBeNull();
     });
+    it('chats saved outside the app are one clear control in the tab row, with the host count, and it opens the Past chats list', async () => {
+      const host = createFakeHost({ 'recall.status': () => ({ enabled: true, state: 'ready', chats: 12, messages: 90, bytes: 1, lastPassAt: now, unreadable: [] }) } as never);
+      const { user, store } = renderWithIdx(<AllChatsPage />, { state, client: host });
+      const btn = screen.getByTestId('all-chats-past');
+      expect(btn.tagName).toBe('BUTTON');
+      expect(btn).toHaveTextContent('Saved on this Mac');
+      await waitFor(() => expect(btn).toHaveTextContent('12'));
+      await user.click(btn);
+      expect(store.getState().view).toBe('projects');
+    });
     it('opening from a project or from the sidebar line always starts on All, never on the last tab used', async () => {
       const { store, client: host } = renderWithIdx(<AllChatsPage />, { state: { ...state, view: 'home' as const } });
       const actions = createActions(host, store);

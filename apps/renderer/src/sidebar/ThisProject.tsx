@@ -102,7 +102,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
                 </Tooltip>
               </h2>
               <RowActions label="Project actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots} className="top-0.5"
-                {...(fold.open ? { newChat: { label: ALL_CHATS.copy.newChatIn(name), run: () => void actions.newChatInProject(projectId) } } : {})}
+                {...(fold.open ? { find: { label: ALL_CHATS.copy.viewAllIn(name), run: () => actions.openAllChats(projectId) }, newChat: { label: ALL_CHATS.copy.newChatIn(name), run: () => void actions.newChatInProject(projectId) } } : {})}
                 entries={() => placeMenu(project, actions, { rename: () => setRenaming(true), openIn, places: placeTargets(store.getState(), projectId), close: () => actions.closeProject(projectId) })} />
             </div>
           )}

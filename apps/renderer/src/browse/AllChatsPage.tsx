@@ -1,5 +1,5 @@
-import { type AgentChoice, ALL_CHATS, CHAT_SECTIONS, LIBRARY, LISTS, NEEDS_YOU, OUTPUTS, type AllChatsFilter, type AllChatsSort, type LibraryDatePreset, CLI_MARK, keysFor, libraryDateSince, RECALL, RENDERER, SEARCH } from '#config';
-import { ChevronDown, FolderInput, Archive, ArchiveRestore, ArrowUpRight, CircleAlert, MessagesSquare, Pin, PinOff, SearchX, X } from 'lucide-react';
+import { type AgentChoice, ALL_CHATS, CHAT_SECTIONS, LIBRARY, LISTS, NEEDS_YOU, OUTPUTS, type AllChatsFilter, type AllChatsSort, type LibraryDatePreset, CLI_MARK, PROJECTS_PAGE, keysFor, libraryDateSince, RENDERER, SEARCH } from '#config';
+import { ChevronDown, FolderInput, History, Archive, ArchiveRestore, ArrowUpRight, CircleAlert, MessagesSquare, Pin, PinOff, SearchX, X } from 'lucide-react';
 import { type KeyboardEvent, type MouseEvent, memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { Message, Session, SessionSearchHit } from '../host/rpc';
 import { openPastChat } from '../recall/pastChat';
@@ -46,6 +46,18 @@ function usePreviewMessages(sessionId: string | null, attempt = 0): { state: 'id
 }
 
 const textOf = (m: Message): string => plainPreview(m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n'));
+
+/** ticket 1504: how many chats the agents saved on this Mac outside the app (the host's own count; null until it answers, or when that list is off). */
+function useSavedChatCount(): number | null {
+  const client = useClient();
+  const [n, setN] = useState<number | null>(null);
+  useEffect(() => {
+    let live = true;
+    client.call('recall.status', {}).then((r) => { if (live) setN(r.enabled && r.chats > 0 ? r.chats : null); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [client]);
+  return n;
+}
 
 const DATE_PRESETS: readonly LibraryDatePreset[] = ['any', 'today', '7', '30'];
 
@@ -283,6 +295,7 @@ function AllChatsBody({ startProject, back }: { startProject: string | null; bac
   const listEl = useRef<HTMLDivElement>(null);
   const searchEl = useRef<HTMLInputElement>(null);
   const ops = useArchiveOps();
+  const pastCount = useSavedChatCount();
 
   const settled = useSettledIds();
   const hideRev = useTryHideRev();
@@ -400,10 +413,6 @@ function AllChatsBody({ startProject, back }: { startProject: string | null; bac
         <h1 className="page-title text-foreground">{C.title}</h1>
         <p data-testid="all-chats-summary" className="pb-1 type-meta text-muted-foreground">{summary}</p>
         {scope ? <Button size="sm" variant="quiet" data-testid="all-chats-show-all" onClick={clearAll}>{C.showAll}</Button> : null}
-        {/* ticket 1497: chats run in a terminal or another app are on Projects ▸ Past chats; one quiet way there from the page people look on. */}
-        <Tooltip label={RECALL.page.paletteHint}>
-          <Button size="sm" variant="quiet" data-testid="all-chats-past" className="ml-auto" onClick={() => actions.openProjects('past')}>{C.pastChats}</Button>
-        </Tooltip>
       </header>
       <div className="flex flex-wrap items-center gap-2">
         <SearchField className="min-w-64 flex-1 basis-80 @5xl:max-w-2xl" label={C.search} placeholder={C.search} value={query} onValueChange={setQuery} autoFocus inputRef={searchEl}
@@ -418,6 +427,10 @@ function AllChatsBody({ startProject, back }: { startProject: string | null; bac
         ) : null}
         <Tabs variant="underline" idBase="all-chats" label={C.filterLabel} value={filter} onValueChange={(f: AllChatsFilter) => { setFilter(f); setActive(0); }}
           items={ALL_CHATS.filters.map((f) => ({ value: f, label: C.filters[f], testId: `all-chats-filter-${f}`, ...(counts[f] > 0 && f !== 'all' ? { badge: counts[f] } : {}) }))} />
+        {/* ticket 1504: chats run in a terminal or another app are one control away, in the row of tabs, with their count when the host has one. */}
+        <Tooltip label={C.pastChats}>
+          <Button size="sm" variant="secondary" data-testid="all-chats-past" onClick={() => actions.openProjects('past')}><History aria-hidden />{PROJECTS_PAGE.chatFilters.saved}{pastCount ? <span className="tabular-nums text-muted-foreground">{pastCount.toLocaleString('en-US')}</span> : null}</Button>
+        </Tooltip>
         <span className="ml-auto flex items-center gap-1 pb-1">
           <TextMenu label={C.projectLabel} testId="all-chats-project" value={projectId ?? ''} options={projectOptions} onPick={(v) => setProjectId(v || null)} />
           <TextMenu label={C.cliLabel} testId="all-chats-cli" value={agent ?? ''} options={agentOptions} onPick={(v) => setAgent((v || null) as AgentChoice | null)} />

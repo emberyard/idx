@@ -1,7 +1,7 @@
-import { ALL_CHATS, CLOSE_MANY, ACTION_COPY, AGENT_CHOICE_LABEL, GLOSSARY, OUTSIDE_CHATS, GROK_START, NEW_CHAT_CLI, OPEN_MODE, PROJECT_ACCENT, PROJECT_MENU, TRUST, TRUST_LEVELS, SIDEBAR_NAV, WINDOW_PLACE, keysFor } from '#config';
+import { CLOSE_MANY, ACTION_COPY, AGENT_CHOICE_LABEL, GLOSSARY, OUTSIDE_CHATS, GROK_START, NEW_CHAT_CLI, OPEN_MODE, PROJECT_ACCENT, PROJECT_MENU, TRUST, TRUST_LEVELS, SIDEBAR_NAV, WINDOW_PLACE, keysFor } from '#config';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { BG_AGENTS } from '@idx/protocol/config-bg-agents';
-import { Archive, ArchiveRestore, Search, Bot, ArrowRightFromLine, ArrowRightToLine, ArrowUpDown, AppWindow, Ellipsis, ExternalLink, FolderInput, Import, ListChecks, Lock, Pencil, Pin, PinOff, Plus, Settings2, ShieldCheck, SquareTerminal, Trash2, X } from 'lucide-react';
+import { Archive, ArchiveRestore, Bot, ArrowRightFromLine, ArrowRightToLine, ArrowUpDown, AppWindow, Ellipsis, ExternalLink, FolderInput, Import, ListChecks, Lock, Pencil, Pin, PinOff, Plus, Settings2, ShieldCheck, SquareTerminal, Trash2, X } from 'lucide-react';
 import type { Project } from '../host/rpc';
 import { preload } from '../host/preload';
 import type { Actions } from '../store/actions';
@@ -85,8 +85,6 @@ export function placeMenu(p: Project, actions: Actions, o: PlaceMenuOptions): Me
       : { kind: 'item', id: 'pin', label: ACTION_COPY.pinProject, icon: Pin, description: isSandbox(p) && p.quick !== false ? 'Lists it under Projects' : 'Keeps it at the top of the sidebar and tabs', onSelect: () => void actions.pinProject(p.id, true) },
     ...(o.rename ? [{ kind: 'item' as const, id: 'rename', label: PROJECT_MENU.rename, icon: Pencil, onSelect: o.rename }] : []),
     { kind: 'item', id: 'terminal', label: 'Open terminal here', icon: SquareTerminal, onSelect: () => void actions.openTerminalIn(p.id) },
-    // ticket 1504: finding a chat in this project is a menu row, not a hover icon that was clicked by mistake.
-    { kind: 'item', id: 'find-chats', label: ALL_CHATS.copy.findInProject(projectLabel(p)), icon: Search, onSelect: () => actions.openAllChats(p.id) },
     ...o.openIn(p.path),
     { kind: 'separator', id: 'sep-settings' },
     { kind: 'item', id: 'project-settings', label: PROJECT_MENU.settings, icon: Settings2, onSelect: () => undefined, submenu: [

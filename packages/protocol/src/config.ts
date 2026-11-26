@@ -4779,7 +4779,6 @@ export const ALL_CHATS = {
     viewAll: 'View all chats',
     viewAllIn: (project: string): string => `View all chats in ${project}`,
     showMore: 'Show more',
-    findInProject: (project: string): string => `Find a chat in ${project}`,
     newChatIn: (project: string): string => `New chat in ${project}`,
     pinnedGroup: 'Pinned',
     /** The sidebar's list of chats that belong to no project. */
