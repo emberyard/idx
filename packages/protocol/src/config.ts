@@ -4726,6 +4726,8 @@ export const ALL_CHATS = {
     emptyHint: 'Start one with New chat.',
     emptyFilter: (what: string): string => `No ${what.toLowerCase()} chats`,
     noMatch: (q: string): string => `No chat matches \u201c${q}\u201d`,
+    /** IDX-1497: chats the agents saved outside the app (a terminal, other apps) live on Projects ▸ Past chats; this page lists the app's own. */
+    pastChats: 'Chats from terminals and other apps',
     clearFilters: 'Clear search and filters',
     loadingArchived: 'Loading archived chats\u2026',
     messageHit: 'In a message',
@@ -10133,6 +10135,13 @@ export const SEARCH = {
     /** IDX-1327: a row that stands for several identical hits in one chat. */
     sameLine: (n: number) => (n === 1 ? '1 match' : `${n} matches`),
     filterHint: 'Tip: in:project and cli:grok narrow the search.',
+    /**
+     * IDX-1497: what a search matches, in plain words (read from `matchExpression` and the index above: every word, any order, the last
+     * word also as the start of a word, case and accents ignored; past chats from other apps match any of the words). Shown while typing.
+     */
+    howItMatches: 'Finds messages and replies that have all your words, in any order. The last word can be the start of a word.',
+    /** IDX-1497: what is never searched (said where a search finds nothing). */
+    notSearched: 'Not searched: what tools printed, such as command output and file contents.',
     noTerm: 'Add a word to search for.',
   },
 } as const;

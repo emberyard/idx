@@ -573,7 +573,7 @@ export function CommandPalette() {
       <div data-testid="palette-list" ref={listBox} data-fade={fade} onScroll={() => measureFade(true)} className="scroll-reveal edge-fade-y min-h-0 flex-1 overflow-y-auto overscroll-contain" style={{ maxHeight: `${LAYOUT.paletteListVh}vh` }}>
         {results.length === 0 && query.trim() ? (
           <div key={nudge} data-testid="palette-empty" data-nudge={nudge > 0 || undefined} className="px-4 py-2 motion-safe:data-nudge:animate-fade-in">
-            <EmptyState compact icon={SearchX} title={SETTINGS_SEARCH.copy.paletteEmpty(query.trim())} description={SETTINGS_SEARCH.copy.paletteEmptyHint} />
+            <EmptyState compact icon={SearchX} title={SETTINGS_SEARCH.copy.paletteEmpty(query.trim())} description={`${SETTINGS_SEARCH.copy.paletteEmptyHint} ${SEARCH.copy.notSearched}`} />
           </div>
         ) : (
         <Listbox id={LIST_ID} label="Results" titleFirst activeId={activeId} onActiveChange={setActive} onSelect={run} emptyText="No matches"
@@ -596,6 +596,8 @@ export function CommandPalette() {
         <span className="flex items-center gap-1"><Kbd keys="esc" /> Close</span>
         {searching ? <span data-testid="palette-searching" className="min-w-0 truncate">{SEARCH.copy.searching}</span> : null}
         {indexNote ? <span data-testid="palette-index-note" className="min-w-0 truncate">{indexNote}</span> : null}
+        {/* IDX-1497: while typing, one line says what a search matches (unless the index has something more pressing to say). */}
+        {!searching && !indexNote && query.trim() ? <span data-testid="palette-how" title={SEARCH.copy.howItMatches} className="min-w-0 truncate">{SEARCH.copy.howItMatches}</span> : null}
         </div>
         <span data-testid="palette-count" role="status" className="shrink-0 tabular-nums">{SEARCH.copy.resultCount(results.length)}</span>
       </footer>
