@@ -261,7 +261,6 @@ function AllChatsBody({ startProject, back }: { startProject: string | null; bac
   const projects = useIdx((s) => s.projects);
   const pendingArchive = useIdx((s) => s.pendingArchive);
   const profiles = useIdx((s) => s.profiles);
-  const archivedTotal = useIdx((s) => Object.values(s.archiveByProject).reduce((a, b) => a + b, 0));
   const waitingList = useWaitingChats();
   // What each waiting chat asks (or how it failed), for the row's second line and the preview.
   const asks = useMemo(() => new Map(waitingList.map((w) => [w.sessionId, w.attention?.summary ?? NEEDS_YOU.cause[w.cause]])), [waitingList]);
@@ -288,14 +287,15 @@ function AllChatsBody({ startProject, back }: { startProject: string | null; bac
   const settled = useSettledIds();
   const hideRev = useTryHideRev();
   const live = useMemo(() => liveItems({ sessions, projects, pendingArchive, profiles }, waiting, settled), [sessions, projects, pendingArchive, profiles, waiting, settled, hideRev]);
-  const archived = useArchivedItems(filter === 'archived', waiting);
+  // ticket 1504: always loaded, so the Archived tab's number is counted by the same rule as its list (it used to read a store total that ignored the filters).
+  const archived = useArchivedItems(true, waiting);
   const found = useMessageHits({ query, projectId, agent, accountId, since, hasFiles, needsYou: filter === 'needsYou' });
   const hits = found.map;
   const lines = found.lines;
   const pool = filter === 'archived' ? archived ?? [] : live;
   const list = useMemo(() => listChats(pool, { filter, projectId, agent, query, hits }, sort), [pool, filter, projectId, agent, query, hits, sort]);
   const order = useMemo(() => list.map((c) => c.id), [list]);
-  const counts = useMemo(() => { const n = filterCounts(live, projectId, agent); return { ...n, archived: archived?.length ?? archivedTotal }; }, [live, projectId, agent, archived, archivedTotal]);
+  const counts = useMemo(() => filterCounts(live, projectId, agent, { query, hits, archivedItems: archived }), [live, projectId, agent, query, hits, archived]);
   // A filter or search change never leaves hidden rows selected.
   useEffect(() => { setSel((s) => keepShown(s, order)); }, [order]);
   useEffect(() => { if (active >= list.length) setActive(Math.max(0, list.length - 1)); }, [list.length, active]);
@@ -387,7 +387,10 @@ function AllChatsBody({ startProject, back }: { startProject: string | null; bac
     }
     void actions.revealMessage({ projectId: h.projectId, sessionId: h.sessionId, messageId: h.messageId, ts: h.ts, term: query.trim() });
   };
-  const summary = C.summary(counts.all, counts.needsYou, live.filter((c) => c.working && (projectId === null || (projectId === NO_PROJECT ? c.quick : c.project.id === projectId))).length);
+  const projectName = projectId === null ? null : projectOptions.find((o) => o.id === projectId)?.label ?? null;
+  const scope = [projectName, agent ? CLI_MARK.products[agent] : null].filter(Boolean).join(', ');
+  const base = C.summary(counts.all, counts.needsYou, live.filter((c) => c.working && (projectId === null || (projectId === NO_PROJECT ? c.quick : c.project.id === projectId))).length);
+  const summary = scope ? C.scopeIn(base, scope) : base;
 
   return (
     <section aria-label={C.title} data-all-chats-page data-testid="all-chats-page"
@@ -396,6 +399,7 @@ function AllChatsBody({ startProject, back }: { startProject: string | null; bac
       <header className="flex flex-wrap items-end gap-x-4 gap-y-1">
         <h1 className="page-title text-foreground">{C.title}</h1>
         <p data-testid="all-chats-summary" className="pb-1 type-meta text-muted-foreground">{summary}</p>
+        {scope ? <Button size="sm" variant="quiet" data-testid="all-chats-show-all" onClick={clearAll}>{C.showAll}</Button> : null}
         {/* ticket 1497: chats run in a terminal or another app are on Projects ▸ Past chats; one quiet way there from the page people look on. */}
         <Tooltip label={RECALL.page.paletteHint}>
           <Button size="sm" variant="quiet" data-testid="all-chats-past" className="ml-auto" onClick={() => actions.openProjects('past')}>{C.pastChats}</Button>
@@ -408,6 +412,10 @@ function AllChatsBody({ startProject, back }: { startProject: string | null; bac
       </div>
       {/* Quiet text controls: the filters are tabs with counts; project, agent and sort are text menus (no boxes inside boxes). */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border" data-testid="all-chats-filters">
+        {/* ticket 1504: the project filter sits where the eye is, at the left of the tabs, and one click removes it. */}
+        {projectName ? (
+          <Button size="sm" variant="secondary" data-testid="all-chats-project-chip" aria-label={C.removeFilter(projectName)} onClick={() => setProjectId(null)}>{projectName}<X aria-hidden /></Button>
+        ) : null}
         <Tabs variant="underline" idBase="all-chats" label={C.filterLabel} value={filter} onValueChange={(f: AllChatsFilter) => { setFilter(f); setActive(0); }}
           items={ALL_CHATS.filters.map((f) => ({ value: f, label: C.filters[f], testId: `all-chats-filter-${f}`, ...(counts[f] > 0 && f !== 'all' ? { badge: counts[f] } : {}) }))} />
         <span className="ml-auto flex items-center gap-1 pb-1">
@@ -466,7 +474,7 @@ function AllChatsBody({ startProject, back }: { startProject: string | null; bac
           {list.length === 0 ? (
             filter === 'archived' && archived === null ? <p role="status" className="p-6 type-meta text-muted-foreground">{C.loadingArchived}</p> : (
               <EmptyState variant="page" icon={query.trim() ? SearchX : MessagesSquare}
-                title={query.trim() ? C.noMatch(query.trim()) : anyNarrowing ? C.emptyFilter(filterWord) : C.empty}
+                title={query.trim() ? C.noMatch(query.trim()) : scope ? C.emptyIn(filter === 'all' ? null : filterWord, scope) : anyNarrowing ? C.emptyFilter(filterWord) : C.empty}
                 description={query.trim() ? SEARCH.copy.notSearched : anyNarrowing ? null : C.emptyHint}
                 {...(anyNarrowing ? { action: <Button size="sm" variant="secondary" onClick={clearAll}>{C.clearFilters}</Button> } : {})} />
             )
@@ -487,9 +495,12 @@ function AllChatsBody({ startProject, back }: { startProject: string | null; bac
             {keysFor('chats.go') ? <span className="ml-auto">{formatShortcut(keysFor('chats.go')!)} {C.title}</span> : null}
           </footer>
         </div>
-        <div className="hidden min-h-0 w-96 shrink-0 @6xl:flex @6xl:flex-col @7xl:w-lg">
-          <PreviewPane c={current} asks={current ? asks.get(current.id) : undefined} now={now} onOpen={(mode) => open(active, { metaKey: mode === 'newWindow' })} />
-        </div>
+        {/* ticket 1504: with nothing in the list there is nothing to preview, so no empty box. */}
+        {list.length > 0 ? (
+          <div className="hidden min-h-0 w-96 shrink-0 @6xl:flex @6xl:flex-col @7xl:w-lg">
+            <PreviewPane c={current} asks={current ? asks.get(current.id) : undefined} now={now} onOpen={(mode) => open(active, { metaKey: mode === 'newWindow' })} />
+          </div>
+        ) : null}
       </div>
       {confirm ? (
         <BulkArchiveConfirm ids={confirm} working={plan.workingLeft} onCancel={() => setConfirm(null)}

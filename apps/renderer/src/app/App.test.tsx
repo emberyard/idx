@@ -31,6 +31,20 @@ describe('App', () => {
     // IDX-1163: a main window opens on the Inbox, not on the chat; the project's chat is one click on its tab.
     expect(screen.getByTestId('inbox-page')).toBeInTheDocument();
   });
+  it('ticket 1504: All chats is not a chat, so the chat Details column is not drawn beside it and is back with the chat', async () => {
+    mockMatchMedia(() => true);
+    const store = createIdxStore('w1');
+    render(<App client={populated()} store={store} />);
+    await waitFor(() => expect(document.querySelector('[data-project-row]')).not.toBeNull());
+    act(() => { store.setState({ view: 'chat', activeProjectId: 'p1', rightPanel: { open: true, tab: 'info' } }); });
+    await waitFor(() => expect(document.querySelector('[data-details-column]')).not.toBeNull());
+    act(() => { store.setState({ view: 'chats' }); });
+    await waitFor(() => expect(document.querySelector('[data-details-column]')).toBeNull());
+    expect(await screen.findByTestId('all-chats-page')).toBeInTheDocument();
+    expect(store.getState().rightPanel.open).toBe(true);
+    act(() => { store.setState({ view: 'chat' }); });
+    await waitFor(() => expect(document.querySelector('[data-details-column]')).not.toBeNull());
+  });
   it('boot error offers retry', async () => {
     let fail = true;
     const client = createFakeHost({ 'project.list': () => (fail ? Promise.reject(new Error('ECONNREFUSED')) : []) });

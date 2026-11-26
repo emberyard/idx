@@ -313,12 +313,13 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
         topBar={<TopBar />}
         sidebar={<Sidebar />}
         main={<>{shown === 'projects' || shown === 'archive' ? <ProjectsPage /> : shown === 'home' ? <InboxPage /> : shown === 'chats' ? <Suspense fallback={<LazyFallback />}><LazyAllChatsPage /></Suspense> : shown === 'activity' ? <Suspense fallback={<LazyFallback />}><ActivityPage /></Suspense> : shown === 'memory' ? <Suspense fallback={<LazyFallback />}><MemoryPage /></Suspense> : shown === 'scheduled' ? <Suspense fallback={<LazyFallback />}><ScheduledPage /></Suspense> : shown === 'outputs' ? <Suspense fallback={<LazyFallback />}><OutputsPage /></Suspense> : shown === 'tiles' ? <Suspense fallback={<LazyFallback />}><TilesView /></Suspense> : <><ChatColumns />{drawerOpen ? <LazySlot label="Loading terminal"><LazyTerminalDrawer /></LazySlot> : null}</>}{view === 'settings' ? <LazySlot label="Loading settings"><LazySettingsShell /></LazySlot> : null}</>}
-        panel={projectId ? (
+        // ticket 1504: All chats is not a chat, so the chat's panel and Details stay away from it; they are still open when the person returns to the chat.
+        panel={projectId && shown !== 'chats' ? (
           <ErrorBoundary label="This panel">
             <RightPanel views={paneViews(projectId)} />
           </ErrorBoundary>
         ) : null}
-        details={projectId ? (
+        details={projectId && shown !== 'chats' ? (
           <ErrorBoundary label="Details">
             <DetailsColumn views={paneViews(projectId)} />
           </ErrorBoundary>

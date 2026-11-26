@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { makeAttention, makeProject, makeSession } from '../test/fixtures';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
+import { createActions } from '../store/actions';
 import { AllChatsPage } from './AllChatsPage';
 
 const now = Date.now();
@@ -98,5 +99,57 @@ describe('ticket 1264 All chats page', () => {
     const { user, store } = renderWithIdx(<AllChatsPage />, { state });
     await user.keyboard('{ArrowDown}{Enter}');
     await waitFor(() => expect(store.getState().view).toBe('chat'));
+  });
+
+  describe('ticket 1504: one count, one meaning', () => {
+    const archivedOf = (id: string, projectId: string) => makeSession({ id, projectId, title: `Old ${id}`, titleSource: 'user', archived: true, lastEventAt: now, lastActivityAt: now, createdAt: now - 1 });
+    const archivedRows = [archivedOf('a1', 'p1'), archivedOf('a2', 'p1'), archivedOf('a3', 'p1'), archivedOf('a4', 'p2'), archivedOf('a5', 'p2')];
+    const client = () => createFakeHost({ 'session.list': () => archivedRows, 'project.list': () => Object.values(projects) } as never);
+
+    it('the Archived badge counts what its list shows with the project filter on, and again after the filter is removed', async () => {
+      const { user } = renderWithIdx(<AllChatsPage />, { state: { ...state, chatsFor: 'p2' }, client: client() });
+      const tab = screen.getByTestId('all-chats-filter-archived');
+      await waitFor(() => expect(tab).toHaveTextContent('2'));
+      await user.click(tab);
+      await waitFor(() => expect(shown()).toEqual(expect.arrayContaining(['a4', 'a5'])));
+      expect(shown()).toHaveLength(2);
+      expect(tab).toHaveTextContent('2');
+      await user.click(screen.getByTestId('all-chats-show-all'));
+      await waitFor(() => expect(screen.getByTestId('all-chats-filter-archived')).toHaveTextContent('5'));
+    });
+    it('the header says what it counts while a project filter is on, with a chip and one click to show all chats', async () => {
+      const { user } = renderWithIdx(<AllChatsPage />, { state: { ...state, chatsFor: 'p2' }, client: client() });
+      expect(screen.getByTestId('all-chats-summary')).toHaveTextContent('6 chats in billing');
+      const chip = screen.getByTestId('all-chats-project-chip');
+      expect(chip).toHaveTextContent('billing');
+      await user.click(screen.getByTestId('all-chats-show-all'));
+      expect(screen.getByTestId('all-chats-summary')).toHaveTextContent('12 chats');
+      expect(screen.getByTestId('all-chats-summary')).not.toHaveTextContent(' in ');
+      expect(screen.queryByTestId('all-chats-project-chip')).toBeNull();
+      expect(screen.queryByTestId('all-chats-show-all')).toBeNull();
+    });
+    it('removing the chip removes only the project filter', async () => {
+      const { user } = renderWithIdx(<AllChatsPage />, { state: { ...state, chatsFor: 'p2' }, client: client() });
+      await user.click(screen.getByTestId('all-chats-project-chip'));
+      expect(shown()).toHaveLength(12);
+    });
+    it('an empty list names the filter that emptied it and draws no preview box', async () => {
+      const { user } = renderWithIdx(<AllChatsPage />, { state: { ...state, chatsFor: 'p2' }, client: createFakeHost({ 'session.list': () => [], 'project.list': () => Object.values(projects) } as never) });
+      expect(document.querySelector('[data-all-chats-preview]')).not.toBeNull();
+      await user.click(screen.getByTestId('all-chats-filter-archived'));
+      expect(await screen.findByText('No archived chats in billing')).toBeInTheDocument();
+      expect(document.querySelector('[data-all-chats-preview]')).toBeNull();
+    });
+    it('opening from a project or from the sidebar line always starts on All, never on the last tab used', async () => {
+      const { store, client: host } = renderWithIdx(<AllChatsPage />, { state: { ...state, view: 'home' as const } });
+      const actions = createActions(host, store);
+      actions.openAllChats(null, 'settled');
+      expect(store.getState().chatsStartFilter).toBe('settled');
+      actions.openAllChats('p2');
+      expect(store.getState().chatsStartFilter).toBeNull();
+      actions.openAllChats();
+      expect(store.getState().chatsStartFilter).toBeNull();
+      expect(await screen.findByTestId('all-chats-filter-all')).toHaveAttribute('aria-selected', 'true');
+    });
   });
 });
