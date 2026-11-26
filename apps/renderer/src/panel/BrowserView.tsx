@@ -249,6 +249,9 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
   // Keys pressed while the page itself has focus come from main (it takes them before the page and the app menu).
   useEffect(() => api.onUi((e) => {
     if (e.projectId !== projectId || e.tabId !== active?.id) return;
+    // Pane groups: the Browser and Reports views of a project can both be mounted and share the tab in front. A toggle is answered only by
+    // the view that shows that page (two answers turned ⌘⇧J into on-then-off); All tabs opens the list in whichever view draws it.
+    if (otherKind && (e.action === 'maximize' || e.action === 'annotate')) return;
     if (e.action === 'find') openFind();
     else if (e.action === 'address') { addressRef.current?.focus(); addressRef.current?.select(); }
     else if (e.action === 'device') toggleDevice();
@@ -257,7 +260,7 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
     else if (e.action === 'maximize') { if (!onlyTab) actions.toggleMaximizePanel(); }
     // ticket 53: ⌘W in the page closes this tab (the panel's focus chain); a pop-out window closes itself.
     else if (e.action === 'close') { if (onlyTab) preload().closeThisWindow(); else void actions.closeFocused('panel'); }
-  }), [api, projectId, active?.id, openFind, toggleDevice, onlyTab, actions]);
+  }), [api, projectId, active?.id, otherKind, openFind, toggleDevice, onlyTab, actions]);
   // ticket 53: ⌘W with the panel in focus closes the tab in front (⌘⇧T reopens its URL); the last one takes the panel along.
   const closeActive = useRef<() => Promise<PanelCloseResult>>(async () => 'none');
   closeActive.current = async () => {

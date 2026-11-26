@@ -673,6 +673,20 @@ describe('ticket 76: many browser tabs', () => {
       expect(c.store.getState().panelMaximized).toBe(false); // nothing remembered for p2
     });
 
+    it('the Browser and Reports views both mounted (pane groups): ⌘⇧J from a site page goes full width once, not on-then-off', async () => {
+      const { useBrowserLayout } = await import('./browserLayout');
+      act(() => useBrowserLayout.setState({ byProject: {} }));
+      const uis: ((e: { projectId: string; tabId: string; action: 'maximize' }) => void)[] = [];
+      vi.mocked(pm().browser.onUi).mockImplementation((cb) => { uis.push(cb as (typeof uis)[number]); return () => {}; });
+      const pushes: ((s: BrowserState) => void)[] = [];
+      vi.mocked(pm().browser.onState).mockImplementation((_p, cb) => { pushes.push(cb); return () => {}; });
+      const opened = { rightPanel: { open: true, tab: 'browser' as const }, activeProjectId: 'p1' };
+      const a = renderWithIdx(<><BrowserView projectId="p1" /><BrowserView projectId="p1" kind="reports" /></>, { state: opened as never });
+      act(() => { for (const p of pushes) p(state([tab()])); });
+      act(() => { for (const u of [...uis]) u({ projectId: 'p1', tabId: 't1', action: 'maximize' }); });
+      expect(a.store.getState().panelMaximized).toBe(true);
+    });
+
     it('IDX-1374: the ⋯ control at the strip end (2+ tabs) closes all tabs at once (no confirm) with one Undo; side list has it too', async () => {
       const { useBrowserLayout } = await import('./browserLayout');
       act(() => useBrowserLayout.setState({ byProject: {} }));
