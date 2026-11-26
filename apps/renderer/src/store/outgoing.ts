@@ -109,5 +109,17 @@ export function saveFailedOutgoing(windowId: string, map: OutgoingMap): void {
   try {
     if (Object.keys(failed).length === 0) s.removeItem(failedKey(windowId));
     else s.setItem(failedKey(windowId), JSON.stringify(failed));
-  } catch { /* storage full or blocked: the bubble still shows for this run */ }
+  } catch {
+    // Storage full or blocked: the bubble still shows for this run. The OLD list must not stay stored as if it were current (a bubble
+    // sent since would come back as Not sent after a reload and be sent twice), so it is removed, then the largest bubbles are left
+    // out one by one until the rest fits.
+    try { s.removeItem(failedKey(windowId)); } catch { return; }
+    const rows = Object.entries(failed).flatMap(([k, list]) => (list ?? []).map((o) => [k, o] as const)).sort((a, b) => b[1].text.length - a[1].text.length);
+    while (rows.length > 1) {
+      rows.shift();
+      const fit: Record<string, Outgoing[]> = {};
+      for (const [k, o] of rows) (fit[k] ??= []).push(o);
+      try { s.setItem(failedKey(windowId), JSON.stringify(fit)); return; } catch { /* still too big: leave out the next largest */ }
+    }
+  }
 }

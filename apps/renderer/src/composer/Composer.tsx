@@ -517,6 +517,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const editDraft = async () => {
     const cur = editingRef.current;
     if (cur) { void preload().openInEditor(cur.path, editor.choice); return; }
+    const chars = Array.from(text).length; // the host's limit counts characters, not UTF-16 units
+    if (chars > DRAFT_EDIT.maxChars) { toast({ title: DRAFT_EDIT.copy.couldNotOpen, description: DRAFT_EDIT.copy.tooLong(chars, DRAFT_EDIT.maxChars), tone: 'warning' }); return; }
     try {
       const f = await client.call('draft.editCreate', { text });
       const next = { id: f.id, path: f.path, mtime: f.mtimeMs };

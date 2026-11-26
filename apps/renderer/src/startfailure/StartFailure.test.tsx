@@ -76,7 +76,7 @@ describe('ticket 531: the shared failure screen, one exit at a time', () => {
     expect(exits()).toEqual(['retry', 'fix', 'cli', 'back', 'copy']);
     expect(client.calls.some((c) => c.method === 'session.startInFolder')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: START_FAILURE.kinds['no-copy'].fixLabel }));
-    await waitFor(() => expect(client.calls.filter((c) => c.method === 'session.startInFolder')).toEqual([{ method: 'session.startInFolder', params: { id: 'bad' } }]));
+    await waitFor(() => expect(client.calls.filter((c) => c.method === 'session.startInFolder')).toEqual([{ method: 'session.startInFolder', params: { sessionId: 'bad' } }]));
     expect(onRetry).not.toHaveBeenCalled();
   });
 

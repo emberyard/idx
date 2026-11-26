@@ -10636,6 +10636,8 @@ export const SHELL_MODE = {
     firstUseRun: 'Run it',
     firstUseCancel: 'Cancel',
     needsChat: 'Send a first message to start this chat, then ! commands run here.',
+    /** A command over `commandMaxChars`: refused before it is sent, with the limit in words. */
+    tooLong: (chars: number, max: number) => `This command is ${chars.toLocaleString('en-US')} characters long. A command can be at most ${max.toLocaleString('en-US')}; put a long script in a file and run that.`,
     /** IDX-1183 (UX-28): the inline way out of that dead end. */
     sendAsMessage: 'Send as message',
     toolbarHint: 'The agent reads the output with your next message',
@@ -10683,6 +10685,8 @@ export const DRAFT_EDIT = {
     couldNotOpen: "Couldn't open the editor",
     couldNotOpenDetail: 'Pick another in Settings \u25b8 Chats \u25b8 Links and files, or the text stays here.',
     fileGone: 'The file was removed, so editing ended.',
+    /** A draft over `maxChars`: said before trying, the text stays in the box. */
+    tooLong: (chars: number, max: number) => `This draft is ${chars.toLocaleString('en-US')} characters long. The editor takes at most ${max.toLocaleString('en-US')}, so the text stays here.`,
   },
 } as const;
 

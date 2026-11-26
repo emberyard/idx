@@ -138,9 +138,8 @@ describe('IDX-1520 after a failed first send', () => {
     expect(store.getState().composerAttach?.paths).toEqual(['/tmp/idx-1520.png']);
   });
 
-  // FS-6: Retry that meets a missing / signed-out CLI takes the bubble away and puts only the TEXT back (actions.ts retryOutgoing):
-  // the pictures and files of that message are lost. The first-send path (sendInner) does hand them back.
-  it.fails('FS-6: Retry that finds the CLI gone hands the picture back with the text', async () => {
+  // FS-6 was: Retry that met a missing / signed-out CLI took the bubble away and put only the TEXT back; the pictures and files were lost.
+  it('FS-6: Retry that finds the CLI gone hands the picture back with the text', async () => {
     const host = schemaHost();
     host.handlers['session.send'] = () => Promise.reject(new Error('The agent stopped.'));
     const { store, actions } = setup('project', host);
@@ -197,9 +196,9 @@ describe('IDX-1520 a Not sent bubble across a reload', () => {
     expect(loadFailedOutgoing('w-reload').k?.[0]?.text).toBe(text);
   });
 
-  // FS-8: when the new list does not fit in local storage, setItem throws, the error is swallowed and the OLD list stays stored, so a
-  // bubble that was sent since comes back after a reload as Not sent (Retry would send it twice), and the new one is not kept.
-  it.fails('FS-8: storage full: a reload never brings back a bubble that was already sent', () => {
+  // FS-8 was: when the new list did not fit in local storage, the OLD list stayed stored, so a bubble sent since came back after a reload
+  // as Not sent (Retry would send it twice). Now the old list is removed and what fits is kept.
+  it('FS-8: storage full: a reload never brings back a bubble that was already sent', () => {
     saveFailedOutgoing('w-full', { k: [bubble('old', 'sent since')] });
     const real = Storage.prototype.setItem;
     const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
@@ -211,12 +210,25 @@ describe('IDX-1520 a Not sent bubble across a reload', () => {
     } finally { spy.mockRestore(); }
     expect(loadFailedOutgoing('w-full').k?.map((b) => b.id) ?? []).not.toContain('old');
   });
+
+  it('FS-8: storage full with several bubbles: the largest is left out, the rest still come back', () => {
+    const real = Storage.prototype.setItem;
+    const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
+      if (value.length > 1_000_000) throw new DOMException('quota', 'QuotaExceededError');
+      return real.call(this, key, value);
+    });
+    try {
+      saveFailedOutgoing('w-full2', { k: [bubble('small', 'hi'), bubble('huge', 'y'.repeat(2_000_000))], j: [bubble('other', 'there')] });
+    } finally { spy.mockRestore(); }
+    const back = loadFailedOutgoing('w-full2');
+    expect([...(back.k ?? []), ...(back.j ?? [])].map((b) => b.id).sort()).toEqual(['other', 'small']);
+  });
 });
 
 describe('IDX-1520 other composer sends: what the person reads when a limit is hit', () => {
-  // FS-14: `!` shell mode over SHELL_MODE.commandMaxChars: on dev the toast no longer shows the schema words, but it says only the generic
-  // "Try again ...", which can never help: the person is not told the command is too long (actions.ts runShell).
-  it.fails('FS-14: a `!` command over the limit says it is too long', async () => {
+  // FS-14 was: a `!` command over SHELL_MODE.commandMaxChars said only the generic "Try again ...". Now it is refused before sending,
+  // with the limit in words.
+  it('FS-14: a `!` command over the limit says it is too long', async () => {
     const host = schemaHost();
     host.handlers['session.runShell'] = (p) => checked('session.runShell', { id: (p as { sessionId: string }).sessionId, command: (p as { command: string }).command }, () => ({ messageId: 'm' }) as never);
     const { actions } = setup('project', host);
@@ -225,5 +237,6 @@ describe('IDX-1520 other composer sends: what the person reads when a limit is h
     const said = (useToasts.getState() as unknown as { items: { title: string; description?: string }[] }).items.map((t) => `${t.title} ${t.description ?? ''}`).join(' | ');
     expect(said).not.toMatch(/Too big|expected string|-> at /);
     expect(said).toMatch(/too long|shorter|characters/i);
+    expect(host.calls.some((c) => c.method === 'session.runShell')).toBe(false);
   });
 });

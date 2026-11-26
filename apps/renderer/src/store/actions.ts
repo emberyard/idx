@@ -1,7 +1,7 @@
 import { draftPartsOf } from '../composer/paste';
 import { nameHintOf } from '@idx/protocol/name-hint';
 import type { AllChatsFilter } from '#config';
-import { LIBRARY, OUTPUTS } from '#config';
+import { LIBRARY, OUTPUTS, SHELL_MODE } from '#config';
 import { AGENT_CHOICE_LABEL, CLOSE_MANY, EDIT_PROMPT, OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, OPENCODE_CLI, KIMI_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK, LAST_USED, AGENT_PRESENCE, agyPermissionModes } from '#config';
 import { markChatSwitch } from '../obs/obs';
 import { normalizeProjectsTab, resolveSettingsTarget, type Reveal, type SettingsTarget } from '../settings/routes';
@@ -2194,7 +2194,15 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
           if (!cur || cur.state !== 'failed') continue;
           const r = await resendOutgoing(at, cur, false);
           if (!r.sent) {
-            if (r.kept !== true) set((s) => ({ composerPut: putBack(at, cur!.text, s.composerPut?.nonce), composerFocus: s.composerFocus + 1 }));
+            // Signed out / CLI missing took the bubble off the screen: its text AND its pictures and files go back to the box.
+            if (r.kept !== true) {
+              const lost = cur;
+              set((s) => ({
+                composerPut: putBack(at, lost.text, s.composerPut?.nonce),
+                composerFocus: s.composerFocus + 1,
+                ...(lost.attachments.length > 0 ? { composerAttach: { paths: lost.attachments.map((a) => a.path), nonce: (s.composerAttach?.nonce ?? 0) + 1 } } : {}),
+              }));
+            }
             return r;
           }
           last = r;
@@ -2370,6 +2378,11 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       () => ({ lines: [], reason: 'failed' as const, truncated: false }),
     ),
     async runShell(sessionId, command) {
+      const chars = Array.from(command).length; // the host's limit counts characters, not UTF-16 units
+      if (chars > SHELL_MODE.commandMaxChars) {
+        toast({ title: "The command didn't run", description: SHELL_MODE.copy.tooLong(chars, SHELL_MODE.commandMaxChars), tone: 'warning' });
+        return false;
+      }
       try {
         await client.call('session.runShell', { sessionId, command });
         return true;
