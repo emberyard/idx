@@ -114,7 +114,7 @@ describe('ticket 115: Claude chats as a terminal', () => {
     expect(views.find((v) => v.getAttribute('data-id') === 'tc')).toHaveAttribute('data-auto', 'true');
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toHaveLength(1);
     expect(screen.getByRole('radiogroup', { name: 'Show this chat as' })).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: 'Claude agent' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: 'Terminal' })).toHaveAttribute('aria-checked', 'true');
   });
 
   it('IDX-429: a Gemini terminal chat stays a shell until Continue and says Interrupted: Continue', async () => {
@@ -134,7 +134,7 @@ describe('ticket 115: Claude chats as a terminal', () => {
     const { user, store } = renderWithIdx(<ChatView />, {
       state: { ...base, sessions: { s2: s }, activeSessionByProject: { p1: 's2' }, messagesLoad: { s2: { status: 'ready', error: null } } },
     });
-    await user.click(await screen.findByRole('radio', { name: 'Claude agent' }));
+    await user.click(await screen.findByRole('radio', { name: 'Terminal' }));
     await waitFor(() => expect(chatTerminalTab(store.getState(), 'p1', 's2')).toBeDefined());
     expect(await screen.findByTestId('chat-terminal')).toBeInTheDocument();
   });

@@ -484,11 +484,15 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       ) : null}
       {/* Needs you (an approval, a question, an error) owns the header. A finished reply is still your turn to type, and Chat | CLI stays: it is the switch for every CLI that can hand off. */}
       {/* Fixed slot. The status pill and this control both stay: dropping the control made the icons jump between chats. A waiting chat dims it. The reason sits on a wrapper, because a disabled button does not receive hover. The dim is the shared disabled opacity over the full ink, so it is measurably weaker than the live control and stays above the 3:1 icon floor in both themes (the muted ink at that opacity falls under it on a light header). */}
-      {/* ticket 1259 (header): in the bar the switch shows only while the chat is shown as its terminal (the way back, ⌘⇧.).
-          Showing it as a terminal is ⋯ ▸ Show terminal (chatActions `showTerminal`), so the bar's right zone is the panels and ⋯. */}
-      {/* ticket 1273: a chat group's header is narrow: like the bar, it shows the switch only while the chat is shown as its terminal (⋯ has Show terminal). */}
-      {toggle.state !== 'hidden' && ((!inBar && !multi) || chatTerm) ? (
-        inBar || multi ? (
+      {/* The window's bar and a single chat's header show the worded switch (Chat | Terminal), so it says which view is in front. A chat group's
+          header is narrow: it keeps the icon, shown only while the chat is shown as its terminal (⋯ has Show terminal). */}
+      {agyChat && !multi ? (
+        <Segmented<ChatSurface> label={CHAT_TERMINAL.copy.label} className={cn('shrink-0 flex-nowrap', noDrag)} value="terminal"
+          options={[{ value: 'chat', label: CHAT_TERMINAL.copy.chatLabel, hint: CHAT_TERMINAL.copy.terminalOnly(AGENT_CHOICE_LABEL.antigravity), disabled: true }, { value: 'terminal', label: CHAT_TERMINAL.copy.terminalLabel, hint: CHAT_TERMINAL.copy.terminalOnly(AGENT_CHOICE_LABEL.antigravity) }]}
+          onValueChange={() => undefined} />
+      ) : null}
+      {!agyChat && toggle.state !== 'hidden' && (!multi || chatTerm) ? (
+        multi ? (
           <Tooltip label={terminalHold && !chatTerm ? terminalHold : chatTerm ? TOP_BAR.copy.toChat : TOP_BAR.copy.toCli(cliName)} side="bottom">
             <span className="inline-flex shrink-0" data-terminal-hold={terminalHold !== null && !chatTerm ? '' : undefined}>
               <IconButton label={chatTerm ? TOP_BAR.copy.toChat : TOP_BAR.copy.toCli(cliName)} size="sm" variant="quiet" data-testid="chat-cli-toggle" aria-pressed={chatTerm !== null && chatTerm !== undefined}
@@ -498,8 +502,8 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
             </span>
           </Tooltip>
         ) : (
-        <Segmented<ChatSurface> label="Show this chat as" className={cn('shrink-0 flex-nowrap', noDrag)} value={chatTerm ? 'terminal' : 'chat'}
-          options={[{ value: 'chat', label: CHAT_TERMINAL.copy.chatLabel, hint: CHAT_TERMINAL.copy.chatHint }, { value: 'terminal', label: CHAT_TERMINAL.copy.cliLabel(cliName), hint: terminalHold && !chatTerm ? terminalHold : toggle.hint, disabled: terminalHold !== null && !chatTerm }]}
+        <Segmented<ChatSurface> label={CHAT_TERMINAL.copy.label} className={cn('shrink-0 flex-nowrap', noDrag)} value={chatTerm ? 'terminal' : 'chat'}
+          options={[{ value: 'chat', label: CHAT_TERMINAL.copy.chatLabel, hint: CHAT_TERMINAL.copy.chatHint }, { value: 'terminal', label: CHAT_TERMINAL.copy.terminalLabel, hint: terminalHold && !chatTerm ? terminalHold : toggle.hint, disabled: terminalHold !== null && !chatTerm }]}
           onValueChange={switchSurface} />
         )
       ) : null}

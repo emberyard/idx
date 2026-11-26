@@ -60,7 +60,7 @@ describe('IDX-1215 D14: the terminal control keeps its place', () => {
     renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: waiting }, permissions: { s1: [{ id: 'p', sessionId: 's1', tool: 'Bash', input: { command: 'git push' }, suggestions: [], ts: 1 }] } } });
     const group = within(screen.getByRole('banner', { name: 'Chat' })).getByRole('radiogroup', { name: 'Show this chat as' });
     expect(group).not.toHaveClass('invisible');
-    const cli = within(group).getByRole('radio', { name: CHAT_TERMINAL.copy.cliLabel('Claude') });
+    const cli = within(group).getByRole('radio', { name: CHAT_TERMINAL.copy.terminalLabel });
     expect(cli).toHaveAttribute('aria-disabled', 'true');
     expect(cli).not.toHaveAttribute('title');
     expect(cli.getAttribute('aria-description')).toMatch(/\S/);
@@ -80,20 +80,33 @@ describe('IDX-1215 D14: the terminal control keeps its place', () => {
       }
     }
   });
-  it('IDX-1259: in the top bar a chat shown as a chat has no terminal icon (Show terminal is in ⋯, dimmed with its reason)', () => {
+  it('in the top bar a chat shown as a chat has the worded switch: Chat (picked) | Terminal, dimmed with its reason while the chat waits on you', () => {
     const slot = document.createElement('div');
     document.body.appendChild(slot);
     useHeaderSlot.getState().setEl(slot);
     try {
       const gem = makeSession({ ...s1, kind: 'gemini', status: 'needs_you', providerSessionId: 'gemini:abc', profileId: 'gemini' });
       renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: gem }, profiles: [makeProfile({ id: 'gemini', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' })] } });
-      expect(slot.querySelector('[data-terminal-hold]')).toBeNull();
-      expect(slot.querySelector('[data-testid="chat-cli-toggle"], [data-testid="chat-cli-slot"]')).toBeNull();
+      expect(slot.querySelector('[data-testid="chat-cli-toggle"]')).toBeNull();
+      const group = within(slot).getByRole('radiogroup', { name: CHAT_TERMINAL.copy.label });
+      expect(within(group).getByRole('radio', { name: CHAT_TERMINAL.copy.chatLabel })).toHaveAttribute('aria-checked', 'true');
+      const term = within(group).getByRole('radio', { name: 'Terminal' });
+      expect(term).toHaveAttribute('aria-disabled', 'true');
+      expect(term.getAttribute('aria-description')).toMatch(/\S/);
       expect(within(slot).getByRole('button', { name: 'More chat actions' })).toBeInTheDocument();
     } finally {
       useHeaderSlot.getState().setEl(null);
       slot.remove();
     }
+  });
+  it('an Antigravity chat (terminal only) shows Terminal picked and Chat dimmed with the reason', () => {
+    const agy = makeSession({ ...s1, kind: 'gemini', providerSessionId: 'agy:abc', profileId: 'agy' });
+    renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: agy }, profiles: [makeProfile({ id: 'agy', label: 'Antigravity', provider: 'gemini', kind: 'antigravity-default' } as never)] } });
+    const group = within(screen.getByRole('banner', { name: 'Chat' })).getByRole('radiogroup', { name: CHAT_TERMINAL.copy.label });
+    expect(within(group).getByRole('radio', { name: 'Terminal' })).toHaveAttribute('aria-checked', 'true');
+    const chat = within(group).getByRole('radio', { name: CHAT_TERMINAL.copy.chatLabel });
+    expect(chat).toHaveAttribute('aria-disabled', 'true');
+    expect(chat).toHaveAttribute('aria-description', CHAT_TERMINAL.copy.terminalOnly('Antigravity'));
   });
   it('a failed chat keeps the same switch', () => {
     renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: makeSession({ ...s1, status: 'error' }) }, attention: [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'error', since: 1, summary: 'Stopped' })] } });

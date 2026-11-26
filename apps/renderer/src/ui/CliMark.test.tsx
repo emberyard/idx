@@ -235,8 +235,9 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
       expect(tray).toBeTruthy();
       expect(tray!.className).toContain('gap-0.5');
       expect(within(row).queryByRole('img', { name: /^Runs on / })).toBeNull();
-      // IDX-1259: the terminal switch is in ⋯ (Show terminal) while the chat shows as a chat: no icon, no empty slot in the bar.
+      // The bar carries the worded Chat | Terminal switch (it says which view is in front), never a bare terminal icon.
       expect(row.querySelector('[data-testid="chat-cli-slot"], [data-testid="chat-cli-toggle"]')).toBeNull();
+      expect(within(row).getByRole('radiogroup', { name: 'Show this chat as' })).toBeInTheDocument();
       for (const btn of [screen.getByRole('button', { name: 'More chat actions' })]) {
         expect(btn).toHaveAttribute('data-size', 'md');
         expect(btn.className).toContain('size-control');

@@ -14329,8 +14329,12 @@ export const CHAT_TERMINAL = {
     /** IDX-925: the header switch shows the same conversation in the chat view or in the CLI's own terminal; the label names the CLI so it never reads as "open a terminal". */
     chatLabel: 'Chat',
     chatHint: 'This conversation in the chat view',
-    cliLabel: (name: string): string => `${name} agent`,
+    /** The switch's second half: the same conversation in the agent's own terminal (which agent is in the hint). */
+    terminalLabel: 'Terminal',
+    label: 'Show this chat as',
     hint: (cli: string): string => `Continue this same conversation in the ${cli} agent's own terminal`,
+    /** A chat that only runs in its agent's own terminal: the Chat half is dimmed with this reason. */
+    terminalOnly: (cli: string): string => `${cli} runs only in its own terminal`,
     notStarted: 'After the first reply',
     working: 'Wait for the reply to finish',
     needsYou: 'Answer the approval first',
