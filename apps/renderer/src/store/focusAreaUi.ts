@@ -42,3 +42,13 @@ export function holdPanelFocus(): boolean {
 export function noteNothing(what: 'close' | 'open'): void {
   toast({ title: what === 'close' ? FOCUS_KEYS.nothingToClose : FOCUS_KEYS.nothingToOpen, tone: 'neutral', durationMs: FOCUS_KEYS.noteMs });
 }
+
+/**
+ * ⌘T in the terminal area: the new terminal takes focus as soon as its input is on the page. The tab it replaces in front is taken off the page,
+ * which would otherwise drop focus and send it to the message box (the next ⌘T would then make a chat, not a terminal).
+ */
+export function focusNewTerminal(id: string, frames: number = FOCUS_KEYS.newItemFrames): void {
+  const el = document.querySelector<HTMLElement>(`[data-close-pane="panel"] #terminal-panel-${CSS.escape(id)} textarea`);
+  if (el) { el.focus({ preventScroll: true }); return; }
+  if (frames > 0) requestAnimationFrame(() => focusNewTerminal(id, frames - 1));
+}

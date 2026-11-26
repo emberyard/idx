@@ -43,7 +43,7 @@ import { chatOptionsForProject, rememberChatOptions } from '../composer/chatOpti
 import { paneKey, usePaneStore } from '../panes/paneStore';
 import { allPanes, closePane, hasPane } from '../panes/paneLayout';
 import { closePanelTab, type CloseStep, type FocusPane, nextClose, notePane } from './closeFocused';
-import { focusAreaItem, holdPanelFocus, noteNothing } from './focusAreaUi';
+import { focusAreaItem, focusNewTerminal, holdPanelFocus, noteNothing } from './focusAreaUi';
 import { newTarget } from './newByFocus';
 import { applyManualOrder, moveWithin, pruneManual, type MoveTo } from '../sidebar/manualOrder';
 import { nextWaiting, prevWaiting } from './needsYou';
@@ -1538,8 +1538,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const target = newTarget(s, pane, kind);
       const pid = s.activeProjectId;
       if (target === 'none') noteNothing('open');
-      else if (target === 'terminal') await api.openTerminal();
-      else if (target === 'browser' && pid) { preload().browser.newTab(pid); set({ rightPanel: { open: true, tab: 'browser' } }); }
+      else if (target === 'terminal') {
+        // From the panel's terminals the new tab takes focus (the panel holds it meanwhile); from the drawer focus stays in the drawer.
+        const inPanel = pane === 'panel' && holdPanelFocus();
+        const id = await api.openTerminal();
+        if (inPanel && id) focusNewTerminal(id);
+      } else if (target === 'browser' && pid) { preload().browser.newTab(pid); set({ rightPanel: { open: true, tab: 'browser' } }); }
       else await newSession();
     },
     newTerminalChat: () => newSession({ as: 'terminal' }),
@@ -1807,6 +1811,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
           api.closeSettings();
           break;
         case 'panelTab': {
+          // The panel holds focus while the tab goes (a closed terminal leaves the page and would drop focus to the message box), then the neighbour takes it.
+          if (kind) holdPanelFocus();
           const r = await closePanelTab(step.tab);
           // The group in focus was closed already (its last tab went): nothing to close, never another group or the chat.
           if (r === 'none' && kind && !groupOpen(step.tab)) { noteNothing('close'); return 'none'; }

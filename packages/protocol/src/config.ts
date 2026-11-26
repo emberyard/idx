@@ -2617,6 +2617,8 @@ export const FOCUS_KEYS = {
   nothingToOpen: 'Nothing to add here',
   /** How long the quiet note stays (ms): short, it only confirms the key was heard. */
   noteMs: 1600,
+  /** Frames a key's new item (a terminal tab) is waited for before focus moves into it (about one second). */
+  newItemFrames: 60,
 } as const;
 
 export const ACTION_COPY = {

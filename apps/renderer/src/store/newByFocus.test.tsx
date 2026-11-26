@@ -5,6 +5,7 @@ import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject } from '../test/fixtures';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { renderWithIdx } from '../test/render';
+import { useIdx } from './context';
 import { newTarget } from './newByFocus';
 
 const base = {
@@ -145,6 +146,12 @@ describe('ticket 633 ⌘W through the real key path: the focused area only', () 
   });
 });
 
+/** Like the Terminal pane: only the terminal in front has its input on the page (the others are taken off it). */
+function FrontTerminal() {
+  const front = useIdx((s) => s.terminals.p1?.at(-1)?.id ?? null);
+  return front ? <div role="tabpanel" id={`terminal-panel-${front}`}><textarea key={front} aria-label={`shell ${front}`} /></div> : null;
+}
+
 /** Pane groups: the panel holds a Terminal and a Browser group at once; `rightPanel.tab` stays on the last pane asked for. */
 function GroupsHarness() {
   useGlobalShortcuts();
@@ -152,7 +159,7 @@ function GroupsHarness() {
     <div>
       <aside data-close-pane="panel">
         <div data-pane-workspace data-focused tabIndex={-1} aria-label="workspace">
-          <section data-pane="terminal"><textarea aria-label="terminal input" /></section>
+          <section data-pane="terminal"><textarea aria-label="terminal input" /><FrontTerminal /></section>
           <section data-pane="browser"><input aria-label="browser address" /></section>
         </div>
       </aside>
@@ -186,6 +193,23 @@ describe('pane groups: ⌘T and ⌘W follow the group that has focus, not the la
     await act(async () => { key(addr, 't'); });
     expect(pm().browser.newTab).toHaveBeenCalledWith('p1');
     expect(r.store.getState().terminals.p1 ?? []).toHaveLength(0);
+    r.unmount();
+  });
+
+  it('⌘T twice in a terminal makes two terminal tabs: the new one takes focus, so the second ⌘T never lands in the message box', async () => {
+    const r = await setup();
+    const frames = (n: number) => act(async () => { for (let i = 0; i < n; i++) await new Promise((ok) => requestAnimationFrame(() => ok(null))); });
+    act(() => { (r.getByLabelText('terminal input') as HTMLElement).focus(); });
+    await act(async () => { key(document.activeElement!, 't'); });
+    await frames(4);
+    const first = r.store.getState().terminals.p1!.at(-1)!.id;
+    expect(document.activeElement).toBe(r.getByLabelText(`shell ${first}`));
+    await act(async () => { key(document.activeElement!, 't'); }); // the first new terminal leaves the page as the second comes in front
+    await frames(4);
+    expect(r.store.getState().terminals.p1).toHaveLength(2);
+    expect(r.store.getState().activeSessionByProject.p1).toBe('s1'); // no New chat draft
+    expect(document.activeElement).not.toBe(r.getByLabelText('Message'));
+    expect(document.activeElement?.closest('[data-close-pane="panel"]')).not.toBeNull();
     r.unmount();
   });
 
