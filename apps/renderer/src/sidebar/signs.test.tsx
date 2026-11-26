@@ -71,14 +71,14 @@ describe('design v5: a waiting chat wears ONE amber dot in the sidebar, on its o
     attention: [makeAttention({ sessionId: 'w', projectId: 'p2', kind: 'permission', since: now - 5000 })],
     permissions: { w: [makePermission({ id: 'r', sessionId: 'w', ts: now - 5000, risk: { level: 'safe', reason: 'Reads files' } })] },
   };
-  it('one amber dot in the whole sidebar, on the chat row; the open project row has no glyph; no nav-row count', () => {
+  it('one amber dot in the whole sidebar, on the chat row; the open project row has no glyph; the one count is on the Inbox row', () => {
     renderWithIdx(<Sidebar />, { state });
     const nav = screen.getByRole('navigation', { name: 'Sidebar' });
     expect(nav.querySelectorAll('[data-row-mark-kind="needs"]')).toHaveLength(1);
     expect(nav.querySelector('[data-chat-row="w"] [data-row-mark-kind="needs"]')).not.toBeNull();
     const projectRow = nav.querySelector('[data-project-row="p2"]')!;
     expect(projectRow.querySelector('[data-glyph]')).toBeNull();
-    expect(nav.querySelectorAll('[data-nav-count]')).toHaveLength(0); // ticket 1259: no Inbox row, so no nav-row count
+    expect([...nav.querySelectorAll('[data-nav-count]')].map((e) => e.closest('[data-testid]')?.getAttribute('data-testid'))).toEqual(['nav-inbox']);
     expect(screen.queryByTestId('needs-you-group')).toBeNull();
   });
 });

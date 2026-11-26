@@ -4,7 +4,7 @@ import { hintShortcut } from '../keys/hints';
 import { APP_MEMORY, keysFor, PHONE_ENTRY, SIDEBAR_FOOTER, SIDEBAR_LAYOUT, SIDEBAR_NAV } from '#config';
 
 import { SCHEDULES } from '@idx/protocol/config-schedules';
-import { BookOpen, CalendarClock, ChartNoAxesColumn, ChevronDown, CircleAlert, LayoutList, Plus, Search, Settings, Smartphone, SquarePen } from 'lucide-react';
+import { Bell, BookOpen, CalendarClock, ChartNoAxesColumn, ChevronDown, CircleAlert, LayoutList, Plus, Search, Settings, Smartphone, SquarePen } from 'lucide-react';
 import { PhonePairSheet } from '../settings/PhonePairSheet';
 import type React from 'react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
@@ -12,6 +12,8 @@ import { useArchive } from '../archive/useArchive';
 import { cn } from '../lib/cn';
 import { formatShortcut } from '../lib/format';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
+import { useNeedsYouList } from '../store/attention';
+import { attentionBadge } from '@idx/protocol/chat-facts';
 import { loadAllSessions } from '../store/hydrate';
 import { focusedProjectId, isListedProject, projectLabel, sidebarChats, thisProjectId } from '../store/selectors';
 import { IconButton, Row, Tooltip } from '../ui';
@@ -121,9 +123,10 @@ export function Sidebar() {
             {/* Design v5: three rows, one look. New chat reads in the full ink and carries its key; the project in front is where it starts (ticket 886, 1162). */}
             <NavItem roving strong testId="sidebar-new-chat" icon={<Plus aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="New chat" keys={keysFor('chat.new')} current={onNewChat}
               onClick={() => { void actions.newChat(); const k = keysFor('chat.new'); if (k) hintShortcut(k, 'New chat'); }} />
+            <InboxRow />
             <NavItem roving testId="nav-search" icon={<Search aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Search" keys={keysFor('palette')} current={false}
               onClick={() => store.setState({ paletteOpen: true })} />
-            {/* Two rows only (owner, 21 Nov): New chat and Search. What needs you is the bell in the sidebar's top band and the status strip's count; the Projects page opens from the Projects label below. Their keys and the command palette entries stay. */}
+            {/* Three rows: New chat, Inbox (what waits on you, with its count) and Search. The Projects page opens from the Projects label below. */}
           </div>
         )}
         {/* ticket 617: each optional part can be hidden (Settings ▸ General ▸ Sidebar, or right-click its header); the engine always runs. */}
@@ -245,5 +248,18 @@ function ProjectSwitcher({ projectId }: { projectId: string }) {
       <NavItem roving testId="nav-search" icon={<Search aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Search" keys={keysFor('palette')} current={false}
         onClick={() => store.setState({ paletteOpen: true })} />
     </div>
+  );
+}
+
+/** The Inbox: what waits on you, a worded row with the one Needs you count (red with the alert mark when every item is a failure). */
+function InboxRow() {
+  const actions = useActions();
+  const items = useNeedsYouList();
+  const on = useIdx((s) => s.view === 'home');
+  const badge = attentionBadge(items.length, items.filter((i) => i.waiting.cause === 'error').length);
+  return (
+    <NavItem roving testId="nav-inbox" icon={<Bell aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={SIDEBAR_NAV.copy.inbox}
+      keys={keysFor('inbox.go')} current={on} count={badge.count > 0 ? badge.count : undefined} countTone={badge.allFailed ? 'danger' : 'attn'}
+      title={badge.title} onClick={() => actions.openHome()} />
   );
 }

@@ -60,7 +60,7 @@ describe('Sidebar nightly line (IDX-1113)', () => {
 });
 
 describe('Sidebar (ticket 66): project-first', () => {
-  it('design v5: New chat and Search first (no Projects, Inbox or Activity row), then the Projects label, every project (not quick chats), then Recents; no status groups', () => {
+  it('New chat, Inbox and Search first (no Projects or Activity row), then the Projects label, every project (not quick chats), then Recents; no status groups', () => {
     renderWithIdx(<Sidebar />, { state: { ...base, attention: [], sessions: { ...base.sessions, c: { ...base.sessions.c!, status: 'idle' } } } });
     expect(screen.getAllByRole('button', { name: /^New chat/ })[0]).toHaveAttribute('aria-current', 'true');
     const projectsLabel = screen.getByTestId('projects-head');
@@ -69,8 +69,7 @@ describe('Sidebar (ticket 66): project-first', () => {
     const nav = screen.getByRole('navigation', { name: 'Sidebar' });
     const top = [screen.getAllByRole('button', { name: /^New chat/ })[0]!, screen.getByRole('button', { name: /^Search/ }), projectsLabel];
     top.slice(1).forEach((el, i) => expect(top[i]!.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy());
-    expect(within(nav).queryByTestId('nav-inbox')).toBeNull();
-    expect(screen.queryByRole('button', { name: /^Inbox/ })).toBeNull();
+    expect(within(nav).getByTestId('nav-inbox')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Activity/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /^(Home|Board)/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'New quick chat' })).toBeNull();
@@ -245,13 +244,13 @@ describe('ticket 925: a first run sidebar holds only what can be used', () => {
     expect(document.querySelector('[data-open-projects-empty]')).not.toBeNull();
   });
 
-  it('design v5: the top nav is exactly New chat and Search, keys at the right; the footer is memory, settings, usage, scheduled and (ticket 1362) Use IDX from your iPhone (the bell is in the top band)', () => {
+  it('the top nav is exactly New chat, Inbox and Search, keys at the right; the footer is memory, settings, usage, scheduled and (ticket 1362) Use IDX from your iPhone', () => {
     renderWithIdx(<Sidebar />, { state: { ...base, activeProjectId: 'p1', windowProjectIds: ['p1'] } });
     const rows = [...document.querySelectorAll('[data-sidebar-edge] > div > [data-kit="row"], [data-sidebar-edge] > div [data-kit="row"][data-variant="nav"]')].map((r) => r.querySelector('[data-row-title]')?.textContent);
-    expect(rows).toEqual(['New chat', 'Search']);
+    expect(rows).toEqual(['New chat', 'Inbox', 'Search']);
     expect(screen.getByTestId('sidebar-new-chat').querySelector('[data-nav-key]')).toHaveTextContent('⌘N');
     expect(screen.getByTestId('nav-search').querySelector('[data-nav-key]')).toHaveTextContent('⌘K');
-    expect(screen.queryByRole('button', { name: /^Inbox/ })).toBeNull();
+    expect(screen.getByTestId('nav-inbox')).toHaveTextContent('⌘⇧I');
     expect(screen.queryByRole('button', { name: /^Activity/ })).toBeNull();
     const footer = screen.getByTestId('sidebar-footer');
     expect(footer).toHaveClass('h-11');

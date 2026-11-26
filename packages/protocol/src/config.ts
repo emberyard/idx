@@ -5264,6 +5264,8 @@ export const CHAT_HISTORY = {
 export const SIDEBAR_NAV = {
   copy: {
     needsYou: NEEDS_YOU.label,
+    /** The row beside New chat and Search that opens the Inbox; its count is the one Needs you count, in words on hover. */
+    inbox: 'Inbox',
     thisProject: 'This project',
     otherProjects: 'Other projects',
     /** The same list when no project is in front (Home): there is no "other". */
@@ -15502,25 +15504,6 @@ export const SIDEBAR_FOOTER = {
   settingsWithBuild: (build: string): string => `Settings \u00b7 ${build}`,
   /** The usage tooltip while an account is nearly out, naming its window: "Personal · weekly · 0% left" (a weekly and a 5-hour limit both read "0% left" otherwise). */
   lowest: (account: string, window: string, left: number): string => `${account} \u00b7 ${window ? `${window.charAt(0).toLowerCase()}${window.slice(1)} \u00b7 ` : ''}${left}% left`,
-} as const;
-
-/** Design v5 (owner, 21 Nov): the bell in the sidebar footer lists every chat that waits on you; a request is answered from there with the same steps as its card. */
-export const ATTENTION_BELL = {
-  label: 'Needs you',
-  header: (n: number): string => `Needs you \u00b7 ${n}`,
-  allowAll: 'Allow all low-risk',
-  openChat: 'Open chat',
-  deny: 'Deny',
-  allow: 'Allow',
-  /** The second press of a request that is not low risk (the card asks the same). */
-  confirm: 'Allow this?',
-  /** The count of an Undo window (low risk), as the card says it. */
-  allowing: (seconds: number): string => `Allowing in ${seconds} s`,
-  undo: 'Undo',
-  sent: { allow: 'Allowed', deny: 'Denied' },
-  /** What the one plain sentence says when the agent gave none. */
-  fallback: { permission: 'Wants to run a command.', question: 'Has a question for you.', error: 'Stopped and needs a decision.' },
-  popover: 'Chats that need you',
 } as const;
 
 export const USAGE_STRIP = {

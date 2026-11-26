@@ -70,12 +70,11 @@ const open = async () => {
 };
 const T = (C, expr) => C.eval(`(() => { const s = window.__idxTest; ${expr} })()`);
 const tags = (C) => C.eval(`Object.fromEntries([...document.querySelectorAll('[data-chat-row]')].map((r) => [r.dataset.chatRow, r.querySelector('[data-turn-tag]')?.dataset.turnTag ?? null]))`);
-// IDX-1433: the Needs you list is the bell popover now (the sidebar needs-row group is gone, IDX-1221): open it, read the blocks, close it.
+// The Needs you list is the Inbox page, opened from the sidebar's Inbox row (the bell is gone): open it and read its rows.
 const bell = async (C) => {
-  await C.eval(`document.querySelector('[data-testid=attention-bell]')?.click()`);
-  await until('bell popover', () => C.eval(`!!document.querySelector('[data-testid=bell-popover]')`), 5000).catch(() => null);
-  const r = await C.eval(`(() => ({ ids: [...document.querySelectorAll('[data-bell-block]')].map((b) => b.dataset.bellBlock), glyph: Object.fromEntries([...document.querySelectorAll('[data-bell-block]')].map((b) => [b.dataset.bellBlock, b.dataset.kind ?? ''])), text: Object.fromEntries([...document.querySelectorAll('[data-bell-block]')].map((b) => [b.dataset.bellBlock, b.innerText])) }))()`);
-  await C.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  await C.eval(`document.querySelector('[data-testid=nav-inbox]')?.click()`);
+  await until('inbox rows', () => C.eval(`!!document.querySelector('[data-testid=inbox-row][data-session]')`), 5000).catch(() => null);
+  const r = await C.eval(`(() => { const rows = [...document.querySelectorAll('[data-testid=inbox-row][data-session]')]; return { ids: rows.map((b) => b.dataset.session), glyph: Object.fromEntries(rows.map((b) => [b.dataset.session, b.dataset.kind ?? ''])), text: Object.fromEntries(rows.map((b) => [b.dataset.session, b.innerText])) }; })()`);
   await sleep(300);
   return r;
 };
