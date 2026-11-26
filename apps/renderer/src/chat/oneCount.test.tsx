@@ -2,7 +2,7 @@ import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { makeMessage, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
-import { SubagentTree } from '../subagents/SubagentTree';
+import { BehindMark } from '../sidebar/BehindMark';
 import { BackgroundWork } from './BackgroundWork';
 import { RunningTray } from './ChatStatus';
 import { isRunningWork, runningWork, runningWorkCount } from './jobs';
@@ -36,13 +36,13 @@ describe('IDX-755: one running count for one chat', () => {
     expect(runningWorkCount([], true)).toBe(0);
   });
 
-  it('the Background work list, the sidebar fold, the header tray and the live line all say that number', () => {
+  it('the Background work list, the sidebar row count, the header tray and the live line all say that number', () => {
     const n = runningWorkCount(messages, true);
     const list = renderWithIdx(<BackgroundWork sessionId="s1" />, { state: st });
     expect(screen.getByTestId('background-work').querySelector('[data-bg-summary]')).toHaveTextContent(`${n} running`);
     list.unmount();
-    const tree = renderWithIdx(<SubagentTree session={session} nested={false} />, { state: st });
-    expect(tree.container.querySelector('[data-sub-count]')).toHaveTextContent(`${n} running`);
+    const tree = renderWithIdx(<BehindMark sessionId="s1" />, { state: st });
+    expect(tree.container.querySelector('[data-behind-mark]')).toHaveAttribute('data-behind-mark', String(n));
     tree.unmount();
     renderWithIdx(<RunningTray sessionId="s1" />, { state: st });
     expect(screen.getByRole('button', { name: /running/ })).toHaveTextContent(`${n} running`);
