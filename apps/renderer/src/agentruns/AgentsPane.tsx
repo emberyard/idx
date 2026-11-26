@@ -115,7 +115,7 @@ export function AgentsPane({ projectId }: { projectId: string }) {
             onClose={(id) => mem.close(chat, id)} closeLabel={(t) => AGENT_RUNS.pane.closeRun(t.label)} className="min-w-0"
             items={tabs.map((id) => {
               const r = runs.find((x) => x.id === id)!;
-              return { value: id, label: r.title, className: 'max-w-details-tab', adornment: <RunDot state={r.state} label={r.word} />, attrs: { 'data-agents-tab': id, 'data-tab-close-id': id } };
+              return { value: id, label: r.title, title: r.title, className: 'max-w-details-tab', adornment: <RunDot state={r.state} label={r.word} />, attrs: { 'data-agents-tab': id, 'data-tab-close-id': id } };
             })} />
           {tabClose.more}
           </span>

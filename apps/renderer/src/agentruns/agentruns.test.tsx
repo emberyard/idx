@@ -52,6 +52,20 @@ const items = () => agentItemsOf(buildTimeline(reply(), true));
 
 afterEach(() => { usePaneStore.setState({ byChat: {} }); });
 
+describe('IDX-1515 a worker\'s final report', () => {
+  it('is drawn as Markdown (heading, table, code), not as raw text', async () => {
+    const md = '## Findings\n\n| file | state |\n|---|---|\n| a.ts | fixed |\n\nUse `pnpm test` to check.';
+    const msgs = [...reply(), makeMessage({ id: 'sub-d', role: 'assistant', ts: 4, parentToolUseId: 'd', parts: [textPart(md)] })];
+    const run = runOf(agentItemsOf(buildTimeline(msgs, true)).find((i) => i.call.id === 'd')!, 10_000);
+    renderWithIdx(<RunView run={run} index={4} total={5} sessionId="s1" />, { state: stateWith(msgs) });
+    await screen.findByRole('heading', { name: 'Findings' });
+    const note = document.querySelector('[data-work-note]') as HTMLElement;
+    expect(within(note).getByRole('table')).toBeInTheDocument();
+    expect(note).not.toHaveTextContent('|---|');
+    expect(note.querySelector('code')).not.toBeNull();
+  });
+});
+
 describe('IDX-1259 the agents block', () => {
   it('counts by state in its header, lists every agent that is not done, and folds the done ones', () => {
     const { container } = renderWithIdx(<AgentsBlock items={items()} sessionId="s1" />, { state: stateWith(reply()) });
