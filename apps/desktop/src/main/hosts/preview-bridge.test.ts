@@ -17,48 +17,56 @@ describe('preview bridge lanes', () => {
   const closers: Array<() => Promise<void>> = [];
   afterEach(async () => { for (const c of closers.splice(0)) await c(); });
 
-  it('a lane opened for port A cannot reach port B, A still works', async () => {
-    // fake "remote host": echoes the path it was asked for
-    const remote = http.createServer((req, res) => { res.end(`path=${req.url}`); });
-    await new Promise<void>((r) => remote.listen(0, '127.0.0.1', () => r()));
-    closers.push(() => new Promise((d) => { remote.close(() => d()); }));
-    const remotePort = (remote.address() as { port: number }).port;
-    const bridge: PreviewBridge = await startPreviewBridge({ address: '127.0.0.1', port: remotePort, token: 't' });
-    closers.push(() => bridge.close());
-
-    const a = bridge.urlFor(3000);
-    const b = bridge.urlFor(4000);
-    expect((await get(a)).status).toBe(200);
-    expect((await get(a)).body).toContain('3000/');
-    // page A rewrites its own lane token to port B
-    const crossed = a.replace('/3000/', '/4000/');
-    expect((await get(crossed)).status).toBe(404);
-    // an unknown token is refused
-    expect((await get(a.replace(/\/[0-9a-f]+\/3000\//, '/deadbeefdeadbeef/3000/'))).status).toBe(404);
-    expect((await get(b)).status).toBe(200);
-    expect(bridge.urlFor(3000)).toBe(a);
-  });
-
-  async function setup(): Promise<{ bridge: PreviewBridge; bridgePort: number }> {
+  async function setup(): Promise<{ bridge: PreviewBridge; upgrades: string[] }> {
+    const upgrades: string[] = [];
     const remote = http.createServer((req, res) => {
       res.setHeader('service-worker-allowed', '/');
       res.end(`path=${req.url}`);
     });
-    remote.on('upgrade', (_req, socket) => {
+    const held: Array<{ destroy(): void }> = [];
+    remote.on('upgrade', (req, socket) => {
+      held.push(socket);
+      upgrades.push(`${req.url} upgrade=${req.headers.upgrade} connection=${req.headers.connection}`);
       socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n');
     });
     await new Promise<void>((r) => remote.listen(0, '127.0.0.1', () => r()));
-    closers.push(() => new Promise((d) => { remote.close(() => d()); }));
+    closers.push(() => new Promise((d) => { for (const h of held) h.destroy(); remote.closeAllConnections(); remote.close(() => d()); }));
     const bridge = await startPreviewBridge({ address: '127.0.0.1', port: (remote.address() as { port: number }).port, token: 't' });
     closers.push(() => bridge.close());
-    return { bridge, bridgePort: bridge.port };
+    return { bridge, upgrades };
   }
 
+  it('a lane opened for port A cannot reach port B, A still works', async () => {
+    const { bridge } = await setup();
+    const a = await bridge.urlFor(3000);
+    const b = await bridge.urlFor(4000);
+    expect((await get(a)).status).toBe(200);
+    expect((await get(a)).body).toContain('3000/');
+    // page A rewrites its own lane to port B
+    expect((await get(a.replace('/3000/', '/4000/'))).status).toBe(404);
+    // page A uses B's path on its own listener
+    expect((await get(`${new URL(a).origin}${new URL(b).pathname}`)).status).toBe(404);
+    // an unknown token is refused
+    expect((await get(a.replace(/\/[0-9a-f]+\/3000\//, '/deadbeefdeadbeef/3000/'))).status).toBe(404);
+    expect((await get(b)).status).toBe(200);
+    expect(await bridge.urlFor(3000)).toBe(a);
+  });
+
+  it('each previewed port is its own origin (no shared storage or service workers)', async () => {
+    const { bridge } = await setup();
+    const a = new URL(await bridge.urlFor(3000));
+    const b = new URL(await bridge.urlFor(4000));
+    expect(a.origin).not.toBe(b.origin);
+    expect(a.hostname).toBe('127.0.0.1');
+    expect(b.hostname).toBe('127.0.0.1');
+  });
+
   /** Send a raw upgrade; resolve with what came back before the socket closed (or 600 ms). */
-  function upgrade(bridgePort: number, path: string): Promise<{ data: string; closed: boolean }> {
+  function upgrade(url: string, path?: string): Promise<{ data: string; closed: boolean }> {
+    const u = new URL(url);
     return new Promise((resolve) => {
-      const s = net.connect(bridgePort, '127.0.0.1', () => {
-        s.write(`GET ${path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Key: x\r\nSec-WebSocket-Version: 13\r\n\r\n`);
+      const s = net.connect(Number(u.port), '127.0.0.1', () => {
+        s.write(`GET ${path ?? u.pathname} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Key: x\r\nSec-WebSocket-Version: 13\r\n\r\n`);
       });
       let data = '';
       let closed = false;
@@ -69,40 +77,56 @@ describe('preview bridge lanes', () => {
     });
   }
 
-  it('websocket upgrade on the right lane passes, crossed or unknown token is destroyed', async () => {
-    const { bridge, bridgePort } = await setup();
-    const a = new URL(bridge.urlFor(3000)).pathname;
-    bridge.urlFor(4000);
-    const ok = await upgrade(bridgePort, a);
-    expect(ok.data).toContain('path=/preview/3000/'); // reached the remote on the lane's own port
-    const crossed = await upgrade(bridgePort, a.replace('/3000/', '/4000/'));
+  it('websocket upgrade reaches the remote as an upgrade (Upgrade and Connection kept)', async () => {
+    const { bridge, upgrades } = await setup();
+    const ok = await upgrade(await bridge.urlFor(3000));
+    expect(ok.data).toContain('101 Switching Protocols');
+    expect(upgrades).toHaveLength(1);
+    expect(upgrades[0]).toContain('/preview/3000/');
+    expect(upgrades[0]).toContain('upgrade=websocket');
+    expect(upgrades[0]).toMatch(/connection=upgrade/i);
+  });
+
+  it('websocket upgrade with a crossed or unknown token is destroyed', async () => {
+    const { bridge, upgrades } = await setup();
+    const a = await bridge.urlFor(3000);
+    await bridge.urlFor(4000);
+    const crossed = await upgrade(a, new URL(a).pathname.replace('/3000/', '/4000/'));
     expect(crossed.data).toBe('');
     expect(crossed.closed).toBe(true);
-    const unknown = await upgrade(bridgePort, '/deadbeefdeadbeef/3000/');
+    const unknown = await upgrade(a, '/deadbeefdeadbeef/3000/');
     expect(unknown.data).toBe('');
     expect(unknown.closed).toBe(true);
+    expect(upgrades).toHaveLength(0);
   });
 
   it('a malformed request line answers 400 and does not throw', async () => {
-    const { bridgePort } = await setup();
+    const { bridge } = await setup();
+    const port = Number(new URL(await bridge.urlFor(3000)).port);
     const raw = await new Promise<string>((resolve) => {
-      const s = net.connect(bridgePort, '127.0.0.1', () => { s.write('GET // HTTP/1.1\r\nHost: x\r\n\r\n'); });
+      const s = net.connect(port, '127.0.0.1', () => { s.write('GET // HTTP/1.1\r\nHost: x\r\n\r\n'); });
       let data = '';
       s.on('data', (c) => { data += c; });
       s.on('close', () => resolve(data));
       setTimeout(() => { s.destroy(); resolve(data); }, 600);
     });
     expect(raw).toContain(' 400 ');
-    // the bridge still serves afterwards
-    const { bridge } = await setup();
-    expect((await get(bridge.urlFor(3000))).status).toBe(200);
+    expect((await get(await bridge.urlFor(3000))).status).toBe(200);
   });
 
   it('strips Service-Worker-Allowed from proxied responses', async () => {
     const { bridge } = await setup();
+    const url = await bridge.urlFor(3000);
     const headers = await new Promise<http.IncomingHttpHeaders>((resolve, reject) => {
-      http.get(bridge.urlFor(3000), (res) => { res.resume(); resolve(res.headers); }).on('error', reject);
+      http.get(url, (res) => { res.resume(); resolve(res.headers); }).on('error', reject);
     });
     expect(headers['service-worker-allowed']).toBeUndefined();
+  });
+
+  it('close() stops every preview listener', async () => {
+    const { bridge } = await setup();
+    const a = await bridge.urlFor(3000);
+    await bridge.close();
+    await expect(get(a)).rejects.toThrow();
   });
 });
