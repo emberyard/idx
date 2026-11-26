@@ -1,45 +1,94 @@
 import { describe, expect, it } from 'vitest';
 import { PHONE_REMOTE } from '@idx/protocol/config';
-import { usageGlance, usageView } from '../src/usage.ts';
+import type { AccountUsage, Profile } from '@idx/protocol/schemas';
+import { chatLimitGauge, chatLimitView, chatLimitWindows, usageGlance, usageTopLine, usageView } from '../src/usage.ts';
 
-const acct = (label: string, windows: Array<{ id: string; percent?: number; status?: 'allowed' | 'allowed_warning' | 'rejected' }>, reportedAt?: number) => ({ label, provider: 'claude', windows, ...(reportedAt !== undefined ? { reportedAt } : {}) });
+const NOW = new Date(2026, 10, 26, 18, 47).getTime();
+const acct = (label: string, windows: Array<{ id: string; percent?: number; resetsAt?: number; status?: 'allowed' | 'allowed_warning' | 'rejected' }>, reportedAt?: number) => ({ label, provider: 'claude', windows, ...(reportedAt !== undefined ? { reportedAt } : {}) });
+const profile = (id: string, label: string): Profile => ({ id, label, provider: 'claude', kind: 'claude' } as unknown as Profile);
 
-describe('usageView (IDX-747 P6)', () => {
+describe('usageView (IDX-747 P6, IDX-1529: through the desktop limit view)', () => {
   it('is empty while the Lab is off or the Mac is older', () => {
-    expect(usageView(null)).toEqual([]);
-    expect(usageView({ enabled: false, accounts: [acct('A', [{ id: 'seven_day', percent: 50 }])] })).toEqual([]);
+    expect(usageView(null, NOW)).toEqual([]);
+    expect(usageView({ enabled: false, accounts: [acct('A', [{ id: 'seven_day', percent: 50 }])] }, NOW)).toEqual([]);
   });
 
-  it('never turns a missing figure into 0%: no percent stays null and the account reads unknown', () => {
-    const [a] = usageView({ enabled: true, accounts: [acct('Personal', [{ id: 'seven_day' }])] });
-    expect(a!.windows[0]).toMatchObject({ percent: null, state: 'unknown' });
-    expect(a!.state).toBe('unknown');
-    expect(usageView({ enabled: true, accounts: [acct('Work', [])] })[0]).toMatchObject({ state: 'unknown', windows: [], reportedAt: null });
+  it('never turns a missing figure into 0%: a window with no figure is not a meter, and the account reads unknown', () => {
+    const [a] = usageView({ enabled: true, accounts: [acct('Personal', [{ id: 'seven_day' }], NOW)] }, NOW);
+    expect(a).toMatchObject({ state: 'unknown', windows: [] });
+    expect(usageView({ enabled: true, accounts: [acct('Work', [])] }, NOW)[0]).toMatchObject({ state: 'unknown', windows: [], reportedAt: null });
   });
 
-  it('a real 0% is 0%, 80% is near, 100% or a rejected window is limited; worst window sets the account; limited accounts first', () => {
+  it('"limited" only on a standing rejected verdict, never 100% alone (the desktop rule)', () => {
     const v = usageView({ enabled: true, accounts: [
-      acct('Calm', [{ id: 'five_hour', percent: 0 }, { id: 'seven_day', percent: 12.4 }], 5),
-      acct('Busy', [{ id: 'five_hour', percent: 20 }, { id: 'seven_day', percent: 84 }]),
-      acct('Out', [{ id: 'seven_day', status: 'rejected' }, { id: 'five_hour', percent: 30 }]),
-    ] });
-    expect(v.map((a) => [a.label, a.state])).toEqual([['Out', 'limited'], ['Busy', 'near'], ['Calm', 'ok']]);
-    expect(v[2]!.windows.map((w) => [w.id, w.percent, w.state])).toEqual([['seven_day', 12, 'ok'], ['five_hour', 0, 'ok']]);
-    expect(v[0]!.windows[0]!.id).toBe('seven_day');
+      acct('Full', [{ id: 'seven_day', percent: 100 }], NOW),
+      acct('Out', [{ id: 'seven_day', percent: 40, status: 'rejected', resetsAt: NOW + 3_600_000 }], NOW),
+    ] }, NOW);
+    expect(v.map((a) => [a.label, a.state])).toEqual([['Out', 'limited'], ['Full', 'near']]);
   });
 
-  it('names known windows from the table and still shows an unknown id', () => {
-    const [a] = usageView({ enabled: true, accounts: [acct('A', [{ id: 'seven_day', percent: 1 }, { id: 'seven_day_future', percent: 2 }])] });
-    expect(a!.windows.map((w) => w.label).sort()).toEqual(['Seven day future', 'Weekly']);
+  it('a window past its reset shows nothing; the hidden overage windows never show', () => {
+    const [a] = usageView({ enabled: true, accounts: [acct('A', [
+      { id: 'five_hour', percent: 90, resetsAt: NOW - 1 }, { id: 'seven_day', percent: 81, resetsAt: NOW + 86_400_000 },
+      { id: 'seven_day_overage_included', percent: 13 }, { id: 'overage', percent: 5 },
+    ], NOW)] }, NOW);
+    expect(a!.windows.map((w) => w.id)).toEqual(['seven_day']);
   });
 
-  it('glance names the fullest reported window and stays quiet when nothing was reported', () => {
-    expect(usageGlance(null)).toBeNull();
-    expect(usageGlance({ enabled: true, accounts: [acct('Grok', [{ id: 'five_hour' }])] })).toBeNull();
-    const line = usageGlance({ enabled: true, accounts: [
-      acct('Claude', [{ id: 'five_hour', percent: 42 }, { id: 'seven_day', percent: 18 }]),
-      acct('Cursor', [{ id: 'month', percent: 63 }]),
-    ] });
-    expect(line).toBe(PHONE_REMOTE.v2.usage.glance('Cursor · Month', 63));
+  it('names windows as the desktop does and uses its one reset form', () => {
+    const [a] = usageView({ enabled: true, accounts: [acct('A', [{ id: 'seven_day', percent: 81, resetsAt: NOW + 45 * 60_000 }, { id: 'five_hour', percent: 12 }], NOW)] }, NOW);
+    expect(a!.windows.map((w) => w.label)).toEqual(['5-hour window', 'This week']);
+    expect(a!.windows[1]!.reset).toBe('Resets in 45 min');
+  });
+
+  it('with the full reading, an old window says its own age even when another window is fresh', () => {
+    const u = { enabled: true, accounts: [acct('Personal', [{ id: 'seven_day', percent: 81 }, { id: 'five_hour', percent: 12 }], NOW)] };
+    const full: AccountUsage[] = [{ accountId: 'p1', updatedAt: NOW, windows: [{ id: 'seven_day', percent: 81, at: NOW - 40 * 60_000 }, { id: 'five_hour', percent: 12, at: NOW }] }];
+    const [a] = usageView(u, NOW, { profiles: [profile('p1', 'Personal')], usage: full });
+    expect(a!.windows.find((w) => w.id === 'seven_day')!.age).toBe('as of 40 min ago');
+    expect(a!.windows.find((w) => w.id === 'five_hour')!.age).toBeNull();
+  });
+
+  it('glance and the Settings line name the fullest reported window and stay quiet when nothing was reported', () => {
+    expect(usageGlance(null, NOW)).toBeNull();
+    expect(usageGlance({ enabled: true, accounts: [acct('Grok', [{ id: 'five_hour' }])] }, NOW)).toBeNull();
+    const u = { enabled: true, accounts: [acct('Claude', [{ id: 'five_hour', percent: 42 }, { id: 'seven_day', percent: 18 }], NOW), acct('Work', [{ id: 'seven_day', percent: 63 }], NOW)] };
+    expect(usageGlance(u, NOW)).toBe(PHONE_REMOTE.v2.usage.glance('Work · This week', 63));
+    expect(usageTopLine(u, NOW)).toBe('63% · This week');
+  });
+});
+
+describe('chatLimitView (IDX-1529: a chat shows its OWN account and model)', () => {
+  const usage: AccountUsage[] = [
+    { accountId: 'p1', updatedAt: NOW, windows: [{ id: 'seven_day', percent: 95, at: NOW }, { id: 'five_hour', percent: 20, at: NOW }] },
+    { accountId: 'p2', updatedAt: NOW, windows: [{ id: 'seven_day', percent: 10, at: NOW }, { id: 'five_hour', percent: 30, at: NOW }, { id: 'seven_day_opus', percent: 99, at: NOW }] },
+  ];
+
+  it('reads the chat\'s own account, never the first account of its CLI', () => {
+    const v = chatLimitView({ profileId: 'p2', model: 'claude-sonnet-5' }, usage, NOW);
+    expect(v!.tightest!.id).toBe('five_hour');
+    expect(v!.tightest!.used).toBe(30);
+  });
+
+  it('a model\'s weekly window shows only on chats of that model', () => {
+    expect(chatLimitView({ profileId: 'p2', model: 'claude-sonnet-5' }, usage, NOW)!.windows.map((w) => w.id)).not.toContain('seven_day_opus');
+    expect(chatLimitView({ profileId: 'p2', model: 'claude-opus-5' }, usage, NOW)!.tightest!.id).toBe('seven_day_opus');
+  });
+
+  it('lists the binding window first, then the rest', () => {
+    expect(chatLimitWindows(chatLimitView({ profileId: 'p1' }, usage, NOW), 2).map((w) => w.id)).toEqual(['seven_day', 'five_hour']);
+    expect(chatLimitWindows(null, 2)).toEqual([]);
+  });
+
+  it('the row gauge is the chat\'s own account, only near or at its limit', () => {
+    expect(chatLimitGauge({ profileId: 'p1' }, usage, NOW)).toBe(95);
+    expect(chatLimitGauge({ profileId: 'p2', model: 'claude-sonnet-5' }, usage, NOW)).toBeUndefined();
+    expect(chatLimitGauge({ profileId: 'nope' }, usage, NOW)).toBeUndefined();
+    expect(chatLimitGauge({ profileId: 'p1' }, null, NOW)).toBeUndefined();
+  });
+
+  it('no reading for the account = nothing shown (never 0%)', () => {
+    expect(chatLimitView({ profileId: 'p3' }, usage, NOW)).toBeNull();
+    expect(chatLimitView({ profileId: null }, usage, NOW)).toBeNull();
   });
 });

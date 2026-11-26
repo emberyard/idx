@@ -1,3 +1,4 @@
+import { SEND_LATENCY } from '@idx/protocol/config';
 /**
  * FS-11: a phone New chat makes the chat, then sends the first message. When that send fails, the chat that was made is kept and the
  * next tap sends into it again: never a second chat (and, with No project, never a second folder). A different choice (project, agent,
@@ -23,3 +24,11 @@ export async function firstSend<S extends { id: string }>(o: {
 
 /** The choices that decide which chat a New chat makes. */
 export const firstSendKey = (parts: ReadonlyArray<string | null | undefined>): string => parts.map((p) => p ?? '').join('\u0000');
+
+/**
+ * IDX-1529: a message over the phone's limit (`SEND_LATENCY.phoneMaxChars`) is refused here, before anything is made: a New chat used
+ * to make the chat on the Mac and then have its first send refused, leaving an empty chat. The one plain sentence, or null when it fits.
+ */
+export function phoneTooLong(text: string): string | null {
+  return text.length > SEND_LATENCY.phoneMaxChars ? SEND_LATENCY.copy.phoneTooLong(SEND_LATENCY.phoneMaxChars) : null;
+}

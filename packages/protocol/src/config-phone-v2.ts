@@ -103,6 +103,11 @@ export const PHONE_V2 = {
     confirmCancel: 'Not now',
     openChat: 'Open chat',
     approveFailed: 'Could not allow that. Open the chat to look at it.',
+    /** IDX-1529: Later and Archive failed (they used to say "Could not allow that"). */
+    laterFailed: 'Could not move that chat to Later. Try again.',
+    archiveFailed: 'Could not archive that chat. Try again.',
+    /** IDX-1529: the Working row's long-press menu (was a literal "Open"). */
+    open: 'Open',
     highOpens: 'High risk: open the chat to decide.',
     activityTitle: 'Activity',
     activityEmpty: 'Nothing has happened yet.',

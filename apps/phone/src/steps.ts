@@ -23,7 +23,8 @@ export function stepTitle(name: string, input: unknown): string {
       : name === 'Grep' || name === 'Glob' ? field(input, 'pattern')
         : name === 'WebFetch' ? field(input, 'url')
           : name === 'WebSearch' ? field(input, 'query')
-            : name === 'Task' || name === 'Agent' ? field(input, 'description', 'prompt')
+            // IDX-1529: a worker is named by its description, never by the first line of its raw prompt.
+            : name === 'Task' || name === 'Agent' ? field(input, 'description')
               : path ? base(path) : undefined;
   if (!verb) return what ? `${name} ${firstLine(what)}` : name;
   return what ? `${verb} ${firstLine(what)}` : verb;

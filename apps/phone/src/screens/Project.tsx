@@ -1,6 +1,7 @@
-import { needsYouCount } from '@idx/phone-core';
+import { needsYou, needsYouCount } from '@idx/phone-core';
 import { WIDGETS } from '@idx/tokens';
 import { CLI_MARK, GLOSSARY, LIMIT_CARD, PHONE_REMOTE, stopIsRetryable } from '@idx/protocol/config';
+import { limitClockText } from '@idx/protocol/limit-view';
 import { STATUS_RULE } from '@idx/tokens';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
@@ -39,10 +40,8 @@ function StatusGlyph({ kind }: { kind: 'waiting' | 'failed' | 'working' | 'stopp
 function waitLine(c: Session, waits: readonly LimitResume[] | undefined): string | null {
   const w = waits?.find((x) => x.sessionId === c.id && x.state === 'waiting');
   if (!w) return null;
-  const d = new Date(w.at);
-  const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  const when = d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString([], { weekday: 'short' })} ${time}`;
-  return LIMIT_CARD.copy.waiting(CLI_MARK.names[w.kind as keyof typeof CLI_MARK.names] ?? w.kind, when);
+  // IDX-1529: the desktop's one clock form for a limit time ("Today 18:00", "Fri 03:30"), not the browser's locale clock.
+  return LIMIT_CARD.copy.waiting(CLI_MARK.names[w.kind as keyof typeof CLI_MARK.names] ?? w.kind, limitClockText(w.at, Date.now()));
 }
 
 /** A project's chats, newest activity first, two lines each (title, then state · CLI · time · first message), with New chat on top. */
@@ -57,7 +56,10 @@ export function ProjectScreen({ id }: { id: string }) {
   const known = useListsKnown();
   const { listed: chats, snoozed } = splitSnoozed(chatsOf({ sessions }, id), { snoozes, attention });
   const unread = unreadIds({ attention, sessions });
-  const needs = chats.filter((c) => c.status === 'needs_you').length;
+  // IDX-1529: the one Needs you definition (attention items), as on Home and the Projects list; never a bare status.
+  const projects = usePhone((s) => s.projects);
+  const waiting = new Set(needsYou({ attention, sessions, projects }).map((r) => r.session.id));
+  const needs = chats.filter((c) => waiting.has(c.id)).length;
   const subtitle = project && !project.quick ? [needs > 0 ? needsYouCount(needs) : null, PHONE_WEB.copy.projectFacts.chats(chats.length)].filter(Boolean).join(' · ') : undefined;
   return (
     <main className="screen screen-edge">

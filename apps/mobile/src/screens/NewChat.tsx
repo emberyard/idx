@@ -16,7 +16,7 @@ import { BypassConfirmBody } from '../chat/BypassConfirm';
 import { Sheet } from '../chat/Sheet';
 import { VoiceMic, VoiceRow } from '../chat/VoiceNote';
 import { loadSpeech, useMacVoice, useVoiceNote } from '../chat/voice';
-import { voiceStatusWords } from '@idx/phone-core';
+import { phoneTooLong, voiceStatusWords } from '@idx/phone-core';
 import { joinVoiceText } from '@idx/protocol/config-voice';
 import { modeChoices } from '../chat/modes';
 import { useShotFocus, useShotMenu } from '../shotFixture';
@@ -100,6 +100,9 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
   const made = useRef<FirstSendMade<Session> | null>(null);
   const start = async () => {
     if (!agent || !text.trim()) return;
+    // IDX-1529: too long for the phone = said here, before a chat is made on the Mac (it used to leave an empty chat behind).
+    const tooLong = phoneTooLong(text.trim());
+    if (tooLong) { setError(tooLong); return; }
     setBusy(true);
     setError(null);
     try {

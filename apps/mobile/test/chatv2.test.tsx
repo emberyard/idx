@@ -367,8 +367,10 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     // The model is a row in "This chat": the Mac's display name; its picker lists the full name.
     await fireEvent.press(screen.getByTestId('chat-details'));
     expect(screen.getByTestId('sheet-model')).toHaveTextContent(/Opus 4.5/);
+    // IDX-1529: the Mac refuses `session.setModel` from a phone (not on its list), so the page names the model and offers no picks.
     await fireEvent.press(screen.getByTestId('sheet-model'));
-    expect(screen.getByTestId(`sheet-model-${id}`)).toHaveTextContent('Opus 4.5');
+    expect(screen.getByTestId('sheet-model-current')).toHaveTextContent('Opus 4.5');
+    expect(screen.queryByTestId(`sheet-model-${id}`)).toBeNull();
   });
 
   it('a long chat paints a window of rows, not every message', async () => {

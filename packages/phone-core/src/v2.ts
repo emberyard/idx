@@ -27,6 +27,19 @@ export function swipeApprovable(p: Permission | undefined): boolean {
 }
 
 /**
+ * IDX-1529: the requests "Allow all safe" may answer, for BOTH phone apps (the web app had its own rule: its shown rating, so a request
+ * the Mac judged medium could be allowed with the batch). Only a plain, not held request that the Mac judged low AND whose shared tier
+ * (`requestTier`, the desktop card's rating) is low. Each with its chat, in the order given.
+ */
+export function safeBatchOf(sessionIds: readonly string[], waiting: Readonly<Record<string, Permission | undefined>>): Array<{ requestId: string; sessionId: string; permission: Permission }> {
+  return sessionIds.flatMap((sid) => {
+    const p = waiting[sid];
+    if (!p || p.held || !swipeApprovable(p) || riskKind(p) !== 'low' || requestTier(p) !== 'low') return [];
+    return [{ requestId: p.id, sessionId: sid, permission: p }];
+  });
+}
+
+/**
  * What a horizontal release may do. Right, past the threshold, is Later. Left is nothing.
  * There is no allow outcome: an accidental swipe must never approve.
  */

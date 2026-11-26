@@ -22,7 +22,7 @@ import { ToolCard } from '../chat/ToolCard';
 import { VoiceMic, VoiceNotice, VoiceRow } from '../chat/VoiceNote';
 import { loadSpeech, sendStraightAway, useMacVoice, useVoiceNote } from '../chat/voice';
 import { joinVoiceText } from '@idx/protocol/config-voice';
-import { bypassFlag, voiceStatusWords, type SessionImageParams } from '@idx/phone-core';
+import { bypassFlag, phoneTooLong, voiceStatusWords, type SessionImageParams } from '@idx/phone-core';
 import { loadChat, loadSafety } from '../net';
 import { sendHaptic } from '../haptic';
 import { afterOpen, SEEN_ON_OPEN } from '../attention';
@@ -231,6 +231,9 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   }, [showDecision]);
 
   const submit = async (t: string, ids: readonly string[] = []) => {
+    // IDX-1529: too long for the phone is said in words, not as the Mac's schema refusal.
+    const tooLong = phoneTooLong(t);
+    if (tooLong) { setError(tooLong); return false; }
     setSending(true);
     setError(null);
     try {
@@ -413,7 +416,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
       <AttachSheet visible={attachOpen} onClose={() => setAttachOpen(false)} reads={agentReadsImages(session?.kind)} atMax={attach.items.length >= ATTACH.max} onLibrary={() => void pickLibrary()} onCamera={() => void pickCamera()} onOptions={() => setSettings('root')} />
       <SettingsSheet visible={settings !== null} page={settings ?? 'root'} onClose={() => { setSettings(null); setSheetError(null); }} session={session} safety={safety} changes={changesLine}
         modelName={label.full} models={Object.entries(names).map(([modelId, modelLabelText]) => ({ id: modelId, label: modelLabelText }))}
-        onModel={(model) => { void conn.call('session.setModel', { id, model }).then((next) => upsertSession(next)).catch(() => setSheetError(C.settingsFailed)); }}
+        /* IDX-1529: no onModel. `session.setModel` is not on the phone's list, so every pick was refused by the Mac; the sheet shows the model as text. */
         onMode={(m, ok) => void setMode(m, ok)} error={sheetError} />
     </Screen>
   );
