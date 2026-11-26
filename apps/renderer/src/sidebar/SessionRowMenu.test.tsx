@@ -38,15 +38,15 @@ describe('sidebar session row menu', () => {
     // ticket 632: only rows that can work (no Fork for Gemini, no Retry/Rewind/Stop before anything ran); Copy ▸ and More ▸ hold the rest.
     const tree = (title: string) => { const t = menuTree(openVia('hover', title)); fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' }); return { ...t, top: t.top.filter((x) => !x.startsWith('Move ')) }; };
     const gem = tree('Gem chat');
-    expect(gem.top).toEqual(['Rename chat⌘⇧E', 'Pin chat', 'ArchiveLeaves the sidebar. Undo: Archive page, Restore⌘⇧⌫', 'Pop out to new window⌘⌥N', 'More']);
-    expect(gem.More.some((t) => t.startsWith('Show terminal'))).toBe(true);
+    expect(gem.top).toEqual(['Rename chat⌘⇧E', 'Pin chat', "Show terminalContinue this same conversation in the Gemini agent's own terminal⌘⌥.", 'ArchiveLeaves the sidebar. Undo: Archive page, Restore⌘⇧⌫', 'Pop out to new window⌘⌥N', 'More']);
+    expect(gem.More.some((t) => t.startsWith('Show terminal'))).toBe(false); // IDX-1476: a top row
     expect(gem.More.some((t) => t.startsWith('Copy'))).toBe(true);
     expect(gem.top.some((t) => t.startsWith('Fork'))).toBe(false); // Gemini chats cannot be forked: left out
     openVia('hover', 'Gem chat');
     await user.click(within(await openGroup(user, 'More', 'Copy')).getByRole('menuitem', { name: 'Copy resume command' }));
     expect(await navigator.clipboard.readText()).toBe('gemini --resume 1f2e-uuid');
     openVia('hover', 'Gem chat');
-    await user.click(within(await openGroup(user, 'More')).getByRole('menuitem', { name: /^Show terminal/ }));
+    await user.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: /^Show terminal/ }));
     // ticket 63: one writer at a time applies to Gemini too: nothing moves before the heads-up is confirmed.
     expect(store.getState().terminals.p1 ?? []).toEqual([]);
     await user.click(within(screen.getByRole('dialog', { name: 'Open in terminal?' })).getByRole('button', { name: 'Open in terminal' }));
@@ -74,9 +74,10 @@ describe('sidebar session row menu', () => {
     const b = menuTree(openVia('right-click', 'Fix login'));
     expect(a).toEqual(b);
     // ticket 632: Copy ▸ and More ▸ open in place; rows that cannot work now (Mark as handled, Retry, Rewind, Stop) are left out.
-    expect(a.top).toEqual(['Rename chat⌘⇧E', 'Pin chat', 'ArchiveLeaves the sidebar. Undo: Archive page, Restore⌘⇧⌫', 'Pop out to new window⌘⌥N', 'More']);
+    // IDX-1476: Show terminal is a top row (its hint and ⌘⌥. follow the label), no longer under More ▸.
+    expect(a.top.map((t) => (t.startsWith('Show terminal') ? 'Show terminal' : t))).toEqual(['Rename chat⌘⇧E', 'Pin chat', 'Show terminal', 'ArchiveLeaves the sidebar. Undo: Archive page, Restore⌘⇧⌫', 'Pop out to new window⌘⌥N', 'More']);
     expect(a.More.join('\n')).toMatch(/Fork chat/);
-    expect(a.More.join('\n')).toMatch(/Show terminal/);
+    expect(a.More.join('\n')).not.toMatch(/Show terminal/);
   });
   it('is fully keyboard operable: arrows + Enter pick, Esc closes back to ⋯', async () => {
     const { user, client } = renderWithIdx(<Sidebar />, { state: state() });
@@ -124,7 +125,7 @@ describe('sidebar session row menu', () => {
   it('Show terminal hands the session to the CLI in the chat column (ticket 529)', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: state() });
     openVia('hover', 'Fix login');
-    await user.click(within(await openGroup(user, 'More')).getByRole('menuitem', { name: /^Show terminal/ })); // ticket 632: under More ▸
+    await user.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: /^Show terminal/ })); // IDX-1476: a top row
     expect(store.getState().terminals.p1 ?? []).toEqual([]); // ticket 63: nothing moves before the heads-up is confirmed
     await user.click(within(screen.getByRole('dialog', { name: 'Open in terminal?' })).getByRole('button', { name: 'Open in terminal' }));
     expect(store.getState().terminals.p1).toEqual([{ id: expect.any(String), launch: { type: 'claude-handoff', sessionId: 'a', remoteControl: false }, inChat: true }]);
