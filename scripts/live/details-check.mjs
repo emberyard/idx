@@ -20,6 +20,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { DETAILS, RENDERER } from '../../packages/protocol/dist/config.js';
+import * as liveNav from './nav.mjs';
 import { hold, hostRpc, launch, log, rendererFor, results, sleep, step, until, untilGone, openAllProjects, livePorts } from './lib.mjs';
 
 // Drawer mount under load: slide-in settle, retried for the same bound a keyboard open uses before it gives up.
@@ -173,15 +174,16 @@ try {
     first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
     M = await rendererFor(PORTS, first.id);
     await openAllProjects(M);
-  await until('sidebar', () => M.eval(`document.querySelectorAll('[data-chat-row]').length >= 1 || document.querySelectorAll('[data-project-row]').length >= 1`)).catch(async (e) => { throw new Error(`${e.message}; page: ${(await M.eval('document.body.innerText.slice(0, 300)')).replace(/\\s+/g, ' ')}`); });
+  // IDX-1433: the sidebar no longer lists chats of the project in front; wait for the window's store instead.
+  await until('window ready', () => M.eval(`!!window.__idxTest && Object.keys(window.__idxTest.getState().projects).length > 0`));
   };
   await boot();
   await setBounds(1440, 960);
   await M.eval(`document.documentElement.dataset.theme = 'light'`);
   const openChat = async (re = 'Audit invoice sync', expect = 'Audit the invoice module') => {
-    await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
-    await sleep(500);
-    await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /${re}/i.test(b.innerText))?.click()`);
+    // IDX-1433: no "This project" sidebar section any more; open the chat through the store (nav.mjs).
+    const ids = { 'Audit invoice sync': 'chat-main', 'Outputs check': 'chat-out', 'Files check': 'chat-files', 'Gemini check': 'chat-gem', 'Second chat': 'chat-b' };
+    await liveNav.chat(M, ids[re], { projectId: proj.id });
     await until('chat open', () => M.eval(`document.querySelector('[role=log]')?.innerText.includes(${JSON.stringify(expect)})`));
     await sleep(500);
   };
