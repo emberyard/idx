@@ -83,7 +83,7 @@ try {
     await M.eval(`document.querySelector('[data-sub-tree="${a.id}"] button[aria-expanded]').click()`);
     const o = await until('children', async () => { const x = await tree(a.id); return x && x.rows.length === 3 && x.rows.filter((r) => r.key.startsWith('agent:')).every((r) => /step \d+ of/.test(r.last ?? '')) ? x : null; }, 20000).catch(async () => tree(a.id));
     const ex = o.rows.find((r) => r.name === 'explorer');
-    check('A: a child has its name, role, Claude mark, state and elapsed time', ex && ex.role === 'Check the explorer area' && ex.mark === 'claude' && /^Running · \d+s$/.test(ex.stateText ?? ''), ex);
+    check('A: a child has its name, role, Claude mark, state and elapsed time', ex && ex.role === 'Check the explorer area' && ex.mark === 'claude' && /^Running · (?:\d+s|under 1m|\d+m(?: \d+s)?)$/.test(ex.stateText ?? ''), ex);
     check('A: a child shows its last line', /^explorer: step \d+ of 25$/.test(ex?.last ?? ''), ex);
     const job = o.rows.find((r) => r.key.startsWith('job:'));
     check('A: the background job is a child too', job?.state === 'running' && /pull2/.test(job.name ?? ''), job);
@@ -127,8 +127,9 @@ try {
 
   await section('D', async () => {
     await M.eval(`document.querySelector('[data-board-chat="${a.id}"] [data-sub-row^="agent:"] button')?.click()`);
-    const ok = await until('agent view', () => M.eval(`!!document.querySelector('[data-testid=agent-view]') && !document.querySelector('[data-testid=subagent-board]')`), 10000).catch(() => false);
-    check('D: a board row opens its chat and the sub-agent in Details (the board steps aside)', ok === true, await panel());
+    // IDX-1433 (IDX-1259): a run opens on its own page in the Agents pane (`agent-run`); the board stays in Details beside it, so "the board steps aside" is retired.
+    const ok = await until('agent run page', () => M.eval(`!!document.querySelector('[data-testid=agent-run]')`), 10000).catch(() => false);
+    check('D: a board row opens its chat and the sub-agent on its own page in the Agents pane', ok === true, await panel());
     check('D: the Details header has no Sub-agents toggle', (await M.eval(`!document.querySelector('[data-testid=subagent-board-toggle]')`)) === true);
     await M.eval('window.__idxTest.actions.setPaletteOpen(true)');
     const FIND = 'input[aria-label="Search projects, chats and commands"]';

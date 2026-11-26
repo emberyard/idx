@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { hold, hostRpc, launch, rendererFor, results, sleep, until, openAllProjects, livePorts } from './lib.mjs';
 import { press, pressNamed, typeText } from './dogfood-lib.mjs';
+import * as nav from './nav.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-chatkeys-'));
 mkdirSync(OUT, { recursive: true });
@@ -42,8 +43,7 @@ try {
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:960})`);
   const M = await rendererFor(PORTS, first.id);
   await openAllProjects(M);
-  await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`));
-  await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
+  // IDX-1433: the sidebar no longer lists a project's chats under "This project"; the chat is opened through the store (nav.mjs), not a sidebar row.
   await sleep(500);
   const box = `document.querySelector('[data-testid=composer-slot] textarea')`;
   const val = () => M.eval(`${box}?.value ?? null`);
@@ -53,7 +53,7 @@ try {
   const down = async () => { await pressNamed(M, 'ArrowDown'); await sleep(120); return val(); };
 
   // 1. Up across chats, one press per prompt, in the second chat
-  await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /second chat/i.test(b.innerText))?.click()`);
+  await nav.chat(M, 's2', { projectId: proj.id });
   await until('second chat open', () => M.eval(`/check the build/.test(document.querySelector('[role=log]')?.innerText ?? '')`));
   await focus();
   const seq = [await up(), await up(), await up(), await up(), await up()];

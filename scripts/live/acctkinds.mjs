@@ -14,6 +14,7 @@
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import * as nav from './nav.mjs';
 import { ROOT, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 import { FAILURES, FAKE_KEY, KINDS } from './acctkinds-fixtures.mjs';
 
@@ -152,16 +153,17 @@ try {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const M = await rendererFor(PORTS, first.id);
   await until('app ready', () => M.eval(`!document.querySelector('[aria-label^="Starting"]')`));
-  await M.eval(`window.__idxTest.actions.openSettings('profiles')`);
+  await nav.settings(M, 'profiles'); // IDX-1433: the page is now "Agents and accounts" (section 'profiles')
+  await sleep(800); // let Settings finish opening (a ⋯ menu pressed during its focus move closes at once)
   const click = (re) => M.eval(`(() => { const b = [...document.querySelectorAll('button, [role=menuitem]')].find((b) => new RegExp(${JSON.stringify(re)}).test((b.getAttribute('aria-label') || b.innerText || '').trim())); if (b) b.click(); return !!b; })()`);
   // Settings opens on its own page; the account rows are on the Accounts & agents entry (the sidebar also has a [data-account] chip).
-  await until('Accounts page', async () => { await click('^Accounts'); return M.eval(`!!document.querySelector('[data-testid=account-name]')`); }, 10000);
+  await until('Accounts page', () => M.eval(`!!document.querySelector('[data-testid=account-name]')`), 10000);
   const l = join(sub.folder, 'CLAUDE.md');
   const to = readlinkSync(l);
   rmSync(l);
   symlinkSync(join(DIR, 'gone', 'CLAUDE.md'), l);
-  await click(`^${sub.label ?? 'Kind subscription'}: more$`);
-  await until('account menu', () => M.eval(`!!document.querySelector('[role=menu]')`), 4000);
+  // The row re-renders while its first check runs: press the ⋯ again until the menu is really open (it opens, never toggles, when closed).
+  await until('account menu', async () => { if (!(await M.eval(`!!document.querySelector('[role=menuitem]')`))) { await M.eval(`[...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === ${JSON.stringify(`${sub.label ?? 'Kind subscription'}: more`)})?.scrollIntoView({ block: 'center' })`); await sleep(200); } if (!(await M.eval(`!!document.querySelector('[role=menuitem]')`))) await click(`^${sub.label ?? 'Kind subscription'}: more$`); await sleep(300); return M.eval(`!!document.querySelector('[role=menuitem]')`); }, 8000);
   await click('^Diagnose');
   const shown = await until('dialog with the finding', () => M.eval(`document.querySelector('[data-testid=diagnose-findings]')?.innerText ?? null`), 20000).catch(() => null);
   check('dialog: the broken link is listed with a Next step', !!shown && /Shared link broken/.test(shown) && /Next step/.test(shown), shown);

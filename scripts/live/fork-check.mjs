@@ -14,7 +14,8 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { CHAT_ACTIONS } from '../../packages/protocol/src/config.ts';
+import { CHAT_ACTIONS, CHAT_FORK } from '../../packages/protocol/src/config.ts';
+import * as liveNav from './nav.mjs';
 import { ROOT, hostRpc, launch, livePorts, log, openProject, rendererFor, results, skipIntro, sleep, until } from './lib.mjs';
 
 const OUT = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? mkdtempSync(join(tmpdir(), 'idx-fork-'));
@@ -44,6 +45,8 @@ const ENV = {
   IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), IDX_GROK_PATH: join(BIN, 'grok'), GROK_HOME,
   FAKE_CLAUDE_LOG: LOG, FAKE_GROK_LOG: LOG, FAKE_GROK_AUTH_FILE: AUTH, IDX_EMPTY_CHAT_IDLE_MS: '60000',
 };
+// IDX-1433 (IDX-1266): the pack opens with the wording in CHAT_FORK.copy.pack.heading (context, not a task); read it from config, never spell it here.
+const PACK_LEAD = CHAT_FORK.copy.pack.heading('Claude', '', '').split('\u201C')[0];
 const LAB = 'chats.memory-record';
 const T = (C, expr) => C.eval(`(() => { const s = window.__idxTest; ${expr} })()`);
 let run;
@@ -89,13 +92,14 @@ try {
   await C.eval(`document.querySelector('[data-fork-account="${grok.id}"] input').click()`);
   await until('confirm enabled', () => C.eval(`!document.querySelector('[data-fork-confirm]').disabled`), 8000);
   await C.eval(`document.querySelector('[data-fork-confirm]').click()`);
-  const box = await until('pack in the box', () => C.eval(`(() => { const t = document.querySelector('textarea[aria-label=Message]'); return t && t.value.startsWith('Hand-off from a Claude chat') ? t.value : null; })()`), 15000).catch(() => null);
+  const box = await until('pack in the box', () => C.eval(`(() => { const t = document.querySelector('textarea[aria-label=Message]'); return t && t.value.startsWith(${JSON.stringify(PACK_LEAD)}) ? t.value : null; })()`), 15000).catch(() => null);
   check('2 a New chat draft opens with the hand-off pack in the box', !!box, box?.slice(0, 200));
-  check('2 the pack quotes the record with sources, the last turns verbatim and the transcript line', !!box && box.includes('- Build the IDX-460 hand-off for Grok [from your message,') && box.includes('Ticket IDX-460') && /Me: then list what is left/.test(box) && /full transcript/i.test(box) && box.includes(parent.id), box?.slice(0, 1500));
+  // IDX-1433 (IDX-1266): the hand-over carries the conversation, not the record lines (buildForkPack gets `entries: []`), so the "quotes the record with sources" and "Ticket IDX-460" checks are retired; the last turns, the no-transcript line and the chat id still apply.
+  check('2 the pack quotes the last turns verbatim, says anything else is asked for, and names the chat', !!box && /Me: then list what is left/.test(box) && box.includes(CHAT_FORK.copy.pack.noTranscript) && box.includes(parent.id), box?.slice(0, 1500));
   const chipNow = await C.eval(`(() => { const c = document.querySelector('[data-picker=model]')?.getAttribute('data-cli'); return c ? ({ claude: 'Claude', gemini: 'Gemini', agy: 'Antigravity', grok: 'Grok', cursor: 'Cursor' })[c] ?? c : null; })()`); // ticket 1266: the model chip carries the agent in data-cli
   check('2 the draft is on Grok', /Grok/.test(chipNow ?? ''), chipNow);
   const mid = (await host.call('session.list', {})).length;
-  check('2 nothing was created or sent yet (draft rule)', mid === before && !events().some((e) => e.event === 'prompt' && e.pid !== undefined && JSON.stringify(e).includes('Hand-off')), { before, mid });
+  check('2 nothing was created or sent yet (draft rule)', mid === before && !events().some((e) => e.event === 'prompt' && e.pid !== undefined && JSON.stringify(e).includes('carried over from')), { before, mid });
 
   // ---------- 3. send -> linked fork ----------
   // Review compaction and hand-off ships On: a fork pack waits for Approve, and Approve does not send.
@@ -107,18 +111,19 @@ try {
   const sent = child ? await until('fork first message', async () => (await host.call('session.messages', { id: child.id, limit: 20 })).messages.find((m) => m.role === 'user') ?? null, 20000).catch(() => null) : null;
   const sentText = sent?.parts?.map((x) => x.text ?? '').join('') ?? '';
   const prompted = await until('grok prompt', () => events().some((e) => e.event === 'prompt') || null, 20000).catch(() => null);
-  check('3 the fork\'s first message is the pack as it was in the box, and the fake Grok got a prompt', sentText.startsWith('Hand-off from a Claude chat') && sentText === box && prompted === true, { len: sentText.length, boxLen: box?.length, events: events().map((e) => e.event).slice(-6) });
+  check('3 the fork\'s first message is the pack as it was in the box, and the fake Grok got a prompt', sentText.startsWith(PACK_LEAD) && sentText === box && prompted === true, { len: sentText.length, boxLen: box?.length, events: events().map((e) => e.event).slice(-6) });
   const up = child ? await until('link', async () => { const f = await host.call('context.forks', { chatId: child.id }); return f.parent ? f : null; }, 10000).catch(() => null) : null;
   const down = await host.call('context.forks', { chatId: parent.id });
   check('3 parent and fork are linked both ways', up?.parent?.sessionId === parent.id && down.children.some((c) => c.sessionId === child?.id && c.kind === 'grok'), { up, down });
 
   // ---------- 4. link in What IDX knows ----------
-  await T(C, `return s.actions.openPanel('details')`);
-  await until('memory toggle', () => C.eval(`!!document.querySelector('[data-testid=memory-toggle]')`), 15000);
-  await C.eval(`document.querySelector('[data-testid=memory-toggle]').click()`);
-  const link = await until('fork link', () => C.eval(`document.querySelector('[data-fork-link=parent]')?.innerText ?? null`), 15000).catch(() => null);
-  check('4 What IDX knows of the fork says "Forked from" its parent', !!link && link.startsWith('Forked from'), link);
-  await C.eval(`document.querySelector('[data-fork-link=parent]')?.click()`);
+  await liveNav.pane(C, 'info'); // IDX-1433: Details is the `info` pane toggle
+  // IDX-1433 (IDX-1266, Details v5): the fork link is the earlier agent in Details > "Agents in this chat" (`[data-agent-leg=earlier]`) with an Open link;
+  // "What IDX knows" (MemoryView's "Forked from" line) is no longer the surface for it. Same facts checked: the fork names its parent's agent, and Open goes to the parent chat.
+  await until('agent legs', () => C.eval(`!!document.querySelector('[data-details-column] [data-agent-leg=earlier]')`), 15000);
+  const link = await C.eval(`document.querySelector('[data-details-column] [data-agent-leg=earlier]')?.innerText ?? null`);
+  check('4 Details of the fork lists the earlier agent (Claude) it was forked from, with an Open link', !!link && /Claude/.test(link) && /open/i.test(link), link);
+  await C.eval(`[...document.querySelectorAll('[data-details-column] [data-agent-leg=earlier] button, [data-details-column] [data-agent-leg=earlier] a')].find((e) => /open/i.test(e.innerText))?.click()`);
   const front = await until('parent in front', () => T(C, `const st = s.getState(); return st.activeSessionByProject[${JSON.stringify(project.id)}] === ${JSON.stringify(parent.id)} ? true : null`), 10000).catch(() => null);
   check('4 clicking it opens the parent chat', front === true);
   host.close();
