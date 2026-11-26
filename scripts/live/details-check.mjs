@@ -314,10 +314,12 @@ try {
   await sleep(500);
   const previewOf = async (i) => {
     await M.eval(`__idxTest.actions.closePanel()`); await sleep(200);
-    await mouseClick(`[data-detail-chip="diff:f-w${i}"]`);
-    await until('diff view', () => M.eval(`!!document.querySelector('[data-testid=diff-view]')`));
+    // A click while the closed panel is still leaving can land on it: click again until the change opens (as section 8 does).
+    await clickUntil('diff view', () => mouseClick(`[data-detail-chip="diff:f-w${i}"]`), () => M.eval(`!!document.querySelector('[data-testid=diff-view]')`));
     await M.eval(`[...document.querySelectorAll('[data-testid=diff-view] button')].find((b) => /^Open$/.test(b.innerText.trim()))?.click()`);
-    await until('file view', () => M.eval(`!!document.querySelector('[data-testid=file-view]')`));
+    // Wait for THIS file's view: the previous file's view can still be on screen for a moment (its tab is named by the file).
+    const base = keys[i].split('/').pop();
+    await until('file view', () => M.eval(`!!document.querySelector('[data-testid=file-view]') && [...document.querySelectorAll('[data-details-tab][aria-selected=true], [data-details-header]')].some((t) => t.textContent.includes(${JSON.stringify(base)}))`));
     await sleep(500);
   };
   const keys = Object.keys(FILES);
