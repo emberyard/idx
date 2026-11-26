@@ -192,6 +192,8 @@ try {
   const attach = await M.eval(`([...document.querySelectorAll('[role=menuitem]')].find((el) => (el.innerText || '').includes('Attach page to chat'))?.innerText ?? '').replace(/\\s+/g, ' ').trim()`);
   check('6 Attach is in More, named in full', attach.startsWith('Attach page to chat'), attach);
   await M.shot(join(OUT, '6-address.png'));
+  await M.eval(`(document.querySelector('[role=menu]') ?? document.activeElement)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); // close the More menu so it does not cover the strip
+  await until('more menu closed', () => M.eval(`!document.querySelector('[role=menu]')`), 3000).catch(() => null);
 
   step('layout');
   // IDX-1247: Reports and the Browser are separate panel tabs (no Reports | Sites switch inside the browser any more).
@@ -200,6 +202,7 @@ try {
   await until('two sites', async () => (await tabs()).filter((t) => t.url.startsWith(SITE)).length >= 2, WAIT);
   await showBrowser();
   await until('sites for layout', async () => !/^file:/.test((await activeTab())?.url ?? 'file:'), 5000);
+  await until('side tabs toggle', () => M.eval(`!!document.querySelector('[data-side-tabs-toggle]')`), 5000).catch(async () => { await M.shot(join(OUT, '7-no-toggle.png')); console.log('no-toggle', await M.eval(`JSON.stringify({ panel: __idxTest.getState().rightPanel, toggles: [...document.querySelectorAll('[data-panel-toggle]')].map((b) => b.dataset.panelToggle + ':' + b.getAttribute('aria-pressed')), row: document.querySelector('[data-testid=browser-tabrow]')?.hidden })`)); });
   await M.eval(`document.querySelector('[data-side-tabs-toggle]').click()`);
   await until('side tabs', () => M.eval(`!!document.querySelector('[data-testid=browser-side-tabs]')`), 5000);
   const side = await M.eval(`(() => ({ rows: [...document.querySelectorAll('[data-side-tab]')].length, strip: new Set([...document.querySelectorAll('[data-browser-tab]')].map((t) => t.dataset.browserTab)).size }))()`);

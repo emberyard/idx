@@ -15,6 +15,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { CHAT_MEMORY } from '../../packages/protocol/src/config.ts';
 import { hold, hostRpc, launch, livePorts, log, openProject, rendererFor, results, skipIntro, sleep, until } from './lib.mjs';
 
 const args = process.argv.slice(2);
@@ -35,13 +36,19 @@ async function ui() {
   await skipIntro(C);
   return C;
 }
+// IDX-1433: the memory toggle moved under the Details "More" menu (a checked menu row).
+async function toggleMemory(C) {
+  await until('details more', () => C.eval(`!!document.querySelector('[data-testid=details-more]')`), 15000).catch(async (e) => { console.log('dbg', await C.eval(`JSON.stringify({ panel: __idxTest.getState().rightPanel, toggles: [...document.querySelectorAll('[data-panel-toggle]')].map((b) => b.dataset.panelToggle + ':' + b.getAttribute('aria-pressed')), ids: [...document.querySelectorAll('[data-testid]')].map((x) => x.dataset.testid).slice(0, 60) })`)); throw e; });
+  await C.eval(`document.querySelector('[data-testid=details-more]').click()`);
+  await until('memory menu row', () => C.eval(`[...document.querySelectorAll('[role^=menuitem]')].some((m) => m.innerText.trim().startsWith(${JSON.stringify(CHAT_MEMORY.copy.open)}))`), 5000);
+  await C.eval(`[...document.querySelectorAll('[role^=menuitem]')].find((m) => m.innerText.trim().startsWith(${JSON.stringify(CHAT_MEMORY.copy.open)})).click()`);
+}
 async function openMemory(C, pid, sid) {
   await openProject(C, pid);
   await T(C, `return s.actions.openChat(${JSON.stringify(pid)}, ${JSON.stringify(sid)})`);
   await sleep(500);
   await T(C, `return s.actions.openPanel('details')`);
-  await until('memory toggle', () => C.eval(`!!document.querySelector('[data-testid=memory-toggle]')`), 15000);
-  await C.eval(`document.querySelector('[data-testid=memory-toggle]').click()`);
+  await toggleMemory(C);
   await until('memory view', () => C.eval(`!!document.querySelector('[data-testid=memory-view] [data-memory-group]')`), 15000);
 }
 const groups = (C) => C.eval(`[...document.querySelectorAll('[data-memory-group]')].map((g) => g.dataset.memoryGroup)`);
@@ -90,7 +97,7 @@ try {
   check('3 "Show in chat" on the goal targets that exact message', target?.sessionId === a.id && target?.messageId === goal.source.messageId, target);
   await T(C, `return s.actions.openPanel('details')`);
   await sleep(300);
-  if (!(await C.eval(`!!document.querySelector('[data-testid=memory-view]')`))) await C.eval(`document.querySelector('[data-testid=memory-toggle]')?.click()`);
+  if (!(await C.eval(`!!document.querySelector('[data-testid=memory-view]')`))) await toggleMemory(C);
   await until('memory view again', () => C.eval(`!!document.querySelector('[data-memory-entry="${goal.id}"]')`), 10000);
 
   // ---------- 4. edit + delete ----------
