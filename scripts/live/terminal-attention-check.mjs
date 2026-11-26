@@ -127,9 +127,8 @@ try {
   // IDX-652 / IDX-1433: a finished chat rolls up nothing onto its project row any more (v5: only needs you, failed and working roll up); never a Finished / needs-you mark for it.
   check('1 finished: the project row carries no roll-up mark, and the header has no project tab', !s.stripInHeader && (!s.tabRow || s.tab.length === 0), s);
   let nn = await notes();
-  // IDX-1433: "Notify when a chat finishes" is ON by default now (config-default-on.ts, config-control.ts notifyFinished default true): a reply finishing in a chat you are not looking at
-  // gives ONE silent notification (no sound), and still no bounce, badge or title count (checked next).
-  check('1 finished: one silent notification by default (Notify when a chat finishes is on), nothing louder', nn.length - n0 === 1 && nn[n0]?.silent === true && /Finished/.test(nn[n0]?.body ?? ''), nn.slice(n0));
+  // IDX-1501 (#1463): "Notify when a chat finishes" is OFF by default again (an earlier dev state turned it on), so a finished chat not in front gives no notification.
+  check('1 finished: no notification by default (Notify when a chat finishes is off)', nn.length === n0, nn.slice(n0));
   const dk = await dock();
   check('1 finished: no dock badge, no bounce', (dk.badge.at(-1) ?? '') === '' && dk.bounce.length === d0.bounce.length, dk);
   check('1 finished: window title carries no count', !/^\(\d+\)/.test(s.title), s.title);
