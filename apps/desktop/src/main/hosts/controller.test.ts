@@ -32,7 +32,7 @@ describe('hosts controller', () => {
         return { code: 0, stdout: JSON.stringify({ type: 'detached', port: 47110 }), stderr: '' };
       },
       forward: () => { forwards += 1; return { kill() {} }; },
-      bridge: async () => ({ port: 9, urlFor: (p) => `http://127.0.0.1:9/lane/${p}/`, close: async () => {} }),
+      bridge: async () => ({ port: 9, urlFor: async (p) => `http://127.0.0.1:9/lane/${p}/`, close: async () => {} }),
     });
     return { dir, hosts, sent, runs, forwards: () => forwards };
   }
