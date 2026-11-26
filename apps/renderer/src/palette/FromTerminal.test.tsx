@@ -21,7 +21,7 @@ describe('ticket 63: ⌘K chats started elsewhere (ticket 1327: headed with the 
     const client = createFakeHost({ 'session.terminalChats': () => chats });
     const { user } = renderWithIdx(<CommandPalette />, { client, state });
     expect(client.calls).toContainEqual({ method: 'session.terminalChats', params: { recentOnly: true, limit: 8 } });
-    // IDX-1538: an empty box is a short start; they are under the Chats filter (Started elsewhere has its own filter only with its Labs switch on).
+    // an empty box is a short start; they are under the Chats filter (Started elsewhere has its own filter only with its Labs switch on).
     expect(screen.queryByRole('group', { name: 'Chats started elsewhere' })).toBeNull();
     await user.click(screen.getByTestId('palette-kind-chats'));
     expect(screen.getByRole('textbox')).toHaveFocus();

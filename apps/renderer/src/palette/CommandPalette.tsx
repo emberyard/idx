@@ -131,7 +131,7 @@ export function CommandPalette() {
     // ticket 631: a folder path only tells apart projects that share a name, in the Projects page's short form; a query still matches the full path.
     const nameCount = new Map<string, number>();
     for (const p of shownProjects) nameCount.set(projectLabel(p), (nameCount.get(projectLabel(p)) ?? 0) + 1);
-    // IDX-1538: an empty ⌘K lists the projects open as tabs (in any window) first.
+    // an empty ⌘K lists the projects open as tabs (in any window) first.
     const openIds = new Set([...Object.values(openByWindow).flat(), ...(st.windowProjectIds ?? [])]);
     const projectItems = shownProjects.map((p): PaletteItem => ({
       id: `project:${p.id}`, group: 'Projects', label: projectLabel(p),
@@ -144,7 +144,7 @@ export function CommandPalette() {
       runBringHere: () => void actions.bringProjectHere(p.id),
     }));
     // Same rule as Home: sessions of archived projects are not offered (opening one would un-archive it).
-    // IDX-1538: one Chats group; every row reads state · title · project · agent · age in fixed columns. The opening message is not drawn
+    // one Chats group; every row reads state · title · project · agent · age in fixed columns. The opening message is not drawn
     // beside the title (it only repeated it); it stays searchable as hidden text.
     const now = Date.now();
     const sessionItems = listed.map((x): PaletteItem => ({
@@ -396,7 +396,7 @@ export function CommandPalette() {
     });
     return () => { live = false; };
   }, [client, open, query]);
-  // IDX-1538: a hit is drawn as the row of what it is in (a chat's title, project, agent, age), with the matching text on a second, quieter line.
+  // a hit is drawn as the row of what it is in (a chat's title, project, agent, age), with the matching text on a second, quieter line.
   const messageItems = useMemo(() => hits.flatMap((h): PaletteItem[] => {
     const marks = h.matches.length > 0 ? h.matches : [[h.matchStart, h.matchLength] as [number, number]];
     const snippet = { text: h.snippet, marks };
@@ -505,10 +505,12 @@ export function CommandPalette() {
   const ranked = useMemo(() => (labelFiltering
     ? items.filter((i) => i.group === 'Chats' && labelsMatch(sessions[i.id.slice('session:'.length)]?.labels, lf))
     : [...items, ...settingItems, ...terminalItems, ...archivedItems]), [items, settingItems, terminalItems, archivedItems, labelFiltering, lf, sessions]);
-  // IDX-1538: the kind filters under the box (All, Chats, Projects, Commands; Started elsewhere only while its Labs switch is on).
+  // the kind filters under the box (All, Chats, Projects, Commands; Started elsewhere only while its Labs switch is on).
   const elsewhereOn = useLab(OUTSIDE_CHATS.labId).state !== 'off';
   const kinds = useMemo(() => PALETTE_VIEW.kinds.filter((k) => k !== 'elsewhere' || elsewhereOn), [elsewhereOn]);
   const [kindPicked, setKind] = useState<PaletteKind>('all');
+  // A palette closed any way (Esc, ⌘K again, a click outside) opens next time on All.
+  useEffect(() => { if (!open) setKind('all'); }, [open]);
   const kind: PaletteKind = recentOnly || !kinds.includes(kindPicked) ? 'all' : kindPicked;
   const typed = query.trim() !== '';
   // ticket 935: in the order drawn (each heading once), so the arrow keys walk the list top to bottom.
@@ -518,7 +520,7 @@ export function CommandPalette() {
     // The quick switcher and Go to project keep their own short lists (a few of each group).
     if (recentOnly && !typed) return inDrawnOrder(rankPalette(ranked, '', Date.now(), limit, { ...LIST_CAPS.palette, 'Needs you': Number.POSITIVE_INFINITY }));
     if (!typed) {
-      // IDX-1538: an empty box is a short start, not every row: what needs you, recent chats, projects (open ones first), then the top commands.
+      // an empty box is a short start, not every row: what needs you, recent chats, projects (open ones first), then the top commands.
       const all = rankPalette(ranked.filter(inKind), '', Date.now(), Number.POSITIVE_INFINITY);
       if (kind !== 'all') return inDrawnOrder(all).slice(0, limit);
       const pick = (g: PaletteItem['group']) => all.filter((r) => r.group === g);
@@ -572,7 +574,7 @@ export function CommandPalette() {
     const it = results.find((r) => r.id === id);
     // ticket 529: a dimmed command stays in the list with its reason and does nothing (the palette stays open).
     if (it?.disabled) return;
-    // IDX-1538: "Show N more" opens that kind's filter; the palette stays open with the box focused.
+    // "Show N more" opens that kind's filter; the palette stays open with the box focused.
     if (it?.more) { setKind(it.more); setActive(null); input.current?.focus(); return; }
     close();
     if (mode === 'default') hintShortcut(it?.keys, it?.label ?? '');
@@ -583,7 +585,7 @@ export function CommandPalette() {
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     const ev = e.nativeEvent;
-    // IDX-1538: Tab / Shift+Tab move through the kind filters; focus stays in the box.
+    // Tab / Shift+Tab move through the kind filters; focus stays in the box.
     if (e.key === 'Tab' && !e.altKey && !e.metaKey && !e.ctrlKey && kinds.length > 1 && !recentOnly) {
       e.preventDefault();
       const i = kinds.indexOf(kind);
@@ -614,21 +616,21 @@ export function CommandPalette() {
           <Tabs label={PALETTE_VIEW.copy.filters} value={kind} onValueChange={pickKind}
             items={kinds.map((k) => ({ value: k, label: PALETTE_VIEW.copy.kinds[k], title: PALETTE_VIEW.copy.kindKeys, keys: 'tab', testId: `palette-kind-${k}` }))} />
           <Tooltip label={PALETTE_VIEW.copy.prefixesTip} className="ml-auto min-w-0">
-            <span data-testid="palette-prefixes" className="block min-w-0 truncate whitespace-pre font-mono text-xs text-subtle-foreground">{PALETTE_VIEW.copy.prefixes}</span>
+            <span data-testid="palette-prefixes" className="block min-w-0 truncate whitespace-pre text-xs text-subtle-foreground">{PALETTE_VIEW.copy.prefixes}</span>
           </Tooltip>
         </div>
       ) : null}
       <div data-testid="palette-list" ref={listBox} data-fade={fade} onScroll={() => measureFade(true)} className="scroll-reveal edge-fade-y min-h-0 flex-1 overflow-y-auto overscroll-contain" style={{ maxHeight: `min(${LAYOUT.paletteListVh}vh, ${LAYOUT.paletteListMaxRem}rem)` }}>
         {results.length === 0 && query.trim() ? (
           <div key={nudge} data-testid="palette-empty" data-nudge={nudge > 0 || undefined} className="px-4 py-2 motion-safe:data-nudge:animate-fade-in">
-            <EmptyState compact icon={SearchX} title={ACTION_COPY.noMatch(PALETTE_VIEW.copy.noMatchNoun[kind], query)} description={kind === 'all' ? `${SETTINGS_SEARCH.copy.paletteEmptyHint} ${SEARCH.copy.notSearched}` : PALETTE_VIEW.copy.onlyKind(PALETTE_VIEW.copy.kinds[kind].toLowerCase())} />
+            <EmptyState compact icon={SearchX} title={ACTION_COPY.noMatch(PALETTE_VIEW.copy.noMatchNoun[kind], query)} description={kind === 'all' ? `${SETTINGS_SEARCH.copy.paletteEmptyHint} ${SEARCH.copy.notSearched}` : PALETTE_VIEW.copy.onlyKind(PALETTE_VIEW.copy.kinds[kind])} />
           </div>
         ) : (
         <Listbox id={LIST_ID} label="Results" titleFirst activeId={activeId} onActiveChange={setActive} onSelect={run} emptyText="No matches"
           options={results.map((r) => {
             if (r.more) return { id: r.id, label: r.label, group: headingOf(r), icon: <span data-palette-icon className="grid size-icon shrink-0 place-items-center"><ChevronDown aria-hidden className="size-icon-sm" /></span> };
             const chat = r.sessionId ? sessions[r.sessionId] : undefined;
-            // IDX-1538: every chat row wears its state (the sidebar's one map), so titles line up on one edge.
+            // every chat row wears its state (the sidebar's one map), so titles line up on one edge.
             const dot = chat ? dotOf(chat) : null;
             const SettingIcon = r.settingIcon;
             const icon: ReactNode = r.id.startsWith('project:') && projects[r.id.slice(8)] ? <PlaceIcon project={projects[r.id.slice(8)]} className="size-icon-sm" />

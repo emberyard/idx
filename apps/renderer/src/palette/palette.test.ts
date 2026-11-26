@@ -103,7 +103,7 @@ describe('ticket 1327: search hits read as two lines and repeats are one row', (
     const top = [item({ id: 'session:a', group: 'Chats', label: 'Rate limiting', sessionId: 'a' }), item({ id: 'project:p', group: 'Projects', label: 'atlas-api' })];
     const { top: t, hits } = foldHitsIntoChats(top, [hit('1', 'session:a', 'x'), hit('2', 'session:a', 'y'), hit('3', 'session:b', 'z'), hit('4', 'session:b', 'z2'), hit('5', undefined, 'memory')]);
     expect(t.map((r) => [r.id, r.repeats ?? 0])).toEqual([['session:a', 2], ['project:p', 0]]);
-    // IDX-1538: the chat's row shows its first matching line under the title.
+    // the chat's row shows its first matching line under the title.
     const withLine = foldHitsIntoChats(top, [{ ...hit('1', 'session:a', 'x'), snippet: { text: 'add rate limiting', marks: [[4, 4]] } }]);
     expect(withLine.top[0]!.snippet).toEqual({ text: 'add rate limiting', marks: [[4, 4]] });
     // Enter on the chat's row opens the chat at its first match (the first hit's own action), not just the chat.
@@ -133,7 +133,7 @@ describe('ticket 1327: search hits read as two lines and repeats are one row', (
   });
 });
 
-describe('IDX-1538: grouped by kind, capped with Show N more, counted in words', () => {
+describe('grouped by kind, capped with Show N more, counted in words', () => {
   it('every row belongs to one filter; Started elsewhere only while its switch is on', () => {
     expect(kindOf({ group: 'Projects', id: 'project:a' }, false)).toBe('projects');
     expect(kindOf({ group: 'Settings', id: 'setting:a' }, false)).toBe('commands');

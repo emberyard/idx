@@ -23,7 +23,7 @@ describe('ticket 174: ⌘K and the archive', () => {
   it('has Show archived (N), finds an archived item with an Archived tag, and Enter restores and opens it', async () => {
     const client = host();
     const { user, store } = renderWithIdx(<CommandPalette />, { client, state });
-    // IDX-1538: the empty box shows only the top commands; the Commands filter lists every one.
+    // the empty box shows only the top commands; the Commands filter lists every one.
     await user.click(screen.getByTestId('palette-kind-commands'));
     expect(await screen.findByRole('option', { name: /Archive \(1\)/ })).toBeInTheDocument();
     await user.click(screen.getByTestId('palette-kind-all'));

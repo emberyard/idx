@@ -255,7 +255,7 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
         sessions: { a: makeSession({ id: 'a', projectId: 'p1', title: 'Grok work', profileId: 'grk', kind: 'grok' }), b: makeSession({ id: 'b', projectId: 'p1', title: 'Claude work' }) },
       },
     });
-    // IDX-1538: one Recent chats group; the mark sits in the same column on every row.
+    // one Recent chats group; the mark sits in the same column on every row.
     const chats = screen.getByRole('group', { name: 'Recent chats' });
     const options = within(chats).getAllByRole('option');
     const grok = options.find((o) => o.textContent?.includes('Grok work'))!;

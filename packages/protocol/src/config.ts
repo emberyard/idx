@@ -3369,7 +3369,7 @@ export const LAYOUT = {
   /** IDX-790: the palette list grows to this share of the window so Commands are not stuck under the fold. */
   paletteListVh: 60,
   /** IDX-1538: and never taller than this (rem, so it follows Display size): on a tall screen the palette stays a palette, not a page. */
-  paletteListMaxRem: 34,
+  paletteListMaxRem: 40,
   /** IDX-18: a Settings page narrower than this stacks each row's control under its label (one column). */
   settingsSplitMinWidth: 560,
   /**

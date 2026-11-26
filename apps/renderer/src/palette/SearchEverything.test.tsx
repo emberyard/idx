@@ -41,7 +41,7 @@ describe('⌘K message search', () => {
     expect(row.querySelector('[data-option-meta]')).toHaveTextContent(/^3h$/);
   });
 
-  it('ticket 1327 / IDX-1538: a chat already listed carries its matching line under its title (and a count past one), and is listed once', async () => {
+  it('ticket 1327 / a chat already listed carries its matching line under its title (and a count past one), and is listed once', async () => {
     const client = createFakeHost({ 'session.search': () => [hit({ snippet: 'launch post draft', matchStart: 0, matchLength: 6, matches: [[0, 6]] }), hit({ messageId: 'm10', snippet: 'the launch went well', matchStart: 4, matchLength: 6, matches: [[4, 6]] })] });
     const { user } = renderWithIdx(<CommandPalette />, { state, client });
     await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'launch');
@@ -53,7 +53,7 @@ describe('⌘K message search', () => {
     expect(within(chats).getAllByRole('option')).toHaveLength(1);
     expect(screen.queryByRole('group', { name: 'Messages' })).toBeNull();
   });
-  it('IDX-1538: a chat listed only for its title shows no second line; the preview never repeats the title', async () => {
+  it('a chat listed only for its title shows no second line; the preview never repeats the title', async () => {
     const client = createFakeHost({ 'session.search': () => [] });
     const st = { ...state, sessions: { s1: makeSession({ id: 's1', projectId: 'p2', title: 'Mayank photo studio project', preview: 'Mayank photo studio project, set up the shoot list' }) } };
     const { user } = renderWithIdx(<CommandPalette />, { state: st, client });

@@ -21,7 +21,7 @@ it('opens with grouped results, filters, runs on Enter and closes', async () => 
   expect(input).toHaveClass('min-h-control-xs');
   expect(input).not.toHaveClass('h-control-xs');
   expect(screen.getByRole('group', { name: 'Projects' })).toBeInTheDocument();
-  // IDX-1538: an empty box starts with recent chats (each naming its project), then projects, then the top commands.
+  // an empty box starts with recent chats (each naming its project), then projects, then the top commands.
   const recent = screen.getByRole('group', { name: 'Recent chats' });
   expect(within(recent).getByRole('img', { name: 'Working' })).toBeInTheDocument();
   expect(within(recent).getByRole('option')).toHaveTextContent('Write launch post');
@@ -127,7 +127,7 @@ it('searches message text across sessions after a pause and opens the matching s
   await user.type(input, 'b');
   expect(client.calls.some((c) => c.method === 'session.search')).toBe(false);
   await user.type(input, 'ackoff');
-  // IDX-1538: a hit in a chat is a row of the one Chats group: the chat's title, its project, then the matched line under it.
+  // a hit in a chat is a row of the one Chats group: the chat's title, its project, then the matched line under it.
   const group = await screen.findByRole('group', { name: 'Chats' });
   const row = await within(group).findByRole('option', { name: /Write launch post/ });
   expect(row.querySelector('[data-option-title]')).toHaveTextContent('Write launch post');
@@ -185,27 +185,27 @@ it('ticket 76: 500 projects and 300 "hi" chats stay bounded per group, still off
   expect(options.length).toBeLessThan(120);
   expect(screen.getByRole('group', { name: 'Commands' })).toBeInTheDocument();
   expect(screen.queryByTestId('palette-more')).toBeNull(); // IDX-1178 P5: the footer counts results once, with no "type to search" line
-  // IDX-1538: the count says what it counts, and the list has a height cap that does not need the whole screen.
-  expect(screen.getByTestId('palette-count')).toHaveTextContent(/^8 chats · 5 projects · 8 commands$/);
+  // the count says what it counts, and the list has a height cap that does not need the whole screen.
+  expect(screen.getByTestId('palette-count')).toHaveTextContent(/^6 chats · 4 projects · 6 commands$/);
   expect(screen.getByTestId('palette-list').getAttribute('style')).toContain('min(60vh');
   expect(screen.getByTestId('palette-list').nextElementSibling?.className).toMatch(/flex-nowrap/);
   expect(screen.getByTestId('palette-list').nextElementSibling?.className).not.toMatch(/overflow-hidden/);
-  // IDX-1538: one Recent chats group, capped, ending in Show N more (it opens the Chats filter).
+  // one Recent chats group, capped, ending in Show N more (it opens the Chats filter).
   const chats = screen.getByRole('group', { name: 'Recent chats' });
   const chatRows = within(chats).getAllByRole('option');
-  expect(chatRows).toHaveLength(9);
-  expect(chatRows[8]).toHaveTextContent('Show 292 more');
+  expect(chatRows).toHaveLength(7);
+  expect(chatRows[6]).toHaveTextContent('Show 294 more');
   // same-titled chats carry a time: each row's age, in the sidebar's form (no second, absolute time beside it)
-  expect([...chats.querySelectorAll('[data-option-meta]')].length).toBe(8);
+  expect([...chats.querySelectorAll('[data-option-meta]')].length).toBe(6);
   expect(chats).not.toHaveTextContent('Today');
-  await user.click(chatRows[8]!);
+  await user.click(chatRows[6]!);
   expect(screen.getByTestId('palette-kind-chats')).toHaveAttribute('aria-selected', 'true');
   expect(screen.getByRole('textbox', { name: 'Search projects, chats and commands' })).toHaveFocus();
   expect(screen.queryByRole('group', { name: 'Commands' })).toBeNull();
   await user.click(screen.getByTestId('palette-kind-all'));
   await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'billing');
   const hit = screen.getAllByRole('option')[0]!;
-  // IDX-1538: the words were in the first message, not the title: that line shows under the title, the word marked.
+  // the words were in the first message, not the title: that line shows under the title, the word marked.
   expect(hit.querySelector('[data-option-second]')).toHaveTextContent('hi, refactor the billing page');
   expect(hit.querySelector('[data-option-second] mark')).toHaveTextContent('billing');
   await user.keyboard('{Enter}');
@@ -286,4 +286,20 @@ it('UX-26: the switcher is titled "Switch project or chat" and lists the front p
 it('UX-26: ⌘K keeps the title "Command palette" (commands live there)', () => {
   renderWithIdx(<CommandPalette />, { state });
   expect(screen.getByRole('dialog', { name: 'Command palette' })).toBeInTheDocument();
+});
+
+it('a filter lasts while the palette is open; closed any way, it opens next time on All', async () => {
+  const { user, store } = renderWithIdx(<CommandPalette />, { state });
+  const box = screen.getByRole('textbox', { name: 'Search projects, chats and commands' });
+  await user.keyboard('{Tab}');
+  expect(screen.getByTestId('palette-kind-chats')).toHaveAttribute('aria-selected', 'true');
+  expect(box).toHaveFocus();
+  await user.keyboard('{Shift>}{Tab}{/Shift}');
+  expect(screen.getByTestId('palette-kind-all')).toHaveAttribute('aria-selected', 'true');
+  await user.click(screen.getByTestId('palette-kind-projects'));
+  expect(screen.queryByRole('group', { name: 'Commands' })).toBeNull();
+  expect(screen.getByRole('group', { name: 'Projects' })).toBeInTheDocument();
+  act(() => store.setState({ paletteOpen: false }));
+  act(() => store.setState({ paletteOpen: true }));
+  expect(screen.getByTestId('palette-kind-all')).toHaveAttribute('aria-selected', 'true');
 });

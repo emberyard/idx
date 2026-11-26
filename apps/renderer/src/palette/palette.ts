@@ -160,7 +160,7 @@ export function matchRanges(query: string, label: string): Array<[number, number
 const withMarks = (i: PaletteItem, query: string): PaletteItem => {
   const marks = matchRanges(query, i.label);
   if (marks.length > 0) return { ...i, marks };
-  // IDX-1538: the words were found in the chat's first message, not its title: that line is shown under the title, the words marked.
+  // the words were found in the chat's first message, not its title: that line is shown under the title, the words marked.
   if (i.said && !i.snippet) {
     const line = i.said.replace(/\s+/g, ' ').trim();
     const saidMarks = matchRanges(query, line).filter(([, n]) => n > 1);

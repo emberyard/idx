@@ -53,14 +53,14 @@ describe('ticket 935: settings in ⌘K', () => {
   });
 });
 
-describe('ticket 935 / IDX-1538: clean chat rows', () => {
+describe('ticket 935 / clean chat rows', () => {
   it('one Chats group; each row reads state, title, project, agent, age in fixed columns; no preview beside the title', async () => {
     const { user } = renderWithIdx(<CommandPalette />, { state });
     await user.type(box(), 'pricing');
     // "Long export finished" does not match "pricing" through its preview's scattered letters
     expect(screen.queryByRole('option', { name: /Long export finished/ })).toBeNull();
     const chats = await screen.findByRole('group', { name: 'Chats' });
-    // IDX-1538: grouped by kind, not by project: no "Chats in <project>" heading.
+    // grouped by kind, not by project: no "Chats in <project>" heading.
     expect(screen.queryByRole('group', { name: /^Chats in / })).toBeNull();
     const rows = within(chats).getAllByRole('option');
     expect(rows.map((o) => o.querySelector('[data-option-title]')?.textContent)).toEqual(['Pricing sheet draft', 'Pricing for the API tier', 'Plan the pricing page']);
