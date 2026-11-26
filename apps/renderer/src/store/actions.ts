@@ -1,3 +1,5 @@
+import { draftPartsOf } from '../composer/paste';
+import { nameHintOf } from '@idx/protocol/name-hint';
 import type { AllChatsFilter } from '#config';
 import { LIBRARY, OUTPUTS } from '#config';
 import { AGENT_CHOICE_LABEL, CLOSE_MANY, EDIT_PROMPT, OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, OPENCODE_CLI, KIMI_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK, LAST_USED, AGENT_PRESENCE, agyPermissionModes } from '#config';
@@ -19,7 +21,7 @@ import { REMOTE_HOST } from '@idx/protocol/config-remote-host';
 import { useHostUi } from '../host/hostSession';
 import { toast } from '../ui/Toast';
 import { redactCliOutput } from '@idx/protocol/observability';
-import { plainStop } from '../lib/plainError';
+import { plainSendFailure, plainStop } from '../lib/plainError';
 import { useCloseConfirm } from '../shell/closeProjectConfirm';
 import { isChatStopped, stoppedAnswerText } from '../chat/stoppedAsk';
 import { parseQuestions } from '../chat/toolSteps';
@@ -427,7 +429,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   }
   const fail = (title: string) => (e: unknown) => {
     // ticket 1434: a CLI's output (launch line, chat token) never reaches a toast; a raw stop reads as its plain reason.
-    toast({ title, description: plainStop(redactCliOutput(e instanceof Error ? e.message : String(e))), tone: 'error' });
+    toast({ title, description: plainStop(redactCliOutput(plainSendFailure(e instanceof Error ? e.message : String(e)))), tone: 'error' });
   };
   /** Why the last newSession / newChat / sendNow failed (read by `send` to tell the composer). */
   let lastFailure: unknown = null;
@@ -452,6 +454,13 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     const message = cli === 'gemini' ? GEMINI_CLI.notFoundMessage : cli === 'grok' ? GROK_CLI.notFoundMessage : cli === 'cursor' ? CURSOR_CLI.notFoundMessage : cli === 'kimi' ? KIMI_CLI.notFoundMessage : cli === 'opencode' ? OPENCODE_CLI.notFoundMessage : CLAUDE_CLI.notFoundMessage;
     if (inSend === 0) toast({ title: message, ...(detail ? { description: detail } : {}), tone: 'warning' });
   };
+  /** A sent message back into the box as it was typed: the text as text, each long paste as its chip again. */
+  const putBack = (key: string, sent: string, nonce: number | undefined) => {
+    const { text, pasted } = draftPartsOf(sent);
+    return { key, text, nonce: (nonce ?? 0) + 1, ...(pasted.length > 0 ? { pasted } : {}) };
+  };
+  /** The words that name a no-project chat's folder: what was typed, else the start of the first paste (never the whole expanded message). */
+  const namingWords = (sent: string): string => { const { text, pasted } = draftPartsOf(sent); return text.trim() ? text : (pasted[0] ?? sent); };
   const notSent = (kept = false): SendResult => ({
     sent: false, cliMissing: cliNotFound(lastFailure) !== null,
     ...(lastFailure instanceof Error ? { error: lastFailure.message } : {}),
@@ -823,7 +832,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const { project, session } = await client.call('session.quickStart', {
         permissionMode: draft.mode,
         asPicked: true,
-        ...(firstPrompt?.trim() ? { firstPrompt: firstPrompt.trim() } : {}),
+        ...(firstPrompt?.trim() ? { firstPrompt: nameHintOf(namingWords(firstPrompt)) } : {}),
         ...(draft.profileId ? { profileId: draft.profileId } : {}),
         ...(draft.profileId && draft.consentFor === draft.profileId ? { meteredConsent: true } : {}),
         ...(draft.model ? { model: draft.model } : {}),
@@ -956,7 +965,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
           const w2 = place(out.id);
           set((s) => ({
             outgoing: removeOutgoing(s.outgoing, w2.key, out.id),
-            composerPut: { key: at, text: lost.text, nonce: (s.composerPut?.nonce ?? 0) + 1 },
+            composerPut: putBack(at, lost.text, s.composerPut?.nonce),
             composerFocus: s.composerFocus + 1,
             ...(lost.attachments.length > 0 ? { composerAttach: { paths: lost.attachments.map((a) => a.path), nonce: (s.composerAttach?.nonce ?? 0) + 1 } } : {}),
           }));
@@ -1010,7 +1019,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         set((s) => ({ outgoing: removeOutgoing(s.outgoing, at, out.id) }));
         return notSent();
       }
-      set((s) => ({ outgoing: patchOutgoing(s.outgoing, at, out.id, { state: 'failed', error: text ? redactCliOutput(text) : undefined }) })); // ticket 1434: kept in local storage, never raw
+      set((s) => ({ outgoing: patchOutgoing(s.outgoing, at, out.id, { state: 'failed', error: text ? redactCliOutput(plainSendFailure(text)) : undefined }) })); // ticket 1434: kept in local storage, never raw
       return notSent(true);
     };
     if (!sessionId) {
@@ -2182,7 +2191,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
           if (!cur || cur.state !== 'failed') continue;
           const r = await resendOutgoing(at, cur, false);
           if (!r.sent) {
-            if (r.kept !== true) set((s) => ({ composerPut: { key: at, text: cur!.text, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + 1 }));
+            if (r.kept !== true) set((s) => ({ composerPut: putBack(at, cur!.text, s.composerPut?.nonce), composerFocus: s.composerFocus + 1 }));
             return r;
           }
           last = r;
@@ -2197,7 +2206,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (!out) return;
       set((s) => ({
         outgoing: removeOutgoing(s.outgoing, key, id),
-        composerPut: { key, text: out.text, nonce: (s.composerPut?.nonce ?? 0) + 1 },
+        composerPut: putBack(key, out.text, s.composerPut?.nonce),
         composerFocus: s.composerFocus + 1,
         ...(out.attachments.length > 0 ? { composerAttach: { paths: out.attachments.map((a) => a.path), nonce: (s.composerAttach?.nonce ?? 0) + 1 } } : {}),
       }));

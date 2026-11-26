@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, permissionModeDescription, permissionModeInfo, phoneStartMode, type PhoneKind, type PhoneMode } from '@idx/protocol/config';
 import { bypassAskNeeded, bypassFlag, rememberBypass } from '@idx/phone-core';
+import { nameHintOf } from '@idx/protocol/name-hint';
+import { SEND_LATENCY } from '@idx/protocol/config';
 import { modelQueryRank } from '@idx/protocol/model-search';
 import { BrandIcon } from '../parts/ui';
 import { go, hrefOf, loadSafety, useConn } from '../app';
@@ -79,6 +81,7 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
 
   const start = async () => {
     if (!ready || !agent) return;
+    if (text.length > SEND_LATENCY.phoneMaxChars) { setError(SEND_LATENCY.copy.phoneTooLong(SEND_LATENCY.phoneMaxChars)); return; }
     setBusy(true);
     setError(null);
     try {
@@ -91,7 +94,7 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
         kind: agent, permissionMode: mode,
         ...(account ? { profileId: account.id } : {}),
         ...(model ? { model } : {}),
-        firstPrompt: text.trim(),
+        firstPrompt: nameHintOf(text),
       })).session;
       upsertSession(session);
       await conn.call('session.send', { id: session.id, input: { text: text.trim() } });
