@@ -11,11 +11,12 @@
 //   2. the CLI's ai-title arrives after a turn and replaces the local title (titleSource cli);
 //   3. a rename wins, and neither a later ai-title nor a later turn changes it; it survives a relaunch;
 //   4. a chat from before IDX-180 (long auto title, no title_source) is shortened once on the next start, a renamed one is not.
+import * as nav from './nav.mjs';
 import { chmodSync, appendFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
-import { ROOT, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, openAllProjects, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-titles-'));
 mkdirSync(OUT, { recursive: true });
@@ -72,10 +73,10 @@ try {
   check('long first message -> short local title, source auto-local, full text kept', s1.title === SHORT && s1.titleSource === 'auto-local' && s1.titleFull?.startsWith('Please refactor the authentication middleware'), s1);
 
     const page = await rendererFor(PORTS, win);
-  await page.eval("window.__idxTest.setState({ view: 'projects' })"); // a window lands on Home now; the project row is on the Projects page
-  await until('project row', () => page.eval("[...document.querySelectorAll('button')].some((b) => /^alpha/.test(b.innerText.trim()))"), 10_000);
-  await page.eval("[...document.querySelectorAll('button')].find((b) => /^alpha/.test(b.innerText.trim())).click()");
-  const rowInfo = (id) => `(() => { const r = document.querySelector('[data-chat-row="${id}"]'); if (!r) return null; const t = r.querySelector('.truncate, .line-clamp-2'); const b = r.querySelector('button');
+  // IDX-1433: the project row is no longer a button on the Projects page; open the project and its chat through the store so the sidebar lists the row.
+  await openAllProjects(page);
+  await nav.chat(page, a.id, { projectId: project.id });
+  const rowInfo = (id) => `(() => { const r = document.querySelector('[data-chat-row="${id}"]'); if (!r) return null; const t = r.querySelector('[data-row-title], .truncate, .line-clamp-2'); const b = r.querySelector('button');
     return { text: (t?.textContent ?? '').trim(), tip: b?.getAttribute('aria-description') || t?.getAttribute('title') || b?.getAttribute('title') || '', lines: Math.round(r.getBoundingClientRect().height), overflowX: b ? b.scrollWidth > b.clientWidth + 1 : null }; })()`;
   const row = await until('sidebar row', () => page.eval(rowInfo(a.id)), 15_000);
   // IDX-608: a window under the wide threshold (LAYOUT.wide.minWidth, 2200 CSS px) keeps one-line rows, so the about line is not shown: the short title and the full first message in the tooltip.
