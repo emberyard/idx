@@ -34,10 +34,11 @@ export function chatWidthVars(drawn: ChatWidthDrawn | 'auto'): Record<string, st
   const g = 'var(--idx-size-gutter)';
   // The whole column (gutters included) never passes the region less one 24 px margin on each side.
   const fit = (col: string): string => `calc(min(${col}, 100cqw - ${2 * COLUMN_MARGIN}px) - 2 * ${g})`;
-  // Auto uses the room the chat really has (the chat region shrinks when Details or panes are open): clamp(820, 62% of it, 1200). Prose keeps a 110-character line.
+  // Auto uses the room the chat really has (the chat region shrinks when Details or panes are open): clamp(820, 62% of it, 1200). Prose keeps at most autoMaxLineChars characters a line.
   if (drawn === 'auto') {
     const measure = fit(`clamp(${CHAT_WIDTH.autoMin}px, ${CHAT_WIDTH.autoShare}cqw, ${CHAT_WIDTH.autoMax}px)`);
-    return { '--chat-measure': measure, '--chat-prose': `${CHAT_WIDTH.proseChars}ch`, '--chat-block': measure };
+    // IDX-1485: the prose line is set in em from the config cap (a `ch` is wider than a letter), so Auto never passes autoMaxLineChars.
+    return { '--chat-measure': measure, '--chat-prose': `${Math.floor(CHAT_WIDTH.autoMaxLineChars / CHAT_WIDTH.charsPerEm)}em`, '--chat-block': measure };
   }
   if (drawn === 'standard') return { '--chat-measure': fit(`${CHAT_WIDTH.autoMin}px`), '--chat-prose': PROSE, '--chat-block': fit(`${CHAT_WIDTH.autoMin}px`) };
   // Wide: up to 1400 px of column (code, tables and diffs get the room; the answer line stays at its prose measure).

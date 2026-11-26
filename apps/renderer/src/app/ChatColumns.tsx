@@ -100,7 +100,8 @@ export function ChatColumns() {
                   onChange={(v) => onDividerDrag(slot, v)}
                   onReset={() => actions.setColumnWeights(undefined)}
                   onDragChange={(d) => { if (d) frozen.current = row!.groups.map((x) => x.width); }}
-                  className="app-no-drag absolute inset-y-0 right-0 layer-float translate-x-1/2" />
+                  // IDX-1487: inside the column's right edge. The column sheet is overflow-hidden (rounded corner, styles.css), so a handle centred on the edge (translate-x-1/2) lost its outer half and could be grabbed on 3 of 6 px.
+                  className="app-no-drag absolute inset-y-0 right-0 layer-float" />
               ) : null} />
           </ErrorBoundary>
         );
