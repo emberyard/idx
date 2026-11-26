@@ -127,7 +127,7 @@ function CodeLinkMenu({ menu, onClose }: { menu: Menu; onClose: () => void }) {
   const web = useLinkMenuEntries(menu.kind === 'web' ? menu.value : '', links?.openInPanel);
   const abs = splitTarget(menu.value).abs;
   const entries = menu.kind === 'web' ? web : !links ? [] : menu.kind === 'dir' ? links.folderMenu(menu.value)
-    : pathLinkMenu(abs, () => { links.openFile(menu.value, { way: 'idx' }); }, () => { links.openFile(menu.value, { way: 'editor' }); });
+    : pathLinkMenu(abs, () => { links.openFile(menu.value, { way: 'idx' }); }, () => { links.openFile(menu.value, { way: 'editor' }); }, menu.value);
   const anchorRef = { current: menu.anchor };
   return <DropdownMenu label={menu.anchor.title || menu.value} entries={entries} anchorRef={anchorRef} open onOpenChange={(o) => { if (!o) onClose(); }} />;
 }
