@@ -48,6 +48,8 @@ export function mergeRateLimit(prev: AccountUsage | undefined, accountId: string
       ...(w.status !== undefined ? { status: w.status } : before.status !== undefined ? { status: before.status } : {}),
       ...(w.status !== undefined ? (w.covered ? { covered: true } : {}) : before.covered ? { covered: true } : {}),
       ...(w.status !== undefined ? (w.statusAt !== undefined ? { statusAt: w.statusAt } : {}) : before.statusAt !== undefined ? { statusAt: before.statusAt } : {}),
+      // The window's own reading time: moved only by a report that carries this window's figure or verdict.
+      ...(w.percent !== undefined || w.left !== undefined || w.status !== undefined ? { at: now } : before.at !== undefined ? { at: before.at } : {}),
     });
   };
   const typed = typeof info.rateLimitType === 'string' && WINDOW_ID.test(info.rateLimitType) ? info.rateLimitType : undefined;

@@ -1,4 +1,5 @@
-import { ACCOUNTS, PHONE_REMOTE, PHONE_USAGE, usagePercent } from '@idx/protocol/config';
+import { limitUsed } from '@idx/protocol/limit-view';
+import { PHONE_REMOTE, PHONE_USAGE } from '@idx/protocol/config';
 import type { PhoneUsage, PhoneUsageAccount } from '@idx/protocol/schemas';
 
 export type UsageState = 'limited' | 'near' | 'ok' | 'unknown';
@@ -61,8 +62,7 @@ export function usageView(u: PhoneUsage | null): UsageAccountView[] {
   if (!u?.enabled) return [];
   return u.accounts.map((a) => {
     const windows = a.windows.map((w): UsageWindowView => {
-      const rounded = w.percent === undefined ? undefined : usagePercent(w.percent, 'points');
-      const percent = rounded === undefined ? null : Math.min(ACCOUNTS.usage.percent, rounded);
+      const percent = limitUsed(w.percent) ?? null;
       return { id: w.id, label: windowLabel(w.id), percent, resetsAt: w.resetsAt ?? null, state: windowState(w, percent) };
     }).sort((x, y) => ORDER[x.state] - ORDER[y.state] || (y.percent ?? -1) - (x.percent ?? -1));
     const state: UsageState = windows.length === 0 ? 'unknown' : windows.reduce<UsageState>((worst, w) => (w.state !== 'unknown' && ORDER[w.state] < ORDER[worst] ? w.state : worst), 'unknown');

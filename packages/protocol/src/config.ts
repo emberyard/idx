@@ -2877,21 +2877,14 @@ export const CHAT_INFO = {
     notReported: (cli: string): string => `Not reported by ${cli}.`,
     /** IDX-1259: a key-billed account has no plan limits; the section says how it is billed instead of "not reported". */
     payPerUse: 'Pay per use',
-    /** IDX-1403: the figure at the right of a Limits row. The window and its reset are the line under it ("Weekly limit · Resets Fri 3:30"). */
-    left: (pct: number): string => `${pct}% left`,
     switchAccount: 'Switch account',
     resets: (when: string): string => `Resets ${when}`,
-    reached: 'Limit reached',
-    /** ticket 1505: an old reading says how old it is, instead of passing for current. `age` is "2d ago". */
-    readAgo: (age: string): string => `Read ${age}`,
     /** ticket 1505: accounts with no plan figure fold into this one line; each one's reason is on hover. */
     quietLine: (n: number): string => `${n} more: no plan limit to show`,
     open: 'Every account',
     openHelp: 'Limits of every account on this Mac',
     /** The fold that holds every account this chat does not use: what matters, counted. */
     others: (room: number, spent: number, quiet: number): string => [room > 0 ? `${room} with room` : null, spent > 0 ? `${spent} at limit` : null, quiet > 0 ? `${quiet} no figure` : null].filter(Boolean).join(' \u00b7 '),
-    /** One way to say a reset in Details: always "in …"; the exact day and time are on hover. */
-    resetsIn: (mins: number): string => (mins < 60 ? `in ${Math.max(1, mins)} min` : mins < 48 * 60 ? `in ${Math.round(mins / 60)} h` : `in ${Math.round(mins / (24 * 60))} days`),
   },
   used: {
     tools: 'Tools', servers: 'Tool servers', files: 'Instruction files', agents: 'Helpers',
@@ -12442,6 +12435,8 @@ export const ACCOUNTS = {
     canDoLine: (can: string, cannot: string, unsure: string) => [can && `Can: ${can}.`, cannot && `Cannot: ${cannot}.`, unsure && `Not confirmed: ${unsure}.`].filter(Boolean).join(' '),
     reveal: 'Show', hide: 'Hide', copy: 'Copy',
     asLastReported: (when: string) => `as last reported ${when}`,
+    /** One window in the account panel: "This week 81% used, resets Fri 03:30" (+ the reading's age when old). */
+    usageLine: (name: string, figure: string, reset: string | null, age: string | null) => `${name} ${figure}${reset ? `, resets ${reset}` : ''}${age ? ` (${age})` : ''}`,
     modelsLine: (n: number, when: string) => `${n} ${n === 1 ? 'model' : 'models'}, listed ${when}`,
     usedByLine: (projects: number, chats: number, last: string | undefined) =>
       `${projects} ${projects === 1 ? 'project' : 'projects'}, ${chats} ${chats === 1 ? 'chat' : 'chats'}${last ? `, last used ${last}` : ''}`,
@@ -12450,7 +12445,8 @@ export const ACCOUNTS = {
       heading: 'Connected accounts at a glance',
       payPerToken: 'Pay per token',
       notReported: 'Not reported',
-      left: (percent: number, window: string) => `${percent}% of ${window} left`,
+      /** The window that binds first, named ("This week: 19% left", "5-hour window: 4% left"). */
+      left: (percent: number, window: string) => `${window}: ${percent}% left`,
       sharesWith: (other: string) => `shares usage with ${other}`,
       defaultFor: (agent: string) => `default for ${agent} chats`,
     },

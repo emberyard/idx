@@ -1,3 +1,4 @@
+import { limitLeft, limitUsed } from '@idx/protocol/limit-view';
 import {
   ACCOUNTS, AGENT_CHOICE_LABEL, agentAccountName, CHAT_FORK, LIMIT_REACHED, CHAT_OPTIONS, DEFAULT_PERMISSION_MODE, DSH_CLI, MODELS, MODEL_SWITCHER, PERMISSION_MODES,
   agyPermissionModes, codexPermissionModes, usageLimitLabel, cursorPermissionModes, geminiPermissionModes, grokPermissionModes, kimiPermissionModes,
@@ -45,10 +46,10 @@ export function limitState(account: Pick<Profile, 'kind' | 'provider'>, usage: A
   if (caps.usageStyle !== 'plan-windows') return { tone: 'none', text: '' };
   const top = topWindow(usage, now);
   if (!top || top.percent === undefined) return { tone: 'none', text: '', unread: true };
-  const used = Math.min(100, Math.max(0, top.percent));
+  const used = limitUsed(top.percent)!;
   const role = usageLimitLabel(top.id, top.resetsAt).role;
   const span = C.limit.spans[top.id === 'monthly' ? 'monthly' : role] ?? C.limit.spans.weekly!;
-  const text = C.limit.left(Math.round(100 - used), span, top.resetsAt !== undefined ? when(top.resetsAt) : null);
+  const text = C.limit.left(limitLeft(used)!, span, top.resetsAt !== undefined ? when(top.resetsAt) : null);
   return { tone: used >= ACCOUNTS.usage.warnAtPercent ? 'near' : 'ok', text, percentUsed: used };
 }
 
@@ -412,7 +413,7 @@ export function limitShort(l: LimitState): { text: string; hot: boolean } {
   if (l.tone === 'limited') return { text: C.short.limited, hot: true };
   // ticket 1350: no reading, no words. "usage not reported" under every account said nothing (the row keeps its 40 px either way).
   if (l.percentUsed === undefined) return { text: '', hot: false };
-  const left = Math.max(0, Math.round(100 - l.percentUsed));
+  const left = limitLeft(limitUsed(l.percentUsed))!;
   return { text: C.short.left(left), hot: left < MODEL_SWITCHER.amberUnderLeft };
 }
 
@@ -471,7 +472,7 @@ export function chatsForReach(sessions: Record<string, Pick<Session, 'profileId'
 export function roomyAccount(accounts: readonly SwitchAccount[], current: Pick<SwitchAccount, 'id' | 'agent'> | null | undefined): SwitchAccount | null {
   if (!current) return null;
   const pool = accounts.filter((a) => a.id !== current.id && a.agent === current.agent && a.agent !== 'acp' && !a.metered && a.limit.tone !== 'limited' && a.limit.tone !== 'pay' && (a.limit.percentUsed ?? 0) < 100 && kindInfo(a.profile).signIn);
-  const left = (a: SwitchAccount): number => (a.limit.percentUsed === undefined ? -1 : 100 - a.limit.percentUsed);
+  const left = (a: SwitchAccount): number => limitLeft(limitUsed(a.limit.percentUsed)) ?? -1;
   return [...pool].sort((x, y) => left(y) - left(x))[0] ?? null;
 }
 

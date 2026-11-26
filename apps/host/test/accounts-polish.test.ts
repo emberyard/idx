@@ -92,8 +92,8 @@ describe('IDX-78 usage from Claude\'s own rate_limit_event (parity fixture shape
   it('reads every window of unifiedWindows (utilization 0–1 → %, resetsAt s → ms)', () => {
     const u = mergeRateLimit(undefined, 'personal', fixture.rate_limit_info, NOW)!;
     expect(u.windows).toEqual([
-      { id: 'five_hour', percent: 23, resetsAt: 1_791_844_800_000, status: 'allowed', statusAt: NOW },
-      { id: 'seven_day', percent: 25, resetsAt: 1_792_317_600_000 },
+      { id: 'five_hour', percent: 23, resetsAt: 1_791_844_800_000, status: 'allowed', statusAt: NOW, at: NOW },
+      { id: 'seven_day', percent: 25, resetsAt: 1_792_317_600_000, at: NOW },
     ]);
     expect(u).toMatchObject({ accountId: 'personal', current: 'five_hour', status: 'allowed', overageStatus: 'rejected', updatedAt: NOW });
   });
@@ -107,13 +107,21 @@ describe('IDX-78 usage from Claude\'s own rate_limit_event (parity fixture shape
 
   it('IDX-198 / IDX-364: a rejected report with no figure marks that window; a later allowed report (the CLI could send) clears it', () => {
     const u = mergeRateLimit(undefined, 'a', { status: 'rejected', rateLimitType: 'five_hour', resetsAt: 1_791_844_800 }, NOW)!;
-    expect(u.windows).toEqual([{ id: 'five_hour', resetsAt: 1_791_844_800_000, status: 'rejected', statusAt: NOW }]);
+    expect(u.windows).toEqual([{ id: 'five_hour', resetsAt: 1_791_844_800_000, status: 'rejected', statusAt: NOW, at: NOW }]);
     expect(u.status).toBe('rejected');
     const later = mergeRateLimit(u, 'a', { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.3, resetsAt: 1_792_317_600 }, NOW + 1)!;
     expect(later.windows.find((w) => w.id === 'five_hour')?.status).toBeUndefined();
     // ...but a later report that is itself a rejection of another window leaves the first one standing
     const both = mergeRateLimit(u, 'a', { status: 'rejected', rateLimitType: 'seven_day', resetsAt: 1_792_317_600 }, NOW + 1)!;
     expect(both.windows.map((w) => w.status)).toEqual(['rejected', 'rejected']);
+  });
+
+  it('each window keeps its own reading time: a report about other windows does not make an older figure look new', () => {
+    const first = mergeRateLimit(undefined, 'a', { unifiedWindows: { seven_day: { utilization: 0.79, resetsAt: 1_792_317_600 }, five_hour: { utilization: 0.1, resetsAt: 1_791_844_800 } } }, NOW)!;
+    const next = mergeRateLimit(first, 'a', { unifiedWindows: { five_hour: { utilization: 0.12, resetsAt: 1_791_844_800 } } }, NOW + 600_000)!;
+    expect(next.windows.find((w) => w.id === 'seven_day')).toMatchObject({ percent: 79, at: NOW });
+    expect(next.windows.find((w) => w.id === 'five_hour')).toMatchObject({ percent: 12, at: NOW + 600_000 });
+    expect(next.updatedAt).toBe(NOW + 600_000);
   });
 
   it('a window past its reset loses its percentage; junk is ignored', () => {

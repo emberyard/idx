@@ -49,7 +49,7 @@ describe('ticket 314: the limit state from what the agent reported', () => {
     expect(chatReach(undefined, [rejected('Usage limit reached · weekly limit', Date.now() + HOUR)])).toMatchObject({ name: 'Weekly' });
     expect(chatReach(undefined, [rejected('Usage limit reached · 5-hour limit', Date.now() - 5)])).toBeNull();
   });
-  it('names the window in plain words and reads a limit message; the reset time reads "Sun 3:30 PM" away from today', () => {
+  it('names the window in plain words and reads a limit message; the reset time is a clock with the day ("Today 15:30", "Sun 25 Oct 15:30")', () => {
     expect([nameFromText('Usage limit reached · 5-hour limit'), nameFromText('weekly Opus limit'), nameFromText('x')]).toEqual(['5-hour', 'Weekly Opus', 'Usage']);
     expect(isLimitText("You've hit your limit · resets 3pm")).toBe(true);
     expect(isLimitText("You've hit your usage limit. Try again in 4 days 2 hours 46 minutes.")).toBe(true);
@@ -57,8 +57,9 @@ describe('ticket 314: the limit state from what the agent reported', () => {
     expect(isLimitText('429 Too Many Requests')).toBe(false);
     expect(isLimitText('Exit code 1')).toBe(false);
     const now = new Date(2026, 9, 18, 10, 0).getTime();
-    expect(whenText(new Date(2026, 9, 18, 15, 30).getTime(), now)).toMatch(/3:30/);
-    expect(whenText(new Date(2026, 9, 25, 15, 30).getTime(), now)).toMatch(/^[A-Z][a-z]{2},? .*3:30/);
+    expect(whenText(new Date(2026, 9, 18, 15, 30).getTime(), now)).toBe('Today 15:30');
+    expect(whenText(new Date(2026, 9, 21, 15, 30).getTime(), now)).toBe('Wed 15:30');
+    expect(whenText(new Date(2026, 9, 25, 15, 30).getTime(), now)).toBe('Sun 25 Oct 15:30');
     // ticket 389 (K8): past a week the date is named, so "Mon" on a Monday is not ambiguous
     expect(whenText(now + 8 * 86_400_000, now)).toMatch(/^[A-Z][a-z]{2},? \d{1,2} [A-Z][a-z]{2}|^[A-Z][a-z]{2},? [A-Z][a-z]{2} \d{1,2}/);
   });
