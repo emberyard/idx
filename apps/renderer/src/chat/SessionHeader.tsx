@@ -157,7 +157,7 @@ function checklistCount(messages: readonly Message[]): string {
  * "Fix the upload re…in Safari" instead of losing the end. A short title is one piece. The full text is the hover title.
  */
 /**
- * IDX-1467: where the kept tail starts. A cut inside a word read as "…r rename" on a laptop with a panel open; the tail now starts at a word:
+ * ticket 1467: where the kept tail starts. A cut inside a word read as "…r rename" on a laptop with a panel open; the tail now starts at a word:
  * back to the start of the word it cut (up to `tailMaxChars`), else forward to the next word, else (one long unbroken word) the plain `tailChars`.
  */
 export function titleTailStart(text: string, tailChars: number = HEADER_TITLE.tailChars, maxChars: number = HEADER_TITLE.tailMaxChars): number {
