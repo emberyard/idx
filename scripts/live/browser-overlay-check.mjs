@@ -62,6 +62,7 @@ try {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0], WAIT);
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`);
   const M = await rendererFor(PORTS, first.id);
+  await M.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => undefined); // IDX-1433: a hidden window has no page focus, and a menu only closes on Esc when the page has it
   await M.eval(`document.documentElement.dataset.theme = 'dark'`);
   await openAllProjects(M);
   await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`), WAIT);

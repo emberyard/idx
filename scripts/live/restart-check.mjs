@@ -14,6 +14,7 @@
 // Phase TERMINAL (fake claude TUI = scripts/live/fake-claude-hooks.mjs on PATH; hooks drive the status):
 //   4. CRASH with terminal chat A working and terminal chat B finished: the tabs come back, A shows the banner, B does not; nothing is typed
 //      before Continue; Continue types the note and Enter into A's CLI exactly once (B's CLI gets nothing).
+import { DatabaseSync } from 'node:sqlite';
 import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -206,9 +207,12 @@ async function chatPhase() {
   await host.call('session.send', { id: W2.id, input: { text: '!ask' } });
   await until('W2 waiting', async () => (await sess(W2.id))?.status === 'needs_you', 20000);
   await crash();
+  // IDX-1433: more than RESTART_RESUME.loop.maxLaunches (3) starts inside 10 minutes holds auto-continue as "app-loop"; this run has already started the app three times (restore, crash, quit),
+  // so the fourth start is cleared of that history here, to test the switch and not the loop guard (the guard has its own unit test, restart-resume.test.ts).
+  { const db = new DatabaseSync(join(DIR, 'data', 'idx.db')); db.prepare("DELETE FROM settings WHERE key = 'restart.launches'").run(); db.close(); }
   await boot();
   await until('auto-continued A', async () => (await noteTurns(A.id)).length >= 3, 40000).catch(() => null);
-  check('3 auto-continue (setting on): the chat that was working carried on by itself, exactly once', await hold('still three notes', async () => (await noteTurns(A.id)).length === 3, 2500), (await noteTurns(A.id)).length);
+  check('3 auto-continue (setting on): the chat that was working carried on by itself, exactly once', await hold('still three notes', async () => (await noteTurns(A.id)).length === 3, 2500), { notes: (await noteTurns(A.id)).length, mark: (await sess(A.id)).restartInterrupt });
   const w3 = await sess(W2.id);
   check('3 auto-continue: the chat that was waiting on an approval was NOT continued (asked again, never answered for you)', (await noteTurns(W2.id)).length === 0 && w3.restartInterrupt?.was === 'waiting' && w3.status === 'needs_you', { n: (await noteTurns(W2.id)).length, w3 });
   await host.call('settings.set', { autoContinueInterrupted: false });
