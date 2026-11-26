@@ -4910,7 +4910,7 @@ export const CHAT_LABELS = {
   ticketSource: '(?<![A-Za-z0-9_])([A-Z][A-Z0-9]{1,9})-(\\d{1,6})(?![A-Za-z0-9_])',
   /** Prefixes that look like a ticket but are not (UTF-8, SHA-256, ISO-8601 ...). Upper case. */
   notTickets: ['UTF', 'SHA', 'ISO', 'MD', 'AES', 'RSA', 'HTTP', 'HTTPS', 'TLS', 'SSL', 'TCP', 'UDP', 'IPV', 'RFC', 'CVE', 'CWE', 'ES', 'ECMA', 'GPT', 'WCAG', 'MP', 'ARM', 'WIN', 'COVID', 'SSH', 'EC', 'BASE', 'BLAKE', 'PBKDF', 'HS', 'RS', 'ED', 'IEEE', 'ANSI', 'DDR', 'USB', 'PDF', 'CSS', 'HTML', 'JSON', 'NODE', 'PYTHON', 'GEMINI', 'CLAUDE', 'OPUS', 'SONNET', 'HAIKU', 'GROK', 'GLM', 'QWEN'] as readonly string[],
-  /** How many of the person's first asks are read for a ticket (after the title and the branch). */
+  /** How many of the person's first asks are read (the first ones are always kept beside the newest). */
   firstAsks: 3,
   /** Newest messages read for files and PR links (the first asks are always read). A bound, so a huge chat costs the same as a big one. */
   scanMessages: 400,
@@ -4926,8 +4926,6 @@ export const CHAT_LABELS = {
   debounceMs: 1500,
   /** Longest git call. */
   gitTimeoutMs: 2000,
-  /** The title prefix of an automatic title: "IDX-702 · Fix the thing". */
-  titleJoiner: ' · ',
   /** ⌘K: `label:` matches any label word (ticket, branch, area, CLI, PR); `ticket:` matches the ticket. */
   filters: { label: 'label', ticket: 'ticket' },
   copy: {
