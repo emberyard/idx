@@ -1,5 +1,5 @@
 import { type RefObject, useCallback, useEffect } from 'react';
-import { createSwipeTracker } from '../lib/swipeTracker';
+import { createSwipeTracker, type SwipeTracker } from '../lib/swipeTracker';
 import { placeIsOpenable, stepTarget } from '../store/chatHistory';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 
@@ -29,6 +29,18 @@ export function useHistoryStep(): (dir: -1 | 1) => boolean {
 }
 
 /**
+ * ticket 1499: one gesture tracker per window (its store), not per chat area. A swipe that goes Forward opens another chat, and the chat
+ * view is mounted afresh for it (keyed by chat); with a tracker per mount the rest of the SAME gesture reached a new tracker and went
+ * Forward a second time (live:history: a swipe left from alpha one landed on beta, two steps on).
+ */
+const trackers = new WeakMap<object, SwipeTracker>();
+function gestureTrackerFor(store: object): SwipeTracker {
+  let t = trackers.get(store);
+  if (!t) { t = createSwipeTracker(); trackers.set(store, t); }
+  return t;
+}
+
+/**
  * ticket 697: a two-finger sideways swipe on the chat area goes Back (swipe right) or Forward (swipe left), like a browser. It
  * stays out of the way of anything that scrolls sideways under the fingers (a wide code block or table) and of pinch-zoom.
  */
@@ -38,7 +50,7 @@ export function useSwipeHistory(area: RefObject<HTMLElement | null>): void {
   useEffect(() => {
     const el = area.current;
     if (!el) return;
-    const tracker = createSwipeTracker();
+    const tracker = gestureTrackerFor(store);
     const scrollsSideways = (from: EventTarget | null, dx: number): boolean => {
       for (let n = from instanceof Element ? from : null; n && n !== el; n = n.parentElement) {
         if (!(n instanceof HTMLElement) || n.scrollWidth <= n.clientWidth + 1) continue;
