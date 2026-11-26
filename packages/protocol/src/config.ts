@@ -5157,7 +5157,35 @@ export const SIDEBAR_ITEMS = [
   { id: 'cliMark', kind: 'detail', label: 'Agent mark on chat rows', help: 'Cc, Ge, Ag, Gk, Cu: which agent a chat runs on. Always in the row\u2019s hover text.', default: false },
   { id: 'rowMeta', kind: 'detail', label: 'Second line on chat rows', help: 'Model, what the chat is about and its last words, under the title. Always in the row\u2019s hover text.', default: false },
   { id: 'modeBadge', kind: 'detail', label: 'Mode badge on chat rows', help: 'A small ink mark when this chat is not in the project\u2019s mode. The row\u2019s hover text still names the mode when the mark is off.', default: true },
+  // IDX-1496 (H3): the offer to archive chats with nothing in them (EMPTY_CHATS). It never archives by itself.
+  { id: 'emptyChats', kind: 'section', label: 'Offer to archive empty chats', help: 'One line at the end of the list when chats with nothing in them pile up. Nothing is archived until you click.', default: true },
 ] as const;
+/**
+ * IDX-1496 (H3): chats with nothing in them ("Hi", "hi??", "New chat") are offered, never acted on: one quiet line at the end of the
+ * sidebar, "6 chats with nothing in them · Archive". One click archives them (the toast has Undo); nothing is deleted.
+ */
+export const EMPTY_CHATS = {
+  /** What counts as a chat with nothing in it (every rule must hold; read through the host's `session.recap`: stored rows, rules only, no model): quiet for at least this long (ms). */
+  idleMs: 24 * 60 * 60_000,
+  /** At most this many messages from you, each at most `askChars` characters. */
+  maxAsks: 2,
+  askChars: 40,
+  /** The last reply (if any) is at most this long: a short question with a long answer is a real chat. */
+  replyChars: 400,
+  /** Chats checked per pass (quiet the longest first), and how often the pass runs again. */
+  checkMax: 60,
+  checkEveryMs: 10 * 60_000,
+  /** Names in the hover text before "and N more". */
+  hintNames: 8,
+  copy: {
+    line: (n: number) => (n === 1 ? '1 chat with nothing in it' : `${n} chats with nothing in them`),
+    action: 'Archive',
+    actionLabel: (n: number) => (n === 1 ? 'Archive 1 chat with nothing in it' : `Archive ${n} chats with nothing in them`),
+    hint: 'Quiet for over a day, at most 2 short messages from you, no files changed. Nothing is deleted; Undo puts them back.',
+    more: (n: number) => `and ${n} more`,
+    done: (n: number) => (n === 1 ? 'Archived 1 chat with nothing in it' : `Archived ${n} chats with nothing in them`),
+  },
+} as const;
 export type SidebarItemId = (typeof SIDEBAR_ITEMS)[number]['id'];
 export const SIDEBAR_ITEM_IDS: readonly SidebarItemId[] = SIDEBAR_ITEMS.map((i) => i.id);
 export const SIDEBAR_LAYOUT = {

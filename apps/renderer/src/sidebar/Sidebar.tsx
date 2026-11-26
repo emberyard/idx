@@ -18,6 +18,7 @@ import { IconButton, Row, Tooltip } from '../ui';
 import { useHintSlotStore } from '../ui/Toast';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { placeNoun } from '../shell/placeMenu';
+import { EmptyChatsOffer } from './EmptyChats';
 import { ChatsList } from './ChatsList';
 
 import { OtherProjects } from './OtherProjects';
@@ -146,12 +147,15 @@ export function Sidebar() {
                 {current ? <ThisProject projectId={current} header={false} /> : null}
                 <ChatsList labelled />
                 <SettledSection />
+                <EmptyChatsOffer />
               </>
             ) : (
               <>
                 {/* Design v5: Projects (every open project is one row: its chevron and name; the one with the chat on screen is open), then Recents (chats with no project), then the one muted "All chats · N" row. */}
                 <OtherProjects currentId={null} labelled />
                 <ChatsList labelled />
+                {/* IDX-1496 (H3): an offer only; it archives nothing until clicked. */}
+                <EmptyChatsOffer />
               </>
             )}
           </div>
