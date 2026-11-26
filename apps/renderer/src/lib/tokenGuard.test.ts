@@ -91,7 +91,6 @@ export function deprecatedFamilies(src: string): string[] {
 const DEPRECATED_BASELINE: Record<string, string> = {
   // Ticket 1172 (lane S) moved every file it owns; lanes M and A, wave 2 and the polish lanes moved theirs. What is left is `tab-active`, an alias of the
   // selected overlay (polish lane P3).
-  'panel/BrowserSideTabs.tsx': 'tab-active',
   'panel/BrowserTabPicker.tsx': 'tab-active',
 };
 /** Phone web (apps/phone/src, CSS var names). */

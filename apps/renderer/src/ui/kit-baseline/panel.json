@@ -1,8 +1,4 @@
 {
-  "panel/BrowserSideTabs.tsx": {
-    "hand-tablist": 1,
-    "raw-button": 1
-  },
   "panel/FileTree.tsx": {
     "raw-button": 1
   },
