@@ -9,7 +9,7 @@ import { focusWaitingCardSoon } from '../app/regions';
 import { useAllowAllSafe } from '../approval/AllowAllSafeButton';
 import { judgeContextOf, riskTier, type RiskTier } from '../approval/riskWord';
 import { useAnswerFlow } from '../approval/useAnswerFlow';
-import { isChatStopped } from '../chat/stoppedAsk';
+import { isChatStopped, stoppedRailLabel } from '../chat/stoppedAsk';
 import { str } from '../chat/toolSteps';
 import { type FeedItem, feedOf } from '../inbox/inboxFeed';
 import { askText, needsKind, riskWord } from '../inbox/inboxModel';
@@ -85,6 +85,7 @@ function Block({ entry, onJump }: { entry: NeedsYouEntry; onJump(): void }) {
         {tier ? <span data-testid="bell-risk" className={cn('inline-flex shrink-0 items-center gap-1 rounded-sm px-1.5 type-caption', TIER_CLASS[tier])}>{tier === 'high' ? <CircleAlert aria-hidden className="size-icon-status" /> : null}{riskWord(tier)}</span> : null}
       </div>
       <p className="mt-1 mb-2 type-meta text-foreground text-pretty line-clamp-2">{sentence}</p>
+      {stopped && stoppedRailLabel(entry.waiting.cause) ? <p data-testid="bell-stopped" className="-mt-1 mb-2 type-meta text-muted-foreground">{stoppedRailLabel(entry.waiting.cause)}</p> : null}
       {isApproval ? <Tooltip bare label={askText(request)}><code data-testid="bell-command" className="mb-2 block truncate rounded-md bg-well px-2 py-1 font-mono type-code text-muted-foreground">{askText(request)}</code></Tooltip> : null}
       {answerable ? <Answer entry={entry} onOpen={onJump} /> : (
         <div className="flex justify-end"><Button size="sm" variant="secondary" data-testid="bell-open" onClick={onJump}>{C.openChat}</Button></div>

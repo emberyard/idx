@@ -55,6 +55,10 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active: boolean
     root.addEventListener('keydown', onKey);
     return () => {
       root.removeEventListener('keydown', onKey);
+      // A trap that lets go while focus already sits in another layer (a dialog opened over this one took it) leaves it there: handing it back
+      // to this layer's opener pulled focus out of the newer dialog onto the message box.
+      const now = document.activeElement;
+      if (now instanceof HTMLElement && now !== document.body && !root.contains(now) && now.closest('[role="dialog"], [role="alertdialog"]')) return;
       // ticket 1353: the opener, or the message box when the opener left with the menu that held it; never the page body.
       returnFocus(previous && previous !== document.body ? previous : null);
       returnFocusIfLost(previous);

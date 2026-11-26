@@ -56,3 +56,11 @@ it('a danger tab that is not picked wears a shield, so the risk is not colour al
   expect(bypass.querySelector('[data-tab-check]')).toBeNull();
   expect(bypass.className).toContain('text-danger-text');
 });
+
+it('segmented: the track takes the kit radius token (Tabs: md) and its segments sit one step inside it (sm), as Segmented does', async () => {
+  const { KIT } = await import('@idx/tokens');
+  render(<Tabs variant="segmented" label="Trust level" value="a" onValueChange={() => {}} items={[{ value: 'a', label: 'Ask' }, { value: 'b', label: 'Edits' }]} />);
+  expect(KIT.Tabs.radius).toBe('md');
+  expect(screen.getByRole('tablist').className).toMatch(new RegExp(`\\brounded-${KIT.Tabs.radius}\\b`));
+  for (const t of screen.getAllByRole('tab')) expect(t.className).toMatch(/\brounded-sm\b/);
+});

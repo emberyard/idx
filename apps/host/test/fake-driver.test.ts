@@ -167,3 +167,13 @@ describe('FakeDriver edit <file> stays inside the session folder (IDX-55 verify)
     expect(readFileSync(join(cwd, 'ok.txt'), 'utf8')).toMatch(/^fake edit/);
   });
 });
+
+describe('!pace after a lead brief (IDX-1502)', () => {
+  it('the marker counts at the start of the message or of the task after `Task:`; anywhere else it does not', async () => {
+    const { pacedTask } = await import('../src/sessions/fake-driver.js');
+    expect(pacedTask('!pace one')).toBe('!pace one');
+    expect(pacedTask('Lead brief: be brief.\n\nTask:\n!pace two')).toBe('!pace two');
+    expect(pacedTask('Lead brief\n\nTask:\ndo it, then !pace')).toBeNull();
+    expect(pacedTask('say !pace please')).toBeNull();
+  });
+});

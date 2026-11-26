@@ -37,6 +37,8 @@ describe('card words (IDX-706)', () => {
     expect(unsavedWhy(c)).toEqual(['1 changed file not committed', '2 commits not pushed', 'no remote: this folder is the only copy']);
     expect(sinceLine(card(), now)).toBe('last activity 2d ago');
     expect(sinceLine(card({ lastActivityAt: null }), now)).toBe('no activity found');
+    // under a minute is "just now", never "now ago"
+    expect(sinceLine(card({ lastActivityAt: now - 10_000 }), now)).toBe(PROJECT_CARDS.copy.sinceJustNow);
   });
   it('hover text: what, stack, state and age, unsaved, source; empty until the folder was read', () => {
     const h = hoverText(card({ unsaved: true, unsavedReasons: ['dirty'], dirty: 2, sampled: true }), now).split('\n');
