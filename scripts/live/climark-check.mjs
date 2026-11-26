@@ -125,10 +125,10 @@ try {
 
   // 3. ⌘K
   await T(C, 'return s.actions.setPaletteOpen(true)');
-  // IDX-955: #754 groups palette chats under their project ("Chats in <project>"), so the group label starts with Chats
-  await until('palette', () => C.eval(`!!document.querySelector('[role=dialog] [role=group][aria-label^=Chats]')`), 5000);
+  // IDX-1538: an empty ⌘K lists the recent chats in one group; the agent mark sits in its own column on every row.
+  await until('palette', () => C.eval(`!!document.querySelector('[role=dialog] [role=group][aria-label="Recent chats"]')`), 5000);
   await sleep(400);
-  const pk = await marksIn(C, '[role=dialog] [role=group][aria-label^=Chats] [data-cli-mark]');
+  const pk = await marksIn(C, '[role=dialog] [role=group][aria-label="Recent chats"] [data-palette-agent] [data-cli-mark]');
   // Every CLI is choosable, so Claude carries its mark in ⌘K the same way the others do.
   check('⌘K: each non-default CLI chat carries its company mark; Claude is the unmarked default', pk.length === 4 && ['gemini', 'antigravity', 'grok', 'cursor'].every((a) => pk.some((m) => m.agent === a)) && !pk.some((m) => m.agent === 'claude'), pk);
   if (SHOTS) for (const t of ['dark', 'light']) { await theme(C, t); await shot(C, `palette-1440-${t}`); }

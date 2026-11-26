@@ -83,6 +83,8 @@ try {
   await until('palette', () => C.eval(`!!document.querySelector('[role=option]')`), 5000);
   // Commands sit below the projects and chats: type a word they share, like a person looking for them.
   await C.eval(`(() => { const i = document.querySelector('input[aria-label="Search projects, chats and commands"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'project'); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  // IDX-1538: each kind is capped in All; the Commands filter lists every matching command.
+  await C.eval(`document.querySelector('[data-testid=palette-kind-commands]')?.click()`);
   await sleep(600);
   const cmds = await C.eval(`[...document.querySelectorAll('[role=option]')].map((e) => e.innerText.replace(/\\s+/g, ' ').trim())`);
   check('wording: the palette lists "Go to project…" and no "Open project…"', cmds.some((t) => /^Go to project…/.test(t)) && !cmds.some((t) => /^Open project…/.test(t)), cmds.slice(0, 12));
@@ -91,6 +93,8 @@ try {
     await C.eval(`window.__idxTest.actions.setPaletteOpen(true)`);
     await until('palette', () => C.eval(`!!document.querySelector('input[aria-label="Search projects, chats and commands"]')`), 5000);
     await C.eval(`(() => { const i = document.querySelector('input[aria-label="Search projects, chats and commands"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ${JSON.stringify(query)}); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    // IDX-1538: the words a person looks for here are commands; the Commands filter lists all of them (All caps each kind).
+    await C.eval(`document.querySelector('[data-testid=palette-kind-commands]')?.click()`);
     await sleep(500);
     const o = await C.eval(`[...document.querySelectorAll('[role=option]')].map((e) => e.innerText.replace(/\\s+/g, ' ').trim())`);
     await C.eval(`window.__idxTest.actions.setPaletteOpen(false)`);

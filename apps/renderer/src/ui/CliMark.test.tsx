@@ -255,14 +255,16 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
         sessions: { a: makeSession({ id: 'a', projectId: 'p1', title: 'Grok work', profileId: 'grk', kind: 'grok' }), b: makeSession({ id: 'b', projectId: 'p1', title: 'Claude work' }) },
       },
     });
-    // ticket 935: two chats of one project are drawn under that project.
-    const chats = screen.getByRole('group', { name: 'Chats in idx' });
+    // one Recent chats group; the mark sits in the same column on every row.
+    const chats = screen.getByRole('group', { name: 'Recent chats' });
     const options = within(chats).getAllByRole('option');
     const grok = options.find((o) => o.textContent?.includes('Grok work'))!;
     const claude = options.find((o) => o.textContent?.includes('Claude work'))!;
     expect(within(grok).getAllByRole('img', { name: /^Runs on / })).toHaveLength(1);
     expect(within(claude).queryAllByRole('img', { name: /^Runs on / })).toHaveLength(0);
     expect(within(grok).getByRole('img', { name: /^Runs on / })).toHaveAttribute('data-cli-mark', 'grok');
+    expect(grok.querySelector('[data-palette-agent] [data-cli-mark]')).not.toBeNull();
+    expect(claude.querySelector('[data-palette-agent]')).not.toBeNull(); // the empty cell keeps the column
   });
 
   it('Settings ▸ Appearance ▸ agent marks: preview of every mark, Colour / Monochrome sets the pref', async () => {
