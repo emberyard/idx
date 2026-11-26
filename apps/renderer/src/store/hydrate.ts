@@ -412,6 +412,8 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
       // ticket 456 / ticket 727 / ticket 1163: a main window launches into the Inbox (Projects is one click or ⌘0 away); nothing persists a view.
       view: inboxLaunch ? 'home' : 'chat',
       ...(me?.layout?.rightPanel ? { sidebarOpen: me.layout.sidebarOpen, rightPanel: me.layout.rightPanel, sizes: me.layout.sizes ?? DEFAULT_SIZES } : {}),
+      // An expanded panel comes back expanded after a reload or relaunch (only with the panel open).
+      ...(me?.layout?.panelExpanded && me.layout.rightPanel?.open ? { panelMaximized: true } : {}),
       ...(me?.layout?.drawer ? { drawer: me.layout.drawer } : {}),
       ...(me?.layout?.nav ? { nav: navFromSaved(me.layout.nav) } : {}),
       ...(me?.layout?.chatHistory ? { chatHistory: me.layout.chatHistory } : {}),

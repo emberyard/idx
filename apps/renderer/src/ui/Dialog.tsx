@@ -21,10 +21,11 @@ export interface DialogProps {
   /** ticket 586: `danger` = a confirm that loses something (shield, a 4 px bar, Cancel focused first). */
   severity?: DialogSeverity;
   /**
-   * ticket 1164: `md` is the 480 dialog, `wide` the 720 one (the guide, a long form). ticket 1259: `settings` is the Settings window (1030 × 805, never
-   * past the window), which scrolls inside its own panes. `variant` says what the dialog is for; a `danger` severity is always `danger`.
+   * ticket 1164: `md` is the 480 dialog, `wide` the 720 one (the guide, a long form). `window` covers the whole window (Settings): no scrim, no
+   * frame, its own header leaves room for the window buttons, and it scrolls inside its own panes. `variant` says what the dialog is for; a
+   * `danger` severity is always `danger`.
    */
-  size?: 'md' | 'wide' | 'settings';
+  size?: 'md' | 'wide' | 'window';
   variant?: 'confirm' | 'form';
   /** A labelled close control, focused first when `closeRef` is also `initialFocusRef`. */
   closeLabel?: string;
@@ -63,9 +64,9 @@ function subscribeFront(fn: () => void) {
   return () => { frontSubs.delete(fn); };
 }
 
-/** ticket 1164: the contract's variants and widths (`size.dialog` 480, `size.dialog-wide` 720). */
+/** ticket 1164: the contract's variants and widths (`size.dialog` 480, `size.dialog-wide` 720). `window` has no width token: it is the window. */
 export const DIALOG_VARIANTS = ['confirm', 'form', 'danger'] as const;
-export const DIALOG_SIZE_TOKENS = { md: 'dialog', wide: 'dialog-wide', settings: 'settings-dialog' } as const;
+export const DIALOG_SIZE_TOKENS = { md: 'dialog', wide: 'dialog-wide' } as const;
 export function Dialog({ open, onOpenChange, title, hideTitle = false, description, placement = 'center', dim = true, className, initialFocusRef, severity = DIALOG_SEVERITY.default, size = 'md', variant = 'form', closeLabel, closeRef, inFront = false, children }: DialogProps) {
   const ref = useRef<HTMLDivElement>(null);
   const level = DIALOG_SEVERITY.levels[severity];
@@ -104,6 +105,7 @@ export function Dialog({ open, onOpenChange, title, hideTitle = false, descripti
   }, [open, onOpenChange, inFront]);
   const { mounted, closing } = usePresence(open);
   if (!mounted) return null;
+  const whole = size === 'window';
   return (
     <Portal>
       <div
@@ -114,13 +116,13 @@ export function Dialog({ open, onOpenChange, title, hideTitle = false, descripti
         // the bottom edge; the dialog caps to what is left (max-h-full) and scrolls inside. ticket 1207: one definite row (grid-rows-1), or
         // max-h-full has no height to resolve against and the 805 px Settings dialog ran off any window shorter than that.
         // An `inFront` dialog sits one layer up (the menu layer), so a dialog opened after it is still painted beneath it.
-        className={cn('app-no-drag fixed inset-0', inFront ? 'layer-menu' : 'layer-dialog', 'grid grid-rows-1 px-4 pb-4 data-[closing]:pointer-events-none', dim ? '' : 'data-[behind]:invisible',
-          placement === 'top' ? 'place-items-start justify-items-center pt-palette-top' : 'place-items-center pt-topbar')}
+        className={cn('app-no-drag fixed inset-0', inFront ? 'layer-menu' : 'layer-dialog', 'grid grid-rows-1 data-[closing]:pointer-events-none',
+          whole ? '' : cn('px-4 pb-4', dim ? '' : 'data-[behind]:invisible', placement === 'top' ? 'place-items-start justify-items-center pt-palette-top' : 'place-items-center pt-topbar'))}
         onMouseDown={(e) => {
           if (e.target === e.currentTarget) onOpenChange(false);
         }}
       >
-        {dim ? <div data-dialog-scrim data-size={size} className="dialog-backdrop absolute inset-0 layer-base animate-tooltip-in data-[closing]:animate-toast-out" data-closing={closing || undefined} onMouseDown={() => onOpenChange(false)} /> : null}
+        {dim && !whole ? <div data-dialog-scrim data-size={size} className="dialog-backdrop absolute inset-0 layer-base animate-tooltip-in data-[closing]:animate-toast-out" data-closing={closing || undefined} onMouseDown={() => onOpenChange(false)} /> : null}
         <div
           ref={ref}
           role="dialog"
@@ -130,7 +132,9 @@ export function Dialog({ open, onOpenChange, title, hideTitle = false, descripti
           tabIndex={-1}
           data-severity={severity}
           data-kit="dialog" data-variant={danger ? 'danger' : variant} data-size={size}
-          className={cn('relative layer-sticky flex max-h-full w-full flex-col', size === 'settings' ? 'h-settings-dialog-h-fluid max-w-settings-dialog-fluid huge:h-settings-dialog-h-fluid-lg huge:max-w-settings-dialog-fluid-lg overflow-hidden' : cn(size === 'wide' ? 'max-w-dialog-wide' : 'max-w-dialog', 'overflow-y-auto overscroll-contain'), 'animate-popup-in animate-popup-in in-data-[closing]:animate-popup-out border border-border bg-popover text-foreground shadow-dialog outline-none', SHAPE[level.shape], className)}
+          className={cn('relative layer-sticky flex w-full flex-col text-foreground outline-none', whole
+            ? 'h-full min-h-0 overflow-hidden bg-background animate-tooltip-in in-data-[closing]:animate-toast-out'
+            : cn('max-h-full', size === 'wide' ? 'max-w-dialog-wide' : 'max-w-dialog', 'overflow-y-auto overscroll-contain animate-popup-in in-data-[closing]:animate-popup-out border border-border bg-popover shadow-dialog', SHAPE[level.shape]), className)}
         >
           {/* ticket 1183 r3: a danger dialog is told by its title and the button, not a rail or a shield. */}
           <h2 id={titleId} className={hideTitle ? 'sr-only' : cn('section-title min-w-0 shrink-0 break-words px-4 pt-4', closeLabel && 'pr-12')}>

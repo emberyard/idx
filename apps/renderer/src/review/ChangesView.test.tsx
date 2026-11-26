@@ -833,12 +833,13 @@ describe('a running turn', () => {
     expect(screen.queryByText(C.emptyChat)).toBeNull();
     expect(screen.queryByTestId('turn-running')).toBeNull();
   });
-  it('the changes overflow is the only one and holds the panel actions', async () => {
+  it('the changes overflow is the only one; Expand is the pane header button, not a second menu row here', async () => {
     const { user } = view();
     await ready();
     expect(screen.queryByRole('button', { name: 'Panel menu' })).toBeNull();
     await user.click(within(screen.getByTestId('scope-bar')).getByRole('button', { name: 'More' }));
-    expect(await screen.findByRole('menuitem', { name: /Maximize panel/ })).toBeInTheDocument();
+    expect(await screen.findByRole('menuitem', { name: /Close panel/ })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: /Maximize|Expand/ })).toBeNull();
   });
   it('Pop out in the changes menu opens the diff in its own window', async () => {
     const views = { files: <p>files</p>, browser: <p>browser</p>, diff: <ChangesView projectId="p1" />, terminal: <p>terminal</p>, details: <p>details</p> };

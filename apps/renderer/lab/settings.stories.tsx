@@ -16,7 +16,7 @@ function watchLook(testId: string, heading: string): () => void {
   const tick = () => {
     if (stop) return;
     tries += 1;
-    const title = document.querySelector('[data-settings-dialog] h1');
+    const title = document.querySelector('[data-settings-page] h1');
     if (title?.textContent === heading || tries >= 90) return;
     document.querySelector<HTMLElement>(`[data-testid="${testId}"]`)?.click();
     frame = window.requestAnimationFrame(tick);
