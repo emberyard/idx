@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Message, Part } from '@idx/protocol/schemas';
-import { areaOf, deriveLabels, prIn, relativePath, sameLabels, stripTicketPrefix, ticketIn, withTicketPrefix } from '../src/sessions/chat-labels.js';
+import { areaOf, deriveLabels, prIn, relativePath, sameLabels, stripTicketPrefix, ticketIn } from '../src/sessions/chat-labels.js';
 
 let n = 0;
 const msg = (role: Message['role'], parts: Part[]): Message => ({ id: `m${n++}`, sessionId: 's', role, parts, ts: 1000 + n });
@@ -23,13 +23,11 @@ describe('IDX-702 ticket key', () => {
   });
 });
 
-describe('IDX-702 title prefix', () => {
-  it('adds, never doubles, and strips', () => {
-    expect(withTicketPrefix('Fix the thing', 'IDX-1')).toBe('IDX-1 · Fix the thing');
-    expect(withTicketPrefix('IDX-1 · Fix the thing', 'IDX-1')).toBe('IDX-1 · Fix the thing');
-    expect(withTicketPrefix('Fix IDX-1 thing', 'IDX-1')).toBe('Fix IDX-1 thing');
+describe('IDX-702 old title prefix', () => {
+  it('strips only a leading "KEY · "', () => {
     expect(stripTicketPrefix('IDX-1 · Fix the thing')).toBe('Fix the thing');
     expect(stripTicketPrefix('Fix the thing')).toBe('Fix the thing');
+    expect(stripTicketPrefix('Fix IDX-1 · thing')).toBe('Fix IDX-1 · thing');
   });
 });
 
@@ -56,16 +54,18 @@ describe('IDX-702 PR number', () => {
 });
 
 describe('IDX-702 deriveLabels', () => {
-  const base = { title: 'Fix labels', kind: 'claude', model: 'opus', root: ROOT };
+  const base = { kind: 'claude', model: 'opus', root: ROOT };
   it('a chat with nothing yet has only its CLI and model', () => {
     expect(deriveLabels({ ...base, messages: [] })).toEqual({ cli: 'claude', model: 'opus' });
   });
-  it('title beats branch beats first asks for the ticket', () => {
-    const asks = [say('user', 'please do ASK-3')];
-    expect(deriveLabels({ ...base, title: 'T-1x IDX-5 fix', branch: 'feat/BR-2-x', messages: asks }).ticket).toBe('IDX-5');
-    expect(deriveLabels({ ...base, branch: 'feat/BR-2-x', messages: asks }).ticket).toBe('BR-2');
-    expect(deriveLabels({ ...base, messages: asks }).ticket).toBe('ASK-3');
-    expect(deriveLabels({ ...base, messages: [say('user', 'a'), say('user', 'b'), say('user', 'c'), say('user', 'late LATE-9')] }).ticket).toBeUndefined();
+  it('a key the person typed in the title beats the branch; the branch alone still gives the hidden label', () => {
+    expect(deriveLabels({ ...base, typedTitle: 'T-1x IDX-5 fix', branch: 'feat/BR-2-x', messages: [] }).ticket).toBe('IDX-5');
+    expect(deriveLabels({ ...base, branch: 'feat/BR-2-x', messages: [] }).ticket).toBe('BR-2');
+    expect(deriveLabels({ ...base, branch: 'feat/idx-702-x', messages: [] }).ticket).toBe('IDX-702');
+  });
+  it('a key only in the text of messages gives no ticket label', () => {
+    expect(deriveLabels({ ...base, messages: [say('user', 'please do ASK-3'), say('user', 'and IDX-1519 too')] }).ticket).toBeUndefined();
+    expect(deriveLabels({ ...base, typedTitle: '', messages: [say('user', 'IDX-1519 hi')] }).ticket).toBeUndefined();
   });
   it('does not read a ticket out of what the assistant said', () => {
     expect(deriveLabels({ ...base, messages: [say('user', 'hi'), say('assistant', 'see ZZZ-1')] }).ticket).toBeUndefined();

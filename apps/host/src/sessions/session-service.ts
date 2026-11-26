@@ -7,7 +7,6 @@ import { redactCliOutput } from '@idx/protocol/observability';
 import { ChatLabeler } from './chat-labeler.js';
 import { SmartTitles } from './smart-title.js';
 import { completeFor } from './smart-engines.js';
-import { stripTicketPrefix } from './chat-labels.js';
 import { chatMeasure, measuredContext, turnMeasure, type ChatMeasure, type TurnMeasure } from '@idx/protocol/measured';
 import type { RulesService } from '../rules/rules-service.js';
 import { randomUUID } from 'node:crypto';
@@ -3212,6 +3211,7 @@ export class SessionService {
 
   /** Starts the idle check (host start). Idempotent. */
   startLifecycle(intervalMs: number = CHAT_PROCESSES.checkIntervalMs): void {
+    this.cleanLegacyTitles();
     if (this.lifecycleTimer || !this.deps.lifecycle) return;
     this.lifecycleTimer = setInterval(() => {
       if (this.lifecycleInFlight) return;
@@ -3219,6 +3219,11 @@ export class SessionService {
       void this.lifecycleTick().finally(() => { this.lifecycleInFlight = false; });
     }, intervalMs);
     this.lifecycleTimer.unref?.();
+  }
+
+  /** Takes the "KEY · " prefix an older build added off every automatic title (a title the person set is never touched). Idempotent. */
+  cleanLegacyTitles(): void {
+    try { this.labeler.cleanTitles(this.store.listSessions({ includeArchived: true })); } catch (err) { this.deps.log('cleaning old titles failed', err); }
   }
 
   /** The idle stop and cap in effect (Diagnostics shows them). */
@@ -3485,7 +3490,7 @@ export class SessionService {
     const session = this.store.getSession(id);
     const t = raw ? cliTitle(raw) : undefined;
     if (!session || session.titleSource === 'user' || !t) return;
-    if (stripTicketPrefix(session.title) === t.title && session.titleSource === 'cli' && session.titleFull === t.full) return;
+    if (session.title === t.title && session.titleSource === 'cli' && session.titleFull === t.full) return;
     this.update(id, { title: t.title, titleSource: 'cli', titleFull: t.full });
     this.labeler.schedule(id);
     this.deps.projects.retitleSandbox(session.projectId, session.title, t.title);
