@@ -34,6 +34,8 @@ export const ToolboxItemView = z.object({
   unpinned: z.string().nullable().optional(),
   confirm: z.string().nullable().optional(),
   secretStore: z.boolean().optional(),
+  /** IDX-1477: this store may return values as text (the person turned it on; off by default). */
+  secretValues: z.boolean().optional(),
 });
 export type ToolboxItemView = z.infer<typeof ToolboxItemView>;
 
@@ -101,7 +103,7 @@ export const ToolboxBridgeTool = z.object({
   title: z.string(),
   description: z.string(),
   readOnly: z.boolean(),
-  args: z.enum(['skill', 'any']),
+  args: z.enum(['skill', 'any', 'secret', 'runSecret']),
 });
 export type ToolboxBridgeTool = z.infer<typeof ToolboxBridgeTool>;
 
@@ -140,6 +142,8 @@ export const toolboxMethods = {
       all: z.boolean().optional(),
       chatId: z.string().min(1).max(128).optional(),
       chatOff: z.boolean().optional(),
+      /** IDX-1477: a secret store only: let tb_secret return values as text. */
+      secretValues: z.boolean().optional(),
     }),
     result: ToolboxStatus,
   },

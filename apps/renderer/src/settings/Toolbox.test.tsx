@@ -36,6 +36,22 @@ describe('Toolbox on Connections', () => {
     expect(screen.queryByText(TOOLBOX.copy.empty)).not.toBeInTheDocument();
   });
 
+  it('IDX-1477: a secret store has "Let agents read secret values", off, and turning it on sends secretValues', async () => {
+    const store = { ...row, id: 'v', name: 'Vault', secretStore: true, secretValues: false, trusted: true };
+    const sent: unknown[] = [];
+    const client = createFakeHost({
+      'toolbox.status': () => ({ ...empty, servers: [store] }),
+      'toolbox.set': (p: unknown) => { sent.push(p); return { ...empty, servers: [{ ...store, secretValues: true }] }; },
+    });
+    const { user } = renderWithIdx(<ToolboxCard />, { client });
+    await user.click(await screen.findByRole('button', { name: /^Vault/ }));
+    const toggle = screen.getByRole('switch', { name: `Vault ${TOOLBOX_COMPAT.copy.secretValues}` });
+    expect(toggle).not.toBeChecked();
+    expect(screen.getByText(TOOLBOX_COMPAT.copy.secretValuesNote)).toBeInTheDocument();
+    await user.click(toggle);
+    expect(sent).toEqual([{ id: 'v', secretValues: true }]);
+  });
+
   it('ticket 1327: the warning mark and colour are only on an item that carries a risk; waiting for a first OK is not one', async () => {
     const plain = { ...row, id: 'a', name: 'Tickets', trusted: false, confirm: 'Confirm this tool server once before an agent can use it.', powers: ['Runs a local command'] };
     const risky = { ...row, id: 'b', name: 'Scraper', trusted: false, confirm: 'Confirm this tool server once before an agent can use it.', unpinned: 'This package has no version, so a later change cannot be seen.' };

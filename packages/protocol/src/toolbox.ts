@@ -37,6 +37,8 @@ export interface ToolboxItem {
   resume?: Record<string, boolean> | null;
   /** A command that prints one named secret. It is not a tool server process. */
   secretStore?: boolean;
+  /** IDX-1477: the person let tb_secret return this store's values as text. Off (absent) by default. */
+  valuesToChat?: boolean;
   /** IDX-1335 (finding 6): the file this server was read from (an agent's own config or a project's `.mcp.json`). Null for one added by hand. */
   sourceFile?: string | null;
 }
@@ -87,7 +89,7 @@ export interface ExposedTool {
   title: string;
   description: string;
   readOnly: boolean;
-  args: 'skill' | 'any';
+  args: 'skill' | 'any' | 'secret' | 'runSecret';
   /** Upstream server id and original tool name, for a namespaced server tool. */
   serverId?: string;
   upstream?: string;
@@ -282,6 +284,12 @@ export function shownCommandLine(command: string | null, args: readonly string[]
   return out.join(' ');
 }
 
+/** IDX-1477: the environment variable a secret name is passed as (`my-key.v2` → `MY_KEY_V2`). */
+export function secretEnvName(name: string): string {
+  const out = name.toUpperCase().replace(/[^A-Z0-9_]/g, '_');
+  return /^[0-9]/.test(out) ? `_${out}` : out;
+}
+
 /** Split a store command. `{name}` is replaced. No shell. */
 export function storeArgv(template: string, name: string): string[] | null {
   if (!TOOLBOX_COMPAT.secretName.test(name)) return null;
@@ -363,8 +371,12 @@ export function exposeTools(items: readonly ToolboxItem[], agent: string, chatOf
   const store = items.find((i) => i.secretStore && agentOn(i, agent) && !off.has(i.id) && refusalFor(agent, 'store') === null);
   if (store) {
     tools.push({
-      name: TOOLBOX_COMPAT.secretTool, title: 'Read a secret', description: 'Ask for one named secret from the secret store the person set. The person allows it per chat, always, or never.',
-      readOnly: true, args: 'any', serverId: store.id, upstream: TOOLBOX_COMPAT.secretTool,
+      name: TOOLBOX_COMPAT.secretTool, title: TOOLBOX_COMPAT.tools.secretTitle, description: TOOLBOX_COMPAT.tools.secretHelp,
+      readOnly: true, args: 'secret', serverId: store.id, upstream: TOOLBOX_COMPAT.secretTool,
+    });
+    tools.push({
+      name: TOOLBOX_COMPAT.runSecretTool, title: TOOLBOX_COMPAT.tools.runTitle, description: TOOLBOX_COMPAT.tools.runHelp,
+      readOnly: false, args: 'runSecret', serverId: store.id, upstream: TOOLBOX_COMPAT.runSecretTool,
     });
   }
   return tools;

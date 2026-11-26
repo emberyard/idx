@@ -1358,6 +1358,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     dataDir: paths.root, home: homedir(), projects, secrets, quiet: quietFiles, now, log,
     controlOn: () => labs.allows(CLI_BRIDGE.labId), identity: callerIdentity,
     sessions: { get: (id) => { try { const s = sessions.get(id); return { id: s.id, kind: s.kind, projectId: s.projectId }; } catch { return undefined; } } },
+    cwdFor: (id) => { try { return sessions.cwdFor(sessions.get(id)); } catch { return undefined; } },
     memory: { save: (input) => { appMemory.save(input); } },
   });
   toolboxRef.current = toolbox;

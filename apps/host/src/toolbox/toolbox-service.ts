@@ -12,7 +12,7 @@ import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import type { SlashCommand, ToolboxBridgeTool, ToolboxPreview, ToolboxStatus } from '@idx/protocol/schemas';
 import {
   agentOn, applyTrust, inChatProject, commandInserts, commandSlug, emptyCatalogue, exposeTools, healthLine, maskSecrets, matchExposed, mergeIncoming,
-  pushActivity, redact, refusalFor, setAllAgents, shownCommandLine, storeArgv, toggleAgent, trustFingerprint, legacyTrustFingerprint,
+  pushActivity, redact, refusalFor, secretEnvName, setAllAgents, shownCommandLine, storeArgv, toggleAgent, trustFingerprint, legacyTrustFingerprint,
   type ToolboxCatalogue, type ToolboxIncoming, type ToolboxItem,
 } from '@idx/protocol/toolbox';
 import type { QuietFiles } from '../trust/quiet-files.js';
@@ -37,7 +37,13 @@ export interface ToolboxDeps {
   memory?: { save(input: { text: string; scope: 'you' | 'project'; projectId?: string; title?: string; agent?: string; origin: 'import'; kind: 'note' }): void } | undefined;
   which?: ((bin: string) => boolean) | undefined;
   secretWaitMs?: number | undefined;
+  /** IDX-1477: the chat's own folder (`SessionService.cwdFor`), where tb_run_with_secret runs. */
+  cwdFor?: ((chatId: string) => string | undefined) | undefined;
+  /** IDX-1477: runs one shell command with extra environment. Tests pass a fake. The output may hold a value; it is masked before it leaves. */
+  runWithEnv?: ((command: string, cwd: string, env: Record<string, string>) => Promise<RunResult>) | undefined;
 }
+
+interface RunResult { code: number | string; stdout: string; stderr: string; timedOut: boolean }
 
 interface AddInput {
   kind: 'server' | 'skill' | 'command';
@@ -149,7 +155,7 @@ export class ToolboxService {
     return this.view(cat);
   }
 
-  async set(p: { id: string; enabled?: boolean | undefined; agent?: string | undefined; on?: boolean | undefined; all?: boolean | undefined; chatId?: string | undefined; chatOff?: boolean | undefined }): Promise<ToolboxStatus> {
+  async set(p: { id: string; enabled?: boolean | undefined; agent?: string | undefined; on?: boolean | undefined; all?: boolean | undefined; chatId?: string | undefined; chatOff?: boolean | undefined; secretValues?: boolean | undefined }): Promise<ToolboxStatus> {
     const cat = this.load();
     const at = cat.items.findIndex((i) => i.id === p.id);
     if (at < 0) throw new RpcError(RpcErrorCode.NotFound, TOOLBOX.copy.notFound);
@@ -161,6 +167,10 @@ export class ToolboxService {
     else if (p.agent && p.on !== undefined) item = toggleAgent(item, p.agent, p.on);
     if (p.enabled !== undefined && p.all !== true && !p.agent) item = { ...item, enabled: p.enabled };
     if (!item.enabled) item = { ...item, health: { state: 'off', tools: 0, error: null, at: this.d.now() } };
+    if (p.secretValues !== undefined && item.secretStore) {
+      const { valuesToChat: _old, ...rest } = item;
+      item = p.secretValues ? { ...rest, valuesToChat: true } : rest;
+    }
     if (p.chatId && p.chatOff !== undefined) {
       const list = new Set(cat.chatOff[p.chatId] ?? []);
       if (p.chatOff) list.add(item.id); else list.delete(item.id);
@@ -299,6 +309,7 @@ export class ToolboxService {
     const cat = this.load();
     const off = cat.chatOff[chatId] ?? [];
     if (tool === TOOLBOX_COMPAT.secretTool) return this.readSecret(cat, session.kind, chatId, args, off, session.projectId);
+    if (tool === TOOLBOX_COMPAT.runSecretTool) return this.runWithSecret(cat, session.kind, chatId, args, off, session.projectId);
     const exposed = exposeTools(cat.items, session.kind, off, session.projectId);
     const hit = matchExposed(exposed, tool);
     if (!hit) return { text: this.hiddenReason(cat, session.kind, off, tool, session.projectId), isError: true };
@@ -331,7 +342,7 @@ export class ToolboxService {
   private hiddenReason(cat: ToolboxCatalogue, kind: string, off: readonly string[], tool: string, projectId: string | null): string {
     const named = cat.items.find((item) => item.kind === 'server' && item.trusted === false && inChatProject(item, projectId) && tool.includes(item.name.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 12)));
     if (named) return TOOLBOX_COMPAT.copy.confirmFirst;
-    if (!agentGetsGateway(kind) && tool.startsWith(TOOLBOX.prefix) && tool !== TOOLBOX.skillsList && tool !== TOOLBOX.skillLoad && tool !== TOOLBOX_COMPAT.secretTool) {
+    if (!agentGetsGateway(kind) && tool.startsWith(TOOLBOX.prefix) && tool !== TOOLBOX.skillsList && tool !== TOOLBOX.skillLoad && tool !== TOOLBOX_COMPAT.secretTool && tool !== TOOLBOX_COMPAT.runSecretTool) {
       return TOOLBOX_COMPAT.cell('toolServers', kind).why;
     }
     const exposed = exposeTools(cat.items, kind, [], projectId);
@@ -341,38 +352,92 @@ export class ToolboxService {
     return TOOLBOX.copy.offForAgent;
   }
 
-  private async readSecret(cat: ToolboxCatalogue, agent: string, chatId: string, args: Record<string, unknown>, off: readonly string[], projectId: string | null): Promise<{ text: string; isError: boolean }> {
+  /** The confirmed secret store this chat may use, or the refusal text. */
+  private storeFor(cat: ToolboxCatalogue, agent: string, off: readonly string[], projectId: string | null): { store: ToolboxItem } | { refusal: string } {
     const blocked = refusalFor(agent, 'store');
-    if (blocked) return { text: blocked, isError: true };
-    const name = typeof args.name === 'string' ? args.name : '';
-    if (!storeArgv('x {name}', name)) return { text: TOOLBOX_COMPAT.copy.secretName, isError: true };
+    if (blocked) return { refusal: blocked };
     const store = cat.items.find((item) => item.secretStore && item.trusted === true && agentOn(item, agent) && item.command && !off.includes(item.id) && inChatProject(item, projectId));
-    if (!store) {
-      const waiting = cat.items.find((item) => item.secretStore && item.trusted !== true && inChatProject(item, projectId));
-      return { text: waiting ? TOOLBOX_COMPAT.copy.confirmFirst : TOOLBOX_COMPAT.copy.noStore, isError: true };
-    }
+    if (store) return { store };
+    const waiting = cat.items.find((item) => item.secretStore && item.trusted !== true && inChatProject(item, projectId));
+    return { refusal: waiting ? TOOLBOX_COMPAT.copy.confirmFirst : TOOLBOX_COMPAT.copy.noStore };
+  }
+
+  /** The person's Allow for one secret name (a stored grant, else the card). */
+  private async consent(cat: ToolboxCatalogue, agent: string, chatId: string, name: string): Promise<boolean> {
     const grants = cat.grants ?? {};
     const always = grants[`${agent}\0${name}`];
-    if (always === 'never') return { text: TOOLBOX_COMPAT.copy.secretRefused, isError: true };
-    const allowed = always === 'always' || grants[`${chatId}\0${agent}\0${name}`] === 'chat';
-    if (!allowed) {
-      const decision = await this.askSecret(agent, chatId, name);
-      if (decision !== 'chat' && decision !== 'always') return { text: TOOLBOX_COMPAT.copy.secretRefused, isError: true };
-    }
+    if (always === 'never') return false;
+    if (always === 'always' || grants[`${chatId}\0${agent}\0${name}`] === 'chat') return true;
+    const decision = await this.askSecret(agent, chatId, name);
+    return decision === 'chat' || decision === 'always';
+  }
+
+  /** One value from the store, or null. The value stays in the host; callers must not log it or return it as text. */
+  private async fetchValue(store: ToolboxItem, name: string): Promise<string | null> {
     const argv = storeArgv(store.command!, name);
-    if (!argv) return { text: TOOLBOX_COMPAT.copy.secretName, isError: true };
+    if (!argv) return null;
     const [command, ...rest] = argv;
-    let produced = '';
     try {
       const run = this.d.runStore ?? runStoreCommand;
       const result = await run(command!, rest);
-      produced = result.stdout;
-      if (result.code !== 0 || result.stdout.trim() === '') return { text: TOOLBOX_COMPAT.copy.secretEmpty, isError: true };
+      if (result.code !== 0 || result.stdout.trim() === '') return null;
+      return result.stdout.replace(/\r?\n$/, '');
     } catch {
-      return { text: TOOLBOX_COMPAT.copy.secretEmpty, isError: true };
+      return null;
     }
-    this.note(this.load(), agent, TOOLBOX_COMPAT.secretTool, store.name);
-    return { text: produced.replace(/\r?\n$/, ''), isError: false };
+  }
+
+  /**
+   * IDX-1477: tb_secret answers with the name and its status. The value comes back as text only when the person turned on
+   * "Let agents read secret values" for that store (`valuesToChat`, off by default).
+   */
+  private async readSecret(cat: ToolboxCatalogue, agent: string, chatId: string, args: Record<string, unknown>, off: readonly string[], projectId: string | null): Promise<{ text: string; isError: boolean }> {
+    const found = this.storeFor(cat, agent, off, projectId);
+    if ('refusal' in found) return { text: found.refusal, isError: true };
+    const name = typeof args.name === 'string' ? args.name : '';
+    if (!storeArgv('x {name}', name)) return { text: TOOLBOX_COMPAT.copy.secretName, isError: true };
+    if (!(await this.consent(cat, agent, chatId, name))) return { text: TOOLBOX_COMPAT.copy.secretRefused, isError: true };
+    const value = await this.fetchValue(found.store, name);
+    if (value === null) return { text: TOOLBOX_COMPAT.copy.secretEmpty, isError: true };
+    this.note(this.load(), agent, TOOLBOX_COMPAT.secretTool, found.store.name);
+    if (found.store.valuesToChat === true) return { text: value, isError: false };
+    return { text: TOOLBOX_COMPAT.copy.secretReady(name, secretEnvName(name)), isError: false };
+  }
+
+  /**
+   * IDX-1477: tb_run_with_secret. Each named secret is asked for, read in the host, put in the command's environment and masked out of
+   * its output. The command runs in the chat's own folder (`cwdFor`) through `/bin/sh -c`.
+   */
+  private async runWithSecret(cat: ToolboxCatalogue, agent: string, chatId: string, args: Record<string, unknown>, off: readonly string[], projectId: string | null): Promise<{ text: string; isError: boolean }> {
+    const found = this.storeFor(cat, agent, off, projectId);
+    if ('refusal' in found) return { text: found.refusal, isError: true };
+    const limits = TOOLBOX_COMPAT.runSecret;
+    const command = typeof args.command === 'string' ? args.command.trim() : '';
+    if (!command || command.length > limits.commandMax) return { text: TOOLBOX_COMPAT.copy.runNeedsCommand, isError: true };
+    const names = Array.isArray(args.names) ? [...new Set(args.names)] : [];
+    if (names.length === 0 || names.length > limits.maxNames || !names.every((n): n is string => typeof n === 'string')) return { text: TOOLBOX_COMPAT.copy.runNeedsNames(limits.maxNames), isError: true };
+    if (!names.every((n) => storeArgv('x {name}', n))) return { text: TOOLBOX_COMPAT.copy.secretName, isError: true };
+    const envNames = names.map(secretEnvName);
+    if (new Set(envNames).size !== envNames.length) return { text: TOOLBOX_COMPAT.copy.secretName, isError: true };
+    const cwd = this.d.cwdFor?.(chatId);
+    if (!cwd) return { text: TOOLBOX_COMPAT.copy.runNoFolder, isError: true };
+    for (const name of names) if (!(await this.consent(cat, agent, chatId, name))) return { text: TOOLBOX_COMPAT.copy.secretRefused, isError: true };
+    const env: Record<string, string> = {};
+    const values: string[] = [];
+    for (let i = 0; i < names.length; i++) {
+      const value = await this.fetchValue(found.store, names[i]!);
+      if (value === null) return { text: TOOLBOX_COMPAT.copy.secretEmpty, isError: true };
+      env[envNames[i]!] = value;
+      values.push(value);
+    }
+    const run = this.d.runWithEnv ?? runShellWithEnv;
+    const result = await run(command, cwd, env);
+    this.note(this.load(), agent, TOOLBOX_COMPAT.runSecretTool, found.store.name);
+    const raw = [result.stdout, result.stderr].filter((t) => t.trim() !== '').join('\n').slice(0, limits.outputChars);
+    const shown = maskValues(raw, values);
+    const tail = result.timedOut ? TOOLBOX_COMPAT.copy.runTimedOut(Math.round(limits.timeoutMs / 1000)) : TOOLBOX_COMPAT.copy.runExit(result.code);
+    const text = [shown.text, shown.masked ? TOOLBOX_COMPAT.copy.runMasked : '', tail].filter((t) => t !== '').join('\n');
+    return { text, isError: result.timedOut || result.code !== 0 };
   }
 
   private askSecret(agent: string, chatId: string, name: string): Promise<'chat' | 'always' | 'never' | 'timeout'> {
@@ -385,7 +450,7 @@ export class ToolboxService {
         this.waiters.delete(id);
         this.timers.delete(id);
         resolve('timeout');
-      }, this.d.secretWaitMs ?? 120_000);
+      }, this.d.secretWaitMs ?? TOOLBOX_COMPAT.secretWaitMs);
       timer.unref?.();
       this.timers.set(id, timer);
     });
@@ -513,7 +578,7 @@ export class ToolboxService {
         registryWarning: registryWarning(item.command),
         unpinned: unpinnedWarning(item.command, item.args),
         confirm: item.trusted === true ? null : TOOLBOX_COMPAT.copy.confirmFirst,
-        ...(item.secretStore ? { secretStore: true } : {}),
+        ...(item.secretStore ? { secretStore: true, secretValues: item.valuesToChat === true } : {}),
       } : { worksWith: worksWith(capabilityForKind(item.kind)) }),
     });
     const of = (kind: ToolboxItem['kind']) => cat.items.filter((i) => i.kind === kind).map(row);
@@ -631,6 +696,36 @@ function onPath(bin: string): boolean {
     try { accessSync(join(dir, bin), constants.X_OK); return true; } catch { /* the next directory */ }
   }
   return false;
+}
+
+/**
+ * IDX-1477: replace every copy of a secret value in `text` with •••: the plain value and its common encodings (base64, base64url, URL
+ * encoding). A command can still transform a value some other way; this is a guard against accidents, not against a hostile command.
+ */
+function maskValues(text: string, values: readonly string[]): { text: string; masked: boolean } {
+  let out = text;
+  for (const value of values) {
+    if (value.length < 4) continue;
+    const b64 = Buffer.from(value, 'utf8').toString('base64');
+    const forms = new Set([value, encodeURIComponent(value), b64, b64.replace(/=+$/, ''), b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')]);
+    for (const form of [...forms].sort((a, b) => b.length - a.length)) if (form.length >= 4) out = out.split(form).join('•••');
+  }
+  return { text: out, masked: out !== text };
+}
+
+
+/** IDX-1477: one command for tb_run_with_secret. A small fixed environment plus the secrets; the output is masked by the caller. */
+function runShellWithEnv(command: string, cwd: string, env: Record<string, string>): Promise<RunResult> {
+  const limits = TOOLBOX_COMPAT.runSecret;
+  return new Promise((resolve) => {
+    const base = { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', LANG: process.env.LANG ?? 'en_US.UTF-8', TMPDIR: process.env.TMPDIR ?? '' };
+    execFile('/bin/sh', ['-c', command], { cwd, timeout: limits.timeoutMs, maxBuffer: limits.maxBuffer, env: { ...base, ...env } }, (err, stdout, stderr) => {
+      const e = err as { code?: unknown; killed?: boolean; signal?: unknown } | null;
+      const timedOut = e?.killed === true;
+      const code = e ? (typeof e.code === 'number' ? e.code : typeof e.signal === 'string' ? e.signal : 1) : 0;
+      resolve({ code, stdout: String(stdout ?? ''), stderr: String(stderr ?? ''), timedOut });
+    });
+  });
 }
 
 /** The secret value stays in this result. Callers must not log it. */
