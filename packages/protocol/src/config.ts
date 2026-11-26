@@ -10619,7 +10619,7 @@ const TASK_END_WORDS: Record<TaskEndVerb, string> = { finished: 'Finished', fail
 
 /**
  * IDX-1495: background tasks that end together (a restart stops every worker at once) are ONE row, not one row each:
- * "7 background agents stopped when the session ended", their names after it, each one's line on open.
+ * "7 background agents stopped when the chat restarted", their names after it, each one's line on open.
  */
 export const TASK_END_ROWS = {
   /** The CLI's own note on a task its previous process left behind (Claude Code 2.1.33x: `${label} didn't finish before the previous session ended`). */
@@ -10630,7 +10630,7 @@ export const TASK_END_ROWS = {
   /** The Claude adapter's own unnamed title; only these rows are named or grouped (a host notice like "Background job ended: X" keeps its words). */
   genericTitle: /^Background task (finished|failed|stopped)$/,
   title: (n: number, noun: 'agents' | 'tasks', verb: TaskEndVerb | 'ended', sessionEnded: boolean): string =>
-    `${n} background ${n === 1 ? noun.slice(0, -1) : noun} ${verb}${sessionEnded ? ' when the session ended' : ''}`,
+    `${n} background ${n === 1 ? noun.slice(0, -1) : noun} ${verb}${sessionEnded ? ' when the chat restarted' : ''}`,
   /** The folded row's names: this many, then "+N more". */
   namesShown: 3,
   more: (n: number): string => `+${n} more`,
@@ -10638,7 +10638,7 @@ export const TASK_END_ROWS = {
   /** Stopped workers: one click puts this in the message box (it never sends by itself; the person reads and sends it). */
   resume: 'Resume',
   resumeHint: 'Puts a request to resume them in the message box. Nothing is sent until you send it.',
-  resumeText: (names: readonly string[]): string => `Resume the background agents that stopped when the session ended, from where each left off: ${names.join('; ')}.`,
+  resumeText: (names: readonly string[]): string => `Resume the background agents that stopped when the chat restarted, from where each left off: ${names.join('; ')}.`,
 } as const;
 
 export const BACKGROUND_REPLY = {

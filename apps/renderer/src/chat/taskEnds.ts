@@ -21,7 +21,7 @@ export const isReplyText = (d: string | undefined): boolean => d !== undefined &
 /** A task end that can join a group: a status line, not a reply (a reply keeps its own row). */
 export const isGroupableEnd = (p: NoticePart): boolean => p.kind === 'task_done' && TASK_END_ROWS.genericTitle.test(p.title) && !isReplyText(p.detail?.trim() || undefined);
 
-/** The one-line title of a group of task ends ("7 background agents stopped when the session ended"). */
+/** The one-line title of a group of task ends ("7 background agents stopped when the chat restarted"). */
 export function groupTitle(parts: readonly NoticePart[]): string {
   const ends = parts.map(taskEnd);
   const verbs = new Set(ends.map((e) => e.verb));

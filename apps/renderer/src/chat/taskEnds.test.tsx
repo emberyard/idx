@@ -33,7 +33,7 @@ describe('ticket 1495: background task ends', () => {
   it('reads how each ended and its name from the CLI note; a reply never joins a group', () => {
     expect(taskEnd(stopped('A worker', 0))).toEqual({ verb: 'stopped', name: 'A worker', agent: true, orphan: true, generic: true });
     expect(taskEnd({ type: 'notice', kind: 'task_done', title: 'Background task finished', detail: 'Background command "Sleep 4 seconds then echo BGX" completed (exit code 0)' }).verb).toBe('finished');
-    expect(groupTitle(names.map(stopped))).toBe('7 background agents stopped when the session ended');
+    expect(groupTitle(names.map(stopped))).toBe('7 background agents stopped when the chat restarted');
     const reply = msg('r', 'system', [{ type: 'notice', kind: 'task_done', title: 'Background task finished', detail: 'x'.repeat(200) }], 30);
     const items = buildTimeline([...thread().slice(0, 3), reply], false);
     expect(items.filter((i) => i.kind === 'notice' && i.part.kind === 'task_done').every((i) => i.kind === 'notice' && !i.group)).toBe(true);
@@ -43,7 +43,7 @@ describe('ticket 1495: background task ends', () => {
     const parts = names.map(stopped);
     const renderResult = renderWithIdx(<NoticeRow id="g1" part={parts[0]!} group={parts} sessionId="s1" />);
     const { container } = renderResult;
-    const head = screen.getByRole('button', { name: /7 background agents stopped when the session ended/ });
+    const head = screen.getByRole('button', { name: /7 background agents stopped when the chat restarted/ });
     expect(container.querySelector('[data-task-end-names]')!.textContent).toBe('· IDX-1477 secret value leak, IDX-1420 security follow-ups, Jira and handoff tracking sync +4 more');
     expect(container.querySelector('.lucide-circle-check')).toBeNull();
     fireEvent.click(head);

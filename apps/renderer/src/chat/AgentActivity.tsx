@@ -109,7 +109,7 @@ function HookGroup({ parts, id }: { parts: NoticePart[]; id: string }) {
 }
 
 /**
- * ticket 1495: background tasks that ended together, as one row: "7 background agents stopped when the session ended · A, B, C +4 more".
+ * ticket 1495: background tasks that ended together, as one row: "7 background agents stopped when the chat restarted · A, B, C +4 more".
  * Open, it lists each task by name with the CLI's own line. The icon says how they ended (a stop is never a done tick).
  */
 function TaskEndGroup({ parts, id, sessionId }: { parts: NoticePart[]; id: string; sessionId?: string | undefined }) {

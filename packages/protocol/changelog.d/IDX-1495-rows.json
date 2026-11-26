@@ -1,6 +1,6 @@
 {
   "fixed": [
-    "Background agents that end together, for example when a restart stops them, now show as one row with their names (\"7 background agents stopped when the session ended\") instead of one row each.",
+    "Background agents that end together, for example when a restart stops them, now show as one row with their names (\"7 background agents stopped when the chat restarted\") instead of one row each.",
     "A background task's end row always says its name and how it ended; a stopped task no longer shows a done tick."
   ]
 }
