@@ -1,4 +1,4 @@
-import { limitApplies, limitPercentText, limitView, type AccountLimitView, type LimitState, type LimitWindowView } from '@idx/protocol/limit-view';
+import { limitApplies, limitBar, limitBarOf, limitPercentText, limitView, type AccountLimitView, type LimitBar, type LimitState, type LimitWindowView } from '@idx/protocol/limit-view';
 import { LIMIT_VIEW } from '@idx/protocol/config-limits';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import type { AccountUsage, PhoneUsage, PhoneUsageAccount, Profile } from '@idx/protocol/schemas';
@@ -23,6 +23,8 @@ export interface UsageWindowView {
   /** "as of 12 min ago" when the figure is older than the desktop's staleness line; null when fresh. */
   age: string | null;
   state: UsageState;
+  /** IDX-1534: the one bar rule (`limitBar`): fill = share left, state, figure, the one state word. Every phone bar is drawn from this. */
+  bar: LimitBar;
 }
 
 export interface UsageAccountView {
@@ -35,11 +37,22 @@ export interface UsageAccountView {
 
 const STATE: Record<LimitState, UsageState> = { reached: 'limited', near: 'near', ok: 'ok', unknown: 'unknown' };
 
+/** The bar of one window: the desktop's rule, without the even-pace tick (a phone has no room for its hover words). */
+export function phoneBar(w: LimitWindowView): LimitBar {
+  return { ...limitBarOf(w), pace: undefined };
+}
+
+/** The bar of a share used the Mac reported (no verdict, no warning): for callers holding only a percent. */
+export function phoneBarOfPercent(percent: number | undefined): LimitBar {
+  return { ...limitBar({ percent }), pace: undefined };
+}
+
 /** One window of the desktop's view, in the phone's shape. */
 export function phoneWindow(w: LimitWindowView): UsageWindowView {
   return {
     id: w.id, label: w.name, percent: w.used ?? null, resetsAt: w.resetsAt ?? null,
     reset: w.reset ? LIMIT_VIEW.copy.resets(w.reset) : null, age: w.age ?? null, state: STATE[w.state],
+    bar: phoneBar(w),
   };
 }
 
@@ -80,15 +93,15 @@ export function usageView(u: PhoneUsage | null, now: number = Date.now(), full?:
 }
 
 /** The fullest reported window across accounts, for the inbox meter (words plus the used share). Null when nothing was reported. */
-export function usageGlanceMeter(u: PhoneUsage | null, now: number = Date.now(), full?: { profiles: readonly Profile[]; usage: readonly AccountUsage[] | null }): { text: string; percent: number } | null {
-  let best: { name: string; window: string; percent: number } | null = null;
+export function usageGlanceMeter(u: PhoneUsage | null, now: number = Date.now(), full?: { profiles: readonly Profile[]; usage: readonly AccountUsage[] | null }): { text: string; percent: number; bar: LimitBar } | null {
+  let best: { name: string; window: string; percent: number; bar: LimitBar } | null = null;
   for (const a of usageView(u, now, full)) {
     for (const w of a.windows) {
       if (w.percent === null) continue;
-      if (!best || w.percent > best.percent) best = { name: a.label, window: w.label, percent: w.percent };
+      if (!best || w.percent > best.percent) best = { name: a.label, window: w.label, percent: w.percent, bar: w.bar };
     }
   }
-  return best ? { text: PHONE_REMOTE.v2.usage.glance(`${best.name} · ${best.window}`, limitPercentText(best.percent)), percent: best.percent } : null;
+  return best ? { text: PHONE_REMOTE.v2.usage.glance(`${best.name} · ${best.window}`, limitPercentText(best.percent)), percent: best.percent, bar: best.bar } : null;
 }
 
 export function usageGlance(u: PhoneUsage | null, now: number = Date.now()): string | null {
@@ -122,11 +135,11 @@ export function chatLimitWindows(view: AccountLimitView | null, max: number): Li
 }
 
 /**
- * The small gauge on a chat row: the used share of the window that binds that chat first, only when it is close to or at its limit
- * (the desktop's own `near` / `reached` state). Undefined otherwise.
+ * The small mark on a chat row: the bar of the window that binds that chat first, only when it is close to or at its limit (the desktop's
+ * own `near` / `reached` state). Undefined otherwise. The row shows its figure ("9% left" / "Limit reached") in the state's colour.
  */
-export function chatLimitGauge(session: { profileId?: string | null | undefined; model?: string | null | undefined }, usage: readonly AccountUsage[] | null | undefined, now: number = Date.now()): number | undefined {
+export function chatLimitGauge(session: { profileId?: string | null | undefined; model?: string | null | undefined }, usage: readonly AccountUsage[] | null | undefined, now: number = Date.now()): LimitBar | undefined {
   const t = chatLimitView(session, usage, now)?.tightest;
   if (!t || t.stale || (t.state !== 'near' && t.state !== 'reached')) return undefined;
-  return t.used ?? (t.reached ? 100 : undefined);
+  return phoneBar(t);
 }

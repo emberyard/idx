@@ -1,5 +1,5 @@
 import { ACCOUNTS, AGENT_ACTIVITY } from '#config';
-import { limitPercentText } from '@idx/protocol/limit-view';
+import { limitBar, limitPercentText } from '@idx/protocol/limit-view';
 import { Hourglass } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { chip, Popover } from '../chat/ChatStatus';
@@ -9,7 +9,7 @@ import { useIdx, useIdxStore } from '../store/context';
 import { limitInputStamp, settleUsage, whenText } from './limit';
 import { asOfText, displayUsagePercent, isReached, limitWhy, resetText, useAccountMeta, usageGlance, windowInfo, type UsageTone } from './meta';
 import { useAccountCapabilities } from './capabilities';
-import { Meter } from '../ui';
+import { LimitRow } from '../ui';
 
 const TONE_TEXT: Record<UsageTone, string | undefined> = { ok: undefined, approaching: undefined, reached: 'text-error-foreground' };
 
@@ -62,18 +62,12 @@ export function PlanUsageChip({ profileId, model = null, sessionId = null, compa
           <ul className="flex flex-col gap-2">
             {windows.map((w) => {
               const stands = isReached(w, now, model);
-              const shownWindow = displayUsagePercent(w.percent);
-              const p = shownWindow ?? (stands ? ACCOUNTS.usage.percent : 0);
               const reset = resetText(w.resetsAt, now);
               const label = windowInfo(w.id, w.resetsAt).label;
               return (
-                <li key={w.id} data-usage-window={w.id} className="flex flex-col gap-1">
-                  <span className="flex items-baseline justify-between gap-2 text-xs">
-                    <span className="truncate text-foreground">{label}</span>
-                    <span className="shrink-0 tabular-nums text-muted-foreground">{shownWindow !== undefined ? limitPercentText(shownWindow) : stands ? 'Limit reached' : 'Reported'}</span>
-                  </span>
-                  <Meter value={p} label={`${label} usage`} valueText={shownWindow !== undefined ? limitPercentText(shownWindow) : stands ? 'Limit reached' : 'Reported'} />
-                  {reset ? <span className="text-xs text-muted-foreground">{ACCOUNTS.copy.usageResets} {reset}</span> : null}
+                <li key={w.id} data-usage-window={w.id}>
+                  <LimitRow className="text-xs" label={`${label} usage`} bar={limitBar({ percent: w.percent, reached: stands, warning: w.status === 'allowed_warning' })}
+                    name={<span className="truncate text-foreground">{label}</span>} meta={reset ? `${ACCOUNTS.copy.usageResets} ${reset}` : undefined} />
                 </li>
               );
             })}

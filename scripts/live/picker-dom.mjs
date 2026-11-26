@@ -38,7 +38,7 @@ export function accountRow() {
     const lim = b.querySelector('[data-account-limit]');
     return {
       id: b.getAttribute('data-account-pick'), name: text(b.querySelector('.font-medium')), limit: text(lim),
-      hot: !!lim && /attn/.test(lim.className), pressed: b.getAttribute('aria-pressed') === 'true', inUse: b.hasAttribute('data-in-use'),
+      hot: !!lim && /attn|danger/.test(lim.className), pressed: b.getAttribute('aria-pressed') === 'true', inUse: b.hasAttribute('data-in-use'),
     };
   });
 }

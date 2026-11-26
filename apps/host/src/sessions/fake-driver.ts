@@ -246,6 +246,9 @@ export class FakeDriver implements SessionDriver {
       return { messageId: id };
     }
     if (input.text.trim() === '!ctx' || input.text.trim() === '!ctx2') this.#contextProbe(input.text.trim() === '!ctx2');
+    // `!ctx=NN`: one context reading at NN% of a 600k window (live captures of the context meter's steps).
+    const ctxAt = /^!ctx=(\d{1,3})$/.exec(input.text.trim());
+    if (ctxAt) this.#contextAt(Number(ctxAt[1]));
     if (this.autoReply) {
       this.setStatus({ status: 'working' });
       this.events.emit('message', {
@@ -299,6 +302,14 @@ export class FakeDriver implements SessionDriver {
     }
     // The live line's "600.9k in context · 4.1k written so far" (capture only). Absent on the one-step hold.
     this.events.emit('turnUsage', { inputTokens: 600_900, outputTokens: 4_100 });
+  }
+
+  #contextAt(pct: number): void {
+    const max = 600_000;
+    const used = Math.round((max * pct) / 100);
+    this.contextFixture = { sessionId: this.sessionId, cli: 'claude', level: 'breakdown', takenAt: this.now(), usedTokens: used, maxTokens: max,
+      slices: [{ key: 'messages', tokens: Math.round(used * 0.6) }, { key: 'rules', tokens: Math.round(used * 0.1) }, { key: 'tools', tokens: used - Math.round(used * 0.6) - Math.round(used * 0.1) }] };
+    this.events.emit('message', { id: `context:${randomUUID()}`, sessionId: this.sessionId, role: 'system', ts: this.now(), parts: [{ type: 'context', usedTokens: used, maxTokens: max, percentage: pct }] });
   }
 
   /** Ticket 757 live check: two readings. The second adds the skill "review" and a compaction whose summary stays off the transcript. */

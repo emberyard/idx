@@ -75,24 +75,7 @@ export function Notice({ text, variant = 'info', action, testID, title }: { text
 
 export const METER_VARIANTS = ['bar', 'ring', 'segmented'] as const;
 export const METER_SIZES = { bar: SPACE.xs + SPACE.xs / 2 } as const;
-/** The Mac's usage rule: amber from here, red at 100 (`WIDGETS.usageMeter`). */
-export const METER_NEAR = 80;
-export const METER_REACHED = 100;
-
-/** A usage bar. `percent` null = the CLI did not report it: an empty track, never a zero. Amber near the limit, red at it. */
-export function Meter({ percent, width, testID, label, tone }: { percent: number | null; width?: number | `${number}%`; testID?: string; label?: string; /** The caller's own verdict (a limit the Mac reported below 100%) wins over the share. */ tone?: 'ok' | 'near' | 'reached' }) {
-  const { c } = useTheme();
-  const known = percent !== null && Number.isFinite(percent);
-  const v = known ? Math.min(100, Math.max(0, percent)) : 0;
-  const state = !known ? 'unknown' : tone ?? (v >= METER_REACHED ? 'reached' : v >= METER_NEAR ? 'near' : 'ok');
-  const fill = state === 'reached' ? c.danger : state === 'near' ? c.attn : c.accent;
-  return (
-    <View style={[st.track, { backgroundColor: c.fill }, width !== undefined ? { width } : st.grow]} testID={testID} accessibilityRole="progressbar" accessibilityLabel={label}
-      accessibilityValue={known ? { min: 0, max: 100, now: Math.round(v) } : { text: 'Not reported' }}>
-      {known ? <View style={[st.fill, { width: `${v}%`, backgroundColor: fill }]} /> : null}
-    </View>
-  );
-}
+/** The usage bar is `Meter` in `./LimitBar` (IDX-1534: the one plan-limit rule). */
 
 export const LOADER_VARIANTS = ['spinner'] as const;
 export const LOADER_SIZES = { md: SPACE.lg } as const;

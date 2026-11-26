@@ -1,3 +1,5 @@
+import type { LimitBar } from '@idx/protocol/limit-view';
+import { limitTone, limitWords } from './LimitBar';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
 import { AGENT_CHOICE_LABEL, CLI_MARK } from '@idx/protocol/config';
@@ -79,8 +81,8 @@ export interface RowProps {
   menu?: readonly MenuItem[];
   /** A leading symbol tile (Settings rows). */
   icon?: IconName;
-  /** A chat on an account near its limit: the percent used, drawn as a small gauge glyph with the figure. */
-  gauge?: number | undefined;
+  /** A chat on an account near or at its limit: the one limit bar rule's figure ("9% left" / "Limit reached") in its state colour, with a small gauge glyph. */
+  gauge?: LimitBar | undefined;
 }
 
 /**
@@ -121,9 +123,9 @@ export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detail
               <T style={[TYPE.rowTitle, strong || detailTone === 'new' || detailTone === 'needs' ? SEMIBOLD : null, st.shrink, st.grow, { color: c['foreground-strong'] }]} numberOfLines={detailLines > 1 && !kind ? 2 : 1} cutOk>{title}</T>
               {flag ? <Badge text={flag} tone={detailTone === 'error' ? 'danger' : 'attn'} /> : null}
               {gauge !== undefined ? (
-                <View style={st.gauge} accessible accessibilityLabel={`${gauge}%`} testID={`${testID}-gauge`}>
-                  <Icon name="gauge" color={c['attn-text']} size={TYPE.footnote.fontSize!} />
-                  <T style={[TYPE.metaStrong, TYPE.num, { color: c['attn-text'] }]}>{`${gauge}%`}</T>
+                <View style={st.gauge} accessible accessibilityLabel={limitWords(gauge)} testID={`${testID}-gauge`}>
+                  <Icon name="gauge" color={limitTone(c, gauge.state).text} size={TYPE.footnote.fontSize!} />
+                  <T style={[TYPE.metaStrong, TYPE.num, { color: limitTone(c, gauge.state).text }]}>{gauge.figure}</T>
                 </View>
               ) : null}
               {age ? <T style={[TYPE.meta, TYPE.num, st.age, { color: c['ink-3'] }]}>{age}</T> : null}
@@ -158,7 +160,7 @@ export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detail
         {statusText ? <T style={[TYPE.secondary, detailTone === 'running' ? TYPE.num : null, { color: statusColor }]} numberOfLines={1} cutOk>{markText(statusText, detailMark, c['foreground-strong'])}</T> : null}
         {footer ? <View>{footer}</View> : null}
       </View>
-      {gauge !== undefined ? <View style={st.gauge} accessible accessibilityLabel={`${gauge}%`} testID={`${testID}-gauge`}><Icon name="gauge" color={c['attn-text']} size={TYPE.footnote.fontSize!} /><T style={[TYPE.metaStrong, TYPE.num, { color: c['attn-text'] }]}>{`${gauge}%`}</T></View> : null}
+      {gauge !== undefined ? <View style={st.gauge} accessible accessibilityLabel={limitWords(gauge)} testID={`${testID}-gauge`}><Icon name="gauge" color={limitTone(c, gauge.state).text} size={TYPE.footnote.fontSize!} /><T style={[TYPE.metaStrong, TYPE.num, { color: limitTone(c, gauge.state).text }]}>{gauge.figure}</T></View> : null}
       <View style={st.stateCol} testID={detailTone === 'new' ? `${testID}-unread` : undefined} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {detailTone === 'running' ? <Loader size="tiny" /> : detailTone === 'error' ? <View style={[st.stateDot, { backgroundColor: c.danger }]} testID="icon-failed" />
           : detailTone === 'needs' ? <View style={[st.stateDot, { backgroundColor: c.attn }, st.halo, { shadowColor: c.attn }]} /> : detailTone === 'new' ? <View style={[st.stateDot, { backgroundColor: c.link }]} /> : null}

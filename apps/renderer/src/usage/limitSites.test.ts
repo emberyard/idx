@@ -31,7 +31,45 @@ const SELF_FORMAT: ReadonlyArray<[RegExp, string]> = [
   [/limits\.resetsIn|function resetsIn\(/, 'keeps its own reset formatter (use limitResetText via resetText)'],
 ];
 
+/**
+ * One limit bar: every plan-limit bar and limit colour is drawn by `ui/Meter.tsx` (`LimitMeter`, `LimitRow`, `limitTextTone`,
+ * `limitDotTone`) from `limitBar` (fill = what is LEFT; ink, amber, red). A file that draws its own limit bar, uses the generic Meter for a
+ * limit, or picks a limit colour itself fails here.
+ */
+const BAR_HOME = 'ui/Meter.tsx';
+const OWN_BAR: ReadonlyArray<[RegExp, string]> = [
+  [/<Meter\b[^>]*label=\{`[^`]*usage`/, 'draws a plan limit with the generic Meter (use LimitMeter / LimitRow)'],
+  [/<PaceMeter\b/, 'draws a plan limit with the old used-fill bar (use WindowMeter / LimitRow)'],
+  [/width:\s*`\$\{[^}]*\b(left|used|percentUsed|(?:w|win|lead|top|window)\.percent)\b/, 'sets a bar width from a limit figure itself (use LimitMeter)'],
+];
+/** A line that names a limit and picks a status colour itself (the colour of a limit comes only from `limitTextTone` / `limitDotTone`). */
+const OWN_COLOUR = /(\blimit|\bpercent\b|\breached\b|usage)[^\n]*\b(bg-attn|bg-danger|text-attn-text|text-danger-text)\b|\b(bg-attn|bg-danger|text-attn-text|text-danger-text)\b[^\n]*(\blimit|\bpercent\b|\breached\b)/i;
+/** Files whose limit-looking colour is not a plan limit (each with why). */
+const NOT_A_LIMIT_COLOUR: Record<string, string> = {
+  'ui/Meter.tsx': 'the one home of limit colours',
+  'chat/BackgroundWork.tsx': 'a background job progress meter',
+};
+
 describe('one limit view', () => {
+  it('every limit bar and limit colour comes from the one LimitMeter (fill = what is left)', () => {
+    const offenders: string[] = [];
+    for (const f of files(ROOT)) {
+      const rel = relative(ROOT, f);
+      if (rel === BAR_HOME || rel === 'config.ts') continue;
+      const lines = readFileSync(f, 'utf8').split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l));
+      const text = lines.join('\n');
+      for (const [re, why] of OWN_BAR) if (re.test(text)) offenders.push(`${rel}: ${why}`);
+      // A limit file: it reads the one limit view or the account windows.
+      const limitFile = /@idx\/protocol\/limit-view|\/stripModel'|\/limitsModel'|limitView\(|windowBar\(/.test(text);
+      if (limitFile && !(rel in NOT_A_LIMIT_COLOUR) && lines.some((l) => OWN_COLOUR.test(l))) offenders.push(`${rel}: picks a limit colour itself (use limitTextTone / limitDotTone)`);
+    }
+    expect(offenders, 'draw limits with LimitMeter / LimitRow from ui/Meter.tsx').toEqual([]);
+  });
+
+  it('every allow-listed colour file still exists', () => {
+    for (const rel of Object.keys(NOT_A_LIMIT_COLOUR)) expect(() => statSync(join(ROOT, rel))).not.toThrow();
+  });
+
   it('no renderer file computes or formats a plan-limit figure on its own', () => {
     const offenders: string[] = [];
     for (const f of files(ROOT)) {
@@ -50,7 +88,8 @@ describe('one limit view', () => {
   it('the Details limits row reads the one view and never the words of a kept notice with a figure in them', () => {
     const text = readFileSync(join(ROOT, 'info/ChatInfoView.tsx'), 'utf8');
     expect(text).toMatch(/limitView\(/);
-    expect(text).toMatch(/limitSentence\(/);
+    expect(text).toMatch(/limitBarOf\(/);
+    expect(text).toMatch(/<LimitRow\b/);
     expect(text).not.toMatch(/bindingWindow/);
   });
 });

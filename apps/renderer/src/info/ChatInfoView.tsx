@@ -9,7 +9,7 @@ import { CircleAlert, Copy, FileText, FolderOpen, Gauge, Image as ImageIcon, Shi
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import type { ContextMap, McpServer } from '../host/rpc';
 import { useAccountMeta, planOf, resetText, shortEmail } from '../accounts/meta';
-import { limitFigureText, limitHoverText, limitSentence, limitView, type LimitWindowView } from '@idx/protocol/limit-view';
+import { contextLevel, limitBarOf, limitHoverText, limitView, type LimitWindowView } from '@idx/protocol/limit-view';
 import { accountTag, agentNameOf, withAccount } from '../accounts/shortName';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
 import { useBranchBadge, shortBranch, isOwnCopyBranch } from '../chat/branchBadge';
@@ -36,7 +36,7 @@ import { useBackgroundCount } from '../chat/backgroundCount';
 import { showAllAgents } from '../agentruns/agentsMemory';
 import { runningChatAgents, useChatAgents } from '../chat/chatAgents';
 import { liveStepText } from '../chat/ToolStep';
-import { Button, Fold, IconButton, Loader, Meter, Row as KitRow, Switch, TextLink, Tooltip, Truncate, toast } from '../ui';
+import { Button, contextFillTone, contextTextTone, Fold, IconButton, LimitRow, limitTextTone, Loader, Meter, Row as KitRow, Switch, TextLink, Tooltip, Truncate, toast } from '../ui';
 import { barSegments, contextBuckets, contextView, estimatedContext, projectRelative, type ContextView, type SliceTone, type UsedCount, usedInChat } from './infoModel';
 
 /**
@@ -329,14 +329,20 @@ function ContextBlock({ sessionId }: { sessionId: string }) {
   }, [map, total, level, store, sessionId]);
   const buckets = useMemo(() => contextBuckets(view), [view]);
   const known = view.usedShare !== undefined && view.used !== undefined && view.max !== undefined;
+  // The context meter fills up: ink, amber when close to full, red when almost full, with one phrase (never the plan-limit words).
+  const step = contextLevel(known ? view.usedPercent ?? (view.used! / view.max!) * 100 : undefined);
+  const alarm = step.level === 'near' || step.level === 'full';
   return (
     <Block id="context" label={CHAT_INFO.sections.context} title={known ? `${CHAT_INFO.sections.context} \u00b7 ${CHAT_INFO.context.used(view.usedShare!)}` : CHAT_INFO.sections.context}
       action={known ? <span data-context-window className="font-mono text-caption tabular-nums text-muted-foreground">{CHAT_INFO.context.ofWindow(formatTokens(view.used!), formatTokens(view.max!))}</span> : undefined}>
       {known ? (
         <div data-testid="info-context" data-level={view.level} className="flex flex-col gap-2.5">
-          <div role="img" aria-label={`${CONTEXT_MAP.barLabel}: ${view.usedShare!}`} className="flex h-1 w-full overflow-hidden rounded-full bg-overlay-hover">
-            {(buckets.length > 0 ? buckets.filter((b) => b.id !== 'free') : [{ id: 'other', percent: view.usedPercent ?? 0 }]).map((b) => <span key={b.id} data-bucket={b.id} className={cn('h-full', BUCKET_TONE[b.id])} style={{ width: `${b.percent}%` }} />)}
+          <div role="img" aria-label={`${CONTEXT_MAP.barLabel}: ${view.usedShare!}${step.word ? `, ${step.word}` : ''}`} data-context-level={step.level} className="flex h-1 w-full overflow-hidden rounded-full bg-overlay-hover">
+            {/* Close to full or more: one fill in the step's colour (the kinds are under More); below it, the kinds side by side. */}
+            {alarm ? <span data-bucket="used" className={cn('h-full rounded-full', contextFillTone(step.level))} style={{ width: `${Math.min(100, view.usedPercent ?? 0)}%` }} />
+              : (buckets.length > 0 ? buckets.filter((b) => b.id !== 'free') : [{ id: 'other', percent: view.usedPercent ?? 0 }]).map((b) => <span key={b.id} data-bucket={b.id} className={cn('h-full', BUCKET_TONE[b.id])} style={{ width: `${b.percent}%` }} />)}
           </div>
+          {step.word ? <p data-context-step={step.level} className={cn('type-caption font-medium', contextTextTone(step.level))}>{step.word}</p> : null}
           {view.level === 'estimate' ? <p data-context-estimate className="type-meta text-subtle-foreground">{CHAT_INFO.context.estimate}</p> : null}
         </div>
       ) : <p data-testid="info-context-empty" className="type-meta text-subtle-foreground">{level === 'none' ? CHAT_INFO.context.notReported(name) : updating ? CHAT_INFO.context.updating : CHAT_INFO.context.noReadingYet}</p>}
@@ -529,46 +535,36 @@ function LimitsBlock({ sessionId, only }: { sessionId: string; only: 'own' | 'ot
     const agent = kindInfo(p).agent;
     const own = isOwn(r);
     const win = r.view.tightest!;
-    const left = leftOf(r);
+    // The one bar rule (fill = what is left; ink, amber when low, red when reached) for this chat's account and every other one alike.
     // An old reading is shown with its age and never in the warning tone (it may no longer be true).
-    const low = own && left < LIMIT_VIEW.lowLeftPercent && !win.stale;
+    const bar = limitBarOf(win);
+    const low = bar.state === 'near';
     const spent = spentOf(r);
-    const value = limitFigureText(win);
-    const sentence = own ? limitSentence(win) : undefined;
     const others = r.view.windows.filter((w) => w.id !== win.id);
     return (
-      <li key={p.id} data-limits-account={p.id} data-active={own || undefined} className="flex flex-col gap-1">
-        <div className="flex min-w-0 items-center gap-2.5 type-meta">
-          <span aria-hidden className="inline-grid size-icon-sm shrink-0 place-items-center [&_svg]:size-icon-sm">{agent === 'acp' ? <span className="type-caption">{(p.config?.acpMark || 'Aa').slice(0, 2)}</span> : <BrandIcon id={agent} size="icon" />}</span>
-          <Truncate text={nameOf(r)} full={`${agentNameOf(p)} \u00b7 ${p.label}`} className={cn('min-w-0 flex-1', own ? 'font-medium text-foreground' : 'text-foreground')} />
-          <Tooltip label={limitHoverText(win, now)}>
-            <span data-limit-value data-low={low || undefined} data-spent={spent || undefined} data-stale={win.stale || undefined} className={cn('shrink-0 text-caption font-medium tabular-nums', low ? 'text-attn-text' : win.stale || (spent && !own) ? 'text-muted-foreground' : 'text-foreground')}>{value}</span>
-          </Tooltip>
+      <li key={p.id} data-limits-account={p.id} data-active={own || undefined} className="flex min-w-0 items-start gap-2.5">
+        <span aria-hidden className="mt-0.5 inline-grid size-icon-sm shrink-0 place-items-center type-meta [&_svg]:size-icon-sm">{agent === 'acp' ? <span className="type-caption">{(p.config?.acpMark || 'Aa').slice(0, 2)}</span> : <BrandIcon id={agent} size="icon" />}</span>
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <LimitRow className="type-meta" label={`${nameOf(r)} ${win.name}`} bar={bar} hover={limitHoverText(win, now)} meta={windowLine(win)}
+            name={<Truncate text={nameOf(r)} full={`${agentNameOf(p)} \u00b7 ${p.label}`} className={cn('min-w-0', own ? 'font-medium text-foreground' : 'text-foreground')} />}
+            attrs={{ figure: { 'data-limit-value': true, 'data-low': low || undefined, 'data-spent': spent || undefined, 'data-stale': win.stale || undefined }, meter: { 'data-limit-bar': true, 'data-low': low || undefined }, meta: { 'data-limit-window': true } }} />
+          {others.length > 0 ? (
+            <Fold id={`info.limits.more.${p.id}`} defaultOpen={false} headerClassName="type-caption font-normal text-subtle-foreground"
+              label={<span data-limit-more>{LIMIT_VIEW.copy.more(others.length)}</span>}>
+              <ul className="flex flex-col gap-2 pt-1">
+                {others.map((w) => (
+                  <li key={w.id} data-limit-other={w.id}>
+                    <LimitRow className="type-caption font-normal" label={`${nameOf(r)} ${w.name}`} bar={limitBarOf(w)} hover={limitHoverText(w, now)} name={<span className="text-subtle-foreground">{w.name}</span>}
+                      meta={[w.reset ? LIMIT_VIEW.copy.resets(w.reset) : null, w.age ?? null].filter(Boolean).join(' \u00b7 ') || undefined}
+                      attrs={{ figure: { 'data-limit-other-value': true } }} />
+                  </li>
+                ))}
+              </ul>
+            </Fold>
+          ) : null}
+          {/* Offered only where it helps: on the chat's own account when that plan is low or used up; one wording. */}
+          {own && (low || spent) ? <p data-limit-switch className="type-caption font-normal"><ContinueWithAccount sessionId={sessionId} label={CHAT_INFO.limits.switchAccount} link /></p> : null}
         </div>
-        {/* The bar is what is LEFT (the words say "left"); its track is visible, so an empty plan reads as an empty bar, not as no bar. */}
-        <div aria-hidden data-limit-bar data-low={low || undefined}
-          className="ml-6.5 h-bar-thin overflow-hidden rounded-full bg-border">
-          <div data-limit-fill className={cn('h-full rounded-full', low ? 'bg-attn' : 'bg-muted-foreground')} style={{ width: `${left}%` }} />
-        </div>
-        {sentence ? <p data-limit-near className="ml-6.5 type-caption font-normal text-attn-text">{sentence}</p> : null}
-        <p data-limit-window className="ml-6.5 min-w-0 text-caption font-normal text-subtle-foreground [overflow-wrap:anywhere]">{windowLine(win)}</p>
-        {others.length > 0 ? (
-          <Fold id={`info.limits.more.${p.id}`} defaultOpen={false} className="ml-6.5" headerClassName="type-caption font-normal text-subtle-foreground"
-            label={<span data-limit-more>{LIMIT_VIEW.copy.more(others.length)}</span>}>
-            <ul className="flex flex-col gap-1 pt-1">
-              {others.map((w) => (
-                <li key={w.id} data-limit-other={w.id} className="flex min-w-0 items-baseline gap-2 type-caption font-normal">
-                  <span className="min-w-0 flex-1 text-subtle-foreground [overflow-wrap:anywhere]">{windowLine(w)}</span>
-                  <Tooltip label={limitHoverText(w, now)}>
-                    <span data-limit-other-value className={cn('shrink-0 tabular-nums', w.stale ? 'text-muted-foreground' : 'text-foreground')}>{limitFigureText(w)}</span>
-                  </Tooltip>
-                </li>
-              ))}
-            </ul>
-          </Fold>
-        ) : null}
-        {/* Offered only where it helps: on the chat's own account when that plan is low or used up; one wording. */}
-        {own && (low || spent) ? <p data-limit-switch className="ml-6.5 type-caption font-normal"><ContinueWithAccount sessionId={sessionId} label={CHAT_INFO.limits.switchAccount} link /></p> : null}
       </li>
     );
   };
@@ -582,7 +578,7 @@ function LimitsBlock({ sessionId, only }: { sessionId: string; only: 'own' | 'ot
       <Block id="limits" title={CHAT_INFO.sections.limits}>
         <ul className="flex flex-col gap-3">
           {figured.map(row)}
-          {noticeLine && figured.length === 0 ? <li><p data-limit-near className="type-caption font-normal text-attn-text">{noticeLine}</p></li> : null}
+          {noticeLine && figured.length === 0 ? <li><p data-limit-near className={cn('type-caption font-normal', limitTextTone('near'))}>{noticeLine}</p></li> : null}
           {mine.filter((r) => !hasFigure(r)).map((r) => <li key={r.profile.id} data-limits-quiet className="type-caption font-normal text-subtle-foreground">{quietWhy(r)}</li>)}
         </ul>
       </Block>

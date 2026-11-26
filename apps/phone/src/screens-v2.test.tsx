@@ -217,6 +217,25 @@ describe('Usage', () => {
     expect(usageGlanceLine(usageRows([profile('g')], [], NOW))).toBeNull();
   });
 
+  it('IDX-1534: every window draws the one bar: 9% left is an amber 9-wide fill with "Running low"; reached is red with no fill and no second word; extra windows get bars', async () => {
+    seed({ profiles: [profile('a')] });
+    const reset = Date.now() + 3_600_000;
+    withConn((m) => (m === 'account.usage' ? [{ accountId: 'a', windows: [win('five_hour', 91, reset), win('seven_day', 45, reset), win('seven_day_sonnet', 100, reset)], updatedAt: Date.now() }] : []), <UsageScreen />);
+    const meters = await screen.findAllByTestId('usage-meter');
+    expect(meters).toHaveLength(3);
+    const bar = (i: number) => meters[i]!.querySelector<HTMLElement>('[role="meter"]')!;
+    // sorted by share used: the full window first, then 91, then 45
+    expect(meters[0]!.getAttribute('data-state')).toBe('reached');
+    expect(meters[0]!.textContent).toContain('0% left');
+    expect(meters[0]!.textContent).not.toMatch(/Running low|Near|Close to the limit/);
+    expect(bar(0).querySelector('i')!.style.width).toBe('0%');
+    expect(meters[1]!.getAttribute('data-state')).toBe('near');
+    expect(meters[1]!.textContent).toContain('9% left · Running low');
+    expect(bar(1).querySelector('i')!.style.width).toBe('9%');
+    expect(meters[2]!.getAttribute('data-state')).toBe('ok');
+    expect(bar(2).querySelector('i')!.style.width).toBe('55%');
+  });
+
   it('the screen reads account.usage, says Unknown without a number, and a failing Mac leaves Unknown (not 0%)', async () => {
     seed({ profiles: [profile('a'), profile('g', { provider: 'gemini', kind: 'gemini-google' })] });
     const ok = withConn((m) => (m === 'account.usage' ? [{ accountId: 'a', windows: [win('five_hour', 42, Date.now() + 3_600_000)], updatedAt: Date.now() }] : []), <UsageScreen />);

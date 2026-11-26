@@ -1,3 +1,4 @@
+import { limitBar } from '@idx/protocol/limit-view';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BarIcon, Bubble, Button, CodeWell, EnterFade, FloatingAction, FLOATING_CLEARANCE, JumpButton, Meter, NavBar, Row, RiskLine, Section, StepRow, StripeCard, T, Toast, WorkLine } from '../kit';
@@ -51,8 +52,8 @@ export function Gallery() {
             <Button variant="quiet" label="Quiet" onPress={noop} testID="g-quiet" />
             <Button variant="primary" label="Disabled" disabled onPress={noop} testID="g-dis" />
           </View>
-          <Meter percent={42} label="5-hour" />
-          <Meter percent={86} label="Weekly" />
+          <Meter bar={limitBar({ percent: 58 })} label="5-hour" />
+          <Meter bar={limitBar({ percent: 14 })} label="Weekly" />
         </View>
         <View style={st.pad}>
           <EnterFade animate={false}><T style={[TYPE.meta, { color: c['ink-3'] }]}>New rows and streamed text rise in over 200 ms.</T></EnterFade>

@@ -16,7 +16,8 @@ import { useNow } from '../lib/useNow';
 import { useActions, useIdx } from '../store/context';
 import { useDetails } from '../details/useDetails';
 import { EMPTY_MESSAGES } from '../store/store';
-import { Button, IconButton, Popover as KitPopover, StatusGlyph, Tooltip, Truncate } from '../ui';
+import { Button, contextFillTone, contextTextTone, IconButton, Popover as KitPopover, StatusGlyph, Tooltip, Truncate } from '../ui';
+import { contextLevel } from '@idx/protocol/limit-view';
 import { resetLabel, taskElapsed, taskState } from './AgentActivity';
 import { InlineMarkdown, stripInlineMarkdown } from './inlineMarkdown';
 import { chatTasks, latestContext, latestLimit, type TaskPart } from './timeline';
@@ -313,10 +314,18 @@ export function ContextMeter({ sessionId, open: openProp, onOpenChange, anchor: 
       <Popover anchor={anchor} open={open && (chipShown || anchorProp !== undefined)} onClose={() => { setOpen(false); setMapOpen(false); }} label={CLI_FEATURES.contextPanel}>
         <div className="flex flex-col gap-2 p-2">
           <p className="text-sm text-foreground">{CLI_FEATURES.memoryFull(pct)}</p>
-          <div aria-hidden className="h-1 overflow-hidden rounded-full bg-hover">
-            <div className={cn('h-full rounded-full bg-foreground/70', pct >= AGENT_ACTIVITY.contextWarnPercent && 'bg-attn', pct >= AGENT_ACTIVITY.contextAlertPercent && 'bg-danger')} style={{ width: `${Math.min(100, Math.max(0, ctx.percentage))}%` }} />
-          </div>
-          {pct >= AGENT_ACTIVITY.contextWarnPercent ? <p data-testid="context-level" className={cn('text-xs', pct >= AGENT_ACTIVITY.contextAlertPercent ? 'text-danger-text' : 'text-attn-text')}>{pct >= AGENT_ACTIVITY.contextAlertPercent ? ACCOUNTS.copy.meterFull : ACCOUNTS.copy.meterNear}</p> : null}
+          {(() => {
+            // The context meter fills up (fill = used): ink, amber when close to full, red when almost full, one phrase (`contextLevel`).
+            const step = contextLevel(ctx.percentage);
+            return (
+              <>
+                <div aria-hidden data-context-level={step.level} className="h-1 overflow-hidden rounded-full bg-hover">
+                  <div className={cn('h-full rounded-full', contextFillTone(step.level))} style={{ width: `${Math.min(100, Math.max(0, ctx.percentage))}%` }} />
+                </div>
+                {step.word ? <p data-testid="context-level" className={cn('text-xs', contextTextTone(step.level))}>{step.word}</p> : null}
+              </>
+            );
+          })()}
           {/* ticket 537: what fills it, read from the CLI when asked (never after a turn). */}
           <Button size="sm" variant="ghost" aria-expanded={mapOpen} data-testid="context-map-toggle" onClick={() => setMapOpen(!mapOpen)} className="self-start">
             {mapOpen ? CONTEXT_MAP.close : CONTEXT_MAP.open}

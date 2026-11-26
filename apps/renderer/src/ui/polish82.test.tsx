@@ -3,7 +3,8 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
-import { detailWithout, meterTone, UsageMeter } from '../accounts/parts';
+import { detailWithout, UsageMeter } from '../accounts/parts';
+import { limitBar } from '@idx/protocol/limit-view';
 import { Dialog } from './Dialog';
 import { DropdownMenu } from './DropdownMenu';
 import { InlineCode } from './InlineCode';
@@ -86,10 +87,11 @@ describe('ticket 82 polish', () => {
     expect(detailWithout(undefined, 'x')).toBe('');
   });
 
-  it('usage meter tones: ink, amber from warnAt, red from criticalAt', () => {
-    expect(meterTone(12)).toBe('bg-foreground/70'); // ink below warn: no green for "fine" (ticket 1172)
-    expect(meterTone(81)).toBe('bg-attn');
-    expect(meterTone(96)).toBe('bg-danger');
+  it('usage meter tones come from the one limit rule: ink, amber at 20% left or less, red when nothing is left', () => {
+    expect(limitBar({ percent: 12 }).state).toBe('ok'); // ink: no green for "fine" (ticket 1172)
+    expect(limitBar({ percent: 81 }).state).toBe('near');
+    expect(limitBar({ percent: 96 }).state).toBe('near');
+    expect(limitBar({ percent: 100 }).state).toBe('reached');
     expect(ACCOUNTS.usage.criticalAtPercent).toBeGreaterThan(ACCOUNTS.usage.warnAtPercent);
   });
 

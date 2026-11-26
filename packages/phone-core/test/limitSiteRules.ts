@@ -18,3 +18,28 @@ export function limitSiteOffenders(rel: string, source: string): string[] {
   const text = source.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l) && !/\bwidth:\s*`/.test(l)).join('\n');
   return LIMIT_SITE_RULES.filter(([re]) => re.test(text)).map(([, why]) => `${rel}: ${why}`);
 }
+
+/**
+ * IDX-1534: the one plan-limit BAR. Only the shared LimitBar component of each phone app may draw a bar from a limit figure or pick a
+ * limit colour; every other file passes the `limitBar` result to it. The allow-list names each exception and why.
+ */
+export const LIMIT_BAR_ALLOW: ReadonlyArray<[string, string]> = [
+  ['apps/phone/src/kit/LimitBar.tsx', 'the web phone app\'s one limit bar (Meter, LimitRow)'],
+  ['apps/mobile/src/kit/LimitBar.tsx', 'the iPhone app\'s one limit bar (Meter, LimitRow, limitTone)'],
+];
+
+export const LIMIT_BAR_RULES: ReadonlyArray<[RegExp, string]> = [
+  [/\bwidth:\s*`\$\{[^}]*\b(left|percent|used|pct|percentUsed)\b[^}]*\}%`/, 'draws its own bar: a width from a limit share (use the shared LimitBar Meter / LimitRow)'],
+  [/--meter-pct/, 'draws its own ring or steps from a limit share (use the shared LimitBar Meter)'],
+  [/\b(near|reached|limited)\b[^\n]*\?[^\n]*\b(attn|danger)\b/, 'picks its own limit colour (use limitTone / the state attribute of the shared LimitBar)'],
+  [/c\.(attn|danger)\b[^\n]*\b(near|reached|limited)\b|\b(near|reached|limited)\b[^\n]*c\.(attn|danger)\b/, 'picks its own limit colour (use limitTone)'],
+  [/\.meter-(warn|limit)\b/, 'uses the limit colour classes outside the shared LimitBar'],
+];
+
+/** The bar offences of one file (the shared component of each app is allowed; comments are skipped). */
+export function limitBarOffenders(rel: string, source: string): string[] {
+  const norm = rel.replace(/\\/g, '/');
+  if (LIMIT_BAR_ALLOW.some(([p]) => norm.endsWith(p) || norm.endsWith(p.replace(/^apps\/(phone|mobile)\//, '')))) return [];
+  const text = source.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
+  return LIMIT_BAR_RULES.filter(([re]) => re.test(text)).map(([, why]) => `${norm}: ${why}`);
+}

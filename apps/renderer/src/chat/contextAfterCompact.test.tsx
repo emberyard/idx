@@ -1,3 +1,4 @@
+import { CONTEXT_METER } from '#config';
 import { CHAT_INFO, CONTEXT_RING } from '#config';
 import { claudeContextMap } from '@idx/protocol/context-map';
 import { screen } from '@testing-library/react';
@@ -61,12 +62,18 @@ describe('the context figure after a compaction', () => {
     expect(document.body).not.toHaveTextContent(/161\.6k|565/);
   });
 
-  it('one word for one state: 94% is "Near limit" (amber), only a full window is "Limit reached"', async () => {
-    const { user } = renderWithIdx(<ContextRing sessionId="s1" />, { state: state([reading(564_000)]), client: host() });
+  it('one word for one state, never a plan-limit word: 90% is "Close to full" (amber), 96% is "Almost full" (red)', async () => {
+    const first = renderWithIdx(<ContextRing sessionId="s1" />, { state: state([reading(540_000)]), client: host() });
+    expect(screen.getByTestId('context-ring')).toHaveAttribute('data-tone', 'near');
+    await first.user.click(screen.getByTestId('context-ring'));
+    expect(screen.getByRole('dialog')).toHaveTextContent(CONTEXT_METER.copy.nearShort);
+    expect(screen.getByRole('dialog')).not.toHaveTextContent(/Limit reached|Near limit|Running low/);
+    first.unmount();
+    const { user } = renderWithIdx(<ContextRing sessionId="s1" />, { state: state([reading(576_000)]), client: host() });
     const ring = screen.getByTestId('context-ring');
-    expect(ring).toHaveAttribute('data-tone', 'near');
+    expect(ring).toHaveAttribute('data-tone', 'reached');
     await user.click(ring);
-    expect(screen.getByRole('dialog')).toHaveTextContent('Near limit');
-    expect(screen.getByRole('dialog')).not.toHaveTextContent('Limit reached');
+    expect(screen.getByRole('dialog')).toHaveTextContent(CONTEXT_METER.copy.fullShort);
+    expect(screen.getByRole('dialog')).not.toHaveTextContent(/Limit reached|Near limit|Close to full/);
   });
 });

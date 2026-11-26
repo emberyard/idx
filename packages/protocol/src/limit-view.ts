@@ -1,4 +1,4 @@
-import { LIMIT_VIEW } from './config-limits.js';
+import { CONTEXT_METER, LIMIT_VIEW } from './config-limits.js';
 import { ACCOUNTS, MODEL_WINDOW_PREFIX, USAGE_READERS, modelScopeOf, usageLimitLabel, usagePercent, type UsageLimitRole } from './config.js';
 import type { AccountUsage, UsageWindow } from './schemas/entities.js';
 
@@ -8,7 +8,8 @@ import type { AccountUsage, UsageWindow } from './schemas/entities.js';
  * "left" from "used" or formats a reset on its own, so a sentence can never carry a different figure from the bar beside it.
  *
  * Rules: one reading per figure (each window carries the time IT was read; an older one says its age). Unknown is undefined and reads
- * "Not reported", never 0 and never 100. A window is "reached" only on a standing `rejected` verdict, never from a percentage.
+ * "Not reported", never 0 and never 100. A window LOOKS reached (state `reached`) on a standing `rejected` verdict or a reading of a full
+ * window (`LIMIT_VIEW.bar`); `reached` (the words "Limit reached", and whether a chat is blocked) is only the verdict (`limitReached`).
  */
 
 export type LimitState = 'ok' | 'near' | 'reached' | 'unknown';
@@ -175,13 +176,15 @@ export function limitView(u: AccountUsage | undefined, now: number, opts: { mode
   for (const w of u.windows) {
     if (LIMIT_VIEW.hiddenIds.includes(w.id)) continue;
     if (w.resetsAt !== undefined && w.resetsAt <= now) continue;
-    const reached = limitReached(w, now, opts.model);
     const used = limitUsed(w.percent);
+    const reached = limitReached(w, now, opts.model);
     if (used === undefined && !reached && w.status !== 'rejected') continue;
+    // Drawn as reached on the agent's verdict or on a reading of a full window (`LIMIT_VIEW.bar`); only the verdict says "Limit reached".
+    const full = used !== undefined && limitLeft(used)! <= LIMIT_VIEW.bar.reachedLeftPercent;
     const label = usageLimitLabel(w.id, w.resetsAt);
     const readAt = w.at ?? u.updatedAt;
     const stale = readAt !== undefined && now - readAt >= ACCOUNTS.usage.staleAfterMs;
-    const state: LimitState = reached ? 'reached' : used === undefined ? 'unknown' : used >= ACCOUNTS.usage.warnAtPercent || w.status === 'allowed_warning' ? 'near' : 'ok';
+    const state: LimitState = reached || full ? 'reached' : used === undefined ? 'unknown' : limitLeft(used)! <= LIMIT_VIEW.bar.lowLeftPercent || w.status === 'allowed_warning' ? 'near' : 'ok';
     windows.push({
       id: w.id, role: label.role, name: limitWindowName(w.id, w.resetsAt), used, left: limitLeft(used), state, reached,
       resetsAt: w.resetsAt, reset: limitResetText(w.resetsAt, now), readAt, stale,
@@ -193,6 +196,56 @@ export function limitView(u: AccountUsage | undefined, now: number, opts: { mode
   const binding = windows.filter((w) => PLAN_ROLES.has(w.role) && (w.model === undefined || opts.model === undefined || limitApplies(w.id, opts.model)));
   const tightest = [...binding].sort((a, b) => Number(b.reached) - Number(a.reached) || (b.used ?? -1) - (a.used ?? -1) || byRank(a, b))[0];
   return { windows, tightest };
+}
+
+/**
+ * One plan-limit bar, ready to draw: THE visual rule (`LIMIT_VIEW.bar`) for every surface on every platform. `left` is the fill width
+ * (fuel gauge: what is LEFT), `state` picks the colour, `figure` is the number in words and `word` the one state word (Low only; a
+ * Reached row's figure is already "Limit reached"). `left` undefined = Not reported: draw no bar, only the words.
+ */
+export interface LimitBar {
+  state: LimitState;
+  /** Share left, 0 to 100 (the fill); undefined = not reported. */
+  left: number | undefined;
+  figure: string;
+  word: string | undefined;
+  /** Where the fill would end now at an even pace (share left), when the window length is known; with its hover words. */
+  pace: { left: number; label: string } | undefined;
+}
+
+/**
+ * The bar of one window. `percent` = the share USED as reported (unrounded), `reached` = the agent's own standing verdict, `warning` =
+ * the agent's own early warning, `stale` = an old reading (never painted as Low: it may no longer be true), `evenPace` = the share of the
+ * window that has passed (0 to 100).
+ */
+export function limitBar(w: { percent?: number | undefined; reached?: boolean | undefined; warning?: boolean | undefined; stale?: boolean | undefined; evenPace?: number | undefined }): LimitBar {
+  const used = limitUsed(w.percent);
+  const left = limitLeft(used);
+  const full = w.percent !== undefined && Number.isFinite(w.percent) && ACCOUNTS.usage.percent - w.percent <= LIMIT_VIEW.bar.reachedLeftPercent;
+  const pace = w.evenPace === undefined || !Number.isFinite(w.evenPace) ? undefined
+    : (() => { const l = Math.round(Math.min(100, Math.max(0, 100 - w.evenPace))); return { left: l, label: LIMIT_VIEW.copy.paceMark(l) }; })();
+  // The agent's own verdict says "Limit reached". A reading of a full window with no verdict LOOKS reached (nothing is left) but keeps its
+  // figure "0% left": a stored 100 can be a rounded 99.6 the agent still serves (IDX-364), so the words never claim a refusal it did not make.
+  // Nothing is left, so an even-pace mark would only be noise on an empty bar: none.
+  if (w.reached) return { state: 'reached', left: 0, figure: LIMIT_VIEW.copy.reached, word: undefined, pace: undefined };
+  if (full) return { state: 'reached', left: 0, figure: LIMIT_VIEW.copy.figure(ACCOUNTS.usage.percent), word: undefined, pace: undefined };
+  if (left === undefined) return { state: 'unknown', left: undefined, figure: LIMIT_VIEW.copy.notReported, word: undefined, pace: undefined };
+  const low = !w.stale && (left <= LIMIT_VIEW.bar.lowLeftPercent || w.warning === true);
+  return { state: low ? 'near' : 'ok', left, figure: LIMIT_VIEW.copy.figure(used!), word: low ? LIMIT_VIEW.copy.low : undefined, pace };
+}
+
+/** The bar of a window from the one view (same rule, so Details, Activity and the phone draw the same account the same way). */
+export function limitBarOf(w: LimitWindowView, evenPace?: number): LimitBar {
+  return limitBar({ percent: w.used, reached: w.reached, warning: w.state === 'near', stale: w.stale, evenPace });
+}
+
+export type ContextLevel = 'ok' | 'near' | 'full' | 'unknown';
+/** The context meter's step (it fills up; fill = used): ink, amber from `CONTEXT_METER.nearPercent`, red from `fullPercent`, with its one phrase. */
+export function contextLevel(percentUsed: number | undefined | null): { level: ContextLevel; word: string | undefined; short: string | undefined } {
+  if (percentUsed === undefined || percentUsed === null || !Number.isFinite(percentUsed)) return { level: 'unknown', word: undefined, short: undefined };
+  if (percentUsed >= CONTEXT_METER.fullPercent) return { level: 'full', word: CONTEXT_METER.copy.full, short: CONTEXT_METER.copy.fullShort };
+  if (percentUsed >= CONTEXT_METER.nearPercent) return { level: 'near', word: CONTEXT_METER.copy.near, short: CONTEXT_METER.copy.nearShort };
+  return { level: 'ok', word: undefined, short: undefined };
 }
 
 /** The one sentence beside an account's row, from the same window as the row: never a figure of its own. Undefined when calm. */
