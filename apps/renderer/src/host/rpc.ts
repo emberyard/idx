@@ -86,6 +86,8 @@ export interface AttachmentRef { path: string; kind: 'image' | 'file' }
 export interface RendererLayout {
   sidebarOpen: boolean;
   rightPanel: { open: boolean; tab: PanelTab };
+  /** The panel covers the chat (Expand). Absent = beside the chat. */
+  panelExpanded?: boolean;
   /** `panel: null` = never dragged (the panel takes its window-scaled default). */
   sizes?: { sidebar: number; panel: number | null; composer: number };
   /** Decision D1: sandboxes pinned to the strip. Absent = a window saved before D1 (migrated on hydrate). */

@@ -272,13 +272,13 @@ try {
     await sleep(700);
     await allMenus(M, { tag: `[panel ${panel}]` });
     // IDX-565 (supersedes ticket 639's header button): Pop out is never a header button; it is a row of the one panel menu; no one-row ⋯ menus.
-    const pop = await M.eval(`({ header: document.querySelectorAll('[data-panel-pop-out], button[aria-label="Pop out to new window"]').length, groups: document.querySelectorAll('[data-group-header]').length, enlarge: document.querySelectorAll('[data-group-enlarge]').length, close: document.querySelectorAll('[data-group-close]').length, oneRow: [...document.querySelectorAll('button[aria-label="File actions"], button[aria-label="Diff actions"], button[aria-label="Terminal actions"]')].length })`);
-    check(`[panel ${panel}] no Pop out button in the header, enlarge and close are icons, no one-row ⋯ menus`, pop.header === 0 && pop.enlarge > 0 && pop.close > 0 && pop.oneRow === 0, pop);
+    const pop = await M.eval(`({ header: document.querySelectorAll('[data-panel-pop-out], button[aria-label="Pop out to new window"]').length, groups: document.querySelectorAll('[data-group-header]').length, expand: document.querySelectorAll('[data-panel-expand]').length, close: document.querySelectorAll('[data-group-close]').length, oneRow: [...document.querySelectorAll('button[aria-label="File actions"], button[aria-label="Diff actions"], button[aria-label="Terminal actions"]')].length })`);
+    check(`[panel ${panel}] no Pop out button in the header, expand and close are icons, no one-row ⋯ menus`, pop.header === 0 && pop.expand > 0 && pop.close > 0 && pop.oneRow === 0, pop);
     if (pop.groups === 0) continue; // this button opened the terminal drawer, not a pane group
     await M.eval(`document.querySelector('[data-group-header]')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))`);
     await sleep(400);
     const rows = await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].map((x) => x.innerText.trim().split('\\n')[0])`);
-    check(`[panel ${panel}] the pane menu holds Enlarge and Close (Pop out when the pane has something to pop out)`, rows.some((x) => /^(Enlarge|Back to tiles)$/.test(x)) && rows.some((x) => /^Close /.test(x)), rows);
+    check(`[panel ${panel}] the pane menu holds Expand (or Restore) and Close (Pop out when the pane has something to pop out)`, rows.some((x) => /^(Expand|Restore)$/.test(x)) && rows.some((x) => /^Close /.test(x)), rows);
     await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
     await sleep(200);
   }

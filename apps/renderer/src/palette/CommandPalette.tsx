@@ -227,7 +227,7 @@ export function CommandPalette() {
       sc('attention.prev', shortcutInfo('attention.prev').label, () => actions.jumpToPrevAttention()),
       sc('sidebar.toggle', 'Toggle sidebar', () => actions.toggleSidebar()),
       sc('panel.toggle', 'Toggle right panel', () => actions.togglePanel()),
-      sc('panel.maximize', 'Maximize or restore the right panel', () => actions.toggleMaximizePanel()),
+      sc('panel.maximize', shortcutInfo('panel.maximize').label, () => actions.toggleMaximizePanel()),
       ...(active ? [sc('drawer.toggle', 'Toggle terminal drawer', () => actions.toggleDrawer())] : []),
       sc('composer.focus', 'Focus the message box', () => actions.focusComposer()),
       // Effort is a command, not a chip. Each level sets the next reply.
