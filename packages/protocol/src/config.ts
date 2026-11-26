@@ -5562,6 +5562,16 @@ export const BACKGROUND_WORK = {
   silent: (age: string): string => `No output for ${age}`,
   keepWaiting: 'Keep waiting',
   keepWaitingTitle: 'Hide this note until the job writes something new',
+  /**
+   * ONE count of the work behind a chat (`backgroundCount` in the renderer): the thread, Details and the sidebar row say it in these words.
+   * `finished` is what ended since the person last wrote.
+   */
+  counts: (running: number, finished: number): string => [running > 0 ? `${running} running` : null, finished > 0 ? `${finished} finished` : null].filter(Boolean).join(' · '),
+  /** The sidebar row's quiet count: its hover names what runs and what finished. */
+  rowTip: (running: readonly string[], finished: readonly string[]): string => [
+    running.length > 0 ? `${running.length} running behind this chat: ${running.join(', ')}` : null,
+    finished.length > 0 ? `${finished.length} finished: ${finished.join(', ')}` : null,
+  ].filter(Boolean).join('. '),
   /** Stop, with the ellipsis that means a question follows. */
   stopAsk: 'Stop…',
   /** One line while the list is folded. `oldest` is already in words ("3 h 44 m"). */
@@ -11592,16 +11602,6 @@ export const SUBAGENT_BOARD = {
     scopeNote: 'Only chats opened in this window are listed.',
     running: (n: number): string => BACKGROUND_WORK.count(n),
     treeLabel: (n: number): string => `${n} sub-agent${n === 1 ? '' : 's'}`,
-    /** The fold under a chat. Shell work is a background job; an agent task is a sub-agent. */
-    treeSummary: (agents: number, jobs: number, running: number): string => {
-      const parts: string[] = [];
-      if (agents > 0) parts.push(agents === 1 ? '1 sub-agent' : `${agents} sub-agents`);
-      if (jobs > 0) parts.push(jobs === 1 ? '1 background job' : `${jobs} background jobs`);
-      const head = parts.join(' · ');
-      return running > 0 ? `${head} · ${running === 1 ? '1 running' : `${running} running`}` : head;
-    },
-    treeToggle: 'Show sub-agents',
-    treeToggleHide: 'Hide sub-agents',
     more: (n: number): string => `and ${n} more`,
     states: { running: 'Running', done: 'Done', failed: 'Failed', stopped: 'Stopped' } as const,
     /**

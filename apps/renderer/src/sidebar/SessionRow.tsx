@@ -46,7 +46,7 @@ import { useOpenInTerminalConfirm } from '../chat/OpenInTerminalConfirm';
 import { TurnTag } from '../chat/TurnTag';
 import { useQuietMark } from '../chat/quietMotion';
 import { ObserverMark } from './ObserverMark';
-import { SubagentTree } from '../subagents/SubagentTree';
+import { BehindMark, useHasBehind } from './BehindMark';
 import { useTurn } from '../store/useTurn';
 import { setSmartTag, useSmartTag } from './smartTag';
 import { useChatAttention } from '../store/attention';
@@ -192,6 +192,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   // ticket 1496 (H1): the hover text says when the chat was last active and where it stands; the time is drawn at rest unless a state mark is there.
   const stands = useIdx((s) => (slim ? '' : standsLine(session, title, s.messages[session.id], s.permissions[session.id], LISTS.previewChars)));
   const ageOn = usePrefs((p) => itemShown(p, 'rowAge'));
+  const behind = useHasBehind(session.id);
   if (renaming) {
     return (
       <div className="flex min-h-row-slim items-center px-1">
@@ -257,11 +258,13 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
             {workers.length > 0 ? <span data-reveal-out className="inline-flex pl-2"><NestCount count={workers.length} label={LEAD.nest.countLabel(workers.length)} /></span> : null}
             {/* ticket 1259: the state mark sits at the right edge at rest (title first, like a list of mail); on hover or focus it gives its place to the age and the menu. */}
             {/* Design v5: one state mark at the right at rest and nothing else (the terminal and own-window marks show on hover, in the trail). */}
+            {/* The work behind the chat is one quiet count on its row (names on hover); it takes the age's place, never the state mark's. */}
+            {slim ? null : <BehindMark sessionId={session.id} />}
             {rowMark ? (
               <span data-row-mark data-reveal-out data-nest-dot={workerDot ?? undefined} className="inline-flex pl-2">
                 <RowMark kind={rowMark} label={markLabel} quiet={quietMark} {...(quietMark ? { title: MOTION_RULES.quietTitle } : {})} />
               </span>
-            ) : !slim && ageOn ? <RestAge at={activityAt(session)} now={now} /> : null}
+            ) : !slim && ageOn && !behind ? <RestAge at={activityAt(session)} now={now} /> : null}
           {/* ticket 1339: these join the row while it is active, left of the actions (the Row's title narrows to make room; nothing is drawn over it). */}
           <span data-reveal-in className="grid">
             {/* Ticket 1183 (R3): at rest the title has the row. Age and secondary marks (CLI, pin, PR) appear on hover. One leading glyph only. */}
@@ -309,7 +312,6 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
         </span>
       ) : null}
       {/* ticket 704: the chat's sub-agents and background jobs, a closed fold under the row (absent when the CLI reported none). */}
-      {slim ? null : <div className="w-full"><SubagentTree session={session} nested={nested} /></div>}
       {/* ticket 1329: the fold button, in the tree gap. */}
       {workers.length > 0 ? <NestToggle parentId={session.id} open={nestFold.open} label={nestFold.open ? LEAD.nest.hide(workers.length) : LEAD.nest.show(workers.length)} onToggle={() => nestFold.set(!nestFold.open)} /> : null}
       </Row>
