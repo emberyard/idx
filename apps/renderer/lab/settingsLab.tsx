@@ -630,7 +630,7 @@ export function LabSettings({ page, mode, find, folded = false }: { page: Settin
     return boot.store.subscribe(put);
   }, [boot, page, mode, find]);
   const [asked, setAsked] = useState(false);
-  // ticket 1362: the entry point (focused, so its name shows) and the sheet it opens.
+  // ticket 1362: the entry point (focused, so its name shows) and Settings ▸ Phone, which it opens.
   useEffect(() => {
     if (find !== 'entry' && find !== 'sheet') return undefined;
     const id = window.setInterval(() => {
