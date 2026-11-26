@@ -2829,6 +2829,8 @@ export const CHAT_INFO = {
     notReported: (cli: string): string => `Not reported by ${cli}.`,
     totalOnly: (cli: string): string => `${cli} only says how full the context is, not what is in it.`,
     noReadingYet: 'The first reading arrives with the first reply.',
+    /** After a compaction, until the agent reports the new figure: no old number, no 0. */
+    updating: 'Updating after the compaction…',
     waiting: 'The breakdown is read from the running chat. Send a message, then it appears here.',
     reading: 'Reading…',
     refresh: 'Read again',
@@ -10325,6 +10327,9 @@ export const CONTEXT_RING = {
   compacted: (before: string, after: string | null): string => (after ? `Compacted ${before} to ${after}` : `Compacted from ${before}`),
   compactedOnce: 'Compacted once',
   compacting: 'Compacting now',
+  /** After a compaction, until the agent reports the new figure: the ring is empty and says so; the old number is gone. */
+  updatingTip: 'Context: updating after the compaction',
+  updatingNote: 'The chat was just shortened. The new figure arrives with the next reading.',
   neverCompacted: 'Not compacted yet',
 } as const;
 
@@ -10461,9 +10466,9 @@ export const AGENT_ACTIVITY = {
   subagentTools: ['Agent', 'Task'],
   /** getContextUsage detail after each turn: 'summary' answers from the last response's usage, no extra API calls. */
   contextDetail: 'summary',
-  /** The context meter turns warning-toned at this percentage, error-toned at the second. */
+  /** The context meter says "Near limit" (amber) from the first percentage and "Limit reached" (red) only from the second: a full window, never a nearly full one. */
   contextWarnPercent: 70,
-  contextAlertPercent: 90,
+  contextAlertPercent: 100,
   /** Finished tasks the Running tray keeps listing under the running ones. */
   trayRecentFinished: 6,
   /** Hook output / detail kept on a notice (characters). */
