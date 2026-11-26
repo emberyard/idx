@@ -40,16 +40,21 @@ const hostSession = async (id) => (await host.call('session.list', { includeArch
 const attention = () => host.call('attention.list', {});
 const notes = () => run.main.eval('JSON.stringify(globalThis.__idxNotifications ?? [])').then(JSON.parse);
 const dock = () => run.main.eval('JSON.stringify(globalThis.__idxDock ?? { badge: [], bounce: [] })').then(JSON.parse);
+// IDX-1433: the v5 sidebar (IDX-1259) draws no glyph per row and has no Needs you group. A chat row carries ONE mark (sidebar/marks.tsx RowMark: needs | failed | running) and an
+// unread finished chat says "Done" in its row description; a folded project row rolls up needs > failed > running. This reads those back into the old words the checks use:
+// running -> 'running', needs -> 'approval', failed -> 'error', unread finished -> 'done'. `rail` is how many chat rows show a needs or failed mark (the list that stays on screen).
 const surfaces = (chatId, projectId) => M.eval(`(() => {
-  const g = (el) => [...(el ? el.querySelectorAll('[data-glyph]') : [])].map((x) => x.getAttribute('data-glyph'));
-  const rail = document.querySelector('[data-sidebar-section=needs-you]');
+  const word = { running: 'running', needs: 'approval', failed: 'error' };
+  const rowEl = document.querySelector('[data-chat-row="${chatId}"]');
+  const marks = (el) => [...(el ? el.querySelectorAll('[data-row-mark-kind]') : [])].map((x) => word[x.getAttribute('data-row-mark-kind')] ?? x.getAttribute('data-row-mark-kind'));
+  const row = marks(rowEl);
+  if (/(^| · )Done( · |$)/.test(rowEl?.querySelector(':scope > button')?.getAttribute('aria-description') ?? '')) row.push('done');
   return {
-    row: g(document.querySelector('[data-needs-row="${chatId}"]') || document.querySelector('[data-chat-row="${chatId}"]')),
+    row,
     inbox: document.querySelector('[data-testid=needs-you-count]')?.getAttribute('data-count') ?? null,
-    // The sidebar no longer repeats a Needs you inbox (the Board is that list). The chat's own row is the list that stays on screen.
-    rail: rail ? [...rail.querySelectorAll('[data-glyph]')].length : (document.querySelector('[data-chat-row="${chatId}"] [data-glyph="approval"], [data-chat-row="${chatId}"] [data-glyph="error"], [data-chat-row="${chatId}"] [data-glyph="input"], [data-chat-row="${chatId}"] [data-glyph="answer"]') ? 1 : 0),
-    // IDX-1259: the header has no project tabs; the project's state is its sidebar row header line (absent while the project is the one in front: it is the This project section then).
-    tab: g(document.querySelector('[data-project-row="${projectId}"]')?.firstElementChild),
+    rail: [...document.querySelectorAll('nav[aria-label=Sidebar] [data-chat-row] [data-row-mark-kind=needs], nav[aria-label=Sidebar] [data-chat-row] [data-row-mark-kind=failed]')].length,
+    // The project's own row (folded: its roll-up mark; open: none, its chats carry their own).
+    tab: marks(document.querySelector('[data-project-row="${projectId}"]')?.firstElementChild),
     tabRow: !!document.querySelector('[data-project-row="${projectId}"]'),
     stripInHeader: !!document.querySelector('header [data-strip-tab]'),
     title: document.title,
@@ -77,7 +82,9 @@ try {
   const beta = await mk('beta');
   await run.main.eval(`__idxWindows.adopt(${JSON.stringify(win)}, ${JSON.stringify(beta.id)})`);
   await run.main.eval(`__idxWindows.adopt(${JSON.stringify(win)}, ${JSON.stringify(alpha.id)})`);
-  await until('alpha in sidebar', async () => (await clickButton(M, '^Expand alpha$')) || M.eval(`!!document.querySelector('[data-new-chat-in="${alpha.id}"]')`), 10000);
+  // IDX-1433: no "Expand alpha" label on the v5 project row; open the project's fold through the store action the row uses.
+  await until('alpha in sidebar', () => M.eval(`!!document.querySelector('[data-project-row="${alpha.id}"]')`), 10000);
+  await M.eval(`window.__idxTest.actions.toggleExpanded(${JSON.stringify(alpha.id)}, true)`);
   await sleep(500);
   // File ▸ New Chat in Terminal opens the Start card. Start is the press that creates the Claude terminal chat.
   const newTerminalChat = async (name) => {
@@ -117,10 +124,12 @@ try {
   check('1 finished: host status done + a done attention item', a1.some((a) => a.sessionId === A.id && a.kind === 'done'), a1);
   check('1 finished: the row shows Finished (the new-reply mark)', s.row.includes('done'), s);
   // IDX-636: a finished reply is quiet everywhere but its own row: no notification (opt-in only), no badge, no count in the title.
-  // IDX-652: the project tab carries only the new-reply dot ('unread'); never a Finished / needs-you glyph for a finished chat.
-  check('1 finished: the project row carries only the new-reply dot (no Finished glyph), and the header has no project tab', !s.stripInHeader && (!s.tabRow || (s.tab.length === 1 && s.tab[0] === 'unread')), s);
+  // IDX-652 / IDX-1433: a finished chat rolls up nothing onto its project row any more (v5: only needs you, failed and working roll up); never a Finished / needs-you mark for it.
+  check('1 finished: the project row carries no roll-up mark, and the header has no project tab', !s.stripInHeader && (!s.tabRow || s.tab.length === 0), s);
   let nn = await notes();
-  check('1 finished: no notification by default (Notify when a chat finishes is off)', nn.length === n0, nn.slice(n0));
+  // IDX-1433: "Notify when a chat finishes" is ON by default now (config-default-on.ts, config-control.ts notifyFinished default true): a reply finishing in a chat you are not looking at
+  // gives ONE silent notification (no sound), and still no bounce, badge or title count (checked next).
+  check('1 finished: one silent notification by default (Notify when a chat finishes is on), nothing louder', nn.length - n0 === 1 && nn[n0]?.silent === true && /Finished/.test(nn[n0]?.body ?? ''), nn.slice(n0));
   const dk = await dock();
   check('1 finished: no dock badge, no bounce', (dk.badge.at(-1) ?? '') === '' && dk.bounce.length === d0.bounce.length, dk);
   check('1 finished: window title carries no count', !/^\(\d+\)/.test(s.title), s.title);
