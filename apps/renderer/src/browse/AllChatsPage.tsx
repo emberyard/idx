@@ -1,4 +1,4 @@
-import { type AgentChoice, ALL_CHATS, CHAT_SECTIONS, LIBRARY, LISTS, NEEDS_YOU, OUTPUTS, type AllChatsFilter, type AllChatsSort, type LibraryDatePreset, CLI_MARK, keysFor, libraryDateSince, RENDERER, SEARCH } from '#config';
+import { type AgentChoice, ALL_CHATS, CHAT_SECTIONS, LIBRARY, LISTS, NEEDS_YOU, OUTPUTS, type AllChatsFilter, type AllChatsSort, type LibraryDatePreset, CLI_MARK, keysFor, libraryDateSince, RECALL, RENDERER, SEARCH } from '#config';
 import { ChevronDown, FolderInput, Archive, ArchiveRestore, ArrowUpRight, CircleAlert, MessagesSquare, Pin, PinOff, SearchX, X } from 'lucide-react';
 import { type KeyboardEvent, type MouseEvent, memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { Message, Session, SessionSearchHit } from '../host/rpc';
@@ -396,6 +396,10 @@ function AllChatsBody({ startProject, back }: { startProject: string | null; bac
       <header className="flex flex-wrap items-end gap-x-4 gap-y-1">
         <h1 className="page-title text-foreground">{C.title}</h1>
         <p data-testid="all-chats-summary" className="pb-1 type-meta text-muted-foreground">{summary}</p>
+        {/* ticket 1497: chats run in a terminal or another app are on Projects ▸ Past chats; one quiet way there from the page people look on. */}
+        <Tooltip label={RECALL.page.paletteHint}>
+          <Button size="sm" variant="quiet" data-testid="all-chats-past" className="ml-auto" onClick={() => actions.openProjects('past')}>{C.pastChats}</Button>
+        </Tooltip>
       </header>
       <div className="flex flex-wrap items-center gap-2">
         <SearchField className="min-w-64 flex-1 basis-80 @5xl:max-w-2xl" label={C.search} placeholder={C.search} value={query} onValueChange={setQuery} autoFocus inputRef={searchEl}
@@ -463,7 +467,7 @@ function AllChatsBody({ startProject, back }: { startProject: string | null; bac
             filter === 'archived' && archived === null ? <p role="status" className="p-6 type-meta text-muted-foreground">{C.loadingArchived}</p> : (
               <EmptyState variant="page" icon={query.trim() ? SearchX : MessagesSquare}
                 title={query.trim() ? C.noMatch(query.trim()) : anyNarrowing ? C.emptyFilter(filterWord) : C.empty}
-                description={query.trim() || anyNarrowing ? null : C.emptyHint}
+                description={query.trim() ? SEARCH.copy.notSearched : anyNarrowing ? null : C.emptyHint}
                 {...(anyNarrowing ? { action: <Button size="sm" variant="secondary" onClick={clearAll}>{C.clearFilters}</Button> } : {})} />
             )
           ) : (
