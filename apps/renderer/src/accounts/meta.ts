@@ -1,5 +1,5 @@
 import { ACCOUNTS, usageLimitLabel } from '#config';
-import { limitApplies, limitClockText, limitReached, limitResetText, limitUsed } from '@idx/protocol/limit-view';
+import { limitApplies, limitClockText, limitReached, limitResetText, limitUsed, limitWindowIdentity } from '@idx/protocol/limit-view';
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import type { AccountDetails, AccountStatus, AccountUsage, HostClient, Profile } from '../host/rpc';
@@ -71,9 +71,10 @@ export function autoLabel(account: Pick<Profile, 'provider' | 'kind'>, d: Accoun
 /** The plan for the header / composer chip ("Max", "Local", "Bedrock"…), or undefined when unknown. */
 export const planOf = (d: AccountDetails | undefined): string | undefined => d?.plan;
 
+/** A window's name and short form, from the one limit view (`limitWindowIdentity`): Activity, Details, the panel and Settings say the same name. */
 export const windowInfo = (id: string, resetsAt?: number): { label: string; short: string; tooltip: string; role: string; applies?: string } => {
-  const named = usageLimitLabel(id, resetsAt);
-  return { label: named.label, short: named.short, tooltip: named.tooltip, role: named.role, ...(named.applies ? { applies: named.applies } : {}) };
+  const named = limitWindowIdentity(id, resetsAt);
+  return { label: named.name, short: named.short, tooltip: named.tooltip, role: named.role, ...(named.applies ? { applies: named.applies } : {}) };
 };
 
 const PLAN_ROLE = new Set(['weekly', 'session']);

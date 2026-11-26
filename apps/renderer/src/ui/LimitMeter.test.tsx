@@ -1,4 +1,5 @@
-import { limitBar, limitBarOf, limitView } from '@idx/protocol/limit-view';
+import { limitBar, limitBarOf, limitView, limitWindowName } from '@idx/protocol/limit-view';
+import { windowInfo } from '../accounts/meta';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { windowBar } from '../activity/limitsModel';
@@ -54,5 +55,16 @@ describe('one limit bar', () => {
     rerender(<LimitMeter bar={bar} label="x" showPace paceTestId="p" />);
     expect(screen.getByTestId('p')).toHaveAttribute('data-pace', '30');
     expect((screen.getByTestId('p') as HTMLElement).style.left).toBe('30%');
+  });
+
+  it('one window name on every surface: Activity, the panel and Settings (windowInfo) say what Details (the limit view) says', () => {
+    const now = Date.now();
+    const ids = ['five_hour', 'seven_day', 'weekly', 'monthly', 'seven_day_model_fable', 'seven_day_opus', 'seven_day_sonnet', 'claude_and_gpt_models_weekly', 'gemini_models_5h', 'plan_weekly', 'cursor_models_weekly', 'other_models_weekly'];
+    for (const id of ids) expect([id, windowInfo(id, now + 3_600_000).label]).toEqual([id, limitWindowName(id, now + 3_600_000)]);
+    // The owner's case: the Fable window in Activity (account windows) and in Details (the limit view).
+    const usage = { accountId: 'dub', updatedAt: now, windows: [{ id: 'seven_day_model_fable', percent: 18, resetsAt: now + 7_200_000, at: now }] };
+    const strip = stripAccounts([makeProfile({ id: 'dub', label: 'Dubmate', provider: 'claude', kind: 'claude-subscription' })], { dub: usage } as never, {}, now)[0]!;
+    expect(strip.windows[0]!.label).toBe('Fable this week');
+    expect(limitView(usage as never, now).windows[0]!.name).toBe('Fable this week');
   });
 });

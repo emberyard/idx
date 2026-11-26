@@ -11,6 +11,8 @@ export const LIMIT_SITE_RULES: ReadonlyArray<[RegExp, string]> = [
   [/limits\.resetsIn|function resetsIn\(/, 'keeps its own reset formatter (use limitResetText)'],
   [/\bpercent\s*>=\s*(100|ACCOUNTS\.usage\.percent)\b/, 'decides "reached" from a percentage (use the view\'s reached / state)'],
   [/toLocale(Time|Date)String[\s\S]{0,300}LIMIT_CARD\.copy/, 'formats a limit time in the locale clock (use limitClockText)'],
+  [/\busageLimitLabel\(|\bUSAGE_LIMIT_LABELS\b/, 'names a window from the old label table (use the limit view\'s name)'],
+  [/['"`](Weekly limit|5-hour window|Current 5-hour window|This week|Weekly limit · \w+)['"`]/, 'spells a window name itself (use the limit view\'s name)'],
 ];
 
 /** The offences in one file's text (comment lines and CSS widths are not figures). */
