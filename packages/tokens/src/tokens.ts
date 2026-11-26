@@ -584,22 +584,9 @@ export const size = {
   palette: 'min(880px, 60vw)', dialog: '480px', /** IDX-792: the Guide reads as a page, not a 480 px card. */ 'dialog-wide': '720px', /** IDX-82: a menu with descriptions wraps them past this width. */ 'menu-max': '360px', /** A toast's max width. One short line stays under 400. */ toast: '400px', 'tooltip-max': '280px',
   /** IDX-792: Settings stays a readable column on a 4K window. IDX-1165: one column at every window size; IDX-1183 r2: 760, kept after a 760 vs 880 comparison (LAYOUT.settingsColumnWidth). */
   'settings-column': '760px',
-  /** Change 24: Claude's settings dialog and its nav. */
-  'settings-dialog': '1030px',
-  'settings-dialog-h': '805px',
-  /**
-   * IDX-1327: the Settings dialog follows the window: 76% of its width up to 1760 and 86% of its height up to 1240, never under the 1030 × 805 box above
-   * (and never under 1280 × 1000 on a `huge` window, the size it had there). The window less its margin still caps both.
-   */
-  'settings-dialog-fluid': 'max(1030px, min(1760px, 76vw))',
-  'settings-dialog-h-fluid': 'max(805px, min(1240px, 86vh))',
-  'settings-dialog-fluid-lg': 'max(1280px, min(1760px, 76vw))',
-  'settings-dialog-h-fluid-lg': 'max(1000px, min(1240px, 86vh))',
-  /** IDX-1259 (large display): the Settings dialog from the `huge` breakpoint, so it is not a laptop-sized box in a 2560 px window. */
   /** IDX-1259: a page's empty state (text beside a small example of the page in use). */
   'empty-showcase': '1120px',
-  'settings-dialog-lg': '1280px',
-  'settings-dialog-h-lg': '1000px',
+  /** Settings' section list, where the sidebar is. */
   'settings-nav': '213px',
   /** Floor for the model menu. It grows with its longest line up to `model-menu-max`, so one item does not wrap. */
   'model-menu': '200px',
