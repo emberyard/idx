@@ -164,7 +164,7 @@ try {
   for (const [wd, ht] of [[1600, 1000], [1440, 900], [900, 520]]) {
     await setBounds(wd, ht);
     for (const maximized of [false, true]) {
-      await M.eval(`__idxTest.getState().panelMaximized !== ${maximized} && document.querySelector('[aria-label="Maximize panel"], [aria-label="Restore panel"]')?.click()`);
+      await M.eval(`__idxTest.getState().panelMaximized !== ${maximized} && document.querySelector('[data-panel-expand]:not([disabled])')?.click()`);
       await sleep(400);
       // Under 1100px Details is a drawer with a scrim. A click on the chat hits that scrim and closes the panel, so the file stays as it is.
       const scrim = await M.eval(`!!document.querySelector('[data-testid=details-scrim]')`);

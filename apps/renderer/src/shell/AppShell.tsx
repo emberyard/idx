@@ -221,11 +221,21 @@ function OverlaySidebar({ closing, children }: { closing: boolean; children: Rea
   return <div data-closing={closing || undefined} inert={closing || undefined} className={cn('absolute inset-y-0 left-0 layer-overlay flex w-72 shadow-dialog', closing ? 'animate-sidebar-out' : enter)}>{children}</div>;
 }
 /** The right panel: its width snaps once (one layout) and the whole panel slides in from the right edge by transform (240 drawer; out: 180 standard). Under the split width it fills the column instead. */
+/** Esc on an expanded panel restores the split: not when a modifier is held, something inside already handled it, or the key is typed into a terminal. */
+export function escRestores(e: { key: string; defaultPrevented: boolean; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; target: EventTarget | null }): boolean {
+  if (e.key !== 'Escape' || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return false;
+  const el = e.target instanceof Element ? e.target : null;
+  return !el?.closest('.xterm, [data-terminal-id], [contenteditable="true"]');
+}
+
 function PanelAside({ placement, maximized, width, closing, children }: { placement: 'dock' | 'replace'; maximized: boolean; width: number; closing: boolean; children: ReactNode }) {
   const enter = useEnterMotion('animate-panel-in');
+  const actions = useActions();
   const fills = maximized || placement === 'replace';
   return (
     <aside aria-label="Panel" data-close-pane="panel" data-placement={placement} data-maximized={maximized} data-closing={closing || undefined} style={fills ? undefined : { width }}
+      // An expanded panel: Esc brings the split back, unless something inside used the key (a menu, a field) or a terminal owns it (a TUI reads Esc).
+      onKeyDown={maximized ? (e) => { if (escRestores(e)) { e.preventDefault(); actions.toggleMaximizePanel(); } } : undefined}
       // ticket 1247 r2 (DESIGN-V3): a docked panel is the panel level (the sidebar's fill) with one hairline on its left edge; filling the column it is the page.
       className={cn('flex flex-col data-[closing]:pointer-events-none data-[closing]:animate-panel-out', enter, fills ? cn('bg-background', closing && !maximized ? 'absolute inset-0 layer-popup' : 'relative min-w-0 flex-1') : 'shrink-0 border-l border-separator',
         // ticket 1181 (1b-6): a docked panel that is leaving is taken out of the flow at its own width, so the column beside it moves at once (and slides, see useFlipOnChange) while the panel slides out over it.

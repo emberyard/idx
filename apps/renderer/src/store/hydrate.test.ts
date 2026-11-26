@@ -126,6 +126,21 @@ it('restores dragged sizes from the saved window layout (clamped)', async () => 
   expect(store.getState().sizes).toEqual({ sidebar: 220, panel: 700, composer: 150 });
 });
 
+it('an expanded panel comes back expanded after a reload; a closed panel never comes back expanded', async () => {
+  for (const [open, want] of [[true, true], [false, false]] as const) {
+    const host = createFakeHost({
+      'project.list': () => [makeProject({ id: 'p1' })],
+      'window.list': () => [{ id: 'w1', bounds: { x: 0, y: 0, width: 1, height: 1 }, projectIds: ['p1'], activeProjectId: 'p1',
+        layout: { sidebarOpen: true, rightPanel: { open, tab: 'files' }, panelExpanded: true } } as never],
+      'session.list': () => [],
+      'profile.list': () => [makeProfile()],
+    });
+    const store = createIdxStore('w1');
+    await hydrate(host, store);
+    expect(store.getState().panelMaximized).toBe(want);
+  }
+});
+
 it('applies streaming deltas and messages in one batch per frame, never after a later status event', async () => {
   const host = createFakeHost({ 'project.list': () => [makeProject({ id: 'p1' })] });
   const store = createIdxStore('w1');

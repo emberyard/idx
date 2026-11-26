@@ -119,3 +119,41 @@ it('IDX-1331: a window with room for the chat alone, but not for the chat, Detai
   expect(store.getState().rightPanel.open).toBe(true);
   expect(screen.getByRole('complementary', { name: 'Panel' })).toBeInTheDocument();
 });
+
+it('an expanded panel: the sidebar stays, Esc brings the split back at the width it had, a key a terminal owns or a field already used does not', async () => {
+  mockMatchMedia(() => true);
+  const withTerm = (
+    <AppShell topBar={<TopBar />} sidebar={<nav aria-label="Sessions">side</nav>} main={<div>chat</div>}
+      panel={<div><button type="button">in panel</button><div data-terminal-id="t1"><textarea aria-label="terminal input" className="xterm-helper-textarea" /></div></div>} />
+  );
+  const { user, store } = renderWithIdx(withTerm, { state: { rightPanel: { open: true, tab: 'files' }, sizes: { sidebar: 280, panel: 520, composer: 160 } } });
+  const panel = () => screen.getByRole('complementary', { name: 'Panel' });
+  const docked = panel().style.width;
+  rtlAct(() => { store.setState({ panelMaximized: true }); });
+  expect(panel()).toHaveAttribute('data-maximized', 'true');
+  expect(screen.getByRole('navigation', { name: 'Sessions' })).toBeInTheDocument();
+  // Esc typed into a terminal belongs to the program running there.
+  screen.getByRole('textbox', { name: 'terminal input' }).focus();
+  await user.keyboard('{Escape}');
+  expect(store.getState().panelMaximized).toBe(true);
+  // A field that used Esc itself (cleared, closed a list) keeps the panel expanded.
+  const handled = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+  handled.preventDefault();
+  rtlAct(() => { screen.getByRole('button', { name: 'in panel' }).dispatchEvent(handled); });
+  expect(store.getState().panelMaximized).toBe(true);
+  screen.getByRole('button', { name: 'in panel' }).focus();
+  await user.keyboard('{Escape}');
+  expect(store.getState().panelMaximized).toBe(false);
+  expect(panel()).toHaveAttribute('data-maximized', 'false');
+  expect(panel().style.width).toBe(docked);
+});
+
+it('Esc does nothing to a panel beside the chat', async () => {
+  mockMatchMedia(() => true);
+  const { user, store } = renderWithIdx(<AppShell topBar={<TopBar />} sidebar={<nav aria-label="Sessions">side</nav>} main={<div>chat</div>} panel={<button type="button">in panel</button>} />,
+    { state: { rightPanel: { open: true, tab: 'files' } } });
+  screen.getByRole('button', { name: 'in panel' }).focus();
+  await user.keyboard('{Escape}');
+  expect(store.getState().panelMaximized).toBe(false);
+  expect(store.getState().rightPanel.open).toBe(true);
+});
