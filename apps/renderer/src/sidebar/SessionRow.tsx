@@ -251,7 +251,8 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
         className={cn('group w-full', DROP_LINE)}
         title={withoutInnerCutMark(title)} titleFull={rowFull}
         meta={
-          <span className="inline-flex items-center gap-1.5">
+          // Packed to the right end: in a row too short for all of it (a nested chat in a 200 px sidebar) the mode badge is cut, never the time.
+          <span className="inline-flex items-center justify-end gap-1.5">
             {showMode && mode ? <ModeBadge info={mode} /> : null}
             {/* Owner (21 Nov): no words on a row at rest; the project of a row listed outside its group shows on hover (and is in the hover text). */}
             {place ? <Tooltip bare label={place}><span data-row-place className="hidden max-w-24 truncate text-xs text-sidebar-subtle-foreground">{place}</span></Tooltip> : null}

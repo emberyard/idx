@@ -17,7 +17,7 @@ import { clamp, defaultPanelWidth, panelBounds, panelPlacement, sidebarBounds, s
 import { waitingCount } from '../store/needsYou';
 import { selectActiveSessionId, stripOrder } from '../store/selectors';
 import { useOverlayStore } from '../ui/overlay';
-import { focusedArea, notePane, paneOf } from '../store/closeFocused';
+import { focusedArea, focusedKind, notePane, paneKindOf, paneOf } from '../store/closeFocused';
 import { closeAllInFocusedStrip } from '../ui/tabClose';
 import { resetDisplaySize, stepDisplaySize } from '../display/useDisplaySize';
 import { openShortcutsGuide } from '../keys/guideStore';
@@ -44,6 +44,10 @@ import { focusMainSoon, focusWaitingCardSoon, stepRegion } from './regions';
 export function focusedPaneNow(): ReturnType<typeof paneOf> {
   return focusedArea(document.activeElement);
 }
+/** The panel group ⌘W and ⌘T act on (see `focusedKind`); null outside the panel. */
+export function focusedKindNow(): ReturnType<typeof focusedKind> {
+  return focusedKind(document.activeElement);
+}
 
 /** ticket 633: the project tab that has keyboard focus in the strip, if any (⌘W there closes that tab). */
 const stripTabNow = (): string | null =>
@@ -53,7 +57,8 @@ const stripTabNow = (): string | null =>
 export function focusGroupNow(st: Pick<IdxState, 'rightPanel'>): ShortcutGuideGroup {
   const pane = focusedPaneNow();
   if (pane === 'drawer') return 'terminal';
-  if (pane === 'panel') return st.rightPanel.tab === 'browser' ? 'browser' : st.rightPanel.tab === 'terminal' ? 'terminal' : 'files';
+  const tab = pane === 'panel' ? focusedKindNow() ?? st.rightPanel.tab : null;
+  if (pane === 'panel') return tab === 'browser' ? 'browser' : tab === 'terminal' ? 'terminal' : 'files';
   return 'chat';
 }
 
@@ -213,7 +218,7 @@ export function useGlobalShortcuts() {
     // ticket 1264: All chats (every chat, search, filters, select many).
     'chats.go': () => { actions.openAllChats(); focusMainSoon(); },
     // ticket 461: a new item of the kind in focus (terminal, Browser tab), else a chat. The menu command and the key take this one path.
-    'session.new': () => void actions.newInFocus(focusedPaneNow()),
+    'session.new': () => void actions.newInFocus(focusedPaneNow(), focusedKindNow()),
     // ticket 109: an empty sandbox project, opened like any project.
     'sandbox.new': () => void actions.newSandbox(),
     'claude.terminal': () => void actions.newTerminalChat(),
@@ -227,7 +232,7 @@ export function useGlobalShortcuts() {
     'tab.moveLeft': () => actions.moveTab(-1, focusedPaneNow()),
     'tab.moveRight': () => actions.moveTab(1, focusedPaneNow()),
     // ticket 53 (D3): ⌘W closes what has focus (store/closeFocused.ts). An open dialog or menu keeps it (Esc closes those).
-    'close.focused': () => { if (useOverlayStore.getState().count === 0) void actions.closeFocused(focusedPaneNow(), stripTabNow()); },
+    'close.focused': () => { if (useOverlayStore.getState().count === 0) void actions.closeFocused(focusedPaneNow(), stripTabNow(), focusedKindNow()); },
     'tab.reopen': () => void actions.reopenClosed(),
     // ticket 1374: ⌥⌘W closes every tab of the strip that has focus (asking once only when a command would stop). No strip in focus: nothing.
     'tabs.closeAll': () => { if (useOverlayStore.getState().count === 0) closeAllInFocusedStrip(document.activeElement); },
@@ -296,7 +301,13 @@ export function useGlobalShortcuts() {
   });
   useEffect(() => {
     // ticket 633: every focus or click on an element sets the area; focus falling to <body> (a closed tab) does not.
-    const note = (e: Event) => { if (e.target instanceof Element && e.target !== document.body) notePane(paneOf(e.target)); };
+    // The panel group goes with it; panel chrome outside any group (the panel itself, after its group closed) keeps the group that had it.
+    const note = (e: Event) => {
+      if (!(e.target instanceof Element) || e.target === document.body) return;
+      const pane = paneOf(e.target);
+      const kind = paneKindOf(e.target);
+      notePane(pane, pane === 'panel' && !kind ? undefined : kind);
+    };
     window.addEventListener('pointerdown', note, true);
     window.addEventListener('focusin', note, true);
     return () => { window.removeEventListener('pointerdown', note, true); window.removeEventListener('focusin', note, true); };
