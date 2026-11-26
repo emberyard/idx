@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, permissionModeDescription, phoneStartMode, type PhoneKind, type PhoneMode } from '@idx/protocol/config';
-import { bypassAskNeeded, bypassFlag, firstSend, firstSendKey, rememberBypass, rpcReason, type FirstSendMade } from '@idx/phone-core';
+import { accountFor as coreAccountFor, bypassAskNeeded, bypassFlag, firstSend, firstSendKey, phoneTooLong, rememberBypass, rpcReason, type FirstSendMade } from '@idx/phone-core';
 import { BrandIcon } from '../parts/ui';
 import type { Profile, Session } from '@idx/protocol/schemas';
 import { go, loadSafety, useConn } from '../app';
@@ -18,9 +18,8 @@ const KINDS = new Set<string>(PHONE_REMOTE.kinds);
 
 /** The account a phone starts a chat with: the CLI's first account that is not billed per token (else its first). */
 export function accountFor(profiles: readonly Profile[], kind: PhoneKind): Profile | undefined {
-  // Ticket 1384: never an account whose agent is missing or broken on the Mac (the host marks it).
-  const mine = profiles.filter((p) => p.provider === kind && !String(p.kind ?? '').startsWith('antigravity') && p.available !== false);
-  return mine.find((p) => !p.metered) ?? mine[0];
+  // IDX-1529: the one rule in phone-core (ticket 1384: never an account whose agent is missing or switched off on the Mac).
+  return coreAccountFor(profiles, kind);
 }
 
 /** The CLIs this Mac has an account for, in the desktop's order, that a phone may start. */
@@ -68,6 +67,9 @@ function NewChatV1({ projectId }: { projectId: string }) {
   const start = async () => {
     if (!agent || !text.trim()) return;
     if (!projectId) { setError(PHONE_WEB.copy.newChatEmpty.pickProject); return; }
+    // IDX-1529: as in the New chat sheet: too long for the phone is said before a chat is made.
+    const tooLong = phoneTooLong(text.trim());
+    if (tooLong) { setError(tooLong); return; }
     const account = accountFor(profiles, agent);
     setBusy(true);
     setError(null);

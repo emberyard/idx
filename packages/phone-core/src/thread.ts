@@ -1,4 +1,5 @@
 import { ACP_TURN, INTERRUPT, PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
+import { CHAT_AGENTS } from '@idx/protocol/config-chat-agents';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { Message } from '@idx/protocol/schemas';
 import type { ToolCardData } from './chatv2.ts';
@@ -71,10 +72,22 @@ export function piecesOf(messageId: string, parts: Message['parts'], cards: Read
       const stopped = p.kind === 'stopped';
       out.push({ kind: 'note', key: `${messageId}:n:${n++}`, text: stopped ? `${p.title} · ${INTERRUPT.copy.stoppedDetail}` : p.title, tone: p.tone === 'error' ? 'error' : p.tone === 'warning' && !stopped ? 'warning' : 'muted', ...(stopped ? { stopped: true as const } : {}) });
     }
+    // IDX-1529: a sub-agent or background job row (the iPhone dropped these; the desktop and the web phone show them).
+    // Only when its starting call is not already a card on screen (the Agent card names it then), so nothing shows twice.
+    else if (p.type === 'task' && !(p.toolUseId && cards.has(p.toolUseId))) out.push({ kind: 'note', key: `${messageId}:k:${n++}`, text: taskLabel(p), tone: 'muted' });
     else if (p.type === 'image') out.push({ kind: 'picture', key: `${messageId}:i:${n++}`, messageId, index: images++, name: baseName(p.path) });
   }
   flush();
   return out;
+}
+
+/**
+ * IDX-1529 (desktop IDX-1515): the name of a sub-agent or background job row: what it was for, else its description, else its agent
+ * type; never a raw task type ("local_bash") or an empty row: then the desktop's "Background job".
+ */
+export function taskLabel(p: { purpose?: string | undefined; description?: string | undefined; subagentType?: string | undefined }): string {
+  for (const v of [p.purpose, p.description, p.subagentType]) if (v && v.trim()) return v.trim();
+  return CHAT_AGENTS.copy.jobFallback;
 }
 
 const baseName = (path: string): string => path.split(/[\\/]/).pop() || path;
@@ -174,8 +187,19 @@ export function rpcReason(raw: string): { text: string; detail: string } {
   const mapped = friendlyRpc(raw);
   if (mapped.text !== C.copy.errorGeneric) return mapped;
   const said = raw.trim();
-  const plain = said.length > 0 && said.length <= 220 && !/[\n{}[\]]/.test(said) && !/\bat\s+\S+:\d+/.test(said) && /[a-z]{3}/i.test(said);
+  const plain = said.length > 0 && said.length <= 220 && !/[\n{}[\]]/.test(said) && !/\bat\s+\S+:\d+/.test(said) && /[a-z]{3}/i.test(said) && !machineWords(said);
   return { text: plain ? said : mapped.text, detail: raw };
+}
+
+/**
+ * IDX-1529: a short line that is still machine output, never shown as the reason: a schema check ("Invalid input: expected string,
+ * received undefined", "Required", "Unrecognized key"), an RPC method name ("session.setModel"), an error class name or code.
+ */
+export function machineWords(said: string): boolean {
+  return /^(invalid|expected|required|unrecognized|unknown method|no handler|method not found)\b/i.test(said)
+    || /\b(received|zod|schema|rpc|errno|undefined|null)\b/i.test(said)
+    || /\b[a-z]+\.[a-z][A-Za-z]+\b/.test(said)
+    || /\b[A-Z][a-z]+Error\b|\bE[A-Z]{3,}\b/.test(said);
 }
 
 /** True when a failed send should wait for the Mac instead of being dropped. */

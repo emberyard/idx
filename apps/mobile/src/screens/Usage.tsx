@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { usageResetIn, usageResetLine, usageUsedLine, usageView, type Connection, type UsageState } from '@idx/phone-core';
+import { usageUsedLine, usageView, type Connection, type UsageState } from '@idx/phone-core';
+import { limitPercentText } from '@idx/protocol/limit-view';
 import { PHONE_REMOTE, PHONE_USAGE } from '@idx/protocol/config';
 import { loadUsage } from '../net';
 import { back, useApp } from '../store';
@@ -20,7 +21,10 @@ export function UsageScreen({ conn }: { conn?: Connection }) {
   const viewport = useProbe('viewport', 'usage-list', 'usage');
   const { c } = useTheme();
   const usage = useApp((x) => x.usage);
-  const accounts = useMemo(() => usageView(usage), [usage]);
+  const accountUsage = useApp((x) => x.accountUsage);
+  const profiles = useApp((x) => x.profiles);
+  // IDX-1529: the desktop's one limit view (names, reached rule, reset form, per-window age).
+  const accounts = useMemo(() => usageView(usage, Date.now(), { profiles, usage: accountUsage }), [usage, accountUsage, profiles]);
   const [refreshing, setRefreshing] = useState(false);
   const refresh = async () => {
     if (!conn) return;
@@ -28,9 +32,9 @@ export function UsageScreen({ conn }: { conn?: Connection }) {
     await loadUsage(conn);
     setRefreshing(false);
   };
-  // Red only at 100%; a limit below that, or near one, is amber.
-  const full = (s: UsageState, p: number | null): boolean => s === 'limited' && p !== null && p >= 100;
-  const tone = (s: UsageState, p: number | null): string => (full(s, p) ? c['danger-text'] : s === 'limited' || s === 'near' ? c['attn-text'] : c['ink-2']);
+  // Red only on a standing "reached" verdict (never from a percentage alone, IDX-1523); near one is amber.
+  const full = (s: UsageState): boolean => s === 'limited';
+  const tone = (s: UsageState): string => (full(s) ? c['danger-text'] : s === 'near' ? c['attn-text'] : c['ink-2']);
   return (
     <Screen testID="screen-usage">
       <NavBar title={C.title} onBack={back} backLabel={PHONE_REMOTE.app.back} />
@@ -49,18 +53,18 @@ export function UsageScreen({ conn }: { conn?: Connection }) {
                         <T style={[TYPE.secondary, { color: c['ink-2'] }]}>{a.provider === 'claude' ? C.unknownHint : C.notReported}</T>
                       </Row>
                     ) : a.windows.map((w, j) => {
-                      const reset = usageResetIn(w.resetsAt) ?? usageResetLine(w.resetsAt);
+                      const reset = w.reset;
                       const warn = w.state === 'near' || w.state === 'limited';
-                      const value = [w.percent === null ? C.unknown : `${w.percent}%`, warn ? C.state[w.state as 'near' | 'limited'] : null, reset ? lowerFirst(reset) : null].filter(Boolean).join(' · ');
+                      const value = [w.percent === null ? C.unknown : limitPercentText(w.percent), warn ? C.state[w.state as 'near' | 'limited'] : null, reset ? lowerFirst(reset) : null, w.age].filter(Boolean).join(' · ');
                       return (
                         <Row key={w.id} variant="setting" first={j === 0} testID={`usage-window-${i}-${w.id}`}
-                          accessibilityLabel={[w.label, usageUsedLine(w.percent), warn ? C.state[w.state as 'near' | 'limited'] : null, reset].filter(Boolean).join(', ')}>
+                          accessibilityLabel={[w.label, usageUsedLine(w.percent), warn ? C.state[w.state as 'near' | 'limited'] : null, reset, w.age].filter(Boolean).join(', ')}>
                           <View style={st.line}>
                             <T style={[TYPE.rowTitle, { color: c['foreground-strong'] }]}>{w.label}</T>
-                            <T style={[TYPE.secondary, TYPE.num, st.value, { color: tone(w.state, w.percent) }]}>{value}</T>
+                            <T style={[TYPE.secondary, TYPE.num, st.value, { color: tone(w.state) }]} testID={`usage-value-${i}-${w.id}`}>{value}</T>
                           </View>
                           {w.percent !== null ? (
-                            <Meter percent={w.percent} tone={full(w.state, w.percent) ? 'reached' : warn ? 'near' : 'ok'} testID={`usage-meter-${i}-${w.id}`} label={w.label} />
+                            <Meter percent={w.percent} tone={full(w.state) ? 'reached' : warn ? 'near' : 'ok'} testID={`usage-meter-${i}-${w.id}`} label={w.label} />
                           ) : null}
                         </Row>
                       );

@@ -1,9 +1,10 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { REVIEW } from '@idx/protocol/config-review';
@@ -53,6 +54,30 @@ describe('IDX-1185 web chat lane', () => {
     expect(QUIET_AFTER_MS).toBe(60_000);
   });
 
+  it('IDX-1529: the model of a started chat is text, not a picker the Mac always refuses (session.setModel is not on the phone list)', async () => {
+    usePhone.setState({ conn: 'online', projects: [project], sessions: { s1: session() }, profiles: [{ id: 'personal', provider: 'claude', label: 'Personal' }] as Profile[], chats: { s1: { messages: [], pending: [], streaming: {}, loaded: true } } });
+    const call = vi.fn(async (m: string) => (m === 'session.messages' ? { messages: [], pendingPermissions: [] } : {}));
+    render(<ConnContext.Provider value={connOf(call)}><ChatScreen id="s1" /></ConnContext.Provider>);
+    const chip = await screen.findByTestId('model-button');
+    expect(chip.tagName).not.toBe('BUTTON');
+    expect(PHONE_REMOTE.methods).not.toContain('session.setModel');
+    expect(screen.queryByTestId('model-picker')).toBeNull();
+  });
+
+  it('IDX-1529: a refused call shows a plain sentence, never the schema text; the raw words stay behind Details', async () => {
+    usePhone.setState({ conn: 'online', projects: [project], sessions: { s1: session({ status: 'working' }) }, profiles: [{ id: 'personal', provider: 'claude', label: 'Personal' }] as Profile[], chats: { s1: { messages: [], pending: [], streaming: {}, loaded: true } } });
+    const call = vi.fn(async (m: string) => {
+      if (m === 'session.interrupt') throw new Error('Invalid input: expected string, received undefined');
+      return m === 'session.messages' ? { messages: [], pendingPermissions: [] } : {};
+    });
+    render(<ConnContext.Provider value={connOf(call)}><ChatScreen id="s1" /></ConnContext.Provider>);
+    fireEvent.click(await screen.findByTestId('stop'));
+    const note = await screen.findByTestId('chat-error');
+    expect(note.firstChild?.textContent).not.toMatch(/Invalid input|received/);
+    fireEvent.click(within(note).getByText(PHONE_CHAT_V2.copy.details));
+    expect((await screen.findByTestId('chat-error-raw')).textContent).toMatch(/Invalid input/);
+  });
+
   it('a queued follow-up sits under the live step', () => {
     const messages = [
       { id: 'u', sessionId: 's1', role: 'user', ts: 1, parts: [{ type: 'text', text: 'Crop the hero' }] },
@@ -97,10 +122,10 @@ describe('IDX-1185 web chat lane', () => {
     expect(screen.getAllByTestId('ship-row')).toHaveLength(1);
     expect(screen.queryByTestId('checks-line')).toBeNull();
     expect(screen.getByTestId('see-changes')).toHaveTextContent('See changes');
-    expect(screen.getByTestId('rerun-checks')).toHaveTextContent(REVIEW.copy.card.rerunFailed);
+    // IDX-1529: no Re-run (the Mac refuses pr.rerunFailed from a phone: a dead button).
+    expect(screen.queryByTestId('rerun-checks')).toBeNull();
     expect(screen.getByTestId('send-failure')).toHaveAttribute('data-variant', 'primary');
-    await userEvent.click(screen.getByTestId('rerun-checks'));
-    expect(call).toHaveBeenCalledWith('pr.rerunFailed', { sessionId: 's1' });
+    expect(call).not.toHaveBeenCalledWith('pr.rerunFailed', expect.anything());
     expect(screen.queryByTestId('result-card')).toBeNull();
   });
 
