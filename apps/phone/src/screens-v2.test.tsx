@@ -213,7 +213,7 @@ describe('Usage', () => {
     expect(rows.map((r) => [r.profile.id, r.kind])).toEqual([['a', 'meters'], ['g', 'unknown'], ['k', 'billed']]); // Antigravity is never listed
     expect(rows[0]!.meters.map((m) => [m.id, m.percent])).toEqual([['seven_day', 61], ['five_hour', 42]]); // the expired window is left out
     expect(rows[1]!.meters).toEqual([]);
-    expect(usageGlanceLine(rows)).toContain('61%');
+    expect(usageGlanceLine(rows)).toContain('39% left');
     expect(usageGlanceLine(usageRows([profile('g')], [], NOW))).toBeNull();
   });
 
@@ -222,7 +222,7 @@ describe('Usage', () => {
     const ok = withConn((m) => (m === 'account.usage' ? [{ accountId: 'a', windows: [win('five_hour', 42, Date.now() + 3_600_000)], updatedAt: Date.now() }] : []), <UsageScreen />);
     await screen.findAllByTestId('usage-meter');
     expect(screen.getByTestId('usage-unknown').textContent).toContain('Unknown');
-    expect(document.body.textContent).toContain('42% used');
+    expect(document.body.textContent).toContain('58% left');
     ok.unmount();
     useV2.setState({ usage: null, usageAt: null });
     withConn((m) => { if (m === 'account.usage') throw new Error('x'); return {}; }, <UsageScreen />);
@@ -232,7 +232,7 @@ describe('Usage', () => {
 
   it('the glance names the fullest window across accounts, and nothing when nothing was reported', () => {
     const rows = usageRows([profile('a')], [{ accountId: 'a', windows: [win('five_hour', 42, Date.now() + 3_600_000)], updatedAt: 1 }] as AccountUsage[], Date.now());
-    expect(usageGlanceLine(rows)).toContain('42%');
+    expect(usageGlanceLine(rows)).toContain('58% left');
     expect(usageGlanceLine(usageRows([profile('a')], [], Date.now()))).toBeNull();
   });
 });

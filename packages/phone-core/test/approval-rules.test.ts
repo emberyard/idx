@@ -132,7 +132,7 @@ describe('batch, plural, usage (IDX-1185 PH-19, PH-34, PH-54)', () => {
   });
 
   it('formats percent used and a reset clock', () => {
-    expect(usageUsedLine(63)).toBe(PHONE_USAGE.copy.used(63));
+    expect(usageUsedLine(63)).toBe('37% left');
     expect(usageUsedLine(null)).toBe('Unknown');
     // IDX-1529: the desktop's one reset form (limit-view): a duration within 3 hours, else the day and clock.
     const now = new Date(2026, 0, 2, 10, 0, 0).getTime();

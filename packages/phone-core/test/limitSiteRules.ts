@@ -7,6 +7,7 @@ export const LIMIT_SITE_RULES: ReadonlyArray<[RegExp, string]> = [
   [/(fullPercent|usage\.percent)\s*-\s/, 'works out "left" from "used" (use limitLeft)'],
   [/\$\{[^}]*\b(w|m|top|best|lead|win|window|account|a|l)\.(percent|used|percentUsed|left)\b[^}]*\}%/, 'prints a limit percent with its own template (use limitFigureText / limitPercentText)'],
   [/\$\{left\}% left/, 'prints a limit percent with its own template (use limitFigureText)'],
+  [/\}%\s+(used|left)\b/, 'writes the direction word of a limit itself (the one direction is LIMIT_VIEW.direction; use limitFigureText / limitPercentText)'],
   [/limits\.resetsIn|function resetsIn\(/, 'keeps its own reset formatter (use limitResetText)'],
   [/\bpercent\s*>=\s*(100|ACCOUNTS\.usage\.percent)\b/, 'decides "reached" from a percentage (use the view\'s reached / state)'],
   [/toLocale(Time|Date)String[\s\S]{0,300}LIMIT_CARD\.copy/, 'formats a limit time in the locale clock (use limitClockText)'],

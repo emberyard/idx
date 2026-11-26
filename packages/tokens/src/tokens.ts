@@ -630,7 +630,7 @@ export const size = {
    * IDX-82 usage meter columns (window name | bar | percent | resets): fixed, so every meter's bar starts and ends at
    * the same x in a card and across cards, whatever the window name or reset text says.
    */
-  'meter-label': '112px', 'meter-bar-min': '48px', 'meter-pct': '36px', 'meter-reset': '120px',
+  'meter-label': '112px', 'meter-bar-min': '48px', 'meter-pct': '72px', 'meter-reset': '120px',
   /** Composer picker labels never truncate below this: an ellipsis always remains. */
   'picker-label-min': '48px',
   /** Hit area of a drag-to-resize handle (IDX-13); the visible line is a hairline. */

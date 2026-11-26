@@ -43,7 +43,7 @@ describe('settings, projects, usage copy', () => {
     expect(folderShown('/private/tmp/idx-lab/repo')).toBe('/tmp/idx-lab/repo');
     expect(folderShown('/Users/ada/code/repo')).toBe('~/code/repo');
     expect(labLine({ id: 'x', what: 'A feature you can try.' } as LabRow)).toBe('A feature you can try.');
-    expect(USAGE_STRIP.copy.usedOf(88, 'Weekly')).toBe('88% of the weekly limit used');
+    expect(USAGE_STRIP.copy.figureOf('12% left', 'Weekly')).toBe('12% left · weekly limit');
   });
 
   it('ticket 1259: the header names Settings and holds the way back; the column is one readable width per window size', () => {

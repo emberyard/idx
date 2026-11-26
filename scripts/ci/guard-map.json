@@ -131,6 +131,29 @@
       ]
     },
     {
+      "test": "apps/mobile/test/limitSites.test.ts",
+      "scans": [
+        "apps/mobile/src/",
+        "packages/phone-core/test/limitSiteRules.ts"
+      ]
+    },
+    {
+      "test": "apps/phone/src/limitSites.test.ts",
+      "scans": [
+        "apps/phone/src/",
+        "packages/phone-core/src/",
+        "packages/phone-core/test/limitSiteRules.ts"
+      ]
+    },
+    {
+      "test": "packages/phone-core/test/phoneCalls.test.ts",
+      "scans": [
+        "apps/mobile/src/",
+        "apps/phone/src/",
+        "packages/phone-core/src/"
+      ]
+    },
+    {
       "test": "packages/protocol/test/guard-map.test.ts",
       "scans": [
         "apps/",

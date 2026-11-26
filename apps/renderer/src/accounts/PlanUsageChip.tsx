@@ -1,4 +1,5 @@
 import { ACCOUNTS, AGENT_ACTIVITY } from '#config';
+import { limitPercentText } from '@idx/protocol/limit-view';
 import { Hourglass } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { chip, Popover } from '../chat/ChatStatus';
@@ -42,8 +43,8 @@ export function PlanUsageChip({ profileId, model = null, sessionId = null, compa
   const name = windowInfo(top.id, top.resetsAt).short;
   const reached = tone === 'reached';
   const shown = displayUsagePercent(top.percent);
-  const text = reached ? `${name} limit reached` : `${name} ${shown ?? 0}%`;
-  const warnHint = ACCOUNTS.copy.usageWarnHint(shown, ACCOUNTS.copy.usageHintName[top.id] ?? ACCOUNTS.copy.usageHintFallback, top.resetsAt !== undefined ? whenText(top.resetsAt, now) : null);
+  const text = reached ? `${name} limit reached` : `${name} ${limitPercentText(shown ?? 0)}`;
+  const warnHint = ACCOUNTS.copy.usageWarnHint(shown === undefined ? undefined : limitPercentText(shown), ACCOUNTS.copy.usageHintName[top.id] ?? ACCOUNTS.copy.usageHintFallback, top.resetsAt !== undefined ? whenText(top.resetsAt, now) : null);
   const why = reached ? limitWhy(usage, now, model) : undefined;
   const title = reached ? `${ACCOUNTS.copy.usageReached(name)}${why ? ` ${why}` : ''}` : top.covered ? ACCOUNTS.copy.usageCovered : warnHint;
   return (
@@ -52,7 +53,7 @@ export function PlanUsageChip({ profileId, model = null, sessionId = null, compa
         aria-label={`${ACCOUNTS.copy.usageChipTitle}: ${title}`} title={`${ACCOUNTS.copy.usageChipTitle}: ${title}`}
         onClick={() => setOpen(!open)} className={cn(chip, 'tabular-nums', TONE_TEXT[tone])}>
         <Hourglass aria-hidden />
-        {compact && !reached ? <span>{shown ?? 0}%</span> : <span className="truncate">{text}</span>}
+        {compact && !reached ? <span>{limitPercentText(shown ?? 0)}</span> : <span className="truncate">{text}</span>}
       </button>
       <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} label={ACCOUNTS.copy.usageChipTitle}>
         <div className="flex flex-col gap-2 p-2" data-testid="plan-usage-panel">
@@ -69,9 +70,9 @@ export function PlanUsageChip({ profileId, model = null, sessionId = null, compa
                 <li key={w.id} data-usage-window={w.id} className="flex flex-col gap-1">
                   <span className="flex items-baseline justify-between gap-2 text-xs">
                     <span className="truncate text-foreground">{label}</span>
-                    <span className="shrink-0 tabular-nums text-muted-foreground">{shownWindow !== undefined ? `${shownWindow}% used` : stands ? 'Limit reached' : 'Reported'}</span>
+                    <span className="shrink-0 tabular-nums text-muted-foreground">{shownWindow !== undefined ? limitPercentText(shownWindow) : stands ? 'Limit reached' : 'Reported'}</span>
                   </span>
-                  <Meter value={p} label={`${label} usage`} valueText={shownWindow !== undefined ? `${shownWindow}% used` : stands ? 'Limit reached' : 'Reported'} />
+                  <Meter value={p} label={`${label} usage`} valueText={shownWindow !== undefined ? limitPercentText(shownWindow) : stands ? 'Limit reached' : 'Reported'} />
                   {reset ? <span className="text-xs text-muted-foreground">{ACCOUNTS.copy.usageResets} {reset}</span> : null}
                 </li>
               );

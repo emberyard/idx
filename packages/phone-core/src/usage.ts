@@ -88,7 +88,7 @@ export function usageGlanceMeter(u: PhoneUsage | null, now: number = Date.now(),
       if (!best || w.percent > best.percent) best = { name: a.label, window: w.label, percent: w.percent };
     }
   }
-  return best ? { text: PHONE_REMOTE.v2.usage.glance(`${best.name} · ${best.window}`, best.percent), percent: best.percent } : null;
+  return best ? { text: PHONE_REMOTE.v2.usage.glance(`${best.name} · ${best.window}`, limitPercentText(best.percent)), percent: best.percent } : null;
 }
 
 export function usageGlance(u: PhoneUsage | null, now: number = Date.now()): string | null {

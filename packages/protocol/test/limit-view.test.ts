@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { limitFigureText, limitLeft, limitResetText, limitSentence, limitUsed, limitView, limitWindowName } from '../src/limit-view.js';
+import { LIMIT_VIEW } from '../src/config-limits.js';
+import { limitFigureText, limitLeft, limitPercentText, limitResetText, limitSentence, limitUsed, limitView, limitWindowName } from '../src/limit-view.js';
 import type { AccountUsage } from '../src/schemas/entities.js';
 
 // The Claude account of 26 Nov 2026, 18:47 local, as stored (percents and times only). Claude's own page at that moment:
@@ -22,8 +23,11 @@ describe('one limit view', () => {
     const v = limitView(dubmate, NOW);
     expect(v.windows.map((w) => w.name)).toEqual(['5-hour window', 'This week', 'Fable this week']);
     expect(v.tightest).toMatchObject({ id: 'seven_day', name: 'This week', used: 81, left: 19, state: 'near' });
-    expect(limitFigureText(v.tightest!, 'left')).toBe('19% left');
-    expect(limitFigureText(v.tightest!, 'used')).toBe('81% used');
+    expect(LIMIT_VIEW.direction).toBe('left');
+    expect(limitFigureText(v.tightest!)).toBe('19% left');
+    // The bar still fills with what is used; only the number and its word follow the one direction.
+    expect(v.tightest!.used).toBe(81);
+    expect(limitPercentText(100)).toBe('0% left');
   });
 
   it('the sentence beside the row never carries a figure of its own', () => {
@@ -55,7 +59,7 @@ describe('one limit view', () => {
   it('unknown is "Not reported", never 0 and never 100', () => {
     expect(limitUsed(undefined)).toBeUndefined();
     expect(limitLeft(undefined)).toBeUndefined();
-    expect(limitFigureText({ used: undefined, reached: false }, 'left')).toBe('Not reported');
+    expect(limitFigureText({ used: undefined, reached: false })).toBe('Not reported');
     expect(limitView({ accountId: 'a', updatedAt: NOW, windows: [{ id: 'seven_day', resetsAt: at(3, 30, 27) }] }, NOW).tightest).toBeUndefined();
     expect(limitView(undefined, NOW)).toEqual({ windows: [], tightest: undefined });
   });
@@ -66,7 +70,7 @@ describe('one limit view', () => {
     expect(limitView(u, NOW, { model: 'claude-sonnet-5' }).tightest!.name).toBe('This week');
     const hit: AccountUsage = { ...dubmate, windows: [{ id: 'five_hour', percent: 40, resetsAt: at(23, 40), status: 'rejected' }, { id: 'seven_day', percent: 90, resetsAt: at(3, 30, 27) }] };
     expect(limitView(hit, NOW).tightest).toMatchObject({ id: 'five_hour', reached: true, state: 'reached' });
-    expect(limitFigureText(limitView(hit, NOW).tightest!, 'left')).toBe('Limit reached');
+    expect(limitFigureText(limitView(hit, NOW).tightest!)).toBe('Limit reached');
   });
 
   it('names the other agents\' windows the same way', () => {
