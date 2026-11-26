@@ -19,6 +19,7 @@ import { joinVoiceText } from '@idx/protocol/config-voice';
 import { modeChoices } from '../chat/modes';
 import { useShotFocus, useShotMenu } from '../shotFixture';
 import { ProbeLayer, layerIn, useProbe } from '../probe';
+import { nameHintOf } from '@idx/protocol/name-hint';
 import { compactModelName } from '@idx/protocol/model-search';
 
 /** IDX-1370: characters a model name keeps on the box's chip and on a picker row (the row's title has two lines). */
@@ -98,7 +99,7 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
       const opts = { kind: agent, permissionMode: startMode, ...bypassFlag(startMode), ...(account ? { profileId: account.id } : {}), ...(model ? { model } : {}) };
       let session;
       if (pid) session = await conn.call('session.create', { projectId: pid, ...opts });
-      else if (quickChat) session = (await conn.call('session.quickStart', { ...opts, firstPrompt: text.trim() })).session;
+      else if (quickChat) session = (await conn.call('session.quickStart', { ...opts, firstPrompt: nameHintOf(text) })).session;
       else {
         // A Mac from before 0.1.85 has no `session.quickStart`: a chat with no project is a fresh scratch folder on that Mac, then the chat in it.
         const scratch = await conn.call('project.createSandbox', {});

@@ -35,7 +35,7 @@ import { loadAttachments, saveAttachments, useAttachments } from './attachments'
 import { draftMemory, type SavedDraft } from '../store/restoreMemory';
 import { COMPOSER_CLEAR_EVENT, useNewChatText } from '../store/newChatText';
 import type { IdxStore } from '../store/store';
-import { classifyPaste, spliceText } from './paste';
+import { classifyPaste, composeMessage, spliceText } from './paste';
 import { AttachmentStrip } from './AttachmentStrip';
 import { useComposerResize } from './ComposerResize';
 import { COMPOSER_MENU_ID, ComposerMenu } from './ComposerMenu';
@@ -368,20 +368,27 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
 
   // ticket 63: a queued message taken back to edit lands in its chat's composer, before anything typed since.
   const put = useIdx((s) => s.composerPut);
+  const addPastedText = att.addText;
   useEffect(() => {
     if (!put) return;
     // ticket 217: in a column only the composer that owns the key takes it (the others leave it for that composer).
     if (inColumn && put.key !== draftKey.current) return;
     idxStore.setState({ composerPut: null });
     // ticket 199: a message handed back by the host is already saved with that chat's draft: never added twice.
-    if (put.key === draftKey.current) { setText((now) => (now.includes(put.text) ? now : now.trim() ? `${put.text}\n${now}` : put.text)); return; }
+    if (put.key === draftKey.current) {
+      setText((now) => (now.includes(put.text) ? now : now.trim() ? `${put.text}\n${now}` : put.text));
+      for (const p of put.pasted ?? []) addPastedText(p);
+      return;
+    }
     // Another chat is in front (or this one is not shown): park it for that chat's composer.
+    // Parked drafts hold text only: a long paste goes back in its sent form there (it becomes a chip when that chat's box opens).
+    const parked = put.pasted?.length ? composeMessage(put.text, put.pasted.map((t) => ({ text: t }))) : put.text;
     idxStore.setState((s) => {
       const now = s.composerDrafts[put.key] ?? draftMemory.get(put.key)?.text ?? '';
-      if (now.includes(put.text)) return { composerDrafts: { ...s.composerDrafts, [put.key]: now } };
-      return { composerDrafts: { ...s.composerDrafts, [put.key]: now.trim() ? `${put.text}\n${now}` : put.text } };
+      if (now.includes(parked)) return { composerDrafts: { ...s.composerDrafts, [put.key]: now } };
+      return { composerDrafts: { ...s.composerDrafts, [put.key]: now.trim() ? `${parked}\n${now}` : parked } };
     });
-  }, [put, inColumn, idxStore]);
+  }, [put, inColumn, idxStore, addPastedText]);
   // Browser ▸ Attach page screenshot: add once, then clear (same contract as composerInsert).
   const attach = useIdx((s) => s.composerAttach);
   const addPaths = att.addPaths;
