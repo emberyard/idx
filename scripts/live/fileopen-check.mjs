@@ -150,7 +150,7 @@ try {
   step('html');
   await click('[data-sent-file$="page.html"]');
   p = await probe();
-  check('3 the HTML chip opens the page in the Browser panel (scripts can run there), not in Details, and no dialog (ticket 510)', p.panel.open && p.panel.tab === 'browser' && p.kind === null && p.dialogs === 0, p);
+  check('3 the HTML chip opens the page in the Browser panel (scripts can run there), not in Details, and no dialog (ticket 510)', p.panel.open && ['browser', 'reports'].includes(p.panel.tab) && p.item !== 'page.html' && p.dialogs === 0, p); // IDX-1433: a report page opens on the 'reports' tab of the same Browser panel; Details stays mounted behind it
   await shot('after-html-click');
 
   // 4. keyboard
@@ -162,7 +162,7 @@ try {
   await M.eval(`document.querySelector('[data-sent-file$="page.html"]').focus()`);
   await key(' ', 'Space', 32, ' ');
   p = await probe();
-  check('4 Space on a focused chip opens it too (the HTML page in the Browser panel)', p.panel.tab === 'browser', p);
+  check('4 Space on a focused chip opens it too (the HTML page in the Browser panel)', ['browser', 'reports'].includes(p.panel.tab), p);
 
   // 5. command-click -> editor only
   step('editor');
@@ -171,7 +171,7 @@ try {
   await click('[data-sent-file$="README.md"]', { modifiers: MODS.meta });
   const after = await editorCalls();
   p = await probe();
-  check('5 ⌘-click opens the editor (recorded) and leaves the panel on the Browser tab', after.length === before + 1 && after.at(-1).endsWith('notes/README.md') && p.panel.tab === 'browser', { after: after.slice(-2), tab: p.panel.tab });
+  check('5 ⌘-click opens the editor (recorded) and leaves the panel on the Browser tab', after.length === before + 1 && after.at(-1).endsWith('notes/README.md') && ['browser', 'reports'].includes(p.panel.tab), { after: after.slice(-2), tab: p.panel.tab });
 
   // 6. right-click menu
   step('menu');

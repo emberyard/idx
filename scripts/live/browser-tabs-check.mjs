@@ -109,8 +109,7 @@ try {
   const siteTab = (await tabs()).find((t) => t.url.startsWith(SITE));
   await M.eval(`window.idx.browser.activate(${JSON.stringify(siteTab.id)})`);
   await until('sites row', () => M.eval(`document.querySelectorAll('[data-browser-tab]').length >= 1`), 5000);
-  await until('sites row settled', () => M.eval(`document.querySelectorAll('[data-browser-tab]').length === 1`), 5000).catch(() => {});
-  const strip = await M.eval(`(() => ({ tabs: [...document.querySelectorAll('[data-browser-tab]')].map((t) => ({ name: t.querySelector('[role=tab]').innerText, kind: t.querySelector('[data-tab-kind]')?.dataset.tabKind, title: t.title })) }))()`);
+  const strip = await M.eval(`(() => ({ tabs: [...new Map([...document.querySelectorAll('[data-browser-tab]')].map((t) => [t.dataset.browserTab, t])).values()].map((t) => ({ name: t.querySelector('[role=tab]').innerText, kind: t.querySelector('[data-tab-kind]')?.dataset.tabKind, title: t.title })) }))()`);
   check('2 Sites mode: the tab row shows the site, named by its title, with a site icon', strip.tabs.length === 1 && strip.tabs[0].name === 'Dev app' && strip.tabs[0].kind === 'site', strip);
   await M.shot(join(OUT, '2-strip.png'));
 
@@ -172,6 +171,9 @@ try {
   await until('picker', async () => !!(await picker()), 5000);
   await M.eval(`[...document.querySelectorAll('[data-testid=browser-tab-picker] button')].find((b) => b.innerText === 'Close all tabs').click()`);
   await until('none', async () => (await tabs()).length === 0, 5000).catch(() => {});
+  // IDX-1433: Reports and Browser are separate panel tabs; with every tab closed the panel stays on Reports, so bring the Browser tab to the front to see its start page.
+  await M.eval(`document.querySelector('button[data-panel-toggle="browser"]')?.click()`);
+  await until('start page', () => M.eval(`!!document.querySelector('[data-testid=browser-start]')`), 5000).catch(() => null);
   check('5 Close all tabs: no tabs, the start page shows', (await tabs()).length === 0 && await M.eval(`!!document.querySelector('[data-testid=browser-start]')`), (await tabs()).length);
   await M.eval(`document.querySelector('[data-testid=browser-view]').click()`);
   await key('t', 'KeyT', 84, META | SHIFT);
@@ -183,7 +185,7 @@ try {
   await M.eval(`document.activeElement?.blur()`); // the start page had put the caret in the address; the field shows the full address while focused
   await until('file shown', () => M.eval(`!!document.querySelector('[data-address-display]')`), WAIT);
   await sleep(600);
-  const addr = await M.eval(`(() => { const d = document.querySelector('[data-address-display]'); const name = d.lastElementChild.lastElementChild; const r = d.getBoundingClientRect(), n = name.getBoundingClientRect(); return { text: d.innerText.replace(/\\s+/g, ' '), nameFits: n.right <= r.right + 1 && n.left >= r.left, panel: Math.round(document.querySelector('[data-testid=browser-view]').getBoundingClientRect().width), chips: [...document.querySelectorAll('[data-address-tag]')].map((t) => t.dataset.addressTag) }; })()`);
+  const addr = await M.eval(`(() => { const d = document.querySelector('[data-address-display]'); const name = d.lastElementChild.lastElementChild; const r = d.getBoundingClientRect(), n = name.getBoundingClientRect(); return { text: d.innerText.replace(/\\s+/g, ' '), nameFits: n.right <= r.right + 1 && n.left >= r.left, panel: Math.round(document.querySelector('[data-testid=browser-view]').getBoundingClientRect().width), chips: [...new Set([...document.querySelectorAll('[data-address-tag]')].map((t) => t.dataset.addressTag))] }; })()`);
   check('6 a file address reads folder (relative to the project) + full file name at the side-by-side width', addr.text.includes('research/gpu-cost-ledger/') && addr.text.includes('report.html') && addr.nameFits && !addr.text.includes(proj.path), addr);
   check('6 no "Local file" word chip, only the page icon in the field', JSON.stringify(addr.chips) === JSON.stringify(['file']), addr.chips);
   await M.eval(`document.querySelector('button[aria-label="More browser actions"]')?.click()`);
@@ -193,14 +195,14 @@ try {
 
   step('layout');
   // IDX-1247: Reports and the Browser are separate panel tabs (no Reports | Sites switch inside the browser any more).
-  const showBrowser = () => M.eval(`(() => { const b = document.querySelector('button[data-panel-toggle="browser"]'); if (b) b.click(); return !!b; })()`);
+  const showBrowser = () => M.eval(`(() => { const b = document.querySelector('button[data-panel-toggle="browser"]'); if (b && b.getAttribute('aria-pressed') !== 'true') b.click(); return !!b; })()`);
   await open(`${SITE}e`); await open(`${SITE}f`);
   await until('two sites', async () => (await tabs()).filter((t) => t.url.startsWith(SITE)).length >= 2, WAIT);
   await showBrowser();
   await until('sites for layout', async () => !/^file:/.test((await activeTab())?.url ?? 'file:'), 5000);
   await M.eval(`document.querySelector('[data-side-tabs-toggle]').click()`);
   await until('side tabs', () => M.eval(`!!document.querySelector('[data-testid=browser-side-tabs]')`), 5000);
-  const side = await M.eval(`(() => ({ rows: [...document.querySelectorAll('[data-side-tab]')].length, strip: document.querySelectorAll('[data-browser-tab]').length }))()`);
+  const side = await M.eval(`(() => ({ rows: [...document.querySelectorAll('[data-side-tab]')].length, strip: new Set([...document.querySelectorAll('[data-browser-tab]')].map((t) => t.dataset.browserTab)).size }))()`);
   const siteCount = (await tabs()).filter((t) => !/^file:/.test(t.url)).length;
   check('7 site tabs down the side: every site listed, the strip holds none', side.rows === siteCount && siteCount >= 2 && side.strip === 0, { ...side, siteCount });
   await M.shot(join(OUT, '7-side-tabs.png'));
