@@ -9008,7 +9008,7 @@ export const SHORTCUTS = [
   { id: 'drawer.toggle', keys: ['ctrl+`'], label: 'Toggle terminal drawer', scope: 'app', menu: 'view', menuLabel: 'Toggle Terminal Drawer', command: 'toggle-terminal-drawer' },
   // IDX-1183 R3-07: the chat-column terminal has one way back at the top of that view. ⌘⇧. was free.
   { id: 'chat.back', keys: ['mod+shift+.'], label: 'Back to chat', scope: 'app' },
-  // IDX-1207: the other direction: show the chat in front as its own CLI terminal (⋯ ▸ More ▸ Show terminal). ⌥⌘. was free in the app and in macOS.
+  // IDX-1207: the other direction: show the chat in front as its own CLI terminal (⋯ ▸ Show terminal). ⌥⌘. was free in the app and in macOS.
   { id: 'chat.showTerminal', keys: ['mod+alt+.'], label: 'Show the chat as its terminal', scope: 'app' },
   // IDX-304: copies the terminal in front as plain text (whole scrollback); the Copy… button and ⌘K offer the other choices. ⌘⇧O was free in the app and is not a macOS-wide shortcut.
   { id: 'terminal.copyOutput', keys: ['mod+shift+o'], label: 'Copy the terminal output (whole scrollback)', scope: 'app', menu: 'edit', menuLabel: 'Copy Terminal Output', command: 'copy-terminal-output' },

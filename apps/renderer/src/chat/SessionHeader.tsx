@@ -258,7 +258,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   // ⌘⇧E (shortcut table): rename lives where the title is, so it works while this row is shown.
   useShortcuts({
     'session.rename': () => { if (sessionId) setEditing(true); },
-    // ticket 1207: ⌥⌘. shows this chat as its terminal (the same as ⋯ ▸ More ▸ Show terminal; ⌘⇧. is the way back).
+    // ticket 1207: ⌥⌘. shows this chat as its terminal (the same as ⋯ ▸ Show terminal; ⌘⇧. is the way back).
     'chat.showTerminal': () => { if (toggle.state === 'offered' && !chatTerm) switchSurface('terminal'); },
   }, focused);
   // ticket 218: a crowded header gives up its chips in order so the title keeps room.
@@ -463,7 +463,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       {/* Needs you (an approval, a question, an error) owns the header. A finished reply is still your turn to type, and Chat | CLI stays: it is the switch for every CLI that can hand off. */}
       {/* Fixed slot. The status pill and this control both stay: dropping the control made the icons jump between chats. A waiting chat dims it. The reason sits on a wrapper, because a disabled button does not receive hover. The dim is the shared disabled opacity over the full ink, so it is measurably weaker than the live control and stays above the 3:1 icon floor in both themes (the muted ink at that opacity falls under it on a light header). */}
       {/* ticket 1259 (header): in the bar the switch shows only while the chat is shown as its terminal (the way back, ⌘⇧.).
-          Showing it as a terminal is ⋯ ▸ More ▸ Show terminal (chatActions `showTerminal`), so the bar's right zone is the panels and ⋯. */}
+          Showing it as a terminal is ⋯ ▸ Show terminal (chatActions `showTerminal`), so the bar's right zone is the panels and ⋯. */}
       {/* ticket 1273: a chat group's header is narrow: like the bar, it shows the switch only while the chat is shown as its terminal (⋯ has Show terminal). */}
       {toggle.state !== 'hidden' && ((!inBar && !multi) || chatTerm) ? (
         inBar || multi ? (
