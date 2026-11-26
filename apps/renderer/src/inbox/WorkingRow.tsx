@@ -8,7 +8,7 @@ import { stateWords } from '../chat/ChatAgentRows';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { lastSignal } from '../store/liveSignal';
 import { placeOf, sessionLabel } from '../store/selectors';
-import { Button, IconButton, Row, StatusGlyph, Tooltip } from '../ui';
+import { Button, IconButton, Row, StatusGlyph, Tooltip, Truncate } from '../ui';
 import { CliMark } from '../ui/CliMark';
 import { liveStepOf } from './liveStep';
 import { quietMs, type WorkingRow as WorkingModel } from './inboxModel';
@@ -56,11 +56,11 @@ export const WorkingRow = memo(function WorkingRow({ row, now, active, narrow, s
           </Tooltip>
         )} />
       {row.agents.length > 0 ? (
-        // IDX-1478: the programs this chat started that still run, one quiet line each (name · state · time); the row above opens the chat.
+        // ticket 1478: the programs this chat started that still run, one quiet line each (name · state · time); the row above opens the chat.
         <ul data-testid="inbox-working-agents" aria-label={CHAT_AGENTS.copy.count(row.agents.length)} className="ml-8 flex min-w-0 flex-col pb-1">
           {row.agents.map((p) => (
             <li key={`${p.pid}:${p.startedAt}`} data-testid="inbox-working-agent" data-chat-agent={p.pid} className="flex min-w-0 items-center gap-1.5 type-meta text-muted-foreground">
-              <span className="min-w-0 truncate text-foreground" title={CHAT_AGENTS.copy.hover(p.program, p.folder ?? null)}>{p.name}</span>
+              <Truncate text={p.name} full={CHAT_AGENTS.copy.hover(p.program, p.folder ?? null)} className="min-w-0 text-foreground" />
               <span data-testid="inbox-working-agent-state" className="shrink-0 tabular-nums">· {stateWords(p, now)}</span>
               <span className="shrink-0 tabular-nums">· {formatDuration(Math.max(0, now - p.startedAt))}</span>
             </li>

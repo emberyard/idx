@@ -272,7 +272,7 @@ function WorkingColumn({ rows, activeKey, narrow, stacked }: { rows: ReturnType<
   // N10-81-08: one pass per tick, not two.
   const stalled: typeof held = [];
   const live: typeof held = [];
-  // IDX-1478: a chat kept working only by its own agents has no turn whose silence could mean stuck; its agents carry their own state.
+  // ticket 1478: a chat kept working only by its own agents has no turn whose silence could mean stuck; its agents carry their own state.
   for (const r of held) (!r.agentsOnly && isStalled(r.session.id, now) ? stalled : live).push(r);
   const [all, setAll] = useState(false);
   const shown = all ? live : live.slice(0, HOME_PAGE.workingShown);

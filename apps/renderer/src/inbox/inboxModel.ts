@@ -140,15 +140,15 @@ export const turnStartedAt = (x: Session): number | undefined => (x as Session &
 
 export interface WorkingRow {
   session: Session; projectId: string; /** When the running turn began (the host's field, else the last activity). */ startedAt: number; exact: boolean;
-  /** IDX-1478: the programs this chat started on its own that still run (ticket 1399 scan), oldest first; empty when none. */
+  /** ticket 1478: the programs this chat started on its own that still run (ticket 1399 scan), oldest first; empty when none. */
   agents: readonly ChatAgentProc[];
-  /** IDX-1478: the chat's own turn is over and only its agents keep it working (no turn to stop, no turn silence to judge). */
+  /** ticket 1478: the chat's own turn is over and only its agents keep it working (no turn to stop, no turn silence to judge). */
   agentsOnly: boolean;
 }
 
 /**
  * Working: the shared phase (status working, or a send still queued), not waiting on you. Oldest started first, so a new one appends.
- * IDX-1478: a chat whose turn ended while programs it started still run (a detached lane, a job with a STATUS.log; ticket 1399) is
+ * ticket 1478: a chat whose turn ended while programs it started still run (a detached lane, a job with a STATUS.log; ticket 1399) is
  * working too, the same rule `chatAttention` uses, so a lead chat never drops out of Working while its lanes run.
  */
 export function workingRows(f: { sessions: Readonly<Record<string, Session>>; projects: Readonly<Record<string, Project>>; pendingArchive: Readonly<Record<string, unknown>>; waiting: ReadonlySet<string>; queued?: ReadonlySet<string>; agents?: Readonly<Record<string, readonly ChatAgentProc[]>> }): WorkingRow[] {
