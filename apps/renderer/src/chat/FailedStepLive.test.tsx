@@ -29,6 +29,21 @@ describe('a failed step opens itself, live (IDX-283)', () => {
   });
 });
 
+describe('an open failed step shows its error once (IDX-1499)', () => {
+  it('a long script fills the well\'s first lines, so the reason line stays under the open header', () => {
+    const script = 'set -e\ncd ~/Movies/shoot\nls -la\nfor f in *.mov; do\n  echo "== $f"\n  ffprobe -v error "$f"\ndone';
+    const out = ['Exit code 1', ...Array.from({ length: 12 }, (_, i) => (i === 8 ? 'ffprobe: clip_8.mov: Invalid data found when processing input' : `codec_name=h264 clip_${i}.mov`))].join('\n');
+    const { container } = render(<ToolStep call={call({ input: { command: script, description: 'List videos and probe their specs' }, output: out, isError: true })} live now={0} />);
+    expect(screen.getByRole('button', { name: /Ran/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(container.querySelector('[data-failure-reason]')).toHaveTextContent('Invalid data found');
+  });
+  it('a short failure is in the well itself, so there is no second reason line', () => {
+    const { container } = render(<ToolStep call={call({ output: 'Exit code 1\nboom: file not found', isError: true })} live now={0} />);
+    expect(container.querySelector('[data-output][data-error]')).toHaveTextContent('boom: file not found');
+    expect(container.querySelector('[data-failure-reason]')).toBeNull();
+  });
+});
+
 describe('the Worked row says how many failed (IDX-283)', () => {
   it('names the failure count on the closed row', () => {
     renderWithIdx(<WorkRow item={work({ entries: [tool({ output: 'ok' }), tool({ id: 'b', output: 'Exit code 1\nx', isError: true })] })} now={0} />);

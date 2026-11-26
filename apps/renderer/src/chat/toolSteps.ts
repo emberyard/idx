@@ -207,6 +207,21 @@ export function bashTitle(input: unknown): { title: string; described: boolean; 
 }
 
 /** ticket 392: started with run_in_background (the result is "started", not a finished run). */
+/** ticket 1247: what an open Bash step's well holds: the description ("# ..."), the command ("$ ..."), then what it printed. */
+export function bashWellText(input: unknown, output: string | null): string {
+  const t = bashTitle(input);
+  return [t.described ? `# ${t.title}` : '', `$ ${str(input, 'command') ?? ''}`, bashOutput(output).trimEnd()].filter((x) => x.trim() !== '').join('\n');
+}
+
+/**
+ * ticket 1499: does the first part of a well (what shows before "Show more") already hold this failure reason? A long script fills the
+ * cut with its own lines, and then the reason line must stay under the open step header, or the error is not on screen at all.
+ */
+export function reasonInWellHead(well: string, reason: string, maxLines: number, maxChars: number): boolean {
+  const { head } = previewText(collapseRepeats(well), maxLines, maxChars);
+  return head.includes(reason.endsWith('…') ? reason.slice(0, -1) : reason);
+}
+
 export const isBackgroundBash = (input: unknown): boolean => obj(input).run_in_background === true;
 
 const clipReason = (s: string): string => (s.length > QUIET_WORK.reasonMaxChars ? `${s.slice(0, QUIET_WORK.reasonMaxChars - 1)}…` : s);
