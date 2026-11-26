@@ -63,7 +63,7 @@ function ChatAgentRow({ p, now }: { p: ChatAgentProc; now: number }) {
           <span className="shrink-0 tabular-nums">· {ran}</span>
           {p.statusLine ? (
             <Truncate text={`· ${p.statusLine}`} full={`${CHAT_AGENTS.copy.lastStatus}${p.statusAt !== undefined ? ` (${formatAge(Math.max(0, now - p.statusAt))})` : ''}: ${p.statusLine}`} data-chat-agent-status className="min-w-0 flex-1" />
-          ) : !p.alive ? <Truncate text={`· ${CHAT_AGENTS.copy.endedNote}`} className="min-w-0 flex-1 text-subtle-foreground" /> : null}
+          ) : null}
         </span>
         {p.statusPath || p.alive ? (
           <span className="flex min-w-0 items-center gap-1">

@@ -58,6 +58,12 @@ describe('IDX-1399 ChatAgentsService', () => {
     expect(JSON.stringify(items)).not.toContain('HOME=');
   });
 
+  it('ticket 1505: an agent with no prompt in its command line is named by its CLI and folder ("Claude agent in p701"), never by the bare folder name', async () => {
+    const h = harness([{ ...lane, pid: 701, args: 'claude --model opus' }]);
+    const items = await h.svc.list();
+    expect(items[0]!.name).toBe('Claude agent in p701');
+  });
+
   it('a program that exits is kept as Ended, or Finished when its last status line is DONE; it drops off later', async () => {
     const h = harness([lane, { ...lane, pid: 710, args: 'node /Users/me/w.mjs' }]);
     await h.svc.list();
