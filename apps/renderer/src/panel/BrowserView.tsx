@@ -334,7 +334,7 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
     { kind: 'item', id: 'zoom-out', label: 'Zoom out', keys: keysFor('browser.zoomOut'), keepOpen: true, onSelect: () => cmd({ type: 'zoom', dir: 'out' }) },
     { kind: 'item', id: 'zoom-reset', label: 'Actual size', keys: keysFor('browser.zoomReset'), onSelect: () => cmd({ type: 'zoom', dir: 'reset' }) },
     // Site tabs on top or down the side: a view setting, so a ticked row here (it sat where the first tab belongs, and was gone with one tab).
-    ...(kind === 'sites' && !onlyTab ? [{ kind: 'item' as const, id: 'side-tabs', label: TABS.sideTabs, checked: sideTabsOn, onSelect: () => useBrowserLayout.getState().set(projectId, { sideTabs: !sideTabsOn }) }] : []),
+    ...(kind === 'sites' && !onlyTab ? [{ kind: 'separator' as const, id: 's0' }, { kind: 'item' as const, id: 'side-tabs', label: TABS.sideTabs, checked: sideTabsOn, onSelect: () => useBrowserLayout.getState().set(projectId, { sideTabs: !sideTabsOn }) }] : []),
     { kind: 'separator', id: 's1' },
     { kind: 'item', id: 'find', label: 'Find in page…', keys: keysFor('browser.find'), disabled: !page, onSelect: openFind },
     { kind: 'item', id: 'hard', label: bar.hardReload, keys: keysFor('browser.hardReload'), disabled: !page, onSelect: () => cmd({ type: 'hardReload' }) },
