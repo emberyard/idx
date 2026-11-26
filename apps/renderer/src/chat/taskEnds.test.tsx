@@ -1,6 +1,7 @@
 import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { renderWithIdx } from '../test/render';
+import { TASK_END_ROWS } from '#config';
 import { NoticeRow } from './AgentActivity';
 import { buildTimeline, type NoticePart } from './timeline';
 import { groupTitle, taskEnd } from './taskEnds';
@@ -40,12 +41,17 @@ describe('ticket 1495: background task ends', () => {
 
   it('the group row says what happened with names and a stop icon; open, it lists each worker', () => {
     const parts = names.map(stopped);
-    const { container } = renderWithIdx(<NoticeRow id="g1" part={parts[0]!} group={parts} sessionId="s1" />);
+    const renderResult = renderWithIdx(<NoticeRow id="g1" part={parts[0]!} group={parts} sessionId="s1" />);
+    const { container } = renderResult;
     const head = screen.getByRole('button', { name: /7 background agents stopped when the session ended/ });
     expect(container.querySelector('[data-task-end-names]')!.textContent).toBe('· IDX-1477 secret value leak, IDX-1420 security follow-ups, Jira and handoff tracking sync +4 more');
     expect(container.querySelector('.lucide-circle-check')).toBeNull();
     fireEvent.click(head);
     expect(container.querySelectorAll('[data-task-end]')).toHaveLength(7);
+    // Resume puts the request in the message box; it never sends.
+    const { store } = renderResult;
+    fireEvent.click(container.querySelector('[data-task-ends-resume]')!);
+    expect(store.getState().composerInsert?.text).toBe(TASK_END_ROWS.resumeText(names));
     expect(screen.getByText('Stopped: Docs sweep')).toBeInTheDocument();
   });
 

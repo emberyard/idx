@@ -10632,6 +10632,10 @@ export const TASK_END_ROWS = {
   namesShown: 3,
   more: (n: number): string => `+${n} more`,
   unnamed: 'Background task',
+  /** Stopped workers: one click puts this in the message box (it never sends by itself; the person reads and sends it). */
+  resume: 'Resume',
+  resumeHint: 'Puts a request to resume them in the message box. Nothing is sent until you send it.',
+  resumeText: (names: readonly string[]): string => `Resume the background agents that stopped when the session ended, from where each left off: ${names.join('; ')}.`,
 } as const;
 
 export const BACKGROUND_REPLY = {

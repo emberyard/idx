@@ -122,14 +122,25 @@ function TaskEndGroup({ parts, id, sessionId }: { parts: NoticePart[]; id: strin
   const verbs = new Set(ends.map((e) => e.verb));
   const Icon = verbs.has('failed') ? CircleAlert : verbs.size === 1 && verbs.has('finished') ? CircleCheck : CircleStop;
   const summary = groupNames(names);
+  const actions = useActions();
+  // Workers the session's end stopped can be picked up again: the request goes into the message box, never sent by itself.
+  const resumable = ends.every((e) => e.verb === 'stopped' && e.orphan);
+  const resumeNames = names.filter((n): n is string => !!n);
   return (
     <div data-notice="task_done" data-task-ends={parts.length} className="text-xs text-muted-foreground">
-      <Button look="text" variant="quiet" size="sm" {...fold.buttonProps} className="w-full justify-start gap-1.5">
-        <FoldChevron open={open} />
-        <Icon aria-hidden className="size-icon-sm shrink-0" />
-        <span className="shrink-0">{groupTitle(parts)}</span>
-        {summary && !open ? <Truncate data-task-end-names text={`· ${summary}`} className="opacity-80" /> : null}
-      </Button>
+      <div className="flex min-w-0 items-center gap-2">
+        <Button look="text" variant="quiet" size="sm" {...fold.buttonProps} className="min-w-0 flex-1 justify-start gap-1.5">
+          <FoldChevron open={open} />
+          <Icon aria-hidden className="size-icon-sm shrink-0" />
+          <span className="shrink-0">{groupTitle(parts)}</span>
+          {summary && !open ? <Truncate data-task-end-names text={`· ${summary}`} className="opacity-80" /> : null}
+        </Button>
+        {resumable && resumeNames.length > 0 ? (
+          <Tooltip label={TASK_END_ROWS.resumeHint}>
+            <Button variant="quiet" size="sm" data-task-ends-resume className="shrink-0" onClick={() => actions.mentionInComposer(TASK_END_ROWS.resumeText(resumeNames))}>{TASK_END_ROWS.resume}</Button>
+          </Tooltip>
+        ) : null}
+      </div>
       {open ? (
         <ul {...fold.panelProps} className="mb-1 ml-6 flex flex-col gap-0.5">
           {parts.map((p, i) => {
