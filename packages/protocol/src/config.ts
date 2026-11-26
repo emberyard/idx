@@ -582,6 +582,11 @@ export const CHAT_TITLE = {
   ellipsis: '…',
   /** The full (uncut) cleaned text kept for the tooltip and the rename field. */
   fullMaxChars: 300,
+  /**
+   * Only the start of a message is read for its title (after code fences are taken out). A first message can be hundreds of
+   * thousands of characters (a log, minified JSON); every title step after this cut is bounded, so it never holds up the host.
+   */
+  readMaxChars: 4_000,
   /** Nothing usable in the first message: the chat is named for what it carried. */
   imageOnly: 'Image chat',
   screenshotOnly: 'Screenshot',

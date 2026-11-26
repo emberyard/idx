@@ -115,8 +115,8 @@ describe('IDX-1520 first send, host: the title comes from what was typed', () =>
     expect(e.sessions.get(s.id).title).toBe('Hi');
   });
 
-  // FS-4: the labeler reads the first asks INCLUDING the pasted block, so a ticket key inside a paste becomes the title prefix.
-  it.fails('FS-4: a ticket key that is only inside the pasted text does not prefix the title', async () => {
+  // FS-4 was: a ticket key inside a paste became the title prefix (fixed on dev: a ticket key is never read from message text).
+  it('FS-4: a ticket key that is only inside the pasted text does not prefix the title', async () => {
     const { e } = mkEnv();
     env = e;
     const s = await e.sessions.create({ projectId: e.projectId, kind: 'claude' });
@@ -126,13 +126,22 @@ describe('IDX-1520 first send, host: the title comes from what was typed', () =>
     expect(e.sessions.get(s.id).title).toBe('Hi');
   });
 
-  // FS-5: a message that is only a paste is titled "Pasted text" (the label line the window adds), and so is a no-project chat's project.
-  it.fails('FS-5: only a paste: the title comes from the paste, not from its label', () => {
+  // FS-5 was: a message that is only a paste was titled "Pasted text" (the label line the window adds).
+  it('FS-5: only a paste: the title comes from the paste, not from its label', () => {
     expect(shortTitle(`Pasted text:\n\`\`\`\nPlan the release for Friday\n${'x\n'.repeat(400)}\`\`\``)).toBe('Plan the release for Friday');
+    expect(shortTitle(`Pasted text 1:\n\`\`\`\`\nFix the login page\n\`\`\`\`\n\nPasted text 2:\n\`\`\`\nmore\n\`\`\``)).toBe('Fix the login page');
+    // A paste longer than what is read still names the chat (its closing fence is past the cut).
+    expect(shortTitle(`Pasted text:\n\`\`\`\nPlan the release\n${'x\n'.repeat(20_000)}\`\`\``)).toBe('Plan the release');
   });
 
-  it('only a paste, today: the title reads "Pasted text" (FS-5 evidence)', () => {
-    expect(shortTitle(`Pasted text:\n\`\`\`\nPlan the release for Friday\n${'x\n'.repeat(400)}\`\`\``)).toBe('Pasted text');
+  it('FS-5: a no-project chat whose first message is only a paste is named from the paste', async () => {
+    const { e } = mkEnv();
+    env = e;
+    const text = `Pasted text:\n\`\`\`\nPlan the release for Friday\n${'x\n'.repeat(400)}\`\`\``;
+    const { session } = await e.sessions.quickStart({ kind: 'claude', firstPrompt: text });
+    await e.sessions.send(session.id, { text });
+    expect(e.sessions.get(session.id).title).toBe('Plan the release for Friday');
+    expect(basename(e.projects.get(session.projectId).path)).not.toMatch(/^pasted/i);
   });
 });
 
@@ -198,12 +207,31 @@ describe('IDX-1520 first send, host: a project with "a copy per chat" on', () =>
 });
 
 describe('IDX-1520 first send, host: a long unbroken first message', () => {
-  // FS-15: chat-title.ts PATH_RE (`[\w.-]+(?:\/[\w.@-]+){2,}`) is quadratic on one long run of word characters (base64, minified JSON, a
-  // hash list without spaces). Measured: 40,000 characters = about 1 s per pass, and the first send makes about 4 passes (setPreview,
-  // autoTitle, shortTitle, titleParts) on the host's one thread: 200,000 characters froze the host for about 150 s in this matrix.
-  it.fails('FS-15: titling a 40,000-character unbroken first message takes under 100 ms', () => {
+  // FS-15 was: chat-title.ts PATH_RE was quadratic on one long run of word characters (base64, minified JSON, a hash list without
+  // spaces): 40,000 characters took about 1 s per pass, and 200,000 froze the host for about 150 s. Now the title reads only the
+  // start of the text (CHAT_TITLE.readMaxChars) and a path match starts only where a run starts.
+  it('FS-15: titling a 40,000-character unbroken first message takes under 100 ms', () => {
     const t = Date.now();
     shortTitle('y'.repeat(40_000));
     expect(Date.now() - t).toBeLessThan(100);
   });
+
+  for (const [label, text] of Object.entries({
+    'one run of letters': 'y'.repeat(200_000),
+    'base64-like': 'QUJD/+9='.repeat(25_000),
+    'a path-like run': 'a/'.repeat(100_000),
+    'open markers': '[Image'.repeat(33_000),
+    'open bold': '**a '.repeat(50_000),
+  })) {
+    it(`FS-15: 200,000 characters (${label}) through the whole first send in a no-project chat stay under 3 s`, async () => {
+      const { e } = mkEnv();
+      env = e;
+      const t = Date.now();
+      const { session } = await e.sessions.quickStart({ kind: 'claude', firstPrompt: text });
+      await e.sessions.send(session.id, { text });
+      await e.sessions.refreshLabels(session.id);
+      expect(Date.now() - t).toBeLessThan(3_000);
+      expect(e.sessions.get(session.id).title.length).toBeGreaterThan(0);
+    });
+  }
 });
