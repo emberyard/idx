@@ -288,6 +288,8 @@ export interface Actions {
   keepChatBranch(sessionId: string, markerId: string): Promise<void>;
   /** ticket 375: the CLI has no conversation for this chat: give the same chat a fresh provider session id (title, settings and rows stay). */
   startChatOver(sessionId: string): Promise<void>;
+  /** The chat's own copy could not be made: start it in the project folder instead (this chat only). */
+  startInProjectFolder(sessionId: string): Promise<void>;
   /** ticket 63: a terminal chat: open the chat that already holds it, else import it first, then open it. */
   openTerminalChat(chat: TerminalChat): Promise<void>;
   /** ticket 63: phone access (Remote Control) on/off for one chat; the new state lands in `phone`. */
@@ -2234,6 +2236,14 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         toast({ title: START_OVER.copy.toast, tone: 'success' });
       } catch (e) {
         fail("Couldn't start the chat over")(e);
+        throw e;
+      }
+    },
+    async startInProjectFolder(sessionId) {
+      try {
+        putSession(await client.call('session.startInFolder', { sessionId }));
+      } catch (e) {
+        fail("Couldn't start the chat")(e);
         throw e;
       }
     },

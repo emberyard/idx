@@ -695,6 +695,8 @@ export const methods = {
   'session.keepChatBranch': { params: z.object({ id: Id, messageId: Id }), result: Session },
   /** IDX-375: the CLI has no conversation for this chat; give the same chat a fresh provider session id. */
   'session.startOver': { params: ById, result: Session },
+  /** FS-12: this chat's own copy could not be made; the person chose to start it in the project folder instead (this chat only). */
+  'session.startInFolder': { params: ById, result: Session },
   /** IDX-199: messages that never reached an agent (crash, quit): handed back once, then forgotten. One chat (`id`) or all. */
   'session.takeReturned': { params: z.object({ id: Id.optional() }), result: z.array(z.object({ sessionId: Id, messages: z.array(ReturnedMessage) })) },
   'session.cancelQueued': { params: z.object({ id: Id, messageId: Id }), result: z.object({ cancelled: z.boolean() }) },

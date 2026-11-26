@@ -3,6 +3,7 @@ import { basename } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FakeDriver } from '../src/sessions/fake-driver.js';
 import { shortTitle } from '../src/projects/chat-title.js';
+import { COPY_FAILURE, classifyStartFailure } from '@idx/protocol/config-start-failure';
 import { makeSessionEnv, type SessionEnv } from './session-env.js';
 
 /**
@@ -194,15 +195,66 @@ describe('IDX-1520 first send, host: a project with "a copy per chat" on', () =>
     }
   }
 
-  // FS-12: when making the copy fails (git worktree add refused: disk full, locked index, a path too long), session-service.ts create
-  // only logs "per-chat copy was not made" and starts the CLI in the SHARED project folder; the person is told nothing.
-  it.fails('FS-12: a copy that could not be made is said in the chat (it does not silently run in the project folder)', async () => {
+  // FS-12 was: when making the copy failed (git worktree add refused: disk full, locked index, a path too long), create only logged it
+  // and started the CLI in the SHARED project folder, saying nothing. Now nothing starts: the start fails with the plain reason, Retry
+  // tries the copy again, and only the person's "Start in the project folder instead" runs this one chat there.
+  const failingCopy = (e: SessionEnv) => {
+    let fail = true;
+    depsOf(e).prepareCopy = async () => { if (fail) throw new Error("fatal: could not create work tree dir '/x/.idx/copies/abc': No space left on device"); };
+    return { heal: () => { fail = false; } };
+  };
+  const started = (e: SessionEnv, id: string) => e.made.filter((d) => d.sessionId === id).flatMap((d) => d.calls.filter((c) => c.method === 'start' || c.method === 'resume'));
+
+  it('FS-12: a copy that could not be made stops the start with the reason in words; nothing runs in the project folder', async () => {
     const { e } = mkEnv();
     env = e;
-    depsOf(e).prepareCopy = async () => { throw new Error('fatal: could not create work tree dir'); };
+    failingCopy(e);
     const s = await e.sessions.create({ projectId: e.projectId, kind: 'claude', ownCopy: true });
-    const said = e.sessions.messages(s.id).messages.some((m) => m.role === 'system' && m.parts.some((p) => p.type === 'notice'));
-    expect(said || e.sessions.get(s.id).status === 'error').toBe(true);
+    expect(s.status).toBe('error');
+    expect(classifyStartFailure(s.lastError ?? '')).toBe('no-copy');
+    expect(s.lastError).toContain('the disk is full');
+    expect(s.lastError).not.toContain('fatal:');
+    expect(started(e, s.id)).toEqual([]);
+    // The first send (and its Retry) never starts the CLI in the shared folder: it fails with the same reason.
+    await expect(e.sessions.send(s.id, { text: 'hi' })).rejects.toThrow(/own copy of the project could not be made/);
+    await expect(e.sessions.send(s.id, { text: 'hi' })).rejects.toThrow(/own copy of the project could not be made/);
+    expect(started(e, s.id)).toEqual([]);
+    // After a host restart the in-memory mark is gone; the stored failure still blocks.
+    (e.sessions as unknown as { copyPending: Map<string, unknown> }).copyPending.clear();
+    await expect(e.sessions.resume(s.id)).resolves.toMatchObject({ status: 'error' });
+    expect(started(e, s.id)).toEqual([]);
+  });
+
+  it('FS-12: Retry tries the copy again and starts the chat once the copy is made', async () => {
+    const { e } = mkEnv();
+    env = e;
+    const copy = failingCopy(e);
+    const s = await e.sessions.create({ projectId: e.projectId, kind: 'claude', ownCopy: true });
+    copy.heal();
+    const after = await e.sessions.resume(s.id, { restart: true });
+    expect(after.status).not.toBe('error');
+    expect(started(e, s.id)).toHaveLength(1);
+    await e.sessions.send(s.id, { text: 'hi' });
+    expect(sends(driverOf(e, [], s.id)).map((x) => x.text)).toEqual(['hi']);
+  });
+
+  it('FS-12: "Start in the project folder instead" runs only this chat there, says so, and the message then goes', async () => {
+    const { e } = mkEnv();
+    env = e;
+    failingCopy(e);
+    const s = await e.sessions.create({ projectId: e.projectId, kind: 'claude', ownCopy: true });
+    const after = await e.sessions.startInProjectFolder(s.id);
+    expect(after.status).not.toBe('error');
+    const starts = started(e, s.id);
+    expect(starts).toHaveLength(1);
+    expect((starts[0]!.args[0] as { cwd: string }).cwd).toBe(e.projects.get(e.projectId).path);
+    const notes = e.sessions.messages(s.id).messages.flatMap((m) => m.parts.filter((p) => p.type === 'notice').map((p) => (p as { title: string }).title));
+    expect(notes).toContain(COPY_FAILURE.inFolderNote);
+    await e.sessions.send(s.id, { text: 'hi' });
+    expect(sends(driverOf(e, [], s.id)).map((x) => x.text)).toEqual(['hi']);
+    // The next chat in this project still asks for its own copy.
+    const next = await e.sessions.create({ projectId: e.projectId, kind: 'claude', ownCopy: true });
+    expect(next.status).toBe('error');
   });
 });
 

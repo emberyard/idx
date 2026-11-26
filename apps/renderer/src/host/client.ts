@@ -197,6 +197,7 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
   'session.continueAfterRestart': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
   'session.dismissRestart': { params: (p: { sessionId: string }) => ({ id: p.sessionId }), result: ok },
   'session.startOver': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
+  'session.startInFolder': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
   'session.transcript': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
   'session.keepChatBranch': { params: (p: { sessionId: string; messageId: string }) => ({ id: p.sessionId, messageId: p.messageId }) },
   'session.takeReturned': { params: (p: { sessionId?: string }) => (p.sessionId ? { id: p.sessionId } : {}) },

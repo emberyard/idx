@@ -66,6 +66,20 @@ describe('ticket 531: the shared failure screen, one exit at a time', () => {
     expect(exits()).toEqual(['retry', 'switch', 'cli', 'back', 'copy']);
   });
 
+  // FS-12: the chat's own copy could not be made; it never runs in the project folder unless the person picks that exit.
+  it('a copy that could not be made: the reason in words, Retry first, then "Start in the project folder instead" (this chat only)', async () => {
+    const client = createFakeHost({ 'session.startInFolder': () => ({ ...failed, status: 'idle' }) });
+    const { onRetry } = mount("Start failed: This chat's own copy of the project could not be made: the disk is full.", { surface: 'chat', client });
+    expect(screen.getByTestId('start-failure')).toHaveAttribute('data-kind', 'no-copy');
+    expect(screen.getByTestId('start-failure-reason')).toHaveTextContent('could not be made: the disk is full.');
+    expect(screen.getByTestId('start-failure-fix-body')).toHaveTextContent(START_FAILURE.kinds['no-copy'].fixHint);
+    expect(exits()).toEqual(['retry', 'fix', 'cli', 'back', 'copy']);
+    expect(client.calls.some((c) => c.method === 'session.startInFolder')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: START_FAILURE.kinds['no-copy'].fixLabel }));
+    await waitFor(() => expect(client.calls.filter((c) => c.method === 'session.startInFolder')).toEqual([{ method: 'session.startInFolder', params: { id: 'bad' } }]));
+    expect(onRetry).not.toHaveBeenCalled();
+  });
+
   it('Retry runs the start again', () => {
     const { onRetry } = mount('boom');
     fireEvent.click(screen.getByRole('button', { name: C.retry }));
