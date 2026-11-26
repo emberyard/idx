@@ -42,6 +42,8 @@ export const PALETTE_VIEW = {
     more: (n: number) => `Show ${n.toLocaleString('en-US')} more`,
     /** What a search with no hit names (ACTION_COPY.noMatch takes the plural noun). */
     noMatchNoun: { all: 'results', chats: 'chats', projects: 'projects', commands: 'commands or settings', elsewhere: 'chats started elsewhere' } as Readonly<Record<PaletteKind, string>>,
+    /** A filter with nothing in it and nothing typed. */
+    noneYet: (noun: string) => `No ${noun} yet.`,
     /** Under that line while a filter is on: the other kinds were not searched. */
     onlyKind: (kind: string) => `Searched only \u201c${kind}\u201d. Tab moves to the next filter.`,
     /** The quiet line beside the filters: the two prefixes the search understands. */
