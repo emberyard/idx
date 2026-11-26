@@ -192,9 +192,11 @@ export class FakeDriver implements SessionDriver {
       return { messageId: id };
     }
     // A real child turn outlives the delegate call. `!pace` (live orchestration only) stays working, then finishes on its own.
-    if (input.text.trim().startsWith('!pace')) {
+    // A worker's first message is the lead brief, then `Task:` and the task: the marker counts at the start of the task too.
+    const paced = pacedTask(input.text);
+    if (paced !== null) {
       this.setStatus({ status: 'working' });
-      const reply = input.text.trim().slice('!pace'.length).trim() || 'paced';
+      const reply = paced.slice('!pace'.length).trim() || 'paced';
       this.events.emit('message', {
         id: `a-${randomUUID()}`, sessionId: this.sessionId, role: 'assistant',
         parts: [{ type: 'text', text: `echo: ${reply}` }], ts: this.now(),
@@ -574,4 +576,12 @@ export class FakeDriver implements SessionDriver {
   private record(method: string, ...args: unknown[]): void {
     this.calls.push({ method, args });
   }
+}
+
+/** The text from `!pace` on, when it opens the message or the task after a lead brief (`…\n\nTask:\n!pace …`); else null. */
+export function pacedTask(text: string): string | null {
+  const t = text.trim();
+  if (t.startsWith('!pace')) return t;
+  const task = /(?:^|\n)Task:\n([\s\S]*)$/.exec(t)?.[1]?.trim();
+  return task?.startsWith('!pace') ? task : null;
 }
