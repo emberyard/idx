@@ -14,9 +14,9 @@ const session = (id: string): Session =>
 afterEach(cleanup);
 
 describe('IDX-1520 phone New chat: the first message fails to send', () => {
-  // FS-11: New chat creates the chat, then sends; when the send fails the sheet stays with the text and Start creates ANOTHER chat
-  // (and, with No project, another folder). The first chat is left empty. Same in apps/phone NewChatSheet.tsx.
-  it.failing('FS-11: pressing Send again after a failed first send does not create a second chat', async () => {
+  // FS-11 was: New chat created the chat, then sent; when the send failed, Start created ANOTHER chat (and, with No project, another
+  // folder). Now the chat that was made is kept and the next tap sends into it (shared logic: phone-core firstSend).
+  it('FS-11: pressing Send again after a failed first send does not create a second chat', async () => {
     const calls: string[] = [];
     let sendFails = true;
     let n = 0;
@@ -40,5 +40,6 @@ describe('IDX-1520 phone New chat: the first message fails to send', () => {
     expect(calls.filter((c) => c === 'session.create')).toHaveLength(1); // precondition: the first try made the chat
     await act(async () => { await fireEvent.press(screen.getByTestId('send')); });
     expect(calls.filter((c) => c === 'session.create')).toHaveLength(1);
+    expect(calls.filter((c) => c === 'session.send')).toHaveLength(2);
   });
 });

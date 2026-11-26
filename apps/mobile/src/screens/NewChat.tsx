@@ -1,7 +1,7 @@
-import { useContext, useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { accountFor, bypassAskNeeded, bypassFlag, has, rememberBypass, type Connection } from '@idx/phone-core';
+import { accountFor, bypassAskNeeded, bypassFlag, firstSend, firstSendKey, has, rememberBypass, type Connection, type FirstSendMade } from '@idx/phone-core';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { AGENT_CHOICE_LABEL, DANGER_DIALOGS, GLOSSARY, PHONE_REMOTE, permissionModeInfo, phoneStartMode, type PermissionModeId, type PhoneKind } from '@idx/protocol/config';
 import { back, swap, upsertSession, useApp } from '../store';
@@ -20,6 +20,7 @@ import { modeChoices } from '../chat/modes';
 import { useShotFocus, useShotMenu } from '../shotFixture';
 import { ProbeLayer, layerIn, useProbe } from '../probe';
 import { nameHintOf } from '@idx/protocol/name-hint';
+import type { Session } from '@idx/protocol/schemas';
 import { compactModelName } from '@idx/protocol/model-search';
 
 /** IDX-1370: characters a model name keeps on the box's chip and on a picker row (the row's title has two lines). */
@@ -90,6 +91,8 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
     return () => { live = false; };
   }, [conn, account?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // A first send that failed keeps the chat it made; the next tap sends into it (never a second chat or folder).
+  const made = useRef<FirstSendMade<Session> | null>(null);
   const start = async () => {
     if (!agent || !text.trim()) return;
     setBusy(true);
@@ -97,16 +100,19 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
     try {
       const account = accountFor(profiles, agent);
       const opts = { kind: agent, permissionMode: startMode, ...bypassFlag(startMode), ...(account ? { profileId: account.id } : {}), ...(model ? { model } : {}) };
-      let session;
-      if (pid) session = await conn.call('session.create', { projectId: pid, ...opts });
-      else if (quickChat) session = (await conn.call('session.quickStart', { ...opts, firstPrompt: nameHintOf(text) })).session;
-      else {
+      const create = async (): Promise<Session> => {
+        if (pid) return conn.call('session.create', { projectId: pid, ...opts });
+        if (quickChat) return (await conn.call('session.quickStart', { ...opts, firstPrompt: nameHintOf(text) })).session;
         // A Mac from before 0.1.85 has no `session.quickStart`: a chat with no project is a fresh scratch folder on that Mac, then the chat in it.
         const scratch = await conn.call('project.createSandbox', {});
-        session = await conn.call('session.create', { projectId: scratch.id, ...opts });
-      }
-      upsertSession(session);
-      await conn.call('session.send', { id: session.id, input: { text: text.trim() } });
+        return conn.call('session.create', { projectId: scratch.id, ...opts });
+      };
+      const session = await firstSend({
+        made: made.current, key: firstSendKey([pid, agent, account?.id, model, startMode]), create,
+        onMade: (m) => { made.current = m; upsertSession(m.session); },
+        send: (s) => conn.call('session.send', { id: s.id, input: { text: text.trim() } }),
+      });
+      made.current = null;
       // The chat takes New chat's place in the stack, so Back from it returns to the Inbox.
       swap({ name: 'chat', id: session.id });
       setText('');
