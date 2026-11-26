@@ -98,7 +98,7 @@ describe('IDX-1520 first send, host: attachments and context', () => {
   });
 
   // FS-9 was: the window refused a blank message, but the host and the tools did not. The shared schema now refuses it for every caller.
-  it('FS-9: only whitespace is refused at the host's door; an image with no text still goes', () => {
+  it('FS-9: only whitespace is refused at the host door; an image with no text still goes', () => {
     const send = methods['session.send'].params;
     expect(send.safeParse({ id: 's1', input: { text: '   ' } }).success).toBe(false);
     expect(send.safeParse({ id: 's1', input: { text: '' } }).success).toBe(false);
