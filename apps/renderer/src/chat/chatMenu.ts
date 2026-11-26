@@ -38,9 +38,10 @@ export function buildChatMenu(acts: readonly ChatAction[], x: ChatMenuExtras): M
   const pick = (...ids: ChatActionId[]) => chatMenuEntries(acts, ids, x.markdown ? { copyMarkdown: x.markdown } : {})
     .map((e) => (e.kind === 'item' && e.destructive && !RED.includes(acts.find((a) => a.entryId === e.id)?.id ?? '') ? { ...e, destructive: false } : e));
   const copy = [...pick('copyAnswer', 'copyTranscript', 'copyMarkdown', 'copyId', 'copyResume'), ...(x.copy ?? [])];
-  const more = [...pick('snooze', 'clearSnooze', 'expect', 'showTerminal', 'showChat', 'runShell'), ...(x.more ?? [])];
   if (x.surface === 'header' || x.surface === 'sidebar') {
-    const top = x.surface === 'header' ? pick('rename', 'pin', 'fork', 'archive') : pick('rename', 'pin', 'archive', 'popOut');
+    // ticket 1476: Show terminal / Show chat (⌥⌘.) is a top row: under More ▸ the owner could not find how to run a chat in its terminal.
+    const more = [...pick('snooze', 'clearSnooze', 'expect', 'runShell'), ...(x.more ?? [])];
+    const top = x.surface === 'header' ? pick('rename', 'pin', 'fork', 'showTerminal', 'showChat', 'archive') : pick('rename', 'pin', 'showTerminal', 'showChat', 'archive', 'popOut');
     const buried = tidyChatMenu([
       ...pick('openColumn', 'putAway', 'bringBack', 'comeBack', 'clearComeBack', 'park', 'unpark', 'snoozeChat', 'wakeChat', 'markHandled', ...(x.surface === 'sidebar' ? (['fork', 'forkTo'] as const) : (['forkTo'] as const)), ...(x.inFront ? (['retry'] as const) : []), 'goToWindow', 'dockBack', ...(x.surface === 'header' ? (['popOut'] as const) : [])),
       ...(x.ship ?? []),
@@ -64,7 +65,7 @@ export function buildChatMenu(acts: readonly ChatAction[], x: ChatMenuExtras): M
     { kind: 'item', id: 'copy-group', label: CHAT_MENU.copy, icon: Copy, submenu: copy, onSelect: () => undefined },
     ...(x.order && x.order.length > 0 ? [sep('sep-move'), ...x.order] : []),
     sep('sep-more'),
-    { kind: 'item', id: 'more-group', label: CHAT_MENU.more, icon: Ellipsis, submenu: more, onSelect: () => undefined },
+    { kind: 'item', id: 'more-group', label: CHAT_MENU.more, icon: Ellipsis, submenu: [...pick('snooze', 'clearSnooze', 'expect', 'showTerminal', 'showChat', 'runShell'), ...(x.more ?? [])], onSelect: () => undefined },
     ...(x.extra ?? []),
     sep('sep-end'),
     ...pick('stop', ...(x.inFront ? (['rewind'] as const) : []), 'archive'),

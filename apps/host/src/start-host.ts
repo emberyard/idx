@@ -1079,7 +1079,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   });
   sessions.pastChatsOn = () => recall.toolsOn();
   sessions.pastChats = (sessionId) => recall.toolsFor(sessionId, () => { try { return sessions.get(sessionId).providerSessionId ?? undefined; } catch { return undefined; } });
-  const outputs = new OutputsService({ db, dataDir: paths.root, now, log });
+  const outputs = new OutputsService({ db, dataDir: paths.root, now, log, folderOf: (id) => sessions.folderOf(id) });
   const library = new LibrarySearch({ db, sessions, recall, outputs, outside, log });
   sessions.whenChatText = () => { recall.poke(); };
   sessions.keepOutputs = (sessionId, projectId, title, roots, files) => { outputs.keep(sessionId, projectId, title, roots, files); };
@@ -1358,6 +1358,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     dataDir: paths.root, home: homedir(), projects, secrets, quiet: quietFiles, now, log,
     controlOn: () => labs.allows(CLI_BRIDGE.labId), identity: callerIdentity,
     sessions: { get: (id) => { try { const s = sessions.get(id); return { id: s.id, kind: s.kind, projectId: s.projectId }; } catch { return undefined; } } },
+    cwdFor: (id) => { try { return sessions.cwdFor(sessions.get(id)); } catch { return undefined; } },
+    // IDX-1477: a tb_run_with_secret command meets the person's own Bypass holds, exactly as a Bash command would.
+    judgeCommand: (command, cwd) => { const v = approvals.bypassVerdict('Bash', { command }, cwd); return { held: v.held, reason: v.reason }; },
     memory: { save: (input) => { appMemory.save(input); } },
   });
   toolboxRef.current = toolbox;
