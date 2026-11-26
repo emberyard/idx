@@ -374,7 +374,10 @@ function ContextKindsSection({ sessionId }: { sessionId: string }) {
   const { key } = useChatCli(sessionId);
   const level = key ? CONTEXT_MAP.cli[key]?.level ?? 'none' : 'none';
   const total = useIdx((s) => latestContext(s.messages[sessionId] ?? EMPTY_MESSAGES));
-  const { map } = useContextMap(sessionId, level === 'breakdown', total);
+  // After a compaction every place shows the one figure or says it is updating: no stale breakdown here either.
+  const updating = useIdx((s) => contextUpdating(s.messages[sessionId] ?? EMPTY_MESSAGES));
+  const { map: liveMap } = useContextMap(sessionId, level === 'breakdown', total);
+  const map = updating ? null : liveMap;
   const store = useIdxStore();
   const view = useMemo(() => {
     const reported = contextView(map, total, level);
