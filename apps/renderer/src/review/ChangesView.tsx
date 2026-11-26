@@ -426,7 +426,6 @@ function Changes({ projectId }: { projectId: string }) {
   const turnLabel = turnIndex === turns.length - 1 || turnIndex < 0 ? C.scopeLatestTurn : `Turn ${turnIndex + 1}`;
   const resolvedCount = review.comments.filter((c) => c.state === 'resolved').length;
   const currentFile = parsed.models[0]?.path ?? null;
-  const maximized = useIdx((s) => s.panelMaximized);
   const popOut = usePanelPopOut((s) => s.byTab.diff);
   const menu: MenuEntry[] = [
     { kind: 'item', id: 'fold-generated', label: C.foldGenerated, onSelect: () => setShowGenerated(EMPTY) },
@@ -435,7 +434,6 @@ function Changes({ projectId }: { projectId: string }) {
     ...(resolvedCount > 0 ? [{ kind: 'item' as const, id: 'resolved', label: C.showResolved(resolvedCount), checked: showResolved, onSelect: () => setShowResolved((v) => !v) }] : []),
     { kind: 'separator', id: 'sep-panel' },
     { kind: 'item', id: 'pop-out', label: ACTION_COPY.popOut, description: PANEL_MENU.popOutWhat.diff, disabled: !popOut, onSelect: () => popOut?.() },
-    { kind: 'item', id: 'maximize', label: maximized ? PANEL_MENU.restore : PANEL_MENU.maximize, keys: keysFor('panel.maximize'), onSelect: () => actions.toggleMaximizePanel() },
     { kind: 'item', id: 'close-panel', label: PANEL_MENU.close, keys: keysFor('panel.toggle'), onSelect: () => actions.closePanel() },
   ];
   const add = parsed.models.reduce((n, m) => n + m.file.add, 0);

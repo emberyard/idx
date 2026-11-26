@@ -8,7 +8,8 @@ import { ACCOUNTS, ACCOUNT_WIZARD, ACTION_COPY, GLOSSARY, GOOGLE_ROUTES, YANTRA_
  * copy. Comments are skipped: internal identifiers and notes may still say "quick chat"; the words a person reads may not.
  */
 const ROOT = join(__dirname, '..', '..', '..');
-const DIRS = ['apps/renderer/src', 'apps/desktop/src', 'packages/protocol/src'];
+// IDX-1529: the two phone apps and their shared logic are read too (the iPhone and the web phone show the same words).
+const DIRS = ['apps/renderer/src', 'apps/desktop/src', 'packages/protocol/src', 'apps/mobile/src', 'apps/phone/src', 'packages/phone-core/src'];
 const SKIP_FILE = /(\.test\.tsx?|changelog\.ts|\.json)$|\/test\//;
 
 function files(dir: string): string[] {

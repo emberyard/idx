@@ -1,3 +1,4 @@
+import { limitLeft, limitUsed } from '@idx/protocol/limit-view';
 import { STATUS_STRIP, USAGE_STRIP } from '#config';
 import { useEffect, useMemo, useState } from 'react';
 import { useAccountMeta } from '../accounts/meta';
@@ -21,7 +22,7 @@ export function useLowestAccount(): { label: string; window: string; left: numbe
       if (!a.planWindows || !a.reported) continue;
       const w = headlineWindow(a);
       if (!w || w.percent === undefined) continue;
-      const left = w.reached ? 0 : Math.max(0, USAGE_STRIP.fullPercent - w.percent);
+      const left = w.reached ? 0 : limitLeft(limitUsed(w.percent))!;
       if (left < USAGE_STRIP.dotBelowLeft && (!low || left < low.left)) low = { label: a.label, window: w.short, left };
     }
     return low;

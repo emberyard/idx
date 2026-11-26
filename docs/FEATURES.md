@@ -500,7 +500,6 @@ How verified (this section only, 20 Nov 2026, against `origin/dev`): a ✅ row w
 | Element picker | The pick carries a selector, tag, trimmed HTML and a cropped screenshot; the ticket is still open. | ✅ done | packages/protocol/src/annotate-page.ts | IDX-39 |
 | Saved page comments | Comments are saved per page address, open ones first; resolved ones fold. | ✅ done | apps/renderer/src/panel/BrowserAnnotate.tsx | IDX-516 |
 | Reports mode | A list beside the page of the project's HTML reports by title, grouped by folder, newest first, changed dot. | ✅ done | apps/renderer/src/panel/BrowserReports.tsx | IDX-658 |
-| Sites side tabs | Site tabs as a vertical list with full titles and hosts instead of a strip. | ✅ done | apps/renderer/src/panel/BrowserSideTabs.tsx | IDX-659 |
 | All tabs picker | Searchable list of every tab, files and sites apart; Cmd+Backspace closes; footer closes many with Undo. | ✅ done | apps/renderer/src/panel/BrowserTabPicker.tsx | IDX-657 |
 | Load error page | A failed or empty page shows plain words with Try again, Open in default browser, Copy URL. | ✅ done | apps/renderer/src/panel/BrowserViewError.tsx |  |
 | Sign-in page warning | Warns once per site about a page that looks like a login, unless already allowed here. | ✅ done | apps/renderer/src/links/loginWarning.ts | IDX-294 |

@@ -4,7 +4,6 @@ import { hintShortcut } from '../keys/hints';
 import { APP_MEMORY, keysFor, PHONE_ENTRY, SIDEBAR_FOOTER, SIDEBAR_LAYOUT, SIDEBAR_NAV, shortcutInfo } from '#config';
 
 import { Bell, BookOpen, ChevronDown, Gauge, CircleAlert, LayoutList, Plus, Search, Settings, Smartphone, SquarePen } from 'lucide-react';
-import { PhonePairSheet } from '../settings/PhonePairSheet';
 import type React from 'react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useArchive } from '../archive/useArchive';
@@ -85,7 +84,7 @@ export function Sidebar() {
   const onProjects = useIdx((s) => s.view === 'projects');
   const onActivity = useIdx((s) => s.view === 'activity');
   const onMemory = useIdx((s) => s.view === 'memory');
-  const [phoneSheet, setPhoneSheet] = useState(false);
+  const onDevices = useIdx((s) => s.view === 'settings' && s.settingsSection === 'phone');
   const build = useBuildLabel();
   const onNewChat = useIdx((s) => s.activeProjectId === null && s.view === 'chat');
   // ticket 737 (Simpler layout): no Your turn filter; its stored switch is kept. (ticket 1163: the Watch list is gone; a stored 'watch' switch is ignored.)
@@ -185,15 +184,14 @@ export function Sidebar() {
               <Settings />
             </IconButton>
           </Tooltip>
-          {/* ticket 1362: the one way in from the main app to use this app from the iPhone: a pairing sheet (QR, one line, the state). */}
+          {/* The one way in from the main app to use this app from the iPhone: Settings ▸ Phone, the one home for devices (list, add, how they connect). */}
           <Tooltip label={PHONE_ENTRY.label}>
-            <IconButton label={PHONE_ENTRY.label} size="md" variant="quiet" data-testid="phone-entry-button" aria-pressed={phoneSheet} onClick={() => setPhoneSheet(true)}>
+            <IconButton label={PHONE_ENTRY.label} size="md" variant="quiet" data-testid="phone-entry-button" aria-pressed={onDevices} onClick={() => actions.openSettings('phone')}>
               <Smartphone />
             </IconButton>
           </Tooltip>
           <span className="ml-auto flex shrink-0 items-center"><FooterUpdateSlot /></span>
         </footer>
-        <PhonePairSheet open={phoneSheet} onOpenChange={setPhoneSheet} />
       </nav>
     </SidebarHold.Provider>
   );

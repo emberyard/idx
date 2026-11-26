@@ -1,7 +1,7 @@
-import { useContext, useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { accountFor, bypassAskNeeded, bypassFlag, has, rememberBypass, type Connection } from '@idx/phone-core';
+import { accountFor, bypassAskNeeded, bypassFlag, firstSend, firstSendKey, has, rememberBypass, rpcReason, type Connection, type FirstSendMade } from '@idx/phone-core';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { AGENT_CHOICE_LABEL, DANGER_DIALOGS, GLOSSARY, PHONE_REMOTE, permissionModeInfo, phoneStartMode, type PermissionModeId, type PhoneKind } from '@idx/protocol/config';
 import { back, swap, upsertSession, useApp } from '../store';
@@ -10,15 +10,19 @@ import { RpcNote } from '../chat/RpcNote';
 import { ConnectionLine, Screen, s, useKeyboardUp } from '../ui';
 import { Icon, MenuSheet, NavBar, Press, T, type IconName, type MenuItem } from '../kit';
 import { Composer, type ComposerChip } from '../chat/Composer';
+import { AttachSheet, AttachStrip } from '../chat/AttachParts';
+import { agentReadsImages, ATTACH, pickers, useHeldPictures } from '../chat/attach';
 import { BypassConfirmBody } from '../chat/BypassConfirm';
 import { Sheet } from '../chat/Sheet';
 import { VoiceMic, VoiceRow } from '../chat/VoiceNote';
 import { loadSpeech, useMacVoice, useVoiceNote } from '../chat/voice';
-import { voiceStatusWords } from '@idx/phone-core';
+import { phoneTooLong, voiceStatusWords } from '@idx/phone-core';
 import { joinVoiceText } from '@idx/protocol/config-voice';
 import { modeChoices } from '../chat/modes';
 import { useShotFocus, useShotMenu } from '../shotFixture';
 import { ProbeLayer, layerIn, useProbe } from '../probe';
+import { nameHintOf } from '@idx/protocol/name-hint';
+import type { Session } from '@idx/protocol/schemas';
 import { compactModelName } from '@idx/protocol/model-search';
 
 /** IDX-1370: characters a model name keeps on the box's chip and on a picker row (the row's title has two lines). */
@@ -52,6 +56,9 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<Picker | null>(() => useShotMenu.getState().newPicker);
+  // IDX-1528: pictures wait on the phone until Start makes the chat; then they go to the Mac and ride the first message.
+  const held = useHeldPictures();
+  const [attachOpen, setAttachOpen] = useState(false);
   const pid = projectId;
   // The same voice note as the chat's message box: Apple's speech on this iPhone first, the Mac when the iPhone cannot; the words land in the box.
   const speech = useMemo(() => loadSpeech(), []);
@@ -89,26 +96,38 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
     return () => { live = false; };
   }, [conn, account?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // A first send that failed keeps the chat it made; the next tap sends into it (never a second chat or folder).
+  const made = useRef<FirstSendMade<Session> | null>(null);
   const start = async () => {
     if (!agent || !text.trim()) return;
+    // IDX-1529: too long for the phone = said here, before a chat is made on the Mac (it used to leave an empty chat behind).
+    const tooLong = phoneTooLong(text.trim());
+    if (tooLong) { setError(tooLong); return; }
     setBusy(true);
     setError(null);
     try {
       const account = accountFor(profiles, agent);
       const opts = { kind: agent, permissionMode: startMode, ...bypassFlag(startMode), ...(account ? { profileId: account.id } : {}), ...(model ? { model } : {}) };
-      let session;
-      if (pid) session = await conn.call('session.create', { projectId: pid, ...opts });
-      else if (quickChat) session = (await conn.call('session.quickStart', { ...opts, firstPrompt: text.trim() })).session;
-      else {
+      const create = async (): Promise<Session> => {
+        if (pid) return conn.call('session.create', { projectId: pid, ...opts });
+        if (quickChat) return (await conn.call('session.quickStart', { ...opts, firstPrompt: nameHintOf(text) })).session;
         // A Mac from before 0.1.85 has no `session.quickStart`: a chat with no project is a fresh scratch folder on that Mac, then the chat in it.
         const scratch = await conn.call('project.createSandbox', {});
-        session = await conn.call('session.create', { projectId: scratch.id, ...opts });
-      }
-      upsertSession(session);
-      await conn.call('session.send', { id: session.id, input: { text: text.trim() } });
+        return conn.call('session.create', { projectId: scratch.id, ...opts });
+      };
+      const session = await firstSend({
+        made: made.current, key: firstSendKey([pid, agent, account?.id, model, startMode]), create,
+        onMade: (m) => { made.current = m; upsertSession(m.session); },
+        send: async (s) => {
+          const ids = await held.upload((m, p) => conn.call(m, { ...p, deviceId: 'self' }), s.id);
+          return conn.call('session.send', { id: s.id, input: { text: text.trim(), ...(ids.length > 0 ? { attachments: ids } : {}) } });
+        },
+      });
+      made.current = null;
       // The chat takes New chat's place in the stack, so Back from it returns to the Inbox.
       swap({ name: 'chat', id: session.id });
       setText('');
+      held.clear();
       setBusy(false);
       setMode(null);
     } catch (e) {
@@ -121,7 +140,7 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
   // IDX-1370: the chip names a long local model by its short form with its tag kept (`orchid-c…GGUF:Q5_K_M`), never cut at the end.
   const modelLabel = model ? compactModelName(models.find((m) => m.id === model)?.label || model, MODEL_CHIP_MAX) : V.modelDefault;
   const modeLabel = permissionModeInfo(startMode).label;
-  const canStart = !busy && !!agent && !!text.trim();
+  const canStart = !busy && !!agent && !!text.trim() && !held.busy;
   // Start never sits greyed without a reason: one line says what is missing.
   const why = !agent ? A.noAgents : !text.trim() ? NC.needsText : null;
   const pick = (what: Picker) => setOpen(what);
@@ -165,7 +184,7 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
         </View>
         <View style={{ paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm), backgroundColor: c.background }}>
           <Composer key={focused ? 'focused' : 'idle'} value={text} onChangeText={setText} placeholder={A.firstMessagePlaceholder} onSend={() => void start()} sendEnabled={canStart} sendLabel={busy ? A.starting : A.start}
-            working={false} onStop={noop} optionsLabel={GLOSSARY.newChat} onOptions={noop} chips={boxChips} autoFocus={focused} micSlot={macVoice === false ? undefined : <VoiceMic v={voice} />} voice={voice.st.phase === 'recording' || voice.st.phase === 'working' ? <VoiceRow v={voice} /> : undefined}
+            working={false} onStop={noop} optionsLabel={ATTACH.copy.add} onOptions={() => setAttachOpen(true)} attachments={<AttachStrip items={held.items} notice={held.notice} onRemove={held.remove} />} chips={boxChips} autoFocus={focused} micSlot={macVoice === false ? undefined : <VoiceMic v={voice} />} voice={voice.st.phase === 'recording' || voice.st.phase === 'working' ? <VoiceRow v={voice} /> : undefined}
             notice={why ? <T style={[TYPE.meta, st.why, { color: c['ink-2'] }]} testID="start-why">{why}</T> : undefined} />
         </View>
       </KeyboardAvoidingView>
@@ -173,6 +192,9 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
         <T style={[TYPE.title3, { color: c['foreground-strong'] }]}>{DANGER_DIALOGS.bypass.title(DANGER_DIALOGS.bypass.scope.thisProject)}</T>
         <BypassConfirmBody onCancel={() => setConfirmBypass(false)} onConfirmed={() => { setConfirmBypass(false); rememberBypass(pid); setConfirmedTick((t) => t + 1); setMode('bypass'); }} />
       </Sheet>
+      <AttachSheet visible={attachOpen} onClose={() => setAttachOpen(false)} reads={agentReadsImages(agent)} atMax={held.items.length >= ATTACH.max}
+        onLibrary={() => { void pickers.current.library(ATTACH.max - held.items.length).then((got) => { if (got.length > 0) void held.add(got); }, (e: unknown) => held.setNotice(rpcReason(e instanceof Error ? e.message : String(e)).text)); }}
+        onCamera={() => { void pickers.current.camera().then((got) => { if (got) void held.add([got]); }, (e: unknown) => held.setNotice(rpcReason(e instanceof Error ? e.message : String(e)).text)); }} />
       <MenuSheet visible={open !== null} onClose={() => setOpen(null)} testID="new-chat-sheet" title={NC.choose(open === 'project' ? N.project : open === 'agent' ? A.agent : open === 'model' ? V.model : A.mode)} items={menuItems} />
     </Screen>
   );

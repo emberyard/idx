@@ -48,8 +48,9 @@ try {
   await host.call('session.send', { id: a.id, input: { text: 'edit apps/host/a.ts' } });
   const sa = await until('labels of A', async () => { const s = await get(a.id); return s?.labels?.did ? s : null; }, 20_000).catch(() => null);
   check('A: ticket from the branch, branch, area and files read by the host', !!sa && sa.labels.ticket === 'IDX-123' && sa.labels.branch === 'feat/IDX-123-sidebar' && sa.labels.areas?.[0] === 'apps/host' && sa.labels.did.files === 1, sa?.labels);
-  const ta = await until('title prefix', async () => { const s = await get(a.id); return s?.title.startsWith('IDX-123 · ') ? s : null; }, 10_000).catch(() => null);
-  check('A: the automatic title took the ticket prefix, still auto-local', !!ta && ta.titleSource === 'auto-local', ta && { title: ta.title, source: ta.titleSource });
+  await hold('A: an automatic title never gets the ticket', async () => !(await get(a.id))?.title.includes('IDX-123'), 2500);
+  const ta = await get(a.id);
+  check('A: the automatic title has no ticket prefix, still auto-local', !!ta && ta.titleSource === 'auto-local' && !ta.title.includes('IDX-123'), ta && { title: ta.title, source: ta.titleSource });
 
   const b = await host.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'personal' });
   await host.call('session.rename', { id: b.id, title: 'My own name' });
@@ -96,9 +97,9 @@ try {
   if (input) {
     const type = async (q) => { await C.eval(`(() => { const i = document.querySelector('input[aria-label="Search projects, chats and commands"]'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, ${JSON.stringify(q)}); i.dispatchEvent(new Event('input', { bubbles: true })); })()`); await sleep(500); return C.eval(`[...document.querySelectorAll('[role=option]')].map((o) => o.innerText.replace(/\\s+/g, ' ').trim())`); };
     const t1 = await type('ticket:idx-123');
-    check('⌘K ticket:idx-123 lists both chats of that ticket and nothing else', t1.length === 2 && t1.some((x) => /My own name/.test(x)) && t1.some((x) => /IDX-123 · /.test(x)), t1);
+    check('⌘K ticket:idx-123 lists both chats of that ticket and nothing else', t1.length === 2 && t1.some((x) => /My own name/.test(x)) && t1.some((x) => x.includes(ta.title)), t1);
     const t2 = await type('label:apps/host');
-    check('⌘K label:apps/host lists only the chat that changed that area', t2.length === 1 && /IDX-123 · /.test(t2[0]), t2);
+    check('⌘K label:apps/host lists only the chat that changed that area', t2.length === 1 && t2[0].includes(ta.title), t2);
   } else check('⌘K opens for the filter check', false);
   host.close();
 } catch (err) {

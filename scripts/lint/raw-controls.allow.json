@@ -114,12 +114,6 @@
     "reason": "Project target rows are radio choices with a folder mark. The kit Radio disc would replace that mark."
   },
   {
-    "path": "apps/renderer/src/panel/BrowserSideTabs.tsx",
-    "what": "button",
-    "count": 1,
-    "reason": "Side tabs carry a close control and a drag id the Tabs kit does not take."
-  },
-  {
     "path": "apps/renderer/src/panel/BrowserViewConsole.tsx",
     "what": "button",
     "count": 1,

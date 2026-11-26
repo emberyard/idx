@@ -313,6 +313,11 @@ export const UsageWindow = z.object({
   covered: z.boolean().optional(),
   /** IDX-364: when the rejection was reported (epoch ms); a rejection with no reset time expires from here. */
   statusAt: Timestamp.optional(),
+  /**
+   * When THIS window's figure was last reported (epoch ms). A report that names other windows only does not move it, so a window kept
+   * from an older report shows its own age. Absent on figures stored before it was tracked (the account's `updatedAt` stands in).
+   */
+  at: Timestamp.optional(),
 });
 export type UsageWindow = z.infer<typeof UsageWindow>;
 /** IDX-747: the last attempt to read an account's usage (event, poll or Re-check). `reportedAt` = when the figures were measured; a failure keeps the old figures. */

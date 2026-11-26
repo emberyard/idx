@@ -561,6 +561,12 @@ export const QUICK_CHAT_ID_LENGTH = 6;
 export const QUICK_CHAT_FOLDER_WORDS = 5;
 export const QUICK_CHAT_FOLDER_SLUG_MAX = 40;
 /**
+ * How much of a first message a new chat's folder name can use: only the first few words ever reach the name, so a window, a phone or the
+ * host passes at most this many characters (cut on a whole character, never inside an emoji or a letter with its accent). The message
+ * itself is sent whole, never through this.
+ */
+export const NAME_HINT_CHARS = 200;
+/**
  * IDX-180 chat naming. A chat's title is SHORT and clean, never the user's sentence. Order of authority: the user's
  * rename ('user') > the CLI's own generated title ('cli', read for free from its transcript, never a model call of
  * ours) > a title cleaned locally from the first message ('auto-local'). The full text stays in `titleFull` for tooltips.
@@ -576,6 +582,11 @@ export const CHAT_TITLE = {
   ellipsis: '…',
   /** The full (uncut) cleaned text kept for the tooltip and the rename field. */
   fullMaxChars: 300,
+  /**
+   * Only the start of a message is read for its title (after code fences are taken out). A first message can be hundreds of
+   * thousands of characters (a log, minified JSON); every title step after this cut is bounded, so it never holds up the host.
+   */
+  readMaxChars: 4_000,
   /** Nothing usable in the first message: the chat is named for what it carried. */
   imageOnly: 'Image chat',
   screenshotOnly: 'Screenshot',
@@ -1222,12 +1233,19 @@ export const SEND_LATENCY = {
   startingAfterMs: 400,
   /** A host row stamped this much earlier than the window's copy is not that copy's row. */
   echoSkewMs: 10_000,
+  /** The phone's own limit: one message travels in one frame (`PHONE_REMOTE.limits.maxFrameBytes`, 1 MB, up to 4 bytes a character). */
+  phoneMaxChars: 200_000,
   copy: {
     sending: 'Sending…',
     starting: (cli: string) => `Starting ${cli}…`,
     /** Open Antigravity: the chat view comes when its terminal has started; until then the Start card says so at once. */
     startingAntigravity: 'Starting Antigravity in a terminal…',
     failed: 'Not sent',
+    /** A schema or validation failure on a send, said plainly; the technical text stays in the log. */
+    refused: 'The app could not take that message. Try again, or send it in smaller parts.',
+    /** A message with no text (only spaces) and no picture: refused by the host for every caller (window, phone, tools). */
+    blank: 'There is nothing to send: the message is empty.',
+    phoneTooLong: (max: number): string => `That message is too long to send from the phone (over ${max.toLocaleString('en-US')} characters). Send it in smaller parts.`,
     retry: 'Retry',
     retryHint: 'Send the messages that did not go, in order',
     edit: 'Edit',
@@ -2625,8 +2643,8 @@ export const ACTION_COPY = {
 
 /**
  * IDX-565 (Rahul, 27 Oct): Pop out is never a header button (a stray click opened a window). The right panel header has one
- * menu, right after its tabs and away from Maximize / Close, holding Pop out (for what the tab shows; left out when there is
- * nothing to pop out), Maximize / Restore and Close. The row label is the app-wide `ACTION_COPY.popOut`; the hover text says what goes.
+ * menu, right after its tabs and away from Expand / Close, holding Pop out (for what the tab shows; left out when there is
+ * nothing to pop out), Expand / Restore and Close. The row label is the app-wide `ACTION_COPY.popOut`; the hover text says what goes.
  */
 /** ticket 1247 r2: every right-panel tab's empty state: one sentence of what the tab is for, and one action that fills it. */
 export const PANEL_EMPTY = {
@@ -2659,8 +2677,6 @@ export const PANEL_MENU = {
   /** ticket 1247 r2: how long the Opened tab glows after an open from the chat brought it to the front (ms). */
   openedFlashMs: 1600,
   moreTabsLabel: 'More panel tabs',
-  maximize: 'Maximize panel',
-  restore: 'Restore panel',
   close: 'Close panel',
   /** R2-64: the way back to the chat when the panel took its place (a window under `LAYOUT.rightPanel.splitMinWindow`). */
   backToChat: 'Chat',
@@ -2744,10 +2760,14 @@ export const PANES = {
     menu: (pane: string): string => `${pane} menu`,
     close: (pane: string): string => `Close ${pane}`,
     closeTab: (tab: string): string => `Close ${tab}`,
-    enlarge: 'Enlarge',
-    shrink: 'Back to tiles',
-    /** Enlarge does nothing with one panel open (it already fills the area), so it is dimmed and says why. */
-    enlargeAlone: 'Nothing to enlarge: this is the only panel open',
+    /** The two-arrow button in each pane header (and its menu row, ⌘⇧J, Esc): the panel covers the chat (the sidebar stays), then the split comes back at its old width. */
+    expand: 'Expand',
+    restore: 'Restore',
+    expandHint: 'Expand: cover the chat with the panel',
+    restoreHint: 'Restore: back beside the chat',
+    /** Expand changes nothing here, so it is dimmed and says why. */
+    expandNarrow: 'The panel already covers the chat in a window this narrow',
+    expandColumns: 'Not while chats are side by side',
     newPage: 'New page',
     newTerminal: 'New terminal',
     divider: (a: string, b: string): string => `Resize ${a} and ${b}`,
@@ -2864,21 +2884,14 @@ export const CHAT_INFO = {
     notReported: (cli: string): string => `Not reported by ${cli}.`,
     /** IDX-1259: a key-billed account has no plan limits; the section says how it is billed instead of "not reported". */
     payPerUse: 'Pay per use',
-    /** IDX-1403: the figure at the right of a Limits row. The window and its reset are the line under it ("Weekly limit · Resets Fri 3:30"). */
-    left: (pct: number): string => `${pct}% left`,
     switchAccount: 'Switch account',
     resets: (when: string): string => `Resets ${when}`,
-    reached: 'Limit reached',
-    /** ticket 1505: an old reading says how old it is, instead of passing for current. `age` is "2d ago". */
-    readAgo: (age: string): string => `Read ${age}`,
     /** ticket 1505: accounts with no plan figure fold into this one line; each one's reason is on hover. */
     quietLine: (n: number): string => `${n} more: no plan limit to show`,
     open: 'Every account',
     openHelp: 'Limits of every account on this Mac',
     /** The fold that holds every account this chat does not use: what matters, counted. */
     others: (room: number, spent: number, quiet: number): string => [room > 0 ? `${room} with room` : null, spent > 0 ? `${spent} at limit` : null, quiet > 0 ? `${quiet} no figure` : null].filter(Boolean).join(' \u00b7 '),
-    /** One way to say a reset in Details: always "in …"; the exact day and time are on hover. */
-    resetsIn: (mins: number): string => (mins < 60 ? `in ${Math.max(1, mins)} min` : mins < 48 * 60 ? `in ${Math.round(mins / 60)} h` : `in ${Math.round(mins / (24 * 60))} days`),
   },
   used: {
     tools: 'Tools', servers: 'Tool servers', files: 'Instruction files', agents: 'Helpers',
@@ -4897,7 +4910,7 @@ export const CHAT_LABELS = {
   ticketSource: '(?<![A-Za-z0-9_])([A-Z][A-Z0-9]{1,9})-(\\d{1,6})(?![A-Za-z0-9_])',
   /** Prefixes that look like a ticket but are not (UTF-8, SHA-256, ISO-8601 ...). Upper case. */
   notTickets: ['UTF', 'SHA', 'ISO', 'MD', 'AES', 'RSA', 'HTTP', 'HTTPS', 'TLS', 'SSL', 'TCP', 'UDP', 'IPV', 'RFC', 'CVE', 'CWE', 'ES', 'ECMA', 'GPT', 'WCAG', 'MP', 'ARM', 'WIN', 'COVID', 'SSH', 'EC', 'BASE', 'BLAKE', 'PBKDF', 'HS', 'RS', 'ED', 'IEEE', 'ANSI', 'DDR', 'USB', 'PDF', 'CSS', 'HTML', 'JSON', 'NODE', 'PYTHON', 'GEMINI', 'CLAUDE', 'OPUS', 'SONNET', 'HAIKU', 'GROK', 'GLM', 'QWEN'] as readonly string[],
-  /** How many of the person's first asks are read for a ticket (after the title and the branch). */
+  /** How many of the person's first asks are read (the first ones are always kept beside the newest). */
   firstAsks: 3,
   /** Newest messages read for files and PR links (the first asks are always read). A bound, so a huge chat costs the same as a big one. */
   scanMessages: 400,
@@ -4913,8 +4926,6 @@ export const CHAT_LABELS = {
   debounceMs: 1500,
   /** Longest git call. */
   gitTimeoutMs: 2000,
-  /** The title prefix of an automatic title: "IDX-702 · Fix the thing". */
-  titleJoiner: ' · ',
   /** ⌘K: `label:` matches any label word (ticket, branch, area, CLI, PR); `ticket:` matches the ticket. */
   filters: { label: 'label', ticket: 'ticket' },
   copy: {
@@ -9007,12 +9018,7 @@ export const BROWSER_LOAD = {
     closedMany: (n: number) => `Closed ${n} ${n === 1 ? 'tab' : 'tabs'}`,
     undo: 'Undo',
     fileHelp: 'A file on this Mac',
-    /** IDX-659: site tabs as a list down the side (remembered per project). IDX-1516: one ticked row in the toolbar's More menu. */
-    sideTabs: 'Tabs at the side',
-    sideList: 'Site tabs',
-    /** IDX-1516: the divider between the side list and the page (drag, arrow keys; double-click resets). */
-    resizeSideList: 'Resize the tab list',
-    /** IDX-659: per-project Browser layout memory (side tabs, full width), a per-viewer convenience in localStorage. */
+    /** IDX-659: per-project Browser layout memory (full width), a per-viewer convenience in localStorage. */
     layoutStorageKey: 'idx.browser.layout.v1',
   },
   start: {
@@ -9092,7 +9098,7 @@ export const SHORTCUTS = [
   { id: 'sidebar.toggle', keys: ['mod+b'], label: 'Toggle sidebar', scope: 'app', menu: 'view', menuLabel: 'Toggle Sidebar', command: 'toggle-sidebar' },
   { id: 'panel.toggle', keys: ['mod+j'], label: 'Toggle right panel', scope: 'app', menu: 'view', menuLabel: 'Toggle Right Panel', command: 'toggle-panel' },
   // Audit Later: the panel takes the chat column's width (the chat stays mounted); again restores. Opens a closed panel.
-  { id: 'panel.maximize', keys: ['mod+shift+j'], label: 'Maximize or restore the right panel', scope: 'app', menu: 'view', menuLabel: 'Maximize Right Panel', command: 'maximize-panel' },
+  { id: 'panel.maximize', keys: ['mod+shift+j'], label: 'Expand the panel over the chat, or restore it', scope: 'app', menu: 'view', menuLabel: 'Expand Panel', command: 'maximize-panel' },
   // Ticket 530: one shortcut per right-panel tab, listed under View ▸ Right Panel. ⌃⌘1…5 are free in the app (⌘1…9 switch projects).
   { id: 'panel.files', keys: ['ctrl+mod+1'], label: 'Show Files', scope: 'app', menu: 'view', menuLabel: 'Files', command: 'panel-files' },
   { id: 'panel.browser', keys: ['ctrl+mod+2'], label: 'Show Browser', scope: 'app', menu: 'view', menuLabel: 'Browser', command: 'panel-browser' },
@@ -10625,6 +10631,8 @@ export const SHELL_MODE = {
     firstUseRun: 'Run it',
     firstUseCancel: 'Cancel',
     needsChat: 'Send a first message to start this chat, then ! commands run here.',
+    /** A command over `commandMaxChars`: refused before it is sent, with the limit in words. */
+    tooLong: (chars: number, max: number) => `This command is ${chars.toLocaleString('en-US')} characters long. A command can be at most ${max.toLocaleString('en-US')}; put a long script in a file and run that.`,
     /** IDX-1183 (UX-28): the inline way out of that dead end. */
     sendAsMessage: 'Send as message',
     toolbarHint: 'The agent reads the output with your next message',
@@ -10672,6 +10680,8 @@ export const DRAFT_EDIT = {
     couldNotOpen: "Couldn't open the editor",
     couldNotOpenDetail: 'Pick another in Settings \u25b8 Chats \u25b8 Links and files, or the text stays here.',
     fileGone: 'The file was removed, so editing ended.',
+    /** A draft over `maxChars`: said before trying, the text stays in the box. */
+    tooLong: (chars: number, max: number) => `This draft is ${chars.toLocaleString('en-US')} characters long. The editor takes at most ${max.toLocaleString('en-US')}, so the text stays here.`,
   },
 } as const;
 
@@ -12436,6 +12446,8 @@ export const ACCOUNTS = {
     canDoLine: (can: string, cannot: string, unsure: string) => [can && `Can: ${can}.`, cannot && `Cannot: ${cannot}.`, unsure && `Not confirmed: ${unsure}.`].filter(Boolean).join(' '),
     reveal: 'Show', hide: 'Hide', copy: 'Copy',
     asLastReported: (when: string) => `as last reported ${when}`,
+    /** One window in the account panel: "This week 81% used, resets Fri 03:30" (+ the reading's age when old). */
+    usageLine: (name: string, figure: string, reset: string | null, age: string | null) => `${name} ${figure}${reset ? `, resets ${reset}` : ''}${age ? ` (${age})` : ''}`,
     modelsLine: (n: number, when: string) => `${n} ${n === 1 ? 'model' : 'models'}, listed ${when}`,
     usedByLine: (projects: number, chats: number, last: string | undefined) =>
       `${projects} ${projects === 1 ? 'project' : 'projects'}, ${chats} ${chats === 1 ? 'chat' : 'chats'}${last ? `, last used ${last}` : ''}`,
@@ -12444,7 +12456,8 @@ export const ACCOUNTS = {
       heading: 'Connected accounts at a glance',
       payPerToken: 'Pay per token',
       notReported: 'Not reported',
-      left: (percent: number, window: string) => `${percent}% of ${window} left`,
+      /** The window that binds first, named ("This week: 19% left", "5-hour window: 4% left"). */
+      left: (percent: number, window: string) => `${window}: ${percent}% left`,
       sharesWith: (other: string) => `shares usage with ${other}`,
       defaultFor: (agent: string) => `default for ${agent} chats`,
     },
@@ -15475,21 +15488,6 @@ export const STATUS_STRIP = {
 export const PHONE_ENTRY = {
   label: 'Use IDX from your iPhone',
   scan: 'Open IDX on your iPhone and scan this.',
-  /** Shown only while no phone is paired; names the iPhone app of this Mac's channel (the Nightly Mac pairs with IDX Nightly). */
-  getApp: (nightly: boolean): string => `No app yet? ${nightly ? 'IDX Nightly' : 'IDX Remote'} is on TestFlight.`,
-  /** Review D-11: phone access is on and its listener is still starting (or the code is being made): never a wrong state meanwhile. */
-  starting: 'Starting…',
-  /** Review D-12: the sheet's own words for these, naming the one control it has ("Phone settings"), never one it does not show. */
-  needsFind: 'Finding on this Wi-Fi is off, so a phone here cannot reach this Mac. Turn it on in Phone settings.',
-  needsAddress: 'This Mac has no address your phone can open yet. Connect it to Wi-Fi, or set up Tailscale in Phone settings.',
-  listening: 'Listening on this Wi-Fi',
-  paired: (names: string): string => `Paired: ${names}`,
-  /**
-   * IDX-1365: one line per paired phone, so an old pairing never reads as the phone in your hand ("iPhone · paired 26d ago · last seen
-   * 3d ago"). Ages are `formatAge`'s short form; 'now' reads "just now".
-   */
-  pairedRow: (name: string, paired: string, seen: string | null): string =>
-    `${name} · paired ${paired === 'now' ? 'just now' : `${paired} ago`} · ${seen === null ? 'not connected yet' : `last seen ${seen === 'now' ? 'just now' : `${seen} ago`}`}`,
   pending: 'Waiting for this iPhone to finish pairing.',
   cannotConnect: 'Paired without encryption (for example copied from the regular IDX app). It cannot connect while unencrypted home Wi-Fi is off. Scan the QR code on that iPhone to pair it again.',
   /**
@@ -15504,14 +15502,45 @@ export const PHONE_ENTRY = {
     full: 'too many phones are paired. Remove one in Phone settings first.',
     failed: 'the pairing did not finish. Scan the code again.',
   }[reason]}`,
-  pairAnother: 'Pair another',
-  off: 'Phone access is off on this Mac.',
-  turnOn: 'Turn on',
-  settings: 'Phone settings',
-  working: 'Making a code…',
-  /** The one quiet status line under the QR. */
-  status: (state: string, minutes: number | null): string => (minutes === null ? state : `${state} · code expires in ${minutes} min`),
-  done: 'Done',
+} as const;
+
+/**
+ * Settings ▸ Phone is the one home for devices: the paired devices first (connected now, or when last seen; Remove ends a device's connection at
+ * once), then adding one, then how devices reach this Mac in plain words; the rest of the phone settings fold below, unchanged.
+ */
+export const DEVICES = {
+  lead: 'Phones that can follow and answer your chats. Nothing can connect until you pair it here.',
+  listTitle: 'Paired devices',
+  none: 'No device paired yet.',
+  /** What kind of device a pairing is: the iPhone app says what it is when it pairs; a phone's browser or an older pairing does not. */
+  kind: { app: 'iPhone app', other: 'Phone' },
+  connectedNow: 'Connected now',
+  lastSeen: (age: string): string => (age === 'now' ? 'Last seen just now' : `Last seen ${age} ago`),
+  never: 'Not connected yet',
+  /** A pairing not seen for this many days gets the amber note; nothing is ever removed on its own. */
+  staleAfterDays: 14,
+  stale: (days: number): string => `Not seen for ${days} days. Remove it if you no longer use it.`,
+  rename: 'Rename',
+  renameNotYet: 'Renaming a device is not possible yet.',
+  remove: 'Remove',
+  removeHelp: 'Ends its connection at once and deletes its key. It must be paired again to come back.',
+  addTitle: 'Add a device',
+  steps: (nightly: boolean): readonly string[] => [
+    `Get ${nightly ? 'IDX Nightly' : 'IDX Remote'} from TestFlight on the phone, or open the address in its browser.`,
+    'Make sure the phone can reach this Mac: the same Wi-Fi, or Tailscale on both.',
+    'Scan the code. It works once and expires in 10 minutes.',
+  ],
+  /** With finding on and a phone paired, a new phone asks to pair by itself; the code is in the settings below. */
+  findPairs: 'A new phone on this Wi-Fi finds this Mac and asks to pair. A code is under Advanced in the settings below.',
+  howTitle: 'How devices reach this Mac',
+  how: [
+    { id: 'tailscale', name: 'Tailscale', text: 'Encrypted, only your own devices, works away from home. Recommended.' },
+    { id: 'sealed', name: 'Home Wi-Fi, encrypted', text: 'Works only on the same network. Each phone has its own key.' },
+    { id: 'lan', name: 'Home Wi-Fi, unencrypted', text: 'Anyone on the network could read the traffic. Off unless you turn it on.' },
+  ] as const,
+  inUse: 'In use now',
+  more: 'Connection, alerts and phone settings',
+  alertsTitle: 'Alerts on each device',
 } as const;
 
 export const SIDEBAR_FOOTER = {

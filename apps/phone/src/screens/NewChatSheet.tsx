@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, permissionModeDescription, permissionModeInfo, phoneStartMode, type PhoneKind, type PhoneMode } from '@idx/protocol/config';
-import { bypassAskNeeded, bypassFlag, rememberBypass } from '@idx/phone-core';
+import { bypassAskNeeded, bypassFlag, firstSend, firstSendKey, rememberBypass, rpcReason, type FirstSendMade } from '@idx/phone-core';
+import type { Session } from '@idx/protocol/schemas';
+import { nameHintOf } from '@idx/protocol/name-hint';
+import { SEND_LATENCY } from '@idx/protocol/config';
 import { modelQueryRank } from '@idx/protocol/model-search';
 import { BrandIcon } from '../parts/ui';
 import { go, hrefOf, loadSafety, useConn } from '../app';
@@ -77,12 +80,15 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
   const modes = PHONE_REMOTE.modes.filter((m) => pid || m !== 'bypass');
   const ready = !busy && !!agent && text.trim() !== '' && (pid ? !needsConfirm(mode) : allowNone && mode !== 'bypass');
 
+  // A first send that failed keeps the chat it made; the next tap sends into it (never a second chat or folder).
+  const made = useRef<FirstSendMade<Session> | null>(null);
   const start = async () => {
     if (!ready || !agent) return;
+    if (text.length > SEND_LATENCY.phoneMaxChars) { setError(SEND_LATENCY.copy.phoneTooLong(SEND_LATENCY.phoneMaxChars)); return; }
     setBusy(true);
     setError(null);
     try {
-      const session = pid ? await conn.call('session.create', {
+      const create = async (): Promise<Session> => (pid ? conn.call('session.create', {
         projectId: pid, kind: agent, permissionMode: mode,
         ...bypassFlag(mode),
         ...(account ? { profileId: account.id } : {}),
@@ -91,13 +97,17 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
         kind: agent, permissionMode: mode,
         ...(account ? { profileId: account.id } : {}),
         ...(model ? { model } : {}),
-        firstPrompt: text.trim(),
-      })).session;
-      upsertSession(session);
-      await conn.call('session.send', { id: session.id, input: { text: text.trim() } });
+        firstPrompt: nameHintOf(text),
+      })).session);
+      const session = await firstSend({
+        made: made.current, key: firstSendKey([pid, agent, account?.id, model, mode]), create,
+        onMade: (m) => { made.current = m; upsertSession(m.session); },
+        send: (s) => conn.call('session.send', { id: s.id, input: { text: text.trim() } }),
+      });
+      made.current = null;
       go({ name: 'chat', id: session.id }, true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(rpcReason(e instanceof Error ? e.message : String(e)).text);
       setBusy(false);
     }
   };

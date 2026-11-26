@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, permissionModeDescription, phoneStartMode, type PhoneKind, type PhoneMode } from '@idx/protocol/config';
-import { bypassAskNeeded, bypassFlag, rememberBypass } from '@idx/phone-core';
+import { accountFor as coreAccountFor, bypassAskNeeded, bypassFlag, firstSend, firstSendKey, phoneTooLong, rememberBypass, rpcReason, type FirstSendMade } from '@idx/phone-core';
 import { BrandIcon } from '../parts/ui';
-import type { Profile } from '@idx/protocol/schemas';
+import type { Profile, Session } from '@idx/protocol/schemas';
 import { go, loadSafety, useConn } from '../app';
 import { upsertSession, usePhone } from '../store';
 import { BypassOnce, BypassSheet, Header, ModeMark, bypassNoticeDismissed, dismissBypassNotice } from '../parts/ui';
@@ -18,9 +18,8 @@ const KINDS = new Set<string>(PHONE_REMOTE.kinds);
 
 /** The account a phone starts a chat with: the CLI's first account that is not billed per token (else its first). */
 export function accountFor(profiles: readonly Profile[], kind: PhoneKind): Profile | undefined {
-  // Ticket 1384: never an account whose agent is missing or broken on the Mac (the host marks it).
-  const mine = profiles.filter((p) => p.provider === kind && !String(p.kind ?? '').startsWith('antigravity') && p.available !== false);
-  return mine.find((p) => !p.metered) ?? mine[0];
+  // IDX-1529: the one rule in phone-core (ticket 1384: never an account whose agent is missing or switched off on the Mac).
+  return coreAccountFor(profiles, kind);
 }
 
 /** The CLIs this Mac has an account for, in the desktop's order, that a phone may start. */
@@ -63,19 +62,28 @@ function NewChatV1({ projectId }: { projectId: string }) {
   const [error, setError] = useState<string | null>(null);
   const agent = kind ?? agents[0] ?? null;
 
+  // A first send that failed keeps the chat it made; the next tap sends into it (never a second chat).
+  const made = useRef<FirstSendMade<Session> | null>(null);
   const start = async () => {
     if (!agent || !text.trim()) return;
     if (!projectId) { setError(PHONE_WEB.copy.newChatEmpty.pickProject); return; }
+    // IDX-1529: as in the New chat sheet: too long for the phone is said before a chat is made.
+    const tooLong = phoneTooLong(text.trim());
+    if (tooLong) { setError(tooLong); return; }
     const account = accountFor(profiles, agent);
     setBusy(true);
     setError(null);
     try {
-      const session = await conn.call('session.create', { projectId, kind: agent, permissionMode: mode, ...bypassFlag(mode), ...(account ? { profileId: account.id } : {}) });
-      upsertSession(session);
-      await conn.call('session.send', { id: session.id, input: { text: text.trim() } });
+      const session = await firstSend({
+        made: made.current, key: firstSendKey([projectId, agent, account?.id, mode]),
+        create: () => conn.call('session.create', { projectId, kind: agent, permissionMode: mode, ...bypassFlag(mode), ...(account ? { profileId: account.id } : {}) }),
+        onMade: (m) => { made.current = m; upsertSession(m.session); },
+        send: (s) => conn.call('session.send', { id: s.id, input: { text: text.trim() } }),
+      });
+      made.current = null;
       go({ name: 'chat', id: session.id }, true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(rpcReason(e instanceof Error ? e.message : String(e)).text);
       setBusy(false);
     }
   };

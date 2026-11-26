@@ -24,6 +24,8 @@ afterEach(() => { cleanup(); usePrs.setState({ byChat: {}, fixSentAt: {} }); use
 
 const putFailing = () => putPr('s', { pr: { number: 894, state: 'OPEN', checks: 'failing', draft: false, url: 'https://github.com/o/r/pull/894' } as PrInfo, checks: [{ name: 'build', workflow: 'CI', state: 'FAIL', bucket: 'fail', link: '', startedAt: null, completedAt: null }] as PrCheck[], loaded: true });
 const labelsOf = [REVIEW.copy.review, REVIEW.copy.card.rerunFailed, REVIEW.copy.card.sendFailure];
+/** IDX-1529: what the card draws: no Re-run failed checks (`pr.rerunFailed` is on the phone's never-call list, the Mac refused every tap). */
+const drawn = [REVIEW.copy.review, REVIEW.copy.card.sendFailure];
 
 describe('action rows at 375 pt', () => {
   it('the failing pull request draws every label in full, with the send last on its own line', async () => {
@@ -33,7 +35,8 @@ describe('action rows at 375 pt', () => {
     const row = await view.findByTestId('ship-actions');
     fireEvent(row, 'layout', { nativeEvent: { layout: { width: 375, height: 120, x: 0, y: 0 } } });
     // The rendered Text is never clamped to one line, so a long label wraps inside its button.
-    for (const label of labelsOf) expect(within(row).getByText(label).props.numberOfLines).toBeUndefined();
+    for (const label of drawn) expect(within(row).getByText(label).props.numberOfLines).toBeUndefined();
+    expect(within(row).queryByText(REVIEW.copy.card.rerunFailed)).toBeNull();
     const plan = planActions([
       { id: 'review', label: REVIEW.copy.review },
       { id: 'rerun', label: REVIEW.copy.card.rerunFailed },
@@ -62,7 +65,7 @@ describe('action rows at 375 pt', () => {
         { id: 'send', label: REVIEW.copy.card.sendFailure, primary: true },
       ], 311, MAX_SCALE);
       expect(capped.rows).toEqual([['review'], ['rerun'], ['send']]);
-      for (const label of labelsOf) expect(within(row).getByText(label)).toBeTruthy();
+      for (const label of drawn) expect(within(row).getByText(label)).toBeTruthy();
       expect(within(row).queryByText(REVIEW.copy.card.moreActions)).toBeNull();
     } finally { spy.mockRestore(); }
   });

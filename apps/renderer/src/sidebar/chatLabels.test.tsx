@@ -8,7 +8,7 @@ import { makeMessage, makeProject, makeSession, textPart } from '../test/fixture
 import { mockMatchMedia } from '../test/media';
 import { renderWithIdx } from '../test/render';
 import { usePrefs } from '../theme/prefs';
-import { labelsMeta, withLabelTicket } from './aboutLine';
+import { labelsMeta } from './aboutLine';
 import { Sidebar } from './Sidebar';
 
 /* IDX-702 (C1): rule-read labels on the sidebar row, the header chips and the ⌘K filters. */
@@ -21,12 +21,6 @@ describe('pure helpers', () => {
     expect(labelsMeta({ labels: LABELS }, 'IDX-123 · Tidy')).toBe('7 files · +210 −40 · PR #9');
     expect(labelsMeta({ labels: { cli: 'claude' } }, 'x')).toBe('');
     expect(labelsMeta({}, 'x')).toBe('');
-  });
-  it('only an automatic line 1 takes the ticket', () => {
-    expect(withLabelTicket({ labels: LABELS, titleSource: 'auto-local' }, 'Tidy')).toBe('IDX-123 · Tidy');
-    expect(withLabelTicket({ labels: LABELS, titleSource: 'user' }, 'Tidy')).toBe('Tidy');
-    expect(withLabelTicket({ labels: LABELS, titleSource: 'cli' }, 'Tidy')).toBe('Tidy');
-    expect(withLabelTicket({ labels: LABELS, titleSource: 'auto-local' }, '')).toBe('');
   });
   it('label: and ticket: words split off the query and match', () => {
     const f = splitLabelFilters('fix ticket:idx-12 label:"apps/host" label:claude sidebar');

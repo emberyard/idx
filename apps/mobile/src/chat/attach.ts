@@ -13,11 +13,14 @@ import { PHONE_REMOTE } from '@idx/protocol/config';
 export const ATTACH = {
   longEdge: 2048,
   quality: 0.8,
+  /** IDX-1528: the sheet that holds the rows is a native modal; the system picker is shown only after it has gone (a picker asked for in the same breath is dropped by iOS). */
+  sheetCloseMs: 400,
   max: PHONE_REMOTE.attachments.maxPerMessage,
   copy: {
     library: 'Photo library',
     camera: 'Take photo',
     options: 'Chat options',
+    add: 'Add a picture',
     noImages: 'This agent cannot read images',
     remove: 'Remove picture',
     uploading: 'Sending picture',
@@ -44,14 +47,19 @@ export interface Pickers {
 }
 const asPicked = (a: { uri: string; width: number; height: number }): Picked => ({ uri: a.uri, width: a.width, height: a.height });
 
+/** Waits until the "+" sheet is gone from the screen. */
+export const afterSheetCloses = (ms: number = ATTACH.sheetCloseMs): Promise<void> => new Promise((done) => { setTimeout(done, ms); });
+
 const realPickers: Pickers = {
   async library(limit) {
+    await afterSheetCloses();
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) throw new Error(ATTACH.copy.libraryDenied);
     const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: limit > 1, selectionLimit: Math.max(1, limit), quality: 1, exif: false });
     return r.canceled ? [] : r.assets.map(asPicked);
   },
   async camera() {
+    await afterSheetCloses();
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) throw new Error(ATTACH.copy.cameraDenied);
     const r = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 1, exif: false });
@@ -106,4 +114,61 @@ export function useAttachments(o: { call: AttachmentPutCall; sessionId: string; 
   const clear = useCallback(() => { setItems([]); setNotice(null); }, []);
   const ready = items.filter((i) => i.status === 'ready' && i.id).map((i) => i.id as string);
   return { items, notice, setNotice, add, remove, clear, ids: ready, busy: items.some((i) => i.status === 'working'), failed: items.find((i) => i.status === 'error')?.error ?? null };
+}
+
+/**
+ * IDX-1528: pictures on a New chat. There is no chat on the Mac yet (and a draft makes nothing until Start), so the pictures are chosen and shrunk
+ * here and only put on the Mac, one by one, once the chat exists: `upload` returns the ids for the first message. A picture already put into a
+ * chat is kept by id, so a failed first send that is tried again never puts it twice.
+ */
+export function useHeldPictures(o: { prepare?: Prepare } = {}) {
+  const [items, setItems] = useState<AttachItem[]>([]);
+  const [notice, setNotice] = useState<string | null>(null);
+  const counter = useRef(0);
+  const live = useRef(items);
+  live.current = items;
+  const bytes = useRef(new Map<string, Uint8Array>());
+  const sent = useRef(new Map<string, { sessionId: string; id: string }>());
+  const cfg = useRef(o);
+  cfg.current = o;
+
+  const patch = (key: string, over: Partial<AttachItem>) => setItems((cur) => cur.map((i) => (i.key === key ? { ...i, ...over } : i)));
+  const add = useCallback(async (picked: readonly Picked[]) => {
+    const room = ATTACH.max - live.current.length;
+    if (room <= 0) { setNotice(ATTACH.copy.tooMany(ATTACH.max)); return; }
+    setNotice(picked.length > room ? ATTACH.copy.tooMany(ATTACH.max) : null);
+    const take = picked.slice(0, room).map((p) => ({ p, key: `h${counter.current += 1}` }));
+    setItems((cur) => [...cur, ...take.map(({ p, key }): AttachItem => ({ key, uri: p.uri, status: 'working' }))]);
+    await Promise.all(take.map(async ({ p, key }) => {
+      try {
+        const prep = await (cfg.current.prepare ?? prepareImage)(p);
+        bytes.current.set(key, prep.bytes);
+        patch(key, { uri: prep.uri, status: 'ready' });
+      } catch (e) {
+        patch(key, { status: 'error', error: attachmentErrorWords(e) });
+      }
+    }));
+  }, []);
+  const remove = useCallback((key: string) => { bytes.current.delete(key); sent.current.delete(key); setItems((cur) => cur.filter((i) => i.key !== key)); setNotice(null); }, []);
+  const clear = useCallback(() => { bytes.current.clear(); sent.current.clear(); setItems([]); setNotice(null); }, []);
+  /** Puts every ready picture on the Mac for this chat, in order, and returns their ids. A failure throws the plain sentence (an Error). */
+  const upload = useCallback(async (call: AttachmentPutCall, sessionId: string): Promise<string[]> => {
+    const ids: string[] = [];
+    for (const it of live.current) {
+      if (it.status !== 'ready') continue;
+      const done = sent.current.get(it.key);
+      if (done && done.sessionId === sessionId) { ids.push(done.id); continue; }
+      const b = bytes.current.get(it.key);
+      if (!b) continue;
+      try {
+        const r = await putPhoneImage(call, { sessionId, bytes: b });
+        sent.current.set(it.key, { sessionId, id: r.id });
+        ids.push(r.id);
+      } catch (e) {
+        throw new Error(attachmentErrorWords(e));
+      }
+    }
+    return ids;
+  }, []);
+  return { items, notice, setNotice, add, remove, clear, upload, busy: items.some((i) => i.status === 'working'), count: items.filter((i) => i.status === 'ready').length, failed: items.find((i) => i.status === 'error')?.error ?? null };
 }

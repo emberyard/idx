@@ -131,9 +131,7 @@ function ShipActions({ id, conn, online, card, result, ship }: {
   if (card && result?.summaryId && result.files.diff) {
     leading.push({ id: 'review', label: C.review, testID: 'see-changes', onPress: () => go({ name: 'changes', id, summaryId: result.summaryId! }) });
   }
-  if (ship?.kind === 'failing') {
-    leading.push({ id: 'rerun', label: C.card.rerunFailed, testID: 'rerun-failed', disabled: !online, onPress: () => void conn.call('pr.rerunFailed', { sessionId: id }).catch(() => undefined) });
-  }
+  // IDX-1529: no Re-run failed checks: `pr.rerunFailed` is on the phone's never-call list, so the Mac refused every tap (silently here).
   if (ship?.url && (ship.kind === 'pending' || ship.kind === 'passing' || ship.kind === 'none')) {
     leading.push({ id: 'open', label: C.card.openPr, testID: 'open-pr', onPress: () => void Linking.openURL(ship.url!) });
   }

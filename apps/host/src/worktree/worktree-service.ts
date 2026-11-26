@@ -115,6 +115,11 @@ export class WorktreeService {
     return this.inFolder.has(sessionId);
   }
 
+  /** FS-12: the person chose the project folder for this chat after its copy could not be made. */
+  markInProjectFolder(sessionId: string): void {
+    this.inFolder.add(sessionId);
+  }
+
   /** The live copy for this chat, or null. */
   pathFor(sessionId: string): string | null {
     const r = this.d.db.prepare('SELECT path FROM chat_copies WHERE session_id = ? AND removed_at IS NULL').get(sessionId) as { path: string } | undefined;

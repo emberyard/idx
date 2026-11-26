@@ -15,7 +15,7 @@ import { type GroupKind, groupKinds } from '../panes/tiling';
 import { useChatScope, useChatSessionId } from '../store/chatScope';
 import { detailsMemory, useChatDetails } from '../details/detailsMemory';
 import { useSubagentBoard } from '../subagents/boardStore';
-import { PaneTiles } from './PaneGroups';
+import { type PanelExpand, PaneTiles } from './PaneGroups';
 
 /**
  * The right side is a pane area of GROUPS, one per kind of tool (Browser, Terminal, Changes, Files, Reports, Opened). Each group has its own
@@ -176,9 +176,14 @@ export function RightPanel({ views, group }: { views: Partial<Record<PanelTab, R
   const base = useMemo(() => (saved.columns.length > 0 ? saved : openPane(EMPTY_LAYOUT, tab, ASK_INTO_TABS)), [saved, tab]);
   const visible = useMemo(() => (openedEmpty ? withoutEmptyOpened(base) : base), [base, openedEmpty]);
   const kinds = useMemo(() => groupKinds(visible), [visible]);
-  const [enlarged, setEnlarged] = useState<GroupKind | null>(null);
   // Closing a group returns its space; the tool's own shells and pages keep running and come back when it is opened again.
-  const closeGroup = useCallback((k: GroupKind) => { if (enlarged === k) setEnlarged(null); cmd.close(k); }, [cmd, enlarged]);
+  const closeGroup = useCallback((k: GroupKind) => { cmd.close(k); }, [cmd]);
+  // One expand per window: the panel covers the chat. A chat beside other chats, or a window so narrow the panel already covers the chat, has nothing to change.
+  const expand = useMemo<PanelExpand>(() => ({
+    expanded: maximized,
+    blocked: group ? PANES.copy.expandColumns : panelReplaces ? PANES.copy.expandNarrow : null,
+    toggle: () => actions.toggleMaximizePanel(),
+  }), [maximized, group, panelReplaces, actions]);
   // Details sits in this panel only where the shell has no column for it: a chat group's own panes, a window too narrow for a column, a maximized panel.
   const withDetails = (!!group || panelReplaces || maximized) && hasPane(visible, 'info');
   const idBase = group?.idBase ?? 'panel';
@@ -191,7 +196,7 @@ export function RightPanel({ views, group }: { views: Partial<Record<PanelTab, R
         {withDetails ? <DetailsColumn views={views} alone={kinds.length === 0} /> : null}
         {kinds.length > 0 ? (
           <div ref={setArea} data-pane-area className={cn('flex min-h-0 min-w-0 flex-1', withDetails && 'border-l border-separator')}>
-            {<PaneTiles kinds={kinds} width={size?.w ?? 1200} chatKey={paneOwner} views={views} enlarged={enlarged} setEnlarged={setEnlarged} closeGroup={closeGroup} idBase={idBase} />}
+            {<PaneTiles kinds={kinds} width={size?.w ?? 1200} chatKey={paneOwner} views={views} expand={expand} closeGroup={closeGroup} idBase={idBase} />}
           </div>
         ) : null}
       </div>

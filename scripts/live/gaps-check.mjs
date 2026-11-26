@@ -81,11 +81,11 @@ try {
 
   /** Each section stands alone (own chat, back at the chat list first) and a failure in one never hides the next. */
   const clog = () => readFileSync(join(DIR, 'fake-claude.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
-  // IDX-1259: Settings is a dialog now (its X is settings-back); Activity is a page whose way back is the sidebar's chat rows.
+  // Settings covers the window (its way back is settings-back); Activity is a page whose way back is the sidebar's chat rows.
   const leaveSettings = async () => {
-    if (await M.eval(`!!document.querySelector('[data-settings-dialog]')`)) {
+    if (await M.eval(`!!document.querySelector('[data-settings-page]')`)) {
       await M.eval(`document.querySelector('[data-testid=settings-back]')?.click()`);
-      await until('settings closed', () => M.eval(`!document.querySelector('[data-settings-dialog]')`), 4000).catch(() => undefined);
+      await until('settings closed', () => M.eval(`!document.querySelector('[data-settings-page]')`), 4000).catch(() => undefined);
     }
     if (await M.eval(`!!document.querySelector('[data-activity-page], [data-testid=activity-page]')`)) {
       await M.eval(`document.querySelector('[data-chat-row] button')?.click()`);
@@ -132,8 +132,8 @@ try {
   // Settings ▸ Accounts
   await host.call('account.create', { kind: 'claude-api-key', label: 'Work key', config: { apiKey: 'sk-fake-never-used' } });
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', metaKey: true, bubbles: true }))`);
-  await until('Settings dialog', () => M.eval(`!!document.querySelector('[data-settings-dialog]')`), 6000);
-  // IDX-1259: Settings is a dialog whose list names the page "Agents and accounts" (settings-nav-agents).
+  await until('Settings page', () => M.eval(`!!document.querySelector('[data-settings-page]')`), 6000);
+  // IDX-1259: the Settings list names the page "Agents and accounts" (settings-nav-agents).
   await until('Accounts page', async () => { await M.eval(`document.querySelector('[data-testid=settings-nav-agents]')?.click()`); return M.eval(`!!document.querySelector('[data-account]')`); }, 10000);
   const row = await until('usage in the row', () => M.eval(`document.querySelector('[data-account] [data-testid=usage-asof]')?.innerText ?? null`), 8000).catch(() => null);
   check('198: Settings ▸ Accounts shows "As last reported at <time>" under the bars', !!row && /^As last reported at \d/.test(row), row);

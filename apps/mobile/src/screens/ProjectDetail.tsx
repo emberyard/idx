@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshControl, ScrollView } from 'react-native';
-import { chatsOf, projectRows, type Connection } from '@idx/phone-core';
+import { chatsOf, needsYou, projectRows, type Connection } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE, SIDEBAR_NAV } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
@@ -32,11 +32,14 @@ export function ProjectDetail({ id, conn }: { id: string; conn?: Connection | un
   const project = projects.find((p) => p.id === id);
   const row = useMemo(() => { const r = projectRows({ projects, sessions, attention }); return [...r.pinned, ...r.rest].find((x) => x.project.id === id); }, [projects, sessions, attention, id]);
   const chats = useMemo(() => chatsOf({ sessions }, id).slice(0, CHATS_MAX), [sessions, id]);
+  // IDX-1529: "Needs you" is the one definition (attention items, ticket 410), the same as the Inbox and the Projects list; a bare
+  // `needs_you` status with nothing waiting no longer counts.
+  const waiting = useMemo(() => new Set(needsYou({ attention, sessions, projects }).map((r) => r.session.id)), [attention, sessions, projects]);
   const groups = useMemo(() => [
-    { id: 'needs', title: PHONE_WORDS.groups.needs, rows: chats.filter((x) => x.status === 'needs_you') },
-    { id: 'working', title: PHONE_WORDS.groups.working, rows: chats.filter((x) => x.status === 'working') },
-    { id: 'recent', title: PHONE_REMOTE.native.copy.recent, rows: chats.filter((x) => x.status !== 'needs_you' && x.status !== 'working') },
-  ].filter((g) => g.rows.length > 0), [chats]);
+    { id: 'needs', title: PHONE_WORDS.groups.needs, rows: chats.filter((x) => waiting.has(x.id)) },
+    { id: 'working', title: PHONE_WORDS.groups.working, rows: chats.filter((x) => !waiting.has(x.id) && x.status === 'working') },
+    { id: 'recent', title: PHONE_REMOTE.native.copy.recent, rows: chats.filter((x) => !waiting.has(x.id) && x.status !== 'working') },
+  ].filter((g) => g.rows.length > 0), [chats, waiting]);
   const [results, setResults] = useState<ChatResult[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const load = useCallback(() => {
@@ -70,7 +73,7 @@ export function ProjectDetail({ id, conn }: { id: string; conn?: Connection | un
             accessory={<Icon name="compose" color={c.link} size={SPACE.lg + SPACE.xs} />} />
         </Section>
         {chats.length === 0 ? <T style={[TYPE.secondary, { color: c['ink-2'], marginHorizontal: SPACE.lg, marginTop: SPACE.xl }]} testID="project-no-chats">{P.noChats}</T> : null}
-        {groups.map((g) => <Section key={g.id} title={g.title} count={g.rows.length}>{g.rows.map(chatRow)}</Section>)}
+        {groups.map((g) => <Section key={g.id} title={g.title} count={g.rows.length} testID={`project-group-${g.id}`}>{g.rows.map(chatRow)}</Section>)}
         <Section grouped title={P.branch} testID="project-branch">
           <InfoRow testID="project-branch-row" first title={card?.branch ?? P.branchNone} detail={card?.branch ? P.unsaved(card.dirty, card.unpushed) : undefined} />
         </Section>

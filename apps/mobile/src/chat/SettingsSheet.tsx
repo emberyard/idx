@@ -1,6 +1,8 @@
+import { limitFigureText, limitHoverText, type LimitWindowView } from '@idx/protocol/limit-view';
+import { LIMIT_VIEW } from '@idx/protocol/config-limits';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
-import { bypassAskNeeded, phoneShip, rememberBypass, usageResetIn, usageResetLine, usageView } from '@idx/phone-core';
+import { bypassAskNeeded, chatLimitView, chatLimitWindows, phoneShip, rememberBypass } from '@idx/phone-core';
 import { AGENT_CHOICE_LABEL, DANGER_DIALOGS, PERMISSION_MODES, PHONE_CHAT_V2, PHONE_REMOTE, type PermissionModeId } from '@idx/protocol/config';
 import type { Session } from '@idx/protocol/schemas';
 import type { BypassFacts } from '@idx/protocol/config';
@@ -40,13 +42,16 @@ export function SettingsSheet({ visible, onClose, session, safety, onMode, onMod
   const { c } = useTheme();
   const [page, setPage] = useState<DetailsPage>(start);
   const [confirming, setConfirming] = useState(false);
-  const usage = useApp((x) => x.usage);
+  const accountUsage = useApp((x) => x.accountUsage);
+  const profiles = useApp((x) => x.profiles);
   const { pr, checks } = usePr(session?.id ?? null);
   useEffect(() => { if (visible) { setPage(start); setConfirming(false); } }, [visible, start]);
   const current = session?.permissionMode ?? PHONE_REMOTE.defaultMode;
   const modes = PERMISSION_MODES.find((m) => m.id === current);
   const agent = session?.kind ? (AGENT_CHOICE_LABEL as Partial<Record<string, string>>)[session.kind] ?? session.kind : null;
-  const account = useMemo(() => usageView(usage).find((a) => a.provider === session?.kind), [usage, session?.kind]);
+  // IDX-1529: THIS chat's account (by its id, never the first account of its CLI) and its model, through the desktop's one limit view.
+  const accountLabel = profiles.find((p) => p.id === session?.profileId)?.label ?? null;
+  const limits = useMemo(() => chatLimitWindows(chatLimitView(session, accountUsage, Date.now()), 2), [session, accountUsage]);
   const ship = pr ? phoneShip(pr, checks) : null;
   // IDX-1370: a long local name shows its short form with its tag kept (the value cell is one line); the picker rows carry the whole id.
   const modelText = compactModelName(modelName ?? session?.model ?? C.modelUnknown, 28);
@@ -105,17 +110,15 @@ export function SettingsSheet({ visible, onClose, session, safety, onMode, onMod
                 {session?.kind && isBrandIcon(session.kind) ? <BrandMark id={session.kind} size={20} /> : null}
                 <T style={[TYPE.rowTitle, st.agentName, { color: c['foreground-strong'] }]} numberOfLines={1}>{agent ?? C.modelUnknown}</T>
               </View>
-              {account?.label ? <T style={[TYPE.secondary, { color: c['ink-2'] }]} numberOfLines={1}>{account.label}</T> : null}
+              {accountLabel ? <T style={[TYPE.secondary, { color: c['ink-2'] }]} numberOfLines={1} testID="sheet-account">{accountLabel}</T> : null}
             </Row>
             <Row variant="nav" testID="sheet-model" onPress={() => setPage('model')} accessory={<Value text={modelText} />}>
               <T style={[TYPE.rowTitle, { color: c['foreground-strong'] }]}>{C.model}</T>
             </Row>
           </Section>
-          {account && account.windows.length > 0 ? (
+          {limits.length > 0 ? (
             <Section grouped title={C.limitsRow} testID="sheet-limits">
-              {account.windows.slice(0, 2).map((w, i) => (
-                <LimitRow key={w.id} id={w.id} label={w.label} used={w.percent} reset={usageResetIn(w.resetsAt) ?? usageResetLine(w.resetsAt)} kind={session?.kind} first={i === 0} />
-              ))}
+              {limits.map((w, i) => <LimitRow key={w.id} w={w} kind={session?.kind} first={i === 0} />)}
             </Section>
           ) : null}
           {changes || ship ? (
@@ -160,20 +163,23 @@ function ModeRow({ m, first, selected, onPick }: { m: ModeChoice; first: boolean
 }
 
 /** A limit: the agent's mark and the window's name, "N% left" in mono, a 4 pt bar of what is left (amber under 30%) and when it resets. */
-function LimitRow({ id, label, used, reset, kind, first }: { id: string; label: string; used: number | null; reset: string | null | undefined; kind: string | undefined; first: boolean }) {
+/** One window of this chat's limits: the desktop's figure ("19% left"), name, reset and, when the figure is old, its age. */
+function LimitRow({ w, kind, first }: { w: LimitWindowView; kind: string | undefined; first: boolean }) {
   const { c } = useTheme();
-  const left = used === null ? null : Math.max(0, Math.min(100, 100 - used));
-  const low = left !== null && left < 30;
+  const left = w.left ?? null;
+  const low = w.state === 'near' || w.state === 'reached';
+  const label = w.name;
+  const reset = [w.reset ? LIMIT_VIEW.copy.resets(w.reset) : null, w.age].filter(Boolean).join(' · ');
   return (
-    <View style={st.limitRow} testID={`sheet-limit-${id}`}>
+    <View style={st.limitRow} testID={`sheet-limit-${w.id}`} accessible accessibilityLabel={limitHoverText(w, Date.now()).replace(/\n/g, ', ')}>
       {!first ? <View style={[st.modeLine, { backgroundColor: c.hairline }]} /> : null}
       <View style={st.limit}>
         {kind && isBrandIcon(kind) ? <BrandMark id={kind} size={16} /> : null}
         <T style={[TYPE.rowTitle, st.grow, { color: c['foreground-strong'] }]} numberOfLines={1}>{label}</T>
-        {left !== null ? <T style={[TYPE.code, { color: low ? c['attn-text'] : c['ink-2'] }]}>{`${left}% left`}</T> : null}
+        <T style={[TYPE.code, { color: low ? c['attn-text'] : c['ink-2'] }]} testID={`sheet-limit-figure-${w.id}`}>{limitFigureText(w, 'left')}</T>
       </View>
       {left !== null ? <View style={[st.track, { backgroundColor: c.fill }]} accessibilityRole="progressbar" accessibilityLabel={label} accessibilityValue={{ min: 0, max: 100, now: left }}><View style={[st.trackFill, { width: `${left}%`, backgroundColor: low ? c.attn : c['ink-3'] }]} /></View> : null}
-      {reset ? <T style={[TYPE.meta, TYPE.num, { color: c['ink-3'] }]}>{reset}</T> : null}
+      {reset ? <T style={[TYPE.meta, TYPE.num, { color: c['ink-3'] }]} testID={`sheet-limit-reset-${w.id}`}>{reset}</T> : null}
     </View>
   );
 }

@@ -52,7 +52,8 @@ export function UsageWarning({ profileId, sessionId = null }: { profileId: strin
   const show = usageAnnouncement(sessionId, percent, latestUserTs, now);
   const paceOn = useLab(SPEND_ALERTS.labId).state !== 'off';
   if (banner || !show || !account || !top || !usageWarns(top) || percent === undefined) return null;
-  const measuredAt = readingMeasuredAt(usage);
+  // The age of THIS window's figure (a report about another window does not make it new).
+  const measuredAt = top.at ?? readingMeasuredAt(usage);
   const stale = usageIsStale(measuredAt, now) && measuredAt !== undefined ? ACCOUNTS.copy.usageStaleAsOf(asOfText(measuredAt, now)) : null;
   // ticket 747 P5: when the pace so far says this window runs out BEFORE its reset, say the time instead of only a percent.
   const outAt = paceOn && top.resetsAt !== undefined ? projectRunOut({ percent, resetsAt: top.resetsAt, windowMs: USAGE_STRIP.windowMs[top.id], now }) : null;

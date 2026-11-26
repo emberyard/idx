@@ -150,8 +150,8 @@ try {
     check(`3b ${name} is listed and ships ${ships}`, st === ships && text.includes(name), { st, text: text.slice(0, 80) });
   }
   const tab = (id, label) => A.eval(`(() => { const li = document.querySelector(${JSON.stringify(`[data-lab="${id}"]`)}); const sw = li?.querySelector('input[role="switch"]'); if (!sw) return false; const wantOn = ${JSON.stringify(label)} === 'On'; if (sw.checked !== wantOn) sw.click(); return true; })()`);
-  // Settings is itself a dialog now; a confirm is any OTHER dialog.
-  const OTHER_DIALOG = `[...document.querySelectorAll('[role="dialog"]')].some((d) => !d.querySelector('[data-settings-dialog]') && !d.hasAttribute('data-settings-dialog'))`;
+  // Settings is itself a (whole-window) dialog; a confirm is any OTHER dialog.
+  const OTHER_DIALOG = `[...document.querySelectorAll('[role="dialog"]')].some((d) => !d.querySelector('[data-settings-page]') && !d.hasAttribute('data-settings-page'))`;
   for (const id of ['chats.gemini-terminal']) {
     check(`3b ${id} On has no confirm`, await tab(id, 'On') && !(await A.eval(OTHER_DIALOG)));
     await until(`${id} on`, async () => ((await hostState(id)) === 'on' ? true : null), 5000, 100);

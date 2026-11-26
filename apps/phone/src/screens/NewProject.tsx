@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { RpcNote } from '../parts/RpcNote';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { PhoneFolder, Project } from '@idx/protocol/schemas';
@@ -63,7 +64,7 @@ export function NewProject() {
       <section className="section">
         <div className="section-head"><h2>{A.fromFolder}</h2></div>
         <SearchInput aria-label={A.searchFolders} placeholder={A.searchFolders} value={query} onChange={(e) => setQuery(e.target.value)} />
-        {error ? <p className="error-text" role="alert">{error}</p> : null}
+        {error ? <RpcNote raw={error} testID="new-project-error" /> : null}
         {failed ? <p className="error-text" role="alert" data-testid="folders-failed">{F.failed}</p>
           : folders === null ? (online ? <Skeleton label={F.loading} /> : <EmptyState>{F.offline}</EmptyState>) : null}
         {folders && shown.length === 0 ? <EmptyState>{A.noFolders}</EmptyState> : null}

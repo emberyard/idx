@@ -2,12 +2,11 @@ import { detectLimitMessage, LIMIT_CONTINUE_COPY } from '@idx/protocol/config-li
 import { APPROVAL_CARD } from '@idx/protocol/config-approval-card';
 import { stepTitleNow } from '@idx/protocol/step-line';
 import { channelFor } from '@idx/protocol/working-rules';
-import { START_FAILURE } from '@idx/protocol/config-start-failure';
+import { COPY_FAILURE, START_FAILURE, classifyStartFailure, copyFailureMessage } from '@idx/protocol/config-start-failure';
 import { redactCliOutput } from '@idx/protocol/observability';
 import { ChatLabeler } from './chat-labeler.js';
 import { SmartTitles } from './smart-title.js';
 import { completeFor } from './smart-engines.js';
-import { stripTicketPrefix } from './chat-labels.js';
 import { chatMeasure, measuredContext, turnMeasure, type ChatMeasure, type TurnMeasure } from '@idx/protocol/measured';
 import type { RulesService } from '../rules/rules-service.js';
 import { randomUUID } from 'node:crypto';
@@ -127,6 +126,8 @@ export interface SessionServiceDeps extends HostDeps {
   /** Ticket 625: this chat's own copy (a worktree). Null = none. */
   readonly copyWorkspace?: ((sessionId: string) => string | null) | undefined;
   /** Ticket 625: make the copy before the first launch. Absent = the chat stays in the project folder. */
+  /** FS-12: the person chose the project folder for this chat after its copy failed (the copy service marks it "in the project folder"). */
+  readonly copyInFolder?: ((sessionId: string) => void) | undefined;
   readonly prepareCopy?: ((session: Session, opts?: string | { fromDir?: string; ownCopy?: boolean; shareFrom?: string }) => Promise<void>) | undefined;
   /** Saved per project. `undefined` means the person has not chosen (today's default). */
   readonly copyChoice?: ((projectId: string) => boolean | undefined) | undefined;
@@ -534,6 +535,10 @@ export class SessionService {
   private readonly launching = new Map<string, Promise<void>>();
   /** IDX-713: a chat whose start failed inside `create`. The first send right after reuses that failure instead of starting the CLI a second time. */
   private readonly createFailures = new Map<string, number>();
+  /** FS-12: chats whose own copy could not be made, with what to ask for again (Retry). */
+  private readonly copyPending = new Map<string, string | { fromDir?: string; ownCopy?: boolean }>();
+  /** FS-12: chats the person sent to the project folder after their copy failed. */
+  private readonly copyFolderChosen = new Set<string>();
   /** Whether a hand-over resumed the earlier provider session, or had to start a new one. Read once. */
   private readonly handoverNotes = new Map<string, { resumed: boolean; fallback: boolean }>();
   /**
@@ -854,8 +859,10 @@ export class SessionService {
     this.deps.usage?.recordEvent('open', 'chat.new', { sessionId: session.id, projectId: session.projectId, cli: session.kind });
     this.emit(session.id, { type: 'session', session: this.get(session.id) });
     if (input.deferStart !== true && session.kind !== 'shell') {
+      let copyAsk: string | { fromDir?: string; ownCopy: true } = { ownCopy: true };
       try {
         if (input.continueFrom) {
+          copyAsk = input.continueFrom;
           await this.deps.prepareCopy?.(session, input.continueFrom);
         } else {
           const worker = input.copyFromSessionId !== undefined;
@@ -869,10 +876,18 @@ export class SessionService {
                 if (other.projectId === project.id) fromDir = this.cwdFor(other);
               } catch { /* unknown chat: the copy starts from the project */ }
             }
-            await this.deps.prepareCopy?.(session, { ...(fromDir ? { fromDir } : {}), ownCopy: true });
+            copyAsk = { ...(fromDir ? { fromDir } : {}), ownCopy: true };
+            await this.deps.prepareCopy?.(session, copyAsk);
           }
         }
-      } catch (err) { this.deps.log('per-chat copy was not made', err); }
+      } catch (err) {
+        // FS-12: a chat that wanted its own copy never falls back to the shared project folder by itself. Nothing starts; the
+        // start failure says why, Retry tries the copy again, and only the person's "Start in the project folder instead" runs it there.
+        this.deps.log('per-chat copy was not made', err);
+        this.copyPending.set(session.id, copyAsk);
+        this.createFailures.set(session.id, this.deps.now());
+        return this.setStatus(session.id, 'error', { error: launchError('Start', conflict(copyFailureMessage(err))) });
+      }
     }
     if (input.deferStart === true) return this.get(session.id);
     const resumeFrom = input.resumeProvider;
@@ -899,6 +914,47 @@ export class SessionService {
     }
     if (resumeFrom) this.handoverNotes.set(session.id, { resumed, fallback: !resumed });
     return this.get(session.id);
+  }
+
+  /**
+   * FS-12: the person chose to run this chat in the shared project folder after its own copy could not be made. Only this chat;
+   * the project's choice for new chats is not changed. Starts the chat; a message that was not sent stays as it was (its Retry sends it).
+   */
+  async startInProjectFolder(id: string): Promise<Session> {
+    const session = this.get(id);
+    if (!this.copyBlocked(session)) return this.resume(id, { restart: true });
+    this.copyPending.delete(id);
+    this.copyFolderChosen.add(id);
+    this.deps.copyInFolder?.(id);
+    try {
+      const ts = this.deps.now();
+      const message: Message = { id: `copy-in-folder:${newId()}`, sessionId: id, role: 'system', ts, parts: [{ type: 'notice', kind: 'info', title: COPY_FAILURE.inFolderNote, detail: new Date(ts).toISOString(), tone: 'info' }] };
+      this.emit(id, { type: 'message', message: this.store.upsertMessage(message) });
+    } catch (e) { this.deps.log(`session ${id}: folder line failed: ${(e as Error).message}`); }
+    return this.resume(id, { restart: true });
+  }
+
+  /**
+   * FS-12: true while this chat wanted its own copy and has none. Survives a host restart through the stored failure line
+   * (the in-memory set is lost), so a send after a restart still never runs in the project folder unasked.
+   */
+  private copyBlocked(session: Session): boolean {
+    if (this.copyFolderChosen.has(session.id)) return false;
+    if (this.copyPending.has(session.id)) return true;
+    return session.status === 'error' && classifyStartFailure(session.lastError ?? '') === 'no-copy' && !this.deps.copyWorkspace?.(session.id);
+  }
+
+  /** FS-12: before any start of a chat whose copy is missing, try the copy again; a refusal stops the start with the plain reason. */
+  private async copyGate(session: Session): Promise<void> {
+    if (!this.copyBlocked(session)) return;
+    try {
+      await this.deps.prepareCopy?.(session, this.copyPending.get(session.id) ?? { ownCopy: true });
+      this.copyPending.delete(session.id);
+    } catch (err) {
+      this.deps.log('per-chat copy was not made (retry)', err);
+      if (!this.copyPending.has(session.id)) this.copyPending.set(session.id, { ownCopy: true });
+      throw conflict(copyFailureMessage(err));
+    }
   }
 
   /** Read once: whether the hand-over resumed the earlier provider session. */
@@ -3212,6 +3268,7 @@ export class SessionService {
 
   /** Starts the idle check (host start). Idempotent. */
   startLifecycle(intervalMs: number = CHAT_PROCESSES.checkIntervalMs): void {
+    this.cleanLegacyTitles();
     if (this.lifecycleTimer || !this.deps.lifecycle) return;
     this.lifecycleTimer = setInterval(() => {
       if (this.lifecycleInFlight) return;
@@ -3219,6 +3276,11 @@ export class SessionService {
       void this.lifecycleTick().finally(() => { this.lifecycleInFlight = false; });
     }, intervalMs);
     this.lifecycleTimer.unref?.();
+  }
+
+  /** Takes the "KEY · " prefix an older build added off every automatic title (a title the person set is never touched). Idempotent. */
+  cleanLegacyTitles(): void {
+    try { this.labeler.cleanTitles(this.store.listSessions({ includeArchived: true })); } catch (err) { this.deps.log('cleaning old titles failed', err); }
   }
 
   /** The idle stop and cap in effect (Diagnostics shows them). */
@@ -3485,7 +3547,7 @@ export class SessionService {
     const session = this.store.getSession(id);
     const t = raw ? cliTitle(raw) : undefined;
     if (!session || session.titleSource === 'user' || !t) return;
-    if (stripTicketPrefix(session.title) === t.title && session.titleSource === 'cli' && session.titleFull === t.full) return;
+    if (session.title === t.title && session.titleSource === 'cli' && session.titleFull === t.full) return;
     this.update(id, { title: t.title, titleSource: 'cli', titleFull: t.full });
     this.labeler.schedule(id);
     this.deps.projects.retitleSandbox(session.projectId, session.title, t.title);
@@ -3590,7 +3652,7 @@ export class SessionService {
     const inFlight = this.launching.get(session.id); // IDX-713: join, never spawn a second CLI for the same chat
     if (inFlight) return inFlight;
     this.createFailures.delete(session.id); // a new attempt replaces any remembered failure
-    const p = this.launchTracked(session, from).finally(() => { if (this.launching.get(session.id) === p) this.launching.delete(session.id); });
+    const p = this.copyGate(session).then(() => this.launchTracked(session, from)).finally(() => { if (this.launching.get(session.id) === p) this.launching.delete(session.id); });
     this.launching.set(session.id, p);
     return p;
   }

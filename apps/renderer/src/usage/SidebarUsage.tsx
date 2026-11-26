@@ -1,3 +1,4 @@
+import { limitPercentText, limitUsed } from '@idx/protocol/limit-view';
 import { DEFAULT_PROFILE_ID } from '#config';
 import { usePrefs } from '../theme/prefs';
 import { USAGE_ABSENT, USAGE_BAR, USAGE_STRIP, type AgentChoice } from '#config';
@@ -138,10 +139,10 @@ export function UsageDetail({ accounts, profiles, focusId, plan, now, busy, onRe
       {lead ? (
         <section data-testid="usage-hero" data-usage-window={lead.id} className="flex flex-col gap-2 px-2">
           <p className="flex items-baseline gap-2">
-            <span data-testid="usage-hero-figure" className="type-stat tabular-nums">{lead.reached ? C.limitShort : `${lead.percent ?? 0}%`}</span>
+            <span data-testid="usage-hero-figure" className="type-stat tabular-nums">{lead.reached ? C.limitShort : limitPercentText(limitUsed(lead.percent))}</span>
             <span className="type-meta text-muted-foreground">{lead.reached ? C.limitOf(windowPhrase(lead)) : C.usedOf(windowPhrase(lead))}</span>
           </p>
-          <Meter value={pctOf(lead)} label={`${lead.label} usage`} valueText={lead.reached ? C.limitShort : `${lead.percent}%`} testId="usage-hero-meter" size="md" />
+          <Meter value={pctOf(lead)} label={`${lead.label} usage`} valueText={lead.reached ? C.limitShort : limitPercentText(limitUsed(lead.percent))} testId="usage-hero-meter" size="md" />
           <ResetLine w={lead} now={now} />
           {others.length > 0 ? (
             <ul className="mt-1 flex flex-col gap-1.5">
@@ -152,7 +153,7 @@ export function UsageDetail({ accounts, profiles, focusId, plan, now, busy, onRe
                   <li data-usage-window={w.id} aria-description={r ? C.resetsBoth(r.relative, r.absolute) : undefined} className="grid grid-cols-[minmax(0,1fr)_4rem_2.5rem] items-center gap-2 type-meta">
                     <span className="truncate text-muted-foreground">{w.label}</span>
                     <Meter value={pctOf(w)} label={`${w.label} usage`} />
-                    <span className="text-right tabular-nums">{w.reached ? C.limitShort : `${w.percent}%`}</span>
+                    <span className="text-right tabular-nums">{w.reached ? C.limitShort : limitPercentText(limitUsed(w.percent))}</span>
                   </li>
                   </Tooltip>
                 );
@@ -180,7 +181,7 @@ export function UsageDetail({ accounts, profiles, focusId, plan, now, busy, onRe
                 {mark ? <CliMark agent={mark} always surface="panel" bare /> : <span aria-hidden />}
                 <span className="truncate">{a.label}</span>
                 {w ? <Meter value={pctOf(w)} label={`${a.label} ${w.label} usage`} /> : <span className="truncate text-muted-foreground">{C.unavailableShort}</span>}
-                <span className="text-right tabular-nums">{w ? (w.reached ? C.limitShort : `${w.percent}%`) : ''}</span>
+                <span className="text-right tabular-nums">{w ? (w.reached ? C.limitShort : limitPercentText(limitUsed(w.percent))) : ''}</span>
               </div>
               </Tooltip>
             );

@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { RpcNote } from '../parts/RpcNote';
 import { AGENT_CHOICE_LABEL, GLOSSARY, LIVE_STATUS, PHONE_REMOTE, STOP_ERROR, UNITS, permissionModeDescription, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { repairReplays } from '@idx/protocol/replay-repair';
 import type { Message } from '@idx/protocol/schemas';
-import { agentLineFor, bypassAskNeeded, bypassFlag, isReachabilityError, phoneShip, rememberBypass, queueSend, stepTitleNow, voiceStatusWords } from '@idx/phone-core';
+import { agentLineFor, bypassAskNeeded, bypassFlag, isReachabilityError, phoneShip, rememberBypass, queueSend, stepTitleNow, voiceStatusWords, phoneTooLong } from '@idx/phone-core';
 import { VOICE_NOTES, joinVoiceText } from '@idx/protocol/config-voice';
 import { featureSince } from '@idx/protocol/config-compat';
 import { VoiceLane, VoiceMic, canRecord, readSendStraightAway, useVoiceNote } from '../parts/VoiceNote';
@@ -16,7 +17,7 @@ import { PermissionCard } from '../parts/PermissionCard';
 import { PrChip } from '../parts/PrChip';
 import { TurnEndCard } from '../parts/TurnEndCard';
 import { usePr } from '../ship';
-import { loadModels, useV2 } from '../v2';
+import { useV2 } from '../v2';
 import { BypassOnce, BypassSheet, Header, ago, bypassNoticeDismissed, dismissBypassNotice, elapsed, shortModel, useCliName, when } from '../parts/ui';
 import { Icon } from '../parts/icons';
 import { Skeleton } from './Home';
@@ -131,13 +132,10 @@ export function ChatScreen({ id }: { id: string }) {
   const [more, setMore] = useState(true);
   const safety = usePhone((s) => s.safety);
   const [picking, setPicking] = useState(() => new URLSearchParams(window.location.search).get('preview') === 'mode');
-  const [pickingModel, setPickingModel] = useState(false);
   const accountId = session?.profileId;
   // Ticket 1387: a chat whose agent is switched off on the Mac or not installed there: one plain line instead of a failed send.
   const phoneProfiles = usePhone((s) => s.profiles);
   const agentLine = useMemo(() => agentLineFor(phoneProfiles, accountId), [phoneProfiles, accountId]);
-  const models = useV2((s) => (accountId ? s.models[accountId] : undefined));
-  useEffect(() => { if (pickingModel && accountId) void loadModels(conn, accountId); }, [pickingModel, accountId, conn]);
   useEffect(() => {
     if (!picking) return undefined;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setPicking(false); };
@@ -165,16 +163,6 @@ export function ChatScreen({ id }: { id: string }) {
   const chooseMode = (mode: string) => {
     if (mode === 'bypass' && session && bypassAskNeeded(safety, session.projectId)) { setPicking(false); setConfirming(true); return; }
     void setMode(mode);
-  };
-  const chooseModel = async (model: string) => {
-    setPickingModel(false);
-    setError(null);
-    try {
-      const next = await conn.call('session.setModel', { id, model });
-      upsertSession(next);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
   };
   const list = useRef<HTMLDivElement>(null);
   const fillRef = useRef<HTMLDivElement>(null);
@@ -247,6 +235,9 @@ export function ChatScreen({ id }: { id: string }) {
     writeOutbox({ ...all, [id]: next });
   };
   const submit = async (t: string, alreadyQueued = false): Promise<'sent' | 'queued' | 'failed'> => {
+    // IDX-1529: too long for the phone is said in words, not as the Mac's schema refusal; the text stays in the box.
+    const tooLong = phoneTooLong(t);
+    if (tooLong) { setError(tooLong); return 'failed'; }
     setSending(true);
     setFailedText(null);
     setError(null);
@@ -371,7 +362,8 @@ export function ChatScreen({ id }: { id: string }) {
   });
   const stop = () => { void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); };
 
-  const working = session?.status === 'working';
+  // IDX-1529: as on the iPhone (IDX-942): while the Mac is unreachable the chat is not shown as working (no Stop, no live line).
+  const working = online && session?.status === 'working';
   const split = useSplit();
   const [now, setNow] = useState(() => Date.now());
   const startedAt = turnStart(messages);
@@ -428,17 +420,6 @@ export function ChatScreen({ id }: { id: string }) {
               </RowButton>
             );
           })}
-        </Sheet>
-      ) : null}
-      {pickingModel ? (
-        <Sheet variant="action" group onClose={() => setPickingModel(false)} aria-label={PHONE_REMOTE.v2.newChat.model} data-testid="model-picker">
-          <span className="pick-label" data-sheet-title>{PHONE_REMOTE.v2.newChat.model}</span>
-          {(models?.models ?? []).map((m) => (
-            <RowButton key={m.value} variant="selectable" className="choice-mode" data-testid={`model-${m.value}`} aria-pressed={session?.model === m.value} onClick={() => void chooseModel(m.value)}>
-              <span className="choice-copy"><span>{m.displayName}</span></span>
-              {session?.model === m.value ? <Icon name="check" className="choice-tick" /> : null}
-            </RowButton>
-          ))}
         </Sheet>
       ) : null}
       {confirming ? <BypassSheet onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); rememberBypass(session?.projectId); void setMode('bypass'); }} /> : null}
@@ -500,7 +481,7 @@ export function ChatScreen({ id }: { id: string }) {
       {session?.permissionMode === 'bypass' && !noticeOff ? <BypassOnce held={safety.bypassHeld} onDismiss={() => { dismissBypassNotice(projectId); setNoticeOff(true); }} /> : null}
       {agentLine ? <p className="agent-line" role="status" data-agent-line={agentLine.state}>{agentLine.line}</p> : null}
       <form className="composer" ref={formRef} hidden={(pending.length > 0 && !replyOpen) || agentLine !== null} onSubmit={(e) => { e.preventDefault(); void send(); }}>
-        {error ? <p className="error-text" role="alert">{error}</p> : null}
+        {error ? <RpcNote raw={error} testID="chat-error" /> : null}
         {!online ? <p className="composer-note" role="status" data-testid="composer-offline">{queued.length > 0 ? W.composer.queued(queued.length) : W.composer.offline}</p> : queued.length > 0 ? <p className="composer-note" role="status" data-testid="composer-queued">{W.composer.queued(queued.length)}</p> : null}
         {/* IDX-1256: one raised box. The field on top; the bar under it: + (add) at the left, what the chat runs on, then the mic and Send.
             Recording a voice note is a state of this box: the lane covers it (Cancel at the left, timer and level, Done where Send is). */}
@@ -512,9 +493,11 @@ export function ChatScreen({ id }: { id: string }) {
             <IconButton round="quiet" className="composer-add" data-testid="composer-add" aria-label={W.composer.add} aria-expanded={adding} onClick={() => setAdding(true)}><Icon name="plus" /></IconButton>
             {session ? (
               <span className="composer-runs">
-                <Chip inline variant="value" data-testid="model-button" aria-expanded={pickingModel} aria-label={PHONE_REMOTE.v2.newChat.model} onClick={() => setPickingModel(true)}>
+                {/* IDX-1529: the model of a started chat is shown, not offered: `session.setModel` is not on the phone's list, so a picker here
+                    was always refused by the Mac. Change it on the Mac. */}
+                <span className="mode-inline" data-kit="chip" data-variant="value" data-testid="model-button" aria-label={`${PHONE_REMOTE.v2.newChat.model}: ${shortModel(session.model) ?? PHONE_NATIVE.chat.modelFallback}`}>
                   {shortModel(session.model) ?? PHONE_NATIVE.chat.modelFallback}
-                </Chip>
+                </span>
                 <Chip inline variant="value" data-testid="mode-button" aria-expanded={picking} aria-label={`${A.changeMode}: ${permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}`} onClick={() => setPicking((v) => !v)}>
                   <span>{permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}</span>
                 </Chip>

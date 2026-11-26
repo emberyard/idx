@@ -103,7 +103,7 @@ try {
   // 1b. reorder the Browser panel's tabs (ticket 341): only on request, kept by main per project
   const tabsMain = () => run.main.eval(`__idxWindows.browserState(${JSON.stringify(proj.id)}).tabs.map((t) => t.id)`);
   const tabsDom = () => M.eval(`[...document.querySelectorAll('[data-browser-tab]')].map((e) => e.dataset.browserTab)`);
-  // IDX-659 added a side-tabs button to the tab row (24 px): at the default 503 px panel three tabs no longer fit and the strip shows "N more" by design. Widen the window for this block so the three tabs sit in the strip.
+  // At the default 503 px panel three tabs no longer fit and the strip shows "N more" by design. Widen the window for this block so the three tabs sit in the strip.
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1800,height:960})`);
   await sleep(600);
   await M.eval(`window.idx.browser.open(${JSON.stringify(proj.id)}, ${JSON.stringify(`${FIX}/page?b=2`)})`);

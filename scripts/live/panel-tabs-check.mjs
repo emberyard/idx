@@ -49,8 +49,8 @@ try {
   await sleep(300);
   const rows = await M.eval(`[...document.querySelectorAll('[role=menuitem]')].map((e) => e.textContent ?? '')`);
   const pop = rows.filter((t) => /Pop out/.test(t));
-  const enlarge = rows.filter((t) => /^(Enlarge|Back to tiles)/.test(t.trim()));
-  check('Pop out is a row of the pane menu when there is something to pop out, and never a header button; Enlarge and Close stay', buttons === 0 && enlarge.length === 1 && rows.some((t) => /^Close /.test(t.trim())), { buttons, pop, rows });
+  const expand = rows.filter((t) => /^(Expand|Restore)/.test(t.trim()));
+  check('Pop out is a row of the pane menu when there is something to pop out, and never a header button; Expand and Close stay', buttons === 0 && expand.length === 1 && rows.some((t) => /^Close /.test(t.trim())), { buttons, pop, rows });
   host.close();
 } catch (err) {
   check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));
