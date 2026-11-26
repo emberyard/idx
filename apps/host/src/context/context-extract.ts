@@ -169,7 +169,7 @@ export function extractChatContext(input: ExtractInput): Observed[] {
     add({ key: `command:${id}`, kind: 'command', text: cut(firstLine(command), CHAT_MEMORY.lineChars), detail: { outcome }, source: { kind: 'tool', id, messageId: u.m.id, role: u.m.role, ts: u.m.ts } });
   }
 
-  // Tickets and pull requests named in the chat's text or tool output; the branch from the IDX-702 label (git).
+  // Pull requests named in the chat's text or tool output; the ticket and branch come from the IDX-702 label (git) below.
   const seenPr = new Set<string>();
   for (const m of main) {
     const texts: string[] = [];
