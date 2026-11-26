@@ -2636,8 +2636,8 @@ export const ACTION_COPY = {
 
 /**
  * IDX-565 (Rahul, 27 Oct): Pop out is never a header button (a stray click opened a window). The right panel header has one
- * menu, right after its tabs and away from Maximize / Close, holding Pop out (for what the tab shows; left out when there is
- * nothing to pop out), Maximize / Restore and Close. The row label is the app-wide `ACTION_COPY.popOut`; the hover text says what goes.
+ * menu, right after its tabs and away from Expand / Close, holding Pop out (for what the tab shows; left out when there is
+ * nothing to pop out), Expand / Restore and Close. The row label is the app-wide `ACTION_COPY.popOut`; the hover text says what goes.
  */
 /** ticket 1247 r2: every right-panel tab's empty state: one sentence of what the tab is for, and one action that fills it. */
 export const PANEL_EMPTY = {
@@ -2670,8 +2670,6 @@ export const PANEL_MENU = {
   /** ticket 1247 r2: how long the Opened tab glows after an open from the chat brought it to the front (ms). */
   openedFlashMs: 1600,
   moreTabsLabel: 'More panel tabs',
-  maximize: 'Maximize panel',
-  restore: 'Restore panel',
   close: 'Close panel',
   /** R2-64: the way back to the chat when the panel took its place (a window under `LAYOUT.rightPanel.splitMinWindow`). */
   backToChat: 'Chat',
@@ -2755,10 +2753,14 @@ export const PANES = {
     menu: (pane: string): string => `${pane} menu`,
     close: (pane: string): string => `Close ${pane}`,
     closeTab: (tab: string): string => `Close ${tab}`,
-    enlarge: 'Enlarge',
-    shrink: 'Back to tiles',
-    /** Enlarge does nothing with one panel open (it already fills the area), so it is dimmed and says why. */
-    enlargeAlone: 'Nothing to enlarge: this is the only panel open',
+    /** The two-arrow button in each pane header (and its menu row, ⌘⇧J, Esc): the panel covers the chat (the sidebar stays), then the split comes back at its old width. */
+    expand: 'Expand',
+    restore: 'Restore',
+    expandHint: 'Expand: cover the chat with the panel',
+    restoreHint: 'Restore: back beside the chat',
+    /** Expand changes nothing here, so it is dimmed and says why. */
+    expandNarrow: 'The panel already covers the chat in a window this narrow',
+    expandColumns: 'Not while chats are side by side',
     newPage: 'New page',
     newTerminal: 'New terminal',
     divider: (a: string, b: string): string => `Resize ${a} and ${b}`,
@@ -4903,7 +4905,7 @@ export const CHAT_LABELS = {
   ticketSource: '(?<![A-Za-z0-9_])([A-Z][A-Z0-9]{1,9})-(\\d{1,6})(?![A-Za-z0-9_])',
   /** Prefixes that look like a ticket but are not (UTF-8, SHA-256, ISO-8601 ...). Upper case. */
   notTickets: ['UTF', 'SHA', 'ISO', 'MD', 'AES', 'RSA', 'HTTP', 'HTTPS', 'TLS', 'SSL', 'TCP', 'UDP', 'IPV', 'RFC', 'CVE', 'CWE', 'ES', 'ECMA', 'GPT', 'WCAG', 'MP', 'ARM', 'WIN', 'COVID', 'SSH', 'EC', 'BASE', 'BLAKE', 'PBKDF', 'HS', 'RS', 'ED', 'IEEE', 'ANSI', 'DDR', 'USB', 'PDF', 'CSS', 'HTML', 'JSON', 'NODE', 'PYTHON', 'GEMINI', 'CLAUDE', 'OPUS', 'SONNET', 'HAIKU', 'GROK', 'GLM', 'QWEN'] as readonly string[],
-  /** How many of the person's first asks are read for a ticket (after the title and the branch). */
+  /** How many of the person's first asks are read (the first ones are always kept beside the newest). */
   firstAsks: 3,
   /** Newest messages read for files and PR links (the first asks are always read). A bound, so a huge chat costs the same as a big one. */
   scanMessages: 400,
@@ -4919,8 +4921,6 @@ export const CHAT_LABELS = {
   debounceMs: 1500,
   /** Longest git call. */
   gitTimeoutMs: 2000,
-  /** The title prefix of an automatic title: "IDX-702 · Fix the thing". */
-  titleJoiner: ' · ',
   /** ⌘K: `label:` matches any label word (ticket, branch, area, CLI, PR); `ticket:` matches the ticket. */
   filters: { label: 'label', ticket: 'ticket' },
   copy: {
@@ -9091,7 +9091,7 @@ export const SHORTCUTS = [
   { id: 'sidebar.toggle', keys: ['mod+b'], label: 'Toggle sidebar', scope: 'app', menu: 'view', menuLabel: 'Toggle Sidebar', command: 'toggle-sidebar' },
   { id: 'panel.toggle', keys: ['mod+j'], label: 'Toggle right panel', scope: 'app', menu: 'view', menuLabel: 'Toggle Right Panel', command: 'toggle-panel' },
   // Audit Later: the panel takes the chat column's width (the chat stays mounted); again restores. Opens a closed panel.
-  { id: 'panel.maximize', keys: ['mod+shift+j'], label: 'Maximize or restore the right panel', scope: 'app', menu: 'view', menuLabel: 'Maximize Right Panel', command: 'maximize-panel' },
+  { id: 'panel.maximize', keys: ['mod+shift+j'], label: 'Expand the panel over the chat, or restore it', scope: 'app', menu: 'view', menuLabel: 'Expand Panel', command: 'maximize-panel' },
   // Ticket 530: one shortcut per right-panel tab, listed under View ▸ Right Panel. ⌃⌘1…5 are free in the app (⌘1…9 switch projects).
   { id: 'panel.files', keys: ['ctrl+mod+1'], label: 'Show Files', scope: 'app', menu: 'view', menuLabel: 'Files', command: 'panel-files' },
   { id: 'panel.browser', keys: ['ctrl+mod+2'], label: 'Show Browser', scope: 'app', menu: 'view', menuLabel: 'Browser', command: 'panel-browser' },
