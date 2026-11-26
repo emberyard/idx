@@ -34,6 +34,7 @@ import { TILES } from '@idx/protocol/config-tiles';
 import { runTileCommand } from '../store/tiles';
 import { usePanelPopOut } from '../panel/panelPopOut';
 import { useHistoryStep } from '../chat/useHistoryNav';
+import { hasChatPanel, shownView } from './chatSurface';
 import { focusMainSoon, focusWaitingCardSoon, stepRegion } from './regions';
 
 /**
@@ -65,6 +66,8 @@ export function useGlobalShortcuts() {
   const requestStop = useRequestStop();
   const askStop = useAskStop();
   const store = useIdxStore();
+  /** A page that is not a chat shows no panel, so a panel key there changes nothing (the stored open state stays as it was). */
+  const panelHere = () => hasChatPanel(shownView(store.getState().view, store.getState().settingsReturn));
   const makeChatOps = useChatActionOps({ confirm: (run) => run() });
   const historyStep = useHistoryStep();
   /**
@@ -230,14 +233,14 @@ export function useGlobalShortcuts() {
     'tabs.closeAll': () => { if (useOverlayStore.getState().count === 0) closeAllInFocusedStrip(document.activeElement); },
     'settings.open': () => actions.openSettings(),
     'project.open': () => void actions.addFolder(),
-    'panel.toggle': () => actions.togglePanel(),
-    'panel.maximize': () => actions.toggleMaximizePanel(),
-    'panel.files': () => actions.openPanel('files'),
-    'panel.browser': () => actions.openPanel('browser'),
-    'panel.diff': () => actions.openPanel('diff'),
-    'panel.terminal': () => actions.openPanel('terminal'),
-    'panel.details': () => actions.openPanel('details'),
-    'panel.info': () => actions.openPanel('info'),
+    'panel.toggle': () => { if (panelHere()) actions.togglePanel(); },
+    'panel.maximize': () => { if (panelHere()) actions.toggleMaximizePanel(); },
+    'panel.files': () => { if (panelHere()) actions.openPanel('files'); },
+    'panel.browser': () => { if (panelHere()) actions.openPanel('browser'); },
+    'panel.diff': () => { if (panelHere()) actions.openPanel('diff'); },
+    'panel.terminal': () => { if (panelHere()) actions.openPanel('terminal'); },
+    'panel.details': () => { if (panelHere()) actions.openPanel('details'); },
+    'panel.info': () => { if (panelHere()) actions.openPanel('info'); },
     'drawer.toggle': () => actions.toggleDrawer(),
     // ticket 7: ⌥⌘N pops the chat in front out into its own window; ⌥⌘B docks it back.
     'view.popOut': () => void actions.popOutChat(),
