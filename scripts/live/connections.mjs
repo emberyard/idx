@@ -50,10 +50,10 @@ try {
   // IDX-790: the account, CLI and next-step dump left this page. Tool servers stay; Accounts and Phone are links.
   check('account and CLI dump is gone', !/Work/.test(text) && !/Not checked yet/.test(text) && !/Update Claude/.test(text) && !/Gemini · 9\.9\.9/.test(text), text.slice(0, 400));
   check('project server is saved, not started', text.includes('Demo') && text.includes('github') && text.includes('Saved in the project'));
-  check('phone line is present', await C.eval(`!!document.querySelector('[data-testid="settings-nav-phone"]') && !!document.querySelector('[data-testid="settings-nav-profiles"]')`));
+  check('phone line is present', await C.eval(`!!document.querySelector('[data-testid="settings-nav-phone"]') && !!document.querySelector('[data-testid="settings-nav-agents"]')`));
   const next = await C.eval(`document.querySelector('[data-testid=connections-next]')`);
   check('the next-step line is gone from this page', next === null, next);
-  check('Accounts and Phone buttons are the way out', await C.eval(`(() => { const nav = document.querySelector('[data-testid="settings-nav"]'); const phone = document.querySelector('[data-testid="settings-nav-phone"]'); const accounts = document.querySelector('[data-testid="settings-nav-profiles"]'); return !!nav && !!phone && !!accounts && /Phone/.test(phone.innerText) && /Accounts/.test(accounts.innerText); })()`));
+  check('Agents and accounts and Phone are the way out (the nav row is `agents` since the settings look list)', await C.eval(`(() => { const nav = document.querySelector('[data-testid="settings-nav"]'); const phone = document.querySelector('[data-testid="settings-nav-phone"]'); const accounts = document.querySelector('[data-testid="settings-nav-agents"]'); return !!nav && !!phone && !!accounts && /Phone/.test(phone.innerText) && /Agents and accounts/.test(accounts.innerText); })()`));
   const methods = await host.call('host.ping', {}).then(() => true);
   check('host still answers', methods === true);
   check('project id came back', typeof project.id === 'string');

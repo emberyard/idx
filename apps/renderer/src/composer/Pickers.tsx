@@ -1,4 +1,4 @@
-import { CLI_READINESS, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, DSH_CLI, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, MODE_MENU, MODE_JUDGE, PERMISSION_MODES, MODEL_MENU, MODE_RISK, CHAT_OPTIONS, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, codexPermissionModes, opencodePermissionModes, grokPermissionModes, agyPermissionModes, AGY_MODES, permissionModeInfo, permissionModeDescription, unavailableModes , AGENT_FEATURES, APPROVAL_CONTROL, CLI_FEATURES } from '#config';
+import { agentAccountName, CLI_READINESS, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, DSH_CLI, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, MODE_MENU, MODE_JUDGE, PERMISSION_MODES, MODEL_MENU, MODE_RISK, CHAT_OPTIONS, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, codexPermissionModes, opencodePermissionModes, grokPermissionModes, agyPermissionModes, AGY_MODES, permissionModeInfo, permissionModeDescription, unavailableModes , AGENT_FEATURES, APPROVAL_CONTROL, CLI_FEATURES } from '#config';
 import { BYPASS_HELD, bypassAsksSentence } from '@idx/protocol/config-bypass';
 import { CHAT_SURFACE } from '@idx/protocol/config-chatstd';
 import { brandIconForAgent } from '@idx/protocol/brand-icons';
@@ -397,7 +397,7 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
   const metaDetails = useAccountMeta((s) => s.details);
   const plan = current ? planOf(metaDetails[current.id]) : undefined;
   // The account name rides along only when this CLI has a second account to tell it from.
-  const label = current || locked ? CLI_CHIP.label(cliName, current && sameCli.length > 1 ? current.label : undefined) : 'No agent';
+  const label = current || locked ? agentAccountName(cliName, current && sameCli.length > 1 ? current.label : '', ' \u00b7 ') : 'No agent';
   const choose = (p: Profile) => {
     if (isMetered(p) && !consentedIn(p, projectId) && consentFor !== p.id) { setConfirming(p); return; }
     actions.setDraftProfile(p.id);

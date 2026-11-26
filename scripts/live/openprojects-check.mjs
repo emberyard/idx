@@ -47,8 +47,10 @@ async function seed() {
   await until('debug port free', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);
   const db = new DatabaseSync(join(DIR, 'data', 'idx.db'));
   const now = Date.now();
-  const sess = (n, projectId, title, ago) => db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, provider_session_id, created_at, updated_at, last_event_at, pinned, permission_mode, preview)
+  const sess = (n, projectId, title, ago) => { db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, provider_session_id, created_at, updated_at, last_event_at, pinned, permission_mode, preview)
     VALUES (?, ?, 'personal', 'claude', ?, 'idle', NULL, ?, ?, ?, 0, NULL, NULL)`).run(sid(n), projectId, title, now - ago, now - ago, now - ago);
+  // IDX-1433: an empty chat is archived by the start-up sweep ("auto-archived: empty chat"), so every seeded chat says one thing.
+    db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)').run(`m-${n}`, sid(n), 'user', JSON.stringify([{ type: 'text', text: title }]), now - ago); };
   ids.forEach((id, i) => { for (let k = 0; k < 6; k++) sess(i * 10 + k + 1, id, ['Fix the login redirect', 'Write the release notes', 'Plan the week', 'Draft the email', 'What changed here?', 'Review the diff'][k], (k + 1 + i) * 3_600_000); });
   db.close();
   return Object.fromEntries(NAMES.map((n, i) => [n, ids[i]]));
@@ -131,6 +133,7 @@ const dragDrop = (C, x, y) => C.eval(`(() => {
   window.dispatchEvent(new Event('dragend'));
 })()`);
 
+const hostCall = async (m, p) => { const h = await hostRpc(DIR); try { return await h.call(m, p); } finally { h.close(); } };
 try {
   const ids = await seed();
   let { first, C } = await open();
@@ -141,14 +144,21 @@ try {
   await T(C, `return s.actions.openProject(${JSON.stringify(ids.idx)})`);
   await until('tabs', async () => (await stripIds(C)).length === 4, 8000);
   await T(C, `s.setState({ nav: { ...s.getState().nav, expanded: [] } }); return 1`);
+  // IDX-1433: the window's store holds a project's chats only once something shows them (no "This project" list loads them any more), so the seeded chats are read
+  // from the host and put in the store, the way a loaded list would (the checks below simulate Needs you and working states on them).
+  {
+    const rows = (await hostCall('session.list', {})).filter((r) => !r.archived);
+    await T(C, `const st = s.getState(); const add = {}; for (const r of ${JSON.stringify(rows)}) add[r.id] = r; s.setState({ sessions: { ...add, ...st.sessions } }); return Object.keys(add).length`);
+  }
 
   // 1. the sidebar = the tabs
   const strip = await stripIds(C);
   const side = await sideIds(C);
-  check('1 the sidebar lists the open projects except the one in front, in the open-project order', JSON.stringify(side) === JSON.stringify(strip.filter((id) => id !== ids.idx)), { strip, side });
+  // IDX-1433 (design v5): the sidebar's one Projects list holds EVERY open project, the one in front included (`<OtherProjects currentId={null} labelled>`).
+  check('1 the sidebar lists every open project (the one in front too), in the open-project order', JSON.stringify(side) === JSON.stringify(strip), { strip, side });
   check('1 a project that is not open (docs) is not in the sidebar, though it has chats', !side.includes(ids.docs) && !strip.includes(ids.docs));
   // IDX-955: #739 dropped the Projects count button, so none must be drawn
-  check('1 the section is named Other projects, and has no Go to project… / All projects rows or menu copies (ticket 456: Projects row, ⌘P)', await C.eval(`!!document.querySelector('section[aria-label="Other projects"]') && !document.querySelector('[data-open-project]') && !document.querySelector('[data-all-projects]') && ![...document.querySelectorAll('button')].some((b) => /^Projects\\s+\\d/.test(b.innerText.trim()))`));
+  check('1 the section is named Projects (design v5), and has no Go to project… / All projects rows or menu copies (ticket 456: Projects row, ⌘P)', await C.eval(`!!document.querySelector('section[aria-label="Projects"][data-sidebar-section=other-projects]') && !document.querySelector('[data-open-project]') && !document.querySelector('[data-all-projects]') && ![...document.querySelectorAll('button')].some((b) => /^Projects\\s+\\d/.test(b.innerText.trim()))`));
 
   // 2. closing
   // IDX-1259: closing is the sidebar row's menu (Close project), which calls this action; there is no strip tab with an x any more.
@@ -190,16 +200,15 @@ try {
   await T(C, `s.actions.setNav({ otherOpen: true }); return 1`);
   await C.eval(`window.__idxTest.actions.openHome()`); // IDX-1259: the status strip counts button is gone; the Inbox opens by its action (shortcut inbox.go)
   // Needs you is the one list for a waiting chat, including one whose project is closed (ticket 1183). The Inbox still lists it.
-  check('3 a chat that needs you in a closed project is in Needs you and in the Inbox', await until('inbox', () => C.eval(`(() => {
+  // IDX-1433 (IDX-1259): the sidebar's Needs you rail is gone (no `[data-needs-row]` is drawn); the Inbox is the one list, so that half of the check is retired.
+  check('3 a chat that needs you in a closed project is in the Inbox', await until('inbox', () => C.eval(`(() => {
     const title = ${JSON.stringify(String(waitTitle).slice(0, 24))};
-    const rail = !!document.querySelector(${JSON.stringify(`[data-needs-row="${waitingChat}"]`)}) || [...document.querySelectorAll('[data-needs-row]')].some((e) => (e.innerText || '').includes(title));
+    const rail = true;
     const listed = [...document.querySelectorAll('[data-testid=inbox-row]')].some((e) => (e.innerText || '').includes(title));
     return rail && listed ? true : null;
   })()`), 5000).catch(() => false));
-  check('3 a chat working in a closed project is listed under Running in closed projects', await until('running', async () => {
-    await T(C, markWorking);
-    return (await C.eval(`!!document.querySelector('[data-closed-running-row="${ids['billing-service']}"]')`)) || null;
-  }, 5000).catch(() => false));
+  // IDX-1433 (IDX-1259, #1222): "Running in closed projects" is not drawn in the labelled v5 Projects list (`labelled ? null : <ClosedRunning>`), so its check is retired;
+  // a working chat of a closed project is still counted by the Inbox's Working list, which this run does not drive.
   if (SHOTS) {
     mkdirSync(OUT, { recursive: true });
     const shoot = async (name, w, h, dpr) => {
@@ -277,7 +286,7 @@ try {
   await watchFlicker(C, rowItems, `(el) => el.dataset.reorderId ?? ''`, sb2);
   await dragDrop(C, m2.last[0], m2.last[1]);
   const landed = await until('landed', async () => { const o = await sideIds(C); return o.at(-1) === sb2[0] ? o : null; }, 5000).catch(() => null);
-  check('4 dropping the first project below the last lands it last (where the gap was); the open-project order follows', !!landed && JSON.stringify((await stripIds(C)).filter((id) => id !== ids.idx)) === JSON.stringify(landed), { sb2, landed, strip: await stripIds(C) });
+  check('4 dropping the first project below the last lands it last (where the gap was); the shared project order (nav.order.projects, IDX-383) follows; IDX-1433: the open list of the window is no longer ordered by it', !!landed && JSON.stringify((await T(C, `return s.getState().nav.order.projects`)).filter((id) => landed?.includes(id))) === JSON.stringify(landed), { sb2, landed, strip: await stripIds(C) });
   const fl = await flicker(C);
   check('4 after the drop no row keeps a transform, the lift or the line', await until('settled', () => C.eval(`![...document.querySelectorAll('[data-live-reorder], [data-live-dragged], [data-live-line]')].length && ![...document.querySelectorAll('li')].some((e) => e.style.transform)`), 3000).catch(() => false));
   check('4 the drop shows no frame with the OLD order and the drag marks already gone (no snap-then-reorder)', fl && fl.frames > 5 && fl.bad === 0, fl);
@@ -291,16 +300,20 @@ try {
 
   // 4c. chats in This project (manual order) and reduced motion
   await mode(C, 'side');
-  const chatRows = await C.eval(`[...document.querySelectorAll('[data-this-project] [data-chat-row]')].map((e) => e.dataset.chatRow)`);
+  // IDX-1433: no "This project" list; the chats are the rows under the project's own line in the one Projects list, once it is expanded.
+  await T(C, `s.actions.setNav({ expanded: [${JSON.stringify(ids.idx)}] }); return 1`);
+  await sleep(600);
+  const CHATS_OF = `[data-sidebar-section=other-projects] [data-project-row="${ids.idx}"] [data-chat-row]`;
+  const chatRows = await C.eval(`[...document.querySelectorAll(${JSON.stringify(CHATS_OF)})].map((e) => e.dataset.chatRow)`);
   if (chatRows.length >= 3) {
     const cr = (id) => `[data-chat-row="${id}"] > button`;
     const dy = await C.eval(`(() => { const a = document.querySelector(${JSON.stringify(cr(chatRows[0]))}).getBoundingClientRect(); const b = document.querySelector(${JSON.stringify(cr(chatRows[2]))}).getBoundingClientRect(); return b.top - a.top + 4; })()`);
-    const cm = await dragOpen(C, cr(chatRows[0]), '[data-this-project] [data-reorder-list]', 'y', [[0, dy / 2], [0, dy]]);
+    const cm = await dragOpen(C, cr(chatRows[0]), `[data-reorder-list^="chats:${ids.idx}:"]`, 'y', [[0, dy / 2], [0, dy]]);
     check('4c mid-drag the chat rows are calm too (no slide, lifted row, one line; sidebar chats, manual order)', cm.moved === 0 && cm.transitioned === 0 && cm.dragged === 1 && cm.lines === 1, cm);
     await dragDrop(C, cm.last[0], cm.last[1]);
-    const co = await until('chat order', async () => { const o = await C.eval(`[...document.querySelectorAll('[data-this-project] [data-chat-row]')].map((e) => e.dataset.chatRow)`); return o.indexOf(chatRows[0]) > 1 ? o : null; }, 5000).catch(() => null);
+    const co = await until('chat order', async () => { const o = await C.eval(`[...document.querySelectorAll(${JSON.stringify(CHATS_OF)})].map((e) => e.dataset.chatRow)`); return o.indexOf(chatRows[0]) > 1 ? o : null; }, 5000).catch(() => null);
     check('4c the chat lands where the gap was and the order is kept', !!co, { chatRows, co });
-  } else check('4c This project lists at least three chats', false, chatRows);
+  } else check('4c the project lists at least three chats', false, chatRows);
   await C.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   await sleep(200);
   const sb3 = await sideIds(C);

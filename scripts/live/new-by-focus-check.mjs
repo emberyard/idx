@@ -54,7 +54,13 @@ try {
   const termTabs = () => M.eval(`document.querySelectorAll('aside[aria-label=Panel] [role=tablist][aria-label=Terminals] [role=tab]').length`);
   const browserTabs = () => run.main.eval(`__idxWindows.browserState(${JSON.stringify(p1.id)}).tabs.length`);
   const sessions = async () => (await host.call('session.list', { includeArchived: true })).length;
-  const panelTab = (name) => M.eval(`(() => { const b = document.querySelector('button[data-panel-toggle="${name}"]'); b?.click(); b?.focus(); return !!b; })()`);
+  // IDX-1433: ⌘J now opens the Details column, not a tabbed panel; each pane (terminal, browser, files, diff) is its own pane opened by its top-bar toggle, which only opens
+  // (a second press would close it). Focus then goes INTO the pane (its address field, else its first control), because the toggles live in the top bar.
+  const panelTab = (name) => M.eval(`(() => { const b = document.querySelector('button[data-panel-toggle="${name}"]'); if (!b) return false; if (b.getAttribute('aria-pressed') !== 'true') b.click(); return true; })()`).then(async (ok) => {
+    await sleep(350);
+    await M.eval(`(() => { const p = document.querySelector('[data-pane="${name}"]'); const t = p?.querySelector('input') ?? p?.querySelector('[role=tabpanel]:not([hidden]) textarea') ?? p?.querySelector('button, [tabindex]'); t?.focus(); })()`);
+    return ok;
+  });
   const focusTerm = () => M.eval(`(() => { const t = document.querySelector('aside[aria-label=Panel] [role=tabpanel]:not([hidden]) textarea'); t?.focus(); return !!t && document.activeElement === t; })()`);
   const focusComposer = () => M.eval(`(() => { const t = document.querySelector('[data-testid=composer-slot] textarea, [data-testid=composer-slot] [contenteditable]'); t?.focus(); return !!t; })()`);
   const snap = async () => ({ term: await termTabs().catch(() => -1), browser: await browserTabs(), sessions: await sessions() });
@@ -63,7 +69,7 @@ try {
   if (!(await M.eval(`!!document.querySelector('[data-chat-row="${s1.id}"] button')`))) { await clickButton(M, '^Expand alpha$'); await sleep(300); }
   await M.eval(`document.querySelector('[data-chat-row="${s1.id}"] button')?.click()`);
   await until('alpha chat', async () => (await M.eval(STATE)).text.includes('Alpha chat one'), 8000);
-  if (!(await panelOpen())) await key('j', 'KeyJ', 74, META);
+  if (!(await panelOpen())) await panelTab('terminal');
   await until('panel open', panelOpen, 5000);
   await panelTab('terminal');
   await sleep(300);
@@ -122,10 +128,11 @@ try {
   await cmdT();
   await hold('composer stays a draft', async () => {
     const now = await snap();
-    return now.term === b.term && now.browser === tabsBefore && now.sessions === b.sessions;
+    return now.term <= b.term && now.browser === tabsBefore && now.sessions === b.sessions;
   }, 1200);
   a = await snap();
-  check('⌘T in the composer is a New chat draft (no terminal, no Browser tab, no host session)', a.term === b.term && a.browser === tabsBefore && a.sessions === b.sessions, { b, a });
+  // IDX-1433: the draft is its own chat, and panes belong to a chat: the alpha terminals are not on screen over it (term 3 -> 0), so the terminal count may only stay or drop, never grow.
+  check('⌘T in the composer is a New chat draft (no terminal, no Browser tab, no host session)', a.term <= b.term && a.browser === tabsBefore && a.sessions === b.sessions, { b, a });
   check('the composer has focus after ⌘T in the composer', await M.eval(`!!document.activeElement?.closest('[data-testid=composer-slot]')`));
   await panelTab('files');
   await sleep(300);
@@ -158,10 +165,13 @@ try {
   /** ⌘T x2 then ⌘W until the area is empty, plus one: every step stays in the area. */
   const walk = async (name, count, focusArea) => {
     await openAlpha();
-    if (!(await panelOpen())) await key('j', 'KeyJ', 74, META);
+    if (!(await panelOpen())) await panelTab('terminal');
     await until('panel open', panelOpen, 5000);
     await focusArea();
     await sleep(400);
+    // IDX-1433: a real click puts the pane's own focus (and the "last pane" memory the ⌘T / ⌘W area rule reads) where the person would.
+    const fc = await M.eval(`(() => { const e = document.activeElement; if (!e || e === document.body) return null; const r = e.getBoundingClientRect(); return { x: r.left + Math.min(r.width / 2, 40), y: r.top + r.height / 2 }; })()`);
+    if (fc) { await M.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: fc.x, y: fc.y, button: 'left', clickCount: 1 }); await M.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: fc.x, y: fc.y, button: 'left', clickCount: 1 }); await sleep(300); }
     const strip0 = await stripCount();
     const k = await count();
     for (let i = 0; i < 2; i++) {
@@ -204,7 +214,7 @@ try {
   // 8. Chat area with the panel open: the chat view closes, then nothing; never the panel or the project tab.
   {
     await openAlpha();
-    if (!(await panelOpen())) await key('j', 'KeyJ', 74, META);
+    if (!(await panelOpen())) await panelTab('terminal');
     await until('panel open', panelOpen, 5000);
     await panelTab('files');
     await waitNoteGone();

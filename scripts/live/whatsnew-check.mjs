@@ -54,6 +54,9 @@ try {
   check('the version is marked as told at once', (await seen()) === VERSION, await seen());
   check('the card button opens the list', await clickButton(M, "^See what.s new$"));
   await until('list', () => M.eval(`!!document.querySelector('[data-testid=whats-new]')`), 8000);
+  // IDX-1433 (IDX-1327): About shows WHATS_NEW.shownFirst versions and folds the rest behind "All release notes · N older"; open it to read the whole list.
+  await M.eval(`(() => { const b = [...document.querySelectorAll('[data-testid=whats-new] button')].find((x) => /^All release notes/.test(x.innerText.trim())); if (b && b.getAttribute('aria-expanded') !== 'true') b.click(); })()`);
+  await until('older versions listed', () => M.eval(`document.querySelectorAll('[data-testid=whats-new] section[data-version]').length >= 27`), 8000);
   const info = await M.eval(`(() => { const r = document.querySelector('[data-testid=whats-new]'); const v = [...r.querySelectorAll('section[data-version]')].map((s) => s.getAttribute('data-version')); return { v, nested: !!r.querySelector('.overflow-y-auto, .overflow-auto'), text: r.innerText.length }; })()`);
   check('Settings > About lists the running version first and the first release last', info.v[0] === VERSION && info.v[info.v.length - 1] === '0.1.0' && info.v.length >= 27, { first: info.v[0], last: info.v[info.v.length - 1], n: info.v.length });
   check('the list is one list in the Settings page, not a scroller inside a scroller', info.nested === false && info.v.length >= 27, info);

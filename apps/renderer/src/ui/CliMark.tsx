@@ -1,4 +1,4 @@
-import { CLI_MARK, DEFAULT_PROFILE_ID, MODELS, type AgentChoice } from '#config';
+import { agentAccountName, CLI_MARK, DEFAULT_PROFILE_ID, MODELS, type AgentChoice } from '#config';
 import { BRAND_COLOUR, brandIconForAgent } from '@idx/protocol/brand-icons';
 import { BrandIcon } from './BrandIcon';
 import type { Profile, Session } from '../host/rpc';
@@ -39,7 +39,9 @@ export function cliMarkLabel(agent: AgentChoice, session: MarkSession, profiles:
   const effective = session.model ?? profile?.model ?? null;
   const named = effective ? modelLabel(effective, models) : null;
   const model = !effective || isUnresolvedModelId(effective, models) || named === MODELS.unknownLabel ? null : named;
-  return CLI_MARK.copy.tooltip(CLI_MARK.products[agent], model, profile?.label ?? null);
+  // A default account named just like its CLI ("Gemini" under Gemini CLI) is not said twice; "Cursor (your setup)" still is.
+  const account = profile && agentAccountName(CLI_MARK.names[agent], profile.label).toLowerCase() !== CLI_MARK.names[agent].toLowerCase() ? profile.label : null;
+  return CLI_MARK.copy.tooltip(CLI_MARK.products[agent], model, account);
 }
 
 /** Where a mark sits: its monochrome ink follows the surface. On an amber / red Needs you card the card's own colour wins over the vendor colours. */

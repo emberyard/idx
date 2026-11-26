@@ -11,6 +11,7 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { START_OVER } from '../../packages/protocol/src/config.ts';
 import { ROOT, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-startover-'));
@@ -53,9 +54,10 @@ try {
   await act(W, `a.selectSession(${JSON.stringify(project.id)}, ${JSON.stringify(chat.id)})`);
 
   // 1. honest empty copy
-  await until('empty chat copy', async () => /This chat is empty/.test(await text(W)), 15000).catch(() => null);
+  // IDX-1433 (ticket 1259): an opened chat with nothing in it says START_OVER.copy.noMessagesYet; the "What should we work on?" greeting belongs to a new chat only.
+  await until('empty chat copy', async () => (await text(W)).includes(START_OVER.copy.noMessagesYet), 15000).catch(() => null);
   const t1 = await text(W);
-  check('1. an existing empty chat says it has no messages yet', /What should we work on/.test(t1) && !/Start a chat/.test(t1), t1.slice(0, 300));
+  check('1. an existing empty chat says it has no messages yet', t1.includes(START_OVER.copy.noMessagesYet) && !/What should we work on/.test(t1) && !/Start a chat/.test(t1), t1.slice(0, 300));
   check('1. ... and does not pretend to be a new draft ("Start a chat")', !/work on in/.test(t1), t1.slice(0, 300));
   await shot(W, 'startover-1-empty-chat');
 
