@@ -92,8 +92,17 @@ export function releaseInstanceLock(root: string): void {
 
 /** Claims `file` for this process before anything is opened; pair with `writeLock` then `releaseLock`. Also takes the folder's OS lock. */
 export function reserveLock(file: string, alive: (pid: number) => boolean = isPidAlive): void {
-  assertNoLiveHost(file, alive);
+  if (held.has(file)) throw new HostAlreadyRunningError(readLock(file));
+  // IDX-1420: the OS lock is the proof. Taken first: when it is free, a host.json written by a build that takes it (it has `bridgeToken`)
+  // names no live host, even if its pid is alive now (pids are reused after a crash or a restart). Only an older build's lock (no
+  // `bridgeToken`; it never took the OS lock) still falls back to the pid check.
   takeInstanceLock(dirname(file));
+  try {
+    assertNoLiveHost(file, (pid) => (readLock(file)?.bridgeToken !== undefined ? false : alive(pid)));
+  } catch (err) {
+    releaseInstanceLock(dirname(file));
+    throw err;
+  }
   held.set(file, null);
 }
 
