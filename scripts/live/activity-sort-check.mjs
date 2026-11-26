@@ -47,10 +47,12 @@ try {
   const A = await mk(); await sleep(30); const B = await mk(); await sleep(30); const C = await mk();
   const name = { [A.id]: 'A', [B.id]: 'B', [C.id]: 'C' };
   // Ticket 1160: one open project has no tab strip. openProject puts it in front; "This project" is the list these checks read.
-  await until('project in front', () => M.eval(`!!document.querySelector('[data-this-project="${project.id}"]')`), 15000);
-  const order = async () => (await M.eval(`[...document.querySelectorAll('[data-sidebar-section="this-project"] [data-chat-row]')].map((r) => r.getAttribute('data-chat-row'))`)).map((id) => name[id] ?? '?').join('');
+  // IDX-1433: the "This project" section is gone from a main window (design v5): the project is one row in Projects and its chats sit under it, open.
+  await until('project row', () => M.eval(`!!document.querySelector('[data-project-row="${project.id}"]')`), 15000);
+  await M.eval(`window.__idxTest.actions.toggleExpanded(${JSON.stringify(project.id)}, true)`);
+  const order = async () => (await M.eval(`[...document.querySelectorAll('[data-project-row="${project.id}"] [data-chat-row]')].map((r) => r.getAttribute('data-chat-row'))`)).map((id) => name[id] ?? '?').join('');
   /** IDX-688: the time each row shows (its <time datetime>), top-down. One activity time drives both the label and the order, so these never rise. */
-  const shownTimes = () => M.eval(`[...document.querySelectorAll('[data-sidebar-section="this-project"] [data-chat-row]')].map((r) => Date.parse(r.querySelector('[data-age]')?.getAttribute('datetime') ?? ''))`);
+  const shownTimes = () => M.eval(`[...document.querySelectorAll('[data-project-row="${project.id}"] [data-chat-row]')].map((r) => Date.parse(r.querySelector('[data-age]')?.getAttribute('datetime') ?? ''))`);
   const newestFirst = (t) => t.length > 0 && t.every((x, i) => Number.isFinite(x) && (i === 0 || t[i - 1] >= x));
   const reply = async (s, text = 'hello') => {
     const before = (await host.call('session.list', { projectId: project.id })).find((x) => x.id === s.id)?.lastActivityAt ?? 0;
@@ -75,7 +77,7 @@ try {
 
   // 1. clicks never reorder
   for (const s of [A, B]) {
-    const p = await box(`[data-sidebar-section="this-project"] [data-chat-row="${s.id}"] button`);
+    const p = await box(`[data-project-row="${project.id}"] [data-chat-row="${s.id}"] button`);
     await click(p);
     await sleep(300);
     await move(outside);
@@ -89,13 +91,13 @@ try {
 
   // 2. pointer in the sidebar freezes the order; leaving applies it, with a slide
   // One open project has no section heading (the heading shows when several sections do). The project row is inside the section.
-  const inside = await box('[data-sidebar-section="this-project"] [data-this-project-row]');
+  const inside = await box(`[data-project-row="${project.id}"]`);
   await move(inside);
   await sleep(200);
   await reply(A, 'one more');
   facts.held = await watch(2500);
   check('a reply landing while the pointer is in the sidebar moves nothing', facts.held.length === 1 && facts.held[0] === 'CBA', facts.held);
-  await M.eval(`(() => { window.__slid = []; const ob = new MutationObserver(() => {}); const t0 = performance.now(); const tick = () => { for (const r of document.querySelectorAll('[data-sidebar-section="this-project"] [data-chat-row]')) if (r.getAnimations().some((a) => /translate/.test(JSON.stringify(a.effect?.getKeyframes?.() ?? [])))) window.__slid.push(r.getAttribute('data-chat-row')); if (performance.now() - t0 < ${RESORT_MS * 3}) requestAnimationFrame(tick); }; requestAnimationFrame(tick); void ob; })()`);
+  await M.eval(`(() => { window.__slid = []; const ob = new MutationObserver(() => {}); const t0 = performance.now(); const tick = () => { for (const r of document.querySelectorAll('[data-project-row="${project.id}"] [data-chat-row]')) if (r.getAnimations().some((a) => /translate/.test(JSON.stringify(a.effect?.getKeyframes?.() ?? [])))) window.__slid.push(r.getAttribute('data-chat-row')); if (performance.now() - t0 < ${RESORT_MS * 3}) requestAnimationFrame(tick); }; requestAnimationFrame(tick); void ob; })()`);
   await move(outside);
   const t0 = Date.now();
   await until('re-sorted after leaving', async () => (await order()) === 'ACB', RESORT_MS + 4000).catch(() => undefined);
@@ -107,7 +109,7 @@ try {
   check('the re-sort slides the rows (a transform animation on the moved rows), not a jump', facts.slid.includes('A'), facts.slid);
 
   // 3. keyboard focus in the sidebar freezes the order too
-  await M.eval(`document.querySelector('[data-sidebar-section="this-project"] h2 button')?.focus()`);
+  await M.eval(`document.querySelector('[data-project-row="${project.id}"] [data-chat-row] button')?.focus()`);
   await sleep(200);
   await reply(B, 'and again');
   facts.focusHeld = await watch(2500);

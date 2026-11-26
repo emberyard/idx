@@ -1,10 +1,10 @@
 import { RulesDialog, useChatRules } from './RulesDisclosure';
 import { isAntigravityAgent } from '../store/profiles';
 import { PanelToggles } from '../shell/PanelToggles';
-import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, DETAIL_LEVEL, DETAILS, GEMINI, GEMINI_CLI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, HEADER_TITLE, TURN, WORKING_RULES, KEEP_AWAKE } from '#config';
+import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_MEMORY, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, DETAIL_LEVEL, DETAILS, GEMINI, GEMINI_CLI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, HEADER_TITLE, TURN, WORKING_RULES, KEEP_AWAKE } from '#config';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
-import { Archive, ArrowDownToLine, Coffee, ChevronRight, ExternalLink, GitBranch, GitPullRequest, ListChecks, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MessageSquare, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, ShieldAlert, SquareTerminal, Trash2, X } from 'lucide-react';
+import { Archive, ArrowDownToLine, BookOpen, Coffee, ChevronRight, ExternalLink, GitBranch, GitPullRequest, ListChecks, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MessageSquare, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, ShieldAlert, SquareTerminal, Trash2, X } from 'lucide-react';
 import { type KeyboardEvent, memo, useEffect, useMemo, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useShortcuts } from '../keys/shortcuts';
@@ -67,7 +67,8 @@ import { setChecksOpen } from '../ship/shipStore';
 import { useChatWidthEntries } from './ChatWidthMenu';
 import { useDetailLevelEntries } from './DetailLevelMenu';
 import { chatTasks, latestContext } from './timeline';
-import { useSimpler } from '../store/labs';
+import { useLab, useSimpler } from '../store/labs';
+import { showMemoryView } from '../details/memoryShown';
 
 const chip = 'inline-flex min-h-control-xs min-w-0 shrink items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground [&_svg]:size-icon-sm [&_svg]:shrink-0';
 
@@ -209,6 +210,8 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   // re-render per message would re-measure the truncated title (a forced layout) for nothing.
   const session = useIdx(useShallow((s: IdxState) => headerFields(sessionId ? s.sessions[sessionId] : undefined)));
   const project = useIdx((s) => (session ? s.projects[session.projectId] : undefined));
+  // The chat memory record (Labs): the chat menu opens it in Details, also in a chat with nothing opened there.
+  const memoryRecord = useLab(CHAT_MEMORY.labId).allows({ projectId: session?.projectId ?? null });
   const usage = useIdx((s) => latestUsage(sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   const metered = useMetered(sessionId);
   const links = useChatLinks(sessionId); // ticket 726 / 627: ticket chip + PR with its checks (Labs, Off reads nothing)
@@ -372,6 +375,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         ...detail.all,
         ...(chatTasks(store.getState().messages[sessionId] ?? EMPTY_MESSAGES).length > 0 ? [{ kind: 'item', id: 'background-jobs', label: TASKS_CHIP.menu, icon: Layers, onSelect: () => setJobsOpen(true) } satisfies MenuEntry] : []),
         ...(cli ? [contextEntry()] : []),
+        ...(memoryRecord ? [{ kind: 'item', id: 'memory-record', label: CHAT_MEMORY.copy.open, icon: BookOpen, onSelect: () => showMemoryView(() => actions.openPanel('details'), sessionId) } satisfies MenuEntry] : []),
         // ticket 201: MCP servers are a Claude Code feature; the list needs the chat to be running.
         standardEntry(cli, 'mcp', { kind: 'item', id: 'mcp', label: MCP.copy.menuEntry, icon: Plug, disabled: !live, description: 'State, Reconnect, Turn on or off', onSelect: () => setMcpOpen(true) }),
         // ticket 63: phone access is Claude Code Remote Control (a subscription login, after the first reply).

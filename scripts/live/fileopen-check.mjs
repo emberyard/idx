@@ -44,7 +44,8 @@ const key = async (k, code, vk, text) => {
 };
 const PROBE = `(() => {
   const st = __idxTest.getState();
-  const fv = document.querySelector('[data-testid=file-view]');
+  // IDX-1502: the Files pane and the Opened pane can both hold a file view; read the one in the pane in front (the first in the page was the Files one).
+  const fv = document.querySelector('[data-pane="' + st.rightPanel.tab + '"] [data-testid=file-view]') ?? document.querySelector('[data-testid=file-view]');
   const r = (e) => { if (!e) return null; const b = e.getBoundingClientRect(); return { w: Math.round(b.width), h: Math.round(b.height), t: Math.round(b.top), b: Math.round(b.bottom) }; };
   const body = document.querySelector('section[aria-label="Preview"]') ?? document.querySelector('[data-testid=details-panel] .overflow-y-auto');
   const a = document.activeElement;
