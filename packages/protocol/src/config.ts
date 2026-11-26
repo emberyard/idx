@@ -15481,21 +15481,6 @@ export const STATUS_STRIP = {
 export const PHONE_ENTRY = {
   label: 'Use IDX from your iPhone',
   scan: 'Open IDX on your iPhone and scan this.',
-  /** Shown only while no phone is paired; names the iPhone app of this Mac's channel (the Nightly Mac pairs with IDX Nightly). */
-  getApp: (nightly: boolean): string => `No app yet? ${nightly ? 'IDX Nightly' : 'IDX Remote'} is on TestFlight.`,
-  /** Review D-11: phone access is on and its listener is still starting (or the code is being made): never a wrong state meanwhile. */
-  starting: 'Starting…',
-  /** Review D-12: the sheet's own words for these, naming the one control it has ("Phone settings"), never one it does not show. */
-  needsFind: 'Finding on this Wi-Fi is off, so a phone here cannot reach this Mac. Turn it on in Phone settings.',
-  needsAddress: 'This Mac has no address your phone can open yet. Connect it to Wi-Fi, or set up Tailscale in Phone settings.',
-  listening: 'Listening on this Wi-Fi',
-  paired: (names: string): string => `Paired: ${names}`,
-  /**
-   * IDX-1365: one line per paired phone, so an old pairing never reads as the phone in your hand ("iPhone · paired 26d ago · last seen
-   * 3d ago"). Ages are `formatAge`'s short form; 'now' reads "just now".
-   */
-  pairedRow: (name: string, paired: string, seen: string | null): string =>
-    `${name} · paired ${paired === 'now' ? 'just now' : `${paired} ago`} · ${seen === null ? 'not connected yet' : `last seen ${seen === 'now' ? 'just now' : `${seen} ago`}`}`,
   pending: 'Waiting for this iPhone to finish pairing.',
   cannotConnect: 'Paired without encryption (for example copied from the regular IDX app). It cannot connect while unencrypted home Wi-Fi is off. Scan the QR code on that iPhone to pair it again.',
   /**
@@ -15510,14 +15495,45 @@ export const PHONE_ENTRY = {
     full: 'too many phones are paired. Remove one in Phone settings first.',
     failed: 'the pairing did not finish. Scan the code again.',
   }[reason]}`,
-  pairAnother: 'Pair another',
-  off: 'Phone access is off on this Mac.',
-  turnOn: 'Turn on',
-  settings: 'Phone settings',
-  working: 'Making a code…',
-  /** The one quiet status line under the QR. */
-  status: (state: string, minutes: number | null): string => (minutes === null ? state : `${state} · code expires in ${minutes} min`),
-  done: 'Done',
+} as const;
+
+/**
+ * Settings ▸ Phone is the one home for devices: the paired devices first (connected now, or when last seen; Remove ends a device's connection at
+ * once), then adding one, then how devices reach this Mac in plain words; the rest of the phone settings fold below, unchanged.
+ */
+export const DEVICES = {
+  lead: 'Phones that can follow and answer your chats. Nothing can connect until you pair it here.',
+  listTitle: 'Paired devices',
+  none: 'No device paired yet.',
+  /** What kind of device a pairing is: the iPhone app says what it is when it pairs; a phone's browser or an older pairing does not. */
+  kind: { app: 'iPhone app', other: 'Phone' },
+  connectedNow: 'Connected now',
+  lastSeen: (age: string): string => (age === 'now' ? 'Last seen just now' : `Last seen ${age} ago`),
+  never: 'Not connected yet',
+  /** A pairing not seen for this many days gets the amber note; nothing is ever removed on its own. */
+  staleAfterDays: 14,
+  stale: (days: number): string => `Not seen for ${days} days. Remove it if you no longer use it.`,
+  rename: 'Rename',
+  renameNotYet: 'Renaming a device is not possible yet.',
+  remove: 'Remove',
+  removeHelp: 'Ends its connection at once and deletes its key. It must be paired again to come back.',
+  addTitle: 'Add a device',
+  steps: (nightly: boolean): readonly string[] => [
+    `Get ${nightly ? 'IDX Nightly' : 'IDX Remote'} from TestFlight on the phone, or open the address in its browser.`,
+    'Make sure the phone can reach this Mac: the same Wi-Fi, or Tailscale on both.',
+    'Scan the code. It works once and expires in 10 minutes.',
+  ],
+  /** With finding on and a phone paired, a new phone asks to pair by itself; the code is in the settings below. */
+  findPairs: 'A new phone on this Wi-Fi finds this Mac and asks to pair. A code is under Advanced in the settings below.',
+  howTitle: 'How devices reach this Mac',
+  how: [
+    { id: 'tailscale', name: 'Tailscale', text: 'Encrypted, only your own devices, works away from home. Recommended.' },
+    { id: 'sealed', name: 'Home Wi-Fi, encrypted', text: 'Works only on the same network. Each phone has its own key.' },
+    { id: 'lan', name: 'Home Wi-Fi, unencrypted', text: 'Anyone on the network could read the traffic. Off unless you turn it on.' },
+  ] as const,
+  inUse: 'In use now',
+  more: 'Connection, alerts and phone settings',
+  alertsTitle: 'Alerts on each device',
 } as const;
 
 export const SIDEBAR_FOOTER = {
