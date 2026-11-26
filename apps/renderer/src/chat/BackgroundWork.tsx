@@ -189,7 +189,14 @@ function FailedJob({ task, sessionId, messages, now }: { task: TaskPart; session
 export function BackgroundWork({ sessionId, notes = NO_NOTES }: { sessionId: string; notes?: readonly NoteItem[] }) {
   const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
   const count = useBackgroundCount(sessionId);
-  const { jobs } = count;
+  // A running helper whose call is in the thread is listed once, in its reply's agents block; here it is only counted in the header.
+  const inThread = useMemo(() => {
+    const ids = new Set<string>();
+    const tools: readonly string[] = AGENT_ACTIVITY.subagentTools;
+    for (const m of messages) for (const p of m.parts) if (p.type === 'tool_use' && tools.includes(p.name)) ids.add(p.id);
+    return ids;
+  }, [messages]);
+  const jobs = useMemo(() => count.jobs.filter((t) => !(t.taskType === 'local_agent' && t.toolUseId !== undefined && inThread.has(t.toolUseId))), [count.jobs, inThread]);
   // ticket 644: failed jobs stay here (with their last lines) until dismissed, so the chat that started one keeps its trace.
   const dismissed = useDismissedJobs((s) => s.ids);
   const failed = useMemo(() => { const gone = new Set(dismissed); return failedJobs(messages).filter((t) => !gone.has(t.taskId)); }, [messages, dismissed]);

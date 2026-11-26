@@ -6,6 +6,8 @@ import { renderWithIdx } from '../test/render';
 import { BackgroundWork } from './BackgroundWork';
 import { plainJobName, tailNotes } from './backgroundCount';
 import { buildTimeline, type TaskPart } from './timeline';
+import { AgentsBlock } from '../agentruns/AgentsBlock';
+import { agentItemsOf } from '../details/useChatItems';
 
 /*
  * Under a reply, everything behind the chat is ONE Background work block: the running rows, one line naming what finished, and the notes from
@@ -49,5 +51,26 @@ describe('one Background work block under a reply', () => {
   it('a raw command line as a name reads as its program; a plain name stays', () => {
     expect(plainJobName("mdfind -onlyin ~ 'kMDItemContentType == \"public.folder\"' | head -50")).toBe('mdfind command');
     expect(plainJobName('Live check: All chats')).toBe('Live check: All chats');
+  });
+
+  it('a running helper whose call is in the thread is listed once (in its reply\'s block) and only counted in Background work', () => {
+    const call = makeMessage({ id: 'm-ag', role: 'assistant' as const, ts: 2, parts: [{ type: 'tool_use', id: 'toolu_AG', name: 'Agent', input: { subagent_type: 'general-purpose', description: 'IDX-1506 chat library plan', prompt: 'p' } }] as never });
+    const helper = taskMsg(task({ taskId: 'h', toolUseId: 'toolu_AG', taskType: 'local_agent', description: 'IDX-1506 chat library plan' }), 7);
+    const shell = taskMsg(task({ taskId: 'sh', purpose: 'Remote gate' }), 8);
+    renderWithIdx(<BackgroundWork sessionId="s1" />, { state: { ...state, messages: { s1: [user, call, helper, shell] } } as never });
+    const block = screen.getByTestId('background-work');
+    expect(block.querySelector('[data-bg-summary]')).toHaveTextContent('Background work · 2 running');
+    expect(block.querySelector('[data-bg-job="h"]')).toBeNull();
+    expect(block.querySelector('[data-bg-job="sh"]')).not.toBeNull();
+  });
+
+  it('a finished helper in the reply\'s block shows its result line without a click', () => {
+    const call = makeMessage({ id: 'm-ag', role: 'assistant' as const, ts: 2, parts: [{ type: 'tool_use', id: 'toolu_D', name: 'Agent', input: { subagent_type: 'general-purpose', description: 'IDX-1502 app bugs from suites', prompt: 'p' } }] as never });
+    const done = taskMsg(task({ taskId: 'd', toolUseId: 'toolu_D', taskType: 'local_agent', status: 'completed', description: 'IDX-1502 app bugs from suites', endedAt: NOW - 1000, summary: 'Six app bugs from the suites: fixed' }), 3);
+    const result = makeMessage({ id: 'r-d', role: 'tool' as const, ts: 4, parts: [{ type: 'tool_result', id: 'toolu_D', output: 'Six app bugs from the suites: fixed', isError: false }] as never });
+    const msgs = [user, call, done, result];
+    const items = agentItemsOf(buildTimeline(msgs, false));
+    renderWithIdx(<AgentsBlock items={items} sessionId="s1" />, { state: { ...state, messages: { s1: msgs } } as never });
+    expect(document.querySelector('[data-run-line]')).toHaveTextContent('Six app bugs from the suites: fixed');
   });
 });

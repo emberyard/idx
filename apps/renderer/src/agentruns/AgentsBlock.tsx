@@ -17,9 +17,10 @@ function AgentsBlockImpl({ items, sessionId }: { items: readonly AgentItem[]; se
   const actions = useActions();
   const session = useIdx((s) => s.sessions[sessionId]);
   const { runs, counts } = useRunsOf(sessionId, items);
-  const [open, setOpen] = useState(false);
   const active = runs.filter((r) => r.state !== 'done');
   const done = runs.filter((r) => r.state === 'done');
+  // A finished helper says what it came back with (its result line) without a click; only a long list folds.
+  const [open, setOpen] = useState(() => done.length <= AGENT_RUNS.doneShownUpTo);
   // ticket 1495: the done count is said once. With working runs it is the "n done" fold row (not also in the header); with every run done the
   // header itself is the fold ("1 agent · 1 done" then "1 done" said it twice).
   const allDone = active.length === 0 && done.length > 0;
