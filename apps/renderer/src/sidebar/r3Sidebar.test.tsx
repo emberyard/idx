@@ -36,7 +36,7 @@ describe('IDX-1183 R3-06 sidebar keyboard', () => {
     const alpha = screen.getByRole('button', { name: /Alpha row/ });
     const beta = screen.getByRole('button', { name: /Beta row/ });
     const actions = within(alpha.closest('[data-chat-row]') as HTMLElement).getByRole('button', { name: 'Chat actions' });
-    // New chat, Inbox, Search, Projects and Activity are nav rows of one kind; the first holds the group's Tab stop.
+    // New chat, Search and Projects are nav rows of one kind; the first holds the group's Tab stop.
     expect(newChat).toHaveAttribute('tabindex', '0');
     expect(search).toHaveAttribute('tabindex', '-1');
     expect(projects.tagName).toBe('SPAN');
@@ -45,16 +45,12 @@ describe('IDX-1183 R3-06 sidebar keyboard', () => {
     expect(actions).toHaveAttribute('tabindex', '-1');
     newChat.focus();
     await user.keyboard('{ArrowDown}');
-    expect(screen.getByTestId('nav-inbox')).toHaveFocus();
-    await user.keyboard('{ArrowDown}');
     expect(search).toHaveFocus();
     await user.keyboard('{ArrowDown}');
     expect(screen.getByTestId('nav-projects')).toHaveFocus();
+    // The nav is New chat, Search and Projects; arrows stop at Projects.
     await user.keyboard('{ArrowDown}');
-    expect(screen.getByTestId('nav-activity')).toHaveFocus();
-    // The nav is New chat, Inbox, Search, Projects and Activity; arrows stop at Activity.
-    await user.keyboard('{ArrowDown}');
-    expect(screen.getByTestId('nav-activity')).toHaveFocus();
+    expect(screen.getByTestId('nav-projects')).toHaveFocus();
     await user.tab();
     expect(alpha).toHaveFocus();
     await user.keyboard('{ArrowDown}');
@@ -66,6 +62,9 @@ describe('IDX-1183 R3-06 sidebar keyboard', () => {
     await user.keyboard('{ArrowLeft}{Shift>}{F10}{/Shift}');
     expect(screen.getByRole('menu', { name: 'Chat actions' })).toBeInTheDocument();
     await user.keyboard('{Escape}{Tab}');
+    // The five foot icons are Tab stops after the chat list; then the page.
+    expect(screen.getByTestId('nav-inbox')).toHaveFocus();
+    for (let i = 0; i < 5; i++) await user.tab();
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Message' }));
   });
 });

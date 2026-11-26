@@ -70,7 +70,7 @@ const open = async () => {
 };
 const T = (C, expr) => C.eval(`(() => { const s = window.__idxTest; ${expr} })()`);
 const tags = (C) => C.eval(`Object.fromEntries([...document.querySelectorAll('[data-chat-row]')].map((r) => [r.dataset.chatRow, r.querySelector('[data-turn-tag]')?.dataset.turnTag ?? null]))`);
-// The Needs you list is the Inbox page, opened from the sidebar's Inbox row (the bell is gone): open it and read its rows.
+// The Needs you list is the Inbox page, opened from the sidebar's Inbox icon (the bell is gone): open it and read its rows.
 const bell = async (C) => {
   await C.eval(`document.querySelector('[data-testid=nav-inbox]')?.click()`);
   await until('inbox rows', () => C.eval(`!!document.querySelector('[data-testid=inbox-row][data-session]')`), 5000).catch(() => null);

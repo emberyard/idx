@@ -449,8 +449,8 @@ async function audit() {
 let TABLE = [];
 async function hints() {
   const labels = TABLE.filter((s) => s.scope === 'app' && s.keys.some((k) => /(mod|ctrl|alt)\+/.test(k))).map((s) => ({ id: s.id, label: s.label, keys: s.keys })); // the table's own label (a menu's short label, "Details", also names a fold)
-  // IDX-1518 (owner pick, 26 Nov): the Projects and Activity rows keep their keys (mod+0, mod+shift+y) but do not draw or tip them on purpose; only New chat and Search carry one.
-  const btns = (await fx(`__fx.actionButtons(${JSON.stringify(labels)})`)).filter((b) => !/nav-(projects|activity)\b/.test(b.where));
+  // IDX-1518 (owner pick, 26 Nov): the Projects row keeps its key (mod+0) but does not draw or tip it on purpose; IDX-1537: Inbox and Activity are foot icons whose tooltip names the key.
+  const btns = (await fx(`__fx.actionButtons(${JSON.stringify(labels)})`)).filter((b) => !/nav-projects\b/.test(b.where));
   for (const b of btns.slice(0, 20)) {
     const k = `${SIZE}|hint|${b.where}|${b.name}`; if (SEEN_TRIGGERS.has(k)) continue; SEEN_TRIGGERS.add(k);
     await fx(`__fx.focusKbd(${b.id})`); await sleep(700);
