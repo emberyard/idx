@@ -6,6 +6,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from '
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import * as nav from './nav.mjs';
 import { hostRpc, killLeftovers, launch, log, rendererFor, ROOT, sleep, stallWatch, until, watchUntilEnds, openAllProjects, livePorts } from './lib.mjs';
 import { press, pressNamed, seedMessy, typeText } from './dogfood-lib.mjs';
 
@@ -44,9 +45,8 @@ try {
   const M = await rendererFor(PORTS, first.id);
   await openAllProjects(M);
   await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`));
-  await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
-  await sleep(500);
-  await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /long messy/i.test(b.innerText))?.click()`);
+  // IDX-1433: open the chat through the window's store (the project row has no Expand button now).
+  await nav.chat(M, 'long', { projectId: proj.id });
   await until('long chat', () => M.eval(`/Finished step/.test(document.querySelector('[role=log]')?.innerText ?? '')`));
   const sc = `document.querySelector('[data-transcript-scroller]')`;
   const box = `document.querySelector('[data-testid=composer-slot] textarea')`;
