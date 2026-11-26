@@ -2514,7 +2514,8 @@ export const STOPPED_ASK = {
  */
 /** ticket 1160: the one slim header row (44 px). Names for the pages that have no chat, and the words of the menu that took over the bar's extra buttons. */
 /** IDX-1207: a long chat title in the header is cut in the middle (`tailChars` at its end always stay) and keeps room for about `minChars` characters (the header-title-min token); a shorter title is its own width. */
-export const HEADER_TITLE = { tailChars: 8, minChars: 12 } as const;
+/** IDX-1467: the kept tail starts at a word ("…after rename", not "…r rename"); it grows back to that word's start up to `tailMaxChars`, else it starts at the next word. */
+export const HEADER_TITLE = { tailChars: 8, tailMaxChars: 16, minChars: 12 } as const;
 
 export const TOP_BAR = {
   /**

@@ -156,11 +156,29 @@ function checklistCount(messages: readonly Message[]): string {
  * ticket 1207: a header title cut in the middle. The tail (its last few characters) never shrinks; the head ellipsizes, so a narrow header reads
  * "Fix the upload re…in Safari" instead of losing the end. A short title is one piece. The full text is the hover title.
  */
+/**
+ * IDX-1467: where the kept tail starts. A cut inside a word read as "…r rename" on a laptop with a panel open; the tail now starts at a word:
+ * back to the start of the word it cut (up to `tailMaxChars`), else forward to the next word, else (one long unbroken word) the plain `tailChars`.
+ */
+export function titleTailStart(text: string, tailChars: number = HEADER_TITLE.tailChars, maxChars: number = HEADER_TITLE.tailMaxChars): number {
+  const cut = text.length - tailChars;
+  if (cut <= 0) return 0;
+  const isSpace = (c: string | undefined) => c !== undefined && /\s/.test(c);
+  if (isSpace(text[cut - 1])) return cut;
+  if (isSpace(text[cut])) return cut + 1;
+  let back = cut;
+  while (back > 0 && !isSpace(text[back - 1])) back--;
+  if (back > 0 && text.length - back <= maxChars) return back;
+  for (let i = cut; i < text.length - 1; i++) if (isSpace(text[i])) return i + 1;
+  return cut;
+}
+
 export function MiddleTitle({ text, full }: { text: string; full: string }) {
   const tailChars = HEADER_TITLE.tailChars;
   if (text.length <= tailChars * 2) return <Truncate text={text} full={full} />;
-  const head = text.slice(0, text.length - tailChars);
-  const tail = text.slice(text.length - tailChars);
+  const at = titleTailStart(text);
+  const head = text.slice(0, at);
+  const tail = text.slice(at);
   return (
     <span data-middle-title title={full} className="flex min-w-0 max-w-full whitespace-pre">
       <span className="min-w-0 overflow-hidden text-ellipsis">{head}</span>
