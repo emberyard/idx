@@ -116,7 +116,7 @@ export function ContextReviewAboveSend({
 
   const summary = snap?.compactionSummary ?? null;
   const compactKey = sessionId && summary ? `c:${sessionId}:${summary}` : null;
-  const forkHere = !sessionId && !!fork && fork.projectId === projectId && draftText.trim().length > 0;
+  const forkHere = !sessionId && !!fork && fork.via !== 'handoff' && fork.projectId === projectId && draftText.trim().length > 0;
   const forkKey = forkHere && fork ? `f:${fork.parentId}` : null;
   const openKey = allowed
     ? ((compactKey && !done[compactKey] ? compactKey : null) ?? (forkKey && !done[forkKey] ? forkKey : null))
