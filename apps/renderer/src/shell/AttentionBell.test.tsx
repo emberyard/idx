@@ -1,4 +1,4 @@
-import { ATTENTION_BELL } from '#config';
+import { ATTENTION_BELL, STOPPED_ASK } from '#config';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetAllowAllSafe } from '../approval/AllowAllSafeButton';
@@ -130,6 +130,13 @@ describe('the bell: the popover', () => {
     expect(high.queryByTestId('bell-deny')).toBeNull();
     expect(high.getByTestId('bell-risk')).toHaveTextContent('High risk');
     expect(answers(client.calls)).toEqual([]);
+  });
+
+  it('a question waiting in a stopped chat says "Stopped · question waiting" (ticket 371); a running one does not', async () => {
+    const { user } = renderWithIdx(<AttentionBell />, { state: world({ live: { low: true, med: true, high: true } }) });
+    await open(user);
+    expect(within(block('q')).getByTestId('bell-stopped')).toHaveTextContent(STOPPED_ASK.copy.railQuestion);
+    expect(within(block('low')).queryByTestId('bell-stopped')).toBeNull();
   });
 
   it('a question and a stopped chat show Open chat only', async () => {
