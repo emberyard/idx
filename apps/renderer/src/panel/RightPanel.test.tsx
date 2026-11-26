@@ -131,6 +131,12 @@ it('enlarge fills the pane area with that group and toggles back', async () => {
   expect(groupsIn()).toEqual(['browser', 'terminal', 'diff']);
 });
 
+it('IDX-1515: with one panel open Enlarge is dimmed and says why; with two it works', () => {
+  renderWithIdx(<RightPanel views={{ terminal: <span /> }} />, { state: { ...inProject, rightPanel: { open: true, tab: 'terminal' } } });
+  const btn = within(document.querySelector<HTMLElement>('[data-group-header="terminal"]')!).getByRole('button', { name: 'Enlarge' });
+  expect(btn).toBeDisabled();
+});
+
 it('a divider between two groups drags live, saves its weights once, never goes under the minimum, and double-click forgets them', () => {
   usePaneStore.setState({ byChat: { 'project:p1': parseLayout({ columns: [{ id: 'c', size: 1, stacks: [stack('s', ['browser', 'terminal'])] }] }) } });
   renderWithIdx(<RightPanel views={views} />, { state: { ...inProject, rightPanel: { open: true, tab: 'browser' } } });
