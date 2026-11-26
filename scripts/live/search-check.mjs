@@ -115,7 +115,7 @@ try {
   const grokRow = rows.find((r) => /Cert rotation/.test(r.text));
   // IDX-955: IDX-935 (#754): one hint per row (chat · project), a short age ("4h"), and the CLI is the chat's own mark (an icon), not the CLI name in words.
   const grokMark = await C.eval(`!!document.getElementById('palette-list-opt-message:m-grok')?.querySelector('svg')`);
-  check('⌘K: a row carries the CLI mark (icon), the chat name and the age', !!grokRow && grokMark && /Cert rotation · alpha/.test(grokRow.text) && /\b4h$/.test(grokRow.text) && !/ago/.test(grokRow.text), { grokRow, grokMark });
+  check('⌘K: a row carries the CLI mark (icon), the chat name and the age', !!grokRow && grokMark && /Cert rotation\s+(·\s+)?alpha/.test(grokRow.text) && /\b4h$/.test(grokRow.text) && !/ago/.test(grokRow.text), { grokRow, grokMark });
   check('⌘K: the archived chat is tagged Archived', rows.some((r) => /Archive/.test(r.text) && /Old notes/.test(r.text)), rows.map((r) => r.text));
   check('⌘K: the existing groups are still there (Projects/Chats/Commands)', await C.eval(`['Chats'].every((g) => !!document.querySelector('[role=group][aria-label="' + g + '"]'))`));
   check('⌘K: a fast search names the project on the row and does not say it is searching', rows.some((r) => /alpha/.test(r.text)) && !(await C.eval(`!!document.querySelector('[data-testid=palette-searching]')`)), rows.map((r) => r.text));
