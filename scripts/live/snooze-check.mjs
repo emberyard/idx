@@ -57,20 +57,20 @@ try {
   for (const name of ['a', 'b', 'c', 'd', 'e']) { chats[name] = await mkChat(); await sleep(30); }
   const front = chats.e;
   // Ticket 1160: one open project has no tab strip. The snooze checks read This project's chat rows.
-  await until('project in front', () => M.eval(`!!document.querySelector('[data-this-project="${project.id}"]')`), 15000);
-  await until('chat rows', () => M.eval(`document.querySelectorAll('[data-this-project] [data-chat-row]').length === 5`), 20000);
+  await until('project in front', () => M.eval(`!!document.querySelector('[data-project-row="${project.id}"][data-expanded]')`), 15000);
+  await until('chat rows', () => M.eval(`document.querySelectorAll('[data-project-row="${project.id}"] [data-chat-row]').length === 5`), 20000);
   await M.eval(`document.querySelector('[data-chat-row="${front.id}"] button').click()`);
   await sleep(500);
 
-  const fold = (want) => M.eval(`(() => { const b = document.querySelector('[data-this-project] [data-snoozed-chats]'); if (!b) return false; if ((b.getAttribute('aria-expanded') === 'true') !== ${want}) b.click(); return true; })()`);
-  const rows = () => M.eval(`[...document.querySelectorAll('[data-this-project] [data-chat-row]')].map((e) => e.getAttribute('data-chat-row'))`);
+  const fold = (want) => M.eval(`(() => { const b = document.querySelector('[data-project-row="${project.id}"] [data-snoozed-chats]'); if (!b) return false; if ((b.getAttribute('aria-expanded') === 'true') !== ${want}) b.click(); return true; })()`);
+  const rows = () => M.eval(`[...document.querySelectorAll('[data-project-row="${project.id}"] [data-chat-row]')].map((e) => e.getAttribute('data-chat-row'))`);
   // The chats LISTED: the snoozed fold is closed first, because its open rows carry the same attribute.
   const names = async (keepFold = false) => { if (!keepFold) { await fold(false); await sleep(150); } const r = await rows(); return r.map((id) => Object.keys(chats).find((k) => chats[k].id === id) ?? id).join(''); };
-  const foldText = () => M.eval(`document.querySelector('[data-this-project] [data-snoozed-chats]')?.innerText.replace(/\\s+/g, ' ').trim() ?? null`);
+  const foldText = () => M.eval(`document.querySelector('[data-project-row="${project.id}"] [data-snoozed-chats]')?.innerText.replace(/\\s+/g, ' ').trim() ?? null`);
   // Ticket 1183: a new reply on a list row is the green Done check named "New reply", not the old ink glyph.
   const dotOf = (id) => M.eval(`(() => { const g = document.querySelector('[data-chat-row="${id}"] [role=img]'); return !!g && /new reply/i.test(g.getAttribute('aria-label') ?? ''); })()`);
   const snoozes = async () => (await host.call('snooze.list', {})).map((x) => [Object.keys(chats).find((k) => chats[k].id === x.sessionId), x.wakeAt]);
-  const onScreen = (sel) => M.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return false; const r = e.getBoundingClientRect(); const s = document.querySelector('[data-sidebar-section="this-project"]').getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.left >= s.left - 1 && r.right <= s.right + 1; })()`);
+  const onScreen = (sel) => M.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return false; const r = e.getBoundingClientRect(); const s = document.querySelector('[data-project-row="${project.id}"]').getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.left >= s.left - 1 && r.right <= s.right + 1; })()`);
   const rowMenu = async (id) => {
     await M.eval(`(() => { const r = document.querySelector('[data-chat-row="${id}"] button'); const b = r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 20, clientY: b.top + 8 })); })()`);
     await until('row menu', () => M.eval(`!!document.querySelector('[role=menu]')`), 5000);
@@ -199,13 +199,13 @@ try {
   host.close();
   host = await hostRpc(DIR);
   await openProject(M, project.id);
-  await until('rows back', () => M.eval(`document.querySelectorAll('[data-this-project] [data-chat-row]').length >= 3`), 20000);
+  await until('rows back', () => M.eval(`document.querySelectorAll('[data-project-row="${project.id}"] [data-chat-row]').length >= 3`), 20000);
   facts.relaunch = { host: await snoozes(), list: await names(), fold: await foldText() };
   check('after a relaunch the put-away chats are still there and still folded', JSON.stringify(facts.relaunch.host) === JSON.stringify(before) && !facts.relaunch.list.includes('c') && (facts.relaunch.fold ?? '').includes(PUT_AWAY.copy.row(0).replace(/^0 /, '')), facts.relaunch);
   await shot('5-after-relaunch');
 
   // 8. No row moves under the pointer: the pointer rests on a row; both snoozed chats come due and wake; no listed row changes place for the whole time.
-  const rect = (id) => M.eval(`(() => { const r = document.querySelector('[data-this-project] [data-chat-row="${id}"]')?.getBoundingClientRect(); return r ? [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)] : null; })()`);
+  const rect = (id) => M.eval(`(() => { const r = document.querySelector('[data-project-row="${project.id}"] [data-chat-row="${id}"]')?.getBoundingClientRect(); return r ? [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)] : null; })()`);
   const present = ['b', 'e', 'd'];
   const at0 = {}; for (const k of present) at0[k] = await rect(chats[k].id);
   await M.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at0.e[0] + 40, y: at0.e[1] + Math.round(at0.e[3] / 2) });
@@ -225,7 +225,7 @@ try {
     await sleep(150);
   }
   await sleep(300);
-  facts.hold = { woke, moved, list: await names(), dots: ['a', 'c'].map((k) => false), hostAttention: await host.call('attention.list', {}), windowAttention: await M.eval('window.__idxTest.getState().attention'), glyphs: await M.eval(`[...document.querySelectorAll('[data-this-project] [data-chat-row]')].map((r) => [r.getAttribute('data-chat-row'), r.querySelector('[data-glyph]')?.getAttribute('data-glyph')])`) };
+  facts.hold = { woke, moved, list: await names(), dots: ['a', 'c'].map((k) => false), hostAttention: await host.call('attention.list', {}), windowAttention: await M.eval('window.__idxTest.getState().attention'), glyphs: await M.eval(`[...document.querySelectorAll('[data-project-row="${project.id}"] [data-chat-row]')].map((r) => [r.getAttribute('data-chat-row'), r.querySelector('[data-glyph]')?.getAttribute('data-glyph')])`) };
   // After a relaunch the chats' CLIs are not running, and the row then draws the outline for a stopped chat instead of the dot (existing rule); the New reply mark is the attention item.
   facts.hold.dots = ['a', 'c'].map((k) => facts.hold.windowAttention.some((x) => x.sessionId === chats[k].id && x.kind === 'done') && facts.hold.hostAttention.some((x) => x.sessionId === chats[k].id && x.kind === 'done'));
   await shot('6-woken-under-pointer');

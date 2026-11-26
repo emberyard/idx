@@ -97,7 +97,8 @@ try {
   const { first, C } = await open();
   await openProject(C, project);
   await T(C, `return s.actions.openProject(${JSON.stringify(project)})`);
-  await until('this project', () => C.eval(`!!document.querySelector('[data-this-project]')`), 15000);
+  // IDX-1433: no "This project" section in a main window any more; the project in front is the open row under Projects.
+  await until('project in front', () => C.eval(`!!document.querySelector('[data-project-row][data-expanded] [data-chat-row]')`), 15000);
   await C.eval(APPLY);
   await sleep(600);
   await theme(C, 'dark');
@@ -143,7 +144,7 @@ try {
 
   // 4. colour
   // IDX-1190: colour is the default. Monochrome is cliMarkColour false. A mark is never the Needs you amber.
-  const before = await marksIn(C, '[data-this-project] [data-cli-mark]');
+  const before = await marksIn(C, '[data-project-row][data-expanded] [data-cli-mark]');
   const claudeHover = await C.eval(`document.querySelector('[data-chat-row="${CHATS[0].sid}"] button')?.getAttribute('aria-description') ?? ''`);
   const needsNow = await C.eval(`(() => { const e = document.createElement('span'); e.style.color = 'var(--idx-attn-needs)'; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; })()`);
   const paintedDefault = (agent) => (agent === 'grok' || agent === 'cursor' ? 'colour' : 'colour');
@@ -152,7 +153,7 @@ try {
   await sleep(400);
   for (const t of ['dark', 'light']) {
     await theme(C, t);
-    const after = await marksIn(C, '[data-this-project] [data-cli-mark]');
+    const after = await marksIn(C, '[data-project-row][data-expanded] [data-cli-mark]');
     const needsHere = await C.eval(`(() => { const e = document.createElement('span'); e.style.color = 'var(--idx-attn-needs)'; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; })()`);
     // Vendor colour stays only when it reaches 3:1 on the window and the sidebar (IDX-1172); a mark that misses draws in ink ('mono'). Expected per mark from the product's own rule, so a surface change cannot hide a wrong one. Ink marks (Grok, Cursor) have no vendor fill and always pass.
     const painted = (agent, brand) => (brandColourReaches(brand ?? agent, t) ? 'colour' : 'mono');
@@ -163,7 +164,7 @@ try {
   const amber = await C.eval(`getComputedStyle(document.documentElement).getPropertyValue('--idx-attn-needs').trim()`);
   for (const t of ['dark', 'light']) {
     await theme(C, t);
-    const mono = await marksIn(C, '[data-this-project] [data-cli-mark]');
+    const mono = await marksIn(C, '[data-project-row][data-expanded] [data-cli-mark]');
     const needs = await C.eval(`(() => { const e = document.createElement('span'); e.style.color = 'var(--idx-attn-needs)'; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; })()`);
     check(`${t}: Monochrome makes every list mark mono, one shared ink, none is the Needs you amber`, mono.length === 4 && mono.every((m) => m.tone === 'mono' && m.brand && m.brandTone === 'mono') && new Set(mono.map((m) => m.colour)).size === 1 && mono.every((m) => m.colour !== needs), { mono, needs, amber });
   }
