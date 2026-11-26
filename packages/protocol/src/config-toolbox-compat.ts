@@ -227,7 +227,7 @@ export const TOOLBOX_COMPAT = {
     /** IDX-1477: one card for every secret a tb_run_with_secret call names, with the exact command. */
     runAsk: (agent: string, names: readonly string[]): string => `${agent} wants to run this command with the secret${names.length === 1 ? '' : 's'} ${names.join(', ')} in its environment:`,
     /** IDX-1477: the person's own Bypass holds (Settings > Trust) matched this command, so a stored Always does not skip the card. */
-    runHeld: (reason: string): string => `Held by your Bypass rules: ${reason}`,
+    runHeld: (reason: string): string => `Held by your Run without asking holds: ${reason}`,
     allowChat: 'Allow in this chat',
     allowAlways: 'Always',
     allowNever: 'Never',
