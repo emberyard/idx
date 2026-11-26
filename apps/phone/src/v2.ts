@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { LIMIT_VIEW } from '@idx/protocol/config-limits';
-import { limitView } from '@idx/protocol/limit-view';
+import { limitPercentText, limitView } from '@idx/protocol/limit-view';
 import { PHONE_COMPAT, legacyFeatures } from '@idx/protocol/config-compat';
 import { phoneLabFromSnapshot } from '@idx/protocol/config-phone-v2';
 import type { AccountUsage, ChatResult, ModelInfo, Profile } from '@idx/protocol/schemas';
@@ -125,7 +125,7 @@ export function usageRows(profiles: readonly Profile[], usage: readonly AccountU
 export function usageGlanceLine(rows: readonly UsageRow[]): string | null {
   let best: { name: string; m: UsageMeter } | null = null;
   for (const r of rows) for (const m of r.meters) if (!best || m.percent > best.m.percent) best = { name: r.profile.label, m };
-  return best ? V.usage.glance(`${best.name} · ${best.m.label}`, best.m.percent) : null;
+  return best ? V.usage.glance(`${best.name} · ${best.m.label}`, limitPercentText(best.m.percent)) : null;
 }
 
 // ---- Result --------------------------------------------------------------------------------------------------------------------

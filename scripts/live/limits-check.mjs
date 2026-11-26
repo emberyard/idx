@@ -183,8 +183,8 @@ try {
     // IDX-1327 (#1286): Diagnostics is one closed row under About and updates; a link to it opens that row in place.
     await until('Diagnostics open in place', () => M.eval(`document.querySelector('[data-also-toggle="diagnostics"]')?.getAttribute('aria-expanded') === 'true' && !!document.querySelector('[data-settings-section="Health"]')`), 10000);
     await M.eval(`window.__idxTest.actions.openActivity()`);
-    const d = await until('activity shows the 10% window', () => M.eval(`(() => { const root = document.querySelector('[data-testid="activity-limits"], [data-testid="activity-page"]'); if (!root) return null; if (!/10%/.test(root.innerText ?? '')) { const more = [...root.querySelectorAll('button, a')].find((el) => /more window/.test(el.textContent ?? '')); if (more && more.getAttribute('aria-expanded') !== 'true') more.click(); } const t = root.innerText ?? ''; return /10%/.test(t) ? t.replace(/\\s+/g, ' ').slice(0, 400) : null; })()`), 10000).catch(() => null);
-    check('364: Settings ▸ Diagnostics says the last rate-limit event in one line', /10%/.test(d ?? ''), d);
+    const d = await until('activity shows the 5-hour window (90% left)', () => M.eval(`(() => { const root = document.querySelector('[data-testid="activity-limits"], [data-testid="activity-page"]'); if (!root) return null; if (!/90% left/.test(root.innerText ?? '')) { const more = [...root.querySelectorAll('button, a')].find((el) => /more window/.test(el.textContent ?? '')); if (more && more.getAttribute('aria-expanded') !== 'true') more.click(); } const t = root.innerText ?? ''; return /90% left/.test(t) ? t.replace(/\\s+/g, ' ').slice(0, 400) : null; })()`), 10000).catch(() => null);
+    check('364: Settings ▸ Diagnostics says the last rate-limit event in one line', /90% left/.test(d ?? ''), d);
   });
 
   await section('364 account + reset', async () => {
@@ -293,7 +293,7 @@ try {
     await M.eval(`document.querySelector('[data-testid=nav-activity]')?.click()`);
     const win = (id) => `document.querySelector('[data-testid=activity-limits] [data-usage-window=${id}]')`;
     const panel = await until('Activity limits', () => M.eval(`(() => { const root = document.querySelector('[data-testid=activity-limits]'); if (!root) return null; const more = [...root.querySelectorAll('button, a')].find((el) => /more window/.test(el.textContent ?? '') && el.getAttribute('aria-expanded') !== 'true'); if (more) more.click(); const w = ${win('seven_day')}, f = ${win('five_hour')}; if (!w || !f) return null; return { weekly: w.innerText.replace(/\\s+/g, ' '), fiveHour: f.innerText.replace(/\\s+/g, ' '), all: document.querySelector('[data-testid=activity-limits]').innerText.replace(/\\s+/g, ' ').slice(0, 400) }; })()`), 10000).catch(() => null);
-    check('798: Usage and activity lists the weekly 42% and the 5-hour 18%, and never shows a credit', /42%/.test(panel?.weekly ?? '') && /18%/.test(panel?.fiveHour ?? '') && !/credit/i.test(panel?.all ?? ''), { panel });
+    check('798: Usage and activity lists the weekly 58% left and the 5-hour 82% left, and never shows a credit', /58% left/.test(panel?.weekly ?? '') && /82% left/.test(panel?.fiveHour ?? '') && !/credit/i.test(panel?.all ?? ''), { panel });
   });
 
 } catch (e) {

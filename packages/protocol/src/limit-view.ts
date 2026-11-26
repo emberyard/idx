@@ -12,7 +12,6 @@ import type { AccountUsage, UsageWindow } from './schemas/entities.js';
  */
 
 export type LimitState = 'ok' | 'near' | 'reached' | 'unknown';
-export type LimitDirection = 'used' | 'left';
 
 export interface LimitWindowView {
   id: string;
@@ -59,16 +58,15 @@ export function limitLeft(used: number | undefined): number | undefined {
   return used === undefined ? undefined : Math.max(0, ACCOUNTS.usage.percent - used);
 }
 
-/** The figure in words, in the surface's direction: "19% left" / "81% used" / "Limit reached" / "Not reported". */
-export function limitFigureText(w: Pick<LimitWindowView, 'used' | 'reached'>, direction: LimitDirection): string {
+/** The figure in words, in the ONE direction (`LIMIT_VIEW.direction`): "19% left" / "Limit reached" / "Not reported". */
+export function limitFigureText(w: Pick<LimitWindowView, 'used' | 'reached'>): string {
   if (w.reached) return LIMIT_VIEW.copy.reached;
-  if (w.used === undefined) return LIMIT_VIEW.copy.notReported;
-  return direction === 'left' ? LIMIT_VIEW.copy.left(limitLeft(w.used)!) : LIMIT_VIEW.copy.used(w.used);
+  return limitPercentText(w.used);
 }
 
-/** The bare figure ("81%") for a surface whose label already says the direction; "Not reported" when unknown. */
+/** A share used, as words in the one direction ("19% left"); "Not reported" when unknown. The number always carries its word. */
 export function limitPercentText(used: number | undefined): string {
-  return used === undefined ? LIMIT_VIEW.copy.notReported : LIMIT_VIEW.copy.percent(used);
+  return used === undefined ? LIMIT_VIEW.copy.notReported : LIMIT_VIEW.copy.figure(used);
 }
 
 const pad = (n: number): string => String(n).padStart(2, '0');
@@ -208,7 +206,7 @@ export function limitSentence(w: LimitWindowView | undefined): string | undefine
 /** Hover text of one figure: name, figure, reset, when it was read and whether it was measured or estimated. */
 export function limitHoverText(w: LimitWindowView, now: number): string {
   return [
-    `${w.name} · ${limitFigureText(w, 'used')}`,
+    `${w.name} · ${limitFigureText(w)}`,
     w.reset ? LIMIT_VIEW.copy.resets(w.reset) : LIMIT_VIEW.copy.resetsUnknown,
     w.readAt !== undefined ? LIMIT_VIEW.copy.readAt(limitResetClockOrDay(w.readAt, now)) : null,
     w.estimated ? LIMIT_VIEW.copy.estimated : LIMIT_VIEW.copy.measured,

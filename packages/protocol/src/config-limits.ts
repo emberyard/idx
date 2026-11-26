@@ -7,6 +7,11 @@
  * the name "5-hour window", which is also how Anthropic's help pages describe it ("five-hour limit").
  */
 export const LIMIT_VIEW = {
+  /**
+   * THE one direction of every plan-limit figure in the desktop app and both phone apps: "left" (what remains). A bar still fills with
+   * what is USED; only the number beside it and its word follow this setting. Change it here and every surface follows.
+   */
+  direction: 'left' as 'left' | 'used',
   /** A reset closer than this reads as a duration ("in 2 h 5 min"); further out it is a clock time with the day ("Fri 03:30"). */
   durationUnderMs: 3 * 60 * 60 * 1000,
   /** A reset further out than this also names the date ("Fri 4 Dec 03:30"): a weekday alone would be ambiguous. */
@@ -33,10 +38,8 @@ export const LIMIT_VIEW = {
       groupFiveHour: (group: string): string => `${group} · 5-hour window`,
       groupWeek: (group: string): string => `${group} this week`,
     },
-    used: (pct: number): string => `${pct}% used`,
-    left: (pct: number): string => `${pct}% left`,
-    /** The bare figure where the surface already says which direction ("Weekly 41%"). */
-    percent: (pct: number): string => `${pct}%`,
+    /** A share USED in the one direction (`direction`): "19% left" or "81% used". The word is always beside the number. */
+    figure: (usedPct: number): string => (LIMIT_VIEW.direction === 'left' ? `${Math.max(0, 100 - usedPct)}% left` : `${usedPct}% used`),
     reached: 'Limit reached',
     notReported: 'Not reported',
     resets: (when: string): string => `Resets ${when}`,

@@ -533,7 +533,7 @@ function LimitsBlock({ sessionId, only }: { sessionId: string; only: 'own' | 'ot
     // An old reading is shown with its age and never in the warning tone (it may no longer be true).
     const low = own && left < LIMIT_VIEW.lowLeftPercent && !win.stale;
     const spent = spentOf(r);
-    const value = limitFigureText(win, 'left');
+    const value = limitFigureText(win);
     const sentence = own ? limitSentence(win) : undefined;
     const others = r.view.windows.filter((w) => w.id !== win.id);
     return (
@@ -560,7 +560,7 @@ function LimitsBlock({ sessionId, only }: { sessionId: string; only: 'own' | 'ot
                 <li key={w.id} data-limit-other={w.id} className="flex min-w-0 items-baseline gap-2 type-caption font-normal">
                   <span className="min-w-0 flex-1 text-subtle-foreground [overflow-wrap:anywhere]">{windowLine(w)}</span>
                   <Tooltip label={limitHoverText(w, now)}>
-                    <span data-limit-other-value className={cn('shrink-0 tabular-nums', w.stale ? 'text-muted-foreground' : 'text-foreground')}>{limitFigureText(w, 'left')}</span>
+                    <span data-limit-other-value className={cn('shrink-0 tabular-nums', w.stale ? 'text-muted-foreground' : 'text-foreground')}>{limitFigureText(w)}</span>
                   </Tooltip>
                 </li>
               ))}

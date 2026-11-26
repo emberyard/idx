@@ -1,4 +1,5 @@
 import { ACCOUNTS, CLI_MARK, USAGE_ABSENT, USAGE_BAR, USAGE_STRIP, usageAbsentCommand, type AgentChoice } from '#config';
+import { limitPercentText, limitUsed } from '@idx/protocol/limit-view';
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
 import { ArrowUpRight, ChevronRight, RefreshCw } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
@@ -26,7 +27,7 @@ const clampPct = (n: number): number => (Number.isFinite(n) ? Math.min(100, Math
 
 function Bar({ w, className }: { w: StripWindow; className?: string }) {
   return (
-    <PaceMeter percent={w.percent} evenPace={w.evenPace} reached={w.reached} label={`${w.label} usage`} valueText={w.percent === undefined ? S.notReported : S.used(w.percent)}
+    <PaceMeter percent={w.percent} evenPace={w.evenPace} reached={w.reached} label={`${w.label} usage`} valueText={w.percent === undefined ? S.notReported : limitPercentText(limitUsed(w.percent))}
       paceLabel={w.evenPace === undefined ? undefined : S.paceTick(w.evenPace)} testId="usage-bar-meter" paceTestId="usage-bar-even-pace" {...(className ? { className } : {})} />
   );
 }
@@ -58,7 +59,7 @@ export function sidebarUsageLine(a: StripAccount, w: StripWindow, profile: Profi
   const phrase = windowPhrase(w);
   if (w.reached) return C.sidebarLimit(who, phrase);
   if (w.percent === undefined) return C.sidebarMissing(who, S.notReported);
-  return C.sidebarOf(who, w.percent, phrase);
+  return C.sidebarOf(who, limitPercentText(limitUsed(w.percent)), phrase);
 }
 
 /** Hover keeps the plan word ("Pro") that the line itself does not. */
@@ -97,13 +98,13 @@ function Item({ a, now, compact = false, profile, plan }: { a: StripAccount; now
   const reset = resetText(w.resetsAt, now);
   const measure = sidebarUsageLine(a, w, profile);
   const tip = sidebarUsageTip(measure, plan);
-  const figure = w.reached ? S.limitWord : w.percent !== undefined ? S.used(w.percent) : S.notReported;
+  const figure = w.reached ? S.limitWord : w.percent !== undefined ? limitPercentText(limitUsed(w.percent)) : S.notReported;
   return (
     <span data-bar-account={a.id} className="flex min-w-0 items-center gap-1.5">
       {compact ? (
         <>
           <Tooltip bare label={tip}><span data-testid="usage-measure" className="min-w-0 truncate text-foreground">{measure}</span></Tooltip>
-          <Meter variant="ring" value={w.percent === undefined ? null : clampPct(w.percent)} label={tip} valueText={w.percent === undefined ? S.notReported : S.used(w.percent)} />
+          <Meter variant="ring" value={w.percent === undefined ? null : clampPct(w.percent)} label={tip} valueText={w.percent === undefined ? S.notReported : limitPercentText(limitUsed(w.percent))} />
         </>
       ) : (
         <Truncate text={a.label} className="max-w-24 text-foreground" />
@@ -171,20 +172,18 @@ export function UsageBar() {
   const bestName = bestNowName(accounts);
   const checked = checkedHuman(newestCheck(accounts), now);
   if (shown.length === 0) return null;
-  const anyPercent = shown.some((a) => headlineWindow(a)?.percent !== undefined);
   const checksFailed = shown.length > 0 && shown.every((a) => a.check?.ok === false && headlineWindow(a)?.percent === undefined);
 
   const summary = shown.map((a) => {
     if (absentCommand(a) !== undefined && !headlineWindow(a)) return `${a.label} ${USAGE_ABSENT.notReported}`;
     const w = headlineWindow(a);
-    return `${a.label} ${w?.percent !== undefined ? USAGE_STRIP.copy.usedOf(w.percent, w.short ?? S.planWord) : S.notReported}`;
+    return `${a.label} ${w?.percent !== undefined ? USAGE_STRIP.copy.figureOf(limitPercentText(limitUsed(w.percent)), w.short ?? S.planWord) : S.notReported}`;
   }).join(', ');
   return (
     <div data-testid="thin-usage-bar" role="group" aria-label={C.barAria} className="app-no-drag flex min-h-control-sm shrink-0 items-center gap-2 border-t border-border bg-sidebar px-3 text-xs text-muted-foreground">
       <Tooltip label={C.open} className="flex min-w-0 flex-1">
       <button ref={anchor} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={`${C.open}. ${summary}`} onClick={() => setUsagePanelOpen(!open)}
         className={cn('flex min-h-control-xs min-w-0 w-full flex-1 items-center gap-2 overflow-hidden whitespace-nowrap rounded-md text-left state-fill hover:text-foreground focus-ring px-1')}>
-        {anyPercent ? <span className="shrink-0">{C.used}</span> : null}
         {shown.map((a) => {
           const profile = profiles.find((p) => p.id === a.id);
           const plan = planOf(details[a.id]);
@@ -277,7 +276,7 @@ function AccountRow({ a, profile, now, onOpenAccounts, onOpenUsage }: { a: Strip
     );
   }
   if (!lead) return null;
-  const pct = lead.reached ? S.limitWord : lead.percent !== undefined ? S.used(lead.percent) : '';
+  const pct = lead.reached ? S.limitWord : lead.percent !== undefined ? limitPercentText(limitUsed(lead.percent)) : '';
   return (
     <section data-bar-detail={a.id} data-usage-window={lead.id} className="col-span-full grid grid-cols-subgrid">
       <button type="button" aria-expanded={others.length > 0 ? open : undefined} onClick={() => { if (others.length > 0) setOpen((v) => !v); }} onKeyDown={(e) => { if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && others.length > 0) { e.preventDefault(); setOpen(e.key === 'ArrowRight'); } }}
@@ -295,7 +294,7 @@ function AccountRow({ a, profile, now, onOpenAccounts, onOpenUsage }: { a: Strip
 }
 
 function OtherWindow({ w, now }: { w: StripWindow; now: number }) {
-  const pct = w.reached ? S.limitWord : w.percent !== undefined ? S.used(w.percent) : S.notReported;
+  const pct = w.reached ? S.limitWord : w.percent !== undefined ? limitPercentText(limitUsed(w.percent)) : S.notReported;
   const reset = w.resetsAt !== undefined ? `resets ${clockText(w.resetsAt, now).replace(/^Today /, '')}` : '';
   return (
     <Tooltip bare label={w.applies ? `${w.label}. ${w.applies}` : w.label}><li data-usage-window={w.id} aria-description={w.applies || undefined} className="col-span-full grid h-7 grid-cols-subgrid items-center">

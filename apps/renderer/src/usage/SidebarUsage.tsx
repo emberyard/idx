@@ -39,7 +39,7 @@ export function previewFigure(a: StripAccount | undefined): string {
   if (!a) return '';
   const w = tightestWindow(a);
   if (w?.reached) return C.limitShort;
-  if (w?.percent !== undefined) return C.usedShort(w.percent);
+  if (w?.percent !== undefined) return limitPercentText(limitUsed(w.percent));
   return a.planWindows ? '' : C.noPlanLimit;
 }
 
@@ -140,7 +140,7 @@ export function UsageDetail({ accounts, profiles, focusId, plan, now, busy, onRe
         <section data-testid="usage-hero" data-usage-window={lead.id} className="flex flex-col gap-2 px-2">
           <p className="flex items-baseline gap-2">
             <span data-testid="usage-hero-figure" className="type-stat tabular-nums">{lead.reached ? C.limitShort : limitPercentText(limitUsed(lead.percent))}</span>
-            <span className="type-meta text-muted-foreground">{lead.reached ? C.limitOf(windowPhrase(lead)) : C.usedOf(windowPhrase(lead))}</span>
+            <span className="type-meta text-muted-foreground">{lead.reached ? C.limitOf(windowPhrase(lead)) : C.forWindow(windowPhrase(lead))}</span>
           </p>
           <Meter value={pctOf(lead)} label={`${lead.label} usage`} valueText={lead.reached ? C.limitShort : limitPercentText(limitUsed(lead.percent))} testId="usage-hero-meter" size="md" />
           <ResetLine w={lead} now={now} />
@@ -150,7 +150,7 @@ export function UsageDetail({ accounts, profiles, focusId, plan, now, busy, onRe
                 const r = resetParts(w.resetsAt, now);
                 return (
                   <Tooltip key={w.id} bare label={r ? C.resetsBoth(r.relative, r.absolute) : w.label}>
-                  <li data-usage-window={w.id} aria-description={r ? C.resetsBoth(r.relative, r.absolute) : undefined} className="grid grid-cols-[minmax(0,1fr)_4rem_2.5rem] items-center gap-2 type-meta">
+                  <li data-usage-window={w.id} aria-description={r ? C.resetsBoth(r.relative, r.absolute) : undefined} className="grid grid-cols-[minmax(0,1fr)_4rem_4.5rem] items-center gap-2 type-meta">
                     <span className="truncate text-muted-foreground">{w.label}</span>
                     <Meter value={pctOf(w)} label={`${w.label} usage`} />
                     <span className="text-right tabular-nums">{w.reached ? C.limitShort : limitPercentText(limitUsed(w.percent))}</span>
@@ -177,7 +177,7 @@ export function UsageDetail({ accounts, profiles, focusId, plan, now, busy, onRe
             const r = w ? resetParts(w.resetsAt, now) : undefined;
             return (
               <Tooltip key={a.id} bare label={r ? C.resetsBoth(r.relative, r.absolute) : ''}>
-              <div data-bar-detail={a.id} aria-description={r ? C.resetsBoth(r.relative, r.absolute) : undefined} className="grid h-control-sm grid-cols-[1rem_minmax(0,1fr)_4rem_2.5rem] items-center gap-2 type-meta">
+              <div data-bar-detail={a.id} aria-description={r ? C.resetsBoth(r.relative, r.absolute) : undefined} className="grid h-control-sm grid-cols-[1rem_minmax(0,1fr)_4rem_4.5rem] items-center gap-2 type-meta">
                 {mark ? <CliMark agent={mark} always surface="panel" bare /> : <span aria-hidden />}
                 <span className="truncate">{a.label}</span>
                 {w ? <Meter value={pctOf(w)} label={`${a.label} ${w.label} usage`} /> : <span className="truncate text-muted-foreground">{C.unavailableShort}</span>}

@@ -1500,11 +1500,6 @@ export const PHONE_USAGE = {
     /** Short weekday, used when a reset is more than a day away. */
     weekdays: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as readonly string[],
     reported: (age: string): string => `Reported ${age}`,
-    used: (pct: number): string => `${pct}% used`,
-    /** The word after the big percent on the iPhone's Usage card (IDX-1256): "81% used". */
-    usedWord: 'used',
-    /** Share still available (the bar is how much is used; the words say what is left). */
-    left: (pct: number): string => `${pct}% left`,
     state: { limited: 'At the limit', near: 'Close to the limit', ok: 'Room left', unknown: 'Unknown' } as Readonly<Record<'limited' | 'near' | 'ok' | 'unknown', string>>,
     window: { five_hour: '5-hour', seven_day: 'Weekly', seven_day_opus: 'Weekly (Opus)', seven_day_sonnet: 'Weekly (Sonnet)', overage: 'Extra usage' } as Readonly<Record<string, string>>,
     back: 'Back',
@@ -2231,7 +2226,8 @@ export const PHONE_REMOTE = {
       dueNow: 'now',
       reached: 'Limit reached',
       nearLimit: 'Near limit',
-      glance: (label: string, pct: number): string => `${label} ${pct}%`,
+      /** The figure arrives worded ("19% left") from `limitPercentText`: this file cannot import the limit view. */
+      glance: (label: string, figure: string): string => `${label} ${figure}`,
     },
     settings: {
       title: 'Settings',
@@ -12272,7 +12268,7 @@ export const ACCOUNTS = {
     usageReached: (window: string) => `You have reached your ${window.toLowerCase()} limit.`,
     usageReachedNoReset: 'Work resumes when the limit resets.',
     /** IDX-364: the calm hint for a warning: "85% of this week's limit used · resets Sun 3:30 PM". */
-    usageWarnHint: (percent: number | undefined, window: string, resets: string | null) => `${percent !== undefined ? `${percent}% of ` : 'Close to '}${window}${resets ? ` · resets ${resets}` : ''}`,
+    usageWarnHint: (figure: string | undefined, window: string, resets: string | null) => `${figure !== undefined ? `${figure} of ` : 'Close to '}${window}${resets ? ` · resets ${resets}` : ''}`,
     usageHintName: { five_hour: 'the 5-hour limit', seven_day: "this week's limit", seven_day_opus: "this week's Opus limit", seven_day_sonnet: "this week's Sonnet limit", seven_day_overage_included: "this week's limit" } as Readonly<Record<string, string>>,
     usageHintFallback: 'your usage limit',
     usageCovered: 'Over the plan limit; extra usage is covering it, so you can keep going.',
@@ -12714,7 +12710,6 @@ export const USAGE_BAR = {
   copy: {
     barAria: 'Usage',
     open: 'Show usage for every account',
-    used: 'Used',
     more: (n: number) => `+${n} more`,
     nothingYet: 'Usage not read yet',
     recheckAll: 'Re-check all',
@@ -12735,7 +12730,7 @@ export const USAGE_BAR = {
     /** IDX-925: on the bar the account's name is already beside it ("Personal unavailable", not "Personal Usage unavailable for Personal"). */
     unavailableShort: 'unavailable',
     /** Sidebar footer: the account's own name, then the window. The product name is only the fallback when the account has no name. */
-    sidebarOf: (who: string, pct: number, window: string) => `${who} · ${pct}% of ${window}`,
+    sidebarOf: (who: string, figure: string, window: string) => `${who} · ${figure} · ${window}`,
     sidebarLimit: (who: string, window: string) => `${who} · limit of ${window}`,
     sidebarMissing: (who: string, missing: string) => `${who} · ${missing}`,
     /** The plan word stays in the hover, not on the line. */
@@ -12750,11 +12745,10 @@ export const USAGE_BAR = {
     label: 'Usage bar',
     /** IDX-1247: the sidebar footer previews the open chat's account (the account a new chat would use when no chat is open). */
     previewAria: (who: string, figure: string) => `Usage for ${who}: ${figure}. Show usage for every account`,
-    usedShort: (pct: number) => `${pct}%`,
     limitShort: 'Limit',
     noPlanLimit: 'No plan limit',
-    /** "used this week" under the big number. */
-    usedOf: (window: string) => `used ${window}`,
+    /** "this week" under the big figure ("19% left"). */
+    forWindow: (window: string) => window,
     limitOf: (window: string) => `limit reached ${window}`,
     /** Relative and absolute together: "Resets in 3 h 20 m · Fri 09:00". */
     resetsBoth: (relative: string, absolute: string) => `Resets ${relative} · ${absolute}`,
@@ -12772,6 +12766,8 @@ export const CHAT_HEADER_METER = {
   context: 'Context',
   open: 'Open usage',
   segment: (name: string, percent: number) => `${name} ${percent}%`,
+  /** A name with its already-worded figure (a plan window: "Weekly 19% left"). */
+  segmentOf: (name: string, figure: string) => `${name} ${figure}`,
   /**
    * IDX-941: which chat CLIs tell IDX how full the context is (checked live 4 Nov 2026: Claude SDK context usage; Gemini 0.65 ACP
    * `usage_update` {used,size}; Grok 1.0.x last-call prompt tokens + the model's window). Cursor over ACP and Antigravity report no
@@ -15590,11 +15586,11 @@ export const USAGE_STRIP = {
     behind: (points: number) => `${points} points under an even pace`,
     onPace: 'On an even pace',
     noPace: 'Window length not known, so no even-pace mark',
-    used: (pct: number) => `${pct}% used`,
     /** Footer line: the number is how much of a named limit is used, never a bare percent. */
     limitWord: 'limit',
     planWord: 'plan',
-    usedOf: (pct: number, window: string) => `${pct}% of the ${window.toLowerCase()} limit used`,
+    /** `figure` is already worded by `limitPercentText` ("19% left"). */
+    figureOf: (figure: string, window: string) => `${figure} · ${window.toLowerCase()} limit`,
     resets: 'Resets',
     asOf: (time: string) => `As last reported at ${time}`,
     asOfNote: 'Reported by the agent while it works, so this is not live.',

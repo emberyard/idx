@@ -45,7 +45,7 @@ try {
     await C.eval(`(() => { const z = window.__idxTest.accountMeta; const now = Date.now(); z.setState((s) => ({ usage: { ...s.usage, ${JSON.stringify(grok.id)}: { accountId: ${JSON.stringify(grok.id)}, updatedAt: now, windows: [{ id: 'weekly', percent: 79, resetsAt: now + 3 * 86400000 }], check: { at: now, source: 'sdk-usage', basis: 'measured', ok: true } } } })); })()`);
     await C.eval(`window.__idxTest.actions.openSettings('usage')`);
     const grokCard = await until('grok card', () => C.eval(`document.querySelector('[data-testid="activity-limit-card"][data-account="${grok.id}"]')?.innerText ?? ''`), 8000).catch(() => '');
-    check('Grok shows the weekly percent', /79%/.test(grokCard), grokCard);
+    check('Grok shows the weekly figure (21% left)', /21% left/.test(grokCard), grokCard);
     // IDX-955: a CLI with no plan window is named only after a read. The scratch host has no Gemini account (Antigravity is a plan-window CLI), so this is proved on DeepSeek when Gemini is absent. The line must name that CLI and must not say the check failed.
     const gem = accounts.find((a) => a.kind === 'gemini-default') ?? accounts.find((a) => a.kind === 'dsh-default');
     if (gem?.id) await C.eval(`(() => { const z = window.__idxTest.accountMeta; const now = Date.now(); z.setState((s) => ({ usage: { ...s.usage, ${JSON.stringify(gem.id)}: { accountId: ${JSON.stringify(gem.id)}, updatedAt: now, windows: [], check: { at: now, source: 'sdk-usage', basis: 'measured', ok: true } } } })); })()`);

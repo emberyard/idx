@@ -24,7 +24,7 @@ describe('one limit view on the web phone app (IDX-1529)', () => {
   it('the rules catch the old phone code (a percent template, "reached" from 100%, its own reset)', () => {
     expect(limitSiteOffenders('x.tsx', 'const v = `${w.percent}%`;')).toHaveLength(1);
     expect(limitSiteOffenders('x.tsx', 'const reached = m.reached || m.percent >= 100;')).toHaveLength(1);
-    expect(limitSiteOffenders('x.tsx', "<T>{`${left}% left`}</T>")).toHaveLength(1);
+    expect(limitSiteOffenders('x.tsx', "<T>{`${left}% left`}</T>")).toHaveLength(2);
     expect(limitSiteOffenders('x.tsx', 'const time = d.toLocaleTimeString([], {}); return LIMIT_CARD.copy.waiting(n, time);')).toHaveLength(1);
     expect(limitSiteOffenders('x.tsx', "style={{ width: `${w.left}%` }}")).toEqual([]);
     expect(LIMIT_SITE_RULES.length).toBeGreaterThan(4);

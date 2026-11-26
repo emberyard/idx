@@ -1,3 +1,4 @@
+import { limitPercentText } from '@idx/protocol/limit-view';
 import { ACCOUNTS } from '#config';
 import { ArrowUp, Bell, Folder, GitBranch, Plus, Settings, Trash2 } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
@@ -245,7 +246,7 @@ function Indicators() {
   return (
     <Block title="Meter, Loader, Skeleton, Kbd, StatusGlyph">
       <Line name="Meter bar">
-        {([[FINE, 'ok', 'auto'], [NEAR, 'near', 'auto'], [100, 'reached', 'reached'], [null, 'unknown', 'auto']] as const).map(([n, s, tone]) => <Cell key={s} label={s}><div className="w-48"><Meter value={n} label="Weekly" tone={tone} valueText={n === null ? 'Not reported' : `${n}% used`} /></div></Cell>)}
+        {([[FINE, 'ok', 'auto'], [NEAR, 'near', 'auto'], [100, 'reached', 'reached'], [null, 'unknown', 'auto']] as const).map(([n, s, tone]) => <Cell key={s} label={s}><div className="w-48"><Meter value={n} label="Weekly" tone={tone} valueText={n === null ? 'Not reported' : limitPercentText(n)} /></div></Cell>)}
         <Cell label="neutral"><div className="w-48"><Meter tone="neutral" value={100} label="Checklist" valueText="3 of 3" /></div></Cell>
         <Cell label="segmented"><div className="w-48"><SegmentedMeter label="Plan" segments={[{ id: 's', label: '5-hour', value: HALF }, { id: 'w', label: 'Weekly', value: NEAR }, { id: 'x', label: 'Opus', value: null }]} /></div></Cell>
       </Line>
