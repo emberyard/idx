@@ -36,16 +36,10 @@ describe('IDX-1520 limits: starting a chat', () => {
   it('session.create carries no message text (a project chat has no first-message limit)', () => {
     expect(ok('session.create', { projectId: P, kind: 'claude' })).toBe(true);
   });
-  it('session.quickStart firstPrompt: 4,000 passes', () => {
-    expect(ok('session.quickStart', { firstPrompt: 'x'.repeat(4000) })).toBe(true);
-  });
-  // FS-1 (fixed on feat/IDX-1520-long-first-message): the window sends the WHOLE first message as `firstPrompt`.
-  it.fails('FS-1: session.quickStart takes a first message over 4,000 characters (it is only a folder-name hint)', () => {
+  // FS-1 was: a 4,000-character cap on this naming hint refused long first messages (removed by #1494, IDX-1520).
+  it('session.quickStart firstPrompt has no cap: 4,001 and 200,000 characters pass', () => {
     expect(ok('session.quickStart', { firstPrompt: 'x'.repeat(4001) })).toBe(true);
-  });
-  it('session.quickStart firstPrompt: measured, the cap does not count UTF-16 units (2,001 emoji = 4,002 units pass; 4,001 emoji fail)', () => {
-    expect(ok('session.quickStart', { firstPrompt: '😀'.repeat(2001) })).toBe(true);
-    expect(ok('session.quickStart', { firstPrompt: '😀'.repeat(4001) })).toBe(false);
+    expect(ok('session.quickStart', { firstPrompt: 'x'.repeat(200_000) })).toBe(true);
   });
 });
 

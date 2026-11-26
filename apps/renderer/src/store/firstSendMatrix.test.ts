@@ -73,17 +73,20 @@ const MESSAGES: Record<string, { text: string; attachments?: { path: string; kin
 beforeEach(() => { vi.spyOn(console, 'warn').mockImplementation(() => undefined); });
 
 describe('IDX-1520 first send, window: the first message starts the chat and arrives whole', () => {
+  // FS-1 was: a no-project first message over 4,000 characters was refused by `firstPrompt`'s cap (fixed by #1494, IDX-1520).
   for (const where of ['project', 'no project'] as const) {
     for (const [label, m] of Object.entries(MESSAGES)) {
-      // FS-1 (fixed on feat/IDX-1520-long-first-message): a no-project first message over 4,000 characters is refused by `firstPrompt`'s cap.
-      const gap = where === 'no project' && m.long;
-      (gap ? it.fails : it)(`${where} · ${label}${gap ? ' (FS-1)' : ''}`, async () => {
+      it(`${where} · ${label}`, async () => {
         const { store, host, actions } = setup(where);
         const r = await actions.send({ text: m.text, attachments: m.attachments ?? [], mode: 'send' });
         expect(r.sent).toBe(true);
-        const sent = sentText(host)!;
-        expect(sent).toBe(m.text);
+        expect(sentText(host)).toBe(m.text);
         expect(bubbles(store)).toEqual([]);
+        if (where === 'no project') {
+          const hint = (host.calls.find((c) => c.method === 'session.quickStart')!.params as { firstPrompt?: string }).firstPrompt ?? '';
+          expect(hint.length).toBeLessThanOrEqual(200);
+          expect(hint).not.toMatch(/Pasted text/);
+        }
       });
     }
   }
@@ -91,35 +94,39 @@ describe('IDX-1520 first send, window: the first message starts the chat and arr
 
 describe('IDX-1520 after a failed first send', () => {
   const LONG = composeMessage('hi', [{ text: 'IDX-1519 log line\n'.repeat(700) }]);
+  const SCHEMA = 'Too big: expected string to have <=4000 characters -> at firstPrompt';
+  const refusingOnce = (where: Where) => {
+    const host = schemaHost();
+    const good = host.handlers['session.quickStart']!;
+    host.handlers['session.quickStart'] = () => { host.handlers['session.quickStart'] = good; return Promise.reject(new Error(SCHEMA)); };
+    return setup(where, host);
+  };
 
-  it('the bubble stays, Not sent, and is kept for a reload', async () => {
-    const { store, actions } = setup('no project');
+  it('the bubble stays, Not sent, in plain words (FS-2 fixed by #1494)', async () => {
+    const { store, actions } = refusingOnce('no project');
     const r = await actions.send({ text: LONG, attachments: [], mode: 'send' });
     expect(r.sent).toBe(false);
     expect(bubbles(store).map((b) => b.state)).toEqual(['failed']);
-  });
-
-  it.fails('FS-1: Retry can ever succeed (the same refusal repeats while the cap stands)', async () => {
-    const { store, actions } = setup('no project');
-    await actions.send({ text: LONG, attachments: [], mode: 'send' });
-    const [key, [b]] = Object.entries(store.getState().outgoing)[0]!;
-    expect((await actions.retryOutgoing(key, b!.id)).sent).toBe(true);
-  });
-
-  it.fails('FS-2: the bubble never shows the schema check\'s own words', async () => {
-    const { store, actions } = setup('no project');
-    await actions.send({ text: LONG, attachments: [], mode: 'send' });
     expect(bubbles(store)[0]!.error ?? '').not.toMatch(/expected string|Too big|-> at /);
   });
 
-  it.fails('FS-3: Edit puts the typed text back in the box, and the paste back as a chip (not "Pasted text:" + a fence)', async () => {
-    const { store, actions } = setup('no project');
+  it('Retry sends it once the host takes it, whole', async () => {
+    const { store, host, actions } = refusingOnce('no project');
+    await actions.send({ text: LONG, attachments: [], mode: 'send' });
+    const [key, [b]] = Object.entries(store.getState().outgoing)[0]!;
+    expect((await actions.retryOutgoing(key, b!.id)).sent).toBe(true);
+    expect(sentText(host)).toBe(LONG);
+  });
+
+  it('Edit puts the typed text back in the box and the paste back as a chip (FS-3 fixed by #1494)', async () => {
+    const { store, actions } = refusingOnce('no project');
     await actions.send({ text: LONG, attachments: [], mode: 'send' });
     const [key, [b]] = Object.entries(store.getState().outgoing)[0]!;
     actions.editOutgoing(key, b!.id);
-    expect(store.getState().composerPut?.text).toBe('hi');
+    const put = store.getState().composerPut as { text: string; pasted?: string[] } | null;
+    expect(put?.text).toBe('hi');
+    expect(put?.pasted?.length).toBe(1);
   });
-
   it('Edit after a failure gives the picture back to the box', async () => {
     const host = schemaHost();
     host.handlers['session.send'] = () => Promise.reject(new Error('The agent stopped.'));
@@ -143,7 +150,7 @@ describe('IDX-1520 after a failed first send', () => {
     host.handlers['session.send'] = () => Promise.reject(missing);
     const r = await actions.retryOutgoing(key, b!.id);
     expect(r.sent).toBe(false);
-    expect(r.kept).not.toBe(true); // the bubble went away (precondition: this is the "CLI missing" branch)
+    expect((r as { kept?: boolean }).kept).not.toBe(true); // the bubble went away (precondition: this is the "CLI missing" branch)
     expect(store.getState().composerAttach?.paths).toEqual(['/tmp/idx-1520.png']);
   });
 });
@@ -207,8 +214,9 @@ describe('IDX-1520 a Not sent bubble across a reload', () => {
 });
 
 describe('IDX-1520 other composer sends: what the person reads when a limit is hit', () => {
-  // FS-14: `!` shell mode over SHELL_MODE.commandMaxChars: the toast shows the schema check's own words (actions.ts runShell passes e.message).
-  it.fails('FS-14: a `!` command over the limit is refused in plain words', async () => {
+  // FS-14: `!` shell mode over SHELL_MODE.commandMaxChars: on dev the toast no longer shows the schema words, but it says only the generic
+  // "Try again ...", which can never help: the person is not told the command is too long (actions.ts runShell).
+  it.fails('FS-14: a `!` command over the limit says it is too long', async () => {
     const host = schemaHost();
     host.handlers['session.runShell'] = (p) => checked('session.runShell', { id: (p as { sessionId: string }).sessionId, command: (p as { command: string }).command }, () => ({ messageId: 'm' }) as never);
     const { actions } = setup('project', host);
@@ -216,5 +224,6 @@ describe('IDX-1520 other composer sends: what the person reads when a limit is h
     expect(await actions.runShell('s1', 'echo '.repeat(Math.ceil(SHELL_MODE.commandMaxChars / 5) + 1))).toBe(false);
     const said = (useToasts.getState() as unknown as { items: { title: string; description?: string }[] }).items.map((t) => `${t.title} ${t.description ?? ''}`).join(' | ');
     expect(said).not.toMatch(/Too big|expected string|-> at /);
+    expect(said).toMatch(/too long|shorter|characters/i);
   });
 });
