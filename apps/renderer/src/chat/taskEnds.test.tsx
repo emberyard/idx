@@ -31,7 +31,7 @@ describe('ticket 1495: background task ends', () => {
   });
 
   it('reads how each ended and its name from the CLI note; a reply never joins a group', () => {
-    expect(taskEnd(stopped('A worker', 0))).toEqual({ verb: 'stopped', name: 'A worker', agent: true, orphan: true });
+    expect(taskEnd(stopped('A worker', 0))).toEqual({ verb: 'stopped', name: 'A worker', agent: true, orphan: true, generic: true });
     expect(taskEnd({ type: 'notice', kind: 'task_done', title: 'Background task finished', detail: 'Background command "Sleep 4 seconds then echo BGX" completed (exit code 0)' }).verb).toBe('finished');
     expect(groupTitle(names.map(stopped))).toBe('7 background agents stopped when the session ended');
     const reply = msg('r', 'system', [{ type: 'notice', kind: 'task_done', title: 'Background task finished', detail: 'x'.repeat(200) }], 30);
@@ -61,5 +61,8 @@ describe('ticket 1495: background task ends', () => {
     expect(container.querySelector('.lucide-circle-check')).toBeNull();
     renderWithIdx(<NoticeRow id="s2" part={{ type: 'notice', kind: 'task_done', title: 'Background task finished', detail: 'Background command "Build the app" completed (exit code 0)' }} />);
     expect(screen.getByRole('button', { name: /Finished: Build the app/ })).toBeInTheDocument();
+    // A notice the host already titled keeps its own words (live:bgjobs D: "Background job ended: …", its exit code unknown).
+    renderWithIdx(<NoticeRow id="s3" part={{ type: 'notice', kind: 'task_done', taskId: 'd1', title: 'Background job ended: Start the upload', detail: 'Its exit code is not known.' }} />);
+    expect(screen.getByRole('button', { name: /Background job ended: Start the upload/ })).toBeInTheDocument();
   });
 });

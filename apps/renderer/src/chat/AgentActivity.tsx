@@ -240,7 +240,7 @@ function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: Notic
   const openReplies = usePrefs((p) => p.openBackgroundReplies);
   // ticket 926: a reply is titled by the task it answers ("Finished: Check model cards one to three"), not a generic "Background task finished".
   // ticket 1495: every task end is named (the task's own name, else the name in the CLI's note), never a bare "Background task finished".
-  const end = part.kind === 'task_done' ? taskEnd(part) : null;
+  const end = part.kind === 'task_done' && taskEnd(part).generic ? taskEnd(part) : null;
   const storedName = useIdxOr((s) => (end && sessionId && part.taskId ? taskDescription(s.messages[sessionId], part.taskId) : null), null);
   const taskName = end ? storedName ?? end.name : null;
   const fold = useFold(id ?? null, useFoldDefault('notice') || (reply && openReplies), { disabled: !detail });

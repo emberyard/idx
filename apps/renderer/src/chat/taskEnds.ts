@@ -5,21 +5,21 @@ import type { NoticePart } from './timeline';
  * ticket 1495: what a background task's end notice says, read from the notice the adapter wrote (`Background task <verb>`,
  * tone error = failed) and the CLI's own note. A stopped task never reads as finished.
  */
-export interface TaskEnd { verb: TaskEndVerb; name: string | null; agent: boolean; orphan: boolean }
+export interface TaskEnd { verb: TaskEndVerb; name: string | null; agent: boolean; orphan: boolean; /** The adapter's unnamed title ("Background task stopped"): the row may name it. A titled notice keeps its own words. */ generic: boolean }
 
 export function taskEnd(p: NoticePart): TaskEnd {
   const title = p.title.toLowerCase();
   const verb: TaskEndVerb = p.tone === 'error' || title.endsWith('failed') ? 'failed' : title.endsWith('stopped') ? 'stopped' : 'finished';
   const d = p.detail?.trim() ?? '';
   const name = TASK_END_ROWS.namePattern.exec(d)?.[1]?.trim() || null;
-  return { verb, name, agent: TASK_END_ROWS.agentPattern.test(d), orphan: TASK_END_ROWS.orphanNote.test(d) };
+  return { verb, name, agent: TASK_END_ROWS.agentPattern.test(d), orphan: TASK_END_ROWS.orphanNote.test(d), generic: TASK_END_ROWS.genericTitle.test(p.title) };
 }
 
 /** ticket 926: a finished background task whose summary is a reply written for the person (not a one-line status). */
 export const isReplyText = (d: string | undefined): boolean => d !== undefined && (d.length >= BACKGROUND_REPLY.minChars || d.includes('\n'));
 
 /** A task end that can join a group: a status line, not a reply (a reply keeps its own row). */
-export const isGroupableEnd = (p: NoticePart): boolean => p.kind === 'task_done' && !isReplyText(p.detail?.trim() || undefined);
+export const isGroupableEnd = (p: NoticePart): boolean => p.kind === 'task_done' && TASK_END_ROWS.genericTitle.test(p.title) && !isReplyText(p.detail?.trim() || undefined);
 
 /** The one-line title of a group of task ends ("7 background agents stopped when the session ended"). */
 export function groupTitle(parts: readonly NoticePart[]): string {

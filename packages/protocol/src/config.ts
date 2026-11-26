@@ -10626,6 +10626,8 @@ export const TASK_END_ROWS = {
   /** The task's name inside the CLI's note: `Background agent "Name" …`, `Background command "Name" completed …`. */
   namePattern: /^Background (?:agent|command|task|shell|workflow) "([^"]+)"/,
   agentPattern: /^Background agent "/,
+  /** The Claude adapter's own unnamed title; only these rows are named or grouped (a host notice like "Background job ended: X" keeps its words). */
+  genericTitle: /^Background task (finished|failed|stopped)$/,
   title: (n: number, noun: 'agents' | 'tasks', verb: TaskEndVerb | 'ended', sessionEnded: boolean): string =>
     `${n} background ${n === 1 ? noun.slice(0, -1) : noun} ${verb}${sessionEnded ? ' when the session ended' : ''}`,
   /** The folded row's names: this many, then "+N more". */
