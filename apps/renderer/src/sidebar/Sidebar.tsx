@@ -154,7 +154,7 @@ export function Sidebar() {
                 {/* Design v5: Projects (every open project is one row: its chevron and name; the one with the chat on screen is open), then Recents (chats with no project), then the one muted "All chats · N" row. */}
                 <OtherProjects currentId={null} labelled />
                 <ChatsList labelled />
-                {/* IDX-1496 (H3): an offer only; it archives nothing until clicked. */}
+                {/* ticket 1496 (H3): an offer only; it archives nothing until clicked. */}
                 <EmptyChatsOffer />
               </>
             )}

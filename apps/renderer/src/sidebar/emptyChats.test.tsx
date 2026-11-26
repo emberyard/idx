@@ -10,7 +10,7 @@ import { EmptyChatsOffer, emptyPrefilter, isEmptyRecap } from './EmptyChats';
 import { setItemShown } from './layout';
 import { useToasts } from '../ui/Toast';
 
-/** IDX-1496 (H3): chats with nothing in them are offered for Archive in one quiet line; nothing is archived until the click, and Undo puts them back. */
+/** ticket 1496 (H3): chats with nothing in them are offered for Archive in one quiet line; nothing is archived until the click, and Undo puts them back. */
 const DAY = 86_400_000;
 const now = Date.now();
 const recap = (o: Partial<ChatRecap> = {}): ChatRecap => ({
@@ -21,7 +21,7 @@ const old = (id: string, o: Parameters<typeof makeSession>[0] = {}) => makeSessi
 
 afterEach(() => usePrefs.getState().update({ sidebarItems: {} }));
 
-describe('IDX-1496 H3 rules', () => {
+describe('ticket 1496 H3 rules', () => {
   const facts = (sessions: ReturnType<typeof makeSession>[]) => ({ sessions, blocked: new Set<string>(), front: new Set<string>(), snoozed: new Set<string>(), listedProject: () => true, now });
   it('keeps only quiet, idle, unpinned chats with a short first message and no files changed', () => {
     const picks = emptyPrefilter(facts([
@@ -41,7 +41,7 @@ describe('IDX-1496 H3 rules', () => {
   });
 });
 
-describe('IDX-1496 H3 the offer line', () => {
+describe('ticket 1496 H3 the offer line', () => {
   const state = () => ({
     projects: { q1: makeProject({ id: 'q1', kind: 'sandbox', quick: true }) },
     sessions: { a: old('a'), b: old('b', { title: 'hi??', preview: 'hi??' }), c: old('c', { title: 'Real work', preview: 'fix it' }) },

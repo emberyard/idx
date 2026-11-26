@@ -15,7 +15,7 @@ import { useItemShown } from './layout';
 import { workerTaskOf } from './nest';
 
 /*
- * IDX-1496 (H3): chats with nothing in them ("Hi", "hi??", "New chat") pile up. The sidebar OFFERS to archive them (one quiet line at the end
+ * ticket 1496 (H3): chats with nothing in them ("Hi", "hi??", "New chat") pile up. The sidebar OFFERS to archive them (one quiet line at the end
  * of the list) and never acts alone: one click archives exactly the chats it names, the toast has Undo, nothing is deleted. Two steps, rules
  * only: a cheap filter on what the window holds, then the host's read-only `session.recap` (stored rows) confirms each one.
  */
