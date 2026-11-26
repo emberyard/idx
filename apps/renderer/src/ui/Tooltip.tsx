@@ -1,4 +1,5 @@
 import { cn } from '../lib/cn';
+import { isQuietFocus } from './focus';
 import { tuned } from '../theme/prefs';
 import { RENDERER } from '#config';
 import { cloneElement, type ReactElement, type ReactNode, type RefObject, type SyntheticEvent, useEffect, useId, useRef, useState } from 'react';
@@ -94,6 +95,8 @@ export function useAnchoredTooltip(label: string | undefined, anchor: RefObject<
     handlers: { onPointerEnter: () => show(true), onPointerLeave: hide, onPointerDown: hide, onFocus: (e?: SyntheticEvent) => {
       const ev = e?.nativeEvent;
       if (ev) { if (claimed.has(ev)) return; claimed.add(ev); }
+      // Focus handed back by a closing menu or dialog is not a visit: no tip (over the Browser page it froze the page behind a still).
+      if (isQuietFocus(ev?.target ?? null)) return;
       if (!pointerLast) show(false);
     }, onBlur: hide },
     describedBy: open && describe ? id : undefined,

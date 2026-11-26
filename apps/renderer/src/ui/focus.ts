@@ -99,10 +99,19 @@ export function focusIsLost(doc: Document = document): boolean {
  * ticket 1353: after a menu, popover, sheet or dialog closes, focus goes back to the control that opened it. When that control is gone (the row
  * it belonged to was archived, the menu that opened the dialog has closed), it goes to the message box; never to the page body.
  */
+/** Elements being handed focus back by the app (a closing menu or dialog): their tooltip stays shut, it was not the person's own move. */
+const quiet = new WeakSet<Element>();
+/** True while `el` is being given focus back by `returnFocus` (read in a focus handler). */
+export const isQuietFocus = (el: EventTarget | null): boolean => el instanceof Element && quiet.has(el);
+function focusQuietly(el: HTMLElement): void {
+  quiet.add(el);
+  try { el.focus({ preventScroll: true }); } finally { quiet.delete(el); }
+}
+
 export function returnFocus(opener: HTMLElement | null | undefined, fallback?: HTMLElement | null): void {
   for (const el of [opener, fallback]) {
     if (!canTake(el)) continue;
-    el.focus({ preventScroll: true });
+    focusQuietly(el);
     if (document.activeElement === el) return;
   }
   const box = [...document.querySelectorAll<HTMLElement>('textarea[aria-label="Message"]')].find(canTake);
