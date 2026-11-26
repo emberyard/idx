@@ -48,7 +48,7 @@ describe('turn', () => {
     // Turn 2: the lead continues on its own while the worker started in turn 1 keeps writing in its worktree.
     t.observe({ kind: 'toolUse', id: 'own', name: 'Edit', input: { file_path: '/p/a.ts', old_string: 'a', new_string: 'b' } });
     t.observe({ kind: 'toolResult', id: 'own', isError: false, toolUseResult: undefined });
-    edit('w4', '/wt/secret/apps/host/test/toolbox-secret.test.ts', 'bg');
+    edit('w4', '/wt/secret/host/test/toolbox-secret.test.ts', 'bg');
     edit('w5', '/wt/other/x.ts', 'unknown-parent');
     const second = t.finish(result(), ctx).summary;
     expect(second?.parts.find((p) => p.type === 'files_changed')).toEqual({ type: 'files_changed', files: [{ path: '/p/a.ts', add: 1, del: 1 }] });
