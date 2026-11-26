@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { ContextRing } from '../composer/ContextRing';
 import { ChatInfo } from '../info/ChatInfoView';
 import { createFakeHost } from '../test/fakeHost';
+import type { Message } from '../host/rpc';
 import { makeMessage, makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { contextUpdating, latestContext } from './timeline';
@@ -20,7 +21,7 @@ const live = () => claudeContextMap({
 const reading = (used: number) => makeMessage({ id: `context:${used}`, sessionId: 's1', role: 'system', parts: [{ type: 'context', usedTokens: used, maxTokens: 600_000, percentage: (used / 600_000) * 100 }] });
 const compact = makeMessage({ id: 'compact:1', sessionId: 's1', role: 'system', parts: [{ type: 'notice', kind: 'compact', title: 'Conversation compacted', preTokens: 569_800, postTokens: 31_200 }] as never });
 
-const state = (messages: unknown[]) => ({
+const state = (messages: Message[]) => ({
   activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1', name: 'Repo', path: '/r' }) },
   profiles: [makeProfile({ id: 'a', label: 'Personal', provider: 'claude', kind: 'claude-subscription' })],
   sessions: { s1: makeSession({ id: 's1', projectId: 'p1', profileId: 'a', kind: 'claude', status: 'idle' }) },
