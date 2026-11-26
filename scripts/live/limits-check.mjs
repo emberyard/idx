@@ -56,12 +56,13 @@ try {
     try { await leaveSettings(); await fn(); } catch (e) { check(`${name}: section ran to the end`, false, String(e.stack ?? e).slice(0, 500)); }
   };
   const strip = () => q('[data-testid=limit-banner]');
-  // IDX-1348: the plan readout is the sidebar footer's usage icon (IDX-1259 #1207 took the account/bar/percent out of the footer, #1226 removed
+  // IDX-1518: the dot and its hover text moved from the footer's usage icon to the end of the sidebar's Activity row; the hover text is on the dot.
+  // IDX-1348: the plan readout was the sidebar footer's usage icon (IDX-1259 #1207 took the account/bar/percent out of the footer, #1226 removed
   // the status strip: "the usage icon shows an amber dot when any account has under 30% left and its tooltip names the lowest account").
   // So: no dot = every window healthy; dot = approaching; dot with "· 0% left" = reached. The tooltip is read by keyboard focus (it opens at once).
   // A real hover (CDP mouse) opens the tooltip; a hidden window gets no focus events, so focus() alone would not.
   const chip = async () => {
-    const at = await M.eval(`(() => { const b = document.querySelector('[data-testid=activity-button]'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, dot: !!b.querySelector('[data-limit-dot]') }; })()`);
+    const at = await M.eval(`(() => { const b = document.querySelector('[data-testid=nav-activity]'); if (!b) return null; const d = b.querySelector('[data-limit-dot]'); const r = (d ?? b).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, dot: !!d }; })()`);
     if (!at) return null;
     await M.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y });
     const tip = await until('usage tooltip', () => M.eval(`[...document.querySelectorAll('[data-kit=tooltip]')].map((t) => t.innerText).join(' ').replace(/\\s+/g, ' ').trim() || null`), 3000).catch(() => '');
@@ -172,7 +173,7 @@ try {
     await ev(a, { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.2, resetsAt: 2 * 86400 });
     check('632: every window healthy -> no toolbar chip and no dot on the usage icon', await M.eval(`!document.querySelector('[data-testid=plan-usage]')`) && (await chip())?.dot === false, await chip());
     await ev(a, { status: 'allowed_warning', rateLimitType: 'seven_day', utilization: 0.9, resetsAt: 2 * 86400 });
-    check('632: ...an approaching window brings the dot back (amber attention, never red), tooltip "weekly · 10% left"', (await chip())?.tone === 'approaching' && /· weekly · 10% left/.test((await chip())?.name ?? '') && (await M.eval(`(() => { const d = document.querySelector('[data-testid=activity-button] [data-limit-dot]'); return !!d && /attn/.test(d.className) && !/danger|error/.test(d.className); })()`)), await chip());
+    check('632: ...an approaching window brings the dot back (amber attention, never red), tooltip "weekly · 10% left"', (await chip())?.tone === 'approaching' && /· weekly · 10% left/.test((await chip())?.name ?? '') && (await M.eval(`(() => { const d = document.querySelector('[data-testid=nav-activity] [data-limit-dot]'); return !!d && /attn/.test(d.className) && !/danger|error/.test(d.className); })()`)), await chip());
     await ev(a, { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.2, resetsAt: 2 * 86400 });
     await ev(a, { status: 'allowed', rateLimitType: 'five_hour', utilization: 0.1, resetsAt: 3600 });
     // Diagnostics row
@@ -288,8 +289,8 @@ try {
     check('798: no plan window reported -> the usage icon has no dot', (await chip())?.dot === false, await chip());
     await ev(a, { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.42, resetsAt: 3 * 86400 });
     await ev(a, { status: 'allowed', rateLimitType: 'five_hour', utilization: 0.18, resetsAt: 2 * 3600 });
-    check('798: at weekly 42% and 5-hour 18% used (58% left) the usage icon stays calm: no dot, tooltip is its plain name', (await chip())?.dot === false && /^Usage and activity/.test((await chip())?.name ?? '') && !/% left|credit/i.test((await chip())?.name ?? ''), await chip());
-    await M.eval(`document.querySelector('[data-testid=activity-button]')?.click()`);
+    check('798: at weekly 42% and 5-hour 18% used (58% left) the Activity row stays calm: no dot, no limit words', (await chip())?.dot === false && !/% left|credit/i.test((await chip())?.name ?? ''), await chip());
+    await M.eval(`document.querySelector('[data-testid=nav-activity]')?.click()`);
     const win = (id) => `document.querySelector('[data-testid=activity-limits] [data-usage-window=${id}]')`;
     const panel = await until('Activity limits', () => M.eval(`(() => { const root = document.querySelector('[data-testid=activity-limits]'); if (!root) return null; const more = [...root.querySelectorAll('button, a')].find((el) => /more window/.test(el.textContent ?? '') && el.getAttribute('aria-expanded') !== 'true'); if (more) more.click(); const w = ${win('seven_day')}, f = ${win('five_hour')}; if (!w || !f) return null; return { weekly: w.innerText.replace(/\\s+/g, ' '), fiveHour: f.innerText.replace(/\\s+/g, ' '), all: document.querySelector('[data-testid=activity-limits]').innerText.replace(/\\s+/g, ' ').slice(0, 400) }; })()`), 10000).catch(() => null);
     check('798: Usage and activity lists the weekly 42% and the 5-hour 18%, and never shows a credit', /42%/.test(panel?.weekly ?? '') && /18%/.test(panel?.fiveHour ?? '') && !/credit/i.test(panel?.all ?? ''), { panel });

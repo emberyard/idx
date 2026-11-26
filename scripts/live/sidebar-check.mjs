@@ -229,12 +229,12 @@ try {
     check('IDX-755 Bypass is the composer chip only: the seeded Bypass chat leads with its danger mark (never "Mode:" text) and no other row carries a mode badge', JSON.stringify(rules.badges) === '["00000000-0000-4000-8000-000000000001"]' && !rules.modeText, rules);
     check('IDX-790 no per-project New chat row while the project has chats; every section header in one style; every time says what it counts', rules.newChatLines === 0 && rules.headers === 1 && rules.ages, rules);
 
-    // 2. A waiting chat is counted on the attention bell and is a row with the needs mark under its own project (IDX-1433: the Needs you section and its rows are gone; design v5 puts it in the project list and in the bell).
+    // 2. A waiting chat is counted on the attention bell and is a row with the needs mark under its own project (IDX-1433: the Needs you section and its rows are gone; the project list and the Inbox row's count carry it).
     const waitId = '00000000-0000-4000-8000-000000000005';
     await T(C, `s.setState({ attention: [{ sessionId: ${JSON.stringify(waitId)}, projectId: ${JSON.stringify(ids.beta)}, kind: 'permission', since: Date.now() - 600000, summary: 'Run npm publish?' }] }); return 1`);
     await T(C, `s.actions.toggleExpanded(${JSON.stringify(ids.beta)}, true); return 1`);
-    check('a waiting chat is counted on the attention bell and is a row with the needs mark under its own project (no Needs you section)', await until('counted', async () => {
-      const bellCount = await C.eval(`document.querySelector('[data-testid=attention-bell]')?.getAttribute('data-count') ?? ''`);
+    check('a waiting chat is counted on the sidebar Inbox row and is a row with the needs mark under its own project (no Needs you section)', await until('counted', async () => {
+      const bellCount = await C.eval(`document.querySelector('[data-testid=nav-inbox] [data-nav-count]')?.getAttribute('data-nav-count') ?? ''`);
       const mark = await C.eval(`document.querySelector('[data-project-row="${ids.beta}"] [data-chat-row="${waitId}"] [data-row-mark-kind=needs]')?.getAttribute('aria-label') ?? ''`);
       const section = (await sections(C)).includes('needs-you');
       return bellCount === '1' && mark && !section ? true : null;
@@ -243,7 +243,7 @@ try {
     check('opening that chat brings its project to the front', await until('open', () => T(C, `return s.getState().activeProjectId === ${JSON.stringify(ids.beta)}`), 8000).catch(() => false));
     await T(C, `const st = s.getState(); const x = st.sessions[${JSON.stringify(waitId)}]; s.setState({ attention: [], sessions: { ...st.sessions, [${JSON.stringify(waitId)}]: { ...x, status: 'idle' } } }); return 1`);
     check('the count goes away when nothing waits', await until('gone', async () => {
-      const bellCount = await C.eval(`document.querySelector('[data-testid=attention-bell]')?.getAttribute('data-count') ?? ''`);
+      const bellCount = await C.eval(`document.querySelector('[data-testid=nav-inbox] [data-nav-count]')?.getAttribute('data-nav-count') ?? ''`);
       const mark = await C.eval(`!!document.querySelector('[data-chat-row="${waitId}"] [data-row-mark-kind=needs]')`);
       return bellCount === '' && !mark ? true : null;
     }, 5000).catch(() => false));

@@ -70,9 +70,9 @@ try {
   const pressKey = (key, code, vk) => M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code, windowsVirtualKeyCode: vk }).then(() => M.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk }));
   // IDX-1259: the window status strip (shell/StatusStrip.tsx) shows one meter per account with plan limits ("N% left" of the headline window:
   // the weekly one, else the 5-hour one) and opens the shared usage panel. The sidebar footer preview is gone. The old thin usage bar is not mounted.
-  // IDX-1259: the sidebar footer is one row of icons. Usage is the "Usage and activity" icon (an amber dot only while an account has under 30% left);
-  // the readout itself (every window, its reset time, when it was checked) is the Limits region of the Activity page.
-  const USAGE_ICON = '[aria-label=Sidebar] [data-testid=activity-button]';
+  // IDX-1518: Activity is a worded row at the top of the sidebar (an amber dot at its end only while an account has under 30% left); the footer has no
+  // Activity icon. The readout itself (every window, its reset time, when it was checked) is the Limits region of the Activity page.
+  const USAGE_ICON = '[aria-label=Sidebar] [data-testid=nav-activity]';
   const LIMIT_CARD = '[data-testid=activity-limit-card]';
   const openActivityPage = async () => { await M.eval(`document.querySelector(${JSON.stringify(USAGE_ICON)})?.click()`); return until('Activity limits', () => q(LIMIT_CARD), 8000).catch(() => null); };
   // The card leads with the tightest window; the others sit behind "N more window(s)".
@@ -158,7 +158,7 @@ try {
   await send(a, '!usage warn');
   await calm(a);
   // IDX-1259: the footer is one row of icons; the account's windows are read on the Activity page (Limits).
-  check('626: the usage readout is the icon in the sidebar footer (no text readout, no strip there)', await M.eval(`(() => { const s = document.querySelector(${JSON.stringify(USAGE_ICON)})?.getBoundingClientRect(); const f = document.querySelector('[aria-label=Sidebar] [data-testid=sidebar-footer]')?.getBoundingClientRect(); return !!s && s.height > 0 && s.width > 20 && !!f && s.left >= f.left - 1 && s.right <= f.right + 1 && !document.querySelector('[data-testid=sidebar-usage], [data-testid=usage-strip]'); })()`));
+  check('626: the usage readout is the Activity row at the top of the sidebar, not a footer icon (no text readout, no strip)', await M.eval(`(() => { const s = document.querySelector(${JSON.stringify(USAGE_ICON)})?.getBoundingClientRect(); const foot = document.querySelector('[aria-label=Sidebar] [data-testid=sidebar-footer]'); return !!s && s.height > 0 && s.width > 20 && !!foot && !foot.querySelector('[data-testid=activity-button], [data-testid=nav-activity]') && !document.querySelector('[data-testid=sidebar-usage], [data-testid=usage-strip]'); })()`));
   await openActivityPage();
   const panel = await openAllWindows();
   check('626: the readout shows when the windows reset', await M.eval(`!![...document.querySelectorAll('${LIMIT_CARD} [data-usage-window]')].some((li) => /Resets/.test(li.innerText))`), panel);
@@ -179,11 +179,11 @@ try {
   };
   for (const where of ['topbar', 'off', 'sidebar']) {
     await setWhere(where);
-    const back = (await until('footer usage icon', () => M.eval(`!!document.querySelector(${JSON.stringify(USAGE_ICON)})`), 8000).catch(() => false)) === true;
+    const back = (await until('Activity row', () => M.eval(`!!document.querySelector(${JSON.stringify(USAGE_ICON)})`), 8000).catch(() => false)) === true;
     check(`626: a stored usage place "${where}" still leaves the usage icon in the sidebar footer and draws no strip`, back && await M.eval(`!document.querySelector('[data-testid=sidebar-usage], [data-testid=usage-strip]')`));
   }
   await host.call('labs.set', { id: 'usage.bar', state: 'off' });
-  check('747: with the old Labs usage bar off the sidebar footer keeps its usage icon and no usage strip appears there', await until('footer usage icon', () => M.eval(`!!document.querySelector(${JSON.stringify(USAGE_ICON)})`), 8000).catch(() => false) && await M.eval(`!document.querySelector('[aria-label=Sidebar] [data-testid=usage-strip]')`));
+  check('747: with the old Labs usage bar off the sidebar keeps its Activity row and no usage strip appears there', await until('Activity row', () => M.eval(`!!document.querySelector(${JSON.stringify(USAGE_ICON)})`), 8000).catch(() => false) && await M.eval(`!document.querySelector('[aria-label=Sidebar] [data-testid=usage-strip]')`));
   // IDX-521: Log health and the chat timeline (Labs ▸ Health panel and chat timeline). Host RPC only: both are read-only over the log files and stored rows.
   await host.call('labs.set', { id: 'diagnostics.health', state: 'on' });
   const hs = await host.call('health.summary', { window: 'hour' });

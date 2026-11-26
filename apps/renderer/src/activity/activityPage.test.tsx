@@ -77,6 +77,16 @@ afterEach(() => { useAccountMeta.setState({ details: {}, usage: {}, loaded: fals
 
 const cards = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[data-testid=activity-limit-card]')];
 
+describe('Activity page: Scheduled opens from its header (the sidebar footer has no Scheduled icon)', () => {
+  it('the header names Scheduled and opens the schedules page', async () => {
+    const { user, store } = renderWithIdx(<ActivityPage />, { client: host(), state });
+    const link = screen.getByTestId('activity-open-scheduled');
+    expect(link).toHaveAccessibleName('Scheduled');
+    await user.click(link);
+    expect(store.getState().view).toBe('scheduled');
+  });
+});
+
 describe('Activity page: limits (ticket 1165)', () => {
   it('shows each account as a card: reached first, then the highest percent, then the metered account; the rest in one muted line', async () => {
     renderWithIdx(<ActivityPage />, { client: host(), state });
