@@ -27,7 +27,7 @@ const ANSWER_1 = [
   '',
   '| Person | Waiting | Wants |',
   '| --- | --- | --- |',
-  '| Arnav Gupta | 23 h | Public link, Prismor comparison |',
+  '| Alex Example | 23 h | Public link, Prismor comparison |',
   '| Juho Kallio | 20 h | How you measure progress |',
 ].join('\n');
 const ASK_2 = 'Write Arnav\'s reply. Keep the date honest.';

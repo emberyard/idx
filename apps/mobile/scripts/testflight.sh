@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # IDX-674: archive + upload apps/mobile to TestFlight. Needs an App Store Connect API key
 # (App Manager role). Never prints secrets. Usage: scripts/testflight.sh [--nightly]
-# Vault secrets expected: asc-api-key-id, asc-api-issuer-id, asc-api-key-p8 (GCP project from IDX_VAULT_PROJECT, default universal-agent-access)
+# Vault secrets expected: asc-api-key-id, asc-api-issuer-id, asc-api-key-p8 (GCP project from IDX_VAULT_PROJECT, required)
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 # IDX-1358: `testflight.sh --nightly` uploads the IDX Nightly app (dev.emberyard.idx.phone.nightly, scheme IDXNightly) instead,
@@ -10,7 +10,7 @@ if [ "${1:-}" = "--nightly" ]; then shift; exec node "$HERE/scripts/nightly-buil
 TEAM=83QS27FD9B
 BUNDLE=dev.emberyard.idx.phone
 OUT="$(mktemp -d)/idx-testflight"; rm -rf "$OUT"; mkdir -p "$OUT" ~/.appstoreconnect/private_keys
-V="env CLOUDSDK_CONFIG=$HOME/.config/claude-vault/gcloud gcloud secrets versions access latest --project ${IDX_VAULT_PROJECT:-universal-agent-access} --secret"
+V="env CLOUDSDK_CONFIG=$HOME/.config/claude-vault/gcloud gcloud secrets versions access latest --project ${IDX_VAULT_PROJECT:?set IDX_VAULT_PROJECT to your GCP secret-manager project} --secret"
 KEY_ID="$($V asc-api-key-id)"; ISSUER="$($V asc-api-issuer-id)"
 [ -n "$KEY_ID" ] && [ -n "$ISSUER" ] || { echo "ASC key missing in vault" >&2; exit 1; }
 KEY_FILE="$HOME/.appstoreconnect/private_keys/AuthKey_${KEY_ID}.p8"

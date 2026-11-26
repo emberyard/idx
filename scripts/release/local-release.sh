@@ -67,7 +67,7 @@ mark "checkout-and-install"
 # ---- 3. credentials (names only in the log) ----
 begin "3 signing and notarization credentials"
 export CLOUDSDK_CONFIG="${CLOUDSDK_CONFIG:-$HOME/.config/claude-vault/gcloud}"
-vault() { gcloud secrets versions access latest --project "${IDX_VAULT_PROJECT:-universal-agent-access}" --secret "$1" 2>/dev/null; }
+vault() { gcloud secrets versions access latest --project "${IDX_VAULT_PROJECT:?set IDX_VAULT_PROJECT to your GCP secret-manager project}" --secret "$1" 2>/dev/null; }
 IDENTITY="${IDX_RELEASE_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null | sed -n 's/.*"Developer ID Application: \(.*\)"$/\1/p' | head -1)}"
 [ -n "$IDENTITY" ] || die "no Developer ID Application identity in the login keychain. Owner: import it (the vault holds dev-apple-developer-id-p12)." 4
 say "signing identity: Developer ID Application: $IDENTITY (the certificate stays in the keychain)"
