@@ -587,7 +587,11 @@ export class ClaudeDriver implements ClaudeSessionDriver {
         case 'message': this.#noteReplyText(ev.message); this.events.emit('message', ev.message); break;
         case 'output': this.#onOutput(); break;
         case 'task': this.events.emit('message', { id: `task:${ev.part.taskId}`, sessionId: this.sessionId, role: 'system', parts: [ev.part], ts: this.#now() }); break;
-        case 'notice': this.#onNotice(ev.id, ev.part, ev.deferred === true); break;
+        case 'notice':
+          this.#onNotice(ev.id, ev.part, ev.deferred === true);
+          // A compaction changes the window at once: ask for the new figure now, not after the next reply.
+          if (ev.part.kind === 'compact' && this.#live) this.#refreshContext(this.#live, ev.id, ev.part.preTokens);
+          break;
         case 'toolImages': this.#keepImages(ev); break;
         case 'activity': this.events.emit('activity', ev.activity); break;
         case 'compacted': break;
@@ -650,7 +654,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
   }
 
   /** IDX-62: context-window use after a turn (summary detail: no extra API calls). Best effort. */
-  #refreshContext(live: Live, key: string): void {
+  #refreshContext(live: Live, key: string, staleAt?: number): void {
     live.q.getContextUsage({ detail: AGENT_ACTIVITY.contextDetail }).then((u) => {
       if (this.#live !== live) return;
       // IDX-80: a partial answer (missing / NaN numbers) is skipped, never stored: the meter keeps its last value.
@@ -658,6 +662,8 @@ export class ClaudeDriver implements ClaudeSessionDriver {
       const limit = Number(u?.maxTokens);
       if (!Number.isFinite(total) || !Number.isFinite(limit)) return;
       const used = Math.max(0, Math.round(total));
+      // Right after a compaction the summary can still answer from the last reply (the old size): that is not a reading, so nothing is stored and the figure stays "updating".
+      if (staleAt !== undefined && used >= staleAt) return;
       const max = Math.max(0, Math.round(limit));
       const reported = Number(u?.percentage);
       const percentage = Number.isFinite(reported) ? Math.max(0, reported) : max > 0 ? (used / max) * 100 : 0;

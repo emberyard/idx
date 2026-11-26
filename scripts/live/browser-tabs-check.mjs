@@ -23,7 +23,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import * as nav from './nav.mjs';
-import { TAB_CLOSE } from '../../packages/protocol/src/config.ts';
+import { BROWSER_LOAD, TAB_CLOSE } from '../../packages/protocol/src/config.ts';
 import { hostRpc, launch, livePorts, log, openAllProjects, rendererFor, results, sleep, stallWatch, step, until } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-browsertabs-'));
@@ -202,8 +202,11 @@ try {
   await until('two sites', async () => (await tabs()).filter((t) => t.url.startsWith(SITE)).length >= 2, WAIT);
   await showBrowser();
   await until('sites for layout', async () => !/^file:/.test((await activeTab())?.url ?? 'file:'), 5000);
-  await until('side tabs toggle', () => M.eval(`!!document.querySelector('[data-side-tabs-toggle]')`), 5000).catch(async () => { await M.shot(join(OUT, '7-no-toggle.png')); console.log('no-toggle', await M.eval(`JSON.stringify({ panel: __idxTest.getState().rightPanel, toggles: [...document.querySelectorAll('[data-panel-toggle]')].map((b) => b.dataset.panelToggle + ':' + b.getAttribute('aria-pressed')), row: document.querySelector('[data-testid=browser-tabrow]')?.hidden })`)); });
-  await M.eval(`document.querySelector('[data-side-tabs-toggle]').click()`);
+  // IDX-1516: the layout switch is a ticked row in the More menu (it used to be a button in front of the first tab).
+  const sideRow = `[...document.querySelectorAll('[role=menu] [role=menuitemcheckbox]')].find((m) => m.innerText.startsWith(${JSON.stringify(BROWSER_LOAD.tabs.sideTabs)}))`;
+  await M.eval(`[...document.querySelectorAll('button[aria-label="More browser actions"]')].find((b) => !b.closest('[hidden]'))?.click()`);
+  await until('side tabs row', () => M.eval(`!!${sideRow}`), 5000).catch(async () => { await M.shot(join(OUT, '7-no-toggle.png')); console.log('no-toggle', await M.eval(`JSON.stringify({ panel: __idxTest.getState().rightPanel, rows: [...document.querySelectorAll('[role=menu] [role^=menuitem]')].map((m) => m.innerText.split('\\n')[0]) })`)); });
+  await M.eval(`${sideRow}?.click()`);
   await until('side tabs', () => M.eval(`!!document.querySelector('[data-testid=browser-side-tabs]')`), 5000);
   // IDX-1502: the Reports pane keeps its own strip mounted and hidden; only a strip on screen counts.
   const side = await M.eval(`(() => ({ rows: [...document.querySelectorAll('[data-side-tab]')].length, strip: new Set([...document.querySelectorAll('[data-browser-tab]')].filter((t) => !t.closest('[hidden]')).map((t) => t.dataset.browserTab)).size }))()`);
