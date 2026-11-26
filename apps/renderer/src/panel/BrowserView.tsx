@@ -387,6 +387,14 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
     <BrowserTabPicker tabs={state.tabs} open={pickerOpen} onOpenChange={setPickerOpen} showButton={showButton} compact={small} projectPath={projectPath}
       onSelect={(id) => api.selectTab(projectId, id)} onClose={(id) => { const t = state.tabs.find((x) => x.id === id); if (t) closeOne(t); }} onCloseMany={(which, pivot) => closeMany(which, pivot)} />
   );
+  // ticket 659: site tabs on top (the strip) or down the side (a list), remembered per project. In a pane group the strip moves into the
+  // group's header, and the toggle goes with it (it was left out there, so side tabs could not be reached in a group).
+  const sideToggle = (
+    <Tooltip label={sideTabs ? TABS.topTabs : TABS.sideTabs}>
+      <IconButton label={sideTabs ? TABS.topTabs : TABS.sideTabs} size="xs" variant={sideTabs ? 'secondary' : 'quiet'} data-side-tabs-toggle aria-pressed={sideTabs}
+        onClick={() => useBrowserLayout.getState().set(projectId, { sideTabs: !sideTabs })}>{sideTabs ? <PanelTop /> : <PanelLeft />}</IconButton>
+    </Tooltip>
+  );
   const stripNode = (
     <>
         {/* ticket 659: the strip stays mounted (hidden in Reports) so its measured room is right the moment Sites shows. */}
@@ -431,16 +439,12 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
   return (
     <div data-testid="browser-view" className="flex min-h-0 flex-1 flex-col" data-tab-close-scope={onlyTab ? undefined : tabClose.scope}>
       {onlyTab ? null : tabClose.overlay}
-      {onlyTab ? null : grouped ? <GroupTabs>{stripNode}</GroupTabs> : (
+      {onlyTab ? null : grouped ? <GroupTabs>{kind === 'sites' ? sideToggle : null}{stripNode}</GroupTabs> : (
         // ticket 1247 r2: one control row when there is one page or none: the tab row (with nothing to switch between) folds away and its New tab
         // button joins the address row. A second page brings the row back.
         <div data-testid="browser-tabrow" hidden={reportsOnly || oneRow || undefined} className="flex items-center gap-2 px-2 pt-2">
         {kind === 'sites' ? (
-          // ticket 659: site tabs on top (the strip) or down the side (a list), remembered per project.
-          <Tooltip label={sideTabs ? TABS.topTabs : TABS.sideTabs}>
-            <IconButton label={sideTabs ? TABS.topTabs : TABS.sideTabs} size="xs" variant={sideTabs ? 'secondary' : 'quiet'} data-side-tabs-toggle aria-pressed={sideTabs}
-              onClick={() => useBrowserLayout.getState().set(projectId, { sideTabs: !sideTabs })}>{sideTabs ? <PanelTop /> : <PanelLeft />}</IconButton>
-          </Tooltip>
+          sideToggle
         ) : (
           // ticket 657 + 658: in Reports mode the tab row is hidden, but All tabs (⌘⇧A) still lists every tab, Reports and Sites apart.
           <div className="flex min-w-0 flex-1 items-center">{allTabs(false)}</div>

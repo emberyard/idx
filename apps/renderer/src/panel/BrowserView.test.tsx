@@ -636,6 +636,23 @@ describe('ticket 76: many browser tabs', () => {
       expect(JSON.parse(localStorage.getItem('idx.browser.layout.v1') ?? '{}').p1).toEqual({ sideTabs: true });
     });
 
+    it('in a pane group the side-tabs toggle moves into the group header with the strip, and still turns side tabs on', async () => {
+      const { useBrowserLayout } = await import('./browserLayout');
+      const { GroupContext } = await import('./GroupSlot');
+      act(() => useBrowserLayout.setState({ byProject: {} }));
+      const slot = document.createElement('div');
+      slot.dataset.testid = 'group-slot';
+      document.body.appendChild(slot);
+      const sites = [tab({ id: 's1', url: 'http://a.test/', title: 'App', active: true }), tab({ id: 's2', url: 'https://docs.test/x', title: 'Docs', active: false })];
+      renderWithIdx(<GroupContext.Provider value={{ kind: 'browser', slot, closeGroup: () => {} }}><BrowserView projectId="p1" /></GroupContext.Provider>);
+      act(() => push(state(sites)));
+      const toggle = within(slot).getByRole('button', { name: 'Show tabs on the side' });
+      await userEvent.click(toggle);
+      expect(screen.getByTestId('browser-side-tabs')).toBeInTheDocument();
+      expect(useBrowserLayout.getState().byProject.p1).toEqual({ sideTabs: true });
+      slot.remove();
+    });
+
     it('ticket 659: full width (⌘⇧J, also from the page) is remembered per project and comes back with it', async () => {
       const { useBrowserLayout } = await import('./browserLayout');
       act(() => useBrowserLayout.setState({ byProject: {} }));
