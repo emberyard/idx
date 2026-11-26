@@ -11658,8 +11658,8 @@ export const AGENT_RUNS = {
   },
   openAll: 'Open all',
   doneFold: (n: number): string => `${n} done`,
-  /** Up to this many finished agents show open with their result line (the outcome without opening it); more fold into "n done". */
-  doneShownUpTo: 2,
+  /** A lone finished agent shows open with its result line (the outcome without opening it); two or more fold into "n done" (one row). */
+  doneShownUpTo: 1,
   doneFoldLabel: (n: number, open: boolean): string => `${open ? 'Hide' : 'Show'} ${n} finished ${n === 1 ? 'agent' : 'agents'}`,
   openRun: (title: string): string => `Open ${title}`,
   /** The one line under a run's title. */
