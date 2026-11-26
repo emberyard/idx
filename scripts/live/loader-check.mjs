@@ -142,6 +142,7 @@ try {
   // A sidebar row of a working chat: lists stay calm (ticket 630), so it may be still, but then it must not be the shape of a spinner
   // (an open ring that does not turn is what reads as "stuck").
   const rowShape = await M.eval(`(() => { const g = document.querySelector('[data-chat-row="${chat.id}"] [data-glyph]'); if (!g) return null; const s = g.querySelector('span'); const cs = s ? getComputedStyle(s) : null; const clear = (c) => c === 'transparent' || /,\\s*0\\)$/.test(c); return { glyph: g.getAttribute('data-glyph'), openRing: !!cs && clear(cs.borderTopColor) && !clear(cs.borderRightColor) }; })()`);
+  log('DBGROW', JSON.stringify(await M.eval(`[...document.querySelectorAll('[data-chat-row="${chat.id}"] [data-glyph],[data-chat-row="${chat.id}"] [data-loader-mark],[data-chat-row="${chat.id}"] [data-row-leading]')].map((e) => e.outerHTML.slice(0, 260))`)));
   const r = facts.motion.spots.sidebarRow;
   facts.sidebarRow = { motion: r, shape: rowShape };
   check('sidebar row of a working chat: moves smoothly, or is not a still open ring (a spinner that does not turn)', !rowShape?.openRing || (!!r && r.longestHoldMs <= MAX_HOLD_MS), facts.sidebarRow);

@@ -29,6 +29,8 @@ try {
   run = await launch(DIR, PORTS, {});
   host = await hostRpc(DIR);
   await until('host ready', () => host.call('host.ping', {}).then(() => true), 20000);
+  // IDX-1433: a worker's first message now starts with the lead brief, and the working-rules pack is part of it (on by default), so the fake driver's `!pace` marker was no longer first and every worker finished at once. Rules off = an empty brief = the marker leads again.
+  await host.call('settings.set', { workingRulesEnabled: false });
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const M = await rendererFor(PORTS, first.id);
   await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`));
@@ -46,7 +48,7 @@ try {
     await host.call('labs.set', { id: 'orchestration', state: 'off' });
     let msg = '';
     try { await host.call('orchestration.delegate', { mainId: mainChat.id, task: '  ', cli: 'claude' }); } catch (e) { msg = String(e.message ?? e); }
-    check('A: labs.set off does not refuse delegate (an empty task is still refused)', /Say what the child should do/.test(msg) && !/Orchestration is off/.test(msg), msg);
+    check('A: labs.set off does not refuse delegate (an empty task is still refused)', /Say what the worker should do/.test(msg) && !/Orchestration is off/.test(msg), msg);
     check('A: nothing was created', (await board()).rows.length === 0);
   });
 
@@ -71,7 +73,7 @@ try {
     check('D: a child cannot hand work on', /cannot hand work on/.test(nested), nested);
     let empty = '';
     try { await host.call('orchestration.delegate', { mainId: mainChat.id, task: '  ', cli: 'claude' }); } catch (e) { empty = String(e.message ?? e); }
-    check('D: an empty task is refused', /Say what the child should do/.test(empty), empty);
+    check('D: an empty task is refused', /Say what the worker should do/.test(empty), empty);
   });
 
   await section('E', async () => {

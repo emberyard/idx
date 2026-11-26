@@ -174,8 +174,8 @@ try {
   const shot = async (name) => writeFileSync(join(OUT, name), Buffer.from((await C.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
   const viewport = async (w, h) => { await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${Math.min(w, 1600)},height:${Math.min(h, 1000)}})`); await C.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false }); await sleep(800); };
   await C.eval(`window.__idxTest.actions.openProjects()`);
-  await until('Add project', () => C.eval(`!!document.querySelector('[data-testid=projects-add]')`), 30000);
-  await C.eval(`document.querySelector('[data-testid=projects-add]').click()`);
+  await until('Add project', () => C.eval(`!!document.querySelector('[data-projects-page] [data-testid=projects-add]')`), 30000);
+  await C.eval(`document.querySelector('[data-projects-page] [data-testid=projects-add]').click()`);
   await until('Found on this Mac', () => C.eval(`!!document.querySelector('[data-testid=projects-add-dialog]')`), 15000);
   check('Add project lists Found on this Mac, with the count from the cache', await until('found count', () => C.eval(`document.querySelectorAll('[data-found-row]').length >= 7 ? true : null`), 30000).catch(() => false), await C.eval(`document.querySelectorAll('[data-found-row]').length`));
   await until('found rows', () => C.eval(`document.querySelectorAll('[data-found-row]').length >= 7`), 60000);

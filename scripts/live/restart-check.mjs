@@ -46,6 +46,8 @@ const boot = async () => {
   run = await launch(DIR, PORTS, ENV);
   host = await hostRpc(DIR);
   await until('host ready', () => host.call('host.ping', {}).then(() => true), 20000);
+  // IDX-1433: Carry on after a restart is ON by default now (config-control autoContinueInterrupted, default true). Phases 1 and 2 test the manual Continue, so the setting is stored Off before the first kill (it persists across relaunches); phase 3 turns it on.
+  await host.call('settings.set', { autoContinueInterrupted: false });
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   M = await rendererFor(PORTS, first.id);
   await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`));
@@ -126,7 +128,7 @@ async function chatPhase() {
   check('1 mark: the chat that was working is marked Interrupted by restart (working), idle now', a1.restartInterrupt?.was === 'working' && a1.status === 'idle', a1);
   check('1 mark: the chat that was waiting on an approval is marked (waiting)', w1.restartInterrupt?.was === 'waiting', w1);
   check('1 mark: the finished chat is not marked', q1.restartInterrupt === undefined, q1);
-  check('1 nothing was sent by itself (auto-continue is off by default)', (await noteTurns()).length === 0);
+  check('1 nothing was sent by itself (auto-continue stored Off for this phase)', (await noteTurns()).length === 0);
   void startsBefore;
   await openProject(M, P1.id);
   await revealChatRow(M, A.id);
@@ -151,6 +153,7 @@ async function chatPhase() {
   await shot('restart-2-waiting-row');
   await openChat(A.id);
   const startsA0 = (await startsOf(A.id)).length;
+  await until('Continue button on chat A', () => M.eval(`!!document.querySelector('[data-notice=restarted] [data-action=continue-restart]')`), 10000).catch(async () => { throw new Error(`no Continue on chat A: ${JSON.stringify(await M.eval(`document.querySelector('[data-notice=restarted]')?.outerHTML.slice(0, 300) ?? [...document.querySelectorAll('[data-notice]')].map((n) => n.getAttribute('data-notice'))`))}`); });
   await M.eval(`document.querySelector('[data-notice=restarted] [data-action=continue-restart]').click()`);
   await until('note delivered', async () => (await noteTurns(A.id)).length >= 1, 30000);
   check('1 Continue: the restart note was sent exactly once', await hold('one note', async () => (await noteTurns(A.id)).length === 1, 1500));
