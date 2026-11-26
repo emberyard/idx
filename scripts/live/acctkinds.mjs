@@ -107,6 +107,7 @@ try {
       let restore = () => undefined;
       if (f === 'folderMissing') { const saved = `${folderOf(k)}.saved`; renameSync(folderOf(k), saved); restore = () => { rmSync(folderOf(k), { recursive: true, force: true }); renameSync(saved, folderOf(k)); }; }
       if (f === 'brokenLink') { const l = join(folderOf(k), 'CLAUDE.md'); const to = readlinkSync(l); rmSync(l); symlinkSync(join(DIR, 'gone', 'CLAUDE.md'), l); restore = () => { rmSync(l, { force: true }); symlinkSync(to, l); }; }
+      if (f === 'retentionShort') { const sf = join(folderOf(k), 'settings.json'); const was = readFileSync(sf, 'utf8'); rmSync(sf); writeFileSync(sf, JSON.stringify({ cleanupPeriodDays: 7 })); restore = () => { for (const n of readdirSync(folderOf(k))) if (n.startsWith('settings.json.idx-backup-')) rmSync(join(folderOf(k), n)); writeFileSync(sf, was); }; }
       if (f === 'cliMissing') { if (k.id === 'none') { hideGrok(); restore = showGrok; } else { hideClaude(); restore = showClaude; } }
       if (f === 'signedOut') { if (k.id === 'none') { rmSync(join(GROK_HOME, 'auth.json')); restore = () => writeFileSync(join(GROK_HOME, 'auth.json'), '{}'); } else { signOut(); restore = signIn; } }
       if (f === 'timedOut') { control({ statusHangMs: 15000 }); restore = () => control({}); }
@@ -127,6 +128,11 @@ try {
         const r = await host.call('account.repair', { id, repair: want.repair });
         check(`${label}: Repair made the folder and its links, nothing signed in`, existsSync(folderOf(k)) && !ids(r).includes('folder-missing') && !existsSync(join(folderOf(k), '.fake-auth.json')), ids(r));
         restore = () => rmSync(`${folderOf(k)}.saved`, { recursive: true, force: true }); // the old folder (with the fake login) is replaced by the repaired one
+      } else if (f === 'retentionShort' && want.repair) {
+        const r = await host.call('account.repair', { id, repair: want.repair });
+        const kept = JSON.parse(readFileSync(join(folderOf(k), 'settings.json'), 'utf8')).cleanupPeriodDays;
+        const backup = readdirSync(folderOf(k)).some((n) => n.startsWith('settings.json.idx-backup-'));
+        check(`${label}: Repair keeps chats as long as your setup, the old file kept as a backup`, !ids(r).includes(want.expect) && kept >= 30 && backup, { ids: ids(r), kept, backup });
       } else if (f === 'brokenLink' && want.repair) {
         const r = await host.call('account.repair', { id, repair: want.repair });
         check(`${label}: Repair put the link back`, !ids(r).includes(want.expect) && readlinkSync(join(folderOf(k), 'CLAUDE.md')) === join(USER_CLAUDE, 'CLAUDE.md'), ids(r));

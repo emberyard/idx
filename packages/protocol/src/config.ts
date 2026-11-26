@@ -11996,6 +11996,24 @@ export const ACCOUNTS = {
   claudeSharedSubdirs: ['projects'] as readonly string[],
   /** Same for an IDX-made Gemini home: its chats (session/load) live under `.gemini/tmp`. */
   geminiSharedSubdirs: ['.gemini/tmp'] as readonly string[],
+  /**
+   * IDX-1508: how long Claude Code keeps chat transcripts in an account folder. Every IDX-made Claude folder links `projects` to the
+   * person's own store, and Claude Code deletes transcripts older than `cleanupPeriodDays`, read from the folder it runs in (vendor
+   * docs, code.claude.com/docs/en/settings-reference#cleanupperioddays, read 26 Nov 2026: "Default: 30", minimum 1, 0 fails
+   * validation). So a folder with no settings file sweeps the shared store at 30 days. The app writes the person's own value into a
+   * folder it made (a new file only); with no value of the person's, `safeDays`, the same long value the docs suggest ("pick a large
+   * value such as 3650"), because a longer value never deletes anything sooner. The person's own settings file is never written.
+   */
+  claudeRetention: {
+    key: 'cleanupPeriodDays',
+    file: 'settings.json',
+    /** Claude Code's documented default when no settings file sets the key. */
+    cliDefaultDays: 30,
+    /** Written when the person's own settings set no value. */
+    safeDays: 3650,
+    /** Marker beside a settings file the app wrote only to carry the retention value (Share my setup may replace that file later). */
+    marker: '.idx-retention.json',
+  },
   labelMax: 60,
   /** Secret config fields: sealed in the secret store like profile env values (never shown back). */
   secretFields: ['apiKey', 'awsAccessKeyId', 'awsSecretAccessKey', 'awsSessionToken', 'awsBearerToken', 'googleApiKey', 'authToken'] as readonly string[],
@@ -16876,6 +16894,13 @@ export const ACCOUNT_DIAGNOSE = {
         willDo: (settings: string, mcp: string): string => `Turn the missing plugins on in ${settings} (what this account set itself is kept; its own file is backed up first) and rewrite ${mcp} with your MCP servers, sign-in keys left out. Your own files are only read.`,
       },
       linkMissing: { title: (label: string): string => `Shared link missing: ${label}`, next: (label: string): string => `Press Repair to link ${label} to your own copy.`, willDo: (target: string, source: string): string => `Make a link ${target} pointing to ${source}. An existing file there is never replaced.` },
+      retentionShort: {
+        title: (days: number): string => `Chats older than ${days} ${days === 1 ? 'day are' : 'days are'} deleted for this account`,
+        next: (yours: number): string => `Claude deletes old chats by the setting in this account's folder, and its chat history is shared with your own. Your own setup keeps them ${yours} days. Press Repair to keep them as long here.`,
+        willDo: (file: string, days: number, exists: boolean): string => (exists
+          ? `Set cleanupPeriodDays to ${days} in ${file}. The current file is kept beside it as a backup first; every other setting stays as it is.`
+          : `Create ${file} with cleanupPeriodDays ${days}. Nothing else is written.`),
+      },
       cliMissing: { title: 'The agent is not installed', next: (cli: string): string => `Install ${cli}, or set its path on Accounts (the box above the account list), then Diagnose again.` },
       signedOut: { title: 'Signed out', next: 'Choose Sign in on this account row. It opens the agent\'s own login; IDX never sees your password.' },
       signedOutOutside: { title: 'Not signed in', next: (hint: string): string => hint },
