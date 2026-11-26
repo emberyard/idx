@@ -2863,6 +2863,10 @@ export const CHAT_INFO = {
     switchAccount: 'Switch account',
     resets: (when: string): string => `Resets ${when}`,
     reached: 'Limit reached',
+    /** ticket 1505: an old reading says how old it is, instead of passing for current. `age` is "2d ago". */
+    readAgo: (age: string): string => `Read ${age}`,
+    /** ticket 1505: accounts with no plan figure fold into this one line; each one's reason is on hover. */
+    quietLine: (n: number): string => `${n} more: no plan limit to show`,
     open: 'Every account',
     openHelp: 'Limits of every account on this Mac',
   },
