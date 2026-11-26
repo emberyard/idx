@@ -82,6 +82,8 @@ export function makeSessionEnv(opts: {
   ship?: SessionServiceDeps['ship'];
   /** Wire usage-limit continue (wait, another account, or another agent) over this env. */
   wireLimit?: boolean;
+  /** IDX-1497 */
+  linkChats?: (parentId: string, childId: string) => void;
   limitSettings?: () => {
     limitContinueMode?: 'ask' | 'auto' | undefined;
     limitOnHitByProject?: Record<string, 'ask' | 'auto'> | undefined;
@@ -139,6 +141,7 @@ export function makeSessionEnv(opts: {
     addRow: (id, message) => sessions.addRow(id, message),
     limitHit: (id, hit) => { arming.current = true; try { limitResume?.limitHit(id, hit); } finally { arming.current = false; } },
     parentOf: (id) => opts.parentOf?.(id),
+    ...(opts.linkChats ? { linkChats: opts.linkChats } : {}),
   }) : undefined;
   const appMemory = opts.appMemory ? new AppMemoryService({
     root: env.deps.paths.root, home: join(env.root, 'home'), now: env.deps.now, log: () => undefined,

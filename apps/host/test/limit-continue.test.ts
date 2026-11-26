@@ -192,8 +192,10 @@ describe('a usage limit continues the work', () => {
 
   it('hands the work to another agent and does not quote the limit sentence', async () => {
     const box: { steps: LimitStep[] } = { steps: [] };
+    const links: Array<[string, string]> = [];
     const env = open({
       gemini: true,
+      linkChats: (parentId, childId) => { links.push([parentId, childId]); },
       limitSettings: () => ({ limitContinueMode: 'auto', limitFallbackByProject: { [env.projectId]: box.steps } }),
     });
     box.steps = [{ kind: 'agent', agent: 'gemini' }];
@@ -212,5 +214,7 @@ describe('a usage limit continues the work', () => {
     expect(handedText).toContain(LIMIT_CONTINUE_COPY.handoffLead);
     expect(handedText).toContain('Fix the header spacing');
     expect(handedText).not.toContain("You've hit your");
+    // IDX-1497: the new chat is linked to the one it continues (both show "Continued in / from").
+    expect(links).toEqual([[s.id, next]]);
   });
 });

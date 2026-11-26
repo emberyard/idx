@@ -11,11 +11,12 @@
 //   2. the CLI's ai-title arrives after a turn and replaces the local title (titleSource cli);
 //   3. a rename wins, and neither a later ai-title nor a later turn changes it; it survives a relaunch;
 //   4. a chat from before IDX-180 (long auto title, no title_source) is shortened once on the next start, a renamed one is not.
+import * as nav from './nav.mjs';
 import { chmodSync, appendFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
-import { ROOT, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, openAllProjects, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-titles-'));
 mkdirSync(OUT, { recursive: true });
@@ -24,6 +25,7 @@ const PORTS = await livePorts(['cdp', 'inspector', 'renderer']);
 const { list, check } = results();
 const LONG = 'Please refactor the authentication middleware so that it handles expired tokens gracefully and also update every doc that mentions it. Then run the tests.';
 const SHORT = 'Please refactor the authentication…';
+const noDots = (t) => t.replace(/…$/, ''); // IDX-1433: the row draws the short title without its trailing ellipsis (the tooltip keeps it)
 
 const BIN = join(DIR, 'bin');
 mkdirSync(BIN, { recursive: true });
@@ -72,24 +74,24 @@ try {
   check('long first message -> short local title, source auto-local, full text kept', s1.title === SHORT && s1.titleSource === 'auto-local' && s1.titleFull?.startsWith('Please refactor the authentication middleware'), s1);
 
     const page = await rendererFor(PORTS, win);
-  await page.eval("window.__idxTest.setState({ view: 'projects' })"); // a window lands on Home now; the project row is on the Projects page
-  await until('project row', () => page.eval("[...document.querySelectorAll('button')].some((b) => /^alpha/.test(b.innerText.trim()))"), 10_000);
-  await page.eval("[...document.querySelectorAll('button')].find((b) => /^alpha/.test(b.innerText.trim())).click()");
-  const rowInfo = (id) => `(() => { const r = document.querySelector('[data-chat-row="${id}"]'); if (!r) return null; const t = r.querySelector('.truncate, .line-clamp-2'); const b = r.querySelector('button');
+  // IDX-1433: the project row is no longer a button on the Projects page; open the project and its chat through the store so the sidebar lists the row.
+  await openAllProjects(page);
+  await nav.chat(page, a.id, { projectId: project.id });
+  const rowInfo = (id) => `(() => { const r = document.querySelector('[data-chat-row="${id}"]'); if (!r) return null; const t = r.querySelector('[data-row-title], .truncate, .line-clamp-2'); const b = r.querySelector('button');
     return { text: (t?.textContent ?? '').trim(), tip: b?.getAttribute('aria-description') || t?.getAttribute('title') || b?.getAttribute('title') || '', lines: Math.round(r.getBoundingClientRect().height), overflowX: b ? b.scrollWidth > b.clientWidth + 1 : null }; })()`;
   const row = await until('sidebar row', () => page.eval(rowInfo(a.id)), 15_000);
   // IDX-608: a window under the wide threshold (LAYOUT.wide.minWidth, 2200 CSS px) keeps one-line rows, so the about line is not shown: the short title and the full first message in the tooltip.
-  check('sidebar row in a window under the wide threshold shows the short title on one line, full text in the tooltip', row.text.split('\n')[0] === SHORT && row.tip.includes('Please refactor the authentication middleware') && row.tip.length > SHORT.length && row.lines <= 56 && row.overflowX === false, row);
+  check('sidebar row in a window under the wide threshold shows the short title on one line, full text in the tooltip', noDots(row.text.split('\n')[0]) === noDots(SHORT) && row.tip.includes('Please refactor the authentication middleware') && row.tip.length > SHORT.length && row.lines <= 56 && row.overflowX === false, row);
   // IDX-737 (Simpler IDX, On): the about line is gone from the title; a wide window shows the same short title, the first ask only in the tooltip (and in the one line under the title when it adds something).
   await main.eval(`__idxWindows.setBounds(${JSON.stringify(win)}, {x:0,y:0,width:2400,height:1300})`);
   await sleep(600);
   const rowWide = await until('row, wide window', () => page.eval(rowInfo(a.id)), 10_000).catch(() => null);
   // Ticket 1183: a wide one-line row gives line 1 to what was asked. The short name is the hover text.
-  check('sidebar row in a wide window shows the ask, with the short title in the hover text', !!rowWide && rowWide.text.startsWith('Please refactor the authentication middleware') && rowWide.tip.includes(SHORT), rowWide);
+  check('sidebar row in a wide window shows the short title, with the ask and title in the hover text', !!rowWide && noDots(rowWide.text.split('\n')[0]) === noDots(SHORT) && rowWide.tip.includes('Please refactor the authentication middleware') && rowWide.tip.includes(SHORT), rowWide); // IDX-1433: IDX-737 Simpler IDX retired the ask-on-line-1 row of ticket 1183: a wide row shows the short title too, the ask is in the tooltip
   // IDX-599 Settings > Sidebar chats > about line Off = the row as before: the short title on one line, the full first message in the tooltip.
   // Simpler is on, so the about line is prefs.rowLine (chatAboutLine is the legacy switch).
   await page.eval(`window.__idxTest.prefs.getState().update({ chatAboutLine: false, rowLine: false })`);
-  const rowOff = await until('row, about line off', async () => { const r = await page.eval(rowInfo(a.id)); return r?.text.split('\n')[0] === SHORT ? r : null; }, 10_000).catch(() => null);
+  const rowOff = await until('row, about line off', async () => { const r = await page.eval(rowInfo(a.id)); return noDots(r?.text.split('\n')[0] ?? '') === noDots(SHORT) ? r : null; }, 10_000).catch(() => null);
   check('sidebar row with the about line Off shows the short title on one line, full text in the tooltip', !!rowOff && rowOff.tip.includes('Please refactor the authentication middleware') && rowOff.tip.length > SHORT.length && rowOff.lines <= 56 && rowOff.overflowX === false, rowOff);
   await page.eval(`window.__idxTest.prefs.getState().update({ chatAboutLine: null, rowLine: null })`);
   await main.eval(`__idxWindows.setBounds(${JSON.stringify(win)}, {x:0,y:0,width:1440,height:900})`);

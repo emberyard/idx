@@ -158,7 +158,8 @@ try {
   await until('limit bar', () => M.eval(`!!document.querySelector('[data-testid=limit-banner]')`), 20000);
   const page = await transcript();
   const times = (page.match(/reset time not reported/g) ?? []).length;
-  check('no reset time: "reset time not reported" shows once and no second sentence about it', times === 1 && !/did not say when it resets/.test(page), { times });
+  // IDX-1433: IDX-1328 (#1285) keeps ONE explanation of an unknown reset (the limit card's next line, `LIMIT_CONTINUE.copy`), so the old "no second sentence" check is now "at most one".
+  check('no reset time: "reset time not reported" shows once and the explanation ("did not say when") at most once', times === 1 && (page.match(/did not say when/g) ?? []).length <= 1, { times });
   await shot('after-limit-notime-1440x900.png');
 
   // 5. Add account › Use a sign-in already on this Mac.
