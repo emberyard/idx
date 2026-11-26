@@ -208,7 +208,7 @@ export interface IdxState {
    */
   composerPut: { key: string; text: string; nonce: number } | null;
   /** ticket 460 A3: the next chat created from the draft in `projectId` is a fork of `parentId` (linked both ways once it exists). */
-  /** IDX-1497: `via: 'handoff'` = Start fresh with notes (linked like a fork, but no fork pack review). */
+  /** ticket 1497: `via: 'handoff'` = Start fresh with notes (linked like a fork, but no fork pack review). */
   forkPending: { projectId: string; parentId: string; via?: 'handoff' } | null;
   /** ticket 1266: a chat that went on in another agent: the earlier conversation, sent hidden with its next message (by chat id). */
   carryBySession: Record<string, CarriedChat>;

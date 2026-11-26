@@ -36,7 +36,7 @@ export async function startHandoff(actions: Actions, store: IdxStore, sessionId:
   await actions.newSession();
   if (store.getState().draft.profileId !== session.profileId) actions.setDraftProfile(session.profileId, { remember: false });
   const text = handoffMessage(facts, { id: session.id, title: session.title }, texts);
-  // IDX-1497: the first send links the new chat to this one (both show "Continued from / in"), the same way a fork is linked.
+  // ticket 1497: the first send links the new chat to this one (both show "Continued from / in"), the same way a fork is linked.
   store.setState((s) => ({
     forkPending: { projectId: session.projectId, parentId: session.id, via: 'handoff' },
     composerPut: { key: session.projectId, text, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + 1,

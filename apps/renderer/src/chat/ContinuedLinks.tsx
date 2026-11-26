@@ -5,7 +5,7 @@ import { useClientOr } from '../store/context';
 import { ChatRefLink } from './ChatRefLink';
 
 /**
- * IDX-1497: one quiet line that ties a chat to the chat it continues (`where="top"`: "Continued from …") and to the chats that
+ * ticket 1497: one quiet line that ties a chat to the chat it continues (`where="top"`: "Continued from …") and to the chats that
  * continue it (`where="end"`: "Continued in …"). Read from the host's chat links (`context.forks`: a fork, a hand-off, a limit
  * hand-off), refreshed when a chat's record changes. Each name is a chat link. Nothing shows when there is no link.
  */

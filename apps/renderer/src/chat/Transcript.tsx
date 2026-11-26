@@ -279,7 +279,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         <div aria-hidden className="pointer-events-none sticky top-0 layer-sticky -mb-4 h-4 shrink-0 bg-linear-to-b from-background to-transparent" />
         <h2 className="sr-only">Transcript</h2>
         {/* ticket 1266: the earlier part of a chat that went on in another agent, as it was, above this chat's own messages. */}
-        {/* IDX-1497: the chat this one continues, one link away. */}
+        {/* ticket 1497: the chat this one continues, one link away. */}
         {start === 0 ? <ContinuedLinks sessionId={sessionId} where="top" /> : null}
         {start === 0 ? <EarlierParts sessionId={sessionId} /> : null}
         <LiveItemsContext.Provider value={stableItems}>
@@ -317,7 +317,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         <TranscriptStopErrorMemo sessionId={sessionId} />
         <LiveStatusLine sessionId={sessionId} items={items} slot="after" />
         <ModelSubstitutedNote sessionId={sessionId} />
-        {/* IDX-1497: the chats that continue this one. */}
+        {/* ticket 1497: the chats that continue this one. */}
         <ContinuedLinks sessionId={sessionId} where="end" />
         <RecapCard key={`recap-${sessionId}`} sessionId={sessionId} summary={latestSummary(items)} />
         {sessionId ? <ReplyCard key={`reply-${sessionId}`} sessionId={sessionId} /> : null}
