@@ -74,12 +74,10 @@ it('IDX-1207: with a project in front and no chat yet, ⋯ offers New chat in te
   expect(store.getState().draft.surface).toBe('terminal');
 });
 
-it('IDX-1207: a started Claude chat\'s ⋯ menu offers Show terminal with its own key (⌥⌘.)', async () => {
+it('IDX-1207, IDX-1476: a started Claude chat\'s ⋯ menu offers Show terminal at its top level with its own key (⌥⌘.)', async () => {
   mockMatchMedia(() => true);
   const { user } = renderWithIdx(ui, { state: base });
   await user.click(screen.getByRole('button', { name: 'More chat actions' }));
-  const more = await screen.findByRole('menuitem', { name: /^More/ }).catch(() => null);
-  if (more) await user.click(more);
   const item = await screen.findByRole('menuitem', { name: new RegExp(`^${CHAT_ACTIONS.showTerminal.label}`) });
   expect(item.querySelector('kbd')?.textContent).toBe('⌘⌥.');
 });

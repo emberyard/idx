@@ -12,7 +12,7 @@ import { placeMenu } from '../shell/placeMenu';
 import { findMenuEntry } from '../ui';
 import { useHeaderSlot } from '../shell/headerSlot';
 import { headerChatTitle } from '../sidebar/displayedTitle';
-import { SessionHeader } from './SessionHeader';
+import { SessionHeader, titleTailStart } from './SessionHeader';
 import { ChatWidthButton } from './ChatWidthMenu';
 import { tipOf } from '../test/tooltip';
 
@@ -38,9 +38,9 @@ const openMenu = async (user: ReturnType<typeof setup>['user']) => {
   return screen.getByRole('menu', { name: 'Chat' });
 };
 
-const TOP = ['Rename chat⌘⇧E', 'Pin chat', 'Fork chat', 'Archive', 'More'];
+const TOP = ['Rename chat⌘⇧E', 'Pin chat', 'Fork chat', 'Show terminal', 'Archive', 'More']; // IDX-1476: Show terminal is a top row
 const COPY = ['Copy', 'Copy last answer⌘⇧C', 'Copy transcript⌘⇧M', 'Copy session as Markdown⌘⌥O', 'Copy chat ID', 'Copy resume command']; // first row is Back
-const MORE = ['More', 'Show terminal', 'Chat width⌃⌘W', 'Detail level⌘⌥L', 'Continue on phone via terminal', 'Open in terminal', 'Open in']; // first row is Back. Watch alerts and Expect left with Put away. ticket 639: New chats here moved to the project menu, What closing means… to Help
+const MORE = ['More', 'Chat width⌃⌘W', 'Detail level⌘⌥L', 'Continue on phone via terminal', 'Open in terminal', 'Open in']; // first row is Back. Watch alerts and Expect left with Put away. ticket 639: New chats here moved to the project menu, What closing means… to Help
 
 describe('header title is the chat name, and the about-line settings stay in the sidebar', () => {
   it('the header name does not take the about-line options, and the row still shows that name', () => {
@@ -181,7 +181,7 @@ describe('SessionHeader', () => {
     const labels = within(menu).getAllByRole('menuitem').map((m) => m.textContent ?? '');
     // ticket 632: an action this CLI cannot do is left out (no dimmed explanation row).
     expect(labels.find((l) => l.startsWith('Fork'))).toContain(CHAT_ACTIONS.reasons.forkBySummary('Gemini'));
-    expect(within(await openGroup(user, 'More')).getAllByRole('menuitem').some((m) => (m.textContent ?? '').startsWith('Show terminal'))).toBe(true); // ticket 632: under More ▸
+    expect(within(screen.getByRole('menu')).getAllByRole('menuitem').some((m) => (m.textContent ?? '').startsWith('Show terminal'))).toBe(true); // IDX-1476: a top row
     await user.keyboard('{Escape}');
     await openMenu(user);
     await user.click(await openGroup(user, 'More', 'Copy').then((m) => within(m).getByRole('menuitem', { name: /Copy resume command/ })));
@@ -243,7 +243,7 @@ describe('SessionHeader', () => {
     await openMenu(user);
     const more = await openGroup(user, 'More');
     expect(within(more).getByRole('menuitem', { name: 'Copy' })).toBeInTheDocument();
-    expect(within(more).getByRole('menuitem', { name: /^Show terminal/ })).toBeInTheDocument();
+    expect(within(more).queryByRole('menuitem', { name: /^Show terminal/ })).toBeNull(); // IDX-1476: a top row now
     expect(names(more).length).toBeGreaterThan(3);
   });
   it('ticket 632: opens on its first row (Rename), never scrolled to a checked setting further down', async () => {
@@ -297,7 +297,7 @@ describe('SessionHeader', () => {
     await user.click(within(screen.getByRole('menu', { name: 'Chat' })).getByRole('menuitem', { name: /^Finder/ }));
     expect(pm().revealInFinder).toHaveBeenCalledWith('/Users/r/site');
     await openMenu(user);
-    await user.click(within(await openGroup(user, 'More')).getByRole('menuitem', { name: /Show terminal/ })); // ticket 632: under More ▸
+    await user.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: /Show terminal/ })); // IDX-1476: a top row
     // ticket 63: a heads-up first (one writer at a time).
     await user.click(within(screen.getByRole('dialog', { name: 'Open in terminal?' })).getByRole('button', { name: 'Open in terminal' }));
     expect(store.getState().terminals.p1?.[0]?.launch).toEqual({ type: 'claude-handoff', sessionId: 's1', remoteControl: false }); // ticket 529: Show terminal is the Chat | Terminal switch
@@ -427,7 +427,8 @@ describe('IDX-1183 (R2A2): a long title ends in an ellipsis and carries its full
       // IDX-1207: cut in the middle (head ellipsized, the last characters kept); the hover title is the whole title.
       const cell = within(header).getByRole('button', { name: /^Rename chat/ }).querySelector('[data-middle-title]')!;
       expect(cell.textContent).toBe(long);
-      expect(cell.lastElementChild?.textContent).toBe(long.slice(-HEADER_TITLE.tailChars));
+      // IDX-1467: the kept tail starts at a word ("application"), never mid-word.
+      expect(cell.lastElementChild?.textContent).toBe('application');
       expect(cell).toHaveAttribute('title', long);
       expect(within(header).getByTestId('chat-status-pill')).toHaveClass('shrink-0');
     } finally {
@@ -488,13 +489,30 @@ describe('the header names the chat at every width', () => {
   });
 });
 
+describe('IDX-1467: the header title tail starts at a word', () => {
+  it('never cuts the kept tail inside a word', () => {
+    const tail = (t: string) => t.slice(titleTailStart(t));
+    expect(tail('Sidebar shows a chat twice after rename')).toBe('after rename');
+    expect(tail('Fix the upload retry that loops forever in Safari')).toBe('in Safari');
+    expect(tail('Make the checkout total match everywhere')).toBe('everywhere');
+    // the word it cut is longer than tailMaxChars: the tail starts at the next word instead
+    expect(tail('Rename supercalifragilisticexpialidocious now')).toBe('now');
+    // one unbroken word: the plain tail
+    const word = 'AVeryLongUnbrokenTitleWithoutAnySpaces';
+    expect(tail(word)).toBe(word.slice(-HEADER_TITLE.tailChars));
+    // a cut that already falls on a space keeps the plain tail
+    expect(tail('abcdefgh abcdefgh')).toBe('abcdefgh');
+    for (const t of ['Sidebar shows a chat twice after rename', 'Fix the upload retry that loops forever in Safari']) expect(tail(t).length).toBeLessThanOrEqual(HEADER_TITLE.tailMaxChars);
+  });
+});
+
 describe('IDX-1207: the header title never collapses', () => {
   it('a long title keeps a 12-character floor and is cut in the middle; a short one is its own width', () => {
     const long = makeSession({ ...s1, title: 'Fix the upload retry that loops forever in Safari' });
     const { unmount } = renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: long } } });
     const title = screen.getByTestId('header-title');
     expect(title.parentElement).toHaveClass('min-w-header-title');
-    expect(title.querySelector('[data-middle-title]')?.lastElementChild?.textContent).toBe('n Safari');
+    expect(title.querySelector('[data-middle-title]')?.lastElementChild?.textContent).toBe('in Safari');
     unmount();
     renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: makeSession({ ...s1, title: 'Short one' }) } } });
     expect(screen.getByTestId('header-title').parentElement).not.toHaveClass('min-w-header-title');

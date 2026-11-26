@@ -189,7 +189,7 @@ const TONE = { muted: 'text-muted-foreground', attn: 'text-attn-text', danger: '
  */
 function Item({ item, sessionId, onSet, onRemove, onCheck, onTrust }: {
   item: ToolboxItemView; sessionId: string | null;
-  onSet(patch: { id: string; enabled?: boolean; agent?: string; on?: boolean; all?: boolean; chatId?: string; chatOff?: boolean }): void;
+  onSet(patch: { id: string; enabled?: boolean; agent?: string; on?: boolean; all?: boolean; chatId?: string; chatOff?: boolean; secretValues?: boolean }): void;
   onRemove(): void; onCheck(): void; onTrust(): void;
 }) {
   const needsTrust = item.kind === 'server' && item.trusted === false;
@@ -227,6 +227,16 @@ function Item({ item, sessionId, onSet, onRemove, onCheck, onTrust }: {
             </span>
           ))}
         </div>}
+        {/* ticket 1477: off by default; an agent learns a secret exists and can run a command with it, but is never shown the value. */}
+        {item.secretStore && !needsTrust ? (
+          <div data-toolbox-secret-values className="flex flex-col gap-0.5">
+            <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Switch checked={item.secretValues === true} aria-label={`${item.name} ${TOOLBOX_COMPAT.copy.secretValues}`} onChange={(e) => onSet({ id: item.id, secretValues: e.target.checked })} />
+              {TOOLBOX_COMPAT.copy.secretValues}
+            </span>
+            <p className="type-meta text-muted-foreground">{TOOLBOX_COMPAT.copy.secretValuesNote}</p>
+          </div>
+        ) : null}
         <div className="flex flex-wrap items-center gap-2">
           {item.kind === 'server' && !needsTrust ? <Button size="sm" variant="secondary" onClick={onCheck}>{TOOLBOX.copy.check}</Button> : null}
           <Button size="sm" variant="secondary" onClick={onRemove}>{TOOLBOX.copy.remove}</Button>
@@ -339,7 +349,14 @@ function Asks({ status, onDecide }: { status: ToolboxStatus; onDecide(id: string
     <>
       {status.asks.map((ask) => (
         <div key={ask.id} className="flex flex-col gap-2 border-b border-border px-3 py-3">
-          <p className="text-sm text-attn-text">{TOOLBOX_COMPAT.copy.secretAsk(ask.agentName, ask.secret)}</p>
+          {/* ticket 1477: a run card names every secret and shows the exact command. */}
+          {ask.kind === 'run' ? (
+            <>
+              <p className="text-sm text-attn-text">{TOOLBOX_COMPAT.copy.runAsk(ask.agentName, ask.names ?? [ask.secret])}</p>
+              <code data-toolbox-ask-command className="min-w-0 type-code break-all whitespace-pre-wrap text-foreground">{ask.command}</code>
+              {ask.held ? <p className="type-meta text-muted-foreground">{TOOLBOX_COMPAT.copy.runHeld(ask.held)}</p> : null}
+            </>
+          ) : <p className="text-sm text-attn-text">{TOOLBOX_COMPAT.copy.secretAsk(ask.agentName, ask.secret)}</p>}
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="primary" onClick={() => onDecide(ask.id, 'chat')}>{TOOLBOX_COMPAT.copy.allowChat}</Button>
             <Button size="sm" variant="secondary" onClick={() => onDecide(ask.id, 'always')}>{TOOLBOX_COMPAT.copy.allowAlways}</Button>
