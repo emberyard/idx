@@ -986,7 +986,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   let onAccountAnswered: (id: string) => void = () => {};
   const usageMonitor = new UsageMonitor({
     now, log,
-    readable: () => profiles.list().filter((p) => ACCOUNT_KIND_INFO[profiles.kind(p.id)].agent === 'claude' && !agentOff('claude')).map((p) => p.id),
+    readable: () => profiles.list().filter((p) => ACCOUNT_KIND_INFO[profiles.kind(p.id)].agent === 'claude' && !agentCannotRun('claude')).map((p) => p.id),
     cliAccounts: () => profiles.list().filter((p) => {
       const agent = ACCOUNT_KIND_INFO[profiles.kind(p.id)]?.agent;
       const s = settings.get();

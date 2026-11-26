@@ -69,6 +69,8 @@ export const PHONE_COMPAT = {
     { id: 'find.v1', since: '0.1.93', methods: [] },
     // Ticket 1382: Continue on a chat a restart cut off, from the phone. An older Mac refuses it; the phone says it could not continue.
     { id: 'restart.continue', since: '0.1.94', methods: ['session.continueAfterRestart'] },
+    // IDX-1530: the chat sheet asks for a fresh reading of its Claude account. An older Mac does not list it; the sheet shows the figures it has, with their age.
+    { id: 'usage.fresh', since: '0.1.95', methods: ['usage.recheck'] },
   ],
   /** TestFlight's own link scheme: opens the TestFlight app (the phone's update path). */
   testflightUrl: 'itms-beta://',

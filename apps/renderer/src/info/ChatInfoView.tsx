@@ -9,7 +9,7 @@ import { CircleAlert, Copy, FileText, FolderOpen, Gauge, Image as ImageIcon, Shi
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import type { ContextMap, McpServer } from '../host/rpc';
 import { useAccountMeta, planOf, resetText, shortEmail } from '../accounts/meta';
-import { limitFigureText, limitHoverText, limitSentence, limitView, type LimitWindowView } from '@idx/protocol/limit-view';
+import { limitAgeText, limitFigureText, limitHoverText, limitSentence, limitView, type LimitWindowView } from '@idx/protocol/limit-view';
 import { accountTag, agentNameOf, withAccount } from '../accounts/shortName';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
 import { useBranchBadge, shortBranch, isOwnCopyBranch } from '../chat/branchBadge';
@@ -22,6 +22,7 @@ import { cn } from '../lib/cn';
 import { formatTokens, formatUsd } from '../lib/format';
 import { chatTotals } from '../chat/chatTotals';
 import { kindInfo } from '../store/profiles';
+import { useFreshLimitReading } from './useFreshLimits';
 import { errorMessage } from '../lib/useAsync';
 import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
@@ -63,6 +64,7 @@ function useChatCli(sessionId: string): { key: CliKey | null; name: string } {
 }
 
 export function ChatInfo({ sessionId }: { sessionId: string }) {
+  const refreshing = useFreshLimitReading(sessionId);
   return (
     <div data-testid="chat-info" aria-label={CHAT_INFO.label} className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4.5 pb-4">
       {/* v5 (owner, 21 Nov): one sheet, no boxes. He directs agents and manages by exception, so Details leads with what the chat is doing or waits for,
@@ -70,11 +72,11 @@ export function ChatInfo({ sessionId }: { sessionId: string }) {
       {/* This chat first: what it runs on, its own limit, its context in one line, the work behind it, its files. Every other account is one fold. */}
       <StatusBlock sessionId={sessionId} />
       <AgentsBlock sessionId={sessionId} />
-      <LimitsBlock sessionId={sessionId} only="own" />
+      <LimitsBlock sessionId={sessionId} only="own" refreshing={refreshing} />
       <ContextBlock sessionId={sessionId} />
       <BackgroundBlock sessionId={sessionId} />
       <OutputsBlock sessionId={sessionId} />
-      <LimitsBlock sessionId={sessionId} only="others" />
+      <LimitsBlock sessionId={sessionId} only="others" refreshing={refreshing} />
       <MoreBlock sessionId={sessionId} />
     </div>
   );
@@ -493,7 +495,7 @@ function Legend({ tone, label, tokens, share, quiet = false, title }: { tone: Sl
  * other windows are one click away in the vendor's order. Every figure, word and reset comes from the one limit view, so the sentence
  * under the row can never carry a different figure from the bar beside it.
  */
-function LimitsBlock({ sessionId, only }: { sessionId: string; only: 'own' | 'others' }) {
+function LimitsBlock({ sessionId, only, refreshing = false }: { sessionId: string; only: 'own' | 'others'; refreshing?: boolean }) {
   const profileId = useIdx((s) => s.sessions[sessionId]?.profileId);
   const chatModel = useIdx((s) => latestUsage(s.messages[sessionId] ?? [])?.model ?? s.sessions[sessionId]?.model ?? null);
   const profiles = useIdx((s) => s.profiles);
@@ -523,7 +525,9 @@ function LimitsBlock({ sessionId, only }: { sessionId: string; only: 'own' | 'ot
     return !isOwn(r) && several(r) && tag !== agentNameOf(r.profile) ? agentAccountName(agentNameOf(r.profile), tag, ' \u00b7 ') : tag;
   };
   const quietWhy = (r: LimitRowData): string => `${nameOf(r)}: ${r.perUse ? CHAT_INFO.limits.payPerUse : CHAT_INFO.limits.notReported(kindInfo(r.profile).agent === 'acp' ? agentNameOf(r.profile) : cliNameOf(r.profile))}`;
-  const windowLine = (w: LimitWindowView): string => [w.name, w.reset ? LIMIT_VIEW.copy.resets(w.reset) : null, w.age ?? null].filter(Boolean).join(' \u00b7 ');
+  // While a fresh reading runs the figure says how old it is (never a spinner in its place).
+  const ageOf = (w: LimitWindowView): string | null => w.age ?? (refreshing && w.readAt !== undefined ? LIMIT_VIEW.copy.asOf(limitAgeText(now - w.readAt)) : null);
+  const windowLine = (w: LimitWindowView): string => [w.name, w.reset ? LIMIT_VIEW.copy.resets(w.reset) : null, ageOf(w)].filter(Boolean).join(' \u00b7 ');
   const row = (r: LimitRowData) => {
     const { profile: p } = r;
     const agent = kindInfo(p).agent;

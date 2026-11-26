@@ -22,8 +22,8 @@ import { ToolCard } from '../chat/ToolCard';
 import { VoiceMic, VoiceNotice, VoiceRow } from '../chat/VoiceNote';
 import { loadSpeech, sendStraightAway, useMacVoice, useVoiceNote } from '../chat/voice';
 import { joinVoiceText } from '@idx/protocol/config-voice';
-import { bypassFlag, phoneTooLong, voiceStatusWords, type SessionImageParams } from '@idx/phone-core';
-import { loadChat, loadSafety } from '../net';
+import { bypassFlag, freshReadAccount, has, phoneTooLong, voiceStatusWords, type SessionImageParams } from '@idx/phone-core';
+import { loadChat, loadSafety, loadUsage } from '../net';
 import { sendHaptic } from '../haptic';
 import { afterOpen, SEEN_ON_OPEN } from '../attention';
 import { back, go, upsertSession, useApp } from '../store';
@@ -88,6 +88,8 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const appProfiles = useApp((x) => x.profiles);
   const agentLine = useMemo(() => agentLineFor(appProfiles, session?.profileId), [appProfiles, session?.profileId]);
   const online = useApp((x) => x.conn === 'online');
+  // IDX-1530: opening the chat sheet asks the Mac for ONE fresh read of this chat's Claude account when its figures are old; the sheet shows their age meanwhile.
+  const [limitsBusy, setLimitsBusy] = useState(false);
   // A New reply mark or a failed run's item: opening the chat clears it (ticket 1375: a failed run then sits in Recent, marked Failed).
   const unread = useApp((x) => x.attention.some((a) => a.sessionId === id && SEEN_ON_OPEN.has(a.kind)));
   const [text, setText] = useState('');
@@ -98,6 +100,17 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const [attachOpen, setAttachOpen] = useState(false);
   const pictureCtx = useMemo(() => ({ sessionId: id, call: (p: SessionImageParams) => conn.call('session.image', p) }), [conn, id]);
   const [settings, setSettings] = useState<DetailsPage | null>(() => (useShotMenu.getState().modeSheet ? 'mode' : useShotMenu.getState().page));
+  const sheetOpen = settings !== null;
+  useEffect(() => {
+    if (!sheetOpen || !online) return;
+    const st = useApp.getState();
+    const account = freshReadAccount(st.sessions[id], st.profiles, st.accountUsage, has(st.compat, 'usage.fresh') && st.compat !== null);
+    if (!account) return;
+    let live = true;
+    setLimitsBusy(true);
+    void conn.call('usage.recheck', { accountId: account, reason: 'details' }).then(() => loadUsage(conn)).catch(() => undefined).finally(() => { if (live) setLimitsBusy(false); });
+    return () => { live = false; };
+  }, [sheetOpen, online, conn, id]);
   const [scrolled, setScrolled] = useState(false);
   const shotFocus = useShotFocus((x) => x.focus);
   const [queued, setQueued] = useState<readonly string[]>(() => phoneOutbox.replay(id));
@@ -414,7 +427,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
       </AgentWho.Provider>
       </PictureCtx.Provider>
       <AttachSheet visible={attachOpen} onClose={() => setAttachOpen(false)} reads={agentReadsImages(session?.kind)} atMax={attach.items.length >= ATTACH.max} onLibrary={() => void pickLibrary()} onCamera={() => void pickCamera()} onOptions={() => setSettings('root')} />
-      <SettingsSheet visible={settings !== null} page={settings ?? 'root'} onClose={() => { setSettings(null); setSheetError(null); }} session={session} safety={safety} changes={changesLine}
+      <SettingsSheet visible={settings !== null} refreshing={limitsBusy} page={settings ?? 'root'} onClose={() => { setSettings(null); setSheetError(null); }} session={session} safety={safety} changes={changesLine}
         modelName={label.full} models={Object.entries(names).map(([modelId, modelLabelText]) => ({ id: modelId, label: modelLabelText }))}
         /* IDX-1529: no onModel. `session.setModel` is not on the phone's list, so every pick was refused by the Mac; the sheet shows the model as text. */
         onMode={(m, ok) => void setMode(m, ok)} error={sheetError} />
