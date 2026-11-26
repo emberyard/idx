@@ -249,6 +249,9 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
   // Keys pressed while the page itself has focus come from main (it takes them before the page and the app menu).
   useEffect(() => api.onUi((e) => {
     if (e.projectId !== projectId || e.tabId !== active?.id) return;
+    // Pane groups: the Browser and Reports views of a project can both be mounted and share the tab in front. A toggle is answered only by
+    // the view that shows that page (two answers turned ⌘⇧J into on-then-off); All tabs opens the list in whichever view draws it.
+    if (otherKind && (e.action === 'maximize' || e.action === 'annotate')) return;
     if (e.action === 'find') openFind();
     else if (e.action === 'address') { addressRef.current?.focus(); addressRef.current?.select(); }
     else if (e.action === 'device') toggleDevice();
@@ -257,7 +260,7 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
     else if (e.action === 'maximize') { if (!onlyTab) actions.toggleMaximizePanel(); }
     // ticket 53: ⌘W in the page closes this tab (the panel's focus chain); a pop-out window closes itself.
     else if (e.action === 'close') { if (onlyTab) preload().closeThisWindow(); else void actions.closeFocused('panel'); }
-  }), [api, projectId, active?.id, openFind, toggleDevice, onlyTab, actions]);
+  }), [api, projectId, active?.id, otherKind, openFind, toggleDevice, onlyTab, actions]);
   // ticket 53: ⌘W with the panel in focus closes the tab in front (⌘⇧T reopens its URL); the last one takes the panel along.
   const closeActive = useRef<() => Promise<PanelCloseResult>>(async () => 'none');
   closeActive.current = async () => {
@@ -387,6 +390,14 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
     <BrowserTabPicker tabs={state.tabs} open={pickerOpen} onOpenChange={setPickerOpen} showButton={showButton} compact={small} projectPath={projectPath}
       onSelect={(id) => api.selectTab(projectId, id)} onClose={(id) => { const t = state.tabs.find((x) => x.id === id); if (t) closeOne(t); }} onCloseMany={(which, pivot) => closeMany(which, pivot)} />
   );
+  // ticket 659: site tabs on top (the strip) or down the side (a list), remembered per project. In a pane group the strip moves into the
+  // group's header, and the toggle goes with it (it was left out there, so side tabs could not be reached in a group).
+  const sideToggle = (
+    <Tooltip label={sideTabs ? TABS.topTabs : TABS.sideTabs}>
+      <IconButton label={sideTabs ? TABS.topTabs : TABS.sideTabs} size="xs" variant={sideTabs ? 'secondary' : 'quiet'} data-side-tabs-toggle aria-pressed={sideTabs}
+        onClick={() => useBrowserLayout.getState().set(projectId, { sideTabs: !sideTabs })}>{sideTabs ? <PanelTop /> : <PanelLeft />}</IconButton>
+    </Tooltip>
+  );
   const stripNode = (
     <>
         {/* ticket 659: the strip stays mounted (hidden in Reports) so its measured room is right the moment Sites shows. */}
@@ -431,16 +442,12 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
   return (
     <div data-testid="browser-view" className="flex min-h-0 flex-1 flex-col" data-tab-close-scope={onlyTab ? undefined : tabClose.scope}>
       {onlyTab ? null : tabClose.overlay}
-      {onlyTab ? null : grouped ? <GroupTabs>{stripNode}</GroupTabs> : (
+      {onlyTab ? null : grouped ? <GroupTabs>{kind === 'sites' ? sideToggle : null}{stripNode}</GroupTabs> : (
         // ticket 1247 r2: one control row when there is one page or none: the tab row (with nothing to switch between) folds away and its New tab
         // button joins the address row. A second page brings the row back.
         <div data-testid="browser-tabrow" hidden={reportsOnly || oneRow || undefined} className="flex items-center gap-2 px-2 pt-2">
         {kind === 'sites' ? (
-          // ticket 659: site tabs on top (the strip) or down the side (a list), remembered per project.
-          <Tooltip label={sideTabs ? TABS.topTabs : TABS.sideTabs}>
-            <IconButton label={sideTabs ? TABS.topTabs : TABS.sideTabs} size="xs" variant={sideTabs ? 'secondary' : 'quiet'} data-side-tabs-toggle aria-pressed={sideTabs}
-              onClick={() => useBrowserLayout.getState().set(projectId, { sideTabs: !sideTabs })}>{sideTabs ? <PanelTop /> : <PanelLeft />}</IconButton>
-          </Tooltip>
+          sideToggle
         ) : (
           // ticket 657 + 658: in Reports mode the tab row is hidden, but All tabs (⌘⇧A) still lists every tab, Reports and Sites apart.
           <div className="flex min-w-0 flex-1 items-center">{allTabs(false)}</div>

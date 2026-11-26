@@ -205,7 +205,8 @@ try {
   await until('side tabs toggle', () => M.eval(`!!document.querySelector('[data-side-tabs-toggle]')`), 5000).catch(async () => { await M.shot(join(OUT, '7-no-toggle.png')); console.log('no-toggle', await M.eval(`JSON.stringify({ panel: __idxTest.getState().rightPanel, toggles: [...document.querySelectorAll('[data-panel-toggle]')].map((b) => b.dataset.panelToggle + ':' + b.getAttribute('aria-pressed')), row: document.querySelector('[data-testid=browser-tabrow]')?.hidden })`)); });
   await M.eval(`document.querySelector('[data-side-tabs-toggle]').click()`);
   await until('side tabs', () => M.eval(`!!document.querySelector('[data-testid=browser-side-tabs]')`), 5000);
-  const side = await M.eval(`(() => ({ rows: [...document.querySelectorAll('[data-side-tab]')].length, strip: new Set([...document.querySelectorAll('[data-browser-tab]')].map((t) => t.dataset.browserTab)).size }))()`);
+  // IDX-1502: the Reports pane keeps its own strip mounted and hidden; only a strip on screen counts.
+  const side = await M.eval(`(() => ({ rows: [...document.querySelectorAll('[data-side-tab]')].length, strip: new Set([...document.querySelectorAll('[data-browser-tab]')].filter((t) => !t.closest('[hidden]')).map((t) => t.dataset.browserTab)).size }))()`);
   const siteCount = (await tabs()).filter((t) => !/^file:/.test(t.url)).length;
   check('7 site tabs down the side: every site listed, the strip holds none', side.rows === siteCount && siteCount >= 2 && side.strip === 0, { ...side, siteCount });
   await M.shot(join(OUT, '7-side-tabs.png'));

@@ -636,6 +636,23 @@ describe('ticket 76: many browser tabs', () => {
       expect(JSON.parse(localStorage.getItem('idx.browser.layout.v1') ?? '{}').p1).toEqual({ sideTabs: true });
     });
 
+    it('in a pane group the side-tabs toggle moves into the group header with the strip, and still turns side tabs on', async () => {
+      const { useBrowserLayout } = await import('./browserLayout');
+      const { GroupContext } = await import('./GroupSlot');
+      act(() => useBrowserLayout.setState({ byProject: {} }));
+      const slot = document.createElement('div');
+      slot.dataset.testid = 'group-slot';
+      document.body.appendChild(slot);
+      const sites = [tab({ id: 's1', url: 'http://a.test/', title: 'App', active: true }), tab({ id: 's2', url: 'https://docs.test/x', title: 'Docs', active: false })];
+      renderWithIdx(<GroupContext.Provider value={{ kind: 'browser', slot, closeGroup: () => {} }}><BrowserView projectId="p1" /></GroupContext.Provider>);
+      act(() => push(state(sites)));
+      const toggle = within(slot).getByRole('button', { name: 'Show tabs on the side' });
+      await userEvent.click(toggle);
+      expect(screen.getByTestId('browser-side-tabs')).toBeInTheDocument();
+      expect(useBrowserLayout.getState().byProject.p1).toEqual({ sideTabs: true });
+      slot.remove();
+    });
+
     it('ticket 659: full width (⌘⇧J, also from the page) is remembered per project and comes back with it', async () => {
       const { useBrowserLayout } = await import('./browserLayout');
       act(() => useBrowserLayout.setState({ byProject: {} }));
@@ -654,6 +671,20 @@ describe('ticket 76: many browser tabs', () => {
       b.unmount();
       const c = renderWithIdx(<BrowserView projectId="p2" />, { state: { ...opened, activeProjectId: 'p2' } as never });
       expect(c.store.getState().panelMaximized).toBe(false); // nothing remembered for p2
+    });
+
+    it('the Browser and Reports views both mounted (pane groups): ⌘⇧J from a site page goes full width once, not on-then-off', async () => {
+      const { useBrowserLayout } = await import('./browserLayout');
+      act(() => useBrowserLayout.setState({ byProject: {} }));
+      const uis: ((e: { projectId: string; tabId: string; action: 'maximize' }) => void)[] = [];
+      vi.mocked(pm().browser.onUi).mockImplementation((cb) => { uis.push(cb as (typeof uis)[number]); return () => {}; });
+      const pushes: ((s: BrowserState) => void)[] = [];
+      vi.mocked(pm().browser.onState).mockImplementation((_p, cb) => { pushes.push(cb); return () => {}; });
+      const opened = { rightPanel: { open: true, tab: 'browser' as const }, activeProjectId: 'p1' };
+      const a = renderWithIdx(<><BrowserView projectId="p1" /><BrowserView projectId="p1" kind="reports" /></>, { state: opened as never });
+      act(() => { for (const p of pushes) p(state([tab()])); });
+      act(() => { for (const u of [...uis]) u({ projectId: 'p1', tabId: 't1', action: 'maximize' }); });
+      expect(a.store.getState().panelMaximized).toBe(true);
     });
 
     it('IDX-1374: the ⋯ control at the strip end (2+ tabs) closes all tabs at once (no confirm) with one Undo; side list has it too', async () => {
