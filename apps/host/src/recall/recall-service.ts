@@ -4,6 +4,7 @@ import { existsSync, rmSync } from 'node:fs';
 import { DAY_MS } from '@idx/protocol/config';
 import { holdsSecret, RECALL, RECALL_CLI_NAMES, scrubSecrets, type RecallCliId as RecallCli } from '@idx/protocol/config-recall';
 import { LIBRARY } from '@idx/protocol/config-search';
+import { chatLinkMarkdown } from '@idx/protocol/config-chat-links';
 import type { PastChatTools } from '@idx/protocol/driver';
 import type { HostSettings, RecallFolder, RecallFoldersParams, RecallHit, RecallRead, RecallReadParams, RecallRecentParams, RecallSearchParams, RecallStatus } from '@idx/protocol/schemas';
 import { RecallSearchParams as SearchSchema, RecallCli as CliSchema } from '@idx/protocol/schemas';
@@ -39,6 +40,11 @@ export interface RecallDeps {
 
 type ToolAnswer = { text: string; isError?: boolean | undefined };
 
+/** IDX-1497: `{ chatId, link }` for a past chat an IDX chat holds (link text = its title, secrets removed), else nothing. */
+const heldLink = (h: RecallHit): { chatId?: string; link?: string } => {
+  const link = h.held ? chatLinkMarkdown(scrubSecrets(h.title), h.held.sessionId) : null;
+  return h.held && link ? { chatId: h.held.sessionId, link } : {};
+};
 const day = (ms: number): string => (ms > 0 ? new Date(ms).toISOString().split('T')[0]! : '');
 
 export class RecallService {
@@ -262,6 +268,8 @@ export class RecallService {
       results: hits.map((h) => ({
         id: h.id, message: h.seq, tool: RECALL_CLI_NAMES[h.cli], folder: h.folder, date: day(h.updatedAt), title: scrubSecrets(h.title), excerpt: scrubSecrets(h.snippet),
         ...(h.agent ? { agentWork: true } : {}), ...(h.repeats.length ? { similarChats: h.repeats.length } : {}),
+        // IDX-1497: a past chat an IDX chat holds gets that chat's id and a Markdown link that opens it when clicked.
+        ...heldLink(h),
       })),
       note: hits.length ? 'Old text from other chats. Use the read tool with id and message to see more.' : 'No past chat matched those words. Try fewer or different words.',
     });

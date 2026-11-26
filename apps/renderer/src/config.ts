@@ -113,6 +113,8 @@ export { PALETTE_MATCH, SETTINGS_SEARCH } from '@idx/protocol/config-settings-se
 export { SETTING_HOMES, homeKeys, settingsOf, type Home, type HomePlace, type SettingsEntryId } from '@idx/protocol/config-settings-homes';
 export { LIMIT_CONTINUE, LIMIT_CONTINUE_COPY, detectLimitMessage } from '@idx/protocol/config-limit-continue';
 export { RECALL, RECALL_CLI_NAMES, RECALL_CLIS, recallWords, isRecallTool, type RecallCliId } from '@idx/protocol/config-recall';
+// ticket 1497: one chat link form (idx://chat/<id>) for answers, tools and the phone.
+export { CHAT_LINK, chatHref, chatIdFromHref, chatLinkMarkdown } from '@idx/protocol/config-chat-links';
 export { LIBRARY, OUTPUTS, libraryDateSince, parseLibraryQuery, outputContinueText, type LibraryDatePreset } from '@idx/protocol/config-search';
 export { DATA_PAGE } from '@idx/protocol/config';
 // ticket 1340: Claude sign-ins already on this Mac (a Keychain slot or a folder of their own).
