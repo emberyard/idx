@@ -170,7 +170,7 @@ try {
     renameSync(join(BIN, 'cursor-agent'), join(BIN, 'cursor-agent.off'));
     // IDX-1433: IDX-1384 — an agent that is not installed on this Mac stays out of the way: no mark in the model tray, no cards (it is not "signed out", it is absent).
     await settled('', 'New chat page, cursor-agent missing, composer on Claude: no cards', 'Not set up: Cursor');
-    check('New chat page, cursor-agent missing: the model tray has no Cursor mark (a CLI that is not installed stays out of the way)', !(await cliMenuText()).split(' || ')[0].includes('Cursor'), await cliMenuText());
+    check('New chat page, cursor-agent missing: the model tray has no Cursor mark (a CLI that is not installed stays out of the way)', await until('Cursor mark gone', async () => ((await cliMenuText()).split(' || ')[0].includes('Cursor') ? null : true), 15000).catch(() => false), await cliMenuText());
     renameSync(join(BIN, 'cursor-agent.off'), join(BIN, 'cursor-agent'));
     await settled('', 'New chat page, back to fine: hidden again');
   }
