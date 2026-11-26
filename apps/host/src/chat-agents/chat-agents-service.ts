@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { classify, lastStatusLine, parseLsofCwd, parseScan, pickChatPrograms, type ScanRow } from '@idx/protocol/chat-agents';
 import { CHAT_AGENTS } from '@idx/protocol/config-chat-agents';
+import { CLI_MARK } from '@idx/protocol/config';
 import { redact } from '@idx/protocol/observability';
 import type { ChatAgentProc } from '@idx/protocol/schemas';
 
@@ -151,7 +152,7 @@ export class ChatAgentsService {
       const info = classify(r.args, this.home);
       const item: ChatAgentProc = {
         sessionId: r.chatId!, pid: r.pid, startedAt: prev?.[1].item.startedAt ?? startedAt, alive: true,
-        kind: info.kind, program: info.program, name: info.prompt ?? (cwd ? folderName(cwd) : info.program),
+        kind: info.kind, program: info.program, name: info.prompt ?? (cwd ? (info.cli ? CHAT_AGENTS.copy.inFolder((CLI_MARK.names as Record<string, string>)[info.cli] ?? info.cli, folderName(cwd)) : folderName(cwd)) : info.program),
         ...(info.cli ? { cli: info.cli } : {}), ...(info.model ? { model: info.model } : {}), ...(info.prompt ? { prompt: info.prompt } : {}),
         ...(cwd ? { folder: redact(cwd, { home: this.home }) } : {}),
         ...this.status(cwd),
