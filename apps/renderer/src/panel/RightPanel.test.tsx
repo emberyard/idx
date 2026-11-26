@@ -7,7 +7,9 @@ import { makeProject, makeSession } from '../test/fixtures';
 import { getPreloadMock } from '../test/preloadMock';
 import { usePanelPopOut } from './panelPopOut';
 import { renderWithIdx } from '../test/render';
-import { DetailsColumn, PanesFollowChat, RightPanel, withoutEmptyOpened } from './RightPanel';
+import { DetailsColumn, onlyEmptyOpened, PanesFollowChat, RightPanel, withoutEmptyOpened } from './RightPanel';
+import { showMemoryView, useMemoryShown } from '../details/memoryShown';
+import { useSubagentBoard } from '../subagents/boardStore';
 import { GroupContext, GroupTabs, useCloseGroupWhenEmpty, useGroup } from './GroupSlot';
 import { detailsMemory, resetDetailsMemoryForTests } from '../details/detailsMemory';
 import { AppShell, DetailsFitContext } from '../shell/AppShell';
@@ -372,4 +374,18 @@ it('minimums: groups are never under 240 x 160, a narrow pane area stacks them i
   for (const g of document.querySelectorAll<HTMLElement>('section[data-pane]')) expect(g.className).toMatch(/min-h-40.*min-w-60|min-w-60.*min-h-40/);
   for (const r of document.querySelectorAll<HTMLElement>('[data-pane-row]')) expect(r.className).toContain('min-h-40');
   expect(document.querySelectorAll('[data-pane-body]')).toHaveLength(4);
+});
+
+it('the chat menu\'s memory view keeps Opened up in a plain chat: nothing opened, a board was on, the view still shows', () => {
+  resetDetailsMemoryForTests();
+  const onlyOpened = parseLayout({ columns: [{ id: 'c1', size: 1, stacks: [stack('s1', ['details'])] }] });
+  expect(onlyEmptyOpened(onlyOpened, 'chat-1')).toBe(true);
+  act(() => useSubagentBoard.getState().set(true));
+  const open = vi.fn();
+  act(() => showMemoryView(open, 'chat-1'));
+  expect(open).toHaveBeenCalledTimes(1);
+  expect(useSubagentBoard.getState().open).toBe(false); // the board would cover the view
+  expect(onlyEmptyOpened(onlyOpened, 'chat-1')).toBe(false);
+  expect(onlyEmptyOpened(onlyOpened, 'chat-2')).toBe(true); // another chat is still empty
+  act(() => useMemoryShown.getState().set(null));
 });
