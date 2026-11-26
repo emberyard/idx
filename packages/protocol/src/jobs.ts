@@ -115,7 +115,9 @@ function parseSimple(cmd: string): Parsed {
     if ((BACKGROUND_JOBS.wrappers as readonly string[]).includes(w)) {
       words.shift();
       // Their own flags (`caffeinate -i`, `env -i`, `nice -n 10`).
-      while (words[0]?.startsWith('-')) { const f = words.shift()!; if (f === '-n' && /^-?\d+$/.test(words[0] ?? '')) words.shift(); }
+      while (words[0]?.startsWith('-')) { const f = words.shift()!; if ((f === '-n' || f === '-s' || f === '-k') && words[0] !== undefined && !words[0].startsWith('-')) words.shift(); }
+      // IDX-1495: `timeout 580 pnpm check:pr` runs pnpm; its time limit is not part of the name.
+      if ((w === 'timeout' || w === 'gtimeout') && /^\d+(\.\d+)?[smhd]?$/.test(words[0] ?? '')) words.shift();
       continue;
     }
     break;
@@ -124,7 +126,9 @@ function parseSimple(cmd: string): Parsed {
 }
 
 /** The pieces a job may be named from: trivial helpers (`echo $!`, `disown`, `wait`, `sleep 1`) never name one. */
-const isTrivial = (part: string): boolean => /^(echo\s+\$!|disown\b.*|wait\b.*|sleep\s+[\d.]+\s*|true|:)$/.test(part.trim());
+const isTrivial = (part: string): boolean => /^(echo\s+\$!|disown\b.*|wait\b.*|sleep\s+[\d.]+\s*|true|:)$/.test(part.trim())
+  // IDX-1495: a line that only prints the exit status (`echo exit ${PIPESTATUS[0]}`, `echo "rc=$?"`) never names a job.
+  || /^(echo|printf)\b[^|;&]*(\$\?|\$\{?PIPESTATUS)/.test(part.trim());
 
 /**
  * ticket 632 / IDX-398: a job's plain name from a command line: its main command (the LAST meaningful one of a chain), without wrappers,

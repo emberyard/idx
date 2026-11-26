@@ -309,6 +309,36 @@ describe('IDX-145 CLI-internal rows are not terminal turns', () => {
   });
 });
 
+describe('IDX-1495: a slash command sent from the chat is not "from terminal"', () => {
+  const at = (n: number) => ({ lastModified: n, fileSize: n * 10, cwd: env.root }) as unknown as SDKSessionInfo;
+  it('/model typed in the chat, written back by the CLI under its own id: no marker, no second bubble, a plain output line', async () => {
+    const projectId = setup();
+    const s = await sessions.create({ projectId, kind: 'claude' });
+    const pid = made[0]!.providerSessionId!;
+    const own = () => sessions.messages(s.id, { limit: 500 }).messages.filter((m) => m.role === 'user');
+    await sessions.send(s.id, { text: 'hi' });
+    const hiId = own().at(-1)!.id;
+    transcripts.set(pid, { info: { ...at(1), sessionId: pid, summary: 'c' }, rows: [crow('user', hiId, 'hi')] });
+    made[0]!.events.emit('status', { status: 'working' });
+    made[0]!.events.emit('status', { status: 'done' });
+    await new Promise((r) => setTimeout(r, 20)); // mark at hi
+    await sessions.send(s.id, { text: '/model fable' });
+    // Claude Code 2.1.332 (thl): the command row gets a NEW uuid; its output wraps the model in backticks.
+    transcripts.set(pid, { info: { ...at(9), sessionId: pid, summary: 'c' }, rows: [crow('user', hiId, 'hi'),
+      crow('user', 'cli-c1', '<command-name>/model</command-name>\n<command-message>model</command-message>\n<command-args>fable</command-args>'),
+      crow('user', 'cli-o1', '<local-command-stdout>Set model to `fable (claude-fable-5-2)`</local-command-stdout>')] });
+    made[0]!.events.emit('status', { status: 'working' });
+    made[0]!.events.emit('status', { status: 'done' });
+    await new Promise((r) => setTimeout(r, 20));
+    await sessions.send(s.id, { text: 'next' });
+    expect(synced(s.id)).toHaveLength(0);
+    expect(own().filter((m) => m.parts.some((p) => p.type === 'text' && p.text === '/model fable'))).toHaveLength(1);
+    const out = sessions.messages(s.id, { limit: 500 }).messages.find((m) => m.id === 'cli-o1');
+    expect(out?.parts[0]).toMatchObject({ type: 'notice', title: 'Set model to fable (claude-fable-5-2)' });
+    expect(out?.parts[0]).not.toHaveProperty('detail');
+  });
+});
+
 describe('IDX-77 live follow (terminal visible beside the chat)', () => {
   const tick = (id: string) => (sessions as unknown as { followTick(id: string): Promise<void> }).followTick(id);
   const settle = (file: string) => { const past = new Date(Date.now() - 5_000); utimesSync(file, past, past); };

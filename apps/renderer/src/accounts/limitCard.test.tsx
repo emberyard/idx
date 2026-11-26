@@ -53,6 +53,12 @@ describe('limit card for a non-Claude CLI (IDX-728)', () => {
     expect(screen.getByTestId('limit-resume-closed')).toHaveTextContent(L.resumeClosed);
   });
 
+  it('IDX-1499: a default account named like its CLI is said once in the title', () => {
+    const plain = makeProfile({ id: 'gem', label: 'Gemini', provider: 'gemini', kind: 'gemini-google' });
+    renderWithIdx(<LimitReached sessionId="s1" />, { state: state('gemini', [plain, claude]) });
+    expect(screen.getByTestId('limit-title').textContent).toBe('Gemini hit its limit · reset time not reported');
+  });
+
   it('a tick with a reset time schedules one Continue and Undo clears it; nothing is sent by the tick', async () => {
     const at = Date.now() + 3_600_000;
     const client = createFakeHost({

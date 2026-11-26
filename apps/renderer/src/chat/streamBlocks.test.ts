@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { splitStreamBlocks } from './streamBlocks';
+import { hidePartialLink, splitStreamBlocks } from './streamBlocks';
 
 describe('splitStreamBlocks', () => {
   it('closes blocks at blank lines; the last block stays the tail', () => {
@@ -49,5 +49,18 @@ describe('splitStreamBlocks', () => {
     const t = 'A\n\nB\n- x\n- y\n\n```\nc\n\nd\n```\n\nE tail';
     const s = splitStreamBlocks(t);
     expect([...s.done, s.tail].join('\n\n')).toBe(t);
+  });
+});
+
+describe('hidePartialLink (IDX-1499)', () => {
+  it('a link still being written shows only its words, so the raw address never wraps the line', () => {
+    expect(hidePartialLink('with `inline code` and a [link](https://example.com/3')).toBe('with `inline code` and a link');
+    expect(hidePartialLink('and a [link](')).toBe('and a link');
+    expect(hidePartialLink('see ![chart](https://x/y.pn')).toBe('see ');
+  });
+  it('a finished link, a bare bracket and a link inside inline code are left as written', () => {
+    expect(hidePartialLink('and a [link](https://example.com/3).')).toBe('and a [link](https://example.com/3).');
+    expect(hidePartialLink('and a [lin')).toBe('and a [lin');
+    expect(hidePartialLink('run `a [x](y')).toBe('run `a [x](y');
   });
 });

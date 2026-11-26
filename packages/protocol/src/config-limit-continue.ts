@@ -50,10 +50,27 @@ export type LimitStep =
   | { kind: 'account'; profileId: string }
   | { kind: 'agent'; agent: string; profileId?: string | undefined };
 
+/**
+ * IDX-1499: the agent and its account as one name. An account label that already starts with the agent's name (the default
+ * "Gemini", "Grok", "Cursor (your setup)", "Cursor account") is the whole name, so it never reads "Gemini Gemini".
+ */
+export function agentAccountName(agent: string, account: string): string {
+  const a = agent.trim();
+  const acc = account.trim();
+  if (!acc) return a;
+  if (!a) return acc;
+  const lowA = a.toLowerCase();
+  const lowAcc = acc.toLowerCase();
+  if (lowAcc === lowA || (lowAcc.startsWith(lowA) && /[^\p{L}\p{N}]/u.test(acc.charAt(a.length)))) return acc;
+  return `${a} ${acc}`;
+}
+
 export const LIMIT_CONTINUE_COPY = {
-  cardTitle: (agent: string, account: string, when?: string, unknown = false): string =>
+  cardTitle: (agent: string, account: string, when?: string, unknown = false): string => {
     // IDX-1328: one short line: who, and when it resets. IDX-1340: when nothing reported a reset, the bar says so once.
-    when ? `${agent} ${account} hit its limit · resets ${when}` : unknown ? `${agent} ${account} hit its limit · reset time not reported` : `${agent} ${account} hit its limit`,
+    const who = agentAccountName(agent, account);
+    return when ? `${who} hit its limit · resets ${when}` : unknown ? `${who} hit its limit · reset time not reported` : `${who} hit its limit`;
+  },
   waiting: (when: string): string => `Waiting until ${when}.`,
   continued: (account: string): string => `Continued on ${account}.`,
   handed: (agent: string): string => `Handed to ${agent}.`,
