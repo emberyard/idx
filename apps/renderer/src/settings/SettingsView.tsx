@@ -1,5 +1,5 @@
 import { ChevronLeft, Ellipsis, Search } from 'lucide-react';
-import { LAYOUT, SETTINGS_NAV } from '#config';
+import { LAYOUT, NEEDS_YOU, SETTINGS_NAV } from '#config';
 import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { devFlavor } from '../lib/devMarker';
 import { useEdgeFadeY } from '../lib/useEdgeFade';
@@ -8,7 +8,7 @@ import { useWindowSize } from '../lib/useWindowSize';
 import { useActions, useIdx } from '../store/context';
 import type { SettingsSection } from '../store/store';
 import { Button, Dialog, DropdownMenu, FoldToggle, IconButton, Kbd, Tooltip, Truncate, useOverlayStore, Card as KitCard } from '../ui';
-import { AttentionBell } from '../shell/AttentionBell';
+import { useNeedsYouCount } from '../store/attention';
 import { TrafficInset } from '../lib/useTrafficInset';
 import { defaultLook, lookById, lookFits, useSettingsLook, visibleLooks } from './look';
 import type { LookId, SettingsLookItem } from '@idx/protocol/config-settings-look';
@@ -192,11 +192,23 @@ export function SettingsView() {
   );
 }
 
+/** The one Needs you count, in words, while Settings covers the window; a click leaves Settings for the Inbox. Nothing while nothing waits. */
+function NeedsYouLink() {
+  const n = useNeedsYouCount();
+  const actions = useActions();
+  if (n === 0) return null;
+  return (
+    <Tooltip label={NEEDS_YOU.chats}>
+      <Button look="text" variant="quiet" size="sm" data-testid="settings-needs-you" className="text-attn-text" onClick={() => actions.openHome()}>{NEEDS_YOU.count(n)}</Button>
+    </Tooltip>
+  );
+}
+
 /**
  * Settings takes the whole window: it is not a place you pass through while working, so it gets full attention and room. Its section list sits
  * where the sidebar is, under a header that leaves room for the window buttons and names the way back ("Back to <where you were>", and Esc). It is
  * the kit Dialog at its `window` size, so focus, Esc and dialogs opened from a page behave as before. While it covers the window, the one Needs you
- * count (the attention bell, `useNeedsYouList`) stays in its header, so a chat that waits on you is still seen.
+ * count (`useNeedsYouCount`, from `needsYouList`) stays in its header, so a chat that waits on you is still seen.
  */
 export function SettingsShell() {
   const { width } = useWindowSize();
@@ -226,7 +238,7 @@ export function SettingsShell() {
           </Tooltip>
           <span aria-hidden className="shrink-0 type-ui text-foreground-strong">{SETTINGS_NAV.copy.title}</span>
           <span className="app-no-drag ml-auto flex shrink-0 items-center gap-2">
-            <AttentionBell align="end" />
+            <NeedsYouLink />
             <Kbd keys="esc" className="hidden md:inline-flex" />
           </span>
         </div>

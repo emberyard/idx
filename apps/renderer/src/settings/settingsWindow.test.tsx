@@ -1,4 +1,4 @@
-import { SETTINGS_NAV } from '#config';
+import { NEEDS_YOU, SETTINGS_NAV } from '#config';
 import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { IdxState } from '../store/store';
@@ -53,11 +53,19 @@ describe('Settings over the whole window', () => {
     } finally { delete (window as { idx?: unknown }).idx; }
   });
 
-  it('still shows how many chats need the person while it covers the window', () => {
+  it('still shows how many chats need the person while it covers the window, and leads to them', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1600 });
-    renderWithIdx(<SettingsShell />, { state: { ...waiting(), view: 'settings', settingsSection: 'general' } });
+    const { store } = renderWithIdx(<SettingsShell />, { state: { ...waiting(), view: 'settings', settingsSection: 'general' } });
     const header = document.querySelector('[data-settings-header]') as HTMLElement;
-    expect(header.querySelector('[data-testid="attention-bell"]')).not.toBeNull();
-    expect(header.querySelector('[data-testid="attention-badge"]')).toHaveTextContent('2');
+    const link = header.querySelector('[data-testid="settings-needs-you"]') as HTMLElement;
+    expect(link).toHaveTextContent(NEEDS_YOU.count(2));
+    fireEvent.click(link);
+    expect(store.getState().view).toBe('home');
+  });
+
+  it('says nothing about waiting chats while none waits', () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1600 });
+    renderWithIdx(<SettingsShell />, { state: { view: 'settings', settingsSection: 'general' } });
+    expect(document.querySelector('[data-testid="settings-needs-you"]')).toBeNull();
   });
 });
