@@ -74,7 +74,7 @@ describe('ticket 144/145: rows v0.1.16 stored for /compact read as the CLI meant
     ], false);
     expect(items[0]).toMatchObject({ kind: 'user', text: '/cost' });
     expect(items[1]).toMatchObject({ kind: 'notice', part: { kind: 'info', title: 'Total cost: $0.12' } });
-    // IDX-1495: /model is one quiet line (its output), never the command bubble as well.
+    // ticket 1495: /model is one quiet line (its output), never the command bubble as well.
     const model = buildTimeline([
       user('c', 1, [textPart('<command-name>/model</command-name><command-message>model</command-message><command-args>opus</command-args>')]),
       user('o', 2, [textPart('<local-command-stdout>Set model to `Opus`</local-command-stdout>')]),

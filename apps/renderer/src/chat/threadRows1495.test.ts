@@ -3,13 +3,13 @@ import { MODELS } from '#config';
 import { buildTimeline } from './timeline';
 import type { Message } from '../host/rpc';
 
-// IDX-1495: hand-written shapes of the owner's thread (26 Nov). Ids and titles as the Claude adapter and the host write them.
+// ticket 1495: hand-written shapes of the owner's thread (26 Nov). Ids and titles as the Claude adapter and the host write them.
 const msg = (id: string, role: Message['role'], parts: Message['parts'], ts: number): Message => ({ id, sessionId: 's1', role, parts, ts } as Message);
 const text = (t: string) => [{ type: 'text', text: t }] as Message['parts'];
 const usage = (id: string, ts: number) => msg(id, 'system', [{ type: 'usage', inputTokens: 1, outputTokens: 1, durationMs: 1, costUsd: 0 }] as Message['parts'], ts);
 const notice = (id: string, title: string, ts: number, extra: Record<string, unknown> = {}) => msg(id, 'system', [{ type: 'notice', kind: 'info', title, ...extra }] as Message['parts'], ts);
 
-describe('IDX-1495 thread rows', () => {
+describe('ticket 1495 thread rows', () => {
   it('/model typed in the chat is one quiet line: no bubble, no CLI echo, the app\'s "Model changed to …"', () => {
     const items = buildTimeline([
       msg('u1', 'user', text('hi'), 1), msg('a1', 'assistant', text('hello'), 2), usage('t1', 3),

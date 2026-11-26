@@ -83,7 +83,7 @@ const isPrompt = (m: Message) => m.role === 'user' && !m.parts.some((p) => p.typ
 /** Task and context rows carry state, not transcript content. */
 const isMeta = (m: Message) => m.parts.length > 0 && m.parts.every((p) => p.type === 'task' || p.type === 'context');
 /** A turn summary (worked / usage / files changed) closes its turn: what follows without a prompt is a new turn. */
-/** IDX-1495: a typed prompt (not a slash command) whose turn holds no reply or step yet. */
+/** ticket 1495: a typed prompt (not a slash command) whose turn holds no reply or step yet. */
 const unanswered = (g: Group): boolean => g.prompt !== null && !promptText(g.prompt).startsWith('/') && !g.msgs.some((m) => m.role === 'assistant' || m.role === 'tool');
 const promptText = (m: Message): string => m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('').trim();
 const closesTurn = (m: Message) => m.role === 'system' && m.parts.some((p) => p.type === 'worked' || p.type === 'usage' || p.type === 'files_changed');
@@ -559,7 +559,7 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
       g = { prompt: m, startedAt: m.ts, msgs: [], closed: false };
       groups.push(g);
     } else if (g && g.closed && !isMeta(m) && unanswered(g)) {
-      // IDX-1495: the person's prompt closed before any reply (an earlier turn's summary landed after it was sent), so this reply is
+      // ticket 1495: the person's prompt closed before any reply (an earlier turn's summary landed after it was sent), so this reply is
       // its answer, not a turn the agent began on its own ("Continued on its own" under a message the owner had just sent).
       g.msgs.push(m);
       g.closed = closesTurn(m);
@@ -855,7 +855,7 @@ function foldRepeatedBypass(items: TimelineItem[]): void {
 }
 
 /**
- * IDX-1495: `/model fable` typed in the chat is ONE quiet line. The bubble, the CLI's own "Set model to `fable (…)`" and the app's
+ * ticket 1495: `/model fable` typed in the chat is ONE quiet line. The bubble, the CLI's own "Set model to `fable (…)`" and the app's
  * "Model changed to Fable 5.2 · Account" said the same thing three times. The app's line stays (it names the account); without it, the
  * CLI's line. A /model the CLI did not answer keeps its bubble.
  */
