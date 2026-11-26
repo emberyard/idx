@@ -6,6 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { detectGeminiAuth, parseAgyModels } from '@idx/adapter-gemini';
 import { revealPath } from '../files/reveal.js';
 import { folderExists, folderInUse } from './account-folders.js';
+import { carryGeminiRetention } from './gemini-retention.js';
 import { applyGeminiSettings, applyMcp, applyShare, inspectGeminiSettings, inspectShare, itemsOf, pluginSeed, relink as relinkItem, setupGap, syncPlugins, type ShareMode, type ShareProvider, type ShareRow } from './share-setup.js';
 import { ACCOUNT_CAPABILITIES, ACCOUNT_DIAGNOSE, ACCOUNTS, ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, CLAUDE_CLI, CLI_MARK, CLI_READINESS, CODEX_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, GROK_CLI, cursorBuildIsOld, DATA_PERMISSIONS, GEMINI_CLI, MODELS, UNITS, USAGE_SAMPLES, type AccountKindId, type UsageSampleSource } from '@idx/protocol/config';
 import { ACP_OWN_FOLDER_KINDS } from '@idx/protocol/config-acp-agents';
@@ -184,6 +185,12 @@ export class AccountService {
         await applyGeminiSettings({ folder: a.folder, sourceRoot: userDir, mode: a.sharing.mode, selected: a.sharing.selected, ...(authType !== undefined ? { authType } : {}) })
           .catch((e: unknown) => this.d.log?.(`account ${a.id}: could not copy Gemini settings`, e));
       }
+    }
+    // IDX-1508: last, so a home whose settings are rebuilt from yours (retention included) is a no-op; any other Gemini home still keeps
+    // chats as long as you do (its `.gemini/tmp` is your store).
+    if (authType !== undefined) {
+      await carryGeminiRetention(join(a.folder, ACCOUNTS.geminiSettingsRelative), join(userDir, ACCOUNTS.geminiSettingsRelative), this.d.now())
+        .catch((e: unknown) => this.d.log?.(`account ${a.id}: could not carry Gemini chat retention`, e));
     }
   }
 
