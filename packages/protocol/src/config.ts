@@ -10673,6 +10673,34 @@ export const COMPACT_ROW = {
  * Rahul: a collapsed one-line row ("I · All six primary ids exist ...") hid a full reply, so it looked like the model had skimmed.
  * Only a short status line ("Upload the raw files") stays inline in the row. Settings switch (General): `openBackgroundReplies`.
  */
+/** IDX-1495: how a background task ended, read from its notice. */
+export type TaskEndVerb = 'finished' | 'failed' | 'stopped';
+const TASK_END_WORDS: Record<TaskEndVerb, string> = { finished: 'Finished', failed: 'Failed', stopped: 'Stopped' };
+
+/**
+ * IDX-1495: background tasks that end together (a restart stops every worker at once) are ONE row, not one row each:
+ * "7 background agents stopped when the chat restarted", their names after it, each one's line on open.
+ */
+export const TASK_END_ROWS = {
+  /** The CLI's own note on a task its previous process left behind (Claude Code 2.1.33x: `${label} didn't finish before the previous session ended`). */
+  orphanNote: /didn't finish before the previous session ended/i,
+  /** The task's name inside the CLI's note: `Background agent "Name" …`, `Background command "Name" completed …`. */
+  namePattern: /^Background (?:agent|command|task|shell|workflow) "([^"]+)"/,
+  agentPattern: /^Background agent "/,
+  /** The Claude adapter's own unnamed title; only these rows are named or grouped (a host notice like "Background job ended: X" keeps its words). */
+  genericTitle: /^Background task (finished|failed|stopped)$/,
+  title: (n: number, noun: 'agents' | 'tasks', verb: TaskEndVerb | 'ended', sessionEnded: boolean): string =>
+    `${n} background ${n === 1 ? noun.slice(0, -1) : noun} ${verb}${sessionEnded ? ' when the chat restarted' : ''}`,
+  /** The folded row's names: this many, then "+N more". */
+  namesShown: 3,
+  more: (n: number): string => `+${n} more`,
+  unnamed: 'Background task',
+  /** Stopped workers: one click puts this in the message box (it never sends by itself; the person reads and sends it). */
+  resume: 'Resume',
+  resumeHint: 'Puts a request to resume them in the message box. Nothing is sent until you send it.',
+  resumeText: (names: readonly string[]): string => `Resume the background agents that stopped when the chat restarted, from where each left off: ${names.join('; ')}.`,
+} as const;
+
 export const BACKGROUND_REPLY = {
   /** A task summary at least this long, or with a line break, is a reply (shown as markdown, open by default). */
   minChars: 120,
@@ -10683,6 +10711,8 @@ export const BACKGROUND_REPLY = {
   maxChars: 20_000,
   /** The row's title when the task's own name is known ("Finished: Check model cards one to three"). */
   title: (name: string, failed: boolean): string => `${failed ? 'Failed' : 'Finished'}: ${name}`,
+  /** IDX-1495: the same title for every way a task ends (a stopped task never reads as finished). */
+  endTitle: (name: string, verb: TaskEndVerb): string => `${TASK_END_WORDS[verb]}: ${name}`,
   /** A background helper's reply sits folded on its own row in the thread; these open and close it. */
   showReply: 'Show reply',
   hideReply: 'Hide reply',
