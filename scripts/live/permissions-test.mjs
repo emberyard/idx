@@ -12,6 +12,7 @@
 //   saved to the host) -> a permission revoked behind IDX's back (a "macOS update") raises the drift banner on window focus,
 //   Fix reaches the backend, Dismiss quiets it.
 // Exit 0 only when every check passes.
+import * as nav from './nav.mjs';
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -48,6 +49,9 @@ try {
   const permProject = await hostChat.call('project.create', { path: chatPath });
   await hostChat.call('session.create', { projectId: permProject.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask' });
   hostChat.close();
+  // IDX-1433 (ticket 1259 r2): the offer is a card on the New chat page, so go there once the chat exists.
+  await until('chat in the store', () => C.eval(`Object.keys(window.__idxTest?.getState().sessions ?? {}).length > 0`), 15000);
+  await nav.newChat(C, null);
   const click = (sel, re) => C.eval(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => new RegExp(${JSON.stringify(re)}).test((e.getAttribute('aria-label') || e.innerText || '').trim())); if (e) e.click(); return !!e; })()`);
   const has = (sel) => C.eval(`!!document.querySelector(${JSON.stringify(sel)})`);
   const txt = (sel) => C.eval(`(document.querySelector(${JSON.stringify(sel)})?.innerText ?? '').replace(/\\s+/g, ' ').trim()`);
@@ -81,10 +85,8 @@ try {
   const before = calls().length;
 
   // 3. Settings > Trust & permissions > Mac permissions
-  await C.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', metaKey: true, bubbles: true }))`);
-  await sleep(600);
-  await click('nav button', '^Advanced');
-  await click('nav button', '^Diagnostics');
+  // IDX-1433: Mac permissions sit on the Diagnostics page (inside About and updates); open it through the store, not the retired Advanced fold.
+  await nav.settings(C, 'diagnostics');
   await until('center', () => has('[data-perm-center]'), 8000);
   const groups = await C.eval(`[...document.querySelectorAll('[data-perm-group]')].map((e) => e.getAttribute('data-perm-group'))`);
   check('three groups in order: Recommended, Optional, IDX never asks for', JSON.stringify(groups) === JSON.stringify(['recommended', 'optional', 'never']), groups);
@@ -99,7 +101,7 @@ try {
   check('Open System Settings on a row records the fixed pane URL only', calls().at(-1).call === 'openPane' && /Privacy_AllFiles/.test(calls().at(-1).url));
 
   // 4. Automation guard (Trust ▸ Agents on this Mac; the Mac permissions groups stay on Diagnostics)
-  await click('nav button', '^Trust');
+  await nav.settings(C, 'permissions'); // IDX-1433: through the store, the nav row is now named by TRUST_LABEL
   const guard = `document.querySelector('[data-automation-guard] input')`;
   await until('guard ready', () => C.eval(`!!${guard} && !${guard}.disabled`), 6000);
   check('Automation guard is OFF for a new install', !(await C.eval(`${guard}.checked`)));

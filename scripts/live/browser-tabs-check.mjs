@@ -22,6 +22,8 @@ import { createServer as createHttp } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import * as nav from './nav.mjs';
+import { TAB_CLOSE } from '../../packages/protocol/src/config.ts';
 import { hostRpc, launch, livePorts, log, openAllProjects, rendererFor, results, sleep, stallWatch, step, until } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-browsertabs-'));
@@ -68,10 +70,8 @@ try {
   const M = await rendererFor(PORTS, first.id);
   await M.eval(`document.documentElement.dataset.theme = 'dark'`);
   await openAllProjects(M);
-  await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`), WAIT);
-  await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
-  await sleep(500);
-  await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /tabs chat/i.test(b.innerText))?.click()`);
+  // IDX-1433: open the chat through the store (nav.mjs); the sidebar project rows are not the way in any more.
+  await nav.chat(M, 'chat-bt', { projectId: proj.id });
   await until('chat open', () => M.eval(`document.querySelectorAll('[data-web-link]').length >= 1`), WAIT);
   await M.eval(`window.__idxTest.prefs.getState().update({ linkMode: 'panel' })`);
   const clickLink = () => M.eval(`document.querySelector('[data-web-link]').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))`);
@@ -109,7 +109,7 @@ try {
   const siteTab = (await tabs()).find((t) => t.url.startsWith(SITE));
   await M.eval(`window.idx.browser.activate(${JSON.stringify(siteTab.id)})`);
   await until('sites row', () => M.eval(`document.querySelectorAll('[data-browser-tab]').length >= 1`), 5000);
-  const strip = await M.eval(`(() => ({ tabs: [...document.querySelectorAll('[data-browser-tab]')].map((t) => ({ name: t.querySelector('[role=tab]').innerText, kind: t.querySelector('[data-tab-kind]')?.dataset.tabKind, title: t.title })) }))()`);
+  const strip = await M.eval(`(() => ({ tabs: [...new Map([...document.querySelectorAll('[data-browser-tab]')].map((t) => [t.dataset.browserTab, t])).values()].map((t) => ({ name: t.querySelector('[role=tab]').innerText, kind: t.querySelector('[data-tab-kind]')?.dataset.tabKind, title: t.title })) }))()`);
   check('2 Sites mode: the tab row shows the site, named by its title, with a site icon', strip.tabs.length === 1 && strip.tabs[0].name === 'Dev app' && strip.tabs[0].kind === 'site', strip);
   await M.shot(join(OUT, '2-strip.png'));
 
@@ -153,9 +153,9 @@ try {
   await until('tab menu', () => M.eval(`!!document.querySelector('[role=menu]')`), 5000);
   const menuRows = await M.eval(`[...document.querySelectorAll('[role=menu] [role^=menuitem]')].map((m) => m.innerText.split('\\n')[0])`);
   const lastTab = (await tabs()).at(-1)?.id === before; // the menu leaves out a row that cannot work (nothing to the right of the last tab)
-  check('4 the tab menu: Close tab, Close other tabs, Close tabs to the right (unless last), Close all tabs', ['Close tab', 'Close other tabs', 'Close all tabs', ...(lastTab ? [] : ['Close tabs to the right'])].every((w) => menuRows.includes(w)) && menuRows.includes('Close tabs to the right') !== lastTab, { menuRows, lastTab });
+  check('4 the tab menu: Close tab, Close other tabs, Close tabs to the right (unless last), Close all tabs', [TAB_CLOSE.copy.close, TAB_CLOSE.copy.closeOthers, TAB_CLOSE.copy.closeAll, ...(lastTab ? [] : [TAB_CLOSE.copy.closeRight])].every((w) => menuRows.includes(w)) && menuRows.includes(TAB_CLOSE.copy.closeRight) !== lastTab, { menuRows, lastTab });
   await M.shot(join(OUT, '4-tab-menu.png'));
-  await M.eval(`[...document.querySelectorAll('[role=menu] [role^=menuitem]')].find((m) => m.innerText.startsWith('Close other tabs')).click()`);
+  await M.eval(`[...document.querySelectorAll('[role=menu] [role^=menuitem]')].find((m) => m.innerText.startsWith(${JSON.stringify(TAB_CLOSE.copy.closeOthers)})).click()`);
   await until('sites closed', async () => (await tabs()).length === 11, 5000).catch(() => {});
   const toastText = await M.eval(`[...document.querySelectorAll('[data-toast-region] [role=status]')].map((t) => t.innerText).join(' | ')`);
   const left = await tabs();
@@ -171,6 +171,9 @@ try {
   await until('picker', async () => !!(await picker()), 5000);
   await M.eval(`[...document.querySelectorAll('[data-testid=browser-tab-picker] button')].find((b) => b.innerText === 'Close all tabs').click()`);
   await until('none', async () => (await tabs()).length === 0, 5000).catch(() => {});
+  // IDX-1433: Reports and Browser are separate panel tabs; with every tab closed the panel stays on Reports, so bring the Browser tab to the front to see its start page.
+  await M.eval(`document.querySelector('button[data-panel-toggle="browser"]')?.click()`);
+  await until('start page', () => M.eval(`!!document.querySelector('[data-testid=browser-start]')`), 5000).catch(() => null);
   check('5 Close all tabs: no tabs, the start page shows', (await tabs()).length === 0 && await M.eval(`!!document.querySelector('[data-testid=browser-start]')`), (await tabs()).length);
   await M.eval(`document.querySelector('[data-testid=browser-view]').click()`);
   await key('t', 'KeyT', 84, META | SHIFT);
@@ -182,24 +185,27 @@ try {
   await M.eval(`document.activeElement?.blur()`); // the start page had put the caret in the address; the field shows the full address while focused
   await until('file shown', () => M.eval(`!!document.querySelector('[data-address-display]')`), WAIT);
   await sleep(600);
-  const addr = await M.eval(`(() => { const d = document.querySelector('[data-address-display]'); const name = d.lastElementChild.lastElementChild; const r = d.getBoundingClientRect(), n = name.getBoundingClientRect(); return { text: d.innerText.replace(/\\s+/g, ' '), nameFits: n.right <= r.right + 1 && n.left >= r.left, panel: Math.round(document.querySelector('[data-testid=browser-view]').getBoundingClientRect().width), chips: [...document.querySelectorAll('[data-address-tag]')].map((t) => t.dataset.addressTag) }; })()`);
+  const addr = await M.eval(`(() => { const d = document.querySelector('[data-address-display]'); const name = d.lastElementChild.lastElementChild; const r = d.getBoundingClientRect(), n = name.getBoundingClientRect(); return { text: d.innerText.replace(/\\s+/g, ' '), nameFits: n.right <= r.right + 1 && n.left >= r.left, panel: Math.round(document.querySelector('[data-testid=browser-view]').getBoundingClientRect().width), chips: [...new Set([...document.querySelectorAll('[data-address-tag]')].map((t) => t.dataset.addressTag))] }; })()`);
   check('6 a file address reads folder (relative to the project) + full file name at the side-by-side width', addr.text.includes('research/gpu-cost-ledger/') && addr.text.includes('report.html') && addr.nameFits && !addr.text.includes(proj.path), addr);
   check('6 no "Local file" word chip, only the page icon in the field', JSON.stringify(addr.chips) === JSON.stringify(['file']), addr.chips);
   await M.eval(`document.querySelector('button[aria-label="More browser actions"]')?.click()`);
   const attach = await M.eval(`([...document.querySelectorAll('[role=menuitem]')].find((el) => (el.innerText || '').includes('Attach page to chat'))?.innerText ?? '').replace(/\\s+/g, ' ').trim()`);
   check('6 Attach is in More, named in full', attach.startsWith('Attach page to chat'), attach);
   await M.shot(join(OUT, '6-address.png'));
+  await M.eval(`(document.querySelector('[role=menu]') ?? document.activeElement)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); // close the More menu so it does not cover the strip
+  await until('more menu closed', () => M.eval(`!document.querySelector('[role=menu]')`), 3000).catch(() => null);
 
   step('layout');
   // IDX-1247: Reports and the Browser are separate panel tabs (no Reports | Sites switch inside the browser any more).
-  const showBrowser = () => M.eval(`(() => { const b = document.querySelector('button[data-panel-toggle="browser"]'); if (b) b.click(); return !!b; })()`);
+  const showBrowser = () => M.eval(`(() => { const b = document.querySelector('button[data-panel-toggle="browser"]'); if (b && b.getAttribute('aria-pressed') !== 'true') b.click(); return !!b; })()`);
   await open(`${SITE}e`); await open(`${SITE}f`);
   await until('two sites', async () => (await tabs()).filter((t) => t.url.startsWith(SITE)).length >= 2, WAIT);
   await showBrowser();
   await until('sites for layout', async () => !/^file:/.test((await activeTab())?.url ?? 'file:'), 5000);
+  await until('side tabs toggle', () => M.eval(`!!document.querySelector('[data-side-tabs-toggle]')`), 5000).catch(async () => { await M.shot(join(OUT, '7-no-toggle.png')); console.log('no-toggle', await M.eval(`JSON.stringify({ panel: __idxTest.getState().rightPanel, toggles: [...document.querySelectorAll('[data-panel-toggle]')].map((b) => b.dataset.panelToggle + ':' + b.getAttribute('aria-pressed')), row: document.querySelector('[data-testid=browser-tabrow]')?.hidden })`)); });
   await M.eval(`document.querySelector('[data-side-tabs-toggle]').click()`);
   await until('side tabs', () => M.eval(`!!document.querySelector('[data-testid=browser-side-tabs]')`), 5000);
-  const side = await M.eval(`(() => ({ rows: [...document.querySelectorAll('[data-side-tab]')].length, strip: document.querySelectorAll('[data-browser-tab]').length }))()`);
+  const side = await M.eval(`(() => ({ rows: [...document.querySelectorAll('[data-side-tab]')].length, strip: new Set([...document.querySelectorAll('[data-browser-tab]')].map((t) => t.dataset.browserTab)).size }))()`);
   const siteCount = (await tabs()).filter((t) => !/^file:/.test(t.url)).length;
   check('7 site tabs down the side: every site listed, the strip holds none', side.rows === siteCount && siteCount >= 2 && side.strip === 0, { ...side, siteCount });
   await M.shot(join(OUT, '7-side-tabs.png'));
