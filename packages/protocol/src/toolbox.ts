@@ -157,9 +157,12 @@ export function mergeIncoming(
     if (inc.cloud || inc.kind === 'memory') { skipped++; continue; }
     const key = mergeKey(inc.kind, inc.scope, inc.projectId, inc.name);
     const at = next.findIndex((i) => mergeKey(i.kind, i.scope, i.projectId, i.name) === key);
-    const secrets = sealed(inc.env);
+    // IDX-1420: seal only the keys that are kept. A re-import of an item that already holds its keys used to seal a new copy and drop the
+    // reference, so each re-import left more stored secrets behind.
+    const secretsNow = (): { env: Record<string, string>; note: string | null } => sealed(inc.env);
     const server = inc.kind === 'server';
     if (at < 0) {
+      const secrets = secretsNow();
       added++;
       const resume = server ? agentsForImport(inc.fromAgent, inc.enabledThere) : null;
       next.push({
@@ -177,6 +180,7 @@ export function mergeIncoming(
     }
     merged++;
     const cur = next[at]!;
+    const secrets = Object.keys(cur.env).length > 0 ? { env: cur.env, note: cur.keysNote ?? null } : secretsNow();
     if (server && cur.trusted !== true) {
       const resume = { ...(cur.resume ?? agentsForImport(inc.fromAgent, false)), ...(inc.enabledThere ? { [inc.fromAgent]: true } : {}) };
       next[at] = {
@@ -326,7 +330,7 @@ export function isToolboxTool(name: string): boolean {
 
 /**
  * IDX-1411: a project-scoped item belongs to its own project's chats only; a user (global) item is visible everywhere.
- * Stricter than the slash-command list on purpose: a project item with a project id is hidden from a chat with no project too.
+ * A project item with a project id is hidden from a chat with no project too (IDX-1420: the slash-command list follows the same rule).
  */
 export function inChatProject(item: ToolboxItem, chatProjectId: string | null | undefined): boolean {
   if (item.scope !== 'project' || !item.projectId) return true;
@@ -392,7 +396,7 @@ export function commandInserts(items: readonly ToolboxItem[], agent: string | nu
   const gateway = agent === null || agentGetsGateway(agent);
   for (const item of items) {
     if (!item.enabled) continue;
-    if (item.scope === 'project' && item.projectId && projectId && item.projectId !== projectId) continue;
+    if (!inChatProject(item, projectId)) continue; // IDX-1420: a chat with no project sees no project's commands
     if (agent && !agentOn(item, agent)) continue;
     if (item.kind === 'command') {
       const name = commandSlug(item.name);
@@ -403,7 +407,7 @@ export function commandInserts(items: readonly ToolboxItem[], agent: string | nu
   }
   for (const item of items) {
     if (item.kind !== 'skill' || !item.enabled) continue;
-    if (item.scope === 'project' && item.projectId && projectId && item.projectId !== projectId) continue;
+    if (!inChatProject(item, projectId)) continue;
     if (agent && !agentOn(item, agent)) continue;
     const name = commandSlug(item.name);
     if (seen.has(name)) continue;
