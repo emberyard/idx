@@ -299,7 +299,9 @@ it('a filter lasts while the palette is open; closed any way, it opens next time
   await user.click(screen.getByTestId('palette-kind-projects'));
   expect(screen.queryByRole('group', { name: 'Commands' })).toBeNull();
   expect(screen.getByRole('group', { name: 'Projects' })).toBeInTheDocument();
+  await user.type(box, 'blog');
   act(() => store.setState({ paletteOpen: false }));
   act(() => store.setState({ paletteOpen: true }));
   expect(screen.getByTestId('palette-kind-all')).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByRole('textbox', { name: 'Search projects, chats and commands' })).toHaveValue('');
 });

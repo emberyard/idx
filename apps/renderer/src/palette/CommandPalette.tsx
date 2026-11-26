@@ -510,7 +510,7 @@ export function CommandPalette() {
   const kinds = useMemo(() => PALETTE_VIEW.kinds.filter((k) => k !== 'elsewhere' || elsewhereOn), [elsewhereOn]);
   const [kindPicked, setKind] = useState<PaletteKind>('all');
   // A palette closed any way (Esc, ⌘K again, a click outside) opens next time on All.
-  useEffect(() => { if (!open) setKind('all'); }, [open]);
+  useEffect(() => { if (!open) { setKind('all'); setQuery(''); } }, [open]);
   const kind: PaletteKind = recentOnly || !kinds.includes(kindPicked) ? 'all' : kindPicked;
   const typed = query.trim() !== '';
   // ticket 935: in the order drawn (each heading once), so the arrow keys walk the list top to bottom.
