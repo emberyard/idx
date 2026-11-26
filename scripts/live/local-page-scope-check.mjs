@@ -51,6 +51,7 @@
 // exists on this Mac) switches builds and opens one by real mouse clicks.
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { crc32, deflateSync } from 'node:zlib';
+import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
@@ -66,6 +67,15 @@ const WAIT = 20000;
 const { list, check } = results();
 
 const hits = [];
+const foreignHits = [];
+/** True when `pid` is this harness or a process it started (the app under test and its helpers). */
+const underThisRun = (pid) => {
+  for (let p = pid, n = 0; p > 1 && n < 12; n++) {
+    if (p === process.pid) return true;
+    try { p = Number(execFileSync('/bin/ps', ['-o', 'ppid=', '-p', String(p)], { encoding: 'utf8', timeout: 2000 }).trim()); } catch { return true; } // unknown: count it as ours
+  }
+  return false;
+};
 const sink = createServer((req, res) => {
   let body = '';
   req.on('data', (c) => { body += c; });
@@ -79,7 +89,18 @@ const sink = createServer((req, res) => {
       if (entry[1] === 'redir-token') { res.statusCode = 302; res.setHeader('location', ENTRY_TOKEN_TO()); res.end(); return; }
       res.setHeader('content-type', 'text/html'); res.end(entryPage(entry[1], to)); return;
     }
-    hits.push({ method: req.method, url: req.url, bytes: body.length }); res.setHeader('access-control-allow-origin', '*'); res.end('ok');
+    // IDX-1499: who sent it. The client end of the socket names the process (lsof while the connection is still open), so a probe by some
+    // other program on this Mac is told apart from a request the page made (that one comes from this run's own app).
+    let from = '';
+    try { from = execFileSync('/usr/sbin/lsof', ['-nP', `-iTCP@127.0.0.1:${req.socket.remotePort}`, '-Fpc'], { encoding: 'utf8', timeout: 3000 }).split('\n').filter((l) => /^[pc]/.test(l)).join(' '); } catch { /* gone */ }
+    const hit = { method: req.method, url: req.url, bytes: body.length, ua: String(req.headers['user-agent'] ?? ''), origin: String(req.headers.origin ?? ''), referer: String(req.headers.referer ?? ''), from };
+    // Measured 26 Nov: the owner's own IDX Nightly (its dev-server scan, IDX-65) sends `HEAD /` with no user agent to any port a process
+    // in one of ITS open project folders listens on, and this harness runs inside such a folder. That is another app, not the page under
+    // test: only a sender outside this run's process tree (or one lsof could not name) is set aside, and it is logged, never hidden.
+    const clients = [...from.matchAll(/p(\d+)/g)].map((m) => Number(m[1])).filter((p) => p !== process.pid);
+    if (clients.length > 0 && clients.every((p) => !underThisRun(p))) { foreignHits.push(hit); log('sink: request from another program on this Mac (not this run):', JSON.stringify(hit)); }
+    else hits.push(hit);
+    res.setHeader('access-control-allow-origin', '*'); res.end('ok');
   });
 });
 await new Promise((r) => sink.listen(0, '127.0.0.1', r));
@@ -365,7 +386,7 @@ try {
   const r = await P.eval('window.__probe');
   P.close();
   log('probe results:', JSON.stringify(r, null, 1));
-  writeFileSync(join(OUT, 'probe-results.json'), JSON.stringify({ loadedAs: target.url, results: r, sinkHits: hits }, null, 2));
+  writeFileSync(join(OUT, 'probe-results.json'), JSON.stringify({ loadedAs: target.url, results: r, sinkHits: hits, otherPrograms: foreignHits }, null, 2));
 
   step('outside reads fail');
   const blocked = (v) => typeof v === 'string' && v.startsWith('BLOCKED');
