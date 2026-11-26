@@ -5,7 +5,7 @@
 //
 //   class         what `ACCOUNT_DIAGNOSE.classOf` says about the kind
 //   healthy       what a good account reports
-//   failures      folderMissing | brokenLink | cliMissing | signedOut | timedOut | statusBroken | keyMissing
+//   failures      folderMissing | brokenLink | retentionShort | cliMissing | signedOut | timedOut | statusBroken | keyMissing
 export const FAKE_KEY = 'sk-ant-NOT-REAL-LIVE-FIXTURE-KEY';
 
 export const KINDS = [
@@ -17,7 +17,7 @@ export const KINDS = [
     sharing: 'share',
     class: 'subscription',
     healthy: { identity: /Claude Max · kinds@example\.com/, links: ['claudeMd', 'skills'], noFindings: true },
-    failures: ['folderMissing', 'brokenLink', 'cliMissing', 'signedOut', 'timedOut', 'statusBroken'],
+    failures: ['folderMissing', 'brokenLink', 'retentionShort', 'cliMissing', 'signedOut', 'timedOut', 'statusBroken'],
   },
   {
     id: 'api-key',
@@ -51,6 +51,8 @@ export const KINDS = [
 export const FAILURES = {
   folderMissing: { expect: 'folder-missing', repair: 'make-folder' },
   brokenLink: { expect: 'link-broken:claudeMd', repair: 'relink:claudeMd' },
+  // IDX-1508: the account's own settings keep chats fewer days than your setup (the shared chat store is swept by it).
+  retentionShort: { expect: 'retention-short', repair: 'retention' },
   cliMissing: { expect: 'cli-missing', repair: null },
   signedOut: { expect: 'signed-out', repair: null },
   timedOut: { expect: 'timed-out', repair: null },
