@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  LIMIT_CONTINUE, LIMIT_CONTINUE_COPY, LIMIT_SIM_LINES, detectLimitMessage, limitWhenLabel, parseLimitReset, resolveLimitAction, usableReset,
+  LIMIT_CONTINUE, LIMIT_CONTINUE_COPY, LIMIT_SIM_LINES, agentAccountName, detectLimitMessage, limitWhenLabel, parseLimitReset, resolveLimitAction, usableReset,
   type LimitAccount, type ResolveLimitInput,
 } from '../src/config-limit-continue.js';
 
@@ -172,6 +172,16 @@ describe('what happens next', () => {
   it('the card sentence names the agent and the account', () => {
     expect(LIMIT_CONTINUE_COPY.cardTitle('Claude', 'Personal', '3:30pm')).toBe('Claude Personal hit its limit · resets 3:30pm');
     expect(LIMIT_CONTINUE_COPY.cardTitle('Gemini', 'Gem')).toBe('Gemini Gem hit its limit');
+    // IDX-1499: a default account named like its agent is said once ("Gemini Gemini hit its limit" on the live card).
+    for (const [agent, label] of [['Gemini', 'Gemini'], ['Grok', 'Grok'], ['Cursor', 'Cursor'], ['Cursor', 'cursor']]) {
+      expect(LIMIT_CONTINUE_COPY.cardTitle(agent!, label!, undefined, true)).toBe(`${label} hit its limit · reset time not reported`);
+    }
+    expect(LIMIT_CONTINUE_COPY.cardTitle('Cursor', 'Cursor (your setup)')).toBe('Cursor (your setup) hit its limit');
+    expect(LIMIT_CONTINUE_COPY.cardTitle('Cursor', 'Cursor account')).toBe('Cursor account hit its limit');
+    expect(LIMIT_CONTINUE_COPY.cardTitle('Claude', 'Claude account 2')).toBe('Claude account 2 hit its limit');
+    // a label that only shares letters with the agent keeps both words
+    expect(LIMIT_CONTINUE_COPY.cardTitle('Grok', 'Grokker')).toBe('Grok Grokker hit its limit');
+    expect(agentAccountName('Gemini', '')).toBe('Gemini');
     expect(LIMIT_CONTINUE.help.length).toBeLessThanOrEqual(80);
     expect(LIMIT_CONTINUE.help.endsWith('.')).toBe(true);
     expect(LIMIT_CONTINUE.ask.length).toBeLessThanOrEqual(14);
