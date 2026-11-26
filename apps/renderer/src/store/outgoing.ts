@@ -105,7 +105,7 @@ export function loadFailedOutgoing(windowId: string): OutgoingMap {
 export function saveFailedOutgoing(windowId: string, map: OutgoingMap): void {
   const s = storage();
   if (!s) return;
-  const failed = Object.fromEntries(Object.entries(map).map(([k, list]) => [k, list.filter((o) => o.state === 'failed')]).filter(([, list]) => (list?.length ?? 0) > 0));
+  const failed: Record<string, Outgoing[]> = Object.fromEntries(Object.entries(map).map(([k, list]) => [k, list.filter((o) => o.state === 'failed')] as const).filter(([, list]) => list.length > 0));
   try {
     if (Object.keys(failed).length === 0) s.removeItem(failedKey(windowId));
     else s.setItem(failedKey(windowId), JSON.stringify(failed));
@@ -114,7 +114,7 @@ export function saveFailedOutgoing(windowId: string, map: OutgoingMap): void {
     // sent since would come back as Not sent after a reload and be sent twice), so it is removed, then the largest bubbles are left
     // out one by one until the rest fits.
     try { s.removeItem(failedKey(windowId)); } catch { return; }
-    const rows = Object.entries(failed).flatMap(([k, list]) => (list ?? []).map((o) => [k, o] as const)).sort((a, b) => b[1].text.length - a[1].text.length);
+    const rows = Object.entries(failed).flatMap(([k, list]) => list.map((o) => [k, o] as const)).sort((a, b) => b[1].text.length - a[1].text.length);
     while (rows.length > 1) {
       rows.shift();
       const fit: Record<string, Outgoing[]> = {};
