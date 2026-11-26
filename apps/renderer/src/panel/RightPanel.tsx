@@ -1,4 +1,5 @@
 import { ArrowLeft } from 'lucide-react';
+import { useMemoryShown } from '../details/memoryShown';
 import { poppedElsewhere, selectActiveSessionId } from '../store/selectors';
 import { PANEL_MENU, PANES } from '#config';
 import { useRegisterPopOut } from './panelPopOut';
@@ -170,7 +171,8 @@ export function RightPanel({ views, group }: { views: Partial<Record<PanelTab, R
   // as soon as something is opened in it, or when it is asked for.
   const details = useChatDetails(sessionId);
   const board = useSubagentBoard((s) => s.open);
-  const openedEmpty = details.active === null && !board && !openedAsked;
+  const memoryShown = useMemoryShown((s) => sessionId !== null && s.chat === sessionId);
+  const openedEmpty = details.active === null && !board && !memoryShown && !openedAsked;
   const base = useMemo(() => (saved.columns.length > 0 ? saved : openPane(EMPTY_LAYOUT, tab, ASK_INTO_TABS)), [saved, tab]);
   const visible = useMemo(() => (openedEmpty ? withoutEmptyOpened(base) : base), [base, openedEmpty]);
   const kinds = useMemo(() => groupKinds(visible), [visible]);
@@ -207,7 +209,7 @@ export function withoutEmptyOpened(l: PaneLayout): PaneLayout {
 export function onlyEmptyOpened(l: PaneLayout, chat: string | null): boolean {
   if (!allPanes(l).every((k) => k === 'details')) return false;
   const active = chat ? detailsMemory.get(chat).active : null;
-  return active === null && !useSubagentBoard.getState().open;
+  return active === null && !useSubagentBoard.getState().open && (chat === null || useMemoryShown.getState().chat !== chat);
 }
 
 /** Kept for callers that ask whether a pane is open in the project in front (the header buttons). */
