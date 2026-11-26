@@ -611,6 +611,11 @@ describe('ticket 76: many browser tabs', () => {
       expect(vi.mocked(pm().browser.moveTab).mock.calls).toEqual([['p1', 'a2', { before: 'b' }]]); // c was last: it stays at the end
     });
 
+    const turnSideTabs = async () => {
+      await userEvent.click(screen.getByRole('button', { name: 'More browser actions' }));
+      await userEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Tabs at the side' }));
+    };
+
     it('ticket 659: site tabs down the side, remembered per project; the strip then holds no tabs', async () => {
       const { useBrowserLayout } = await import('./browserLayout');
       act(() => useBrowserLayout.setState({ byProject: {} }));
@@ -618,7 +623,7 @@ describe('ticket 76: many browser tabs', () => {
       const { unmount } = renderWithIdx(<BrowserView projectId="p1" />);
       act(() => push(state(sites)));
       expect(screen.queryByTestId('browser-side-tabs')).toBeNull();
-      await userEvent.click(screen.getByRole('button', { name: 'Show tabs on the side' }));
+      await turnSideTabs();
       const list = screen.getByTestId('browser-side-tabs');
       expect(within(list).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Appa.test/', 'Docsdocs.test/x']);
       expect(document.querySelectorAll('[data-browser-tab]')).toHaveLength(0);
@@ -636,7 +641,7 @@ describe('ticket 76: many browser tabs', () => {
       expect(JSON.parse(localStorage.getItem('idx.browser.layout.v1') ?? '{}').p1).toEqual({ sideTabs: true });
     });
 
-    it('in a pane group the side-tabs toggle moves into the group header with the strip, and still turns side tabs on', async () => {
+    it('in a pane group the header holds only the tabs and New tab; the More menu still turns side tabs on', async () => {
       const { useBrowserLayout } = await import('./browserLayout');
       const { GroupContext } = await import('./GroupSlot');
       act(() => useBrowserLayout.setState({ byProject: {} }));
@@ -646,11 +651,54 @@ describe('ticket 76: many browser tabs', () => {
       const sites = [tab({ id: 's1', url: 'http://a.test/', title: 'App', active: true }), tab({ id: 's2', url: 'https://docs.test/x', title: 'Docs', active: false })];
       renderWithIdx(<GroupContext.Provider value={{ kind: 'browser', slot, closeGroup: () => {} }}><BrowserView projectId="p1" /></GroupContext.Provider>);
       act(() => push(state(sites)));
-      const toggle = within(slot).getByRole('button', { name: 'Show tabs on the side' });
-      await userEvent.click(toggle);
+      // The first control in the header is the first tab, not a layout button squeezed in front of it.
+      expect(slot.querySelector('button, [role="tab"]')?.textContent).toContain('App');
+      expect(within(slot).queryByRole('button', { name: /tabs (on|at) (the )?(side|top)/i })).toBeNull();
+      await turnSideTabs();
       expect(screen.getByTestId('browser-side-tabs')).toBeInTheDocument();
       expect(useBrowserLayout.getState().byProject.p1).toEqual({ sideTabs: true });
       slot.remove();
+    });
+
+    it('the tab layout is a ticked row in More, reachable with one tab, and never a button where the first tab sits', async () => {
+      const { useBrowserLayout } = await import('./browserLayout');
+      act(() => useBrowserLayout.setState({ byProject: {} }));
+      renderWithIdx(<BrowserView projectId="p1" />);
+      act(() => push(state([tab({ id: 's1', url: 'http://a.test/', title: 'App', active: true })])));
+      expect(document.querySelector('[data-side-tabs-toggle]')).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'More browser actions' }));
+      const row = await screen.findByRole('menuitemcheckbox', { name: 'Tabs at the side' });
+      expect(row).toHaveAttribute('aria-checked', 'false');
+      await userEvent.click(row);
+      expect(screen.getByTestId('browser-side-tabs')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'More browser actions' }));
+      expect(await screen.findByRole('menuitemcheckbox', { name: 'Tabs at the side' })).toHaveAttribute('aria-checked', 'true');
+      act(() => useBrowserLayout.setState({ byProject: {} }));
+      localStorage.removeItem('idx.browser.layout.v1');
+    });
+
+    it('side tabs: the top row folds away (New tab joins the address row); the list starts at the token width and its divider resizes it within bounds, per project', async () => {
+      const { useBrowserLayout } = await import('./browserLayout');
+      const { SIDE_TABS_WIDTH } = await import('./BrowserSideTabs');
+      act(() => useBrowserLayout.setState({ byProject: { p1: { sideTabs: true } } }));
+      renderWithIdx(<BrowserView projectId="p1" />);
+      act(() => push(state([tab({ id: 'a', url: 'http://a.test/', title: 'A', active: true }), tab({ id: 'b', url: 'http://b.test/', title: 'B', active: false })])));
+      expect(screen.getByTestId('browser-tabrow')).not.toBeVisible();
+      expect(document.querySelector('[data-new-tab-inline]')).not.toBeNull();
+      const list = screen.getByTestId('browser-side-tabs');
+      expect(SIDE_TABS_WIDTH).toEqual({ initial: 200, min: 160, max: 360 });
+      expect(list.style.width).toBe('200px');
+      expect(list.className).toContain('max-w-browser-side-tabs-share');
+      const divider = within(list).getByRole('separator', { name: 'Resize the tab list' });
+      fireEvent.keyDown(divider, { key: 'End' });
+      expect(useBrowserLayout.getState().byProject.p1?.sideWidth).toBe(360);
+      expect(list.style.width).toBe('360px');
+      fireEvent.keyDown(divider, { key: 'Home' });
+      expect(list.style.width).toBe('160px');
+      fireEvent.doubleClick(divider);
+      expect(list.style.width).toBe('200px');
+      act(() => useBrowserLayout.setState({ byProject: {} }));
+      localStorage.removeItem('idx.browser.layout.v1');
     });
 
     it('ticket 659: full width (⌘⇧J, also from the page) is remembered per project and comes back with it', async () => {
@@ -700,7 +748,7 @@ describe('ticket 76: many browser tabs', () => {
       await userEvent.click(within(menu).getByRole('menuitem', { name: 'Close others' }));
       expect(vi.mocked(pm().browser.closeTab).mock.calls).toEqual([['p1', 'b'], ['p1', 'c']]); // from the tab in front
       expect(screen.queryByRole('dialog')).toBeNull();
-      await userEvent.click(screen.getByRole('button', { name: 'Show tabs on the side' }));
+      await turnSideTabs();
       await userEvent.click(within(screen.getByTestId('browser-side-tabs')).getByTestId('browser-tabs-more'));
       await userEvent.click(await screen.findByRole('menuitem', { name: /Close all/ }));
       expect(vi.mocked(pm().browser.closeTab).mock.calls.slice(2)).toEqual([['p1', 'a'], ['p1', 'b'], ['p1', 'c']]);

@@ -6,7 +6,7 @@ import { looksLikeSignIn, siteOf } from '../links/classify';
 import { useLinkMenuEntries } from '../links/LinkParts';
 import { markLoginWarned, shouldWarnLogin } from '../links/loginWarning';
 import {
-  ArrowLeft, ArrowRight, Bug, Crosshair, Ellipsis, FileText, PanelLeft, PanelTop, PictureInPicture2, Plus, RotateCw, Square, TriangleAlert, X,
+  ArrowLeft, ArrowRight, Bug, Crosshair, Ellipsis, FileText, PictureInPicture2, Plus, RotateCw, Square, TriangleAlert, X,
 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { type Bounds, type BrowserState, type BrowserTab, preload } from '../host/preload';
@@ -205,6 +205,7 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
   };
   // ticket 659: site tabs down the side and full width, remembered per project (this viewer).
   const sideTabsOn = useBrowserLayout((s) => !!s.byProject[projectId]?.sideTabs);
+  const sideWidth = useBrowserLayout((s) => s.byProject[projectId]?.sideWidth);
   useEffect(() => {
     if (onlyTab) return undefined;
     // On coming to another project (not on every return to the Browser tab), its own width: full only if it was left full.
@@ -316,7 +317,8 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
   const group = useGroup();
   const grouped = !!group?.slot;
   useCloseGroupWhenEmpty(kind === 'sites' && !onlyTab ? rep.siteTabs.length : 1);
-  const oneRow = kind === 'sites' && !onlyTab && rep.siteTabs.length <= 1 && !sideTabsOn && !grouped;
+  // With the tabs down the side the top row would hold only New tab: it folds away the same way.
+  const oneRow = kind === 'sites' && !onlyTab && (rep.siteTabs.length <= 1 || sideTabsOn) && !grouped;
   const tag = addressTag(shownUrl, failure?.kind ?? null);
   const fileShown = tag === 'file' && !addressFocused && fileNameOf(shownUrl) !== null;
   // ticket 87: the start page has no address field of its own; a new tab (or an empty panel) puts the caret in the
@@ -331,6 +333,8 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
     { kind: 'item', id: 'zoom-in', label: 'Zoom in', keys: keysFor('browser.zoomIn'), keepOpen: true, onSelect: () => cmd({ type: 'zoom', dir: 'in' }) },
     { kind: 'item', id: 'zoom-out', label: 'Zoom out', keys: keysFor('browser.zoomOut'), keepOpen: true, onSelect: () => cmd({ type: 'zoom', dir: 'out' }) },
     { kind: 'item', id: 'zoom-reset', label: 'Actual size', keys: keysFor('browser.zoomReset'), onSelect: () => cmd({ type: 'zoom', dir: 'reset' }) },
+    // Site tabs on top or down the side: a view setting, so a ticked row here (it sat where the first tab belongs, and was gone with one tab).
+    ...(kind === 'sites' && !onlyTab ? [{ kind: 'item' as const, id: 'side-tabs', label: TABS.sideTabs, checked: sideTabsOn, onSelect: () => useBrowserLayout.getState().set(projectId, { sideTabs: !sideTabsOn }) }] : []),
     { kind: 'separator', id: 's1' },
     { kind: 'item', id: 'find', label: 'Find in page…', keys: keysFor('browser.find'), disabled: !page, onSelect: openFind },
     { kind: 'item', id: 'hard', label: bar.hardReload, keys: keysFor('browser.hardReload'), disabled: !page, onSelect: () => cmd({ type: 'hardReload' }) },
@@ -344,7 +348,7 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
     { kind: 'item', id: 'copy', label: bar.copyAddress, disabled: !page, onSelect: () => void copyUrl() },
     { kind: 'item', id: 'chrome', label: bar.openChrome, disabled: !page, onSelect: () => cmd({ type: 'openIn', app: 'chrome' }) },
     // ticket 639 (ticket 530): Pop out is the panel header's, the same place on every tab.
-  ]), [active, page, cmd, openFind, annotateLab, annotateOpen, annotate.listOpen, annotate.pageKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  ]), [active, page, cmd, openFind, annotateLab, annotateOpen, annotate.listOpen, annotate.pageKey, kind, onlyTab, sideTabsOn, projectId]); // eslint-disable-line react-hooks/exhaustive-deps
   // ticket 527: Developer menu = Console (with counts), Device toolbar, DevTools docked / window, Network.
   const problems = (active?.errors ?? 0) + (active?.warnings ?? 0);
   const developer: MenuEntry[] = useMemo(() => menuModel([
@@ -390,14 +394,7 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
     <BrowserTabPicker tabs={state.tabs} open={pickerOpen} onOpenChange={setPickerOpen} showButton={showButton} compact={small} projectPath={projectPath}
       onSelect={(id) => api.selectTab(projectId, id)} onClose={(id) => { const t = state.tabs.find((x) => x.id === id); if (t) closeOne(t); }} onCloseMany={(which, pivot) => closeMany(which, pivot)} />
   );
-  // ticket 659: site tabs on top (the strip) or down the side (a list), remembered per project. In a pane group the strip moves into the
-  // group's header, and the toggle goes with it (it was left out there, so side tabs could not be reached in a group).
-  const sideToggle = (
-    <Tooltip label={sideTabs ? TABS.topTabs : TABS.sideTabs}>
-      <IconButton label={sideTabs ? TABS.topTabs : TABS.sideTabs} size="xs" variant={sideTabs ? 'secondary' : 'quiet'} data-side-tabs-toggle aria-pressed={sideTabs}
-        onClick={() => useBrowserLayout.getState().set(projectId, { sideTabs: !sideTabs })}>{sideTabs ? <PanelTop /> : <PanelLeft />}</IconButton>
-    </Tooltip>
-  );
+  // ticket 659: site tabs on top (the strip) or down the side (a list), remembered per project; switched from the More menu.
   const stripNode = (
     <>
         {/* ticket 659: the strip stays mounted (hidden in Reports) so its measured room is right the moment Sites shows. */}
@@ -442,13 +439,11 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
   return (
     <div data-testid="browser-view" className="flex min-h-0 flex-1 flex-col" data-tab-close-scope={onlyTab ? undefined : tabClose.scope}>
       {onlyTab ? null : tabClose.overlay}
-      {onlyTab ? null : grouped ? <GroupTabs>{kind === 'sites' ? sideToggle : null}{stripNode}</GroupTabs> : (
+      {onlyTab ? null : grouped ? <GroupTabs>{stripNode}</GroupTabs> : (
         // ticket 1247 r2: one control row when there is one page or none: the tab row (with nothing to switch between) folds away and its New tab
         // button joins the address row. A second page brings the row back.
         <div data-testid="browser-tabrow" hidden={reportsOnly || oneRow || undefined} className="flex items-center gap-2 px-2 pt-2">
-        {kind === 'sites' ? (
-          sideToggle
-        ) : (
+        {kind === 'sites' ? null : (
           // ticket 657 + 658: in Reports mode the tab row is hidden, but All tabs (⌘⇧A) still lists every tab, Reports and Sites apart.
           <div className="flex min-w-0 flex-1 items-center">{allTabs(false)}</div>
         )}
@@ -523,7 +518,7 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
               </IconButton>
             </Tooltip>
           )} />
-        <DropdownMenu label={bar.more} align="end" entries={more}
+        <DropdownMenu label={bar.more} align="end" openOn="first" entries={more}
           trigger={(p) => <Tooltip label={bar.more}><IconButton {...p} label={bar.more} size="sm" variant="quiet" disabled={!active}><Ellipsis /></IconButton></Tooltip>} />
         {oneRow ? <Tooltip label={bar.newTab} keys={keysFor('session.new')}><IconButton label={bar.newTab} size="sm" variant="quiet" data-new-tab-inline onClick={() => api.newTab(projectId)}><Plus /></IconButton></Tooltip> : null}
         {loading ? <div role="progressbar" aria-label={bar.loading} data-testid="browser-progress" className="absolute inset-x-0 bottom-0 h-0.5 animate-pulse-status bg-ring" /> : null}
@@ -540,7 +535,8 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
       <div className="flex min-h-0 flex-1">{onlyTab || kind !== 'reports' ? null : rep.list(false)}
       {sideTabs ? (
         <BrowserSideTabs tabs={rep.siteTabs} onSelect={(id) => api.selectTab(projectId, id)} onClose={closeOne} onNew={() => api.newTab(projectId)}
-          onMenu={(e, id) => tabClose.openMenu(id, e.currentTarget)} tail={tabClose.more} />
+          onMenu={(e, id) => tabClose.openMenu(id, e.currentTarget)} tail={tabClose.more}
+          width={sideWidth} onWidth={(w) => useBrowserLayout.getState().set(projectId, { sideWidth: w ?? undefined })} onResizing={actions.setResizing} />
       ) : null}
       <div data-testid="browser-body" className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col', active?.device && 'bg-well')}>
         {/* Keyed by project + tab: a change unmounts the old host, whose cleanup hides the OLD placement (v0.1.6). */}

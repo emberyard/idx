@@ -572,6 +572,8 @@ export const size = {
   'header-title-min': '120px', 'project-strip-min': '96px',
   /** IDX-658: the Browser panel's Reports list beside the page (open), and its folded rail. */
   'reports-list': '232px', 'reports-rail': '36px',
+  /** IDX-1516: the Browser's side tab list: its width at first, the least and most a drag gives, and never more than this share of the panel. */
+  'browser-side-tabs': '200px', 'browser-side-tabs-min': '160px', 'browser-side-tabs-max': '360px', 'browser-side-tabs-share': '40%',
   /** IDX-76 project / chat browser: dialog width and the list's height (the list virtualises inside it). */
   browser: '720px',
   /**
