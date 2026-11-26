@@ -24,6 +24,10 @@ export function classify(
   return { status: 'done', attention: 'done' };
 }
 
+/** IDX-1495: how many background Agent call ids the tracker remembers (oldest dropped first). */
+const BACKGROUND_KEPT = 500;
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+
 const n = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
 
 /** IDX-626: the lifetime of the cache entry a result wrote, from `usage.cache_creation` (`ephemeral_5m_input_tokens` / `ephemeral_1h_input_tokens`). Both written = the shorter; neither (or no split) = undefined. */
@@ -36,7 +40,13 @@ export function cacheTtlOf(split: unknown): '5m' | '1h' | undefined {
 }
 
 export class TurnTracker {
-  #uses = new Map<string, { name: string; input: unknown }>();
+  #uses = new Map<string, { name: string; input: unknown; parent?: string }>();
+  /**
+   * IDX-1495: Agent calls that run in the background (`run_in_background`, or a task the CLI reports as backgrounded).
+   * Their edits belong to that worker, not to whichever lead turn is open when they land (a worker in its own worktree
+   * showed as "Outside the project" files with Discard on the lead's reply). Kept across turns: a worker outlives the turn.
+   */
+  #background = new Set<string>();
   #changes: FileChange[] = [];
   #toolCount = 0;
   #assistantError: string | undefined;
@@ -110,14 +120,19 @@ export class TurnTracker {
   observe(ev: MapperEvent): void {
     switch (ev.kind) {
       case 'toolUse':
-        this.#uses.set(ev.id, { name: ev.name, input: ev.input });
-        // A subagent's edits count as files changed by the turn; its tool calls are the subagent card's, not ours.
+        this.#uses.set(ev.id, { name: ev.name, input: ev.input, ...(ev.sub === true && ev.parent ? { parent: ev.parent } : {}) });
+        if (isObj(ev.input) && ev.input['run_in_background'] === true) this.#markBackground(ev.id);
+        // A foreground subagent's edits count as files changed by the turn; its tool calls are the subagent card's, not ours.
         if (ev.sub === true) break;
         this.#toolCount += 1;
+        break;
+      case 'task':
+        if (ev.part.background === true && ev.part.toolUseId) this.#markBackground(ev.part.toolUseId);
         break;
       case 'toolResult': {
         const use = this.#uses.get(ev.id);
         if (!use || ev.isError || !isFileTool(use.name)) break;
+        if (ev.sub === true && !this.#ownedByTurn(ev.id)) break;
         const change = changeFor(use.name, use.input, ev.toolUseResult);
         if (change) this.#changes.push(change);
         break;
@@ -128,6 +143,27 @@ export class TurnTracker {
       default:
         break;
     }
+  }
+
+  #markBackground(id: string): void {
+    this.#background.add(id);
+    if (this.#background.size > BACKGROUND_KEPT) this.#background.delete(this.#background.values().next().value!);
+  }
+
+  /**
+   * IDX-1495: a subagent's edit is the turn's only when its chain of Agent calls starts at a call made in THIS turn and no
+   * call on the way runs in the background. A parent this turn never saw (a worker started in an earlier turn) is not ours.
+   */
+  #ownedByTurn(id: string): boolean {
+    let at = this.#uses.get(id)?.parent;
+    for (let hops = 0; at !== undefined && hops < 16; hops += 1) {
+      if (this.#background.has(at)) return false;
+      const use = this.#uses.get(at);
+      if (!use) return false;
+      if (use.parent === undefined) return true;
+      at = use.parent;
+    }
+    return false;
   }
 
   /** A usage part when the result carries usage numbers (crash/startup-error results may not). */

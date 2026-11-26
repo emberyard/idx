@@ -1,0 +1,5 @@
+{
+  "fixed": [
+    "Files a background agent writes in its own folder no longer show on the lead's reply as changed files, so Discard changes on that reply can never reach them."
+  ]
+}
