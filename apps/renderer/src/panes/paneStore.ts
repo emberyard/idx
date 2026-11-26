@@ -86,6 +86,9 @@ interface PaneStore {
   /** ticket 1273: the chat area is a row of two or more chat groups; each group draws its own panes and the window panel steps aside. */
   groupsOn: boolean;
   setGroupsOn(on: boolean): void;
+  /** The width (CSS px) the Files tree needs while it is the only thing Files shows; null = not measured, or a file is open. Not remembered. */
+  filesWant: number | null;
+  setFilesWant(px: number | null): void;
 }
 
 const saveSizes = (sizes: Record<string, PaneSizes>): void => {
@@ -93,6 +96,8 @@ const saveSizes = (sizes: Record<string, PaneSizes>): void => {
 };
 
 export const usePaneStore = create<PaneStore>((set, get) => ({
+  filesWant: null,
+  setFilesWant: (px) => { const next = px === null ? null : Math.ceil(px); if (get().filesWant !== next) set({ filesWant: next }); },
   sizes: readSizes(),
   detailsWidth: readDetailsWidth(),
   setDetailsWidth: (px) => {

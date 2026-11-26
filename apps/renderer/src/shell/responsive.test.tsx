@@ -138,6 +138,50 @@ describe('shell: panel docks or floats by window width', () => {
     usePaneStore.getState().set('chat:s1', EMPTY_LAYOUT);
   });
 
+  // ticket 1467 (P2): on a laptop window the undragged panel leaves the chat's text column its reading width.
+  const textOf = (aside: HTMLElement, w: number): number => w - LAYOUT.sidebar.default - Number.parseFloat(aside.style.width) - LAYOUT.rightPanel.chatTextInset;
+  const diffOpen = { ...ready, rightPanel: { open: true, tab: 'diff' as const } };
+  it('ticket 1467: at 1440 and 1512 an undragged Diff panel leaves the chat text 680 px; at 1280 it stops at the panel minimum', () => {
+    mockMatchMedia(() => true);
+    for (const w of [1440, 1512]) {
+      setWindow(w);
+      const { unmount } = renderWithIdx(shell, { state: diffOpen });
+      const aside = screen.getByRole('complementary', { name: 'Panel' });
+      expect(textOf(aside, w), `${w}`).toBe(LAYOUT.rightPanel.chatText);
+      unmount();
+    }
+    setWindow(1280);
+    renderWithIdx(shell, { state: diffOpen });
+    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveStyle({ width: `${LAYOUT.rightPanel.min}px` });
+  });
+
+  it('ticket 1467: a 2576 window keeps the share it had (the text column is already wide)', () => {
+    mockMatchMedia(() => true);
+    setWindow(2576);
+    renderWithIdx(shell, { state: diffOpen });
+    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveStyle({ width: `${clamp((2576 - LAYOUT.sidebar.default) * PANES.areaShare, paneAreaBounds(2576, LAYOUT.sidebar.default))}px` });
+  });
+
+  it('ticket 1467: Files alone is as wide as its tree needs (never under the minimum, never over the default); a dragged width still wins', () => {
+    mockMatchMedia(() => true);
+    setWindow(1512);
+    const full = 1512 - LAYOUT.sidebar.default - LAYOUT.rightPanel.chatText - LAYOUT.rightPanel.chatTextInset;
+    const cases: [number | null, number][] = [[null, full], [250, LAYOUT.rightPanel.min], [380, 380], [900, full]];
+    for (const [want, width] of cases) {
+      act(() => usePaneStore.getState().setFilesWant(want));
+      const { unmount } = renderWithIdx(shell, { state: panelOpen });
+      expect(screen.getByRole('complementary', { name: 'Panel' }), `want ${want}`).toHaveStyle({ width: `${width}px` });
+      unmount();
+    }
+    // Diff beside it, or a width the person dragged, is not sized to the tree.
+    const { unmount } = renderWithIdx(shell, { state: diffOpen });
+    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveStyle({ width: `${full}px` });
+    unmount();
+    renderWithIdx(shell, { state: { ...panelOpen, sizes: { sidebar: LAYOUT.sidebar.default, panel: 600, composer: 320 } } });
+    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveStyle({ width: '600px' });
+    act(() => usePaneStore.getState().setFilesWant(null));
+  });
+
   it('a dragged width is kept; the window-scaled default applies only to an undragged panel', () => {
     mockMatchMedia(() => true);
     setWindow(2560);
