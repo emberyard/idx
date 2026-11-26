@@ -118,6 +118,19 @@ export function dragWeights(weights: readonly number[], startPx: readonly number
 }
 
 /**
+ * The undragged pane area's width: a share of the room beside the sidebar (`PANES.areaShare`), no wider than leaves the chat's text column
+ * `LAYOUT.rightPanel.chatText` wide (beside Details when it is open), and for Files alone no wider than its tree needs (`filesWant`, null =
+ * not measured or not tree-only). Always inside `bounds`, so the panel minimum and the chat minimum still hold.
+ */
+export function undraggedPaneWidth(room: number, detailsPx: number, filesWant: number | null, bounds: Bounds): number {
+  const { chatText, chatTextInset } = LAYOUT.rightPanel;
+  const share = room * PANES.areaShare;
+  const keepsText = room - detailsPx - (chatText + chatTextInset);
+  const fit = filesWant === null ? Infinity : filesWant;
+  return clamp(Math.min(share, keepsText, fit), bounds);
+}
+
+/**
  * The pane area's width bounds: at least `LAYOUT.rightPanel.min`, at most 60% of the window, and never so wide that the chat column (with Details
  * beside it when it is open) drops under `PANES.chatMin`. `besides` = the sidebar plus Details.
  */

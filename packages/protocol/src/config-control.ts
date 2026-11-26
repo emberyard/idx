@@ -301,7 +301,7 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   supervisorLimits: { access: 'change', default: null, help: 'Supervisor thresholds per rule (whole numbers).' },
   notifyAttention: { access: 'change', default: true, help: 'Notify when a chat needs you and you are not looking at it.' },
   notifySound: { access: 'change', default: false, help: 'The notification plays a sound.' },
-  notifyFinished: { access: 'change', default: true, help: 'Also notify when a reply finishes in a chat you are not looking at.' },
+  notifyFinished: { access: 'change', /** IDX-1501: off, so a Needs you banner is not lost among finished-reply banners. Only a hand-set true turns it on. */ default: false, help: 'Also notify when a reply finishes in a chat you are not looking at.' },
   notifyKindApproval: { access: 'change', default: true, help: 'A banner when a chat is waiting for an approval.' },
   notifyKindQuestion: { access: 'change', default: true, help: 'A banner when a chat is waiting for an answer.' },
   notifyKindFailure: { access: 'change', default: true, help: 'A banner when a chat stops with an error.' },
