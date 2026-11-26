@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { ALL_CHATS, SEARCH } from '#config';
+import { ALL_CHATS, PROJECTS_PAGE, SEARCH } from '#config';
 import { AllChatsPage } from '../browse/AllChatsPage';
 import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -28,7 +28,7 @@ describe('IDX-1497 search says how it matches and what it does not search', () =
     await user.type(screen.getByRole('searchbox', { name: ALL_CHATS.copy.search }), 'zzqqzz');
     expect(await screen.findByText(SEARCH.copy.notSearched)).toBeInTheDocument();
     await user.click(screen.getByTestId('all-chats-past'));
-    expect(screen.getByTestId('all-chats-past')).toHaveTextContent(ALL_CHATS.copy.pastChats);
+    expect(screen.getByTestId('all-chats-past')).toHaveTextContent(PROJECTS_PAGE.chatFilters.saved);
     expect(store.getState()).toMatchObject({ view: 'projects', projectsTab: 'past' });
   });
 });

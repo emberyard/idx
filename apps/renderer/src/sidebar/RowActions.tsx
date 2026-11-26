@@ -1,4 +1,4 @@
-import { Ellipsis, ListFilter, Plus } from 'lucide-react';
+import { Ellipsis, MessagesSquare, Plus } from 'lucide-react';
 import type { DragEvent, MouseEvent, Ref } from 'react';
 import { cn } from '../lib/cn';
 import { CHAT_DRAG_MIME } from '../store/columns';
@@ -17,7 +17,7 @@ export function RowActions({ label, newChat, find, menuOpen, onMenuOpenChange, e
   label: string;
   /** ticket 382: a project row's "+": a new chat in it (on hover and focus, so it is not repeated under every project). */
   newChat?: { label: string; keys?: string | undefined; run: () => void } | undefined;
-  /** ticket 1264: an open project group's filter: its chats on the All chats page (search, filters, select many). */
+  /** ticket 1264: an open project group's button: all its chats on the All chats page (search, filters, select many); the same chat-list icon as the All chats page. */
   find?: { label: string; run: () => void } | undefined;
   menuOpen: boolean;
   onMenuOpenChange(open: boolean): void;
@@ -33,7 +33,7 @@ export function RowActions({ label, newChat, find, menuOpen, onMenuOpenChange, e
       {...(inRow ? { 'data-reveal': undefined } : {})}>
       {find ? (
         <Tooltip label={find.label}>
-          <IconButton label={find.label} size="xs" variant="quiet" data-row-find onClick={find.run}><ListFilter /></IconButton>
+          <IconButton label={find.label} size="xs" variant="quiet" data-row-find onClick={find.run}><MessagesSquare /></IconButton>
         </Tooltip>
       ) : null}
       {newChat ? (

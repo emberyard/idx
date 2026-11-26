@@ -4739,6 +4739,12 @@ export const ALL_CHATS = {
     empty: 'No chats yet',
     emptyHint: 'Start one with New chat.',
     emptyFilter: (what: string): string => `No ${what.toLowerCase()} chats`,
+    /** ticket 1504: the empty state names the filter that emptied it (`what` is a tab word, or null for All; `scope` is the project and agent). */
+    emptyIn: (what: string | null, scope: string): string => (what ? `No ${what.toLowerCase()} chats in ${scope}` : `No chats in ${scope}`),
+    /** ticket 1504: the header count says what it counts when a project or agent filter is on ("3 chats in w2-rc"). */
+    scopeIn: (summary: string, scope: string): string => summary.replace(/^(\d[\d,]* chats?)/, `$1 in ${scope}`),
+    showAll: 'Show all chats',
+    removeFilter: (name: string): string => `Remove filter ${name}`,
     noMatch: (q: string): string => `No chat matches \u201c${q}\u201d`,
     /** IDX-1497: chats the agents saved outside the app (a terminal, other apps) live on Projects ▸ Past chats; this page lists the app's own. */
     pastChats: 'Chats from terminals and other apps',
@@ -4777,7 +4783,6 @@ export const ALL_CHATS = {
     viewAll: 'View all chats',
     viewAllIn: (project: string): string => `View all chats in ${project}`,
     showMore: 'Show more',
-    findInProject: (project: string): string => `Find a chat in ${project}`,
     newChatIn: (project: string): string => `New chat in ${project}`,
     pinnedGroup: 'Pinned',
     /** The sidebar's list of chats that belong to no project. */
