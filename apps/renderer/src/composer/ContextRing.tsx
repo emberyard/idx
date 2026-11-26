@@ -5,7 +5,7 @@ import type { Message } from '../host/rpc';
 import { Popover } from '../chat/ChatStatus';
 import { sliceLabel } from '../chat/ContextMapView';
 import { chatCli } from '../chat/cliFeatures';
-import { latestContext } from '../chat/timeline';
+import { contextUpdating, latestContext } from '../chat/timeline';
 import { useIsAntigravityChat } from '../antigravity/AntigravityChat';
 import type { ContextMap } from '../host/rpc';
 import { errorMessage } from '../lib/useAsync';
@@ -45,6 +45,7 @@ export function ContextRing({ sessionId: given }: { sessionId: string | null }) 
   // A new chat has no id yet: the ring is still there, empty.
   const sessionId = given ?? '';
   const ctx = useIdx((s) => latestContext(s.messages[sessionId] ?? EMPTY_MESSAGES));
+  const updating = useIdx((s) => contextUpdating(s.messages[sessionId] ?? EMPTY_MESSAGES));
   const kind = useIdx((s) => s.sessions[sessionId]?.kind);
   const compacting = useIdx((s) => s.activity[sessionId]?.kind === 'compacting');
   const cli = chatCli(kind, useIsAntigravityChat(sessionId));
@@ -62,7 +63,7 @@ export function ContextRing({ sessionId: given }: { sessionId: string | null }) 
   const level = full ? ACCOUNTS.copy.meterFull : near ? ACCOUNTS.copy.meterNear : null;
   const used = known ? formatTokens(ctx.usedTokens) : '';
   const max = known ? formatTokens(ctx.maxTokens) : '';
-  const tip = known ? CONTEXT_RING.tooltip(used, max) + (level ? ` · ${level}` : '') : cliNeverReports ? CONTEXT_RING.notReportedTip : CONTEXT_RING.emptyTip;
+  const tip = known ? CONTEXT_RING.tooltip(used, max) + (level ? ` · ${level}` : '') : updating ? CONTEXT_RING.updatingTip : cliNeverReports ? CONTEXT_RING.notReportedTip : CONTEXT_RING.emptyTip;
   const title = known ? CONTEXT_RING.title(used, max) + (level ? ` · ${level}` : '') : CONTEXT_RING.unknownTitle;
   return (
     <>
@@ -71,7 +72,7 @@ export function ContextRing({ sessionId: given }: { sessionId: string | null }) 
         ref={anchor}
         type="button"
         data-testid="context-ring"
-        data-tone={known ? (near ? 'near' : 'calm') : 'unknown'}
+        data-tone={known ? (full ? 'reached' : near ? 'near' : 'calm') : updating ? 'updating' : 'unknown'}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={tip}
@@ -98,7 +99,9 @@ export function ContextRing({ sessionId: given }: { sessionId: string | null }) 
       <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} label={title} side="top" align="start">
         <div data-testid="context-ring-panel" className="flex flex-col gap-2 p-2">
           <p className="text-sm font-medium text-foreground">{title}</p>
-          {known ? <Meter label={CONTEXT_RING.bar} value={Math.round(pct)} /> : (
+          {known ? <Meter label={CONTEXT_RING.bar} value={Math.round(pct)} tone={full ? 'reached' : near ? 'near' : 'ok'} /> : updating ? (
+            <p data-testid="context-ring-updating" className="text-sm text-muted-foreground">{CONTEXT_RING.updatingNote}</p>
+          ) : (
             <p data-testid="context-ring-unknown" className="text-sm text-muted-foreground">
               {never && cli ? CONTEXT_MAP.cli[cli].note : CONTEXT_RING.waiting(cli ? AGENT_CHOICE_LABEL[cli] : AGENT_CHOICE_LABEL.claude)}
             </p>

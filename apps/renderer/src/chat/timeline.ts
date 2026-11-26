@@ -918,12 +918,17 @@ export function chatTasks(messages: readonly Message[]): TaskPart[] {
 }
 
 type ContextPart = Extract<Part, { type: 'context' }>;
-const contextHit = new WeakMap<Message, { len: number; prev: Message | undefined; last: Message; ctx: ContextPart | null }>();
+interface ContextRead { ctx: ContextPart | null; updating: boolean }
+const contextHit = new WeakMap<Message, { len: number; prev: Message | undefined; last: Message; read: ContextRead }>();
 const usableContext = (p: Part): p is ContextPart => p.type === 'context' && Number.isFinite(p.usedTokens) && Number.isFinite(p.maxTokens) && Number.isFinite(p.percentage);
-const hasContext = (m: Message | undefined): boolean => !!m && m.parts.some(usableContext);
+const isCompactNotice = (p: Part): boolean => p.type === 'notice' && p.kind === 'compact';
+const hasContext = (m: Message | undefined): boolean => !!m && m.parts.some((p) => usableContext(p) || isCompactNotice(p));
 
-/** ticket 62: the newest context-window reading, if any. */
-export function latestContext(messages: readonly Message[]): ContextPart | null {
+/**
+ * The one reading of how full the window is. A reading older than the newest compaction describes a window that no longer exists, so it is
+ * dropped: `ctx` is null and `updating` is true until the CLI reports a reading after the compaction. Never the old figure, never 0.
+ */
+function contextRead(messages: readonly Message[]): ContextRead {
   const head = messages[0];
   const last = messages[messages.length - 1];
   const len = messages.length;
@@ -931,17 +936,29 @@ export function latestContext(messages: readonly Message[]): ContextPart | null 
   const hit = head ? contextHit.get(head) : undefined;
   // A streamed token replaces the last message. A context reading arrives on its own row.
   if (head && hit && last && hit.len === len && prev === hit.prev && (hit.last === last || (!hasContext(hit.last) && !hasContext(last)))) {
-    if (hit.last !== last) contextHit.set(head, { len, prev, last, ctx: hit.ctx });
-    return hit.ctx;
+    if (hit.last !== last) contextHit.set(head, { len, prev, last, read: hit.read });
+    return hit.read;
   }
-  let ctx: ContextPart | null = null;
+  let read: ContextRead = { ctx: null, updating: false };
   for (let i = messages.length - 1; i >= 0; i--) {
+    const parts = messages[i]?.parts ?? [];
     // ticket 80: a reading without usable numbers is skipped (the meter shows the previous one).
-    const c = messages[i]?.parts.find(usableContext);
-    if (c) { ctx = c; break; }
+    const c = parts.find(usableContext);
+    if (c) { read = { ctx: c, updating: false }; break; }
+    if (parts.some(isCompactNotice)) { read = { ctx: null, updating: true }; break; }
   }
-  if (head && last) contextHit.set(head, { len, prev, last, ctx });
-  return ctx;
+  if (head && last) contextHit.set(head, { len, prev, last, read });
+  return read;
+}
+
+/** ticket 62: the newest context-window reading, if any. Null right after a compaction, until the CLI reports again. */
+export function latestContext(messages: readonly Message[]): ContextPart | null {
+  return contextRead(messages).ctx;
+}
+
+/** True from a compaction until the first reading after it: every place says "updating" instead of a number. */
+export function contextUpdating(messages: readonly Message[]): boolean {
+  return contextRead(messages).updating;
 }
 
 const limitHit = new WeakMap<Message, { len: number; prev: Message | undefined; last: Message; notice: NoticePart | null }>();

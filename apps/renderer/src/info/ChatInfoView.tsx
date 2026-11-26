@@ -13,7 +13,7 @@ import { accountTag, agentNameOf, withAccount } from '../accounts/shortName';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
 import { useBranchBadge, shortBranch, isOwnCopyBranch } from '../chat/branchBadge';
 import { copyText } from '../lib/clipboard';
-import { latestContext, latestLimit } from '../chat/timeline';
+import { contextUpdating, latestContext, latestLimit } from '../chat/timeline';
 import { detailsMemory } from '../details/detailsMemory';
 import { allCalls, chatFiles, editedPath } from '../details/itemKinds';
 import { useChatTimeline } from '../details/useChatItems';
@@ -305,8 +305,11 @@ function ContextBlock({ sessionId }: { sessionId: string }) {
   const { key, name } = useChatCli(sessionId);
   const level = key ? CONTEXT_MAP.cli[key]?.level ?? 'none' : 'none';
   const total = useIdx((s) => latestContext(s.messages[sessionId] ?? EMPTY_MESSAGES));
-  // Read again after every new reading from a reply (the breakdown changes with each turn).
-  const { map } = useContextMap(sessionId, level === 'breakdown', total);
+  const updating = useIdx((s) => contextUpdating(s.messages[sessionId] ?? EMPTY_MESSAGES));
+  // Read again after every new reading from a reply (the breakdown changes with each turn). While the figure is updating after a compaction,
+  // the live breakdown is not shown either: every place shows the same one figure, or says it is updating.
+  const { map: liveMap } = useContextMap(sessionId, level === 'breakdown', total);
+  const map = updating ? null : liveMap;
   const store = useIdxStore();
   // The estimate is worked out when a new reading arrives, not on every streamed token.
   const view = useMemo(() => {
@@ -338,7 +341,7 @@ function ContextBlock({ sessionId }: { sessionId: string }) {
             </ul>
           ) : null}
         </div>
-      ) : <p className="type-meta text-subtle-foreground">{level === 'none' ? CHAT_INFO.context.notReported(name) : CHAT_INFO.context.noReadingYet}</p>}
+      ) : <p data-testid="info-context-empty" className="type-meta text-subtle-foreground">{level === 'none' ? CHAT_INFO.context.notReported(name) : updating ? CHAT_INFO.context.updating : CHAT_INFO.context.noReadingYet}</p>}
     </Block>
   );
 }
@@ -374,7 +377,9 @@ function ContextSection({ sessionId }: { sessionId: string }) {
   const { key } = useChatCli(sessionId);
   const level = key ? CONTEXT_MAP.cli[key]?.level ?? 'none' : 'none';
   const total = useIdx((s) => latestContext(s.messages[sessionId] ?? EMPTY_MESSAGES));
-  const { map, error, reading, reload } = useContextMap(sessionId, level === 'breakdown', total);
+  const updating = useIdx((s) => contextUpdating(s.messages[sessionId] ?? EMPTY_MESSAGES));
+  const { map: liveMap, error, reading, reload } = useContextMap(sessionId, level === 'breakdown', total);
+  const map = updating ? null : liveMap;
   const view = useMemo(() => contextView(map, total, level), [map, total, level]);
   if (view.groups.length === 0) return null;
   const action = (
