@@ -228,7 +228,7 @@ describe('IDX-932 CLI control surface (host side)', () => {
       expect(a.accounts).toEqual([expect.objectContaining({ id: 'personal', label: 'Personal', cli: 'claude', billedPerToken: false, signedIn: 'signed-in', usage: [{ window: 'week', percent: 40, resetsAt: null, status: null }] })]);
       expect(JSON.stringify(a)).not.toContain('ANTHROPIC_API_KEY');
       expect(JSON.stringify(a)).not.toContain('SECRET');
-      expect(await ok(r.bridge.call('idx_alerts_get', {}))).toMatchObject({ mac: { notifyAttention: true, notifySound: false }, phones: [{ deviceId: 'ph1', enabled: true }] });
+      expect(await ok(r.bridge.call('idx_alerts_get', {}))).toMatchObject({ mac: { notifyAttention: true, notifySound: false, notifyFinished: false }, phones: [{ deviceId: 'ph1', enabled: true }] });
     });
 
     it('idx_approvals_list: what is waiting; what it asks only with "Chat titles and text", and secrets in it are masked', async () => {
