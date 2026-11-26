@@ -1079,7 +1079,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   });
   sessions.pastChatsOn = () => recall.toolsOn();
   sessions.pastChats = (sessionId) => recall.toolsFor(sessionId, () => { try { return sessions.get(sessionId).providerSessionId ?? undefined; } catch { return undefined; } });
-  const outputs = new OutputsService({ db, dataDir: paths.root, now, log });
+  const outputs = new OutputsService({ db, dataDir: paths.root, now, log, folderOf: (id) => sessions.folderOf(id) });
   const library = new LibrarySearch({ db, sessions, recall, outputs, outside, log });
   sessions.whenChatText = () => { recall.poke(); };
   sessions.keepOutputs = (sessionId, projectId, title, roots, files) => { outputs.keep(sessionId, projectId, title, roots, files); };

@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { basename, isAbsolute, join, resolve, sep } from 'node:path';
+import { closeSync, constants as fsConstants, copyFileSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import type { Stats } from 'node:fs';
+import { basename, extname, isAbsolute, join, resolve, sep } from 'node:path';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { scrubSecrets } from '@idx/protocol/config-recall';
 import { OUTPUTS, outputContinueText, outputKind, outputMime, type OutputKind } from '@idx/protocol/config-search';
@@ -39,6 +40,8 @@ export class OutputsService {
     log: (m: string, e?: unknown) => void;
     /** Tests only: what opens a file. Default is macOS `open`. */
     opener?: ((path: string) => Promise<void>) | undefined;
+    /** IDX-1420: the chat's folders now, so a click re-checks that the file is still inside them. Unknown = open the kept copy. */
+    folderOf?: ((sessionId: string) => { roots: string[] } | undefined) | undefined;
   }) {}
 
   /** Copy each allowed file that sits inside one of `roots`. Never throws. */
@@ -137,8 +140,12 @@ export class OutputsService {
 
   async open(id: string): Promise<{ ok: true }> {
     // IDX-1411: the desktop's open guard does not see this path. A link named report.html that points at a script would be handed to the OS
-    // as that script (Terminal runs an executable one). Resolve every link; open only a real document with no execute bit.
-    const path = this.openable(this.livingPath(id));
+    // as that script (Terminal runs an executable one). Resolve every link; open only a real document.
+    // IDX-1420: the source is re-checked against the chat's folders at the click (a file can become a link out of the folder after it was
+    // kept); with the folders unknown, the kept copy is opened. A document with an execute bit (every file on exFAT or from some zips) opens
+    // as a private copy without it, instead of being refused.
+    const row = this.row(id);
+    const path = this.openable(row);
     const opener = this.d.opener ?? ((p: string) => new Promise<void>((resolvePromise, reject) => { execFile('open', [p], (err) => (err ? reject(err) : resolvePromise())); }));
     await opener(path);
     return { ok: true };
@@ -151,14 +158,52 @@ export class OutputsService {
     return { projectId: row.project_id, name: row.name, text: outputContinueText(row.name, path, (row.excerpt ?? '').slice(0, OUTPUTS.continueExcerpt)) };
   }
 
-  /** The path with every link resolved, when it is a regular, non-executable file of an output kind; else a Conflict. */
-  private openable(path: string): string {
-    let real: string;
-    let mode: number;
-    let isFile: boolean;
-    try { real = realpathSync(path); const st = statSync(real); mode = st.mode; isFile = st.isFile(); } catch { throw new RpcError(RpcErrorCode.NotFound, OUTPUTS.copy.missing); }
-    if (!isFile || (mode & 0o111) !== 0 || outputKind(basename(real)) === null) throw new RpcError(RpcErrorCode.Conflict, OUTPUTS.copy.refusedOpen);
-    return real;
+  /**
+   * What to hand the OS for this output: the real source when it is still a regular document inside the chat's folders, else the kept copy
+   * inside the data folder; a file with an execute bit is replaced by a private copy without it. Anything else is a Conflict / NotFound.
+   */
+  private openable(row: OutputRow): string {
+    const roots = this.d.folderOf ? this.d.folderOf(row.session_id)?.roots : undefined;
+    const keptDir = join(this.d.dataDir, OUTPUTS.dirName);
+    let real: string | null = null;
+    if (existsSync(row.source_path)) {
+      // No folders known (tests and older callers without folderOf keep the old behaviour of trusting the resolved source).
+      real = roots && roots.length > 0 ? realInside(roots, row.source_path) : this.d.folderOf ? null : safeReal(row.source_path);
+      if (real === null && !existsSync(row.copy_path)) throw new RpcError(RpcErrorCode.Conflict, OUTPUTS.copy.refusedOpen);
+    }
+    if (real === null) {
+      if (!existsSync(row.copy_path)) throw new RpcError(RpcErrorCode.NotFound, OUTPUTS.copy.missing);
+      real = realInside([keptDir], row.copy_path);
+      if (real === null) throw new RpcError(RpcErrorCode.Conflict, OUTPUTS.copy.refusedOpen);
+    }
+    let st: Stats;
+    try { st = statSync(real); } catch { throw new RpcError(RpcErrorCode.NotFound, OUTPUTS.copy.missing); }
+    if (!st.isFile() || outputKind(basename(real)) === null) throw new RpcError(RpcErrorCode.Conflict, OUTPUTS.copy.refusedOpen);
+    if ((st.mode & 0o111) === 0) return real;
+    return this.privateCopy(row, real, st);
+  }
+
+  /** A copy without an execute bit in the data folder, read through a descriptor that refuses a link and must be the file just checked. */
+  private privateCopy(row: OutputRow, real: string, checked: Stats): string {
+    if (checked.size > OUTPUTS.maxBytes) throw new RpcError(RpcErrorCode.Conflict, OUTPUTS.copy.refusedOpen);
+    let fd: number;
+    try { fd = openSync(real, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW); } catch { throw new RpcError(RpcErrorCode.Conflict, OUTPUTS.copy.refusedOpen); }
+    let bytes: Buffer;
+    try {
+      const st = fstatSync(fd);
+      if (!st.isFile() || st.ino !== checked.ino || st.dev !== checked.dev || st.size > OUTPUTS.maxBytes) throw new RpcError(RpcErrorCode.Conflict, OUTPUTS.copy.refusedOpen);
+      bytes = Buffer.alloc(st.size);
+      let off = 0;
+      while (off < st.size) { const n = readSync(fd, bytes, off, st.size - off, off); if (n <= 0) break; off += n; }
+      bytes = bytes.subarray(0, off);
+    } finally { closeSync(fd); }
+    const dir = join(this.d.dataDir, OUTPUTS.dirName, row.id, 'open');
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const out = join(dir, safeName(basename(real)));
+    const tmp = `${out}.${process.pid}.tmp`;
+    writeFileSync(tmp, bytes, { mode: 0o600 });
+    renameSync(tmp, out);
+    return out;
   }
 
   private livingPath(id: string): string {
@@ -194,7 +239,7 @@ export class OutputsService {
     const id = createHash('sha1').update(`${sessionId}\0${abs}`).digest('hex');
     const prev = this.d.db.prepare('SELECT source_mtime, copy_path FROM chat_outputs WHERE session_id = ? AND source_path = ?').get(sessionId, abs) as { source_mtime: number | null; copy_path: string } | undefined;
     if (prev && prev.source_mtime === st.mtimeMs && existsSync(prev.copy_path)) return;
-    const safe = basename(abs).replace(/[^\w.\- ]+/g, '_').slice(0, 120) || 'file';
+    const safe = safeName(basename(abs));
     const dir = join(this.d.dataDir, OUTPUTS.dirName, id);
     mkdirSync(dir, { recursive: true });
     const copy = join(dir, safe);
@@ -210,6 +255,18 @@ export class OutputsService {
         kind, bytes: st.size, copy_path: copy, excerpt, source_mtime: st.mtimeMs, created_at: this.d.now(),
       });
   }
+}
+
+/** IDX-1420: a file-system-safe name of at most 120 characters that keeps its extension (the kind and the app that opens it come from it). */
+export function safeName(name: string): string {
+  const clean = name.replace(/[^\w.\- ]+/g, '_');
+  const ext = extname(clean).slice(0, 16);
+  const stem = clean.slice(0, clean.length - extname(clean).length);
+  return `${stem.slice(0, 120 - ext.length)}${ext}` || 'file';
+}
+
+function safeReal(file: string): string | null {
+  try { return realpathSync(file); } catch { return null; }
 }
 
 /** `file` with every link resolved when it lies inside one of `roots` (also resolved); else null. */
