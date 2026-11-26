@@ -180,7 +180,14 @@ export const TOOLBOX_COMPAT = {
   /** IDX-1477: limits for tb_run_with_secret. */
   /** How long a secret tool waits for the person's Allow / Never before it gives up. */
   secretWaitMs: 120_000,
-  runSecret: { maxNames: 8, commandMax: 4000, timeoutMs: 60_000, outputChars: 20_000, maxBuffer: 1_000_000 },
+  runSecret: {
+    maxNames: 8, commandMax: 4000, timeoutMs: 60_000, outputChars: 20_000, maxBuffer: 1_000_000,
+    /** A value shorter than this is not looked for in the output (it would match ordinary text); the result says so. */
+    minMaskChars: 4,
+    /** Names a secret may not be passed as: they change how the shell or the programs it starts behave. */
+    reservedEnv: ['PATH', 'HOME', 'TMPDIR', 'LANG', 'SHELL', 'USER', 'LOGNAME', 'PWD', 'OLDPWD', 'IFS', 'ENV', 'BASH_ENV', 'CDPATH', 'PS4', 'SHELLOPTS', 'BASHOPTS', 'NODE_OPTIONS', 'PYTHONPATH', 'PYTHONSTARTUP', 'PERL5OPT', 'RUBYOPT', 'GIT_SSH_COMMAND', 'ZDOTDIR'] as readonly string[],
+    reservedPrefixes: ['LD_', 'DYLD_', 'LC_', 'IDX_'] as readonly string[],
+  },
   /** IDX-1477: what the agent sees for the two secret tools. */
   tools: {
     secretTitle: 'Check a secret',
@@ -216,7 +223,11 @@ export const TOOLBOX_COMPAT = {
     powersCommand: 'Runs a local command',
     powersNetwork: 'Reaches the network',
     powersFiles: 'Can read files you can read',
-    secretAsk: (agent: string, name: string): string => `${agent} is asking to use the secret ${name}.`,
+    secretAsk: (agent: string, name: string): string => `${agent} is asking to check that the secret ${name} exists. The value is not shown to it.`,
+    /** IDX-1477: one card for every secret a tb_run_with_secret call names, with the exact command. */
+    runAsk: (agent: string, names: readonly string[]): string => `${agent} wants to run this command with the secret${names.length === 1 ? '' : 's'} ${names.join(', ')} in its environment:`,
+    /** IDX-1477: the person's own Bypass holds (Settings > Trust) matched this command, so a stored Always does not skip the card. */
+    runHeld: (reason: string): string => `Held by your Bypass rules: ${reason}`,
     allowChat: 'Allow in this chat',
     allowAlways: 'Always',
     allowNever: 'Never',
@@ -229,6 +240,11 @@ export const TOOLBOX_COMPAT = {
     runNeedsNames: (max: number): string => `Give 1 to ${max} secret names.`,
     runNoFolder: 'This chat has no folder to run a command in.',
     runTimedOut: (seconds: number): string => `The command was stopped after ${seconds} seconds.`,
+    runTooMuch: (bytes: number): string => `The command was stopped: it printed more than ${Math.round(bytes / 1000)} KB.`,
+    runCut: (chars: number): string => `Output cut to the first ${chars} characters.`,
+    runReserved: (name: string): string => `The secret name ${name} would replace a system variable. Use another name.`,
+    runShort: (name: string): string => `The secret ${name} is shorter than 4 characters, so it cannot be hidden in the output.`,
+    runStartFailed: 'The command could not start.',
     runExit: (code: number | string): string => `Exit code ${code}.`,
     runMasked: 'A secret value in the output was replaced with •••.',
     /** IDX-1477: the per-store switch that lets tb_secret return the value as text (off by default). */

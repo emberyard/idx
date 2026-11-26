@@ -349,7 +349,14 @@ function Asks({ status, onDecide }: { status: ToolboxStatus; onDecide(id: string
     <>
       {status.asks.map((ask) => (
         <div key={ask.id} className="flex flex-col gap-2 border-b border-border px-3 py-3">
-          <p className="text-sm text-attn-text">{TOOLBOX_COMPAT.copy.secretAsk(ask.agentName, ask.secret)}</p>
+          {/* IDX-1477: a run card names every secret and shows the exact command. */}
+          {ask.kind === 'run' ? (
+            <>
+              <p className="text-sm text-attn-text">{TOOLBOX_COMPAT.copy.runAsk(ask.agentName, ask.names ?? [ask.secret])}</p>
+              <code data-toolbox-ask-command className="min-w-0 type-code break-all whitespace-pre-wrap text-foreground">{ask.command}</code>
+              {ask.held ? <p className="type-meta text-muted-foreground">{TOOLBOX_COMPAT.copy.runHeld(ask.held)}</p> : null}
+            </>
+          ) : <p className="text-sm text-attn-text">{TOOLBOX_COMPAT.copy.secretAsk(ask.agentName, ask.secret)}</p>}
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="primary" onClick={() => onDecide(ask.id, 'chat')}>{TOOLBOX_COMPAT.copy.allowChat}</Button>
             <Button size="sm" variant="secondary" onClick={() => onDecide(ask.id, 'always')}>{TOOLBOX_COMPAT.copy.allowAlways}</Button>

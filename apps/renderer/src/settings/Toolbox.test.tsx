@@ -52,6 +52,15 @@ describe('Toolbox on Connections', () => {
     expect(sent).toEqual([{ id: 'v', secretValues: true }]);
   });
 
+  it('IDX-1477: a run card names every secret and shows the exact command and the Bypass rule that held it', async () => {
+    const ask = { id: 'a1', agent: 'claude', agentName: 'Claude', secret: 'GITHUB, NPM', chatId: 'c1', kind: 'run' as const, names: ['GITHUB', 'NPM'], command: 'npm publish --tag next', held: 'Publishes or deploys' };
+    const client = createFakeHost({ 'toolbox.status': () => ({ ...empty, asks: [ask] }) });
+    renderWithIdx(<ToolboxCard />, { client });
+    expect(await screen.findByText(TOOLBOX_COMPAT.copy.runAsk('Claude', ['GITHUB', 'NPM']))).toBeInTheDocument();
+    expect(document.querySelector('[data-toolbox-ask-command]')).toHaveTextContent('npm publish --tag next');
+    expect(screen.getByText(TOOLBOX_COMPAT.copy.runHeld('Publishes or deploys'))).toBeInTheDocument();
+  });
+
   it('ticket 1327: the warning mark and colour are only on an item that carries a risk; waiting for a first OK is not one', async () => {
     const plain = { ...row, id: 'a', name: 'Tickets', trusted: false, confirm: 'Confirm this tool server once before an agent can use it.', powers: ['Runs a local command'] };
     const risky = { ...row, id: 'b', name: 'Scraper', trusted: false, confirm: 'Confirm this tool server once before an agent can use it.', unpinned: 'This package has no version, so a later change cannot be seen.' };

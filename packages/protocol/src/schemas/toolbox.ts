@@ -79,7 +79,11 @@ export const ToolboxStatus = z.object({
     })),
   })).optional(),
   activity: z.array(z.object({ at: z.number(), agent: z.string(), tool: z.string(), item: z.string() })).optional(),
-  asks: z.array(z.object({ id: z.string(), agent: z.string(), agentName: z.string(), secret: z.string(), chatId: z.string() })).optional(),
+  /** IDX-1477: `kind` run = a tb_run_with_secret card (all its `names` and the exact `command`); `held` = the person's Bypass rule that matched it. */
+  asks: z.array(z.object({
+    id: z.string(), agent: z.string(), agentName: z.string(), secret: z.string(), chatId: z.string(),
+    kind: z.enum(['check', 'run']).optional(), names: z.array(z.string()).optional(), command: z.string().optional(), held: z.string().optional(),
+  })).optional(),
   canTrustImported: z.boolean().optional(),
 });
 export type ToolboxStatus = z.infer<typeof ToolboxStatus>;

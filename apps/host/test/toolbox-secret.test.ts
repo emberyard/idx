@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,7 +31,7 @@ function rig(over: Partial<ConstructorParameters<typeof ToolboxService>[0]> = {}
   const logs: string[] = [];
   const box = new ToolboxService({
     dataDir: data, home, projects: { list: () => [] }, secrets, quiet, now: () => 1, log: (m) => { logs.push(m); }, controlOn: () => false,
-    sessions: { get: (id) => ({ id, kind: 'claude', projectId: 'p' }) },
+    sessions: { get: (id) => ({ id, kind: 'claude', projectId: id.startsWith('q') ? 'q' : 'p' }) },
     cwdFor: () => work,
     secretWaitMs: 2000,
     ...over,
@@ -138,5 +138,118 @@ describe('IDX-1477: a secret value never reaches tool text', () => {
     const { tools } = await box.bridge({ caller: 'chat-1' });
     expect(tools.find((t) => t.name === TOOLBOX_COMPAT.secretTool)).toMatchObject({ args: 'secret', readOnly: true });
     expect(tools.find((t) => t.name === TOOLBOX_COMPAT.runSecretTool)).toMatchObject({ args: 'runSecret', readOnly: false });
+  });
+
+  it('one card for every name of a run, with the exact command; a check grant never allows a run', async () => {
+    const { box } = rig();
+    await withStore(box);
+    const check = box.handle(TOOLBOX_COMPAT.secretTool, { name: 'GITHUB' }, 'chat-1');
+    await answer(box, 'GITHUB', 'always');
+    expect((await check).isError).toBe(false);
+    const run = box.handle(TOOLBOX_COMPAT.runSecretTool, { command: 'echo hi', names: ['GITHUB', 'OTHER'] }, 'chat-1');
+    await answer(box, 'GITHUB, OTHER', 'chat');
+    const asks = box.status().asks ?? [];
+    expect(asks).toHaveLength(0);
+    expect((await run).text).toContain('hi');
+    // The card that was shown: exactly one, both names, the command as typed.
+    const again = box.handle(TOOLBOX_COMPAT.runSecretTool, { command: 'echo two', names: ['GITHUB', 'THIRD'] }, 'chat-1');
+    let shown: NonNullable<ReturnType<ToolboxService['status']>['asks']> = [];
+    for (let i = 0; i < 50 && shown.length === 0; i++) { shown = box.status().asks ?? []; await new Promise((r) => setTimeout(r, 10)); }
+    expect(shown).toHaveLength(1);
+    expect(shown[0]).toMatchObject({ kind: 'run', names: ['GITHUB', 'THIRD'], command: 'echo two' });
+    box.secretDecide(shown[0]!.id, 'never');
+    expect(await again).toEqual({ text: TOOLBOX_COMPAT.copy.secretRefused, isError: true });
+  });
+
+  it('a run allowed Always in one project is asked again in another', async () => {
+    const { box } = rig();
+    await withStore(box);
+    const first = box.handle(TOOLBOX_COMPAT.runSecretTool, { command: 'true', names: ['GITHUB'] }, 'chat-1');
+    await answer(box, 'GITHUB', 'always');
+    expect((await first).isError).toBe(false);
+    expect((await box.handle(TOOLBOX_COMPAT.runSecretTool, { command: 'true', names: ['GITHUB'] }, 'chat-2')).isError).toBe(false);
+    const other = box.handle(TOOLBOX_COMPAT.runSecretTool, { command: 'true', names: ['GITHUB'] }, 'q-chat');
+    await answer(box, 'GITHUB', 'never');
+    expect((await other).isError).toBe(true);
+  });
+
+  it('a command the person chose to hold in Bypass shows the card even with Always; with nothing held nothing extra is asked', async () => {
+    const judged: string[] = [];
+    const { box } = rig({ judgeCommand: (command) => { judged.push(command); return command.includes('deploy') ? { held: true, reason: 'Publishes or deploys' } : { held: false, reason: '' }; } });
+    await withStore(box);
+    const first = box.handle(TOOLBOX_COMPAT.runSecretTool, { command: 'echo ok', names: ['GITHUB'] }, 'chat-1');
+    await answer(box, 'GITHUB', 'always');
+    await first;
+    expect((await box.handle(TOOLBOX_COMPAT.runSecretTool, { command: 'echo ok', names: ['GITHUB'] }, 'chat-1')).isError).toBe(false);
+    const held = box.handle(TOOLBOX_COMPAT.runSecretTool, { command: 'npm run deploy', names: ['GITHUB'] }, 'chat-1');
+    let asks: NonNullable<ReturnType<ToolboxService['status']>['asks']> = [];
+    for (let i = 0; i < 50 && asks.length === 0; i++) { asks = box.status().asks ?? []; await new Promise((r) => setTimeout(r, 10)); }
+    expect(asks[0]).toMatchObject({ kind: 'run', held: 'Publishes or deploys' });
+    box.secretDecide(asks[0]!.id, 'never');
+    expect((await held).isError).toBe(true);
+    expect(judged).toContain('npm run deploy');
+  });
+
+  it('an Allow given after the card timed out finds no card and runs nothing', async () => {
+    const { box, work } = rig({ secretWaitMs: 50 });
+    await withStore(box);
+    const marker = join(work, 'late');
+    const pending = box.handle(TOOLBOX_COMPAT.runSecretTool, { command: `touch ${marker}`, names: ['GITHUB'] }, 'chat-1');
+    const id = box.status().asks?.[0]?.id;
+    expect(await pending).toEqual({ text: TOOLBOX_COMPAT.copy.secretRefused, isError: true });
+    expect(() => box.secretDecide(id ?? 'none', 'chat')).toThrow();
+    expect(existsSync(marker)).toBe(false);
+  });
+
+  it('a time-out kills the whole process group, and a child left running after the command ends is killed too', async () => {
+    const { box } = rig({ runTimeoutMs: 600 });
+    await withStore(box);
+    const slow = box.handle(TOOLBOX_COMPAT.runSecretTool, { command: 'sleep 30 & echo pid=$!; sleep 30', names: ['GITHUB'] }, 'chat-1');
+    await answer(box, 'GITHUB', 'always');
+    const timed = await slow;
+    expect(timed.isError).toBe(true);
+    expect(timed.text).toContain(TOOLBOX_COMPAT.copy.runTimedOut(1));
+    const left = await box.handle(TOOLBOX_COMPAT.runSecretTool, { command: 'sleep 30 & echo pid=$!', names: ['GITHUB'] }, 'chat-1');
+    expect(left.isError).toBe(false);
+    await new Promise((r) => setTimeout(r, 200));
+    for (const r of [timed, left]) {
+      const pid = Number(/pid=(\d+)/.exec(r.text)?.[1]);
+      expect(pid).toBeGreaterThan(0);
+      expect(() => process.kill(pid, 0)).toThrow();
+    }
+  });
+
+  it('masks first, then cuts: a value across the cut is not half shown', async () => {
+    const { box } = rig();
+    await withStore(box);
+    const pad = TOOLBOX_COMPAT.runSecret.outputChars - 10;
+    const cmd = `${process.execPath} -e "process.stdout.write('x'.repeat(${pad}) + process.env.GITHUB + 'y'.repeat(100))"`;
+    const pending = box.handle(TOOLBOX_COMPAT.runSecretTool, { command: cmd, names: ['GITHUB'] }, 'chat-1');
+    await answer(box, 'GITHUB', 'chat');
+    const result = await pending;
+    expect(result.text).not.toContain(VALUE.slice(0, 10));
+    expect(result.text).toContain(TOOLBOX_COMPAT.copy.runCut(TOOLBOX_COMPAT.runSecret.outputChars));
+  });
+
+  it('too much output says so in its own words', async () => {
+    const { box } = rig();
+    await withStore(box);
+    const cmd = `${process.execPath} -e "process.stdout.write('a'.repeat(${TOOLBOX_COMPAT.runSecret.maxBuffer + 50_000}) + process.env.GITHUB)"`;
+    const pending = box.handle(TOOLBOX_COMPAT.runSecretTool, { command: cmd, names: ['GITHUB'] }, 'chat-1');
+    await answer(box, 'GITHUB', 'chat');
+    const result = await pending;
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain(TOOLBOX_COMPAT.copy.runTooMuch(TOOLBOX_COMPAT.runSecret.maxBuffer));
+    expect(result.text).not.toContain(TOOLBOX_COMPAT.copy.runTimedOut(60));
+  });
+
+  it('refuses a name that would replace a system variable, and says when a value is too short to hide', async () => {
+    const { box } = rig();
+    await withStore(box);
+    expect(await box.handle(TOOLBOX_COMPAT.runSecretTool, { command: 'true', names: ['path'] }, 'chat-1')).toEqual({ text: TOOLBOX_COMPAT.copy.runReserved('path'), isError: true });
+    expect((await box.handle(TOOLBOX_COMPAT.runSecretTool, { command: 'true', names: ['ld_preload'] }, 'chat-1')).text).toBe(TOOLBOX_COMPAT.copy.runReserved('ld_preload'));
+    const pending = box.handle(TOOLBOX_COMPAT.runSecretTool, { command: 'true', names: ['SHORT'] }, 'chat-1');
+    await answer(box, 'SHORT', 'chat');
+    expect((await pending).text).toContain(TOOLBOX_COMPAT.copy.runShort('SHORT'));
   });
 });

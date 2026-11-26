@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { accessSync, constants, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -41,9 +41,17 @@ export interface ToolboxDeps {
   cwdFor?: ((chatId: string) => string | undefined) | undefined;
   /** IDX-1477: runs one shell command with extra environment. Tests pass a fake. The output may hold a value; it is masked before it leaves. */
   runWithEnv?: ((command: string, cwd: string, env: Record<string, string>) => Promise<RunResult>) | undefined;
+  /** IDX-1477: tests shorten tb_run_with_secret's time limit. */
+  runTimeoutMs?: number | undefined;
+  /**
+   * IDX-1477: the person's Bypass rules for a shell command (`ApprovalService.bypassVerdict('Bash', …)`). A command they chose to hold
+   * always shows the card, even with a stored Always. No rule of its own: with nothing chosen to hold, nothing extra is asked.
+   */
+  judgeCommand?: ((command: string, cwd: string) => { held: boolean; reason: string }) | undefined;
 }
 
-interface RunResult { code: number | string; stdout: string; stderr: string; timedOut: boolean }
+/** `output` is stdout then stderr, unmasked (the caller masks it). `stopped`: why the app ended it, if it did. */
+interface RunResult { code: number | string; output: string; stopped: 'timeout' | 'too-much' | 'start-failed' | null }
 
 interface AddInput {
   kind: 'server' | 'skill' | 'command';
@@ -60,7 +68,9 @@ interface AddInput {
   store?: boolean | undefined;
 }
 
-interface SecretAsk { id: string; agent: string; name: string; chatId: string }
+/** One consent card. `check` = tb_secret for one name; `run` = tb_run_with_secret for all its names and the exact command. */
+interface SecretAsk { id: string; kind: 'check' | 'run'; agent: string; names: string[]; chatId: string; projectId: string | null; command?: string | undefined; held?: string | undefined }
+type Decision = 'chat' | 'always' | 'never' | 'timeout';
 
 /**
  * The app's catalogue of tool servers, skills, commands and plugins. One file in the app's data folder.
@@ -71,7 +81,7 @@ export class ToolboxService {
   private problems: string[] = [];
   private readonly pool: UpstreamPool;
   private asks: SecretAsk[] = [];
-  private readonly waiters = new Map<string, (decision: 'chat' | 'always' | 'never' | 'timeout') => void>();
+  private readonly waiters = new Map<string, (decision: Decision) => void>();
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
 
   constructor(private readonly d: ToolboxDeps) {
@@ -236,8 +246,10 @@ export class ToolboxService {
     if (!ask) throw new RpcError(RpcErrorCode.NotFound, TOOLBOX.copy.notFound);
     const cat = this.load();
     cat.grants = { ...(cat.grants ?? {}) };
-    if (decision === 'chat') cat.grants[`${ask.chatId}\0${ask.agent}\0${ask.name}`] = 'chat';
-    else cat.grants[`${ask.agent}\0${ask.name}`] = decision;
+    for (const name of ask.names) {
+      const keys = grantKeys(ask.kind, ask.agent, ask.chatId, ask.projectId, name);
+      cat.grants[decision === 'chat' ? keys.chat : keys.always] = decision;
+    }
     this.save(cat);
     this.asks = this.asks.filter((row) => row.id !== id);
     const timer = this.timers.get(id);
@@ -247,6 +259,7 @@ export class ToolboxService {
     this.waiters.delete(id);
     return this.view(cat);
   }
+
 
   preview(p: { agent: string; scope: 'user' | 'project'; projectId?: string | undefined }): ToolboxPreview {
     return previewNative(this.load().items, p.agent, p.scope, p.projectId, this.native());
@@ -362,13 +375,16 @@ export class ToolboxService {
     return { refusal: waiting ? TOOLBOX_COMPAT.copy.confirmFirst : TOOLBOX_COMPAT.copy.noStore };
   }
 
-  /** The person's Allow for one secret name (a stored grant, else the card). */
-  private async consent(cat: ToolboxCatalogue, agent: string, chatId: string, name: string): Promise<boolean> {
+  /**
+   * IDX-1477: the person's Allow. One card for every name of the call. A stored Never for any name refuses; stored grants for every name
+   * skip the card unless `mustAsk` (the person's own Bypass hold matched the command). A check grant never covers a run.
+   */
+  private async consent(cat: ToolboxCatalogue, ask: Omit<SecretAsk, 'id'>, mustAsk: boolean): Promise<boolean> {
     const grants = cat.grants ?? {};
-    const always = grants[`${agent}\0${name}`];
-    if (always === 'never') return false;
-    if (always === 'always' || grants[`${chatId}\0${agent}\0${name}`] === 'chat') return true;
-    const decision = await this.askSecret(agent, chatId, name);
+    const keys = ask.names.map((name) => grantKeys(ask.kind, ask.agent, ask.chatId, ask.projectId, name));
+    if (keys.some((k) => grants[k.always] === 'never')) return false;
+    if (!mustAsk && keys.every((k) => grants[k.always] === 'always' || grants[k.chat] === 'chat')) return true;
+    const decision = await this.askSecret(ask);
     return decision === 'chat' || decision === 'always';
   }
 
@@ -396,7 +412,7 @@ export class ToolboxService {
     if ('refusal' in found) return { text: found.refusal, isError: true };
     const name = typeof args.name === 'string' ? args.name : '';
     if (!storeArgv('x {name}', name)) return { text: TOOLBOX_COMPAT.copy.secretName, isError: true };
-    if (!(await this.consent(cat, agent, chatId, name))) return { text: TOOLBOX_COMPAT.copy.secretRefused, isError: true };
+    if (!(await this.consent(cat, { kind: 'check', agent, chatId, projectId, names: [name] }, false))) return { text: TOOLBOX_COMPAT.copy.secretRefused, isError: true };
     const value = await this.fetchValue(found.store, name);
     if (value === null) return { text: TOOLBOX_COMPAT.copy.secretEmpty, isError: true };
     this.note(this.load(), agent, TOOLBOX_COMPAT.secretTool, found.store.name);
@@ -405,45 +421,65 @@ export class ToolboxService {
   }
 
   /**
-   * IDX-1477: tb_run_with_secret. Each named secret is asked for, read in the host, put in the command's environment and masked out of
-   * its output. The command runs in the chat's own folder (`cwdFor`) through `/bin/sh -c`.
+   * IDX-1477: tb_run_with_secret. One card names every secret and the exact command; the values are read in the host, put in the
+   * command's environment and masked out of its output. Runs in the chat's own folder (`cwdFor`) through `/bin/sh -c`, in its own
+   * process group, which is ended when the command ends or is stopped.
    */
   private async runWithSecret(cat: ToolboxCatalogue, agent: string, chatId: string, args: Record<string, unknown>, off: readonly string[], projectId: string | null): Promise<{ text: string; isError: boolean }> {
     const found = this.storeFor(cat, agent, off, projectId);
     if ('refusal' in found) return { text: found.refusal, isError: true };
     const limits = TOOLBOX_COMPAT.runSecret;
+    const copy = TOOLBOX_COMPAT.copy;
     const command = typeof args.command === 'string' ? args.command.trim() : '';
-    if (!command || command.length > limits.commandMax) return { text: TOOLBOX_COMPAT.copy.runNeedsCommand, isError: true };
+    if (!command || command.length > limits.commandMax) return { text: copy.runNeedsCommand, isError: true };
     const names = Array.isArray(args.names) ? [...new Set(args.names)] : [];
-    if (names.length === 0 || names.length > limits.maxNames || !names.every((n): n is string => typeof n === 'string')) return { text: TOOLBOX_COMPAT.copy.runNeedsNames(limits.maxNames), isError: true };
-    if (!names.every((n) => storeArgv('x {name}', n))) return { text: TOOLBOX_COMPAT.copy.secretName, isError: true };
+    if (names.length === 0 || names.length > limits.maxNames || !names.every((n): n is string => typeof n === 'string')) return { text: copy.runNeedsNames(limits.maxNames), isError: true };
+    if (!names.every((n) => storeArgv('x {name}', n))) return { text: copy.secretName, isError: true };
     const envNames = names.map(secretEnvName);
-    if (new Set(envNames).size !== envNames.length) return { text: TOOLBOX_COMPAT.copy.secretName, isError: true };
+    if (new Set(envNames).size !== envNames.length) return { text: copy.secretName, isError: true };
+    const reserved = names.find((_, i) => reservedEnvName(envNames[i]!));
+    if (reserved !== undefined) return { text: copy.runReserved(reserved), isError: true };
     const cwd = this.d.cwdFor?.(chatId);
-    if (!cwd) return { text: TOOLBOX_COMPAT.copy.runNoFolder, isError: true };
-    for (const name of names) if (!(await this.consent(cat, agent, chatId, name))) return { text: TOOLBOX_COMPAT.copy.secretRefused, isError: true };
+    if (!cwd) return { text: copy.runNoFolder, isError: true };
+    let judged: { held: boolean; reason: string } = { held: false, reason: '' };
+    try { judged = this.d.judgeCommand?.(command, cwd) ?? judged; } catch { judged = { held: true, reason: '' }; }
+    const ask = { kind: 'run' as const, agent, chatId, projectId, names, command, ...(judged.held ? { held: judged.reason } : {}) };
+    if (!(await this.consent(cat, ask, judged.held))) return { text: copy.secretRefused, isError: true };
     const env: Record<string, string> = {};
     const values: string[] = [];
     for (let i = 0; i < names.length; i++) {
       const value = await this.fetchValue(found.store, names[i]!);
-      if (value === null) return { text: TOOLBOX_COMPAT.copy.secretEmpty, isError: true };
+      if (value === null) return { text: copy.secretEmpty, isError: true };
       env[envNames[i]!] = value;
       values.push(value);
     }
-    const run = this.d.runWithEnv ?? runShellWithEnv;
+    const timeoutMs = this.d.runTimeoutMs ?? limits.timeoutMs;
+    const run = this.d.runWithEnv ?? ((c: string, d: string, e: Record<string, string>) => runShellWithEnv(c, d, e, timeoutMs));
     const result = await run(command, cwd, env);
     this.note(this.load(), agent, TOOLBOX_COMPAT.runSecretTool, found.store.name);
-    const raw = [result.stdout, result.stderr].filter((t) => t.trim() !== '').join('\n').slice(0, limits.outputChars);
-    const shown = maskValues(raw, values);
-    const tail = result.timedOut ? TOOLBOX_COMPAT.copy.runTimedOut(Math.round(limits.timeoutMs / 1000)) : TOOLBOX_COMPAT.copy.runExit(result.code);
-    const text = [shown.text, shown.masked ? TOOLBOX_COMPAT.copy.runMasked : '', tail].filter((t) => t !== '').join('\n');
-    return { text, isError: result.timedOut || result.code !== 0 };
+    // Mask first, then cut: a cut never leaves part of a value behind. A tail that may be the start of a value (the run was stopped
+    // mid-print) is dropped as well.
+    const shown = maskValues(result.output, values);
+    let body = result.stopped === 'too-much' ? dropValuePrefixTail(shown.text, values) : shown.text;
+    const cut = body.length > limits.outputChars;
+    if (cut) body = body.slice(0, limits.outputChars);
+    const short = names.filter((_, i) => values[i]!.length < limits.minMaskChars).map((n) => copy.runShort(n));
+    const tail = result.stopped === 'timeout' ? copy.runTimedOut(Math.round(timeoutMs / 1000))
+      : result.stopped === 'too-much' ? copy.runTooMuch(limits.maxBuffer)
+        : result.stopped === 'start-failed' ? copy.runStartFailed
+          : copy.runExit(result.code);
+    const text = [body.trim() === '' ? '' : body, shown.masked ? copy.runMasked : '', cut ? copy.runCut(limits.outputChars) : '', ...short, tail].filter((t) => t !== '').join('\n');
+    return { text, isError: result.stopped !== null || result.code !== 0 };
   }
 
-  private askSecret(agent: string, chatId: string, name: string): Promise<'chat' | 'always' | 'never' | 'timeout'> {
+  /**
+   * One card. It ends on the person's answer or after `secretWaitMs`, which is shorter than the CLI bridge's own call limit
+   * (`hostCallTimeoutMs`), so an Allow given after the agent gave up finds no card and runs nothing.
+   */
+  private askSecret(ask: Omit<SecretAsk, 'id'>): Promise<Decision> {
     const id = randomUUID();
     return new Promise((resolve) => {
-      this.asks.push({ id, agent, name, chatId });
+      this.asks.push({ ...ask, id });
       this.waiters.set(id, resolve);
       const timer = setTimeout(() => {
         this.asks = this.asks.filter((row) => row.id !== id);
@@ -600,7 +636,10 @@ export class ToolboxService {
         cells: row.cells.map((cell) => ({ ...cell, here: this.installed().includes(cell.agent) })),
       })),
       activity: cat.activity ?? [],
-      asks: this.asks.map((ask) => ({ id: ask.id, agent: ask.agent, agentName: toolboxAgentName(ask.agent), secret: ask.name, chatId: ask.chatId })),
+      asks: this.asks.map((ask) => ({
+        id: ask.id, agent: ask.agent, agentName: toolboxAgentName(ask.agent), secret: ask.names.join(', '), chatId: ask.chatId,
+        kind: ask.kind, names: ask.names, ...(ask.command !== undefined ? { command: ask.command } : {}), ...(ask.held !== undefined ? { held: ask.held } : {}),
+      })),
       canTrustImported: cat.items.some(trustAllCovers),
     };
   }
@@ -714,17 +753,77 @@ function maskValues(text: string, values: readonly string[]): { text: string; ma
 }
 
 
-/** IDX-1477: one command for tb_run_with_secret. A small fixed environment plus the secrets; the output is masked by the caller. */
-function runShellWithEnv(command: string, cwd: string, env: Record<string, string>): Promise<RunResult> {
+/**
+ * IDX-1477: grant keys. A check keeps the old keys (agent+name, chat+agent+name); a run has its own, and its Always is per agent and
+ * project, so allowing a check never allows a run and a run allowed in one project is asked again in another.
+ */
+function grantKeys(kind: 'check' | 'run', agent: string, chatId: string, projectId: string | null, name: string): { chat: string; always: string } {
+  if (kind === 'check') return { chat: `${chatId}\0${agent}\0${name}`, always: `${agent}\0${name}` };
+  return { chat: `run\0${chatId}\0${agent}\0${name}`, always: `run\0${agent}\0${projectId ?? ''}\0${name}` };
+}
+
+function reservedEnvName(env: string): boolean {
+  const r = TOOLBOX_COMPAT.runSecret;
+  return r.reservedEnv.includes(env) || r.reservedPrefixes.some((p) => env.startsWith(p));
+}
+
+/** A stopped print may end in the first characters of a value: drop such a tail. */
+function dropValuePrefixTail(text: string, values: readonly string[]): string {
+  let out = text;
+  for (const value of values) {
+    for (let k = value.length - 1; k >= 1; k--) {
+      if (out.endsWith(value.slice(0, k))) { out = out.slice(0, out.length - k); break; }
+    }
+  }
+  return out;
+}
+
+/**
+ * IDX-1477: one command for tb_run_with_secret, in its own process group (`detached`). A small fixed environment plus the secrets. The
+ * whole group is killed when the command ends, runs too long or prints too much, so no child left behind keeps a value in its
+ * environment. The output is masked by the caller.
+ */
+function runShellWithEnv(command: string, cwd: string, env: Record<string, string>, timeoutMs: number): Promise<RunResult> {
   const limits = TOOLBOX_COMPAT.runSecret;
   return new Promise((resolve) => {
     const base = { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', LANG: process.env.LANG ?? 'en_US.UTF-8', TMPDIR: process.env.TMPDIR ?? '' };
-    execFile('/bin/sh', ['-c', command], { cwd, timeout: limits.timeoutMs, maxBuffer: limits.maxBuffer, env: { ...base, ...env } }, (err, stdout, stderr) => {
-      const e = err as { code?: unknown; killed?: boolean; signal?: unknown } | null;
-      const timedOut = e?.killed === true;
-      const code = e ? (typeof e.code === 'number' ? e.code : typeof e.signal === 'string' ? e.signal : 1) : 0;
-      resolve({ code, stdout: String(stdout ?? ''), stderr: String(stderr ?? ''), timedOut });
-    });
+    let child: ReturnType<typeof spawn>;
+    try {
+      child = spawn('/bin/sh', ['-c', command], { cwd, env: { ...base, ...env }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch {
+      resolve({ code: 1, output: '', stopped: 'start-failed' });
+      return;
+    }
+    const out: Buffer[] = [];
+    const err: Buffer[] = [];
+    let size = 0;
+    let stopped: RunResult['stopped'] = null;
+    let done = false;
+    const killGroup = () => { if (child.pid !== undefined) { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ } } };
+    const take = (into: Buffer[]) => (chunk: Buffer) => {
+      if (stopped === 'too-much') return;
+      const room = limits.maxBuffer - size;
+      if (chunk.length > room) { into.push(chunk.subarray(0, Math.max(0, room))); size = limits.maxBuffer; stopped = 'too-much'; killGroup(); return; }
+      into.push(chunk);
+      size += chunk.length;
+    };
+    child.stdout?.on('data', take(out));
+    child.stderr?.on('data', take(err));
+    child.stdout?.on('error', () => undefined);
+    child.stderr?.on('error', () => undefined);
+    const timer = setTimeout(() => { if (stopped === null) stopped = 'timeout'; killGroup(); }, timeoutMs);
+    const finish = (code: number | string) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      killGroup();
+      const text = [Buffer.concat(out).toString('utf8'), Buffer.concat(err).toString('utf8')].filter((t) => t.trim() !== '').join('\n');
+      resolve({ code, output: text, stopped });
+    };
+    // The shell ending ends its group at once: a child it left running would hold the pipes open and keep a value in its environment.
+    child.on('exit', killGroup);
+    child.on('error', () => { if (stopped === null) stopped = 'start-failed'; finish(1); });
+    child.on('close', (code, signal) => finish(code ?? signal ?? 1));
   });
 }
 
