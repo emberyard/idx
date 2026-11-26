@@ -39,7 +39,7 @@ export function buildChatMenu(acts: readonly ChatAction[], x: ChatMenuExtras): M
     .map((e) => (e.kind === 'item' && e.destructive && !RED.includes(acts.find((a) => a.entryId === e.id)?.id ?? '') ? { ...e, destructive: false } : e));
   const copy = [...pick('copyAnswer', 'copyTranscript', 'copyMarkdown', 'copyId', 'copyResume'), ...(x.copy ?? [])];
   if (x.surface === 'header' || x.surface === 'sidebar') {
-    // IDX-1476: Show terminal / Show chat (⌥⌘.) is a top row: under More ▸ the owner could not find how to run a chat in its terminal.
+    // ticket 1476: Show terminal / Show chat (⌥⌘.) is a top row: under More ▸ the owner could not find how to run a chat in its terminal.
     const more = [...pick('snooze', 'clearSnooze', 'expect', 'runShell'), ...(x.more ?? [])];
     const top = x.surface === 'header' ? pick('rename', 'pin', 'fork', 'showTerminal', 'showChat', 'archive') : pick('rename', 'pin', 'showTerminal', 'showChat', 'archive', 'popOut');
     const buried = tidyChatMenu([
