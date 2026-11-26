@@ -7,7 +7,7 @@
 import { z } from 'zod';
 import { CONTROL_LIMITS as L, PROJECT_MEMORY as M, type ControlGroup } from './config-control.js';
 import { LEAD } from './config-lead.js';
-import { CLI_BRIDGE } from './config.js';
+import { CLI_BRIDGE, SEND_LATENCY } from './config.js';
 import { RECALL, RECALL_CLIS } from './config-recall.js';
 import { CHAT_LINK } from './config-chat-links.js';
 import { browserDriveTool } from './browser-drive.js';
@@ -162,10 +162,10 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
   t('idx_chat_create', 'chats', 'undoable', true, 'Start a chat', 'Start a new chat in a project with a CLI, and optionally a model, mode, title and first message. Returns its id. Undo archives it.', {
     projectId, cli, model: z.string().min(1).max(200).optional().describe('A model the CLI offers; empty = its default.'), mode: mode.optional(),
     accountId: z.string().min(1).max(128).optional().describe('An account id from idx_accounts_list; empty = the project\'s default.'),
-    title: z.string().min(1).max(L.titleMaxChars).optional(), message: z.string().min(1).max(L.textMaxChars).optional().describe('First message to send.'), idempotencyKey,
+    title: z.string().min(1).max(L.titleMaxChars).optional(), message: z.string().min(1).max(L.textMaxChars).refine((t) => t.trim() !== '', { message: SEND_LATENCY.copy.blank }).optional().describe('First message to send.'), idempotencyKey,
   }),
   t('idx_chat_send', 'chats', 'change', false, 'Send a message', 'Send a message to a chat. delivery: queue (default; read at its next step), now (cuts the answer being written) or redirect (stops it and sends).', {
-    chatId, text: z.string().min(1).max(L.textMaxChars), delivery: z.enum(['queue', 'now', 'redirect']).optional(), idempotencyKey,
+    chatId, text: z.string().min(1).max(L.textMaxChars).refine((t) => t.trim() !== '', { message: SEND_LATENCY.copy.blank }), delivery: z.enum(['queue', 'now', 'redirect']).optional(), idempotencyKey,
   }),
   t('idx_chat_interrupt', 'chats', 'change', true, 'Stop a chat\'s turn', 'Stop what a chat is doing now. The chat and its history stay.', { chatId }),
   t('idx_chat_archive', 'chats', 'undoable', true, 'Archive a chat', 'Move a chat to Archive (never deleted; undo brings it back).', { chatId }),

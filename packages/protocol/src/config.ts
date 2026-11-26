@@ -1243,6 +1243,8 @@ export const SEND_LATENCY = {
     failed: 'Not sent',
     /** A schema or validation failure on a send, said plainly; the technical text stays in the log. */
     refused: 'The app could not take that message. Try again, or send it in smaller parts.',
+    /** A message with no text (only spaces) and no picture: refused by the host for every caller (window, phone, tools). */
+    blank: 'There is nothing to send: the message is empty.',
     phoneTooLong: (max: number): string => `That message is too long to send from the phone (over ${max.toLocaleString('en-US')} characters). Send it in smaller parts.`,
     retry: 'Retry',
     retryHint: 'Send the messages that did not go, in order',

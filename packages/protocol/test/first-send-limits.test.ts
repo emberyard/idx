@@ -17,9 +17,11 @@ describe('IDX-1520 limits: session.send (window, phone)', () => {
     expect(ok('session.send', { id: 's', input: { text: 'x'.repeat(200_000) } })).toBe(true);
     expect(ok('session.send', { id: 's', input: { text: 'x'.repeat(2_000_000) } })).toBe(true);
   });
-  it('an empty or blank text passes the schema (only the window refuses it)', () => {
-    expect(ok('session.send', { id: 's', input: { text: '' } })).toBe(true);
-    expect(ok('session.send', { id: 's', input: { text: '   ' } })).toBe(true);
+  // FS-9 was: an empty or blank text passed the schema (only the window refused it).
+  it('FS-9: an empty or blank text with no picture is refused; a picture with no text passes', () => {
+    expect(ok('session.send', { id: 's', input: { text: '' } })).toBe(false);
+    expect(ok('session.send', { id: 's', input: { text: '   ' } })).toBe(false);
+    expect(ok('session.send', { id: 's', input: { text: '', images: ['/tmp/a.png'] } })).toBe(true);
   });
   it('images: no count cap on send (the window stops at COMPOSER.maxAttachments)', () => {
     expect(COMPOSER.maxAttachments).toBe(20);
@@ -48,8 +50,9 @@ describe('IDX-1520 limits: other parts of the composer', () => {
     expect(ok('session.runShell', { id: 's', command: 'x'.repeat(SHELL_MODE.commandMaxChars) })).toBe(true);
     expect(ok('session.runShell', { id: 's', command: 'x'.repeat(SHELL_MODE.commandMaxChars + 1) })).toBe(false);
   });
-  // FS-13: Ctrl+G "edit in the editor" refuses a draft over DRAFT_EDIT.maxChars with the schema's own words; the box itself holds more.
-  it('Ctrl+G: draft.editCreate refuses a draft over DRAFT_EDIT.maxChars (FS-13 evidence)', () => {
+  // FS-13 was: Ctrl+G on a draft over DRAFT_EDIT.maxChars was refused with the schema's own words.
+  // The window now says so before calling (composer/cliKeys.test.tsx); this is the host's own limit.
+  it('Ctrl+G: draft.editCreate refuses a draft over DRAFT_EDIT.maxChars (FS-13)', () => {
     expect(ok('draft.editCreate', { text: 'x'.repeat(DRAFT_EDIT.maxChars) })).toBe(true);
     expect(ok('draft.editCreate', { text: 'x'.repeat(DRAFT_EDIT.maxChars + 1) })).toBe(false);
   });
@@ -62,8 +65,11 @@ describe('IDX-1520 limits: tool callers (idx-mcp)', () => {
     expect(tool('idx_chat_send').safeParse({ chatId: 's', text: 'x'.repeat(20_001) }).success).toBe(false);
     expect(tool('idx_chat_create').safeParse({ projectId: P, cli: 'claude', message: 'x'.repeat(20_001) }).success).toBe(false);
   });
-  it('idx_chat_send: a blank text passes (min(1) counts the spaces)', () => {
-    expect(tool('idx_chat_send').safeParse({ chatId: 's', text: '   ' }).success).toBe(true);
+  // FS-9 was: a blank text passed (min(1) counted the spaces).
+  it('FS-9: idx_chat_send and idx_chat_create refuse a blank text', () => {
+    expect(tool('idx_chat_send').safeParse({ chatId: 's', text: '   ' }).success).toBe(false);
+    expect(tool('idx_chat_create').safeParse({ projectId: P, cli: 'claude', message: ' \n ' }).success).toBe(false);
+    expect(tool('idx_chat_send').safeParse({ chatId: 's', text: ' hi ' }).success).toBe(true);
   });
   it('idx_worker_start task and idx_worker_note text: 4,000', () => {
     expect(tool('idx_worker_start').safeParse({ cli: 'claude', task: 'x'.repeat(4001) }).success).toBe(false);

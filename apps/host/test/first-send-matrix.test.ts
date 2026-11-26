@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { FakeDriver } from '../src/sessions/fake-driver.js';
 import { shortTitle } from '../src/projects/chat-title.js';
 import { COPY_FAILURE, classifyStartFailure } from '@idx/protocol/config-start-failure';
+import { SEND_LATENCY } from '@idx/protocol/config';
+import { methods } from '@idx/protocol/schemas';
 import { makeSessionEnv, type SessionEnv } from './session-env.js';
 
 /**
@@ -95,13 +97,15 @@ describe('IDX-1520 first send, host: attachments and context', () => {
     expect(sends(driverOf(e, drivers, s.id))[0]!.imagePaths).toEqual(['/tmp/idx-1520-shot.png']);
   });
 
-  it('only whitespace: the host still sends it to the CLI (only the window refuses it)', async () => {
-    // FS-9: the window refuses an empty or blank message, but the host does not; a phone or tool caller can send "   ".
-    const { e, drivers } = mkEnv();
-    env = e;
-    const s = await e.sessions.create({ projectId: e.projectId, kind: 'claude' });
-    await e.sessions.send(s.id, { text: '   ' });
-    expect(sends(driverOf(e, drivers, s.id))[0]!.text).toBe('   ');
+  // FS-9 was: the window refused a blank message, but the host and the tools did not. The shared schema now refuses it for every caller.
+  it('FS-9: only whitespace is refused at the host's door; an image with no text still goes', () => {
+    const send = methods['session.send'].params;
+    expect(send.safeParse({ id: 's1', input: { text: '   ' } }).success).toBe(false);
+    expect(send.safeParse({ id: 's1', input: { text: '' } }).success).toBe(false);
+    expect(send.safeParse({ id: 's1', input: { text: '', images: ['/tmp/a.png'] } }).success).toBe(true);
+    expect(send.safeParse({ id: 's1', input: { text: ' hi ' } }).success).toBe(true);
+    const r = send.safeParse({ id: 's1', input: { text: ' \n ' } });
+    expect(r.success ? '' : r.error.issues[0]!.message).toBe(SEND_LATENCY.copy.blank);
   });
 });
 
