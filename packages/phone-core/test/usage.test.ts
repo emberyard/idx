@@ -95,7 +95,7 @@ describe('chatLimitView (IDX-1529: a chat shows its OWN account and model)', () 
 
 describe('freshReadAccount (IDX-1530: the chat sheet opens)', () => {
   const T = 1_800_000_000_000;
-  const claude = { id: 'c1', label: 'Work', provider: 'claude' } as never;
+  const claude = { id: 'c1', label: 'Work', provider: 'claude', env: {} } as const;
   const use = (at: number) => [{ accountId: 'c1', updatedAt: at, windows: [{ id: 'seven_day', percent: 40, at }] }] as never;
   it('an old reading of a Claude account asks for one read; a fresh one asks for none', () => {
     expect(freshReadAccount({ profileId: 'c1' }, [claude], use(T - 61_000), true, T)).toBe('c1');
@@ -105,7 +105,7 @@ describe('freshReadAccount (IDX-1530: the chat sheet opens)', () => {
   it('never for an agent that is off or missing, another agent, a Mac without the feature, or a chat with no account', () => {
     expect(freshReadAccount({ profileId: 'c1' }, [{ ...claude, off: true }] as never, use(0), true, T)).toBeNull();
     expect(freshReadAccount({ profileId: 'c1' }, [{ ...claude, available: false }] as never, use(0), true, T)).toBeNull();
-    expect(freshReadAccount({ profileId: 'g1' }, [{ id: 'g1', label: 'G', provider: 'gemini' }] as never, use(0), true, T)).toBeNull();
+    expect(freshReadAccount({ profileId: 'g1' }, [{ id: 'g1', label: 'G', provider: 'gemini', env: {} }] as const, use(0), true, T)).toBeNull();
     expect(freshReadAccount({ profileId: 'c1' }, [claude], use(0), false, T)).toBeNull();
     expect(freshReadAccount({}, [claude], use(0), true, T)).toBeNull();
   });
