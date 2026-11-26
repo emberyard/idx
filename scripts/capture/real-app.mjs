@@ -310,7 +310,7 @@ try {
         return 'ok';
       })()`);
       if (opened !== 'ok') throw new Error(String(opened));
-      await until(`settings ${section}`, () => M.eval(`!!document.querySelector('[data-settings-dialog]')`), 8000);
+      await until(`settings ${section}`, () => M.eval(`!!document.querySelector('[data-settings-page]')`), 8000);
       await sleep(400);
     });
   }

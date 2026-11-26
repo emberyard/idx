@@ -1,3 +1,4 @@
+import { limitLeft, limitUsed } from '@idx/protocol/limit-view';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 import { bypassAskNeeded, phoneShip, rememberBypass, usageResetIn, usageResetLine, usageView } from '@idx/phone-core';
@@ -162,7 +163,7 @@ function ModeRow({ m, first, selected, onPick }: { m: ModeChoice; first: boolean
 /** A limit: the agent's mark and the window's name, "N% left" in mono, a 4 pt bar of what is left (amber under 30%) and when it resets. */
 function LimitRow({ id, label, used, reset, kind, first }: { id: string; label: string; used: number | null; reset: string | null | undefined; kind: string | undefined; first: boolean }) {
   const { c } = useTheme();
-  const left = used === null ? null : Math.max(0, Math.min(100, 100 - used));
+  const left = limitLeft(limitUsed(used ?? undefined)) ?? null;
   const low = left !== null && left < 30;
   return (
     <View style={st.limitRow} testID={`sheet-limit-${id}`}>

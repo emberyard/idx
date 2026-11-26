@@ -1,3 +1,4 @@
+import { limitPercentText, limitUsed } from '@idx/protocol/limit-view';
 import { USAGE_ACTIVITY, USAGE_PAGE } from '#config';
 import { CircleAlert, TriangleAlert } from 'lucide-react';
 import { useMemo } from 'react';
@@ -24,7 +25,7 @@ export function InboxLimitsLine({ inline = false }: { /** ticket 1259 (pages): d
   if (!worst) return null;
   const { account, window: w, state } = worst;
   const reached = state === 'reached';
-  const parts = [account.label, `${w.short.toLowerCase()}${w.percent !== undefined ? ` ${w.percent}%` : ''}`, w.resetsAt === undefined ? L.resetsUnknown : `resets ${clockText(w.resetsAt, now)}`];
+  const parts = [account.label, `${w.short.toLowerCase()}${w.percent !== undefined ? ` ${limitPercentText(limitUsed(w.percent))}` : ''}`, w.resetsAt === undefined ? L.resetsUnknown : `resets ${clockText(w.resetsAt, now)}`];
   const button = (
       <Button variant="quiet" size="sm" data-testid="inbox-limits-line" data-state={state} onClick={() => actions.openActivity()} className="max-w-full gap-2 tabular-nums">
         {reached ? <CircleAlert aria-hidden className="size-icon-sm shrink-0 text-danger" /> : <TriangleAlert aria-hidden className="size-icon-sm shrink-0 text-attn" />}

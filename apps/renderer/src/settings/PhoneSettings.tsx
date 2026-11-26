@@ -1,17 +1,19 @@
-import { CircleAlert, Copy, Ellipsis, Smartphone, TriangleAlert } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { PHONE_ENTRY, PHONE_REMOTE, UNITS } from '#config';
+import { CircleAlert, Copy, TriangleAlert } from 'lucide-react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { DEVICES, PHONE_ENTRY, PHONE_REMOTE, UNITS } from '#config';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
-import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { PHONE_LINK, linkSecretOf } from '@idx/protocol/config-phone-link';
 import { PHONE_FIND, findPairingOn, plainPhoneName } from '@idx/protocol/config-phone-find';
 import { pairedPhoneName } from '@idx/protocol/config-phone-native';
 import type { PhoneAlertKind, PhoneAlerts, PhoneDevice, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
+import { nightlyFlavor } from '../lib/devMarker';
 import { preload } from '../host/preload';
 import { formatAge } from '../lib/format';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
-import { Button, Dialog, DialogFooter, DropdownMenu, IconButton, Input, Switch, toast, Tooltip } from '../ui';
+import { Button, Dialog, DialogFooter, Fold, Input, Switch, toast, Tooltip } from '../ui';
+import { DeviceList, HowCards, waysInUse } from './Devices';
+import { useSettingReveal } from './reveal';
 import { PlacedLabs } from './LabsSettings';
 import { PhoneAccessDefault } from './PhoneAccessDefault';
 import { VoiceNotesCard } from './VoiceNotesCard';
@@ -22,6 +24,22 @@ const C = PHONE_REMOTE.copy;
 const R = PHONE_RELAY.copy;
 const AL = PHONE_REMOTE.push.copy;
 const L = PHONE_LINK.copy;
+const D = DEVICES;
+
+/** The sections a search or a deep link can land on above the fold; anything else on this page opens it. */
+const ABOVE = new Set(['Paired phones', 'Add a device', 'How devices reach this Mac']);
+
+/** Today's phone settings, unchanged, behind one fold under the devices. It opens itself when a search or a link lands inside it. */
+function MoreFold({ children }: { children: ReactNode }) {
+  const wanted = useSettingReveal((r) => r.target !== null && r.target.page === 'phone' && !r.target.isPage && !(r.target.section && ABOVE.has(r.target.section)));
+  const [open, setOpen] = useState(false);
+  useEffect(() => { if (wanted) setOpen(true); }, [wanted]);
+  return (
+    <Fold label={D.more} data-testid="devices-more" memory={{ value: open, set: setOpen }} panelClassName="flex flex-col gap-8 pt-4">
+      {children}
+    </Fold>
+  );
+}
 
 /** ticket 1356: the one "Allow unencrypted home Wi-Fi" switch; a host without the field reads it from the two stored values. */
 export function unencryptedHomeOn(s: Pick<PhoneRemoteStatus, 'lan' | 'plainHome' | 'unencryptedHome'>): boolean {
@@ -33,7 +51,7 @@ export function plainOffStops(s: Pick<PhoneRemoteStatus, 'devices'>): string[] {
   return s.devices.filter((d) => d.sealed !== true).map((d) => plainPhoneName(d.name));
 }
 
-function viaWord(via: 'tailscale' | 'lan' | 'away' | 'relay'): string {
+export function viaWord(via: 'tailscale' | 'lan' | 'away' | 'relay'): string {
   if (via === 'relay') return R.via;
   if (via === 'tailscale') return C.viaTailscale;
   if (via === 'away') return C.viaAway;
@@ -118,10 +136,11 @@ function tailscaleLine(s: PhoneRemoteStatus): string {
 }
 
 /**
- * ticket 624 Settings ▸ Phone, ordered for someone who just wants it to work (ticket 1356): phone access on/off with the first QR while no phone
- * is paired, the paired phones with Remove (takes effect at once), "Run without asking from the phone" (ticket 1335, on by default), the phones
- * turned away, New chats and voice notes; then ONE Advanced fold: "Allow unencrypted home Wi-Fi", the away address, the relay, the QR for
- * another phone and the Tailscale steps.
+ * Settings ▸ Phone, the one home for devices: the paired devices (connected or last seen; Remove asks, then ends the connection at once), Add a
+ * device (the steps, then the one-time code; shown at once while no phone has connected since this Mac app started), how devices reach this
+ * Mac in plain words, then today's phone settings in one fold: phone access (status, Turn off), alerts per device, "Run without asking from
+ * the phone" (on by default), the phones turned away, New chats and voice notes, and ONE Advanced fold ("Allow unencrypted home
+ * Wi-Fi", the away address, the relay, the QR for another phone when new phones pair by finding, the Tailscale steps).
  */
 export function PhoneSettings() {
   const client = useClient();
@@ -362,63 +381,52 @@ export function PhoneSettings() {
   const tailscaleRows = s.tailscale.serving ? 1 : 2;
   const advancedCount = 1 + (s.findOn === undefined ? 0 : 1) + (findPairingOn() && s.findPair !== undefined ? 1 : 0) + 2 + 1 + (awayPairRow && !pairAtTop ? 1 : 0) + (pairRow && !pairAtTop ? 1 : 0) + tailscaleRows;
 
+  const inUse = waysInUse(s, unencrypted);
+  const withAlerts = s.devices.filter((d) => d.alerts);
+  const offRow = (
+    <SettingRow label={C.pairTitle} help={C.pairWhenOff}>
+      <Button size="sm" variant="secondary" data-testid="phone-pair-off" disabled={busy} onClick={() => void pairOff()}>{C.pairButton}</Button>
+    </SettingRow>
+  );
   return (
-    <div className="flex flex-col gap-8" data-testid="phone-settings">
-      <Section name="Phone access" title={C.enable}>
-        {!s.enabled ? (
-          <SettingRow label={C.pairTitle} help={C.pairWhenOff}>
-            <Button size="sm" variant="secondary" data-testid="phone-pair-off" disabled={busy} onClick={() => void pairOff()}>{C.pairButton}</Button>
-          </SettingRow>
-        ) : (
-          <>
-            {/* ticket 1259 (pages): the group is "Phone access"; its first row says what is happening, not the group's name again. */}
+    <div className="flex flex-col gap-8" data-testid="phone-settings" data-devices>
+      <p className="type-ui text-muted-foreground">{D.lead}</p>
+      <Section name="Paired phones" title={D.listTitle} bare>
+        {s.pairRefusal ? <p className="type-meta text-muted-foreground" data-testid="phone-refused">{PHONE_ENTRY.refused(s.pairRefusal.reason, s.pairRefusal.count)}</p> : null}
+        <DeviceList devices={s.devices} now={Date.now()} viaWord={viaWord} canPairAgain={homeUrls.length > 0} onPairAgain={() => void pair('lan')}
+          onRemove={(d) => setRemoving({ id: d.id, name: plainPhoneName(d.name) })} />
+      </Section>
+
+      {/* Adding a device: the steps people miss, then the one-time code (the same rows as before; phone access off = the button that turns it on and pairs). */}
+      <Section name="Add a device" title={D.addTitle}
+        more={<ol className="list-decimal space-y-1 pl-5" data-testid="devices-steps">{D.steps(nightlyFlavor()).map((t) => <li key={t}>{t}</li>)}</ol>}>
+        {!s.enabled ? offRow : pairAtTop ? <>{awayPairRow}{pairRow}</> : <SettingRow label={D.findPairs} />}
+      </Section>
+
+      <Section name="How devices reach this Mac" title={D.howTitle} bare>
+        <HowCards inUse={inUse} />
+      </Section>
+
+      <MoreFold>
+        {s.enabled ? (
+          <Section name="Phone access" title={C.enable}>
             {/* ticket 1362: a status, not a setup step: on, and how (encrypted unless the owner allowed the plain path). */}
             <SettingRow label={unencrypted ? C.onPlain : C.onEncrypted} help={listeningLine}>
               <Button size="sm" variant="secondary" data-testid="phone-turn-off" disabled={busy} onClick={() => void configure({ enabled: false })}>{C.turnOff}</Button>
             </SettingRow>
-            {pairAtTop ? <>{awayPairRow}{pairRow}</> : null}
-          </>
-        )}
-      </Section>
+          </Section>
+        ) : null}
 
-      <Section name="Paired phones" title={C.devicesTitle} {...(s.devices.length > 0 ? { more: AL.help } : {})}>
-        {s.pairRefusal ? <SettingRow label={PHONE_ENTRY.refused(s.pairRefusal.reason, s.pairRefusal.count)} data-testid="phone-refused" /> : null}
-        {s.devices.length === 0 ? <SettingRow label={C.noDevices} /> : s.devices.map((d) => (
-          <div key={d.id} data-device-row={d.id} className="border-b border-border/70 last:border-b-0">
-            <SettingRow label={pairedPhoneName(plainPhoneName(d.name), d.device)}
-              legacyHelp={`${C.pairedAt} ${formatAge(Date.now() - d.pairedAt)} · ${C.lastSeen} ${d.lastSeenAt ? formatAge(Date.now() - d.lastSeenAt) : C.never}${d.lastVia ? ` · ${viaWord(d.lastVia)}` : ''}`}
-              below={(
-                <>
-                  {d.compat ? (
-                    <p className="pb-2 text-xs text-muted-foreground" data-testid="phone-compat">
-                      <span className="font-medium text-foreground">{(d.compat === 'phone-old' ? PHONE_COMPAT.copy.phoneOld : PHONE_COMPAT.copy.macBehind).title}.</span>{' '}
-                      {d.compat === 'phone-old' ? PHONE_COMPAT.copy.phoneOld.body(d.appVersion ?? '') : PHONE_COMPAT.copy.macBehind.body}
-                    </p>
-                  ) : null}
-                  {d.pairAgain && homeUrls.length > 0 ? (
-                    <p className="flex items-center gap-2 pb-2 text-xs text-muted-foreground" data-testid="phone-pair-again">
-                      {PHONE_LINK.copy.pairAgain}
-                      <Button size="xs" variant="secondary" onClick={() => void pair('lan')}>{C.pairViaLan}</Button>
-                    </p>
-                  ) : null}
-                  {d.pending ? <p className="pb-2 text-xs text-muted-foreground" data-testid="phone-pending">{PHONE_ENTRY.pending}</p> : null}
-                  {d.cannotConnect ? <p className="pb-2 text-xs text-muted-foreground" data-testid="phone-cannot-connect">{PHONE_ENTRY.cannotConnect}</p> : null}
-                  {d.replacedAt !== undefined ? (
-                    <p className="pb-2 text-xs text-muted-foreground" data-testid="phone-replaced">
-                      {PHONE_LINK.copy.replaced(new Date(d.replacedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }))}
-                    </p>
-                  ) : null}
-                  <PhoneAlertsRows device={d} onChange={(a) => setStatus((prev) => (prev ? { ...prev, devices: prev.devices.map((x) => (x.id === d.id ? { ...x, alerts: { subscribed: a.subscribed, channels: a.channels, enabled: a.enabled, kinds: a.kinds, custom: a.custom, ...(a.problem !== undefined ? { problem: a.problem } : {}), ...(a.lastSentAt !== undefined ? { lastSentAt: a.lastSentAt } : {}) } } : x)) } : prev))} />
-                </>
-              )}>
-              {d.connected > 0 ? <Smartphone aria-label={C.connected} className="size-icon text-ok" /> : null}
-              <DropdownMenu label={`${plainPhoneName(d.name)} menu`} align="end"
-                entries={[{ kind: 'item', id: 'revoke', label: C.revoke, destructive: true, onSelect: () => setRemoving({ id: d.id, name: plainPhoneName(d.name) }) }]}
-                trigger={(p) => <IconButton {...p} label={`${plainPhoneName(d.name)}: more`} size="xs" variant="quiet" data-testid="phone-device-menu"><Ellipsis aria-hidden /></IconButton>} />
-            </SettingRow>
-          </div>
-        ))}
-      </Section>
+        {withAlerts.length > 0 ? (
+          <Section name="Phone alerts" title={D.alertsTitle} more={AL.help}>
+            {withAlerts.map((d) => (
+              <div key={d.id} data-device-alerts={d.id} className="border-b border-border/70 last:border-b-0">
+                <SettingRow label={pairedPhoneName(plainPhoneName(d.name), d.device)}
+                  below={<PhoneAlertsRows device={d} onChange={(a) => setStatus((prev) => (prev ? { ...prev, devices: prev.devices.map((x) => (x.id === d.id ? { ...x, alerts: { subscribed: a.subscribed, channels: a.channels, enabled: a.enabled, kinds: a.kinds, custom: a.custom, ...(a.problem !== undefined ? { problem: a.problem } : {}), ...(a.lastSentAt !== undefined ? { lastSentAt: a.lastSentAt } : {}) } } : x)) } : prev))} />} />
+              </div>
+            ))}
+          </Section>
+        ) : null}
 
       {s.enabled ? (
         <Section name="Run without asking" heading={false}>
@@ -528,6 +536,7 @@ export function PhoneSettings() {
           </Section>
         </AdvancedFold>
       ) : null}
+      </MoreFold>
 
       <Dialog open={removing !== null} onOpenChange={(o) => { if (!o) setRemoving(null); }} title={`${C.revoke} ${removing?.name ?? ''}`} description={C.revokeConfirm} severity="danger">
         <DialogFooter>

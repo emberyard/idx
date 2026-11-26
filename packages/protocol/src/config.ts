@@ -2884,21 +2884,14 @@ export const CHAT_INFO = {
     notReported: (cli: string): string => `Not reported by ${cli}.`,
     /** IDX-1259: a key-billed account has no plan limits; the section says how it is billed instead of "not reported". */
     payPerUse: 'Pay per use',
-    /** IDX-1403: the figure at the right of a Limits row. The window and its reset are the line under it ("Weekly limit · Resets Fri 3:30"). */
-    left: (pct: number): string => `${pct}% left`,
     switchAccount: 'Switch account',
     resets: (when: string): string => `Resets ${when}`,
-    reached: 'Limit reached',
-    /** ticket 1505: an old reading says how old it is, instead of passing for current. `age` is "2d ago". */
-    readAgo: (age: string): string => `Read ${age}`,
     /** ticket 1505: accounts with no plan figure fold into this one line; each one's reason is on hover. */
     quietLine: (n: number): string => `${n} more: no plan limit to show`,
     open: 'Every account',
     openHelp: 'Limits of every account on this Mac',
     /** The fold that holds every account this chat does not use: what matters, counted. */
     others: (room: number, spent: number, quiet: number): string => [room > 0 ? `${room} with room` : null, spent > 0 ? `${spent} at limit` : null, quiet > 0 ? `${quiet} no figure` : null].filter(Boolean).join(' \u00b7 '),
-    /** One way to say a reset in Details: always "in …"; the exact day and time are on hover. */
-    resetsIn: (mins: number): string => (mins < 60 ? `in ${Math.max(1, mins)} min` : mins < 48 * 60 ? `in ${Math.round(mins / 60)} h` : `in ${Math.round(mins / (24 * 60))} days`),
   },
   used: {
     tools: 'Tools', servers: 'Tool servers', files: 'Instruction files', agents: 'Helpers',
@@ -12453,6 +12446,8 @@ export const ACCOUNTS = {
     canDoLine: (can: string, cannot: string, unsure: string) => [can && `Can: ${can}.`, cannot && `Cannot: ${cannot}.`, unsure && `Not confirmed: ${unsure}.`].filter(Boolean).join(' '),
     reveal: 'Show', hide: 'Hide', copy: 'Copy',
     asLastReported: (when: string) => `as last reported ${when}`,
+    /** One window in the account panel: "This week 81% used, resets Fri 03:30" (+ the reading's age when old). */
+    usageLine: (name: string, figure: string, reset: string | null, age: string | null) => `${name} ${figure}${reset ? `, resets ${reset}` : ''}${age ? ` (${age})` : ''}`,
     modelsLine: (n: number, when: string) => `${n} ${n === 1 ? 'model' : 'models'}, listed ${when}`,
     usedByLine: (projects: number, chats: number, last: string | undefined) =>
       `${projects} ${projects === 1 ? 'project' : 'projects'}, ${chats} ${chats === 1 ? 'chat' : 'chats'}${last ? `, last used ${last}` : ''}`,
@@ -12461,7 +12456,8 @@ export const ACCOUNTS = {
       heading: 'Connected accounts at a glance',
       payPerToken: 'Pay per token',
       notReported: 'Not reported',
-      left: (percent: number, window: string) => `${percent}% of ${window} left`,
+      /** The window that binds first, named ("This week: 19% left", "5-hour window: 4% left"). */
+      left: (percent: number, window: string) => `${window}: ${percent}% left`,
       sharesWith: (other: string) => `shares usage with ${other}`,
       defaultFor: (agent: string) => `default for ${agent} chats`,
     },
@@ -15492,21 +15488,6 @@ export const STATUS_STRIP = {
 export const PHONE_ENTRY = {
   label: 'Use IDX from your iPhone',
   scan: 'Open IDX on your iPhone and scan this.',
-  /** Shown only while no phone is paired; names the iPhone app of this Mac's channel (the Nightly Mac pairs with IDX Nightly). */
-  getApp: (nightly: boolean): string => `No app yet? ${nightly ? 'IDX Nightly' : 'IDX Remote'} is on TestFlight.`,
-  /** Review D-11: phone access is on and its listener is still starting (or the code is being made): never a wrong state meanwhile. */
-  starting: 'Starting…',
-  /** Review D-12: the sheet's own words for these, naming the one control it has ("Phone settings"), never one it does not show. */
-  needsFind: 'Finding on this Wi-Fi is off, so a phone here cannot reach this Mac. Turn it on in Phone settings.',
-  needsAddress: 'This Mac has no address your phone can open yet. Connect it to Wi-Fi, or set up Tailscale in Phone settings.',
-  listening: 'Listening on this Wi-Fi',
-  paired: (names: string): string => `Paired: ${names}`,
-  /**
-   * IDX-1365: one line per paired phone, so an old pairing never reads as the phone in your hand ("iPhone · paired 26d ago · last seen
-   * 3d ago"). Ages are `formatAge`'s short form; 'now' reads "just now".
-   */
-  pairedRow: (name: string, paired: string, seen: string | null): string =>
-    `${name} · paired ${paired === 'now' ? 'just now' : `${paired} ago`} · ${seen === null ? 'not connected yet' : `last seen ${seen === 'now' ? 'just now' : `${seen} ago`}`}`,
   pending: 'Waiting for this iPhone to finish pairing.',
   cannotConnect: 'Paired without encryption (for example copied from the regular IDX app). It cannot connect while unencrypted home Wi-Fi is off. Scan the QR code on that iPhone to pair it again.',
   /**
@@ -15521,14 +15502,45 @@ export const PHONE_ENTRY = {
     full: 'too many phones are paired. Remove one in Phone settings first.',
     failed: 'the pairing did not finish. Scan the code again.',
   }[reason]}`,
-  pairAnother: 'Pair another',
-  off: 'Phone access is off on this Mac.',
-  turnOn: 'Turn on',
-  settings: 'Phone settings',
-  working: 'Making a code…',
-  /** The one quiet status line under the QR. */
-  status: (state: string, minutes: number | null): string => (minutes === null ? state : `${state} · code expires in ${minutes} min`),
-  done: 'Done',
+} as const;
+
+/**
+ * Settings ▸ Phone is the one home for devices: the paired devices first (connected now, or when last seen; Remove ends a device's connection at
+ * once), then adding one, then how devices reach this Mac in plain words; the rest of the phone settings fold below, unchanged.
+ */
+export const DEVICES = {
+  lead: 'Phones that can follow and answer your chats. Nothing can connect until you pair it here.',
+  listTitle: 'Paired devices',
+  none: 'No device paired yet.',
+  /** What kind of device a pairing is: the iPhone app says what it is when it pairs; a phone's browser or an older pairing does not. */
+  kind: { app: 'iPhone app', other: 'Phone' },
+  connectedNow: 'Connected now',
+  lastSeen: (age: string): string => (age === 'now' ? 'Last seen just now' : `Last seen ${age} ago`),
+  never: 'Not connected yet',
+  /** A pairing not seen for this many days gets the amber note; nothing is ever removed on its own. */
+  staleAfterDays: 14,
+  stale: (days: number): string => `Not seen for ${days} days. Remove it if you no longer use it.`,
+  rename: 'Rename',
+  renameNotYet: 'Renaming a device is not possible yet.',
+  remove: 'Remove',
+  removeHelp: 'Ends its connection at once and deletes its key. It must be paired again to come back.',
+  addTitle: 'Add a device',
+  steps: (nightly: boolean): readonly string[] => [
+    `Get ${nightly ? 'IDX Nightly' : 'IDX Remote'} from TestFlight on the phone, or open the address in its browser.`,
+    'Make sure the phone can reach this Mac: the same Wi-Fi, or Tailscale on both.',
+    'Scan the code. It works once and expires in 10 minutes.',
+  ],
+  /** With finding on and a phone paired, a new phone asks to pair by itself; the code is in the settings below. */
+  findPairs: 'A new phone on this Wi-Fi finds this Mac and asks to pair. A code is under Advanced in the settings below.',
+  howTitle: 'How devices reach this Mac',
+  how: [
+    { id: 'tailscale', name: 'Tailscale', text: 'Encrypted, only your own devices, works away from home. Recommended.' },
+    { id: 'sealed', name: 'Home Wi-Fi, encrypted', text: 'Works only on the same network. Each phone has its own key.' },
+    { id: 'lan', name: 'Home Wi-Fi, unencrypted', text: 'Anyone on the network could read the traffic. Off unless you turn it on.' },
+  ] as const,
+  inUse: 'In use now',
+  more: 'Connection, alerts and phone settings',
+  alertsTitle: 'Alerts on each device',
 } as const;
 
 export const SIDEBAR_FOOTER = {
