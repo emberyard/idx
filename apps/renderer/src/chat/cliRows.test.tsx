@@ -69,11 +69,18 @@ describe('ticket 144/145: rows v0.1.16 stored for /compact read as the CLI meant
   });
   it('other stored CLI rows: a command reads as typed, its output as a quiet line', () => {
     const items = buildTimeline([
-      user('c', 1, [textPart('<command-name>/model</command-name><command-message>model</command-message><command-args>opus</command-args>')]),
-      user('o', 2, [textPart('<local-command-stdout>Set model to Opus</local-command-stdout>')]),
+      user('c', 1, [textPart('<command-name>/cost</command-name><command-message>cost</command-message><command-args></command-args>')]),
+      user('o', 2, [textPart('<local-command-stdout>Total cost: $0.12</local-command-stdout>')]),
     ], false);
-    expect(items[0]).toMatchObject({ kind: 'user', text: '/model opus' });
-    expect(items[1]).toMatchObject({ kind: 'notice', part: { kind: 'info', title: 'Set model to Opus' } });
+    expect(items[0]).toMatchObject({ kind: 'user', text: '/cost' });
+    expect(items[1]).toMatchObject({ kind: 'notice', part: { kind: 'info', title: 'Total cost: $0.12' } });
+    // ticket 1495: /model is one quiet line (its output), never the command bubble as well.
+    const model = buildTimeline([
+      user('c', 1, [textPart('<command-name>/model</command-name><command-message>model</command-message><command-args>opus</command-args>')]),
+      user('o', 2, [textPart('<local-command-stdout>Set model to `Opus`</local-command-stdout>')]),
+    ], false);
+    expect(model).toHaveLength(1);
+    expect(model[0]).toMatchObject({ kind: 'notice', part: { kind: 'info', title: 'Set model to Opus' } });
   });
 });
 

@@ -1266,6 +1266,11 @@ export const TRANSCRIPT_REPAIR = {
  */
 export const CHAT_SYNC = {
   bannerTitle: 'Continuing in terminal',
+  /**
+   * IDX-1495: a slash command IDX itself sent ("/model fable") that the CLI writes back under its own id is IDX's, not a terminal turn.
+   * Matched against this many of the chat's newest prompts.
+   */
+  ownCommandLookBack: 8,
   returnLabel: 'Return to chat',
   bannerDetail: 'One place at a time: this chat is open in a terminal tab. Return to chat closes that tab and brings its replies here.',
   /** Host refusal when something tries to write while the terminal holds the chat. */
@@ -5157,7 +5162,46 @@ export const SIDEBAR_ITEMS = [
   { id: 'cliMark', kind: 'detail', label: 'Agent mark on chat rows', help: 'Cc, Ge, Ag, Gk, Cu: which agent a chat runs on. Always in the row\u2019s hover text.', default: false },
   { id: 'rowMeta', kind: 'detail', label: 'Second line on chat rows', help: 'Model, what the chat is about and its last words, under the title. Always in the row\u2019s hover text.', default: false },
   { id: 'modeBadge', kind: 'detail', label: 'Mode badge on chat rows', help: 'A small ink mark when this chat is not in the project\u2019s mode. The row\u2019s hover text still names the mode when the mark is off.', default: true },
+  // IDX-1496 (H1): when something was last said in a chat, at the row's right edge (a row that works or needs you keeps its mark there).
+  { id: 'rowAge', kind: 'detail', label: 'Time on chat rows', help: 'How long ago something was last said in each chat (2m, 3h, 4d). The exact time is in the row\u2019s hover text.', default: true },
+  // IDX-1496 (H3): the offer to archive chats with nothing in them (EMPTY_CHATS). It never archives by itself.
+  { id: 'emptyChats', kind: 'section', label: 'Offer to archive empty chats', help: 'One line at the end of the list when chats with nothing in them pile up. Nothing is archived until you click.', default: true },
 ] as const;
+/**
+ * IDX-1496 (H1-H2): finding a chat from the sidebar. The row's hover text says when it was last active and where it stands.
+ */
+export const SIDEBAR_FIND = {
+  /** The row's hover text after its title: "Last activity Today 14:32", then where the chat stands. */
+  lastActivity: (when: string) => `Last activity ${when}`,
+  /** H2: a folded project's hover text names its chats (the count is no longer drawn; the time of its newest activity is). */
+  projectChats: (n: number) => (n === 1 ? '1 chat' : `${n} chats`),
+} as const;
+/**
+ * IDX-1496 (H3): chats with nothing in them ("Hi", "hi??", "New chat") are offered, never acted on: one quiet line at the end of the
+ * sidebar, "6 chats with nothing in them · Archive". One click archives them (the toast has Undo); nothing is deleted.
+ */
+export const EMPTY_CHATS = {
+  /** What counts as a chat with nothing in it (every rule must hold; read through the host's `session.recap`: stored rows, rules only, no model): quiet for at least this long (ms). */
+  idleMs: 24 * 60 * 60_000,
+  /** At most this many messages from you, each at most `askChars` characters. */
+  maxAsks: 2,
+  askChars: 40,
+  /** The last reply (if any) is at most this long: a short question with a long answer is a real chat. */
+  replyChars: 400,
+  /** Chats checked per pass (quiet the longest first), and how often the pass runs again. */
+  checkMax: 60,
+  checkEveryMs: 10 * 60_000,
+  /** Names in the hover text before "and N more". */
+  hintNames: 8,
+  copy: {
+    line: (n: number) => (n === 1 ? '1 chat with nothing in it' : `${n} chats with nothing in them`),
+    action: 'Archive',
+    actionLabel: (n: number) => (n === 1 ? 'Archive 1 chat with nothing in it' : `Archive ${n} chats with nothing in them`),
+    hint: 'Quiet for over a day, at most 2 short messages from you, no files changed. Nothing is deleted; Undo puts them back.',
+    more: (n: number) => `and ${n} more`,
+    done: (n: number) => (n === 1 ? 'Archived 1 chat with nothing in it' : `Archived ${n} chats with nothing in them`),
+  },
+} as const;
 export type SidebarItemId = (typeof SIDEBAR_ITEMS)[number]['id'];
 export const SIDEBAR_ITEM_IDS: readonly SidebarItemId[] = SIDEBAR_ITEMS.map((i) => i.id);
 export const SIDEBAR_LAYOUT = {
@@ -5599,7 +5643,7 @@ export const BACKGROUND_JOBS = {
   /** Tool names (all CLIs, after their own mapping) whose input `command` is a shell command line. */
   shellTools: ['Bash', 'run_shell_command', 'run_terminal_command', 'shell'] as readonly string[],
   /** Words that only change how the real command runs; a job is named after what follows them. */
-  wrappers: ['nohup', 'setsid', 'exec', 'time', 'caffeinate', 'env', 'nice', 'disown', 'command', 'builtin'] as readonly string[],
+  wrappers: ['nohup', 'setsid', 'exec', 'time', 'timeout', 'gtimeout', 'caffeinate', 'env', 'nice', 'disown', 'command', 'builtin'] as readonly string[],
   /** `ps` (process list) call: time limit and output cap; `etime` units ([days-]hours:minutes:seconds) in ms, largest first. */
   psTimeoutMs: 5000,
   psMaxBytes: 8 * 1024 * 1024,
@@ -10426,6 +10470,13 @@ export const CLI_MARKUP = {
   command: { name: 'command-name', message: 'command-message', args: 'command-args', contents: 'command-contents', skill: 'skill-format' },
   /** Output of a local slash command; stderr = the command failed. */
   localStdout: 'local-command-stdout',
+  /**
+   * IDX-1495: a local command's own report of a model switch (Claude Code 2.1.332 writes `Set model to \`name (id)\``; older builds bold it).
+   * IDX's own "Model changed to …" line says the same, so this one is folded into it.
+   */
+  modelOutput: /^(Set model to|Kept model as|Current model:) /,
+  /** IDX-1495: the slash command that switches the model, as typed. */
+  modelCommand: /^\/model(\s|$)/,
   localStderr: 'local-command-stderr',
   /** The CLI's note to the model that the next rows are a local command: never shown. */
   localCaveat: 'local-command-caveat',
@@ -11493,6 +11544,11 @@ export const SUBAGENT_BOARD = {
     treeToggleHide: 'Hide sub-agents',
     more: (n: number): string => `and ${n} more`,
     states: { running: 'Running', done: 'Done', failed: 'Failed', stopped: 'Stopped' } as const,
+    /**
+     * IDX-1495: a running row's time, at the board's own pace (it redraws once a minute, `refreshMs`): whole minutes, and this under the
+     * first one. Seconds read as a frozen "Running · 0s" on every row for that minute.
+     */
+    underAMinute: 'under 1m',
     kinds: { agent: 'Sub-agent', job: 'Background job' } as const,
     openChat: 'Open chat',
     openAgent: 'Open',

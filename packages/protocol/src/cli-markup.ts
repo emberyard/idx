@@ -29,14 +29,16 @@ export function tagText(text: string, tag: string): string | null {
 
 const stripTag = (text: string, tag: string) => text.replace(new RegExp(`<${esc(tag)}(?:\\s[^>]*)?>[\\s\\S]*?</${esc(tag)}>`, 'g'), '');
 const clean = (s: string) => s.replace(ANSI, '').trim();
+/** IDX-1495: the CLI writes inline code in its output as markdown (`name`); a notice line is plain text, so the backticks go. */
+const plainTicks = (s: string) => s.replace(/(`+)([^`]+?)\1/g, '$2');
 
 function outputNotice(out: string, error: boolean): CliRow {
   const text = clean(out);
   if ((CLI_MARKUP.emptyOutput as readonly string[]).includes(text)) return { kind: 'hidden' };
   if (!error && CLI_MARKUP.compactOutput.test(text)) return { kind: 'hidden' };
-  const first = text.split('\n')[0]!.trim();
+  const first = plainTicks(text.split('\n')[0]!.trim());
   const title = first.length > CLI_MARKUP.titleMaxChars ? `${first.slice(0, CLI_MARKUP.titleMaxChars - 1)}…` : first;
-  return { kind: 'notice', title, ...(text !== title ? { detail: text } : {}), tone: error ? 'error' : 'info' };
+  return { kind: 'notice', title, ...(plainTicks(text) !== title ? { detail: text } : {}), tone: error ? 'error' : 'info' };
 }
 
 /** What a user-role row's text is (see CliRow). Plain prompts come back unchanged. */

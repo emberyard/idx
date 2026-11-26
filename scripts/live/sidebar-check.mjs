@@ -25,6 +25,12 @@ const OUT = args.find((a) => !a.startsWith('--')) ?? join(tmpdir(), 'idx-sidebar
 const SHOTS_ONLY = args.includes('--shots-only') || args.includes('--before');
 const BEFORE = args.includes('--before'); // the build before the redesign: same data, picture only
 const SHOTS = SHOTS_ONLY || BEFORE || args.includes('--shots');
+// IDX-1496: `--label=<name>` names the pictures, `--prefs=<json>` sets window prefs first (e.g. one sidebar part off for a before picture),
+// `--sizes=2576x1449x2,1440x900x2` picks the window sizes (width x height x device pixel ratio).
+const opt = (k) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
+const LABEL = opt('label') ?? (BEFORE ? 'before' : 'after');
+const PREFS = opt('prefs');
+const SIZES = opt('sizes')?.split(',').map((t) => t.split('x').map(Number));
 const DIR = mkdtempSync(join(tmpdir(), 'idx-sidebar-scratch-'));
 const PORTS = await livePorts(['cdp', 'inspector']);
 const { list, check } = results();
@@ -172,8 +178,9 @@ try {
     await T(C, `const st = s.getState(); const set = (id, status) => { const x = st.sessions[id]; return x ? { [id]: { ...x, status } } : {}; };
       s.setState({ sessions: { ...st.sessions, ...set('00000000-0000-4000-8000-000000000001', 'working'), ...set('00000000-0000-4000-8000-000000000003', 'done'), ...set('00000000-0000-4000-8000-000000000008', 'error') } });
       s.actions.setNav({ otherOpen: true, quickOpen: true, expanded: [${JSON.stringify(ids.beta)}, ${JSON.stringify(ids.delta)}] }); return 1`);
+    if (PREFS) await C.eval(`window.__idxTest.prefs.getState().update(${PREFS})`);
     await sleep(800);
-    for (const [w, h, dpr] of [[2560, 1440, 2], [3840, 2160, 1], [5120, 2880, 1], [1440, 900, 2], [1280, 800, 2]]) await shoot(`${BEFORE ? 'before' : 'after'}-${w}`, w, h, dpr);
+    for (const [w, h, dpr] of SIZES ?? [[2560, 1440, 2], [3840, 2160, 1], [5120, 2880, 1], [1440, 900, 2], [1280, 800, 2]]) await shoot(`${LABEL}-${w}`, w, h, dpr);
     log(`shots in ${OUT}`);
   } else {
     // 1. sections

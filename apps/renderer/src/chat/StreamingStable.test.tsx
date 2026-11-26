@@ -19,3 +19,11 @@ it('Polish A: an unfinished code fence streams inside the code block frame (head
   expect(shell.querySelector('[data-code-header]')).toHaveTextContent('ts');
   expect(shell.querySelector('pre')).toHaveTextContent('const a = 1; const b');
 });
+
+it('IDX-1499: a link still streaming shows its words, never its raw address (the line does not wrap and fold back)', () => {
+  const { container, rerender } = render(<StreamingMarkdown text={'Paragraph 4 explains it, with `inline code` and a [link](https://example.com/3'} />);
+  expect(container.querySelector('.prose-idx')).not.toHaveTextContent('https://example.com');
+  expect(container.querySelector('.prose-idx')).toHaveTextContent('and a link');
+  rerender(<StreamingMarkdown text={'Paragraph 4 explains it, with `inline code` and a [link](https://example.com/3).'} />);
+  expect(container.querySelector('.prose-idx a')).toHaveTextContent('link');
+});
