@@ -40,7 +40,8 @@ const SPOTS = {
   // The chat header no longer carries a working spinner. The live line is the one moving mark; the sidebar row's leading glyph is the list mark.
   header: ['[data-testid=live-status] [data-glyph=working] [data-loader-mark]', 'header[aria-label=Chat] [data-loader-mark]', '[data-testid=topbar-chat] [data-glyph=working] [data-loader-mark]'],
   liveLine: ['[data-testid=live-status] [data-loader-mark]', '[data-testid=live-status] [data-glyph=working] > span'],
-  sidebarRow: ['[data-chat-row] [data-glyph=working] [data-loader-mark]', '[data-chat-row] [data-glyph=running] [data-loader-mark]'],
+  // IDX-1433: design v5 (marks.tsx RowMark) — a working row's one state mark is a turning ring at the right, `[data-row-mark-kind=running]`; the leading glyph is the CLI mark.
+  sidebarRow: ['[data-chat-row] [data-row-mark-kind=running][data-loader-mark]', '[data-chat-row] [data-row-mark-kind=running]'],
 };
 /** The loader mark when the build has one (IDX-651), else the element that animated before it. */
 const FIND = `(pair) => document.querySelector(pair[0]) ?? document.querySelector(pair[1])`;
@@ -141,13 +142,12 @@ try {
   if (l) check(`live line loader moves smoothly (hold <= ${MAX_HOLD_MS} ms, one element)`, l.longestHoldMs <= MAX_HOLD_MS && l.elements === 1, l);
   // A sidebar row of a working chat: lists stay calm (ticket 630), so it may be still, but then it must not be the shape of a spinner
   // (an open ring that does not turn is what reads as "stuck").
-  const rowShape = await M.eval(`(() => { const g = document.querySelector('[data-chat-row="${chat.id}"] [data-glyph]'); if (!g) return null; const s = g.querySelector('span'); const cs = s ? getComputedStyle(s) : null; const clear = (c) => c === 'transparent' || /,\\s*0\\)$/.test(c); return { glyph: g.getAttribute('data-glyph'), openRing: !!cs && clear(cs.borderTopColor) && !clear(cs.borderRightColor) }; })()`);
-  log('DBGROW', JSON.stringify(await M.eval(`[...document.querySelectorAll('[data-chat-row="${chat.id}"] [data-glyph],[data-chat-row="${chat.id}"] [data-loader-mark],[data-chat-row="${chat.id}"] [data-row-leading]')].map((e) => e.outerHTML.slice(0, 260))`)));
+  const rowShape = await M.eval(`(() => { const g = document.querySelector('[data-chat-row="${chat.id}"] [data-row-mark-kind]'); if (!g) return null; return { glyph: g.getAttribute('data-row-mark-kind'), loader: g.getAttribute('data-loader-mark'), openRing: g.getAttribute('data-row-mark-kind') === 'running' }; })()`);
   const r = facts.motion.spots.sidebarRow;
   facts.sidebarRow = { motion: r, shape: rowShape };
   check('sidebar row of a working chat: moves smoothly, or is not a still open ring (a spinner that does not turn)', !rowShape?.openRing || (!!r && r.longestHoldMs <= MAX_HOLD_MS), facts.sidebarRow);
-  // Ticket 630: a list row's working mark is the one leading glyph, held still. It must be that glyph, not a second spinner.
-  check('sidebar row of a working chat shows the one leading working glyph', rowShape?.glyph === 'working' || rowShape?.glyph === 'running', rowShape);
+  // IDX-1433 (design v5, replaces ticket 630's still leading glyph): the row's one state mark is the running ring at the right, and it turns while the work is visible.
+  check('sidebar row of a working chat shows the one running state mark, turning', rowShape?.glyph === 'running' && rowShape?.loader === 'moving', rowShape);
   check('frames during the stream: p95 gap <= 34 ms (no main-thread jank stalling the loaders)', facts.motion.frames.p95 <= 34, facts.motion.frames);
 
   // Reduced motion: still alive, never a frozen arc.

@@ -20,6 +20,7 @@
 //   9. (ticket 540) "How I use IDX": Off by default (the answer says so, nothing counted); On, opening the Files panel is counted by name
 //      only, the page under Settings > Diagnostics > Time shows the heatmap, the coverage counts and hurdles / wins; Off again stops
 //      counting at once. NOT yet run on a Mac when it was written: run it before the release that ships the Labs switch.
+import * as nav from './nav.mjs';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -126,14 +127,15 @@ try {
 
   // ---------- 5. the view ----------
   // The sidebar clock is gone. Diagnostics is its own Settings section (not a tab under About). The time card there opens the view.
-  await M.eval(`window.__idxTest.actions.openSettings('about')`);
-  await until('about settings', () => M.eval(`document.querySelector('[data-settings-dialog] h1')?.textContent === 'About'`), 8000);
-  check('5 About has no Diagnostics tab', await M.eval(`document.querySelector('[data-settings-dialog] h1')?.textContent === 'About' && ![...document.querySelectorAll('[data-settings-dialog] [role=tab]')].some((t) => t.innerText.trim() === 'Diagnostics')`));
+  // IDX-1433: Settings is reached through the store and recognised by its section (nav.mjs), not by an h1 word; the tab strip is inside [data-settings-layout].
+  await nav.settings(M, 'about');
+  check('5 About has no Diagnostics tab', await M.eval(`![...document.querySelectorAll('[data-settings-layout] [role=tab]')].some((t) => t.innerText.trim() === 'Diagnostics')`));
   await M.eval(`window.__idxTest.actions.openSettings('time')`);
   await until('view', () => M.eval(`!!document.querySelector('[data-testid="activity-time"] [data-time-tile=focus]')`), 15000);
   const tiles = await M.eval(`Object.fromEntries([...document.querySelectorAll('[data-time-tile]')].map((t) => [t.dataset.timeTile, Number(t.dataset.ms)]))`);
   // IDX-1235: a tile under a second is not drawn (never "0s") and not-measured is hatched bands with a titled cause (the legend chip needs a minute of it); agent time is read from the host's own totals.
   const agentMs = (await summary()).totals.agent;
+  if (process.env.IDX_DBG) log('DBG tips', JSON.stringify(await M.eval(`(async () => { ${TIP_OF} return { nm: !!document.querySelector('[data-time-tile=notMeasured]'), tips: await Promise.all([...document.querySelectorAll('[data-time-gap]')].map(async (g) => [g.dataset.timeGap, await __tipOf(g)])) }; })()`)));
   check('5 the view opens from Settings ▸ Diagnostics and shows your time, agent time and the wait; not-measured is the hatched bands (the legend chip appears from a minute of it)', tiles.focus > 0 && tiles.wait > 0 && (tiles.agent === undefined ? agentMs < 1000 : tiles.agent > 0) && agentMs > 0 && await M.eval(`(async () => { ${TIP_OF} if (document.querySelector('[data-time-tile=notMeasured]')) return false; for (const g of document.querySelectorAll('[data-time-gap]')) if (!/\\d/.test(await __tipOf(g))) return false; return true; })()`), { ...tiles, agentMs });
   const gaps = await M.eval(`[...new Set([...document.querySelectorAll('[data-time-gap]')].map((g) => g.dataset.timeGap))]`);
   check('5 not-measured bands carry their cause (before / idle / locked / asleep)', ['idle', 'locked', 'asleep'].every((c) => gaps.includes(c)), gaps);

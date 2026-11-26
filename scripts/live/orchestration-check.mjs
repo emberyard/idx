@@ -29,8 +29,6 @@ try {
   run = await launch(DIR, PORTS, {});
   host = await hostRpc(DIR);
   await until('host ready', () => host.call('host.ping', {}).then(() => true), 20000);
-  // IDX-1433: a worker's first message now starts with the lead brief, and the working-rules pack is part of it (on by default), so the fake driver's `!pace` marker was no longer first and every worker finished at once. Rules off = an empty brief = the marker leads again.
-  await host.call('settings.set', { workingRulesEnabled: false });
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const M = await rendererFor(PORTS, first.id);
   await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`));

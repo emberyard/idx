@@ -42,12 +42,13 @@ const shot = async (name) => {
   await M.send('Emulation.clearDeviceMetricsOverride');
 };
 
+let autoOn = false; // phase 3 only
 const boot = async () => {
   run = await launch(DIR, PORTS, ENV);
   host = await hostRpc(DIR);
   await until('host ready', () => host.call('host.ping', {}).then(() => true), 20000);
   // IDX-1433: Carry on after a restart is ON by default now (config-control autoContinueInterrupted, default true). Phases 1 and 2 test the manual Continue, so the setting is stored Off before the first kill (it persists across relaunches); phase 3 turns it on.
-  await host.call('settings.set', { autoContinueInterrupted: false });
+  if (!autoOn) await host.call('settings.set', { autoContinueInterrupted: false });
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   M = await rendererFor(PORTS, first.id);
   await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`));
@@ -198,6 +199,7 @@ async function chatPhase() {
 
   // ---- 3. auto-continue ----
   await host.call('settings.set', { autoContinueInterrupted: true });
+  autoOn = true;
   await host.call('session.send', { id: A.id, input: { text: '!long:600000' } });
   await until('A working (3)', async () => (await sess(A.id))?.status === 'working', 20000);
   const W2 = await mk(P1.id);
@@ -210,6 +212,7 @@ async function chatPhase() {
   const w3 = await sess(W2.id);
   check('3 auto-continue: the chat that was waiting on an approval was NOT continued (asked again, never answered for you)', (await noteTurns(W2.id)).length === 0 && w3.restartInterrupt?.was === 'waiting' && w3.status === 'needs_you', { n: (await noteTurns(W2.id)).length, w3 });
   await host.call('settings.set', { autoContinueInterrupted: false });
+  autoOn = false;
   await shot('restart-4-auto-continued');
   host.close();
   await run.close().catch(() => undefined);

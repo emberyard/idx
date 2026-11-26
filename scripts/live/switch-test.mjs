@@ -15,6 +15,7 @@
 //      Home; ⌘⇧T reopens each. New chat for a project open in another window starts there (IDX-104).
 //   5. relaunch: the pop-out comes back on its chat, survives a move/resize, Go there and Dock back still work.
 // Exit 0 only when every check passes. Results (JSON) and CDP captures go to outDir (default: a temp folder).
+import * as nav from './nav.mjs';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -221,9 +222,9 @@ try {
 
     await openChat('alpha', s1.id);
     await until('alpha chat', async () => (await M.eval(STATE)).text.includes('Alpha chat one'), 8000);
-    if (!(await panelOpen(M))) await key(M, 'j', 'KeyJ', 74, 4);
+    // IDX-1433: open the Terminal pane through the store and wait for its toggle to read pressed (nav.mjs); the old ⌃⌘J key and panel tab click did not open it.
+    await nav.pane(M, 'terminal');
     await until('panel open', () => panelOpen(M), 5000);
-    await panelTab(M, 'terminal');
     await sleep(300);
     const panelDump = async () => M.eval(`(() => { const a = document.querySelector('aside[aria-label=Panel]'); return a ? a.innerText.slice(0, 300) + ' | buttons: ' + [...a.querySelectorAll('button')].map((x) => x.getAttribute('aria-label') || x.innerText).join(', ').slice(0, 300) : 'no panel'; })()`);
     const clicked = await clickButton(M, '^New terminal$');
@@ -264,6 +265,7 @@ try {
     await focusTerm(M);
     await cmdW(M);
     const ask = await until('close terminal confirm', () => dialogText(M), 6000).catch(() => null);
+    if (process.env.IDX_DBG) log('DBG after cmdW', JSON.stringify(await M.eval(`({ dialogs: [...document.querySelectorAll('[role=dialog],[role=alertdialog]')].map((d) => d.innerText.slice(0, 160)), tabs: [...document.querySelectorAll('[role=tablist][aria-label=Terminals] [role=tab]')].length, active: document.activeElement?.className?.toString().slice(0, 60), toasts: [...document.querySelectorAll('[role=status]')].map((t) => t.innerText.slice(0, 100)) })`)));
     check('⌘W on a Terminal tab running a command asks first (names the command)', !!ask && /sleep/.test(ask), ask);
     await clickButton(M, '^Cancel$');
     await until('terminal tabs kept', async () => (await termTabs(M)) === 2 ? true : null, 4000);
@@ -336,9 +338,8 @@ try {
     try {
       await openChat('alpha', s1.id);
       await sleep(500);
-      if (!(await panelOpen(M))) await key(M, 'j', 'KeyJ', 74, 4);
+      await nav.pane(M, 'browser'); // IDX-1433
       await until('panel open', () => panelOpen(M), 5000);
-      await panelTab(M, 'browser');
       await M.eval(`window.idx.browser.open(${JSON.stringify(p1.id)}, ${JSON.stringify(url)})`);
       const tabsNow = () => run.main.eval(`__idxWindows.browserState(${JSON.stringify(p1.id)}).tabs.length`);
       await until('browser tab', async () => (await tabsNow()) === 1, 8000);
