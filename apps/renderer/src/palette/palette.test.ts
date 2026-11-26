@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LABS } from '#config';
-import { distinctHint, dropLoneHeadings, foldHitsIntoChats, fullTitle, headingOf, inDrawnOrder, matchScore, oncePerChat, type PaletteItem, rankPalette } from './palette';
+import { capWithMore, foldHitsIntoChats, fullTitle, headingOf, inDrawnOrder, kindOf, matchScore, oncePerChat, type PaletteItem, paletteCounts, rankPalette } from './palette';
 
 const item = (o: Partial<PaletteItem>): PaletteItem => ({ id: o.label ?? 'x', group: 'Projects', label: 'x', recency: 0, running: false, run: () => {}, ...o });
 const now = 10 * 86_400_000;
@@ -61,15 +61,6 @@ describe('ticket 935: matching and order', () => {
     const rows = [item({ label: 'a1', group: 'Chats', heading: 'A' }), item({ label: 'cmd', group: 'Commands' }), item({ label: 'b1', group: 'Chats', heading: 'B' }), item({ label: 'a2', group: 'Chats', heading: 'A' })];
     expect(inDrawnOrder(rows).map((r) => r.label)).toEqual(['a1', 'a2', 'cmd', 'b1']);
   });
-  it('a project heading over one chat goes away and the hint names the project', () => {
-    const rows = dropLoneHeadings([item({ label: 'a1', group: 'Chats', heading: 'Chats in a', hint: 'x', loneHint: 'a · x' }), item({ label: 'b1', group: 'Chats', heading: 'Chats in b', hint: '', loneHint: 'b' }), item({ label: 'b2', group: 'Chats', heading: 'Chats in b' })]);
-    expect(rows.map((r) => [r.heading ?? r.group, r.hint ?? ''])).toEqual([['Chats', 'a · x'], ['Chats in b', ''], ['Chats in b', '']]);
-  });
-  it('a hint that only repeats the title is dropped; one that goes on keeps the rest', () => {
-    expect(distinctHint('slow: explain how invoice rounding works…', 'slow: explain how invoice rou…')).toBe('');
-    expect(distinctHint('hi', 'hi, refactor the billing page')).toBe('\u2026refactor the billing page');
-    expect(distinctHint('Fix totals', 'Totals are off by a cent')).toBe('Totals are off by a cent');
-  });
 });
 
 // ticket 1183 (R2-69): ranked by match, matched characters marked, hidden-text-only hits dropped while visible ones exist.
@@ -112,6 +103,9 @@ describe('ticket 1327: search hits read as two lines and repeats are one row', (
     const top = [item({ id: 'session:a', group: 'Chats', label: 'Rate limiting', sessionId: 'a' }), item({ id: 'project:p', group: 'Projects', label: 'atlas-api' })];
     const { top: t, hits } = foldHitsIntoChats(top, [hit('1', 'session:a', 'x'), hit('2', 'session:a', 'y'), hit('3', 'session:b', 'z'), hit('4', 'session:b', 'z2'), hit('5', undefined, 'memory')]);
     expect(t.map((r) => [r.id, r.repeats ?? 0])).toEqual([['session:a', 2], ['project:p', 0]]);
+    // IDX-1538: the chat's row shows its first matching line under the title.
+    const withLine = foldHitsIntoChats(top, [{ ...hit('1', 'session:a', 'x'), snippet: { text: 'add rate limiting', marks: [[4, 4]] } }]);
+    expect(withLine.top[0]!.snippet).toEqual({ text: 'add rate limiting', marks: [[4, 4]] });
     // Enter on the chat's row opens the chat at its first match (the first hit's own action), not just the chat.
     const opened: string[] = [];
     const first = { ...hit('1', 'session:a', 'x'), run: () => { opened.push('first match'); } };
@@ -136,5 +130,37 @@ describe('ticket 1327: search hits read as two lines and repeats are one row', (
     expect(headingOf({ group: 'From terminal' })).toBe('Chats started elsewhere');
     expect(headingOf({ group: 'Messages' })).toBe('Messages');
     expect(headingOf({ group: 'Chats', heading: 'Chats in billing-api' })).toBe('Chats in billing-api');
+  });
+});
+
+describe('IDX-1538: grouped by kind, capped with Show N more, counted in words', () => {
+  it('every row belongs to one filter; Started elsewhere only while its switch is on', () => {
+    expect(kindOf({ group: 'Projects', id: 'project:a' }, false)).toBe('projects');
+    expect(kindOf({ group: 'Settings', id: 'setting:a' }, false)).toBe('commands');
+    expect(kindOf({ group: 'Needs you', id: 'needs-you:a' }, false)).toBe('chats');
+    expect(kindOf({ group: 'From terminal', id: 'terminal:a' }, true)).toBe('elsewhere');
+    expect(kindOf({ group: 'From terminal', id: 'terminal:a' }, false)).toBe('chats');
+    expect(kindOf({ group: 'Messages', id: 'outside:m' }, true)).toBe('elsewhere');
+    expect(kindOf({ group: 'Archive', id: 'archived:project:p' }, false)).toBe('projects');
+    expect(kindOf({ group: 'Archive', id: 'archived:session:s' }, false)).toBe('chats');
+  });
+  it('a capped group ends in one Show N more row that opens its filter; an uncapped group is whole', () => {
+    const rows = [
+      ...Array.from({ length: 11 }, (_, i) => item({ id: `c${i}`, label: `c${i}`, group: 'Chats' })),
+      ...Array.from({ length: 3 }, (_, i) => item({ id: `p${i}`, label: `p${i}`, group: 'Projects' })),
+      ...Array.from({ length: 4 }, (_, i) => item({ id: `n${i}`, label: `n${i}`, group: 'Needs you' })),
+    ];
+    const out = capWithMore(rows, { Chats: 8, Projects: 5 }, false);
+    expect(out.filter((r) => r.group === 'Chats' && !r.more)).toHaveLength(8);
+    const more = out.find((r) => r.more)!;
+    expect(more).toMatchObject({ id: 'more:Chats', label: 'Show 3 more', more: 'chats', group: 'Chats' });
+    expect(out.indexOf(more)).toBe(8);
+    expect(out.filter((r) => r.group === 'Projects')).toHaveLength(3);
+    expect(out.filter((r) => r.group === 'Needs you')).toHaveLength(4);
+    expect(out.filter((r) => r.more)).toHaveLength(1);
+  });
+  it('the footer counts what is listed by kind, never the Show more rows', () => {
+    const rows = [item({ group: 'Chats', id: 'session:a' }), item({ group: 'Needs you', id: 'needs-you:b' }), item({ group: 'Projects', id: 'project:p' }), item({ group: 'Commands', id: 'cmd:x' }), item({ group: 'Settings', id: 'setting:y' }), item({ group: 'Chats', id: 'more:Chats', more: 'chats' })];
+    expect(paletteCounts(rows, false)).toEqual({ chats: 2, projects: 1, commands: 1, settings: 1 });
   });
 });

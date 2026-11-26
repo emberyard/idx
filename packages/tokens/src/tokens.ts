@@ -582,7 +582,7 @@ export const size = {
    */
   'page-gutter': 'clamp(20px, 2.2cqw, 48px)', 'page-wide': '100%', 'page-side': '480px',
   /** IDX-1327: ⌘K is wide enough to read a line of a message: 60% of the window, at most 880 (it was a fixed 560 at every window size). */
-  palette: 'min(880px, 60vw)', dialog: '480px', /** IDX-792: the Guide reads as a page, not a 480 px card. */ 'dialog-wide': '720px', /** IDX-82: a menu with descriptions wraps them past this width. */ 'menu-max': '360px', /** A toast's max width. One short line stays under 400. */ toast: '400px', 'tooltip-max': '280px',
+  palette: 'min(880px, calc(100vw - 48px))', dialog: '480px', /** IDX-792: the Guide reads as a page, not a 480 px card. */ 'dialog-wide': '720px', /** IDX-82: a menu with descriptions wraps them past this width. */ 'menu-max': '360px', /** A toast's max width. One short line stays under 400. */ toast: '400px', 'tooltip-max': '280px',
   /** IDX-792: Settings stays a readable column on a 4K window. IDX-1165: one column at every window size; IDX-1183 r2: 760, kept after a 760 vs 880 comparison (LAYOUT.settingsColumnWidth). */
   'settings-column': '760px',
   /** IDX-1259: a page's empty state (text beside a small example of the page in use). */

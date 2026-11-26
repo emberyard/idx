@@ -53,30 +53,33 @@ describe('ticket 935: settings in ⌘K', () => {
   });
 });
 
-describe('ticket 935: clean chat rows', () => {
-  it('groups chats by project, drops the hint that repeats the title, keeps only meaningful marks, and shows the sidebar age', async () => {
+describe('ticket 935 / IDX-1538: clean chat rows', () => {
+  it('one Chats group; each row reads state, title, project, agent, age in fixed columns; no preview beside the title', async () => {
     const { user } = renderWithIdx(<CommandPalette />, { state });
     await user.type(box(), 'pricing');
     // "Long export finished" does not match "pricing" through its preview's scattered letters
     expect(screen.queryByRole('option', { name: /Long export finished/ })).toBeNull();
-    const billing = await screen.findByRole('group', { name: 'Chats in billing-api' });
-    expect(within(billing).getAllByRole('option').map((o) => o.textContent)).toEqual([expect.stringContaining('Pricing sheet draft'), expect.stringContaining('Plan the pricing page')]);
-    // IDX-1163: a chat that waits on you is listed once, in the Needs you section above, not again under its project
-    expect(within(billing).queryByRole('option', { name: /Pricing copy review/ })).toBeNull();
-    // a project with one match does not get a heading of its own; its row names the project instead
-    const lone = screen.getByRole('option', { name: /Pricing for the API tier/ });
-    expect(lone.closest('[role=group]')).toHaveAttribute('aria-label', 'Chats');
-    expect(lone).toHaveTextContent('stenograph');
-    // no status mark on an idle chat; the Needs you section keeps its mark
-    expect(within(screen.getByRole('option', { name: /Plan the pricing page/ })).queryByRole('img', { name: /Nothing running|Finished/ })).toBeNull();
+    const chats = await screen.findByRole('group', { name: 'Chats' });
+    // IDX-1538: grouped by kind, not by project: no "Chats in <project>" heading.
+    expect(screen.queryByRole('group', { name: /^Chats in / })).toBeNull();
+    const rows = within(chats).getAllByRole('option');
+    expect(rows.map((o) => o.querySelector('[data-option-title]')?.textContent)).toEqual(['Pricing sheet draft', 'Pricing for the API tier', 'Plan the pricing page']);
+    // the project sits in its own column on every row
+    expect(rows.map((o) => o.querySelector('[data-palette-project]')?.textContent)).toEqual(['billing-api', 'stenograph', 'billing-api']);
+    // every row wears its state glyph (an idle chat too), so the titles share one left edge
+    for (const r of rows) expect(within(r).getByRole('img')).toBeInTheDocument();
+    // IDX-1163: a chat that waits on you is listed once, in the Needs you section above, not again under Chats
+    expect(within(chats).queryByRole('option', { name: /Pricing copy review/ })).toBeNull();
     expect(within(within(screen.getByRole('group', { name: 'Needs you' })).getByRole('option', { name: /Pricing copy review/ })).getByRole('img', { name: 'Needs you' })).toBeInTheDocument();
     // the age is the sidebar's: last activity, its short form
     expect(screen.getByRole('option', { name: /Plan the pricing page/ }).querySelector('[data-option-meta]')).toHaveTextContent(formatAge(5 * 60_000));
+    // a title match is one line: no second line without a message match
+    expect(screen.getByRole('option', { name: /Plan the pricing page/ }).querySelector('[data-option-second]')).toBeNull();
   });
   it('the arrow keys walk the rows in the order they are drawn', async () => {
     const { user } = renderWithIdx(<CommandPalette />, { state });
     await user.type(box(), 'pricing');
-    await screen.findByRole('group', { name: 'Chats in billing-api' });
+    await screen.findByRole('group', { name: 'Chats' });
     const drawn = screen.getAllByRole('option').map((o) => o.id);
     const visited: string[] = [];
     for (let i = 0; i < drawn.length; i++) {

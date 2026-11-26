@@ -109,7 +109,7 @@ export { OPEN_PLACE } from '@idx/protocol/config';
 export type { OpenKind, OpenTab } from '@idx/protocol/config';
 export { LAST_USED } from '@idx/protocol/config';
 // ticket 920: Past chats (every CLI's saved chats on this Mac, read-only).
-export { PALETTE_MATCH, SETTINGS_SEARCH } from '@idx/protocol/config-settings-search';
+export { PALETTE_MATCH, PALETTE_VIEW, SETTINGS_SEARCH, type PaletteKind } from '@idx/protocol/config-settings-search';
 export { SETTING_HOMES, homeKeys, settingsOf, type Home, type HomePlace, type SettingsEntryId } from '@idx/protocol/config-settings-homes';
 export { LIMIT_CONTINUE, LIMIT_CONTINUE_COPY, agentAccountName, detectLimitMessage } from '@idx/protocol/config-limit-continue';
 export { LIMIT_VIEW } from '@idx/protocol/config-limits';
