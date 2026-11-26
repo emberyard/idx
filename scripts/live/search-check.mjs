@@ -158,7 +158,7 @@ try {
     await until('hit rows narrow', async () => (await hitRows()).length >= 3, 8000);
     const m = await C.eval(`(() => { const d = document.querySelector('[role=dialog]'); const dr = d.getBoundingClientRect();
       const rows = [...document.querySelectorAll('[role=group][aria-label=Chats] [role=option]')];
-      return { rows: rows.length, dialogInside: dr.left >= 0 && dr.right <= innerWidth, spill: rows.filter((r) => r.scrollWidth > r.clientWidth + 1 || r.getBoundingClientRect().right > dr.right + 1).length, ageShown: rows.every((r) => /\\b\\d+[hdmy]$/.test(r.innerText.replace(/\\s+/g, ' ').trim())) }; })()`);
+      return { rows: rows.length, dialogInside: dr.left >= 0 && dr.right <= innerWidth, spill: rows.filter((r) => r.scrollWidth > r.clientWidth + 1 || r.getBoundingClientRect().right > dr.right + 1).length, ageShown: rows.every((r) => { const m = r.querySelector('[data-option-meta]'); if (!m) return false; const b = m.getBoundingClientRect(); return /^(now|\\d+[hdmy])$/.test(m.innerText.trim()) && b.width > 0 && b.right <= dr.right + 1; }) }; })()`);
     // IDX-1538: three chat rows (each with its matched line); the age is short ("4h"), not "4h ago".
     check(`narrow ${w}x${h}: three chat rows, inside the window, no sideways spill, the age still shows`, m.rows === 3 && m.dialogInside && m.spill === 0 && m.ageShown, m);
     await C.shot(join(OUT, `palette-results-${w}.png`));
