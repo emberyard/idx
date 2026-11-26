@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { CLI_BRIDGE, ENV_DATA_DIR, HOST_RPC_SCOPE, hostDataPaths, hostUrl, idxPathsFromRoot } from '@idx/protocol/config';
+import { TOOLBOX_COMPAT } from '@idx/protocol/config-toolbox-compat';
 import { createRpcClient } from '@idx/protocol/rpc';
 import { HostLock } from '@idx/protocol/schemas';
 import { WebSocket } from 'ws';
@@ -41,6 +42,9 @@ const CONNECT_TIMEOUT_MS = 10_000
 
 /** How long `mcp.call` may take. A wait tool gets its own seconds plus a margin; everything else uses the RPC default. */
 export function hostCallTimeoutMs(tool: string, args: Record<string, unknown>): number | undefined {
+  // IDX-1477: a secret tool may wait for the person's consent, and tb_run_with_secret then runs a command.
+  if (tool === TOOLBOX_COMPAT.secretTool) return TOOLBOX_COMPAT.secretWaitMs + WAIT_MARGIN_MS
+  if (tool === TOOLBOX_COMPAT.runSecretTool) return TOOLBOX_COMPAT.secretWaitMs + TOOLBOX_COMPAT.runSecret.timeoutMs + WAIT_MARGIN_MS
   if (tool !== 'idx_chat_wait') return undefined
   const asked = typeof args.timeoutSec === 'number' && Number.isFinite(args.timeoutSec) ? args.timeoutSec : WAIT_DEFAULT_SEC
   const sec = Math.min(WAIT_MAX_SEC, Math.max(1, Math.floor(asked)))

@@ -102,7 +102,7 @@ describe('IDX-1259 chat width: Standard, Wide, Full and Auto', () => {
     expect((pane - chatColumnPx('wide', 1920, pane)) / 2).toBe(390);
     expect((pane - chatColumnPx('full', 1920, pane)) / 2 + Number.parseFloat(size.gutter)).toBe(32);
   });
-  it('Standard is a 820 column; Wide goes up to 1400 with blocks at the full column; Full fills both; Auto and Wide keep a 110-character prose line', () => {
+  it('Standard is a 820 column; Wide goes up to 1400 with blocks at the full column; Full fills both; Wide keeps a 110-character prose line', () => {
     expect(chatWidthVars('standard')['--chat-measure']).toContain('820px');
     expect(chatWidthVars('wide')['--chat-measure']).toContain('1400px');
     expect(chatWidthVars('wide')['--chat-prose']).toBe('110ch');
@@ -139,6 +139,9 @@ describe('Auto column: clamp(820, 62% of the chat region, 1200), never past the 
     const v = chatWidthVars('auto');
     expect(v['--chat-measure']).toContain('clamp(820px, 62cqw, 1200px)');
     expect(v['--chat-measure']).toContain('100cqw - 48px');
-    expect(v['--chat-prose']).toBe('110ch');
+    // IDX-1485: the prose line obeys the config cap (live:display measured 105-148 characters with 110ch).
+    const em = Number.parseFloat(v['--chat-prose']!);
+    expect(v['--chat-prose']).toMatch(/em$/);
+    expect(em * CHAT_WIDTH.charsPerEm).toBeLessThanOrEqual(CHAT_WIDTH.autoMaxLineChars);
   });
 });

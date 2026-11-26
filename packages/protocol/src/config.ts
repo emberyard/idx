@@ -2519,7 +2519,8 @@ export const STOPPED_ASK = {
  */
 /** ticket 1160: the one slim header row (44 px). Names for the pages that have no chat, and the words of the menu that took over the bar's extra buttons. */
 /** IDX-1207: a long chat title in the header is cut in the middle (`tailChars` at its end always stay) and keeps room for about `minChars` characters (the header-title-min token); a shorter title is its own width. */
-export const HEADER_TITLE = { tailChars: 8, minChars: 12 } as const;
+/** IDX-1467: the kept tail starts at a word ("…after rename", not "…r rename"); it grows back to that word's start up to `tailMaxChars`, else it starts at the next word. */
+export const HEADER_TITLE = { tailChars: 8, tailMaxChars: 16, minChars: 12 } as const;
 
 export const TOP_BAR = {
   /**
@@ -9013,7 +9014,7 @@ export const SHORTCUTS = [
   { id: 'drawer.toggle', keys: ['ctrl+`'], label: 'Toggle terminal drawer', scope: 'app', menu: 'view', menuLabel: 'Toggle Terminal Drawer', command: 'toggle-terminal-drawer' },
   // IDX-1183 R3-07: the chat-column terminal has one way back at the top of that view. ⌘⇧. was free.
   { id: 'chat.back', keys: ['mod+shift+.'], label: 'Back to chat', scope: 'app' },
-  // IDX-1207: the other direction: show the chat in front as its own CLI terminal (⋯ ▸ More ▸ Show terminal). ⌥⌘. was free in the app and in macOS.
+  // IDX-1207: the other direction: show the chat in front as its own CLI terminal (⋯ ▸ Show terminal). ⌥⌘. was free in the app and in macOS.
   { id: 'chat.showTerminal', keys: ['mod+alt+.'], label: 'Show the chat as its terminal', scope: 'app' },
   // IDX-304: copies the terminal in front as plain text (whole scrollback); the Copy… button and ⌘K offer the other choices. ⌘⇧O was free in the app and is not a macOS-wide shortcut.
   { id: 'terminal.copyOutput', keys: ['mod+shift+o'], label: 'Copy the terminal output (whole scrollback)', scope: 'app', menu: 'edit', menuLabel: 'Copy Terminal Output', command: 'copy-terminal-output' },
@@ -13733,6 +13734,8 @@ export const CHAT_WIDTH = {
   fullMargin: 32,
   /** The most characters a line of answer text may reach in Auto (IDX-1259: the prose measure keeps it near 90 at every width); live:display checks it. */
   autoMaxLineChars: 100,
+  /** IDX-1485: characters of answer text per em, measured in live:display: 82 characters on 38em = 2.16 on a wide window; rounded up. Auto's prose line is autoMaxLineChars / charsPerEm em: a `ch` is the width of a 0, wider than an average letter, so 110ch drew 131-148 characters. */
+  charsPerEm: 2.2,
   /** IDX-406: Reset in Settings puts the width back to `default`. */
   resetLabel: 'Reset',
   copy: {
