@@ -138,7 +138,7 @@ Ticket keys: open keys come from Jira; keys of closed tickets are the ones cited
 
 | Feature | What it does | Status | Evidence | Ticket |
 |---|---|---|---|---|
-| Nav rows | New chat, Inbox (with count), Projects and Activity at the top, each with its key. | ✅ done | apps/renderer/src/sidebar/Sidebar.tsx | IDX-1163 |
+| Nav rows | New chat, Search and Projects at the top; Inbox (with count) and Activity (with the limit dot) are the first two foot icons, then Memory, Settings and the phone, each tooltip with its key (IDX-1537). | ✅ done | apps/renderer/src/sidebar/Sidebar.tsx | IDX-1163 |
 | Needs you group | A pinned group of every chat that waits on you across projects, oldest first, with state mark and age. | ✅ done | apps/renderer/src/sidebar/NeedsYouRail.tsx | IDX-1163 |
 | Same chat in two sidebar places | A waiting chat can show in Needs you and under its project; the request is to list it once. | 🟡 partial | apps/renderer/src/sidebar/waitingOnce.ts | IDX-1048 |
 | Answer keys on a waiting row | Opening a waiting chat from the group focuses its card so 1, 2, 3 answer at once. | ✅ done | apps/renderer/src/app/regions.ts | IDX-1183 |

@@ -158,7 +158,7 @@ try {
   await send(a, '!usage warn');
   await calm(a);
   // IDX-1259: the footer is one row of icons; the account's windows are read on the Activity page (Limits).
-  check('626: the usage readout is the Activity row at the top of the sidebar, not a footer icon (no text readout, no strip)', await M.eval(`(() => { const s = document.querySelector(${JSON.stringify(USAGE_ICON)})?.getBoundingClientRect(); const foot = document.querySelector('[aria-label=Sidebar] [data-testid=sidebar-footer]'); return !!s && s.height > 0 && s.width > 20 && !!foot && !foot.querySelector('[data-testid=activity-button], [data-testid=nav-activity]') && !document.querySelector('[data-testid=sidebar-usage], [data-testid=usage-strip]'); })()`));
+  check('626: the usage readout is the Activity icon in the sidebar foot, not a top row (no text readout, no strip)', await M.eval(`(() => { const s = document.querySelector(${JSON.stringify(USAGE_ICON)})?.getBoundingClientRect(); const foot = document.querySelector('[aria-label=Sidebar] [data-testid=sidebar-footer]'); return !!s && s.height > 0 && s.width > 20 && !!foot && !!foot.querySelector('[data-testid=nav-activity]') && !document.querySelector('[aria-label=Sidebar] [data-kit=row] [data-testid=nav-activity]') && !document.querySelector('[data-testid=sidebar-usage], [data-testid=usage-strip]'); })()`));
   await openActivityPage();
   const panel = await openAllWindows();
   check('626: the readout shows when the windows reset', await M.eval(`!![...document.querySelectorAll('${LIMIT_CARD} [data-usage-window]')].some((li) => /Resets/.test(li.innerText))`), panel);
@@ -179,11 +179,11 @@ try {
   };
   for (const where of ['topbar', 'off', 'sidebar']) {
     await setWhere(where);
-    const back = (await until('Activity row', () => M.eval(`!!document.querySelector(${JSON.stringify(USAGE_ICON)})`), 8000).catch(() => false)) === true;
+    const back = (await until('Activity icon', () => M.eval(`!!document.querySelector(${JSON.stringify(USAGE_ICON)})`), 8000).catch(() => false)) === true;
     check(`626: a stored usage place "${where}" still leaves the usage icon in the sidebar footer and draws no strip`, back && await M.eval(`!document.querySelector('[data-testid=sidebar-usage], [data-testid=usage-strip]')`));
   }
   await host.call('labs.set', { id: 'usage.bar', state: 'off' });
-  check('747: with the old Labs usage bar off the sidebar keeps its Activity row and no usage strip appears there', await until('Activity row', () => M.eval(`!!document.querySelector(${JSON.stringify(USAGE_ICON)})`), 8000).catch(() => false) && await M.eval(`!document.querySelector('[aria-label=Sidebar] [data-testid=usage-strip]')`));
+  check('747: with the old Labs usage bar off the sidebar keeps its Activity icon and no usage strip appears there', await until('Activity icon', () => M.eval(`!!document.querySelector(${JSON.stringify(USAGE_ICON)})`), 8000).catch(() => false) && await M.eval(`!document.querySelector('[aria-label=Sidebar] [data-testid=usage-strip]')`));
   // IDX-521: Log health and the chat timeline (Labs ▸ Health panel and chat timeline). Host RPC only: both are read-only over the log files and stored rows.
   await host.call('labs.set', { id: 'diagnostics.health', state: 'on' });
   const hs = await host.call('health.summary', { window: 'hour' });

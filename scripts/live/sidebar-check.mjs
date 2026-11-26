@@ -30,6 +30,9 @@ const SHOTS = SHOTS_ONLY || BEFORE || args.includes('--shots');
 const opt = (k) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
 const LABEL = opt('label') ?? (BEFORE ? 'before' : 'after');
 const PREFS = opt('prefs');
+// IDX-1537: `--sidebar=<px>` sets the sidebar width for the pictures; `--limit` seeds an account at 15% left so the Activity icon shows its dot.
+const SIDEBAR_W = opt('sidebar') ? Number(opt('sidebar')) : null;
+const SEED_LIMIT = args.includes('--limit');
 const SIZES = opt('sizes')?.split(',').map((t) => t.split('x').map(Number));
 const DIR = mkdtempSync(join(tmpdir(), 'idx-sidebar-scratch-'));
 const PORTS = await livePorts(['cdp', 'inspector']);
@@ -41,6 +44,7 @@ const NAMES = ['idx', 'website', 'notes', 'billing-service-with-a-very-long-name
 // IDX-382 pictures: a crowded sidebar (30+ projects, 100+ chats) so density and hierarchy are judged at scale.
 const EXTRA = SHOTS_ONLY ? Array.from({ length: 30 }, (_, i) => `project-${String(i + 1).padStart(2, '0')}`) : [];
 async function seed() {
+  if (SEED_LIMIT) { mkdirSync(join(DIR, 'data', 'accounts'), { recursive: true }); const now = Date.now(); writeFileSync(join(DIR, 'data', 'accounts', 'account-meta.json'), JSON.stringify({ personal: { usage: { accountId: 'personal', current: 'seven_day', status: 'allowed', windows: [{ id: 'seven_day', percent: 85, status: 'allowed', resetsAt: now + 3 * 3600_000 }], updatedAt: now } } })); }
   run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1' }); // IDX-955: kept for 4c; the project tab strip itself is gone (IDX-1259)
   const host = await hostRpc(DIR);
   const ids = [];
@@ -181,6 +185,7 @@ try {
       s.setState({ sessions: { ...st.sessions, ...set('00000000-0000-4000-8000-000000000001', 'working'), ...set('00000000-0000-4000-8000-000000000003', 'done'), ...set('00000000-0000-4000-8000-000000000008', 'error') } });
       s.actions.setNav({ otherOpen: true, quickOpen: true, expanded: [${JSON.stringify(ids.beta)}, ${JSON.stringify(ids.delta)}] }); return 1`);
     if (PREFS) await C.eval(`window.__idxTest.prefs.getState().update(${PREFS})`);
+    if (SIDEBAR_W) await T(C, `s.setState({ sizes: { ...s.getState().sizes, sidebar: ${SIDEBAR_W} } }); return 1`);
     await sleep(800);
     for (const [w, h, dpr] of SIZES ?? [[2560, 1440, 2], [3840, 2160, 1], [5120, 2880, 1], [1440, 900, 2], [1280, 800, 2]]) await shoot(`${LABEL}-${w}`, w, h, dpr);
     log(`shots in ${OUT}`);
@@ -229,11 +234,11 @@ try {
     check('IDX-755 Bypass is the composer chip only: the seeded Bypass chat leads with its danger mark (never "Mode:" text) and no other row carries a mode badge', JSON.stringify(rules.badges) === '["00000000-0000-4000-8000-000000000001"]' && !rules.modeText, rules);
     check('IDX-790 no per-project New chat row while the project has chats; every section header in one style; every time says what it counts', rules.newChatLines === 0 && rules.headers === 1 && rules.ages, rules);
 
-    // 2. A waiting chat is counted on the attention bell and is a row with the needs mark under its own project (IDX-1433: the Needs you section and its rows are gone; the project list and the Inbox row's count carry it).
+    // 2. A waiting chat is counted on the attention bell and is a row with the needs mark under its own project (IDX-1433: the Needs you section and its rows are gone; the project list and the Inbox icon's count carry it).
     const waitId = '00000000-0000-4000-8000-000000000005';
     await T(C, `s.setState({ attention: [{ sessionId: ${JSON.stringify(waitId)}, projectId: ${JSON.stringify(ids.beta)}, kind: 'permission', since: Date.now() - 600000, summary: 'Run npm publish?' }] }); return 1`);
     await T(C, `s.actions.toggleExpanded(${JSON.stringify(ids.beta)}, true); return 1`);
-    check('a waiting chat is counted on the sidebar Inbox row and is a row with the needs mark under its own project (no Needs you section)', await until('counted', async () => {
+    check('a waiting chat is counted on the sidebar Inbox icon and is a row with the needs mark under its own project (no Needs you section)', await until('counted', async () => {
       const bellCount = await C.eval(`document.querySelector('[data-testid=nav-inbox] [data-nav-count]')?.getAttribute('data-nav-count') ?? ''`);
       const mark = await C.eval(`document.querySelector('[data-project-row="${ids.beta}"] [data-chat-row="${waitId}"] [data-row-mark-kind=needs]')?.getAttribute('aria-label') ?? ''`);
       const section = (await sections(C)).includes('needs-you');

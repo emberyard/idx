@@ -60,14 +60,14 @@ describe('Sidebar nightly line (IDX-1113)', () => {
 });
 
 describe('Sidebar (ticket 66): project-first', () => {
-  it('New chat, Inbox, Search, Projects and Activity first, then the Projects label, every project (not quick chats), then Recents; no status groups', () => {
+  it('New chat, Search and Projects first, then the Projects label, every project (not quick chats), then Recents; no status groups', () => {
     renderWithIdx(<Sidebar />, { state: { ...base, attention: [], sessions: { ...base.sessions, c: { ...base.sessions.c!, status: 'idle' } } } });
     expect(screen.getAllByRole('button', { name: /^New chat/ })[0]).toHaveAttribute('aria-current', 'true');
     const projectsLabel = screen.getByTestId('projects-head');
     // The Projects label is a link to the Projects page, not a nav row.
     expect(projectsLabel.closest('[data-kit="row"]')).toBeNull();
     const nav = screen.getByRole('navigation', { name: 'Sidebar' });
-    const top = [screen.getAllByRole('button', { name: /^New chat/ })[0]!, within(nav).getByTestId('nav-inbox'), screen.getByRole('button', { name: /^Search/ }), within(nav).getByTestId('nav-projects'), within(nav).getByTestId('nav-activity'), projectsLabel];
+    const top = [screen.getAllByRole('button', { name: /^New chat/ })[0]!, screen.getByRole('button', { name: /^Search/ }), within(nav).getByTestId('nav-projects'), projectsLabel];
     top.slice(1).forEach((el, i) => expect(top[i]!.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy());
     expect(screen.queryByRole('button', { name: /^(Home|Board)/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'New quick chat' })).toBeNull();
@@ -242,36 +242,42 @@ describe('ticket 925: a first run sidebar holds only what can be used', () => {
     expect(document.querySelector('[data-open-projects-empty]')).not.toBeNull();
   });
 
-  it('the top nav is New chat, Inbox, Search, Projects and Activity (keys drawn on New chat and Search); the footer keeps only what has no worded place: memory, settings and the phone', () => {
+  it('the top nav is exactly New chat, Search and Projects; the foot is five icons in order: Inbox, Activity, memory, settings, phone', () => {
     renderWithIdx(<Sidebar />, { state: { ...base, activeProjectId: 'p1', windowProjectIds: ['p1'] } });
     const rows = [...document.querySelectorAll('[data-sidebar-edge] > div > [data-kit="row"], [data-sidebar-edge] > div [data-kit="row"][data-variant="nav"]')].map((r) => r.querySelector('[data-row-title]')?.textContent);
-    expect(rows).toEqual(['New chat', 'Inbox', 'Search', 'Projects', 'Activity']);
+    expect(rows).toEqual(['New chat', 'Search', 'Projects']);
+    expect(screen.queryByTestId('nav-inbox')?.closest('[data-kit="row"]') ?? null).toBeNull();
     expect(screen.getByTestId('sidebar-new-chat').querySelector('[data-nav-key]')).toHaveTextContent('⌘N');
     expect(screen.getByTestId('nav-search').querySelector('[data-nav-key]')).toHaveTextContent('⌘K');
-    expect(screen.getByTestId('nav-inbox')).toHaveTextContent('⌘⇧I');
     expect(screen.getByTestId('nav-projects').querySelector('[data-nav-key]')).toBeNull();
-    expect(screen.getByTestId('nav-activity').querySelector('[data-nav-key]')).toBeNull();
     const footer = screen.getByTestId('sidebar-footer');
     expect(footer).toHaveClass('h-11');
-    expect([...footer.querySelectorAll('button')].map((b) => b.getAttribute('data-testid'))).toEqual(['memory-button', 'settings-button', 'phone-entry-button']);
-    // One entry point per page: Activity and Scheduled have no footer icon any more.
+    const icons = [...footer.querySelectorAll('button')];
+    expect(icons.map((b) => b.getAttribute('data-testid'))).toEqual(['nav-inbox', 'nav-activity', 'memory-button', 'settings-button', 'phone-entry-button']);
+    // Every icon is the same kit size, has a name, and is a normal Tab stop.
+    for (const b of icons) { expect(b).toHaveAttribute('data-kit', 'icon-button'); expect(b).toHaveAttribute('data-size', 'md'); expect(b.getAttribute('aria-label')).toBeTruthy(); expect(b.tabIndex).toBe(0); expect(b.hasAttribute('title')).toBe(false); }
     expect(screen.queryByTestId('activity-button')).toBeNull();
     expect(screen.queryByTestId('scheduled-button')).toBeNull();
     expect(document.querySelector('[data-testid="attention-bell"]')).toBeNull();
   });
-  it('the Projects and Activity rows open their pages and mark themselves current there', async () => {
+  it('the Inbox and Activity icons say their name and key on hover', async () => {
+    const { user } = renderWithIdx(<Sidebar />, { state: { ...base, activeProjectId: 'p1', windowProjectIds: ['p1'] } });
+    await user.hover(screen.getByTestId('nav-inbox'));
+    expect(await screen.findByText('⌘⇧I')).toBeInTheDocument();
+  });
+  it('the Projects row and the Activity icon open their pages and mark themselves current there', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: { ...base, activeProjectId: 'p1', windowProjectIds: ['p1'] } });
     await user.click(screen.getByTestId('nav-projects'));
     expect(store.getState().view).toBe('projects');
     expect(screen.getByTestId('nav-projects')).toHaveAttribute('aria-current', 'true');
     await user.click(screen.getByTestId('nav-activity'));
     expect(store.getState().view).toBe('activity');
-    expect(screen.getByTestId('nav-activity')).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByTestId('nav-activity')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('nav-projects')).not.toHaveAttribute('aria-current');
   });
 });
 
-describe('IDX-1259: no status strip; the Activity row carries the limit warning', () => {
+describe('IDX-1259: no status strip; the Activity icon carries the limit warning', () => {
   afterEach(() => useAccountMeta.setState({ usage: {} as never }));
   const profiles = [makeProfile({ id: 'a', label: 'Claude', provider: 'claude', kind: 'claude-subscription' })];
   const use = (pct: number) => ({ a: { accountId: 'a', current: 'seven_day', updatedAt: Date.now(), windows: [{ id: 'seven_day', percent: pct, resetsAt: Date.now() + 3_600_000 }] } }) as never;
@@ -282,19 +288,19 @@ describe('IDX-1259: no status strip; the Activity row carries the limit warning'
     expect(screen.queryByText(/need you ·/)).toBeNull();
     expect(screen.getByTestId('sidebar-footer')).not.toHaveTextContent(/Nightly/);
   });
-  it('the Activity row has a dot under 30% left, and its hover text names the lowest account', async () => {
+  it('the Activity icon has a dot under 30% left, and its hover text names the lowest account', async () => {
     useAccountMeta.setState({ usage: use(80) });
     const { user } = renderWithIdx(<Sidebar />, { state: { ...base, profiles, activeProjectId: 'p1', windowProjectIds: ['p1'] } });
     const dot = screen.getByTestId('nav-activity').querySelector<HTMLElement>('[data-limit-dot]');
     expect(dot).not.toBeNull();
-    await user.hover(dot!);
-    expect(await screen.findByText('Claude · weekly · 20% left')).toBeInTheDocument();
+    await user.hover(screen.getByTestId('nav-activity'));
+    expect(await screen.findByText('Activity, Claude · weekly · 20% left')).toBeInTheDocument();
   });
   it('ticket 1352: the tooltip names the window, so a weekly and a 5-hour limit never read alike', async () => {
     useAccountMeta.setState({ usage: { a: { accountId: 'a', current: 'five_hour', updatedAt: Date.now(), windows: [{ id: 'five_hour', percent: 100, resetsAt: Date.now() + 3_600_000 }] } } as never });
     const { user } = renderWithIdx(<Sidebar />, { state: { ...base, profiles, activeProjectId: 'p1', windowProjectIds: ['p1'] } });
-    await user.hover(screen.getByTestId('nav-activity').querySelector<HTMLElement>('[data-limit-dot]')!);
-    expect(await screen.findByText('Claude · 5-hour · 0% left')).toBeInTheDocument();
+    await user.hover(screen.getByTestId('nav-activity'));
+    expect(await screen.findByText('Activity, Claude · 5-hour · 0% left')).toBeInTheDocument();
   });
   it('no dot at 30% left or more', () => {
     useAccountMeta.setState({ usage: use(70) });

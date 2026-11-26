@@ -3,9 +3,10 @@ import { type RefObject, useEffect } from 'react';
 
 /**
  * ticket 1183 (R3-06): the sidebar has two Tab stops and no more.
- * - Navigation (Inbox, Projects, Activity) is one stop. Up / Down / Home / End move between those three rows.
+ * - Navigation (New chat, Search, Projects) is one stop. Up / Down / Home / End move between those rows.
  * - Chat rows are the other stop. The same keys move between chat rows only (type-ahead too).
- * Group headers, New chat, Settings, project lines and per-row actions are not in that order.
+ * Group headers, project lines and per-row actions are not in that order. The foot icons (Inbox, Activity, Memory, Settings, phone) are each an ordinary Tab stop
+ * (`data-sidebar-footer`); they are plain buttons, not a roving group.
  * Right arrow from a chat row focuses its actions; another Right arrow focuses the group header.
  * Shift+F10 (handled on the row) opens the context menu. Tab leaves the sidebar.
  */
@@ -34,7 +35,7 @@ function applyTabStops(root: HTMLElement, last: { nav: HTMLElement | null; chat:
     if (el.getAttribute('tabindex') !== want) el.setAttribute('tabindex', want);
   }
   for (const el of root.querySelectorAll<HTMLElement>(BUTTON)) {
-    if (el.getAttribute('data-roving') === 'nav' || el.getAttribute('data-roving') === 'chat') continue;
+    if (el.getAttribute('data-roving') === 'nav' || el.getAttribute('data-roving') === 'chat' || el.closest('[data-sidebar-footer]')) continue;
     if (el.getAttribute('tabindex') !== '-1') el.setAttribute('tabindex', '-1');
   }
   return cur;

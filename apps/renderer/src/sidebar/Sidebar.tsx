@@ -3,7 +3,7 @@ import { useProjectCardsSync } from '../projects/cards';
 import { hintShortcut } from '../keys/hints';
 import { APP_MEMORY, keysFor, PHONE_ENTRY, SIDEBAR_FOOTER, SIDEBAR_LAYOUT, SIDEBAR_NAV, shortcutInfo } from '#config';
 
-import { Bell, BookOpen, ChevronDown, Gauge, CircleAlert, LayoutList, Plus, Search, Settings, Smartphone, SquarePen } from 'lucide-react';
+import { Bell, BookOpen, ChevronDown, Gauge, LayoutList, Plus, Search, Settings, Smartphone, SquarePen } from 'lucide-react';
 import type React from 'react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useArchive } from '../archive/useArchive';
@@ -42,22 +42,14 @@ import { usePrefs } from '../theme/prefs';
 import { UpdateCentreEngine } from '../shell/UpdateCentre';
 import { StatusUpdateSlot } from '../shell/StatusUpdateSlot';
 
-function NavItem({ icon, label, keys, current, onClick, count, title, testId, roving, failedDot, countTone = 'attn', strong = false, hideKey = false, aside }: { icon: ReactNode; label: string; keys?: string | undefined; current: boolean; onClick: () => void; count?: number | undefined; title?: string | undefined; testId?: string; roving?: boolean; failedDot?: boolean; countTone?: 'attn' | 'danger'; /** The row that does the daily thing (New chat) reads in the full ink; the others in the quiet one. */ strong?: boolean; /** The key still opens the row's hint when it is pressed; it is just not drawn. */ hideKey?: boolean; /** A quiet mark at the row's end when there is no count (Activity's near-limit dot). */ aside?: ReactNode }) {
-  // ticket 1164 (K2): the nav row is the kit `Row` (nav, 32). The count and the key hint share the right edge; the hint takes the count's place on hover (no shift).
+function NavItem({ icon, label, keys, current, onClick, testId, roving, strong = false, hideKey = false }: { icon: ReactNode; label: string; keys?: string | undefined; current: boolean; onClick: () => void; testId?: string; roving?: boolean; /** The row that does the daily thing (New chat) reads in the full ink; the others in the quiet one. */ strong?: boolean; /** The key still opens the row's hint when it is pressed; it is just not drawn. */ hideKey?: boolean }) {
+  // ticket 1164 (K2): the nav row is the kit `Row` (nav, 32). The key hint sits at the right edge.
   const shownKeys = hideKey ? undefined : keys;
-  const hasMeta = count !== undefined || !!shownKeys || !!aside;
   return (
     <Row variant="nav" size="md" title={label} leading={icon} selected={false}
       onClick={() => { onClick(); if (keys) hintShortcut(keys, label); }}
       controlProps={{ ...(testId ? { 'data-testid': testId } : {}), ...(roving ? { 'data-roving': 'nav' } : {}), 'aria-current': current ? 'true' : undefined, className: cn(strong ? '[&_[data-row-title]]:text-sidebar-foreground' : '[&_[data-row-title]]:text-sidebar-muted-foreground', current && '[&_[data-row-title]]:text-sidebar-foreground') }}
-      {...(hasMeta ? { meta: (
-        <span className="grid text-right text-xs tabular-nums">
-          {count === undefined && !shownKeys && aside ? <span className="col-start-1 row-start-1 flex justify-end">{aside}</span> : null}
-          {count === undefined && shownKeys ? <span data-nav-key className="col-start-1 row-start-1 font-mono type-caption text-sidebar-header-foreground">{formatShortcut(shownKeys)}</span> : null}
-          {count !== undefined ? <span data-reveal-rest="" className="col-start-1 row-start-1 flex justify-end gap-1.5 transition-quick">{countTone === 'danger' ? <CircleAlert aria-hidden data-glyph="error" className="my-auto size-icon-sm shrink-0 text-danger" /> : failedDot ? <span aria-hidden data-failed-dot className="my-auto size-1.5 shrink-0 rounded-full bg-error" /> : null}<Tooltip bare label={title ?? ''}><span data-nav-count={count} data-tone={countTone} aria-description={title} className={`font-normal ${countTone === 'danger' ? 'text-danger' : 'text-attn-text'}`}>{count}</span></Tooltip></span> : null}
-          {count !== undefined && shownKeys ? <span data-reveal="" className="col-start-1 row-start-1 transition-quick"><span className="text-muted-foreground">{formatShortcut(shownKeys)}</span></span> : null}
-        </span>
-      ) } : {})} />
+      {...(shownKeys ? { meta: <span data-nav-key className="font-mono type-caption text-sidebar-header-foreground">{formatShortcut(shownKeys)}</span> } : {})} />
   );
 }
 
@@ -120,14 +112,11 @@ export function Sidebar() {
             {/* Design v5: three rows, one look. New chat reads in the full ink and carries its key; the project in front is where it starts (ticket 886, 1162). */}
             <NavItem roving strong testId="sidebar-new-chat" icon={<Plus aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="New chat" keys={keysFor('chat.new')} current={onNewChat}
               onClick={() => { void actions.newChat(); const k = keysFor('chat.new'); if (k) hintShortcut(k, 'New chat'); }} />
-            <InboxRow />
             <NavItem roving testId="nav-search" icon={<Search aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Search" keys={keysFor('palette')} current={false}
               onClick={() => store.setState({ paletteOpen: true })} />
-            {/* Owner pick (26 Nov, redesign 2): every page the app opens on has a worded row: Inbox (with the one Needs you count), Projects and Activity.
-                Their keys stay (⌘⇧I, ⌘0, ⌘⇧Y) and are not drawn on Projects and Activity, so only New chat and Search carry one. */}
+            {/* Owner pick (27 Nov): the top is New chat, Search and Projects. Inbox and Activity are icons in the foot, each one entry. */}
             <NavItem roving testId="nav-projects" icon={<LayoutList aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={shortcutInfo('projects.go').label}
               keys={keysFor('projects.go')} hideKey current={onProjects} onClick={() => actions.openProjects()} />
-            <ActivityRow current={onActivity} />
           </div>
         )}
         {/* ticket 617: each optional part can be hidden (Settings ▸ General ▸ Sidebar, or right-click its header); the engine always runs. */}
@@ -171,22 +160,24 @@ export function Sidebar() {
         <StatusUpdateSlot />
         {/* A shortcut tip shows here, in the flow, never floating over the composer or the chat (ui/Toast `useHintSlot`). */}
         <div ref={useHintSlotStore.getState().set} data-hint-slot className="shrink-0 pr-2 pl-3 empty:hidden" />
-        {/* The footer holds only what has no worded place above: Memory, Settings and the phone, and at the right the update button when one is ready.
-            Activity is a row at the top (its near-limit dot moved with it); Scheduled opens from the Activity page and ⌘K. */}
-        <footer data-testid="sidebar-footer" className="flex h-11 min-w-0 shrink-0 items-center gap-0.5 pr-2 pl-3.5">
+        {/* The foot is one row of icons: Inbox (its Needs you count), Activity (its near-limit dot), Memory, Settings and the phone; at the right the update button when one is ready.
+            Scheduled opens from the Activity page and ⌘K. */}
+        <footer data-testid="sidebar-footer" data-sidebar-footer className="flex h-11 min-w-0 shrink-0 items-center gap-0.5 pr-2 pl-3">
+          <InboxIcon />
+          <ActivityIcon current={onActivity} />
           <Tooltip label={APP_MEMORY.copy.pageTitle}>
-            <IconButton label={APP_MEMORY.copy.pageTitle} size="md" variant="quiet" data-testid="memory-button" aria-pressed={onMemory} onClick={() => actions.openMemory()}>
+            <IconButton label={APP_MEMORY.copy.pageTitle} size="md" variant="quiet" className="shrink min-w-6" data-testid="memory-button" aria-pressed={onMemory} onClick={() => actions.openMemory()}>
               <BookOpen />
             </IconButton>
           </Tooltip>
           <Tooltip label={build ? SIDEBAR_FOOTER.settingsWithBuild(build) : SIDEBAR_FOOTER.settings} keys={keysFor('settings.open')}>
-            <IconButton label={SIDEBAR_FOOTER.settings} size="md" variant="quiet" data-testid="settings-button" onClick={() => actions.openSettings()}>
+            <IconButton label={SIDEBAR_FOOTER.settings} size="md" variant="quiet" className="shrink min-w-6" data-testid="settings-button" onClick={() => actions.openSettings()}>
               <Settings />
             </IconButton>
           </Tooltip>
           {/* The one way in from the main app to use this app from the iPhone: Settings ▸ Phone, the one home for devices (list, add, how they connect). */}
           <Tooltip label={PHONE_ENTRY.label}>
-            <IconButton label={PHONE_ENTRY.label} size="md" variant="quiet" data-testid="phone-entry-button" aria-pressed={onDevices} onClick={() => actions.openSettings('phone')}>
+            <IconButton label={PHONE_ENTRY.label} size="md" variant="quiet" className="shrink min-w-6" data-testid="phone-entry-button" aria-pressed={onDevices} onClick={() => actions.openSettings('phone')}>
               <Smartphone />
             </IconButton>
           </Tooltip>
@@ -240,27 +231,39 @@ function ProjectSwitcher({ projectId }: { projectId: string }) {
   );
 }
 
-/** Activity (limits, cost, time, scheduled work). The dot that warned of an account near its limit on the old footer icon sits at the row's end, named in words. */
-function ActivityRow({ current }: { current: boolean }) {
-  const actions = useActions();
-  const low = useLowestAccount();
-  const label = shortcutInfo('activity.go').label;
-  return (
-    <NavItem roving testId="nav-activity" icon={<Gauge aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={label}
-      keys={keysFor('activity.go')} hideKey current={current} onClick={() => actions.openActivity()}
-      aside={low ? <LimitDot inline label={SIDEBAR_FOOTER.lowest(low.label, low.window, low.left)} /> : undefined} />
-  );
-}
+const footIcon = 'relative shrink min-w-6';
 
-/** The Inbox: what waits on you, a worded row with the one Needs you count (red with the alert mark when every item is a failure). */
-function InboxRow() {
+/** The Inbox: what waits on you. A foot icon with the one Needs you count as a small badge (red with the alert mark when every item is a failure). */
+function InboxIcon() {
   const actions = useActions();
   const items = useNeedsYouList();
   const on = useIdx((s) => s.view === 'home');
-  const badge = attentionBadge(items.length, items.filter((i) => i.waiting.cause === 'error').length);
+  const failed = items.filter((i) => i.waiting.cause === 'error').length;
+  const badge = attentionBadge(items.length, failed);
+  const name = shortcutInfo('inbox.go').label;
+  const label = badge.count > 0 ? `${name}, ${badge.title}` : name;
   return (
-    <NavItem roving testId="nav-inbox" icon={<Bell aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={SIDEBAR_NAV.copy.inbox}
-      keys={keysFor('inbox.go')} current={on} count={badge.count > 0 ? badge.count : undefined} countTone={badge.allFailed ? 'danger' : 'attn'}
-      title={badge.title} onClick={() => actions.openHome()} />
+    <Tooltip label={label} keys={keysFor('inbox.go')}>
+      <IconButton label={label} size="md" variant="quiet" className={footIcon} data-testid="nav-inbox" aria-pressed={on} onClick={() => actions.openHome()}>
+        <Bell />
+        {badge.count > 0 ? <span aria-hidden data-nav-count={badge.count} data-tone={badge.allFailed ? 'danger' : 'attn'} className={cn('pointer-events-none absolute right-0 top-0 min-w-4 rounded-full bg-sidebar px-0.5 text-center text-2xs tabular-nums', badge.allFailed ? 'text-danger' : 'text-attn-text')}>{badge.count}</span> : null}
+      </IconButton>
+    </Tooltip>
+  );
+}
+
+/** Activity (limits, cost, time, scheduled work). The amber dot warns of an account near its limit; its words are in the tooltip. */
+function ActivityIcon({ current }: { current: boolean }) {
+  const actions = useActions();
+  const low = useLowestAccount();
+  const name = shortcutInfo('activity.go').label;
+  const label = low ? `${name}, ${SIDEBAR_FOOTER.lowest(low.label, low.window, low.left)}` : name;
+  return (
+    <Tooltip label={label} keys={keysFor('activity.go')}>
+      <IconButton label={label} size="md" variant="quiet" className={footIcon} data-testid="nav-activity" aria-pressed={current} onClick={() => actions.openActivity()}>
+        <Gauge />
+        {low ? <LimitDot /> : null}
+      </IconButton>
+    </Tooltip>
   );
 }

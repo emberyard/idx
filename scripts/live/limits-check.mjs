@@ -56,7 +56,7 @@ try {
     try { await leaveSettings(); await fn(); } catch (e) { check(`${name}: section ran to the end`, false, String(e.stack ?? e).slice(0, 500)); }
   };
   const strip = () => q('[data-testid=limit-banner]');
-  // IDX-1518: the dot and its hover text moved from the footer's usage icon to the end of the sidebar's Activity row; the hover text is on the dot.
+  // IDX-1518: the dot and its hover text sits on the Activity icon in the sidebar foot; the hover text is the icon's tooltip.
   // IDX-1348: the plan readout was the sidebar footer's usage icon (IDX-1259 #1207 took the account/bar/percent out of the footer, #1226 removed
   // the status strip: "the usage icon shows an amber dot when any account has under 30% left and its tooltip names the lowest account").
   // So: no dot = every window healthy; dot = approaching; dot with "· 0% left" = reached. The tooltip is read by keyboard focus (it opens at once).
@@ -289,7 +289,7 @@ try {
     check('798: no plan window reported -> the usage icon has no dot', (await chip())?.dot === false, await chip());
     await ev(a, { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.42, resetsAt: 3 * 86400 });
     await ev(a, { status: 'allowed', rateLimitType: 'five_hour', utilization: 0.18, resetsAt: 2 * 3600 });
-    check('798: at weekly 42% and 5-hour 18% used (58% left) the Activity row stays calm: no dot, no limit words', (await chip())?.dot === false && !/% left|credit/i.test((await chip())?.name ?? ''), await chip());
+    check('798: at weekly 42% and 5-hour 18% used (58% left) the Activity icon stays calm: no dot, no limit words', (await chip())?.dot === false && !/% left|credit/i.test((await chip())?.name ?? ''), await chip());
     await M.eval(`document.querySelector('[data-testid=nav-activity]')?.click()`);
     const win = (id) => `document.querySelector('[data-testid=activity-limits] [data-usage-window=${id}]')`;
     const panel = await until('Activity limits', () => M.eval(`(() => { const root = document.querySelector('[data-testid=activity-limits]'); if (!root) return null; const more = [...root.querySelectorAll('button, a')].find((el) => /more window/.test(el.textContent ?? '') && el.getAttribute('aria-expanded') !== 'true'); if (more) more.click(); const w = ${win('seven_day')}, f = ${win('five_hour')}; if (!w || !f) return null; return { weekly: w.innerText.replace(/\\s+/g, ' '), fiveHour: f.innerText.replace(/\\s+/g, ' '), all: document.querySelector('[data-testid=activity-limits]').innerText.replace(/\\s+/g, ' ').slice(0, 400) }; })()`), 10000).catch(() => null);
