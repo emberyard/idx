@@ -15,13 +15,12 @@ const sessions = {
 const attention = [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'permission', summary: 'Allow Bash?' })];
 
 describe('the shell on Home (IDX-25)', () => {
-  it('no Needs you group in the sidebar (the bell is in the top band), no Inbox or Board row', () => {
+  it('no Needs you group in the sidebar (what waits is the Inbox row with its count), no Board row', () => {
     renderWithIdx(<Sidebar />, { state: { activeProjectId: null, windowProjectIds: ['p1', 'p2'], projects, sessions, attention } });
     const nav = screen.getByRole('navigation', { name: 'Sidebar' });
     expect(nav).toHaveAttribute('data-new-chat');
     expect(within(nav).queryByRole('region', { name: 'Needs you' })).toBeNull();
-    expect(within(nav).queryByTestId('attention-bell')).toBeNull(); // the bell is in the sidebar's top band, not in the sidebar body or footer
-    expect(within(nav).queryByRole('button', { name: /^Inbox/ })).toBeNull();
+    expect(within(nav).getByTestId('nav-inbox')).toBeInTheDocument();
     expect(within(nav).queryByRole('button', { name: 'Board' })).toBeNull();
     expect(within(nav).getByRole('button', { name: 'Settings' })).toBeInTheDocument();
   });

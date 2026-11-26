@@ -156,8 +156,6 @@ describe('meaning-map guard: amber means Needs you, red means stop and read', ()
   const ATTN_FILES = [
     // The usage icon's dot: an account near its plan limit (it will soon wait on you).
     /^usage\/lowLimit\.tsx$/,
-    // Design v5: the footer bell's count and its risk chips (a request that needs care): they exist because chats wait on you.
-    /^shell\/AttentionBell\.tsx$/,
     // ticket 1259 round 2: the New chat page's Needs you area; its dot is amber because chats there wait on you.
     /^newchat\/HomeBoard\.tsx$/,
     // Settings ▸ Phone: a pairing not seen for weeks waits on you to keep or remove it (its key can still connect).

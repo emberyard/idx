@@ -32,22 +32,29 @@ describe('IDX-1183 R3-06 sidebar keyboard', () => {
     );
     const newChat = screen.getByTestId('sidebar-new-chat');
     const search = screen.getByRole('button', { name: /^Search/ });
-    const projects = screen.getByTestId('projects-head'); // the label that opens the Projects page is not a Tab stop
+    const projects = screen.getByTestId('projects-head'); // the Projects label is a plain heading (the Projects row opens the page)
     const alpha = screen.getByRole('button', { name: /Alpha row/ });
     const beta = screen.getByRole('button', { name: /Beta row/ });
     const actions = within(alpha.closest('[data-chat-row]') as HTMLElement).getByRole('button', { name: 'Chat actions' });
-    // Design v5: New chat and Search are two nav rows of one kind; the first holds the group's Tab stop.
+    // New chat, Inbox, Search, Projects and Activity are nav rows of one kind; the first holds the group's Tab stop.
     expect(newChat).toHaveAttribute('tabindex', '0');
     expect(search).toHaveAttribute('tabindex', '-1');
-    expect(projects).toHaveAttribute('tabindex', '-1');
+    expect(projects.tagName).toBe('SPAN');
+    expect(projects).not.toHaveAttribute('tabindex');
     expect(alpha).toHaveAttribute('tabindex', '0');
     expect(actions).toHaveAttribute('tabindex', '-1');
     newChat.focus();
     await user.keyboard('{ArrowDown}');
-    expect(search).toHaveFocus();
-    // Design v5: the nav is New chat and Search only; arrows stop at Search.
+    expect(screen.getByTestId('nav-inbox')).toHaveFocus();
     await user.keyboard('{ArrowDown}');
     expect(search).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByTestId('nav-projects')).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByTestId('nav-activity')).toHaveFocus();
+    // The nav is New chat, Inbox, Search, Projects and Activity; arrows stop at Activity.
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByTestId('nav-activity')).toHaveFocus();
     await user.tab();
     expect(alpha).toHaveFocus();
     await user.keyboard('{ArrowDown}');

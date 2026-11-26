@@ -79,7 +79,7 @@ const ui = (
   </>
 );
 const idsIn = (nodes: Element[], attr: string) => nodes.map((n) => n.getAttribute(attr)!).sort();
-const bellBlocks = () => [...document.querySelectorAll('[data-bell-block]')];
+const inboxCount = () => screen.getByTestId('nav-inbox').querySelector('[data-nav-count]');
 
 beforeEach(() => {
   localStorage.clear();
@@ -94,15 +94,11 @@ describe('IDX-1163: one number, one list, everywhere', () => {
     // the single store function
     expect(screen.getByTestId('probe')).toHaveAttribute('data-count', '5');
     expect(screen.getByTestId('probe')).toHaveAttribute('data-ids', want.join(','));
-    // 1. the bell: its count, and the popover's blocks (the sidebar no longer has a group of its own)
+    // 1. the sidebar's Inbox row carries the count (the sidebar has no group of its own)
     expect(screen.queryByTestId('needs-you-group')).toBeNull();
-    expect(screen.getByTestId('attention-badge')).toHaveTextContent('5');
-    await user.click(screen.getByTestId('attention-bell'));
-    expect(screen.getByTestId('bell-header')).toHaveTextContent('Needs you · 5');
-    expect(idsIn(bellBlocks(), 'data-bell-block')).toEqual(want);
-    // 2. the Inbox nav row is gone (ticket 1259); there is no status strip
+    expect(screen.getByTestId('nav-inbox').querySelector('[data-nav-count]')).toHaveTextContent('5');
+    // 2. there is no status strip
     expect(screen.queryByTestId('status-strip')).toBeNull();
-    expect(screen.queryByTestId('nav-inbox')).toBeNull();
     // 3. the top bar has no pill (one place for the count: the sidebar group and the Inbox)
     expect(screen.queryByTestId('needs-you-count')).toBeNull();
     // 4. palette section: first heading, every waiting chat
@@ -117,24 +113,22 @@ describe('IDX-1163: one number, one list, everywhere', () => {
   });
 
   it('a snoozed waiting chat is still counted everywhere (the rule is unchanged)', async () => {
-    const { user } = renderWithIdx(ui, { state: world });
-    await user.click(screen.getByTestId('attention-bell'));
-    expect(within(screen.getByTestId('bell-popover')).getByText('Snoozed but waiting')).toBeInTheDocument();
+    renderWithIdx(ui, { state: world });
+    expect(document.querySelector('[data-testid="palette-needs-you"][data-session="snoozed"]')).not.toBeNull();
     expect(screen.getByTestId('probe').getAttribute('data-ids')).toContain('snoozed');
   });
 
-  it('a working chat with a stale item, a finished reply, an archived and a mid-undo chat are not in any of them', async () => {
-    const { user } = renderWithIdx(ui, { state: world });
-    await user.click(screen.getByTestId('attention-bell'));
+  it('a working chat with a stale item, a finished reply, an archived and a mid-undo chat are not in any of them', () => {
+    renderWithIdx(ui, { state: world });
+    expect(inboxCount()).toHaveTextContent('5');
     for (const gone of ['workingStale', 'done', 'idle', 'working', 'archived', 'leaving']) {
-      expect(document.querySelector(`[data-bell-block="${gone}"]`)).toBeNull();
       expect(document.querySelector(`[data-testid="palette-needs-you"][data-session="${gone}"]`)).toBeNull();
     }
   });
 
-  it('at 0 the bell count, the pill and the palette section are all gone', () => {
+  it('at 0 the Inbox count, the pill and the palette section are all gone', () => {
     renderWithIdx(ui, { state: { ...world, attention: [], permissions: {}, sessions: { idle: sessions.idle, working: sessions.working } } });
-    expect(screen.queryByTestId('attention-badge')).toBeNull();
+    expect(inboxCount()).toBeNull();
     expect(screen.queryByTestId('needs-you-count')).toBeNull();
     expect(screen.queryByRole('group', { name: 'Needs you' })).toBeNull();
     expect(screen.getByTestId('probe')).toHaveAttribute('data-count', '0');
@@ -143,10 +137,10 @@ describe('IDX-1163: one number, one list, everywhere', () => {
   it('they move together: one more chat asks, all surfaces say 6; it is answered, all say 5 again', () => {
     const { store } = renderWithIdx(ui, { state: world });
     act(() => store.setState({ attention: [...attention, makeAttention({ sessionId: 'idle', projectId: 'p2', kind: 'question', since: now })] }));
-    expect(screen.getByTestId('attention-badge')).toHaveTextContent('6');
+    expect(inboxCount()).toHaveTextContent('6');
     expect(screen.getAllByTestId('palette-needs-you')).toHaveLength(6);
     act(() => store.setState({ attention }));
-    expect(screen.getByTestId('attention-badge')).toHaveTextContent('5');
+    expect(inboxCount()).toHaveTextContent('5');
     expect(screen.getAllByTestId('palette-needs-you')).toHaveLength(5);
   });
 
@@ -170,18 +164,17 @@ describe('IDX-1163: one number, one list, everywhere', () => {
     expect(screen.getByRole('button', { name: /Toggle sidebar\. 1 needs you, 1 failed/ })).toBeInTheDocument();
   });
 
-  it('N9-96-06: the bell count follows the waiting list down to one failed chat (the Inbox row and its error tone are gone)', () => {
+  it('N9-96-06: the Inbox count follows the waiting list down to one failed chat, and then reads as an error (red, with the alert mark)', () => {
     const { store } = renderWithIdx(ui, { state: { ...world, paletteOpen: false } });
     act(() => store.setState({ attention: [attention[2]!], permissions: {}, snoozes: {}, sessions: { err: sessions.err, idle: sessions.idle } }));
-    expect(screen.getByTestId('attention-badge')).toHaveTextContent('1');
-    expect(screen.queryByTestId('nav-inbox')).toBeNull();
+    expect(inboxCount()).toHaveTextContent('1');
+    expect(inboxCount()).toHaveAttribute('data-tone', 'danger');
   });
 
-  it('a bell block opens its chat', async () => {
+  it('the Inbox row opens the Inbox', async () => {
     const { user, store } = renderWithIdx(ui, { state: { ...world, paletteOpen: false } });
-    await user.click(screen.getByTestId('attention-bell'));
-    await user.click(within(document.querySelector('[data-bell-block="err"]') as HTMLElement).getByTestId('bell-title'));
-    expect(store.getState().activeSessionByProject.p2).toBe('err');
+    await user.click(screen.getByTestId('nav-inbox'));
+    expect(store.getState().view).toBe('home');
   });
 
   it('the old routes are gone from the sidebar: no Home row, no Board row, no Watch list, no approvals rail', () => {
@@ -194,7 +187,7 @@ describe('IDX-1163: one number, one list, everywhere', () => {
     expect(document.querySelector('[data-watch-list]')).toBeNull();
   });
 
-  it('the Inbox key is Go > Inbox (the nav row is gone; the key and palette entry stay)', () => {
+  it('the Inbox key is Go > Inbox (the row shows it too; the palette entry stays)', () => {
     expect(keysFor('inbox.go')).toBeTruthy();
   });
 });

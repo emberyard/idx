@@ -124,13 +124,11 @@ try {
   const n2 = await notes();
   check('2 approval: Dock badge 1', d2.badge.at(-1) === '1', d2.badge.slice(-5));
   check('2 approval: title shows (1)', /^\(1\) /.test(s2.title), s2.title);
-  // Ticket 1183 / 1259: the amber mark left the project tab and the tabs left the header. The Needs you group and the bell count (attention-bell data-count) carry it (the Inbox nav row is gone, ticket 1259).
-  // IDX-1433: the Needs you list is the bell popover now (the sidebar `data-needs-row` group is gone, IDX-1221): open it and read the chat's block.
-  await C.eval(`document.querySelector('[data-testid=attention-bell]')?.click()`);
-  await until('bell block', () => C.eval(`!!document.querySelector('[data-bell-block="${ask.id}"]')`), 5000).catch(() => null);
-  const attn = await C.eval(`(() => ({ row: document.querySelector('[data-bell-block]')?.getAttribute('data-bell-block') ?? null, inbox: document.querySelector('[data-testid=attention-bell]')?.getAttribute('data-count') ?? null, strip: !!document.querySelector('header [data-strip-tab]') }))()`);
-  await C.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
-  check('2 approval: the Needs you block in the bell and its count carry it, and the header draws no project tab (IDX-1259)', attn.row === ask.id && attn.inbox === '1' && !attn.strip && !s2.stripInHeader, { attn, s2 });
+  // The amber mark left the project tab and the tabs left the header. The sidebar's Inbox row carries the count; the Inbox page lists the chat.
+  await C.eval(`document.querySelector('[data-testid=nav-inbox]')?.click()`);
+  await until('inbox row', () => C.eval(`!!document.querySelector('[data-testid=inbox-row][data-session="${ask.id}"]')`), 5000).catch(() => null);
+  const attn = await C.eval(`(() => ({ row: document.querySelector('[data-testid=inbox-row][data-session]')?.getAttribute('data-session') ?? null, inbox: document.querySelector('[data-testid=nav-inbox] [data-nav-count]')?.getAttribute('data-nav-count') ?? null, strip: !!document.querySelector('header [data-strip-tab]') }))()`);
+  check('2 approval: the Inbox lists it and the Inbox row counts it, and the header draws no project tab (IDX-1259)', attn.row === ask.id && attn.inbox === '1' && !attn.strip && !s2.stripInHeader, { attn, s2 });
   check('2 approval: exactly one notification, for the approval', n2.length === 1 && /permission/i.test(n2[0]?.body ?? ''), n2);
   check('2 approval: one Dock bounce', d2.bounce.length === 1, d2.bounce);
 
