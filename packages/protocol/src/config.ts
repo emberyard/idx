@@ -9018,12 +9018,7 @@ export const BROWSER_LOAD = {
     closedMany: (n: number) => `Closed ${n} ${n === 1 ? 'tab' : 'tabs'}`,
     undo: 'Undo',
     fileHelp: 'A file on this Mac',
-    /** IDX-659: site tabs as a list down the side (remembered per project). IDX-1516: one ticked row in the toolbar's More menu. */
-    sideTabs: 'Tabs at the side',
-    sideList: 'Site tabs',
-    /** IDX-1516: the divider between the side list and the page (drag, arrow keys; double-click resets). */
-    resizeSideList: 'Resize the tab list',
-    /** IDX-659: per-project Browser layout memory (side tabs, full width), a per-viewer convenience in localStorage. */
+    /** IDX-659: per-project Browser layout memory (full width), a per-viewer convenience in localStorage. */
     layoutStorageKey: 'idx.browser.layout.v1',
   },
   start: {
