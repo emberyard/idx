@@ -77,9 +77,10 @@ try {
   await until('palette', () => c.eval(`!!document.querySelector('[role="dialog"] input')`), 5000);
   await typeInto(c, '[role="dialog"] input', 'Keyboard shortcuts');
   await sleep(500);
-  const paletteRow = await c.eval(`[...document.querySelectorAll('[role="option"]')].map((o) => o.textContent).find((t) => t.startsWith('Keyboard shortcuts')) ?? null`);
+  // IDX-1433: the search also finds the Settings page ("Keyboard shortcuts" under Appearance) first; the command row is the one that carries ⌘/.
+  const paletteRow = await c.eval(`[...document.querySelectorAll('[role="option"]')].map((o) => o.textContent).find((t) => t === 'Keyboard shortcuts⌘/') ?? null`);
   check('⌘K row "Keyboard shortcuts" shows ⌘/', paletteRow === 'Keyboard shortcuts⌘/', paletteRow);
-  await key(c, 'Enter', 'Enter', 13);
+  await c.eval(`[...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'Keyboard shortcuts⌘/')?.click()`);
   check('⌘K ▸ Keyboard shortcuts opens the guide', await until('palette→guide', () => guideOpen(c), 5000).catch(() => false));
   await closeGuide(c);
 
@@ -226,8 +227,11 @@ try {
 
   // 6. where the shortcut list lives (Keyboard is a Settings entry, not a footer button)
   await c.eval(`window.__idxTest.actions.openSettings('shortcuts')`);
+  // IDX-1433: the shortcut list is a fold on the Appearance page now (`shortcut-list-toggle`); open it to reach the filter and the rows.
+  await until('shortcut list toggle', () => c.eval(`!!document.querySelector('[data-testid="shortcut-list-toggle"]')`), 8000);
+  await c.eval(`(() => { if (!document.querySelector('[data-testid="shortcut-filter"]')) document.querySelector('[data-testid="shortcut-list-toggle"]')?.click(); })()`);
   await until('keyboard entry', () => c.eval(`!!document.querySelector('[data-testid="shortcut-filter"]')`), 8000);
-  check('Settings has a Keyboard entry', await c.eval(`[...document.querySelectorAll('h1, h2')].some((h) => h.textContent?.trim() === 'Keyboard')`)); // IDX-1225: the page title is no longer always the h1
+  check('Settings has a Keyboard entry', await c.eval(`[...document.querySelectorAll('[data-settings-row]')].some((r) => /^Keyboard shortcuts/.test(r.innerText.trim()) && !!r.querySelector('[data-testid="shortcut-list-toggle"]'))`)); // IDX-1433 (ticket 1327): the entry is the "Keyboard shortcuts" row on Appearance that opens the list
   check('the Keyboard entry lists Toggle sidebar', await c.eval(`!![...document.querySelectorAll('[data-settings-row]')].find((r) => /Toggle sidebar/.test(r.innerText))`));
   await c.eval(`window.__idxTest.actions.closeSettings()`);
 
@@ -279,7 +283,7 @@ try {
     const stopped = await until('stopped row', async () => c.eval(`!!document.querySelector('[data-notice="stopped"]')`), 8000).catch(() => false);
     f = await focusInfo();
     check('(Esc) Enter stops: "Stopped by you" row, focus back in the box, draft kept', stopped && !f.confirm && f.box && f.value === 'drxaft', f);
-    check('(Esc) the turn work stays: the Bash step is still in the transcript', await c.eval(`/Worked(?: for [^·]+)? · 1 step/.test(document.body.innerText)`));
+    check('(Esc) the turn work stays: the Bash step is still in the transcript (its work row reads "Ran 1 command")', await c.eval(`[...document.querySelectorAll('[data-work-label]')].some((e) => /^(?:Ran 1 command|Worked(?: for [^·]+)? · 1 step)/.test(e.innerText.trim()))`));
     check('(Esc) no raw "[Request interrupted" text anywhere', !(await c.eval(`document.body.innerText.includes('Request interrupted')`)));
     await c.shot(join(OUT, 'stopped-row.png'));
     await click(c, `document.querySelector('[data-notice="stopped"] [data-action="continue"]')`);
@@ -368,7 +372,7 @@ try {
 
   await c.eval(`(() => { const t = window.__idxTest; t.setState({ windowProjectIds: t.getState().windowProjectIds.filter((i) => i !== ${JSON.stringify(beta.id)}) }); })()`);
   await sleep(300);
-  await tabClick(proj.id); // the later steps drive the chat in alpha: put it back in front
+  await c.eval(`window.__idxTest.actions.openProject(${JSON.stringify(proj.id)})`); // IDX-1433: the project strip tabs are gone (IDX-1259); put the project back in front through the store
 } catch (err) {
   check('run completed', false, String(err?.stack ?? err));
 } finally {
