@@ -1,5 +1,5 @@
 import {
-  ACCOUNTS, AGENT_CHOICE_LABEL, CHAT_FORK, LIMIT_REACHED, CHAT_OPTIONS, DEFAULT_PERMISSION_MODE, DSH_CLI, MODELS, MODEL_SWITCHER, PERMISSION_MODES,
+  ACCOUNTS, AGENT_CHOICE_LABEL, agentAccountName, CHAT_FORK, LIMIT_REACHED, CHAT_OPTIONS, DEFAULT_PERMISSION_MODE, DSH_CLI, MODELS, MODEL_SWITCHER, PERMISSION_MODES,
   agyPermissionModes, codexPermissionModes, usageLimitLabel, cursorPermissionModes, geminiPermissionModes, grokPermissionModes, kimiPermissionModes,
   opencodePermissionModes, permissionModeInfo, type AgentChoice,
 } from '#config';
@@ -199,7 +199,7 @@ export function groupResults(rows: readonly PickRow[], multi: (agent: AgentChoic
   for (const r of rows) {
     const id = r.agent === 'acp' ? `acp:${r.accountId}` : multi(r.agent) ? `${r.agent}:${r.accountId}` : r.agent;
     let s = out.find((x) => x.id === id);
-    if (!s) { s = { id, label: r.agent === 'acp' || multi(r.agent) ? `${r.cliName} · ${r.accountShort ?? r.accountLabel}` : r.cliName, rows: [] }; out.push(s); }
+    if (!s) { s = { id, label: r.agent === 'acp' || multi(r.agent) ? agentAccountName(r.cliName, r.accountShort ?? r.accountLabel, ' · ') : r.cliName, rows: [] }; out.push(s); }
     s.rows.push(r);
   }
   return out;
@@ -476,4 +476,4 @@ export function roomyAccount(accounts: readonly SwitchAccount[], current: Pick<S
 }
 
 /** "Claude · Work · 61% left": the suggested account's row. */
-export const suggestedLabel = (a: SwitchAccount): string => C.suggested(a.cliName, a.short ?? a.label, limitShort(a.limit).text);
+export const suggestedLabel = (a: SwitchAccount): string => C.suggested(agentAccountName(a.cliName, a.short ?? a.label, ' · '), limitShort(a.limit).text);

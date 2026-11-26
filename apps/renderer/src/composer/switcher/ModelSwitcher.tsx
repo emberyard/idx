@@ -1,4 +1,4 @@
-import { ACCOUNTS, AGENT_CHOICE_LABEL, AGENT_PRESENCE, SHORTCUTS, STRIP_SLOTS, CAPABILITY_COPY, CLI_CHIP, MODEL_MENU, MODEL_SWITCHER, MODELS, permissionModeInfo, type AgentChoice } from '#config';
+import { ACCOUNTS, AGENT_CHOICE_LABEL, agentAccountName, AGENT_PRESENCE, SHORTCUTS, STRIP_SLOTS, CAPABILITY_COPY, CLI_CHIP, MODEL_MENU, MODEL_SWITCHER, MODELS, permissionModeInfo, type AgentChoice } from '#config';
 import { formatShortcut, joinSentences, relativeAge } from '../../lib/format';
 import { useUsedModelEntries } from '../../chat/usedModels';
 import { CustomModelDialog, nextCustomList } from '../CustomModelDialog';
@@ -95,7 +95,7 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
   // ticket 1340: an agent with several accounts names the account on the chip; Antigravity is its own agent, not Gemini. Ticket 1402: by its
   // short name ("Opus 5.5 · Dubmate", not "Opus 5.5 · Claude Dubmate" cut to "Claud…").
   const tag = accountTag(profile, profiles);
-  const name = CLI_CHIP.label(cliName, tag ?? undefined);
+  const name = agentAccountName(cliName, tag ?? '', ' \u00b7 '); // a default account named like its agent is said once
   const current = useIdx((s) => chipModel(s, chatId));
   const { models, provider, custom, status } = useChatModels();
   const menu = useMemo(() => menuFor({ provider, agent: agy ? 'antigravity' : cli, cliName }, models, custom), [models, provider, custom, agy, cli, cliName]);
@@ -317,7 +317,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     : (homeGroup && shownAccounts(homeGroup).length > 1 ? viewAccount(homeGroup) : undefined) ?? suggested ?? accounts.find((a) => a.id === currentId) ?? accounts[0];
   const rail = railAccount?.id ?? 'fav';
   /** "Claude · Work · 14% left": an account as a quiet heading inside the list (only when its agent has several). */
-  const accountHeading = (a: SwitchAccount): string => [a.cliName, a.short ?? a.label, limitShort(a.limit).text].filter(Boolean).join(' \u00b7 ');
+  const accountHeading = (a: SwitchAccount): string => [agentAccountName(a.cliName, a.short ?? a.label, ' \u00b7 '), limitShort(a.limit).text].filter(Boolean).join(' \u00b7 ');
   const words = useMemo(() => scopeWords(accounts), [accounts]);
   const scopeQ = useMemo(() => parseTypedScope(query, words), [query, words]);
   // Ticket 1379: an agent is narrowed by its chip now; of the saved includes only the quick filters (Local only, Has quota left) still apply.
@@ -566,7 +566,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     const shortName = (name: string): string => (ownSection ? dropAgentPrefix(name, r.cliName) : name);
     const label = shortName(rowLabel(r, section?.id === 'compact'));
     const meta = factsOf(r);
-    const tip = [label, !r.auto && r.value !== label ? r.value : null, r.description, r.facts, multi(r.agent) ? `${r.cliName} \u00b7 ${r.accountLabel}` : r.cliName].filter(Boolean).join('\n');
+    const tip = [label, !r.auto && r.value !== label ? r.value : null, r.description, r.facts, multi(r.agent) ? agentAccountName(r.cliName, r.accountLabel, ' \u00b7 ') : r.cliName].filter(Boolean).join('\n');
     const open = keyNav && active === r.key && (r.value.length > label.length || label.length > MODEL_SWITCHER.openRowChars);
     return {
       id: r.key,

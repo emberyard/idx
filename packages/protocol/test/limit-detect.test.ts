@@ -182,6 +182,9 @@ describe('what happens next', () => {
     // a label that only shares letters with the agent keeps both words
     expect(LIMIT_CONTINUE_COPY.cardTitle('Grok', 'Grokker')).toBe('Grok Grokker hit its limit');
     expect(agentAccountName('Gemini', '')).toBe('Gemini');
+    // IDX-1502: the model picker joins with a dot; the default account is still said once.
+    expect(agentAccountName('Gemini', 'Gemini', ' · ')).toBe('Gemini');
+    expect(agentAccountName('Gemini', 'Work', ' · ')).toBe('Gemini · Work');
     expect(LIMIT_CONTINUE.help.length).toBeLessThanOrEqual(80);
     expect(LIMIT_CONTINUE.help.endsWith('.')).toBe(true);
     expect(LIMIT_CONTINUE.ask.length).toBeLessThanOrEqual(14);

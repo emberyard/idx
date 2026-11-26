@@ -102,6 +102,15 @@ describe('D: Switch agent offers another account of the same agent first', () =>
     expect(roomyAccount([a[0]!, switchAccount(aws, undefined, now, when)], a[0])).toBeNull();
   });
 
+  it('a default account named like its agent is said once: "Gemini", never "Gemini · Gemini"', () => {
+    const now = Date.now();
+    const gem = switchAccount(makeProfile({ id: 'gem', label: 'Gemini', provider: 'gemini', kind: 'gemini-google' } as never), undefined, now, when);
+    expect(gem.cliName).toBe('Gemini');
+    expect(suggestedLabel(gem)).toBe('Gemini');
+    const named = switchAccount(makeProfile({ id: 'gw', label: 'Work', provider: 'gemini', kind: 'gemini-google' } as never), undefined, now, when);
+    expect(suggestedLabel(named)).toBe('Gemini · Work');
+  });
+
   it('an account with no usage reading says nothing (ticket 1350: no filler line), is never room, and comes after one known to have room', () => {
     const now = Date.now();
     const cur = switchAccount(personal, undefined, now, when, { windowId: null, name: 'Usage', resetsAt: undefined });
