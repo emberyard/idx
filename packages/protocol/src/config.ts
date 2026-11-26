@@ -15148,7 +15148,8 @@ export const MODEL_SWITCHER = {
     /** IDX-1340: after the model on the chip when the agent has several accounts ("Opus · Work"). */
     chipAccount: (account: string): string => `\u00b7 ${account}`,
     /** IDX-1340: the first rail row when the chat's account hit its limit and another account of the same agent has room. */
-    suggested: (agent: string, account: string, left: string) => `${agent} · ${account}${left ? ` · ${left}` : ''}`,
+    /** IDX-1502: `who` is the agent and account as one name (`agentAccountName`), so a default account is said once. */
+    suggested: (who: string, left: string) => `${who}${left ? ` · ${left}` : ''}`,
     suggestedTip: (account: string) => `Moves this chat to ${account}. The chat, its history and its work stay.`,
     allModels: (agent: string): string => `All ${agent} models`,
     fewerModels: 'Fewer models',

@@ -60,7 +60,8 @@ describe('agent identity mark (IDX-474)', () => {
 
   it.each(CASES)('a $agent chat shows its mark with an accessible name and tooltip', ({ agent, profileId, kind }) => {
     renderWithIdx(<CliMark session={makeSession({ profileId, kind })} />, { state: { profiles } });
-    const name = `Runs on ${CLI_MARK.products[agent]} \u00b7 ${profiles.find((p) => p.id === profileId)!.label}`;
+    // These default accounts are named like their CLI, so the account is not said a second time.
+    const name = `Runs on ${CLI_MARK.products[agent]}`;
     const mark = screen.getByRole('img', { name });
     expect(mark.querySelector('[data-brand-icon]')).toHaveAttribute('data-brand-icon', agent);
     expect(mark).not.toHaveAttribute('title');
@@ -139,6 +140,12 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
   it('a model id the list cannot name and a removed account are left out, never guessed', () => {
     const s = makeSession({ profileId: 'gone', kind: 'grok', model: 'grok-9.9-build-fast' });
     expect(cliMarkLabel('grok', s, profiles, models)).toBe('Runs on Grok Build');
+  });
+
+  it('a default account named like its CLI is not said twice ("Runs on Gemini CLI · Big Model"); a named one still is', () => {
+    const mine = [makeProfile({ id: 'gem', label: 'Gemini', provider: 'gemini', kind: 'gemini-google' } as never), makeProfile({ id: 'cur', label: 'Cursor (your setup)', provider: 'cursor', kind: 'cursor-default' } as never)];
+    expect(cliMarkLabel('gemini', makeSession({ profileId: 'gem', kind: 'gemini', model: 'opus-x' }), mine, models)).toBe('Runs on Gemini CLI · Big Model');
+    expect(cliMarkLabel('cursor', makeSession({ profileId: 'cur', kind: 'cursor', model: 'opus-x' }), mine, models)).toBe('Runs on Cursor CLI · Big Model · Cursor (your setup)');
   });
 
   it('IDX-1190: colour by default; Monochrome is the off switch; an amber or red card stays mono', () => {

@@ -53,16 +53,24 @@ export type LimitStep =
 /**
  * IDX-1499: the agent and its account as one name. An account label that already starts with the agent's name (the default
  * "Gemini", "Grok", "Cursor (your setup)", "Cursor account") is the whole name, so it never reads "Gemini Gemini".
+ * IDX-1502: `sep` is what goes between the two when both are said (the model picker uses " · ").
  */
-export function agentAccountName(agent: string, account: string): string {
+export function agentAccountName(agent: string, account: string, sep = ' '): string {
   const a = agent.trim();
   const acc = account.trim();
   if (!acc) return a;
   if (!a) return acc;
+  return accountSaysAgent(a, acc) ? acc : `${a}${sep}${acc}`;
+}
+
+/** IDX-1502: true when an account label already starts with its agent's name as a word ("Gemini", "Cursor (your setup)"), not "Grokker". */
+export function accountSaysAgent(agent: string, account: string): boolean {
+  const a = agent.trim();
+  const acc = account.trim();
+  if (!a || !acc) return false;
   const lowA = a.toLowerCase();
   const lowAcc = acc.toLowerCase();
-  if (lowAcc === lowA || (lowAcc.startsWith(lowA) && /[^\p{L}\p{N}]/u.test(acc.charAt(a.length)))) return acc;
-  return `${a} ${acc}`;
+  return lowAcc === lowA || (lowAcc.startsWith(lowA) && /[^\p{L}\p{N}]/u.test(acc.charAt(a.length)));
 }
 
 export const LIMIT_CONTINUE_COPY = {
