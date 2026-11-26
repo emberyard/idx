@@ -2,6 +2,7 @@ import { AGENT_ACTIVITY, APPROVALS, CHAT_LINKS, COMPACT_ROW, INTERRUPT, LIMIT_CO
 import { isRunningWork } from './runningWork';
 import { formatTokens } from '../lib/format';
 import { isHookBlockNotice, sameBlock } from './hookBlock';
+import { isGroupableEnd } from './taskEnds';
 import { classifyUserText } from '@idx/protocol/cli-markup';
 import { overExpectation, parseExpectation } from '@idx/protocol/measured';
 import type { Usage } from './usage';
@@ -581,6 +582,7 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
   foldCompactions(out);
   foldAgentReplies(out);
   foldHookNotices(out);
+  foldTaskEnds(out);
   foldRepeatedBlocks(out);
   foldRepeatedBypass(out);
   dropRepeatedStops(out);
@@ -805,6 +807,29 @@ function foldHookNotices(items: TimelineItem[]): void {
     const item = hit && hit.parts.length === parts.length && hit.parts.every((p, k) => p === parts[k])
       ? hit.item : { kind: 'notice' as const, id: first.id, part: first.part, group: parts };
     hookGroupCache.set(first.part, { parts, item });
+    items.splice(i, j - i, item);
+  }
+}
+
+/**
+ * IDX-1495: background tasks that end together are one row. A restart stops every worker at once and each one wrote its own
+ * "Background task stopped" line (7 rows, some open, some folded, each with a done tick). A run of two or more task-end
+ * status lines becomes one notice with `group`; a written reply keeps its own row.
+ */
+const isTaskEnd = (i: TimelineItem): i is Extract<TimelineItem, { kind: 'notice' }> => i.kind === 'notice' && !i.group && isGroupableEnd(i.part);
+const taskEndCache = new WeakMap<NoticePart, { parts: NoticePart[]; item: TimelineItem }>();
+function foldTaskEnds(items: TimelineItem[]): void {
+  for (let i = 0; i < items.length; i++) {
+    const first = items[i]!;
+    if (!isTaskEnd(first)) continue;
+    let j = i + 1;
+    while (j < items.length && isTaskEnd(items[j]!)) j++;
+    if (j - i < 2) continue;
+    const parts = items.slice(i, j).map((x) => (x as Extract<TimelineItem, { kind: 'notice' }>).part);
+    const hit = taskEndCache.get(first.part);
+    const item = hit && hit.parts.length === parts.length && hit.parts.every((p, k) => p === parts[k])
+      ? hit.item : { kind: 'notice' as const, id: first.id, part: first.part, group: parts };
+    taskEndCache.set(first.part, { parts, item });
     items.splice(i, j - i, item);
   }
 }

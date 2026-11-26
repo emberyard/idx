@@ -1,5 +1,5 @@
 import { ThreadMarker } from './ThreadMarker';
-import { SMART_LINKS, AGENT_ACTIVITY, BACKGROUND_REPLY, BACKGROUND_WORK, HOOK_BLOCK, LIMIT_REACHED, QUIET_WORK, RENDERER, REWIND, TRANSCRIPT_CHECK } from '#config';
+import { SMART_LINKS, AGENT_ACTIVITY, BACKGROUND_REPLY, TASK_END_ROWS, BACKGROUND_WORK, HOOK_BLOCK, LIMIT_REACHED, QUIET_WORK, RENDERER, REWIND, TRANSCRIPT_CHECK } from '#config';
 import { Bot, Check, CircleAlert, CircleCheck, CircleStop, Gauge, Info, type LucideIcon, Minimize2, RotateCw, Rewind, Square, Webhook, Copy } from 'lucide-react';
 import { memo, useState } from 'react';
 import { cn } from '../lib/cn';
@@ -18,6 +18,7 @@ import { stripInlineMarkdown } from './inlineMarkdown';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { ReplyBody } from './LongReplyFoldView';
 import { replySummary } from './replySummary';
+import { groupNames, groupTitle, isReplyText, noteRest, taskEnd } from './taskEnds';
 
 type AgentItem = Extract<TimelineItem, { kind: 'agent' }>;
 
@@ -107,6 +108,47 @@ function HookGroup({ parts, id }: { parts: NoticePart[]; id: string }) {
   );
 }
 
+/**
+ * IDX-1495: background tasks that ended together, as one row: "7 background agents stopped when the session ended · A, B, C +4 more".
+ * Open, it lists each task by name with the CLI's own line. The icon says how they ended (a stop is never a done tick).
+ */
+function TaskEndGroup({ parts, id, sessionId }: { parts: NoticePart[]; id: string; sessionId?: string | undefined }) {
+  const fold = useFold(id, false);
+  const open = fold.open;
+  const ends = parts.map(taskEnd);
+  const stored = useIdxOr((s) => (sessionId ? parts.map((p) => (p.taskId ? taskDescription(s.messages[sessionId], p.taskId) : null)).join('\u0000') : ''), '');
+  const storedNames = stored === '' ? [] : stored.split('\u0000');
+  const names = parts.map((_, i) => storedNames[i] || ends[i]!.name);
+  const verbs = new Set(ends.map((e) => e.verb));
+  const Icon = verbs.has('failed') ? CircleAlert : verbs.size === 1 && verbs.has('finished') ? CircleCheck : CircleStop;
+  const summary = groupNames(names);
+  return (
+    <div data-notice="task_done" data-task-ends={parts.length} className="text-xs text-muted-foreground">
+      <Button look="text" variant="quiet" size="sm" {...fold.buttonProps} className="w-full justify-start gap-1.5">
+        <FoldChevron open={open} />
+        <Icon aria-hidden className="size-icon-sm shrink-0" />
+        <span className="shrink-0">{groupTitle(parts)}</span>
+        {summary && !open ? <Truncate data-task-end-names text={`· ${summary}`} className="opacity-80" /> : null}
+      </Button>
+      {open ? (
+        <ul {...fold.panelProps} className="mb-1 ml-6 flex flex-col gap-0.5">
+          {parts.map((p, i) => {
+            const e = ends[i]!;
+            const name = names[i] ?? TASK_END_ROWS.unnamed;
+            const note = p.detail?.trim();
+            return (
+              <li key={i} data-task-end className="flex min-w-0 items-center gap-1.5">
+                <span className="shrink-0 text-foreground">{BACKGROUND_REPLY.endTitle(name, e.verb)}</span>
+                {note ? <Truncate text={`· ${noteRest(note)}`} full={note} className="opacity-80" /> : null}
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
 /** ticket 227: the record of a rewind: what it went back to and when, with the other branch one click away. */
 function RewindNotice({ part }: { part: NoticePart }) {
   const actions = useActions();
@@ -164,10 +206,7 @@ function HookBlockNotice({ part, id, repeat }: { part: NoticePart; id: string | 
 }
 
 /** ticket 926: a finished background task whose summary is a reply written for the person (not a one-line status). */
-export const isBackgroundReply = (p: NoticePart): boolean => {
-  const d = p.kind === 'task_done' ? noticeDetail(p) : undefined;
-  return d !== undefined && (d.length >= BACKGROUND_REPLY.minChars || d.includes('\n'));
-};
+export const isBackgroundReply = (p: NoticePart): boolean => isReplyText(p.kind === 'task_done' ? noticeDetail(p) : undefined);
 /** The name of a background task from its own task part (the description the agent gave it), when the chat has it. */
 function taskDescription(messages: readonly { parts: readonly { type: string }[] }[] | undefined, taskId: string): string | null {
   // ticket 1404: the agent's own words for the job (kept on the task) before its raw command.
@@ -189,9 +228,13 @@ function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: Notic
   // ticket 926: a reply is open by default (Settings ▸ General ▸ Open replies from background work); log-like notices follow the Detail level.
   const openReplies = usePrefs((p) => p.openBackgroundReplies);
   // ticket 926: a reply is titled by the task it answers ("Finished: Check model cards one to three"), not a generic "Background task finished".
-  const taskName = useIdxOr((s) => (reply && sessionId && part.taskId ? taskDescription(s.messages[sessionId], part.taskId) : null), null);
+  // IDX-1495: every task end is named (the task's own name, else the name in the CLI's note), never a bare "Background task finished".
+  const end = part.kind === 'task_done' ? taskEnd(part) : null;
+  const storedName = useIdxOr((s) => (end && sessionId && part.taskId ? taskDescription(s.messages[sessionId], part.taskId) : null), null);
+  const taskName = end ? storedName ?? end.name : null;
   const fold = useFold(id ?? null, useFoldDefault('notice') || (reply && openReplies), { disabled: !detail });
   const open = fold.open;
+  if (group && group.length > 1 && part.kind === 'task_done') return <TaskEndGroup parts={group} id={id ?? `task-ends-${group.length}`} sessionId={sessionId} />;
   if (group && group.length > 1) return <HookGroup parts={group} id={id ?? `hooks-${group.length}`} />;
   if (part.kind === 'rewind') return <RewindNotice part={part} />;
   if (part.kind === 'limit' && part.limitStatus === 'rejected') return <LimitStoppedRow part={part} sessionId={sessionId} />;
@@ -209,7 +252,7 @@ function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: Notic
   // ticket 146: a hook that errored is a muted line (details on click); only a hook that blocked is toned.
   const quietHook = part.kind === 'hook' && part.tone === 'error';
   const toned = !quietHook && (part.tone === 'error' || part.tone === 'warning');
-  const Icon = toned ? CircleAlert : noticeIcon[part.kind];
+  const Icon = toned ? CircleAlert : end?.verb === 'stopped' ? CircleStop : noticeIcon[part.kind];
   const suffix = noticeSuffix(part);
   const noteOnly = !!detail && titleOf(part) === TRANSCRIPT_CHECK.notSavedTitle;
   // ticket 222: a hook's problem opens to the hook's own message, and says the hook is the user's (their Claude settings).
@@ -221,11 +264,11 @@ function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: Notic
         {/* ticket 1177 T15: one leading glyph. The "Claude Code isn't saving this chat" note has no action: ink, the chevron alone and the word Note first. */}
         {noteOnly ? null : <Icon aria-hidden className={cn('size-icon-sm shrink-0', toned && part.tone === 'error' && 'text-danger', toned && part.tone === 'warning' && 'text-muted-foreground')} />}
         {/* ticket 926: the title never shrinks to a letter next to the summary ("I · All six …" was "Background task finished" squeezed). */}
-        <span className={cn('truncate', part.kind === 'task_done' && !taskName ? 'shrink-0' : 'min-w-0')}>{taskName ? BACKGROUND_REPLY.title(taskName, part.tone === 'error') : noteOnly ? `Note: ${titleOf(part)}` : titleOf(part)}</span>
+        <span className={cn('truncate', part.kind === 'task_done' && !taskName ? 'shrink-0' : 'min-w-0')}>{taskName && end ? BACKGROUND_REPLY.endTitle(taskName, end.verb) : noteOnly ? `Note: ${titleOf(part)}` : titleOf(part)}</span>
         {suffix ? <span className="shrink-0">· {suffix}</span> : null}
         {/* A reply's first sentence is shown, unless it only repeats the task's name (the row already says it). A job that ended has its note behind the chevron. */}
         {part.kind === 'task_done' && detail && !open && (reply ? !repeatsName(taskName, replySummary(detail)) : detail.length <= SMART_LINKS.inlineNoteMaxChars)
-          ? <Truncate data-reply-summary text={`· ${reply ? replySummary(detail) : detail}`} full={reply ? undefined : detail} className="opacity-80" /> : null}
+          ? <Truncate data-reply-summary text={`· ${reply ? replySummary(detail) : taskName ? noteRest(detail) : detail}`} full={reply ? undefined : detail} className="opacity-80" /> : null}
       </Button>
       {open && problem ? <p data-hook-source className="mb-1 ml-6 text-xs text-muted-foreground">{QUIET_WORK.hookSource}</p> : null}
       {open && detail && reply ? (
