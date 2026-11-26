@@ -5,7 +5,7 @@
 //
 // Hidden scratch IDX Dev (fake driver with file edits, scratch data dir and HOME, CDP/RPC only; never the user's data, Keychain or
 // screen). Labs > Chat memory record Limited to project A:
-//   1. real turns in a chat of A (an ask with a ticket, an edit) -> after the turn the host has a record: goal, file, ticket, last
+//   1. real turns in a chat of A (an ask with a ticket, an edit) -> after the turn the host has a record: goal, file, last
 //      state; every line names a source and every message source is a real message of that chat;
 //   2. a chat in project B (not ticked) gets nothing;
 //   3. Details > What IDX knows lists the groups; "Show in chat" on the goal targets that exact message in the transcript;
@@ -70,9 +70,10 @@ try {
   const a = await host.call('session.create', { projectId: A.id, kind: 'claude', profileId: 'personal' });
   await host.call('session.send', { id: a.id, input: { text: 'Build the IDX-460 memory record' } });
   await host.call('session.send', { id: a.id, input: { text: 'edit apps/host/a.ts' } });
-  const rec = await until('record of A', async () => { const r = await host.call('context.read', { chatId: a.id }); const k = new Set(r.entries.map((e) => e.kind)); return k.has('goal') && k.has('file') && k.has('state') && k.has('link') ? r : null; }, 20000).catch(() => null);
+  const rec = await until('record of A', async () => { const r = await host.call('context.read', { chatId: a.id }); const k = new Set(r.entries.map((e) => e.kind)); return k.has('goal') && k.has('file') && k.has('state') ? r : null; }, 20000).catch(() => null);
   const kinds = rec ? [...new Set(rec.entries.map((e) => e.kind))] : [];
-  check('1 after the turns the host recorded goal, file, ticket and last state', !!rec, kinds);
+  // IDX-1530: no ticket line from message text (a chat's ticket is its label); the ask's key is not a link.
+  check('1 after the turns the host recorded goal, file and last state, and no ticket line from the ask text', !!rec && !rec.entries.some((e) => e.kind === 'link' && /IDX-460/.test(e.text)), kinds);
   const msgs = (await host.call('session.messages', { id: a.id, limit: 200 })).messages;
   const ids = new Set(msgs.map((m) => m.id));
   const unsourced = (rec?.entries ?? []).filter((e) => !e.source?.id || !e.source.ts || (e.source.messageId !== undefined && !ids.has(e.source.messageId)) || ((e.source.kind === 'message' || e.source.kind === 'tool') && !e.source.messageId));
@@ -94,7 +95,7 @@ try {
   let C = await ui();
   await openMemory(C, A.id, a.id);
   const g1 = await groups(C);
-  check('3 Details > What IDX knows shows the groups in order', JSON.stringify(g1.filter((k) => ['goal', 'file', 'link', 'state'].includes(k))) === JSON.stringify(['goal', 'file', 'link', 'state']), g1);
+  check('3 Details > What IDX knows shows the groups in order', JSON.stringify(g1.filter((k) => ['goal', 'file', 'state'].includes(k))) === JSON.stringify(['goal', 'file', 'state']), g1);
   await C.eval(`document.querySelector('[data-memory-entry="${goal.id}"] [data-memory-goto]').click()`);
   const target = await until('transcript target', () => T(C, `return s.getState().transcriptTarget ?? null`), 10000).catch(() => null);
   check('3 "Show in chat" on the goal targets that exact message', target?.sessionId === a.id && target?.messageId === goal.source.messageId, target);
