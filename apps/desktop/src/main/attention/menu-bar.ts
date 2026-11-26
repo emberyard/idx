@@ -3,6 +3,7 @@
  * No Electron here, so the shape can be tested on its own. The tray turns it into a native menu.
  */
 import { ATTENTION_INBOX } from '@idx/protocol/config-attention-inbox';
+import { ENV_HIDE_WINDOWS } from '@idx/protocol/config-desktop';
 import { menuBarTitle, orderByProjectNewest } from '@idx/protocol/attention-inbox';
 import type { AttentionItem, WaitingWorker } from '../host/host-api';
 
@@ -27,7 +28,14 @@ export type MenuBarEntry =
   | { kind: 'item'; label: string; enabled: boolean; action?: MenuBarAction; submenu?: MenuBarEntry[] }
   | { kind: 'sep' };
 
-export interface MenuBarModel { title: string; items: MenuBarEntry[] }
+/** `title` is the hover text and the first menu row; `barText` is what sits in the menu bar beside the mark ('' = the mark alone). */
+export interface MenuBarModel { title: string; barText: string; items: MenuBarEntry[] }
+
+/** ticket 1503: nothing working and nothing waiting shows the mark alone; words appear only when there is a count to read. */
+export const menuBarText = (working: number, needs: number, title: string): string => (working > 0 || needs > 0 ? title : '');
+
+/** ticket 1503: a run that keeps its windows off screen (scratch copies driven by checks) puts nothing in the menu bar either. */
+export const menuBarOff = (env: Readonly<Record<string, string | undefined>>): boolean => env[ENV_HIDE_WINDOWS] === '1';
 
 const NEEDS = new Set(['permission', 'question', 'error']);
 
@@ -74,9 +82,10 @@ export function menuChats(o: {
 /** The title and the menu. Chats are already in inbox order. */
 export function menuBarModel(o: { working: number; needs: number; projectName: (id: string) => string | undefined; chats: readonly MenuChat[] }): MenuBarModel {
   const title = menuBarTitle(o.working, o.needs);
+  const barText = menuBarText(o.working, o.needs, title);
   const inbox: MenuBarEntry = { kind: 'item', label: ATTENTION_INBOX.copy.openInbox, enabled: true, action: { type: 'inbox' } };
   if (o.chats.length === 0) {
-    return { title, items: [{ kind: 'item', label: ATTENTION_INBOX.copy.allClear, enabled: false }, { kind: 'sep' }, inbox] };
+    return { title, barText, items: [{ kind: 'item', label: ATTENTION_INBOX.copy.allClear, enabled: false }, { kind: 'sep' }, inbox] };
   }
   const items: MenuBarEntry[] = [];
   let lastProject = '';
@@ -89,7 +98,7 @@ export function menuBarModel(o: { working: number; needs: number; projectName: (
     items.push(chatEntry(chat));
   }
   items.push({ kind: 'sep' }, inbox);
-  return { title, items };
+  return { title, barText, items };
 }
 
 function chatEntry(chat: MenuChat): MenuBarEntry {
