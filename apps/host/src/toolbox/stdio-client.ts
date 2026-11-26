@@ -21,7 +21,7 @@ export class UpstreamPool {
   private live = new Map<string, Live>();
   private idle: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(private timeoutMs = TOOLBOX.probeTimeoutMs, private idleMs = TOOLBOX.idleMs) {}
+  constructor(private timeoutMs: number = TOOLBOX.probeTimeoutMs, private idleMs: number = TOOLBOX.idleMs) {}
 
   async list(spec: SpawnSpec): Promise<UpstreamTool[]> {
     const live = await this.open(spec);
