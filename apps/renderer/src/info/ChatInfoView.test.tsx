@@ -254,7 +254,55 @@ describe('Details column (v5)', () => {
     expect(section('Limits').textContent).not.toMatch(/claude And Gpt|cursor Models/);
     // The bar fills with what is left: 54% left fills 54%; a used-up plan is an empty track (calm), never a full amber bar.
     expect((row('agy').querySelector('[data-limit-fill]') as HTMLElement).style.width).toBe('54%');
-    expect(row('grok').querySelector('[data-limit-value]')).toHaveTextContent(/^0% left$/);
+    // Ticket 1505: a spent plan says so in words, and its bar is an empty bar on a visible track.
+    expect(row('grok').querySelector('[data-limit-value]')).toHaveTextContent(/^Limit reached$/);
     expect((row('grok').querySelector('[data-limit-fill]') as HTMLElement).style.width).toBe('0%');
+    expect(row('grok').querySelector('[data-limit-bar]')!.className).toContain('bg-border');
+  });
+
+  it('ticket 1505: the bar is what is LEFT on every row (0 left empty, 30 left 30%, 88 left 88%, 100 left full), and a window with no percent is never a bar', () => {
+    const now = Date.now();
+    const D = 86_400_000;
+    useAccountMeta.setState({ loaded: true, details: {}, usage: {
+      a: { accountId: 'a', updatedAt: now, windows: [{ id: 'seven_day', percent: 100, resetsAt: now + D }] },
+      b: { accountId: 'b', updatedAt: now, windows: [{ id: 'seven_day', percent: 70, resetsAt: now + D }] },
+      c: { accountId: 'c', updatedAt: now, windows: [{ id: 'seven_day', percent: 12, resetsAt: now + D }] },
+      d: { accountId: 'd', updatedAt: now, windows: [{ id: 'seven_day', percent: 0, resetsAt: now + D }] },
+    } } as never);
+    renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { profiles: ['a', 'b', 'c', 'd'].map((id) => makeProfile({ id, label: `Acct ${id}`, provider: 'claude', kind: 'claude-subscription' })) }) });
+    const fill = (id: string) => (section('Limits').querySelector(`[data-limits-account="${id}"] [data-limit-fill]`) as HTMLElement).style.width;
+    expect([fill('a'), fill('b'), fill('c'), fill('d')]).toEqual(['0%', '30%', '88%', '100%']);
+    // Only the low and the spent are amber; a healthy one is plain; the spent one says "Limit reached" (not "0% left").
+    const val = (id: string) => section('Limits').querySelector(`[data-limits-account="${id}"] [data-limit-value]`) as HTMLElement;
+    expect(val('a')).toHaveTextContent('Limit reached');
+    expect(val('a')).toHaveAttribute('data-low');
+    expect(val('b')).not.toHaveAttribute('data-low');
+    expect(val('b')).toHaveTextContent('30% left');
+    expect(val('c')).not.toHaveAttribute('data-low');
+  });
+
+  it('ticket 1505: an old reading shows its age and never the warning tone; the switch link is offered only on the chat\'s own low or spent account; accounts with no figure fold into one line', () => {
+    const now = Date.now();
+    useAccountMeta.setState({ loaded: true, details: {}, usage: {
+      own: { accountId: 'own', updatedAt: now - 3 * 86_400_000, windows: [{ id: 'seven_day', percent: 95, resetsAt: now + 86_400_000 }] },
+      other: { accountId: 'other', updatedAt: now, windows: [{ id: 'seven_day', percent: 99, resetsAt: now + 86_400_000 }] },
+    } } as never);
+    renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', {
+      sessions: { s1: makeSession({ id: 's1', projectId: 'p1', profileId: 'own', kind: 'claude' as never }) },
+      profiles: [
+        makeProfile({ id: 'own', label: 'Own', provider: 'claude', kind: 'claude-subscription' }),
+        makeProfile({ id: 'other', label: 'Other', provider: 'claude', kind: 'claude-subscription' }),
+        makeProfile({ id: 'g', label: 'Gemini', provider: 'gemini' as never, kind: 'gemini-default' as never }),
+        makeProfile({ id: 'k', label: 'Kimi', provider: 'kimi' as never, kind: 'kimi-default' as never }),
+      ] }) });
+    const own = section('Limits').querySelector('[data-limits-account="own"]') as HTMLElement;
+    expect(own.querySelector('[data-limit-window]')).toHaveTextContent(/Read 3d ago$/);
+    expect(own.querySelector('[data-limit-value]')).not.toHaveAttribute('data-low');
+    expect(own.querySelector('[data-limit-switch]')).toBeNull(); // stale: not shown as low
+    const other = section('Limits').querySelector('[data-limits-account="other"]') as HTMLElement;
+    expect(other.querySelector('[data-limit-switch]')).toBeNull(); // never on an account the chat is not using
+    expect(other.querySelector('[data-limit-window]')).not.toHaveTextContent(/Read /);
+    expect(section('Limits').querySelectorAll('[data-limits-quiet]')).toHaveLength(1);
+    expect(section('Limits').querySelector('[data-limits-account="g"]')).toBeNull();
   });
 });

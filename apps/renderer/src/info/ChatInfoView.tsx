@@ -8,7 +8,7 @@ import { modelLabel } from '../composer/models';
 import { CircleAlert, Copy, FileText, FolderOpen, Gauge, Image as ImageIcon, ShieldAlert, GitBranch, Laptop, RefreshCw, Smartphone } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import type { ContextMap, McpServer } from '../host/rpc';
-import { useAccountMeta, planOf, resetText, shortEmail } from '../accounts/meta';
+import { useAccountMeta, planOf, resetText, shortEmail, usageIsStale } from '../accounts/meta';
 import { accountTag, agentNameOf, withAccount } from '../accounts/shortName';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
 import { useBranchBadge, shortBranch, isOwnCopyBranch } from '../chat/branchBadge';
@@ -18,7 +18,7 @@ import { detailsMemory } from '../details/detailsMemory';
 import { allCalls, chatFiles, editedPath } from '../details/itemKinds';
 import { useChatTimeline } from '../details/useChatItems';
 import { cn } from '../lib/cn';
-import { formatTokens, formatUsd } from '../lib/format';
+import { formatTokens, formatUsd, relativeAge } from '../lib/format';
 import { chatTotals } from '../chat/chatTotals';
 import { kindInfo } from '../store/profiles';
 import { errorMessage } from '../lib/useAsync';
@@ -26,7 +26,7 @@ import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { useChatSessionId } from '../store/chatScope';
 import { EMPTY_MESSAGES } from '../store/store';
-import { stripAccounts } from '../usage/stripModel';
+import { cliNameOf, stripAccounts } from '../usage/stripModel';
 import { setUsagePanelOpen } from '../usage/usagePanel';
 import { capabilitiesOf, useAccountCapabilities } from '../accounts/capabilities';
 import { agentOfSession, CliMark } from '../ui/CliMark';
@@ -492,46 +492,57 @@ function LimitsBlock({ sessionId }: { sessionId: string }) {
   }), [profiles, strip, profileId]);
   if (rows.length === 0) return null;
   const several = strip.filter((a) => a.planWindows).length > 1;
+  // Ticket 1505: an account with nothing to show folds into ONE quiet line; a row that only repeats its name explains nothing.
+  const figured = rows.filter((r) => r.account?.planWindows && bindingWindow(r.account) !== null);
+  const quiet = rows.filter((r) => !figured.includes(r));
   return (
     <Block id="limits" title={CHAT_INFO.sections.limits}
       action={several ? <Tooltip label={CHAT_INFO.limits.openHelp}><TextLink onClick={() => setUsagePanelOpen(true)}>{CHAT_INFO.limits.open}</TextLink></Tooltip> : undefined}>
       <ul className="flex flex-col gap-3">
-        {rows.map(({ profile: p, account, perUse }) => {
+        {figured.map(({ profile: p, account }) => {
           const agent = kindInfo(p).agent;
           // ticket 1403 / 1402: the one short account name used everywhere ("Main", "Dubmate"; the mark beside it says the agent), the agent's name when it has one account.
           const name = accountTag(p, profiles) ?? agentNameOf(p);
           const own = p.id === profileId;
-          const win = account?.planWindows ? bindingWindow(account) : null;
-          const left = win ? Math.max(0, 100 - win.pct) : null;
-          const low = left !== null && left < LOW_LEFT;
-          const when = win ? resetText(win.resetsAt, now) : null;
-          const value = left !== null ? CHAT_INFO.limits.left(left) : perUse ? CHAT_INFO.limits.payPerUse : null;
-          const windowLine = win ? (when ? `${limitWindowName(win.label)} \u00b7 ${CHAT_INFO.limits.resets(when)}` : limitWindowName(win.label)) : null;
-          // ticket 1353: no reading, no words (the same rule the account menu got in ticket 1350). The name keeps the row's height.
+          const win = bindingWindow(account!)!;
+          const left = Math.max(0, 100 - win.pct);
+          // Ticket 1505: an old reading is shown with its age and never in the warning tone (it may no longer be true).
+          const stale = usageIsStale(account!.asOf, now);
+          const low = left < LOW_LEFT && !stale;
+          const spent = left === 0 || win.reached;
+          const when = resetText(win.resetsAt, now);
+          const value = spent ? CHAT_INFO.limits.reached : CHAT_INFO.limits.left(left);
+          const age = stale && account!.asOf !== undefined ? CHAT_INFO.limits.readAgo(relativeAge(now - account!.asOf)) : null;
+          const windowLine = [limitWindowName(win.label), when ? CHAT_INFO.limits.resets(when) : null, age].filter(Boolean).join(' \u00b7 ');
           return (
             <li key={p.id} data-limits-account={p.id} data-active={own || undefined} className="flex flex-col gap-1">
               <div className="flex min-w-0 items-center gap-2.5 type-meta">
                 <span aria-hidden className="inline-grid size-icon-sm shrink-0 place-items-center [&_svg]:size-icon-sm">{agent === 'acp' ? <span className="type-caption">{(p.config?.acpMark || 'Aa').slice(0, 2)}</span> : <BrandIcon id={agent} size="icon" />}</span>
                 <Truncate text={name} full={`${agentNameOf(p)} \u00b7 ${p.label}`} className={cn('min-w-0 flex-1', own ? 'font-medium text-foreground' : 'text-foreground')} />
-                {value ? <span data-limit-value data-low={low || undefined} className={cn('shrink-0 text-caption tabular-nums', left !== null ? 'font-medium' : 'font-normal', low ? 'text-attn-text' : left !== null ? 'text-foreground' : 'text-muted-foreground')}>{value}</span> : null}
+                <span data-limit-value data-low={low || undefined} data-spent={spent || undefined} className={cn('shrink-0 text-caption font-medium tabular-nums', low ? 'text-attn-text' : stale ? 'text-muted-foreground' : 'text-foreground')}>{value}</span>
               </div>
-              {win ? (
-                <div aria-hidden data-limit-bar data-low={low || undefined}
-                  className="ml-6.5 h-bar-thin overflow-hidden rounded-full bg-overlay-hover">
-                  <div data-limit-fill className={cn('h-full rounded-full', low ? 'bg-attn' : 'bg-muted-foreground')} style={{ width: `${left}%` }} />
-                </div>
-              ) : null}
+              {/* The bar is what is LEFT (the words say "left"); its track is visible, so an empty plan reads as an empty bar, not as no bar. */}
+              <div aria-hidden data-limit-bar data-low={low || undefined}
+                className="ml-6.5 h-bar-thin overflow-hidden rounded-full bg-border">
+                <div data-limit-fill className={cn('h-full rounded-full', low ? 'bg-attn' : 'bg-muted-foreground')} style={{ width: `${left}%` }} />
+              </div>
               {own && nearText ? <p data-limit-near className="ml-6.5 type-caption font-normal text-attn-text">{/[.!?]$/.test(nearText) ? nearText : `${nearText}.`}</p> : null}
-              {windowLine ? (
-                <p data-limit-window className="ml-6.5 min-w-0 text-caption font-normal text-subtle-foreground [overflow-wrap:anywhere]">
-                  {windowLine}
-                </p>
-              ) : null}
-              {/* ticket 1403: its own line, so it never wraps away from a stray "·" under a long reset line. */}
-              {own && win ? <p className="ml-6.5 type-caption font-normal"><ContinueWithAccount sessionId={sessionId} label={CHAT_INFO.limits.switchAccount} link /></p> : null}
+              <p data-limit-window className="ml-6.5 min-w-0 text-caption font-normal text-subtle-foreground [overflow-wrap:anywhere]">{windowLine}</p>
+              {/* ticket 1403 / 1505: offered only where it helps: on the chat's own account when that plan is low or used up; one wording. */}
+              {own && (low || spent) ? <p data-limit-switch className="ml-6.5 type-caption font-normal"><ContinueWithAccount sessionId={sessionId} label={CHAT_INFO.limits.switchAccount} link /></p> : null}
             </li>
           );
         })}
+        {nearText && !figured.some((r) => r.profile.id === profileId) ? (
+          <li><p data-limit-near className="type-caption font-normal text-attn-text">{/[.!?]$/.test(nearText) ? nearText : `${nearText}.`}</p></li>
+        ) : null}
+        {quiet.length > 0 ? (
+          <li data-limits-quiet className="flex min-w-0 items-center gap-2.5 type-caption font-normal text-subtle-foreground">
+            <Tooltip label={quiet.map((r) => (r.perUse ? `${accountTag(r.profile, profiles) ?? agentNameOf(r.profile)}: ${CHAT_INFO.limits.payPerUse}` : `${accountTag(r.profile, profiles) ?? agentNameOf(r.profile)}: ${CHAT_INFO.limits.notReported(kindInfo(r.profile).agent === 'acp' ? agentNameOf(r.profile) : cliNameOf(r.profile))}`)).join('\n')}>
+              <span>{CHAT_INFO.limits.quietLine(quiet.length)}</span>
+            </Tooltip>
+          </li>
+        ) : null}
       </ul>
     </Block>
   );
