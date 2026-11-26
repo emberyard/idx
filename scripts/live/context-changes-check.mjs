@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { hostRpc, launch, livePorts, openProject, rendererFor, results, sleep, until } from './lib.mjs';
-import { CONTEXT_CHANGES } from '../../packages/protocol/src/config.ts';
+import { CONTEXT_CHANGES, CLI_FEATURES } from '../../packages/protocol/src/config.ts';
 
 const OUT = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? mkdtempSync(join(tmpdir(), 'idx-ctx-'));
 mkdirSync(OUT, { recursive: true });
@@ -50,29 +50,34 @@ try {
   await until('renderer', () => M.eval(`!!window.__idxTest`), 30000);
   await openProject(M, project.id);
   await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(project.id)}, ${JSON.stringify(chat.id)})`);
-  // Ticket 810 / 632: with the chat header up the ring steps aside. The same readout is the chat menu's Context window.
-  const ringGone = await M.eval(`!document.querySelector('[data-testid=context-ring]')`);
-  check('810: the ring steps aside while the header is showing', ringGone === true, ringGone);
+  // IDX-1433 (IDX-1259 polish, owner 21 Nov): the ring is never hidden and its popover IS the Context window readout (chat menu row and header-hides-ring are retired).
+  const ring = await until('context ring', async () => (await M.eval(`!!document.querySelector('[data-testid=context-ring]')`)) || null, 15000);
+  check('810: the ring is in the composer (never hidden)', ring === true, ring);
+  await M.eval(`document.querySelector('[data-testid=context-ring]')?.click()`);
+  const usage = await until('context usage', async () => {
+    const t = await M.eval(`document.querySelector('[data-testid=context-ring-panel]')?.innerText ?? ''`);
+    return /Context .+\/.+/.test(t) ? t : null;
+  }, 8000);
+  check('810: the ring popover says how much of the window is used', /Context .+\/.+/.test(usage), usage);
+  const shares = await until('map shares', async () => {
+    const t = await M.eval(`document.querySelector('[data-testid=context-ring-rows]')?.innerText ?? ''`);
+    return t.includes('Messages') && t.includes('Skills') && t.includes('%') ? t : null;
+  }, 8000);
+  check('810: the ring popover lists the categories the CLI sent, as shares', /Messages/.test(shares) && /Skills/.test(shares) && /%/.test(shares), shares);
+  // The chat menu's Context window readout (and its Since last reply section) is still the header popover: the label comes from config, in the menu or under More.
+  await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  await sleep(300);
   await M.eval(`document.querySelector('[aria-label="More chat actions"]')?.click()`);
   await until('chat menu', () => M.eval(`!!document.querySelector('[role=menu]')`), 8000);
-  await M.eval(`(() => { const row = [...document.querySelectorAll('[role^=menuitem]')].find((e) => /^More\\b/.test(e.innerText ?? '')); row?.click(); })()`);
+  const LABEL = JSON.stringify(CLI_FEATURES.contextMenu);
   const opened = await until('context window row', async () => {
-    const hit = await M.eval(`(() => { const row = [...document.querySelectorAll('[role^=menuitem]')].find((e) => /Context window/.test(e.innerText ?? '')); if (!row) return false; row.click(); return true; })()`);
+    const hit = await M.eval(`(() => { const find = () => [...document.querySelectorAll('[role^=menuitem]')].find((e) => (e.innerText ?? '').trim().startsWith(${LABEL})); let row = find(); if (!row) { [...document.querySelectorAll('[role^=menuitem]')].find((e) => /^More\\b/.test(e.innerText ?? ''))?.click(); row = find(); } if (!row) return false; row.click(); return true; })()`);
     return hit ? true : null;
   }, 8000);
   check('810: the chat menu opens Context window', opened === true, opened);
-  const usage = await until('context usage', async () => {
-    const t = await M.eval(`document.querySelector('[role=dialog]')?.innerText ?? ''`);
-    return /of .+ tokens in context/.test(t) ? t : null;
-  }, 8000);
-  check('810: Context window says how much of the window is used', /of .+ tokens in context/.test(usage), usage);
+  await until('context usage', async () => /Memory \d+% full/.test(await M.eval(`document.querySelector('[role=dialog]')?.innerText ?? ''`)) || null, 8000);
   await sleep(200);
   await M.eval(`document.querySelector('[data-testid=context-map-toggle]')?.click()`);
-  const shares = await until('map shares', async () => {
-    const t = await M.eval(`document.querySelector('[role=dialog]')?.innerText ?? ''`);
-    return t.includes('Messages') && t.includes('Skills') && t.includes('%') ? t : null;
-  }, 8000);
-  check('810: Context window lists the categories the CLI sent, as shares', /Messages/.test(shares) && /Skills/.test(shares) && /%/.test(shares), shares);
   const text = await until('popover diff', async () => {
     const t = await M.eval(`document.querySelector('[data-testid=context-changes]')?.innerText ?? ''`);
     return t.includes('1 added') && t.includes('CLAUDE.md edited') ? t : null;

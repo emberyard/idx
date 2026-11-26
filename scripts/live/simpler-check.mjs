@@ -112,9 +112,11 @@ try {
     return M.eval(`[...document.querySelectorAll('[data-settings-layout] [role=tablist][aria-label] [role=tab]')].map((t) => t.innerText.trim())`);
   };
   facts.dataTabs = await tabLabels('data');
-  check('5 Keyboard is one of the ten Settings entries', facts.nav.includes('Keyboard') && !facts.nav.includes('Shortcuts'), facts.nav);
+  // IDX-1433: IDX-1441 settings look folded Keyboard into Appearance (`also: ['shortcuts']`), so it is no longer its own entry.
+  check('5 Keyboard shortcuts are inside Appearance, not an entry of their own', facts.nav.includes('Appearance') && !facts.nav.includes('Keyboard') && !facts.nav.includes('Shortcuts'), facts.nav);
   facts.archiveCopy = await M.eval(`(document.querySelector('[data-settings-layout]')?.innerText ?? '').replace(/\\s+/g, ' ')`);
-  check('5 Archive is not a Settings tab or a top-level entry; Data points at Projects > Archived', !facts.dataTabs.includes('Archive') && !facts.nav.includes('Archive') && /Projects > Archived/.test(facts.archiveCopy), { tabs: facts.dataTabs, copy: facts.archiveCopy.slice(0, 400) });
+  // IDX-1433: the Projects > Archived pointer is retired with the Archived entry (IDX-1221); Data keeps only its Archive rules.
+  check('5 Archive is not a Settings tab or a top-level entry; Data shows Archive rules only', !facts.dataTabs.includes('Archive') && !facts.nav.includes('Archive') && /Archive rules/.test(facts.archiveCopy), { tabs: facts.dataTabs, copy: facts.archiveCopy.slice(0, 400) });
 
   // 6. No way back. labs.set off does not restore the old controls.
   await M.eval(`window.__idxTest.actions.openSettings('general')`);
