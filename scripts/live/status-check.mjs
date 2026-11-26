@@ -156,8 +156,9 @@ try {
   await openChat(f.id);
   await send(f, '!long:20000 follow');
   const workOpen = () => M.eval(`(() => { const b = [...document.querySelectorAll('[data-work-label]')].map((l) => l.closest('button')).at(-1); return b ? b.getAttribute('aria-expanded') : null; })()`);
-  await until('follow opens the running block', async () => (await workOpen()) === 'true', 15000).catch(() => {});
-  check('6 follow on: the running work block opens by itself', (await workOpen()) === 'true', await workOpen());
+  // IDX-1433: `followWorkDefault` (chat/follow.ts) now keeps the running block FOLDED: the running turn has one sign, the line at the foot, so the block no longer opens by itself.
+  await until('running block drawn', async () => (await workOpen()) !== null, 15000).catch(() => {});
+  check('6 follow on: the running work block stays folded (the single running line is its sign)', (await workOpen()) === 'false', await workOpen());
   const stepStates = () => M.eval(`[...document.querySelectorAll('[data-tool-step]')].map((d) => d.querySelector('button')?.getAttribute('aria-expanded'))`);
   const during = await stepStates();
   check('6 follow on: at most one step is open while it runs', during.filter((x) => x === 'true').length <= 1, during);
