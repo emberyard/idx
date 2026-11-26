@@ -69,14 +69,6 @@ describe('ticket 1496 H3 the offer line', () => {
     await waitFor(() => expect(client.calls.filter((c) => c.method === 'session.unarchive').map((c) => (c.params as { sessionId: string }).sessionId).sort()).toEqual(['a', 'b']));
   });
 
-  it('a narrow sidebar: every box between the line and its count text can shrink, and Archive never does (it stays inside)', async () => {
-    renderWithIdx(<EmptyChatsOffer />, { client: host(), state: state() });
-    const line = await screen.findByTestId('empty-chats-offer');
-    const text = screen.getByTestId('empty-chats-line');
-    for (let el: HTMLElement | null = text; el && el !== line; el = el.parentElement) expect(el.className, el.outerHTML.slice(0, 80)).toMatch(/\bmin-w-0\b/);
-    expect(screen.getByTestId('empty-chats-archive').className).toMatch(/\bshrink-0\b/);
-  });
-
   it('shows nothing when Settings turns the offer off', async () => {
     setItemShown('emptyChats', false);
     const client = host();

@@ -105,9 +105,8 @@ export function EmptyChatsOffer() {
   const hint = `${C.hint} ${names}${more}.`;
   return (
     <div data-testid="empty-chats-offer" data-count={list.length} className={cn('flex min-w-0 items-center gap-2 pt-1 pr-2 text-xs text-sidebar-subtle-foreground', LABEL_PAD)}>
-      {/* The tip's own box is the flex item: it must shrink too, or the count line pushes Archive out of a narrow sidebar. */}
-      <Tooltip label={hint} className="min-w-0 flex-1"><span data-testid="empty-chats-line" className="min-w-0 flex-1 truncate" aria-description={hint}>{C.line(list.length)}</span></Tooltip>
-      <Button size="sm" variant="quiet" className="shrink-0" data-testid="empty-chats-archive" aria-label={C.actionLabel(list.length)}
+      <Tooltip label={hint}><span className="min-w-0 flex-1 truncate" aria-description={hint}>{C.line(list.length)}</span></Tooltip>
+      <Button size="sm" variant="quiet" data-testid="empty-chats-archive" aria-label={C.actionLabel(list.length)}
         onClick={() => { const ids = list.map((x) => x.id); void archiveMany(client, ids, C.done(ids.length)); }}>{C.action}</Button>
     </div>
   );
