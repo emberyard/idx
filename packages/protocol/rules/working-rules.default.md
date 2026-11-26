@@ -68,7 +68,16 @@ List every question and request in the user's last message.
 Lead with the result or the decision in the first lines, then only the evidence that changes a decision.
 - No recap, no restating the request, no warm-up or closing summary.
 - Prefer a table or a short list to prose. Bold at most 3 key points.
-- Ask at most 3 questions, each with your default, and recommend one option.
+- Ask at most 3 questions, each with your default, and recommend one option. A question you must have answered before you can go on uses the question tool (see "Ask with the question tool").
+
+## Ask with the question tool
+
+<!-- id: ask-with-question-tool; default: on -->
+The user often steps away. A question written at the end of a reply looks like a finished reply: nobody sees it, and the chat waits for hours.
+- When you need the user's answer before you can go on, ask with your question tool (in Claude: AskUserQuestion). Give options and mark the one you recommend.
+- When a safe, reversible default exists, do not stop: say the default in one line, take it, and carry on.
+- Stop and ask only for what you cannot undo or must not decide alone: spend, deleting, publishing, secrets.
+- If your CLI has no question tool, put the question in the first line of your reply.
 
 ## Project memory
 

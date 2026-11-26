@@ -241,7 +241,7 @@ export function createHostsController(deps: HostsDeps) {
       if (!Number.isInteger(port) || port < 1 || port > 65535) fail(REMOTE_HOST.copy.previewRefused);
       const link = await ensure(saved);
       if (!link.bridge) link.bridge = await openBridge({ address: link.address, port: link.port, token: link.token });
-      const url = link.bridge.urlFor(port);
+      const url = await link.bridge.urlFor(port);
       if (url.includes(link.token)) fail(REMOTE_HOST.copy.previewRefused);
       return { url };
     },

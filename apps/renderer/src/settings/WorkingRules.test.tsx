@@ -115,7 +115,7 @@ describe('Settings ▸ Working rules (IDX-547)', () => {
     const items = document.querySelectorAll('[data-setting-key="workingRules"] [data-setting-item]');
     expect(items).toHaveLength(C.rules.length);
     expect([...items].filter((e) => (e.querySelector('input[role=switch], input[type=checkbox]') as HTMLInputElement).checked)).toHaveLength(C.rules.filter((r) => r.defaultOn).length);
-    expect(C.rules.filter((r) => r.defaultOn)).toHaveLength(10);
+    expect(C.rules.filter((r) => r.defaultOn)).toHaveLength(11);
     expect(document.querySelectorAll('[data-setting-key="workingRules"] [data-setting-key]')).toHaveLength(0);
   });
 });
