@@ -250,6 +250,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   sidebarItems: state('Holds the sidebar part rows (sidebarItems.*).'),
   'sidebarItems.modeBadge': set('appearance', 'Chat list', 'Mode badge on chat rows', 'Shows Run without asking or another mode on a chat.'),
   'sidebarItems.rowAge': set('appearance', 'Chat list', 'Time on chat rows', 'How long ago something was last said in each chat.'),
+  'sidebarItems.emptyChats': set('appearance', 'Chat list', 'Offer to archive empty chats', 'One line when chats with nothing in them pile up.'),
   'sidebarItems.cliMark': set('appearance', 'Chat list', 'Agent mark on chat rows', 'A logo on every row, not only other agents.'),
   'sidebarItems.archived': retired('The sidebar Archived entry is gone (Projects › Archived replaces it). The stored value is kept and ignored.'),
   'sidebarItems.turnFilter': retired('The Inbox and the Needs-you group do this job. The stored value is kept and ignored.'),
