@@ -43,7 +43,7 @@ export function Entry({ entry, live = false, now = 0, foldId }: { entry: WorkEnt
   // Thinking: summarised text when the SDK sends it; an empty block has nothing to open.
   const empty = entry.kind !== 'thinking' || entry.text.trim() === '';
   const fold = useFold(foldId ?? null, useFoldDefault('thinking'), { disabled: empty });
-  if (entry.kind === 'note') return <p className="py-1 text-sm text-foreground">{entry.text}</p>;
+  if (entry.kind === 'note') return <div data-work-note className="min-w-0 py-1 text-sm text-foreground"><Markdown text={entry.text} /></div>;
   if (entry.kind === 'tool') return <ToolStep call={entry.call} live={live} now={now} />;
   return (
     <div data-fold={foldId}>

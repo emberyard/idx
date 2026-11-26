@@ -2746,6 +2746,8 @@ export const PANES = {
     closeTab: (tab: string): string => `Close ${tab}`,
     enlarge: 'Enlarge',
     shrink: 'Back to tiles',
+    /** Enlarge does nothing with one panel open (it already fills the area), so it is dimmed and says why. */
+    enlargeAlone: 'Nothing to enlarge: this is the only panel open',
     newPage: 'New page',
     newTerminal: 'New terminal',
     divider: (a: string, b: string): string => `Resize ${a} and ${b}`,
