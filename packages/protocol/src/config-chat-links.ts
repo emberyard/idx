@@ -20,8 +20,6 @@ export const CHAT_LINK = {
   copy: {
     /** Link text when the title may not be shown (the "Chat titles and text" switch is off) or is empty. */
     fallbackText: 'Open chat',
-    /** Hover text of a chat link in an answer. */
-    openTip: (title: string) => `Open “${title}”. ⌘-click opens it in a new window.`,
     /** A link to a chat this Mac does not have (deleted, or from another Mac). */
     missing: `This chat is not in ${PRODUCT_NAME} on this Mac.`,
     /** One sentence the read tools add to their help. */

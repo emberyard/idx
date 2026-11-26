@@ -70,7 +70,7 @@ const components: Components = {
     const t = linkTarget(href);
     if (t.kind === 'web') return <WebLink url={t.url} smart>{children}</WebLink>;
     if (t.kind === 'file') return <FileLink path={t.path}>{children}</FileLink>;
-    // IDX-1497: [title](idx://chat/<id>) opens that chat.
+    // ticket 1497: [title](idx://chat/<id>) opens that chat.
     if (t.kind === 'chat') return <ChatRefLink id={t.id}>{children}</ChatRefLink>;
     if (t.kind === 'mail') {
       return (
@@ -87,7 +87,7 @@ const components: Components = {
 
 /**
  * ticket 634: react-markdown's default drops `file:` hrefs (so `[Grok](file:///…/grok.html)` became plain text). A local file:
- * URL is kept and checked on disk like any path; IDX-1497: an exact chat link (`idx://chat/<id>`) is kept; every other href keeps the
+ * URL is kept and checked on disk like any path; ticket 1497: an exact chat link (`idx://chat/<id>`) is kept; every other href keeps the
  * default (javascript: and the like are dropped).
  */
 export const urlTransform = (url: string): string => (/^file:\/\//i.test(url) || chatIdFromHref(url) !== null ? url : defaultUrlTransform(url));

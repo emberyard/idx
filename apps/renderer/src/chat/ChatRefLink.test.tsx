@@ -22,7 +22,7 @@ describe('IDX-1497 a chat link in an answer opens that chat', () => {
     expect(linkTarget('idx://pair?code=1')).toEqual({ kind: 'blocked' });
   });
 
-  it('a click selects the chat; the link names it on hover', async () => {
+  it('a click selects the chat', async () => {
     const s = makeSession({ id: ID, projectId: 'p1', title: 'Fix the login bug' });
     const { user, store } = renderWithIdx(<Markdown text={`See [Fix the login bug](idx://chat/${ID}).`} />, {
       client: createFakeHost({ 'session.list': () => [s] }),
@@ -30,7 +30,6 @@ describe('IDX-1497 a chat link in an answer opens that chat', () => {
     });
     const link = await screen.findByRole('link', { name: 'Fix the login bug' });
     expect(link.getAttribute('data-chat-link')).toBe(ID);
-    expect(link.getAttribute('title')).toBe(CHAT_LINK.copy.openTip('Fix the login bug'));
     await user.click(link);
     await waitFor(() => expect(store.getState().activeSessionByProject['p1']).toBe(ID));
   });

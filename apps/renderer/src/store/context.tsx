@@ -32,7 +32,7 @@ export function useActionsOr(): Actions | null {
   return useContext(IdxContext)?.actions ?? null;
 }
 export const useClient = (): HostClient => useCtx().client;
-/** IDX-1497: the host client, or null outside an IdxProvider (same idea as useActionsOr). */
+/** ticket 1497: the host client, or null outside an IdxProvider (same idea as useActionsOr). */
 export function useClientOr(): HostClient | null {
   return useContext(IdxContext)?.client ?? null;
 }

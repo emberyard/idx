@@ -10,7 +10,7 @@ export type LinkTarget =
   | { kind: 'web'; url: string }
   | { kind: 'mail'; url: string }
   | { kind: 'file'; path: string }
-  /** IDX-1497: `idx://chat/<id>`: opens that chat. */
+  /** ticket 1497: `idx://chat/<id>`: opens that chat. */
   | { kind: 'chat'; id: string }
   | { kind: 'blocked' };
 
