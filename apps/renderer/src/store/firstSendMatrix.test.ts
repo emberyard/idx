@@ -170,9 +170,9 @@ describe('IDX-1520 second Enter while the first send starts the chat', () => {
     expect(host.calls.filter((c) => c.method === 'session.send').map((c) => (c.params as { text: string }).text)).toEqual(['first', 'second']);
   });
 
-  // FS-7: with No project the second Enter is refused while `startingChat` is set (actions.ts `send`, Composer.tsx `if (startingChat) return`):
-  // the text stays in the box and must be sent again by hand. CLAUDE.md IDX-663 says a second Enter joins the new chat.
-  it.fails('FS-7: no project: the second message joins the chat the first one creates', async () => {
+  // FS-7 was: with No project the second Enter was refused while the chat was starting, so the text stayed in the box. Now it joins the
+  // start that is running, like a project draft (IDX-663).
+  it('FS-7: no project: the second message joins the chat the first one creates', async () => {
     const host = schemaHost();
     let release!: () => void;
     const gate = new Promise<void>((r) => { release = r; });
@@ -183,6 +183,8 @@ describe('IDX-1520 second Enter while the first send starts the chat', () => {
     release();
     const [ra, rb] = await Promise.all([a, b]);
     expect([ra.sent, rb.sent]).toEqual([true, true]);
+    expect(host.calls.filter((c) => c.method === 'session.quickStart')).toHaveLength(1);
+    expect(host.calls.filter((c) => c.method === 'session.send').map((c) => (c.params as { text: string }).text)).toEqual(['first', 'second']);
   });
 });
 

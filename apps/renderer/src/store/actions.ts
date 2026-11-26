@@ -2165,7 +2165,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     openHome,
     async send({ text, attachments, mode }) {
       // A New chat is opening: the session in front is about to change, so nothing is sent to it (the composer keeps the text).
-      if (get().startingChat) return { sent: false, cliMissing: false };
+      // A second Enter on the No project New chat page joins the start that is running (the `creating` map), like a project draft.
+      const joinsStart = creating.has('') && !get().activeProjectId && selectActiveSessionId(get()) === null;
+      if (get().startingChat && !joinsStart) return { sent: false, cliMissing: false };
       lastFailure = null;
       inSend += 1;
       try {
