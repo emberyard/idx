@@ -7,7 +7,7 @@ import { create } from 'zustand';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
-import { Button, Fold, IconButton, Meter, StopConfirm, Truncate, useStopConfirm } from '../ui';
+import { Button, Fold, IconButton, Meter, RevealSlot, revealGroup, StopConfirm, Truncate, useStopConfirm } from '../ui';
 import { usePrefs } from '../theme/prefs';
 import { isLaunchAck } from '../details/agentFacts';
 import { useDetails } from '../details/useDetails';
@@ -97,8 +97,21 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
   const sentence = jobSentence(task, messages);
   const hover = `${sentence ? `${sentence}\n` : ''}${BACKGROUND_WORK.commandHover(task.description)}${task.detached ? `\n${BACKGROUND_WORK.detachedNote}` : ''}${tokens ? `\n${tokens}` : ''}`;
   const lastLine = shownLines.length > 0 ? shownLines[shownLines.length - 1] : undefined;
+  const meta = (
+    <span data-bg-meta className="shrink-0 tabular-nums text-muted-foreground">
+      {formatDuration(elapsed)}
+      {progress.done !== null && progress.total !== null ? ` · ${BACKGROUND_WORK.counted(progress.done, progress.total)}` : ''}
+      {progress.eta ? ` · ${BACKGROUND_WORK.eta(progress.eta)}` : ''}
+    </span>
+  );
+  const opens = (agent && task.toolUseId) || file ? (
+    <span className="flex items-center gap-1">
+      {agent && task.toolUseId ? <Button size="sm" variant="quiet" onClick={() => details.open({ kind: 'agent', id: task.toolUseId! })}>{BACKGROUND_WORK.openAgent}</Button> : null}
+      {file ? <Button size="sm" variant="quiet" data-bg-view-log onClick={() => details.open({ kind: 'job', id: task.taskId })}>{BACKGROUND_WORK.viewLog}</Button> : null}
+    </span>
+  ) : null;
   return (
-    <li data-reveal-group="" data-bg-job={task.taskId} data-bg-detached={task.detached ? '' : undefined} data-bg-long={longJob ? '' : undefined} data-bg-cpu={cpu ? String(cpu.pct) : undefined} className="group/bg flex min-w-0 items-start gap-2 px-2 py-1.5">
+    <li {...revealGroup()} data-bg-job={task.taskId} data-bg-detached={task.detached ? '' : undefined} data-bg-long={longJob ? '' : undefined} data-bg-cpu={cpu ? String(cpu.pct) : undefined} className="flex min-w-0 items-start gap-2 px-2 py-1.5">
       <Icon aria-hidden className="mt-0.5 size-icon shrink-0 text-muted-foreground" />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 items-center gap-2">
@@ -106,11 +119,8 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
           <span data-bg-state className="shrink-0 text-muted-foreground">{stateWord}</span>
           {stuck ? <span data-bg-stuck-label className="shrink-0 font-medium tabular-nums text-muted-foreground"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{STUCK_JOBS.copy.label(formatDuration(elapsed))}</span> : null}
           {stoppable ? <Button ref={stop.trigger} size="sm" variant="quiet" className="ml-auto" data-bg-stop data-bg-stuck-stop={stuck ? '' : undefined} aria-label={`${BACKGROUND_WORK.stop} ${title}`} aria-expanded={stop.asking} onClick={stop.ask}>{BACKGROUND_WORK.stopAsk}</Button> : null}
-          <span data-bg-meta className="shrink-0 tabular-nums text-muted-foreground">
-            {formatDuration(elapsed)}
-            {progress.done !== null && progress.total !== null ? ` · ${BACKGROUND_WORK.counted(progress.done, progress.total)}` : ''}
-            {progress.eta ? ` · ${BACKGROUND_WORK.eta(progress.eta)}` : ''}
-          </span>
+          {/* Open in Details and View log take the place of the time on hover or keyboard focus (the kit slot): the row never grows under the pointer. */}
+          {opens ? <RevealSlot className="shrink-0" rest={meta}>{opens}</RevealSlot> : meta}
         </span>
         {/* ticket 756: one muted line, the latest. The full command stays on the name. */}
         {lastLine ? <Truncate text={lastLine} data-bg-line data-bg-tail={tail.length > 0 ? '' : undefined} className="text-muted-foreground" /> : null}
@@ -126,12 +136,6 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
           <Meter label={title} value={percent} valueText={`${Math.round(percent)}%`} />
         ) : null}
         {stop.asking ? <StopConfirm destructive initialFocus="cancel" question={BACKGROUND_WORK.confirmJob(title, formatDuration(elapsed))} onConfirm={() => { stop.close(); void actions.stopTask(sessionId, task.taskId); }} onCancel={stop.close} /> : null}
-        {(agent && task.toolUseId) || file ? (
-          <div data-reveal="" className="hidden min-w-0 items-center gap-1 pt-0.5 transition-quick group-hover/bg:flex group-focus-within/bg:flex">
-            {agent && task.toolUseId ? <Button size="sm" variant="quiet" onClick={() => details.open({ kind: 'agent', id: task.toolUseId! })}>{BACKGROUND_WORK.openAgent}</Button> : null}
-            {file ? <Button size="sm" variant="quiet" data-bg-view-log onClick={() => details.open({ kind: 'job', id: task.taskId })}>{BACKGROUND_WORK.viewLog}</Button> : null}
-          </div>
-        ) : null}
       </div>
     </li>
   );
