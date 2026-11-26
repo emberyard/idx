@@ -227,7 +227,7 @@ function Item({ item, sessionId, onSet, onRemove, onCheck, onTrust }: {
             </span>
           ))}
         </div>}
-        {/* IDX-1477: off by default; an agent learns a secret exists and can run a command with it, but is never shown the value. */}
+        {/* ticket 1477: off by default; an agent learns a secret exists and can run a command with it, but is never shown the value. */}
         {item.secretStore && !needsTrust ? (
           <div data-toolbox-secret-values className="flex flex-col gap-0.5">
             <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -349,7 +349,7 @@ function Asks({ status, onDecide }: { status: ToolboxStatus; onDecide(id: string
     <>
       {status.asks.map((ask) => (
         <div key={ask.id} className="flex flex-col gap-2 border-b border-border px-3 py-3">
-          {/* IDX-1477: a run card names every secret and shows the exact command. */}
+          {/* ticket 1477: a run card names every secret and shows the exact command. */}
           {ask.kind === 'run' ? (
             <>
               <p className="text-sm text-attn-text">{TOOLBOX_COMPAT.copy.runAsk(ask.agentName, ask.names ?? [ask.secret])}</p>
