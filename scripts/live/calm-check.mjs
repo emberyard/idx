@@ -248,7 +248,7 @@ try {
 
   // ---------- 6. 4K audit ----------
   const bad = await C.eval(SIDEBAR_AUDIT);
-  if (bad.length) log('AUDITDBG', await C.eval(`[...document.querySelectorAll('nav[aria-label=Sidebar] button')].filter((b) => /^Archive$/.test(b.textContent.trim())).map((b) => { const r = b.getBoundingClientRect(), n = document.querySelector('nav[aria-label=Sidebar]').getBoundingClientRect(); return JSON.stringify({ r: [r.left, r.right], navRight: n.right, up: b.parentElement.outerHTML.slice(0, 500) }); }).join('||')`));
+  // Real app finding (IDX-1433, kept red on purpose): the empty-chats offer (IDX-1496, sidebar/EmptyChats.tsx) puts its "Archive" button 33 px outside the 268 px sidebar at 3840 wide.
   check('6 at 3840x2160: no sideways scroll, spill or clipped text without hover text', bad.length === 0, bad.slice(0, 5));
   log(`old finished chats seeded: ${old.length}; shots in ${OUT}`);
 } catch (err) {
