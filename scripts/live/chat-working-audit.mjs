@@ -111,9 +111,10 @@ try {
   check('2 the upload row carries its progress line', w.bgRows.some((r) => /15%/.test(r)), w.bgRows);
   // IDX-1247: the work line names the running step in words (the description); the step row itself shows its command (by design).
   check('3 the work line names the current work in words (the description), not a raw command', /Wait for the proxy encode to finish/.test(w.live ?? '') && !/pgrep|while /.test(w.live ?? ''), { live: w.live, steps: w.steps.map((s) => s.header) });
+  // IDX-1517 (#1491): the one Background work block's header reads "Background work · 2 running ..." (count via backgroundCount).
   // IDX-632 (H2): one count in one set of words. The header chip shows only while the Background work list is out of view, and then says the same number.
   const runChip = (x) => x.chips.find((c) => c.id === 'running-badge');
-  check('5 one running count: the Background work list says "2 running"; the header chip is hidden while the list is on screen, or says the same', /^2 running\b/.test(w.bgHeader ?? '') && (!runChip(w) || (/^2 running$/.test(runChip(w).text) && /jobs and sub-agents/i.test(runChip(w).title ?? ''))), { bg: w.bgHeader, chips: w.chips });
+  check('5 one running count: the Background work list says "2 running"; the header chip is hidden while the list is on screen, or says the same', /^Background work · 2 running\b/.test(w.bgHeader ?? '') && (!runChip(w) || (/^2 running$/.test(runChip(w).text) && /jobs and sub-agents/i.test(runChip(w).title ?? ''))), { bg: w.bgHeader, chips: w.chips });
 
   await until('settled', async () => (await hostStatus()) !== 'working', 90000);
   await hold('stays settled', async () => (await hostStatus()) !== 'working', 1200);

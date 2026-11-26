@@ -75,6 +75,12 @@ try {
   const pageBounds = () => run.main.eval(`__idxWindows.browserPages().find((p) => p.url.startsWith(${JSON.stringify(FIX)}))?.bounds ?? null`);
   await until('page attached', async () => (await attached()) === 1, WAIT);
   await sleep(800);
+  // IDX-1259 / CapabilitiesNotice: a fresh data folder shows the "Working features are on" toast top right, over the page; a toast is an overlay, so it would
+  // hold the still up for the whole run. The check is about menus: dismiss that one notice (by its own Dismiss button) before the control step.
+  await until('capabilities toast', () => M.eval(`!!document.querySelector('[data-kit=toast]')`), 4000).catch(() => {});
+  await M.eval(`document.querySelectorAll('[data-kit=toast] button[aria-label=Dismiss]').forEach((b) => b.click())`);
+  await until('toast gone', () => M.eval(`!document.querySelector('[data-kit=toast]')`), 4000).catch(() => {});
+  await sleep(300);
 
   const hostBox = () => M.eval(`(() => { const h = document.querySelector('[data-testid=native-view-host]'); if (!h) return null; const r = h.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, state: h.dataset.native ?? null }; })()`);
   const menuBox = () => M.eval(`(() => { const m = document.querySelector('[role=menu]'); if (!m) return null; const r = m.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; })()`);
@@ -141,6 +147,10 @@ try {
   check('2 nothing else is drawn in the panel (no stray thumbnail)', (await panelImages()) === 1, await panelImages());
   await M.shot(join(OUT, '2-menu-over-page-still.png'));
   await escape();
+  // The pointer still rests on the More button, and since IDX-1191 its kit tooltip (an overlay too) stands over the top of the page while it does; move away so only the menu's close is measured.
+  await M.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 300, y: 700 });
+  // Closing a menu returns focus to its trigger, and the focused trigger shows its tooltip; blur it so the tooltip (a separate overlay) does not hold the still up.
+  await M.eval(`document.activeElement?.blur?.(); true`);
   const t0 = Date.now();
   await until('live again', async () => (await attached()) === 1, 2000, 20).catch(() => {});
   const back = Date.now() - t0;

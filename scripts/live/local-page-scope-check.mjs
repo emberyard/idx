@@ -835,6 +835,9 @@ window.__l4 = async () => {
   await until('project known (restart)', () => M2.eval(`!!window.__idxTest.getState().projects[${J(proj.id)}]`), WAIT);
   await run.main.eval(`__idxWindows.setBounds(${J(first2.id)}, {x:0,y:0,width:3600,height:1500})`);
   await M2.eval(`(() => { const s = window.__idxTest; s.setState({ activeProjectId: ${J(proj.id)} }); return true; })()`).catch(() => {});
+  // The window now restarts on Home (IDX-1259 / IDX-1221, one landing place), which draws no panel or Browser toggle: open the project's chat view the way a click does.
+  await M2.eval(`window.__idxTest.actions.openProject(${J(proj.id)})`).catch(() => {});
+  await until('chat view with a panel toggle (restart)', () => M2.eval(`!!document.querySelector('button[data-panel-toggle="browser"]')`), 8000).catch(() => null);
   await M2.eval(`window.__idxTest.prefs.getState().update({ browserStart: '', linkMode: 'panel' })`);
   await M2.eval(`(() => { if (!document.querySelector('[data-testid=native-view-host]')) document.querySelector('button[data-panel-toggle="browser"]')?.click(); return true; })()`);
   const restored = await until('restored tabs', async () => { const u = await run.main.eval(`__idxWindows.browserState(${J(proj.id)}).tabs.map((t) => t.url)`).catch(() => []); return u.includes(MOVIES_URL) ? u : null; }, WAIT).catch(() => null);

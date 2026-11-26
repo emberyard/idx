@@ -172,8 +172,10 @@ try {
   // ⋯ ▸ Show terminal (key ⌥⌘., chat.showTerminal); Back to chat is ⌘⇧. (chat.back).
   const showTerminalItem = async () => {
     await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`); await sleep(300);
-    await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((e) => e.innerText.trim().startsWith('More'))?.click()`); await sleep(300);
-    const item = await M.eval(`(() => { const r = [...document.querySelectorAll('[role=menuitem]')].find((e) => e.innerText.trim().startsWith('Show terminal')); return r ? { text: r.innerText.replace(/\\s+/g, ' ').trim(), disabled: r.getAttribute('aria-disabled') === 'true' || r.disabled === true } : null; })()`);
+    // Show terminal is a top row of the chat menu now (the menu keeps its few verbs on top, the rest under More): look there first, then under More.
+    const find = `(() => { const r = [...document.querySelectorAll('[role=menuitem]')].find((e) => e.innerText.trim().startsWith('Show terminal')); return r ? { text: r.innerText.replace(/\\s+/g, ' ').trim(), disabled: r.getAttribute('aria-disabled') === 'true' || r.disabled === true } : null; })()`;
+    let item = await M.eval(find);
+    if (!item) { await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((e) => e.innerText.trim().startsWith('More'))?.click()`); await sleep(300); item = await M.eval(find); }
     await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(200);
     await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
     return item;
