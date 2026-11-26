@@ -257,7 +257,7 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
     else if (e.action === 'annotate') { if (annotateLab) annotateToggle.current(); }
     else if (e.action === 'maximize') { if (!onlyTab) actions.toggleMaximizePanel(); }
     // ticket 53: ⌘W in the page closes this tab (the panel's focus chain); a pop-out window closes itself.
-    else if (e.action === 'close') { if (onlyTab) preload().closeThisWindow(); else void actions.closeFocused('panel'); }
+    else if (e.action === 'close') { if (onlyTab) preload().closeThisWindow(); else void actions.closeFocused('panel', null, kind === 'sites' ? 'browser' : undefined); }
   }), [api, projectId, active?.id, otherKind, openFind, toggleDevice, onlyTab, actions]);
   // ticket 53: ⌘W with the panel in focus closes the tab in front (⌘⇧T reopens its URL); the last one takes the panel along.
   const closeActive = useRef<() => Promise<PanelCloseResult>>(async () => 'none');

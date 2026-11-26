@@ -46,13 +46,21 @@ describe('ticket 1338 rule (b): the tab in front keeps its width longest', () =>
     expect(w[0]).toBeLessThanOrEqual(150); expect(w[0]).toBeGreaterThanOrEqual(TAB.min);
     expect(w.reduce((a, b) => a + b, 0) + 3 * TAB.gap).toBeLessThanOrEqual(room);
     // Tighter: the others sit at the minimum, and only then the front tab gives way.
-    const tight = layoutTabs(naturals, 2, 3 * TAB.min + 120 + 3 * TAB.gap, TAB.gap);
+    const tight = layoutTabs(naturals, 2, 3 * TAB.min + (TAB.min + 8) + 3 * TAB.gap, TAB.gap);
     expect([tight[0], tight[1], tight[3]]).toEqual([TAB.min, TAB.min, TAB.min]);
-    expect(tight[2]).toBeLessThanOrEqual(120);
+    expect(tight[2]).toBeLessThanOrEqual(TAB.min + 8);
     expect(tight[2]).toBeGreaterThanOrEqual(TAB.min);
   });
   it('no tab is ever under the minimum or over the maximum', () => {
     const w = layoutTabs([40, 900, 300], 0, 200, TAB.gap);
     for (const x of w) { expect(x).toBeGreaterThanOrEqual(TAB.min); expect(x).toBeLessThanOrEqual(TAB.max); }
+  });
+});
+
+describe('a tab at its minimum width keeps a readable name', () => {
+  // The squeezed rule of the clip check: a cut name under 64 px reads as squeezed. The tab in front (with its close button) is the tightest.
+  it('the tab in front, at the minimum, leaves at least 64 px for its name; the others more', () => {
+    expect(tabTextWidth(TAB.min, true)).toBeGreaterThanOrEqual(64);
+    expect(tabTextWidth(TAB.min, false)).toBeGreaterThanOrEqual(64);
   });
 });

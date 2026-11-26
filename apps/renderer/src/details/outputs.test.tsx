@@ -176,6 +176,20 @@ describe('ticket 262: changes, plan and to-do in Details', () => {
   });
 });
 
+describe('the O key moves focus to the header of the item it opened', () => {
+  it('with another item already in front, focus lands on the new tab and stays there (not on the old tab, not the message box)', async () => {
+    detailsMemory.open('s1', { kind: 'output', id: 't_bash' });
+    const { user } = renderWithIdx(<><Transcript sessionId="s1" /><DetailsView projectId="p1" /><textarea aria-label="Message" /></>, { state: state(turn(), { rightPanel: { open: true, tab: 'details' } }) });
+    chip('diff', 't_edit')!.focus();
+    await user.keyboard('o');
+    await waitFor(() => expect(detailsMemory.get('s1').active).toEqual({ kind: 'diff', id: 't_edit' }));
+    await waitFor(() => expect(document.activeElement).toHaveAttribute('data-tab-id', 'diff:t_edit'));
+    await new Promise((r) => setTimeout(r, 100)); // a few frames: nothing takes it back
+    expect(document.activeElement).toHaveAttribute('data-details-header');
+    expect(document.activeElement).toHaveAttribute('data-tab-id', 'diff:t_edit');
+  });
+});
+
 describe('ticket 944: a markdown result opens formatted in Details', () => {
   it('a WebFetch page reads as a table; Show plain text gives the searchable lines', async () => {
     const page = `**Google Search grounding:** per request.\n\n| Model ID | Standard input (per 1M) |\n|---|---|\n${lines(30, (i) => `| model-${i} | $${i}.00 |`)}`;

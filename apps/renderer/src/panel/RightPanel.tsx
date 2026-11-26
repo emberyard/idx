@@ -188,7 +188,7 @@ export function RightPanel({ views, group }: { views: Partial<Record<PanelTab, R
   const withDetails = (!!group || panelReplaces || maximized) && hasPane(visible, 'info');
   const idBase = group?.idBase ?? 'panel';
   return (
-    <div data-pane-workspace data-groups={kinds.length} data-focused={!passive || undefined} className="relative flex min-h-0 flex-1 flex-col">
+    <div data-pane-workspace data-groups={kinds.length} data-focused={!passive || undefined} tabIndex={-1} className="relative flex min-h-0 flex-1 flex-col outline-none">
       {panelReplaces && !maximized ? (
         <div data-pane-header className="flex h-group-header shrink-0 items-center px-2"><PanelBack /></div>
       ) : null}

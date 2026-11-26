@@ -144,3 +144,81 @@ describe('ticket 633 ⌘W through the real key path: the focused area only', () 
     r.unmount();
   });
 });
+
+/** Pane groups: the panel holds a Terminal and a Browser group at once; `rightPanel.tab` stays on the last pane asked for. */
+function GroupsHarness() {
+  useGlobalShortcuts();
+  return (
+    <div>
+      <aside data-close-pane="panel">
+        <div data-pane-workspace data-focused tabIndex={-1} aria-label="workspace">
+          <section data-pane="terminal"><textarea aria-label="terminal input" /></section>
+          <section data-pane="browser"><input aria-label="browser address" /></section>
+        </div>
+      </aside>
+      <main><textarea aria-label="Message" /></main>
+    </div>
+  );
+}
+
+describe('pane groups: ⌘T and ⌘W follow the group that has focus, not the last pane asked for', () => {
+  const claude = makeProfile();
+  const setup = async () => {
+    const { usePaneStore } = await import('../panes/paneStore');
+    const { openPane, EMPTY_LAYOUT } = await import('../panes/paneLayout');
+    usePaneStore.getState().set('chat:s1', openPane(openPane(EMPTY_LAYOUT, 'terminal', { cols: 1, rows: 1 }), 'browser', { cols: 1, rows: 1 }));
+    const r = renderWithIdx(<GroupsHarness />, {
+      client: createFakeHost({}),
+      state: {
+        profiles: [claude], draft: { model: null, mode: 'ask', profileId: claude.id }, activeProjectId: 'p1', windowProjectIds: ['p1'],
+        projects: { p1: makeProject({ id: 'p1', kind: 'repo' }) }, rightPanel: { open: true, tab: 'terminal' }, drawer: { open: false, height: 200 },
+        activeSessionByProject: { p1: 's1' },
+      },
+    });
+    return { ...r, panes: usePaneStore };
+  };
+  const key = (el: Element, k: string) => fireEvent.keyDown(el, { key: k, metaKey: true });
+
+  it('⌘T in the Browser group adds a Browser tab while the panel last asked for Terminal', async () => {
+    const r = await setup();
+    const addr = r.getByLabelText('browser address');
+    act(() => { (addr as HTMLElement).focus(); });
+    await act(async () => { key(addr, 't'); });
+    expect(pm().browser.newTab).toHaveBeenCalledWith('p1');
+    expect(r.store.getState().terminals.p1 ?? []).toHaveLength(0);
+    r.unmount();
+  });
+
+  it('⌘W walks the Browser group only: its last tab takes the group, the Terminal group stays, then "Nothing to close" and ⌘T opens a Browser tab again', async () => {
+    const { registerPanelCloser } = await import('./closeFocused');
+    const { allPanes } = await import('../panes/paneLayout');
+    const { useToasts } = await import('../ui/Toast');
+    const { FOCUS_KEYS } = await import('#config');
+    let tabs = 2;
+    let terminalClosed = 0;
+    const offB = registerPanelCloser('browser', async () => { tabs -= 1; return tabs === 0 ? 'last' : 'closed'; });
+    const offT = registerPanelCloser('terminal', async () => { terminalClosed += 1; return 'closed'; });
+    const r = await setup();
+    const addr = r.getByLabelText('browser address');
+    act(() => { (addr as HTMLElement).focus(); });
+    await act(async () => { key(addr, 'w'); });
+    expect(tabs).toBe(1);
+    act(() => { (addr as HTMLElement).blur(); }); // the closed tab drops focus to <body>
+    await act(async () => { key(document.body, 'w'); });
+    expect(tabs).toBe(0);
+    expect(allPanes(r.panes.getState().get('chat:s1'))).toEqual(['terminal']);
+    expect(r.store.getState().rightPanel.open).toBe(true);
+    expect(document.activeElement).toBe(r.getByLabelText('workspace')); // still in the panel, not the message box
+    offB(); // the Browser group left the page, and its view with it
+    act(() => { useToasts.setState({ items: [] }); });
+    await act(async () => { key(document.activeElement!, 'w'); });
+    expect(terminalClosed).toBe(0);
+    expect(r.store.getState().activeSessionByProject.p1).toBe('s1');
+    expect(useToasts.getState().items.some((x) => x.title === FOCUS_KEYS.nothingToClose)).toBe(true);
+    await act(async () => { key(document.activeElement!, 't'); });
+    expect(pm().browser.newTab).toHaveBeenCalledWith('p1');
+    expect(r.store.getState().terminals.p1 ?? []).toHaveLength(0);
+    offT();
+    r.unmount();
+  });
+});

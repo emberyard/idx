@@ -41,8 +41,9 @@ import { modelStillListed, preferredModel, rememberModel } from '../composer/mod
 import { pendingCopyChoice } from '../composer/copyChoiceMemory';
 import { chatOptionsForProject, rememberChatOptions } from '../composer/chatOptionsPrefs';
 import { paneKey, usePaneStore } from '../panes/paneStore';
+import { allPanes, closePane, hasPane } from '../panes/paneLayout';
 import { closePanelTab, type CloseStep, type FocusPane, nextClose, notePane } from './closeFocused';
-import { focusAreaItem, noteNothing } from './focusAreaUi';
+import { focusAreaItem, holdPanelFocus, noteNothing } from './focusAreaUi';
 import { newTarget } from './newByFocus';
 import { applyManualOrder, moveWithin, pruneManual, type MoveTo } from '../sidebar/manualOrder';
 import { nextWaiting, prevWaiting } from './needsYou';
@@ -81,7 +82,7 @@ export interface Actions {
   /** `as`: ticket 115: open it in the chat view or as `claude` in the chat column's terminal (default: the project's choice). */
   newSession(opts?: { as?: ChatSurface }): Promise<Session | null>;
   /** ticket 461 ⌘T: a new item of the kind that has focus (terminal tab, Browser tab), else a new chat (`newSession`). See store/newByFocus.ts. */
-  newInFocus(pane: FocusPane): Promise<void>;
+  newInFocus(pane: FocusPane, kind?: PanelTab | null): Promise<void>;
   /** ticket 115 / ticket 476: ⌥⌘T "New chat in terminal": opens the blank terminal draft on the CLI last started in a terminal (nothing is created). */
   newTerminalChat(): Promise<Session | null>;
   /** ticket 423 / ticket 476: Start on that draft: creates the session of the draft's CLI (Claude, Grok or Cursor) and its terminal. */
@@ -163,7 +164,7 @@ export interface Actions {
    */
   archiveSession(sessionId: string): void;
   /** ticket 53 ⌘W: closes what has focus, one step of the chain in store/closeFocused.ts. Never deletes anything. */
-  closeFocused(pane: FocusPane, stripProjectId?: string | null): Promise<CloseStep['do']>;
+  closeFocused(pane: FocusPane, stripProjectId?: string | null, kind?: PanelTab | null): Promise<CloseStep['do']>;
   /** ticket 53: a Browser or Terminal tab the user closed, so ⌘⇧T can bring it back. */
   noteClosed(entry: ClosedEntry): void;
   /** Back to the chat with the composer focused (⌘L). */
@@ -1531,10 +1532,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     selectSession,
     newSession,
-    async newInFocus(pane) {
+    async newInFocus(pane, kind) {
       const s = get();
-      notePane(pane); // ticket 633: the area keeps the key while its new item mounts
-      const target = newTarget(s, pane);
+      notePane(pane, kind); // ticket 633: the area keeps the key while its new item mounts
+      const target = newTarget(s, pane, kind);
       const pid = s.activeProjectId;
       if (target === 'none') noteNothing('open');
       else if (target === 'terminal') await api.openTerminal();
@@ -1781,9 +1782,22 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         },
       });
     },
-    async closeFocused(pane, stripProjectId) {
-      notePane(pane); // ticket 633: focus falls to <body> when the focused tab goes; the area must not change with it
-      const step = nextClose(get(), pane, stripProjectId);
+    async closeFocused(pane, stripProjectId, kind) {
+      notePane(pane, kind); // ticket 633: focus falls to <body> when the focused tab goes; the area must not change with it
+      const step = nextClose(get(), pane, stripProjectId, kind);
+      // Pane groups: the group in focus goes, the others stay; the panel goes with the last one. A group that is not open: nothing to close.
+      const closeGroup = (k: PanelTab): boolean => {
+        const key = paneKey(get());
+        const l = usePaneStore.getState().get(key);
+        if (!kind || !key || !hasPane(l, k)) return false;
+        const next = closePane(l, k);
+        const first = allPanes(next)[0];
+        if (first) holdPanelFocus();
+        usePaneStore.getState().set(key, next);
+        if (first) api.openPanel(first); else api.closePanel();
+        return true;
+      };
+      const groupOpen = (k: PanelTab): boolean => hasPane(usePaneStore.getState().get(paneKey(get())), k);
       const focusComposer = () => set((s) => ({ composerFocus: s.composerFocus + 1 }));
       switch (step.do) {
         case 'window':
@@ -1794,12 +1808,17 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
           break;
         case 'panelTab': {
           const r = await closePanelTab(step.tab);
+          // The group in focus was closed already (its last tab went): nothing to close, never another group or the chat.
+          if (r === 'none' && kind && !groupOpen(step.tab)) { noteNothing('close'); return 'none'; }
           if (r === 'none') pushClosed({ kind: 'panel', projectId: step.projectId, tab: step.tab });
-          // ticket 633: focus stays in the panel on the neighbour tab; with its last tab the panel goes and the area keeps the key.
-          if (r === 'none' || r === 'last') api.closePanel();
-          else if (r === 'closed') focusAreaItem('panel');
+          // ticket 633: focus stays in the panel on the neighbour tab; with its last tab the panel (pane groups: that group) goes and the area keeps the key.
+          if (r === 'none' || r === 'last') { if (!closeGroup(step.tab)) api.closePanel(); }
+          else if (r === 'closed') focusAreaItem('panel', kind ?? step.tab);
           break;
         }
+        case 'group':
+          if (!closeGroup(step.kind)) { noteNothing('close'); return 'none'; }
+          break;
         case 'panel':
           pushClosed({ kind: 'panel', projectId: step.projectId, tab: get().rightPanel.tab });
           api.closePanel();

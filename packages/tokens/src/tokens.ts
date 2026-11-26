@@ -561,9 +561,10 @@ export const size = {
   panel: '540px', 'panel-min': '320px', 'rewind-panel': '480px', 'file-tree': '240px',
   /**
    * IDX-65 Browser panel: device W/H fields, the console drawer, the start page column, a tab title's cap. IDX-631: a tab never
-   * shrinks below `browser-tab-min` (its title stays readable; tabs that do not fit go to "N more", by measured width).
+   * shrinks below `browser-tab-min` (its title stays readable; tabs that do not fit go to "N more", by measured width). The minimum
+   * is the tab in front's padding, icon, gaps and close button plus a 64 px name, so its title is never squeezed under that.
    */
-  'device-dim': '64px', 'console-drawer': '200px', 'browser-start': '560px', 'browser-tab-max': '220px', 'browser-tab-min': '112px', 'address-tag': '96px',
+  'device-dim': '64px', 'console-drawer': '200px', 'browser-start': '560px', 'browser-tab-max': '220px', 'browser-tab-min': '122px', 'address-tag': '96px',
   /** IDX-657: the All tabs picker (search + list of every Browser tab). */
   'tab-picker': '400px',
   /** Transcript find bar (⌘F): the query field and the "n of m" counter. */
