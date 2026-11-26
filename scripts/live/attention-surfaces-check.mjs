@@ -143,20 +143,20 @@ try {
   await hold('a finished reply stays quiet', async () => (await notes()).length === notesAtDone && (await dock()).bounce.length === bouncesAtDone, 2500);
   const d3 = await dock();
   const n3 = await notes();
-  // IDX-1433: "Notify when a chat finishes" ships On now (config-default-on `finished`): a finished reply in a chat not in front gives ONE quiet (silent) notification and never a bounce.
-  check('3 finished reply (default On): one silent notification, no bounce', n3.length === n2.length + 1 && /Finished/.test(n3.at(-1)?.body ?? '') && n3.at(-1)?.silent === true && d3.bounce.length === d2.bounce.length, n3.slice(n2.length));
+  // IDX-1501 (#1463): "Notify when a chat finishes" is OFF by default again: a finished reply gives no notification and no bounce.
+  check('3 finished reply (default Off): no notification, no bounce', n3.length === n2.length && d3.bounce.length === d2.bounce.length, n3.slice(n2.length));
   check('3 finished reply: badge still 1, title still (1)', d3.badge.at(-1) === '1' && /^\(1\) /.test(await titleNow()), d3.badge.slice(-4));
 
-  // ---------- 4. the switch Off ----------
-  await host.call('settings.set', { notifyFinished: false });
+  // ---------- 4. opt-in: the switch On ----------
+  await host.call('settings.set', { notifyFinished: true });
   const done2 = await host.call('session.create', { projectId: ids[3], kind: 'claude', profileId: 'personal' });
   await host.call('session.send', { id: done2.id, input: { text: 'hello again' } });
   await until('host done 2', async () => (await host.call('attention.list', {})).some((a) => a.sessionId === done2.id && a.kind === 'done'), 15000);
-  await hold('with the switch Off a finished reply stays quiet', async () => (await notes()).length === n3.length, 2500);
+  await until('finished notification', async () => (await notes()).length > n3.length, 8000).catch(() => null);
   const d4 = await dock();
   const n4 = await notes();
-  check('4 "Notify when a chat finishes" Off: no notification for the finished reply, no bounce, badge still 1', n4.length === n3.length && d4.bounce.length === d3.bounce.length && d4.badge.at(-1) === '1', { new: n4.slice(n3.length), bounce: d4.bounce });
-  await host.call('settings.set', { notifyFinished: true });
+  check('4 "Notify when a chat finishes" On: one notification for the finished reply, no bounce, badge still 1', n4.length === n3.length + 1 && /Finished/.test(n4.at(-1)?.body ?? '') && d4.bounce.length === d3.bounce.length && d4.badge.at(-1) === '1', { new: n4.slice(n3.length), bounce: d4.bounce });
+  await host.call('settings.set', { notifyFinished: false });
 
   // ---------- 5. answering clears everything ----------
   const msgs = await host.call('session.messages', { id: ask.id, limit: 1 });
