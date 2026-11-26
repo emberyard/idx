@@ -142,3 +142,4 @@ export const DATE_TIME = {
   yearWidth: 4,
 } as const;
 export { CHAT_AGENTS } from '@idx/protocol/config-chat-agents';
+export { CLI_MARKUP } from '@idx/protocol/config';

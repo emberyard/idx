@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, APPROVALS, CHAT_LINKS, COMPACT_ROW, INTERRUPT, LIMIT_CONTINUE_COPY, MODELS, TRANSCRIPT_REPAIR } from '#config';
+import { AGENT_ACTIVITY, APPROVALS, CHAT_LINKS, CLI_MARKUP, COMPACT_ROW, INTERRUPT, LIMIT_CONTINUE_COPY, MODELS, TRANSCRIPT_REPAIR } from '#config';
 import { isRunningWork } from './runningWork';
 import { formatTokens } from '../lib/format';
 import { isHookBlockNotice, sameBlock } from './hookBlock';
@@ -83,6 +83,9 @@ const isPrompt = (m: Message) => m.role === 'user' && !m.parts.some((p) => p.typ
 /** Task and context rows carry state, not transcript content. */
 const isMeta = (m: Message) => m.parts.length > 0 && m.parts.every((p) => p.type === 'task' || p.type === 'context');
 /** A turn summary (worked / usage / files changed) closes its turn: what follows without a prompt is a new turn. */
+/** IDX-1495: a typed prompt (not a slash command) whose turn holds no reply or step yet. */
+const unanswered = (g: Group): boolean => g.prompt !== null && !promptText(g.prompt).startsWith('/') && !g.msgs.some((m) => m.role === 'assistant' || m.role === 'tool');
+const promptText = (m: Message): string => m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('').trim();
 const closesTurn = (m: Message) => m.role === 'system' && m.parts.some((p) => p.type === 'worked' || p.type === 'usage' || p.type === 'files_changed');
 const isAgentCall = (p: Part, side: Side) => p.type === 'tool_use'
   && ((AGENT_ACTIVITY.subagentTools as readonly string[]).includes(p.name) || side.tasks.get(p.id)?.taskType === 'local_agent');
@@ -555,6 +558,11 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
       rememberClosed(m);
       g = { prompt: m, startedAt: m.ts, msgs: [], closed: false };
       groups.push(g);
+    } else if (g && g.closed && !isMeta(m) && unanswered(g)) {
+      // IDX-1495: the person's prompt closed before any reply (an earlier turn's summary landed after it was sent), so this reply is
+      // its answer, not a turn the agent began on its own ("Continued on its own" under a message the owner had just sent).
+      g.msgs.push(m);
+      g.closed = closesTurn(m);
     } else if (!g || (g.closed && !isMeta(m))) {
       // A reply after a finished turn with no prompt of its own: Claude went on by itself (a background task finished).
       rememberClosed(m);
@@ -584,6 +592,7 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
   foldRepeatedBlocks(out);
   foldRepeatedBypass(out);
   dropRepeatedStops(out);
+  foldModelCommands(out);
   markRepeatedModels(out);
   if (divider && dividerAt === null) out.push(divider);
   // The replay stopped the CLI before it answered: prompts at the end of a repaired chat with no reply say so (they are not waiting).
@@ -842,6 +851,29 @@ function foldRepeatedBypass(items: TimelineItem[]): void {
     if (same.length < 2) continue;
     for (let k = same.length - 1; k >= 1; k--) items.splice(same[k]!, 1);
     items[i] = { ...first, repeat: same.length };
+  }
+}
+
+/**
+ * IDX-1495: `/model fable` typed in the chat is ONE quiet line. The bubble, the CLI's own "Set model to `fable (…)`" and the app's
+ * "Model changed to Fable 5.2 · Account" said the same thing three times. The app's line stays (it names the account); without it, the
+ * CLI's line. A /model the CLI did not answer keeps its bubble.
+ */
+function foldModelCommands(items: TimelineItem[]): void {
+  for (let i = 0; i < items.length; i++) {
+    const u = items[i]!;
+    if (u.kind !== 'user' || u.queued || u.images.length > 0 || !CLI_MARKUP.modelCommand.test(u.text.trim())) continue;
+    let out = -1;
+    let sw = -1;
+    for (let j = i + 1; j < items.length && items[j]!.kind !== 'user'; j++) {
+      const it = items[j]!;
+      if (it.kind !== 'notice' || it.group) continue;
+      if (out < 0 && CLI_MARKUP.modelOutput.test(it.part.title)) out = j;
+      else if (sw < 0 && it.part.title.startsWith(SWITCH_HEAD)) sw = j;
+    }
+    if (out < 0) continue;
+    for (const k of (sw >= 0 ? [out, i] : [i]).sort((a, b) => b - a)) items.splice(k, 1);
+    i -= 1;
   }
 }
 

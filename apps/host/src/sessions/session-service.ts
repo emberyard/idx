@@ -4753,6 +4753,19 @@ export class SessionService {
     }
   }
 
+  /**
+   * IDX-1495: a slash command row the CLI wrote back under its own id ("/model fable") that IDX itself sent as one of the chat's newest
+   * prompts. It is already on screen as the person's bubble: never a second bubble, never counted as a turn from a terminal.
+   */
+  private isOwnCommand(id: string, m: { role: Message['role']; parts: Message['parts'] }): boolean {
+    if (m.role !== 'user' || m.parts.length !== 1) return false;
+    const p = m.parts[0]!;
+    if (p.type !== 'text' || !p.text.trim().startsWith('/')) return false;
+    const text = p.text.trim();
+    const recent = this.store.listMessages(id, { limit: CHAT_SYNC.ownCommandLookBack * 4 }).filter((x) => x.role === 'user' && !x.parentToolUseId).slice(-CHAT_SYNC.ownCommandLookBack);
+    return recent.some((x) => x.parts.some((q) => q.type === 'text' && q.text.trim() === text));
+  }
+
   /** IDX-63/77: the "Updated from terminal" marker, then the rows read back (stored, so they survive a relaunch). */
   private showSynced(id: string, rows: ReadonlyArray<{ id: string; role: Message['role']; parts: Message['parts'] }>,
     o: { count: number; key: string; now: number; note?: string | undefined; fork?: boolean | undefined; chatLeaf?: string | undefined; source?: 'terminal' | 'self' | undefined }): void {
@@ -4805,7 +4818,7 @@ export class SessionService {
       // "[Request interrupted…]" notes, are not new).
       let lastKnown = -1;
       history.messages.forEach((m, i) => { if (known_.has(m.id)) lastKnown = i; });
-      const fresh = history.messages.slice(lastKnown + 1).filter((m) => !known_.has(m.id));
+      const fresh = history.messages.slice(lastKnown + 1).filter((m) => !known_.has(m.id) && !this.isOwnCommand(id, m));
       this.store.setTranscriptMark(id, mark);
       // IDX-145: only conversation turns (a prompt, a reply, a tool step) are "added outside IDX". The CLI's own lines
       // after IDX's turn (a slash command's output, `!` bash, memory notes) are shown quietly in place: no "Updated
