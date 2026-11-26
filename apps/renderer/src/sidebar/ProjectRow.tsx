@@ -114,7 +114,7 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
   const hideRev = useTryHideRev();
   const summary = useMemo(() => projectSummary({ sessions, pendingArchive: pending, attention, permissions }, project), [sessions, pending, attention, permissions, project, hideRev]);
   const tag = useSmartTag();
-  // IDX-1496 (H2): when the newest chat in this project was last active: a folded project says it at rest, so the list reads where the latest work was.
+  // ticket 1496 (H2): when the newest chat in this project was last active: a folded project says it at rest, so the list reads where the latest work was.
   const latestAt = useMemo(() => { const own = projectChats({ sessions, pendingArchive: pending }, project.id); return own.length > 0 ? Math.max(...own.map(activityAt)) : null; }, [sessions, pending, project.id, hideRev]); // eslint-disable-line react-hooks/exhaustive-deps
   const ageOn = usePrefs((p) => itemShown(p, 'rowAge'));
   const sectioned = useSectionIndex();

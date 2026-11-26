@@ -172,7 +172,7 @@ describe('IDX-1329 nesting in the Pinned group, in a window of one project, and 
     const sessions = { ...base, w1: { ...base.w1, status: 'working' as const }, w2: { ...base.w2, title: 'Update the API docs with the new limit headers and exampl…' } };
     renderWithIdx(<Sidebar />, { client: host(taskLinks), state: state(sessions) });
     await waitFor(() => expect(nestOf('lead')).not.toBeNull());
-    // IDX-1496 (H1): the whole task first, then when the chat was last active.
+    // ticket 1496 (H1): the whole task first, then when the chat was last active.
     const tip = await hoverTip(chatRow('w2')!.querySelector('[data-row-title]')!);
     expect(tip.startsWith(`${taskLinks[0]!.task} · Last activity `)).toBe(true);
     expect(chatRow('w2')!.querySelector('[data-row-title]')).toHaveAttribute('aria-description', expect.stringMatching(/ · Last activity /));

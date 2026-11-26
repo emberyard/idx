@@ -182,7 +182,7 @@ describe('SessionRow (IDX-15)', () => {
     // ticket 1159: an idle chat has no mark at all (no hollow circle). IDX-1259: with the mark at the right, no empty slot is kept either (the title gets the room).
     expect(b.querySelector('[data-glyph]')).toBeNull();
     expect(b.querySelector('[data-row-mark]')).toBeNull();
-    // IDX-1496 (H1): the age at rest (data-row-age-rest, hidden from screen readers) and the hover copy (data-row-age) beside it.
+    // ticket 1496 (H1): the age at rest (data-row-age-rest, hidden from screen readers) and the hover copy (data-row-age) beside it.
     expect(b).toHaveTextContent(/^Row\s*now\s*now$/);
     expect(b.querySelector('[data-row-age-rest]')).toHaveTextContent('now');
     expect(b.querySelector('[data-preview]')).toBeNull();

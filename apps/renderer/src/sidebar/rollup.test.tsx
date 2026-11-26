@@ -59,7 +59,7 @@ describe('ticket 652 the roll-up on tabs and folded sidebar headers', () => {
     expect(tab('notes').querySelector('[data-needs-you-count]')).toBeNull();
     expect(tab('notes').querySelector('[data-rollup]')).toBeNull();
   });
-  it('IDX-1496 (H2): a folded project row shows when its newest chat was last active, its chat count in the hover text (a new reply is no mark); expanded, it shows neither; its chats show their own marks', () => {
+  it('ticket 1496 (H2): a folded project row shows when its newest chat was last active, its chat count in the hover text (a new reply is no mark); expanded, it shows neither; its chats show their own marks', () => {
     const { store } = renderWithIdx(<Sidebar />, { state: { ...state, attention: [done('c', 'p3')] } });
     expect(row('p3').querySelector('[data-project-age] [data-row-age-rest]')).not.toBeNull();
     expect(row('p3').querySelector('[data-project-count]')).toBeNull();

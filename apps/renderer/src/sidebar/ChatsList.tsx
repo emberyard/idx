@@ -72,7 +72,7 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
   const rowMark = g.hollow ? null : rowMarkKind(g.kind);
   // ticket 314: a chat whose account has reached a plan limit says so, quietly, on its dot's tooltip.
   const limitTip = useLimitTip(row.session?.profileId, row.session?.model, row.session?.id);
-  // IDX-1496 (H1): the time at rest (unless a state mark is there) and, in the hover text, when and where the chat stands.
+  // ticket 1496 (H1): the time at rest (unless a state mark is there) and, in the hover text, when and where the chat stands.
   const ageOn = usePrefs((p) => itemShown(p, 'rowAge'));
   const stands = useIdx((s) => (row.session ? standsLine(row.session, title, s.messages[row.session.id], s.permissions[row.session.id], LISTS.previewChars) : ''));
   const lastAt = row.activity ?? row.lastAt;

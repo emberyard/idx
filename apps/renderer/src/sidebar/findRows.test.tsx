@@ -6,7 +6,7 @@ import { usePrefs } from '../theme/prefs';
 import { setItemShown } from './layout';
 import { SessionRow } from './SessionRow';
 
-/** IDX-1496 (H1): a chat row says, at rest, when something was last said in it; its hover text says when exactly and where it stands. */
+/** ticket 1496 (H1): a chat row says, at rest, when something was last said in it; its hover text says when exactly and where it stands. */
 const HOUR = 3_600_000;
 const row = (o: Parameters<typeof makeSession>[0]) => {
   const now = Date.now();
@@ -19,7 +19,7 @@ const row = (o: Parameters<typeof makeSession>[0]) => {
 
 afterEach(() => usePrefs.getState().update({ sidebarItems: {} }));
 
-describe('IDX-1496 H1: time and where it stands on a chat row', () => {
+describe('ticket 1496 H1: time and where it stands on a chat row', () => {
   it('an idle chat shows its age at rest at the right edge', () => {
     const r = row({});
     const rest = r.querySelector('[data-row-age-rest]');

@@ -189,7 +189,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   const yieldLevel = useYieldLevel(rowBtn, droppable, hasChips, `${stateWord}|${titleKey(session, about)}|${pr?.number ?? 0}|${modeWord}`);
   // ticket 1176 (SB11): the first ask names a chat whose title is a raw id. Ticket 1259: read as a string, so a streamed token does not redraw the row.
   const title = useIdx((s) => displayedChatTitle(session, s.messages[session.id]));
-  // IDX-1496 (H1): the hover text says when the chat was last active and where it stands; the time is drawn at rest unless a state mark is there.
+  // ticket 1496 (H1): the hover text says when the chat was last active and where it stands; the time is drawn at rest unless a state mark is there.
   const stands = useIdx((s) => (slim ? '' : standsLine(session, title, s.messages[session.id], s.permissions[session.id], LISTS.previewChars)));
   const ageOn = usePrefs((p) => itemShown(p, 'rowAge'));
   if (renaming) {

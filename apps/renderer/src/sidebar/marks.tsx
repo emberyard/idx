@@ -34,7 +34,7 @@ export function Age({ at, now, what = 'Last activity' }: { at: number; now: numb
 }
 
 /**
- * IDX-1496 (H1): the same age, drawn at rest at a row's right edge (it leaves while the row is hovered, where `Age` and the actions take its
+ * ticket 1496 (H1): the same age, drawn at rest at a row's right edge (it leaves while the row is hovered, where `Age` and the actions take its
  * place). Plain text, no tooltip of its own: the row's hover text carries the exact time. Settings ▸ Chat list ▸ Time on chat rows.
  */
 export function RestAge({ at, now }: { at: number; now: number }) {
@@ -45,7 +45,7 @@ export function RestAge({ at, now }: { at: number; now: number }) {
   );
 }
 
-/** IDX-1496 (H1): what a chat row's hover text says after the title: when it was last active, then where it stands (empty parts left out). */
+/** ticket 1496 (H1): what a chat row's hover text says after the title: when it was last active, then where it stands (empty parts left out). */
 export function rowWhenLine(at: number, now: number, stands: string): string {
   return [SIDEBAR_FIND.lastActivity(plainWhen(at, now)), stands].filter(Boolean).join(' · ');
 }
