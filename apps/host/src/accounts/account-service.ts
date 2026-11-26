@@ -188,7 +188,7 @@ export class AccountService {
     }
     // IDX-1508: last, after Share my setup had its chance to link or copy your settings. A folder with no settings file gets your chat
     // retention (the shared `projects` store is swept by it); a shorter value in a file of the account's own is reported, never changed.
-    if (a.kind === 'claude-subscription') {
+    if (ACCOUNT_KIND_INFO[a.kind].provider === 'claude') {
       const r = await ensureRetention({ folder: a.folder, sourceRoot: userDir, now: this.d.now() })
         .catch((e: unknown) => { this.d.log?.(`account ${a.id}: could not check chat retention`, e); return undefined; });
       if (r?.action === 'wrote' || r?.action === 'raised') this.d.log?.(`account ${a.id}: chat retention set to ${r.facts?.days ?? '?'} days (${r.action})`);
