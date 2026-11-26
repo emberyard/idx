@@ -35,7 +35,6 @@ import { type BrowserMode, keepSeenFront, pageJustAsked, type SeenFront, takeSee
 import { splitTabs, tabsToShow, useStripRoom } from '../ui/TabOverflow';
 import { matchShortcut, SHORTCUTS } from '../keys/shortcuts';
 import { BrowserTabPicker, TabIcon } from './BrowserTabPicker';
-import { BrowserSideTabs } from './BrowserSideTabs';
 import { PaneTab, PaneTabList } from '../ui/PaneTab';
 import { measureText, TAB, tabTextWidth, useTabFont, useTabWidths } from '../ui/tabFit';
 import { GroupTabs, useCloseGroupWhenEmpty, useGroup } from './GroupSlot';
@@ -203,9 +202,7 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
     }
     if (before && !gone.has(before)) api.selectTab(projectId, before);
   };
-  // ticket 659: site tabs down the side and full width, remembered per project (this viewer).
-  const sideTabsOn = useBrowserLayout((s) => !!s.byProject[projectId]?.sideTabs);
-  const sideWidth = useBrowserLayout((s) => s.byProject[projectId]?.sideWidth);
+  // ticket 659: full width, remembered per project (this viewer).
   useEffect(() => {
     if (onlyTab) return undefined;
     // On coming to another project (not on every return to the Browser tab), its own width: full only if it was left full.
@@ -317,8 +314,6 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
   const group = useGroup();
   const grouped = !!group?.slot;
   useCloseGroupWhenEmpty(kind === 'sites' && !onlyTab ? rep.siteTabs.length : 1);
-  // With the tabs down the side the top row would hold only New tab: it folds away the same way.
-  const oneRow = kind === 'sites' && !onlyTab && (rep.siteTabs.length <= 1 || sideTabsOn) && !grouped;
   const tag = addressTag(shownUrl, failure?.kind ?? null);
   const fileShown = tag === 'file' && !addressFocused && fileNameOf(shownUrl) !== null;
   // ticket 87: the start page has no address field of its own; a new tab (or an empty panel) puts the caret in the
@@ -333,8 +328,6 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
     { kind: 'item', id: 'zoom-in', label: 'Zoom in', keys: keysFor('browser.zoomIn'), keepOpen: true, onSelect: () => cmd({ type: 'zoom', dir: 'in' }) },
     { kind: 'item', id: 'zoom-out', label: 'Zoom out', keys: keysFor('browser.zoomOut'), keepOpen: true, onSelect: () => cmd({ type: 'zoom', dir: 'out' }) },
     { kind: 'item', id: 'zoom-reset', label: 'Actual size', keys: keysFor('browser.zoomReset'), onSelect: () => cmd({ type: 'zoom', dir: 'reset' }) },
-    // Site tabs on top or down the side: a view setting, so a ticked row here (it sat where the first tab belongs, and was gone with one tab).
-    ...(kind === 'sites' && !onlyTab ? [{ kind: 'separator' as const, id: 's0' }, { kind: 'item' as const, id: 'side-tabs', label: TABS.sideTabs, checked: sideTabsOn, onSelect: () => useBrowserLayout.getState().set(projectId, { sideTabs: !sideTabsOn }) }] : []),
     { kind: 'separator', id: 's1' },
     { kind: 'item', id: 'find', label: 'Find in page…', keys: keysFor('browser.find'), disabled: !page, onSelect: openFind },
     { kind: 'item', id: 'hard', label: bar.hardReload, keys: keysFor('browser.hardReload'), disabled: !page, onSelect: () => cmd({ type: 'hardReload' }) },
@@ -348,7 +341,7 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
     { kind: 'item', id: 'copy', label: bar.copyAddress, disabled: !page, onSelect: () => void copyUrl() },
     { kind: 'item', id: 'chrome', label: bar.openChrome, disabled: !page, onSelect: () => cmd({ type: 'openIn', app: 'chrome' }) },
     // ticket 639 (ticket 530): Pop out is the panel header's, the same place on every tab.
-  ]), [active, page, cmd, openFind, annotateLab, annotateOpen, annotate.listOpen, annotate.pageKey, kind, onlyTab, sideTabsOn, projectId]); // eslint-disable-line react-hooks/exhaustive-deps
+  ]), [active, page, cmd, openFind, annotateLab, annotateOpen, annotate.listOpen, annotate.pageKey, ]); // eslint-disable-line react-hooks/exhaustive-deps
   // ticket 527: Developer menu = Console (with counts), Device toolbar, DevTools docked / window, Network.
   const problems = (active?.errors ?? 0) + (active?.warnings ?? 0);
   const developer: MenuEntry[] = useMemo(() => menuModel([
@@ -367,8 +360,7 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
   // ticket 631: how many is MEASURED: a tab never shrinks below `browser-tab-min` (title readable, × away from the next tab).
   const stripRef = useRef<HTMLDivElement>(null);
   const strip = useStripRoom(stripRef);
-  const sideTabs = sideTabsOn && kind === 'sites' && !onlyTab;
-  const stripTabs = sideTabs ? [] : rep.siteTabs;
+  const stripTabs = rep.siteTabs;
   const chipShown = useRef(false);
   const tabFont = useTabFont(stripRef.current, stripTabs.length);
   // ticket 1352: the room is measured with the chip as it is drawn. While it is compact, the count of tabs that fit is still worked out with the
@@ -377,7 +369,7 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
   const chipExtra = compactChip.current ? Math.max(0, Math.ceil(measureText(BROWSER_LOAD.tabs.allTabs(state.tabs.length), tabFont) - measureText(String(state.tabs.length), tabFont))) : 0;
   const fullChipRoom = strip.room > 0 ? Math.max(1, strip.room - chipExtra) : strip.room;
   const tabStrip = splitTabs(stripTabs, active?.id, tabsToShow(stripTabs.length, fullChipRoom, TAB.min, TAB.gap, LIST_CAPS.tabStrip, chipShown.current));
-  chipShown.current = tabStrip.overflow.length > 0 && !sideTabs;
+  chipShown.current = tabStrip.overflow.length > 0;
   // ticket 1352: one tab in front and the rest behind "All tabs N": when that tab would keep fewer than `loneTabMinChars` of its name ("Qua…" at
   // 1728 with four panes), the chip shrinks to its count and the tab takes its room.
   const loneName = chipShown.current && tabStrip.visible.length === 1 ? browserTabLabel(tabStrip.visible[0]!) : '';
@@ -394,7 +386,6 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
     <BrowserTabPicker tabs={state.tabs} open={pickerOpen} onOpenChange={setPickerOpen} showButton={showButton} compact={small} projectPath={projectPath}
       onSelect={(id) => api.selectTab(projectId, id)} onClose={(id) => { const t = state.tabs.find((x) => x.id === id); if (t) closeOne(t); }} onCloseMany={(which, pivot) => closeMany(which, pivot)} />
   );
-  // ticket 659: site tabs on top (the strip) or down the side (a list), remembered per project; switched from the More menu.
   const stripNode = (
     <>
         {/* ticket 659: the strip stays mounted (hidden in Reports) so its measured room is right the moment Sites shows. */}
@@ -430,8 +421,8 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
               closeLabel={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())} closeKeys={keysFor('close.focused')} onClose={() => closeOne(t)} width={tabWidths?.[i]} />
           ))}
         </PaneTabList>
-          {kind === 'sites' ? allTabs(!sideTabs && tabStrip.overflow.length > 0, compact) : null}
-          {kind === 'sites' && !sideTabs ? tabClose.more : null}
+          {kind === 'sites' ? allTabs(tabStrip.overflow.length > 0, compact) : null}
+          {kind === 'sites' ? tabClose.more : null}
           <span data-strip-tail className="flex shrink-0"><Tooltip label={bar.newTab} keys={keysFor('session.new')}><IconButton label={bar.newTab} size="xs" variant="quiet" onClick={() => api.newTab(projectId)}><Plus /></IconButton></Tooltip></span>
         </div>
     </>
@@ -440,9 +431,8 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
     <div data-testid="browser-view" className="flex min-h-0 flex-1 flex-col" data-tab-close-scope={onlyTab ? undefined : tabClose.scope}>
       {onlyTab ? null : tabClose.overlay}
       {onlyTab ? null : grouped ? <GroupTabs>{stripNode}</GroupTabs> : (
-        // ticket 1247 r2: one control row when there is one page or none: the tab row (with nothing to switch between) folds away and its New tab
-        // button joins the address row. A second page brings the row back.
-        <div data-testid="browser-tabrow" hidden={reportsOnly || oneRow || undefined} className="flex items-center gap-2 px-2 pt-2">
+        // The tab row is always shown: one page is still a tab, with New tab beside it.
+        <div data-testid="browser-tabrow" hidden={reportsOnly || undefined} className="flex items-center gap-2 px-2 pt-2">
         {kind === 'sites' ? null : (
           // ticket 657 + 658: in Reports mode the tab row is hidden, but All tabs (⌘⇧A) still lists every tab, Reports and Sites apart.
           <div className="flex min-w-0 flex-1 items-center">{allTabs(false)}</div>
@@ -520,7 +510,6 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
           )} />
         <DropdownMenu label={bar.more} align="end" openOn="first" entries={more}
           trigger={(p) => <Tooltip label={bar.more}><IconButton {...p} label={bar.more} size="sm" variant="quiet" disabled={!active}><Ellipsis /></IconButton></Tooltip>} />
-        {oneRow ? <Tooltip label={bar.newTab} keys={keysFor('session.new')}><IconButton label={bar.newTab} size="sm" variant="quiet" data-new-tab-inline onClick={() => api.newTab(projectId)}><Plus /></IconButton></Tooltip> : null}
         {loading ? <div role="progressbar" aria-label={bar.loading} data-testid="browser-progress" className="absolute inset-x-0 bottom-0 h-0.5 animate-pulse-status bg-ring" /> : null}
       </form>
       {active?.device ? <BrowserDeviceBar device={active.device} onChange={(d) => cmd({ type: 'device', device: d })} /> : null}
@@ -533,11 +522,6 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
       {/* The native view's box always fills the rest of the panel; the start page and the popped-out note sit on it. */}
       {reportsOnly ? <div data-testid="reports-body" className="flex min-h-0 flex-1">{rep.list(true)}</div> : (
       <div className="flex min-h-0 flex-1">{onlyTab || kind !== 'reports' ? null : rep.list(false)}
-      {sideTabs ? (
-        <BrowserSideTabs tabs={rep.siteTabs} onSelect={(id) => api.selectTab(projectId, id)} onClose={closeOne} onNew={() => api.newTab(projectId)}
-          onMenu={(e, id) => tabClose.openMenu(id, e.currentTarget)} tail={tabClose.more}
-          width={sideWidth} onWidth={(w) => useBrowserLayout.getState().set(projectId, { sideWidth: w ?? undefined })} onResizing={actions.setResizing} />
-      ) : null}
       <div data-testid="browser-body" className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col', active?.device && 'bg-well')}>
         {/* Keyed by project + tab: a change unmounts the old host, whose cleanup hides the OLD placement (v0.1.6). */}
         {showNative ? <NativeViewHost key={`${projectId}:${active.id}`} layoutKey={active.device ? `${active.device.width}x${active.device.height}${active.device.rotated ? 'r' : ''}` : ''} place={place} snapshot={() => api.snapshot(active.id)} /> : null}

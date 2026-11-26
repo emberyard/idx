@@ -185,6 +185,14 @@ describe('SessionService: quick start and first-prompt titles', () => {
     expect(env.projects.get(project.id)).toMatchObject({ name: 'Write a haiku about sandboxes', path: project.path });
   });
 
+  it('an over-long naming hint is cut by the host: the start does not fail and the folder name stays short', async () => {
+    env = makeSessionEnv({ autoReply: true });
+    const { project } = await env.sessions.quickStart({ firstPrompt: `Plan the release ${'very long '.repeat(2000)}` });
+    const folder = project.path.split('/').pop()!;
+    expect(folder).toMatch(/^\d{4}-\d{2}-\d{2}-plan-the-release-very-long-[a-z0-9]{6}$/);
+    expect(folder.length).toBeLessThan(80);
+  });
+
   it('a chat still carrying the old default title ("New session") is titled by its first prompt too', async () => {
     env = makeSessionEnv({ autoReply: true });
     const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude', title: 'New session' });

@@ -5,6 +5,7 @@ import { mkdir, rm } from 'node:fs/promises';
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { DAY_MS, SANDBOX_FOLDER_WORD, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, QUICK_CHAT_ID_LENGTH, QUICK_CHAT_NAME_PREFIX } from '@idx/protocol/config';
+import { nameHintOf } from '@idx/protocol/name-hint';
 import type { ArchiveReason, Project, ProjectKind } from '@idx/protocol/schemas';
 import type { HostDeps } from '../context.js';
 import { conflict, invalid, notFound } from '../errors.js';
@@ -206,7 +207,7 @@ export class ProjectService {
     // Unnamed: the same unique `chat-<id>` as a quick chat (a clock-based name collided within a minute).
     const displayName = given || quickChatName();
     const autoNamed = !given || params.autoNamed === true;
-    const prompt = params.firstPrompt?.trim();
+    const prompt = params.firstPrompt === undefined ? undefined : nameHintOf(params.firstPrompt); // a long hint is cut here too: it never fails a start
     const dir = uniqueChildPath(
       this.deps.paths.sandboxes,
       // IDX-109: an unnamed New sandbox gets `<date>-sandbox-<id>` (readable in Finder; the first prompt names the project).

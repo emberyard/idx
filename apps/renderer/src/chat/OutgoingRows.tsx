@@ -1,6 +1,6 @@
 import { SEND_LATENCY } from '#config';
 import { redactCliOutput } from '@idx/protocol/observability';
-import { plainStop } from '../lib/plainError';
+import { plainSendFailure, plainStop } from '../lib/plainError';
 import { useEffect, useMemo, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useActions, useIdx } from '../store/context';
@@ -36,7 +36,7 @@ function OutgoingBubble({ outKey, out, retry }: { outKey: string; out: Outgoing;
     return () => window.clearTimeout(t);
   }, [failed, out.at]);
   // ticket 1434: the reason is shown in plain words; the hover keeps the detail, with the CLI's launch line and secrets removed.
-  const error = out.error ? redactCliOutput(out.error) : '';
+  const error = out.error ? redactCliOutput(plainSendFailure(out.error)) : '';
   const images = out.attachments.filter((a) => a.kind === 'image').map((a) => a.path);
   return (
     <div data-outgoing={out.state} data-outgoing-id={out.id} className="flex items-center justify-end [[data-user-row]+&]:-mt-3 animate-message-in">
