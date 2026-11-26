@@ -38,8 +38,8 @@ describe('ticket 198: the plan usage chip in the composer', () => {
     expect(chip).toHaveAttribute('data-tone', 'approaching');
     await user.click(chip);
     const panel = await screen.findByTestId('plan-usage-panel');
-    expect(within(panel).getByRole('meter', { name: '5-hour window usage' })).toHaveAttribute('aria-valuenow', '42');
-    expect(within(panel).getByRole('meter', { name: 'This week usage' })).toHaveAttribute('aria-valuenow', '88');
+    expect(within(panel).getByRole('meter', { name: '5-hour window usage' })).toHaveAttribute('aria-valuenow', '58');
+    expect(within(panel).getByRole('meter', { name: 'This week usage' })).toHaveAttribute('aria-valuenow', '12');
     expect(within(panel).getAllByText(/Resets/)).toHaveLength(2);
     expect(screen.getByTestId('plan-usage-asof')).toHaveTextContent(`As last reported at ${asOfText(REPORTED)}`);
     expect(screen.getByTestId('plan-usage-asof')).toHaveTextContent('not live');

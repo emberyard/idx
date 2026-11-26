@@ -1,4 +1,5 @@
 import type * as React from 'react';
+import { StyleSheet } from 'react-native';
 import { describe, expect, it } from '@jest/globals';
 import { render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -34,12 +35,14 @@ describe('chat details limits (IDX-1529)', () => {
     await render(wrap(<SettingsSheet visible session={session} safety={NO_SAFETY} onClose={() => {}} onMode={() => {}} error={null} />));
     expect(screen.getByTestId('sheet-account')).toHaveTextContent('Work');
     // The binding window first, in the desktop's words: 81% used = "19% left"; never Personal's 95%.
-    expect(screen.getByTestId('sheet-limit-figure-seven_day')).toHaveTextContent('19% left');
+    expect(screen.getByTestId('sheet-limit-row-seven_day-figure')).toHaveTextContent('19% left');
     expect(screen.queryByText('5% left')).toBeNull();
     // An old figure says its age; the Opus week does not bind a Sonnet chat.
-    expect(screen.getByTestId('sheet-limit-reset-seven_day')).toHaveTextContent(/as of 40 min ago/);
+    expect(screen.getByTestId('sheet-limit-row-seven_day-reset')).toHaveTextContent(/as of 40 min ago/);
     expect(screen.queryByTestId('sheet-limit-seven_day_opus')).toBeNull();
-    expect(screen.getByTestId('sheet-limit-figure-five_hour')).toHaveTextContent('88% left');
+    expect(screen.getByTestId('sheet-limit-row-five_hour-figure')).toHaveTextContent('88% left');
+    // IDX-1534: each window draws the one bar (fill = what is left).
+    expect(StyleSheet.flatten(screen.getByTestId('sheet-limit-row-five_hour-bar-fill').props.style)).toMatchObject({ width: '88%' });
   });
 
   it('shows no limits when the phone holds no reading for the chat\'s account (never 0% or another account\'s)', async () => {

@@ -1,7 +1,8 @@
 import { create } from 'zustand';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { LIMIT_VIEW } from '@idx/protocol/config-limits';
-import { limitPercentText, limitView } from '@idx/protocol/limit-view';
+import { limitPercentText, limitView, type LimitBar } from '@idx/protocol/limit-view';
+import { phoneBar } from '@idx/phone-core';
 import { PHONE_COMPAT, legacyFeatures } from '@idx/protocol/config-compat';
 import { phoneLabFromSnapshot } from '@idx/protocol/config-phone-v2';
 import type { AccountUsage, ChatResult, ModelInfo, Profile } from '@idx/protocol/schemas';
@@ -98,6 +99,8 @@ export interface UsageMeter {
   /** A standing `rejected` verdict (never a percentage alone). */
   reached: boolean;
   warn: boolean;
+  /** IDX-1534: the one bar rule (fill = share left, state, figure, word). */
+  bar: LimitBar;
 }
 export interface UsageRow { profile: Profile; kind: 'meters' | 'unknown' | 'billed'; meters: UsageMeter[]; asOf: number | undefined }
 
@@ -115,7 +118,7 @@ export function usageRows(profiles: readonly Profile[], usage: readonly AccountU
     const view = limitView(u, now);
     const meters = view.windows.filter((w) => w.used !== undefined).map((w): UsageMeter => ({
       id: w.id, label: w.name, percent: w.used!, resetsAt: w.resetsAt, reset: w.reset ? LIMIT_VIEW.copy.resets(w.reset) : undefined,
-      age: w.age, reached: w.reached, warn: w.state === 'near',
+      age: w.age, reached: w.reached, warn: w.state === 'near', bar: phoneBar(w),
     })).sort((a, b) => b.percent - a.percent);
     return { profile: p, kind: meters.length > 0 ? 'meters' : 'unknown', meters, asOf: u?.updatedAt };
   });

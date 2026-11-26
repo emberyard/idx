@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { limitSiteOffenders } from '../../../packages/phone-core/test/limitSiteRules';
+import { LIMIT_BAR_ALLOW, limitBarOffenders, limitSiteOffenders } from '../../../packages/phone-core/test/limitSiteRules';
 
 /*
  * IDX-1529: the iPhone app's twin of the renderer's limit guard. Every limit figure, "reached" state and reset on the iPhone comes from
@@ -19,6 +19,14 @@ describe('one limit view on the iPhone app (IDX-1529)', () => {
   it('no iPhone app file computes or formats a plan-limit figure on its own', () => {
     const offenders = files(ROOT).flatMap((f) => limitSiteOffenders(relative(ROOT, f), readFileSync(f, 'utf8')));
     expect(offenders).toEqual([]);
+  });
+
+  it('no iPhone app file draws its own limit bar or picks its own limit colour (IDX-1534)', () => {
+    const offenders = files(ROOT).flatMap((f) => limitBarOffenders(`apps/mobile/src/${relative(ROOT, f)}`, readFileSync(f, 'utf8')));
+    expect(offenders).toEqual([]);
+    expect(LIMIT_BAR_ALLOW.every(([, why]) => why.length > 10)).toBe(true);
+    expect(limitBarOffenders('apps/mobile/src/screens/X.tsx', "<View style={{ width: `${w.percent}%` }} />")).toHaveLength(1);
+    expect(limitBarOffenders('apps/mobile/src/kit/LimitBar.tsx', "{ width: `${bar.left}%` }")).toEqual([]);
   });
 
   it('the chat sheet, the Usage screen and the inbox read the shared view', () => {

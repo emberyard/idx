@@ -37,7 +37,7 @@ describe('IDX-1247: the sidebar footer previews the open chat\'s usage', () => {
     expect(footer).toHaveAttribute('data-account', 'work');
     expect(within(footer).getByTestId('usage-who')).toHaveTextContent('Company');
     expect(within(footer).getByTestId('usage-figure')).toHaveTextContent('27% left');
-    expect(within(footer).getByRole('meter')).toHaveAttribute('aria-valuenow', '73');
+    expect(within(footer).getByRole('meter')).toHaveAttribute('aria-valuenow', '27');
   });
 
   it('ticket 1264 (sweep S1): on a page (All chats, Inbox) the footer speaks for the default account, not the chat opened last', () => {

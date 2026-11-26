@@ -5,6 +5,7 @@ import { makeMessage, makePermission, makeProfile, makeProject, makeSession } fr
 import { renderWithIdx } from '../test/render';
 import { ChatInfo } from './ChatInfoView';
 import { useAccountMeta } from '../accounts/meta';
+import { CONTEXT_METER } from '#config';
 
 beforeEach(() => { try { localStorage.clear(); } catch { /* none */ } useAccountMeta.setState({ usage: {}, details: {} }); });
 
@@ -58,13 +59,19 @@ describe('Details column (v5)', () => {
     const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { messages: { s1: [limit('allowed_warning', 'warn', 'Approaching your weekly limit · 79% used')] } }) });
     const own = section('Limits').querySelector('[data-limits-account="a"]') as HTMLElement;
     expect(own.querySelector('[data-limit-value]')).toHaveTextContent(/^19% left$/);
-    expect(own.querySelector('[data-limit-near]')).toHaveTextContent(/^This week: close to the limit\.$/);
+    // One state word for the row (Low), in the row's own meta line; never a second sentence.
+    expect(own.querySelector('[data-limit-word]')).toHaveTextContent(/^Running low$/);
+    expect(own.querySelector('[data-limit-near]')).toBeNull();
     expect(own.textContent).not.toMatch(/79%/);
-    expect(own.querySelector('[data-limit-window]')).toHaveTextContent(/^This week · Resets /);
+    expect(own.querySelector('[data-limit-window]')).toHaveTextContent(/^Running low · This week · Resets /);
+    expect((own.querySelector('[data-limit-bar]') as HTMLElement).getAttribute('data-state')).toBe('near');
     await user.click(within(own).getByRole('button', { name: /2 more limits/ }));
     expect([...own.querySelectorAll('[data-limit-other]')].map((r) => r.getAttribute('data-limit-other'))).toEqual(['five_hour', 'seven_day_model_fable']);
-    expect(own.querySelector('[data-limit-other="five_hour"]')).toHaveTextContent(/^5-hour window · Resets .*88% left$/);
-    expect(own.querySelector('[data-limit-other="seven_day_model_fable"]')).toHaveTextContent(/^Fable this week · Resets .*86% left$/);
+    // Every window gets the same row: name, figure, a bar (fill = what is left), the reset.
+    expect(own.querySelector('[data-limit-other="five_hour"]')).toHaveTextContent(/^5-hour window88% leftResets /);
+    expect(own.querySelector('[data-limit-other="seven_day_model_fable"]')).toHaveTextContent(/^Fable this week86% leftResets /);
+    expect((own.querySelector('[data-limit-other="five_hour"] [data-limit-fill]') as HTMLElement).style.width).toBe('88%');
+    expect((own.querySelector('[data-limit-other="seven_day_model_fable"] [data-limit-fill]') as HTMLElement).style.width).toBe('86%');
   });
   it('a blocked limit says "Limit reached" in the status and no amber sentence under the account', () => {
     renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { messages: { s1: [limit('rejected', 'error', 'Usage limit reached · 5-hour limit')] } }) });
@@ -103,6 +110,27 @@ describe('Details column (v5)', () => {
     expect(block.querySelector('[data-bucket-row="replies"]')).toHaveTextContent('Agent replies');
     expect(block.querySelector('[data-bucket-row="other"]')).toHaveTextContent('Everything else');
     expect(block.querySelector('[data-bucket-row="free"]')).toBeInTheDocument();
+  });
+
+  it('Context fills up and has its own steps: 40% plain, 82% and 90% amber "Close to full", 97% red "Almost full", never a plan-limit word', () => {
+    const at = (pct: number) => makeMessage({ id: `c${pct}`, sessionId: 's1', role: 'system', ts: Date.now(), parts: [{ type: 'context', usedTokens: pct * 6000, maxTokens: 600_000, percentage: pct }] as never });
+    const client = createFakeHost({ 'mcp.status': () => ({ sessionId: null, servers: [] }) as never, 'session.contextMap': () => ({ sessionId: 's1', cli: 'claude', level: 'total', takenAt: 1, usedTokens: 0, maxTokens: 600_000, slices: [] }) as never });
+    const step = (pct: number) => {
+      const r = renderWithIdx(<ChatInfo sessionId="s1" />, { client, state: base('claude', { messages: { s1: [at(pct)] } }) });
+      const bar = section('Context').querySelector('[data-context-level]')!;
+      const out = { level: bar.getAttribute('data-context-level'), word: section('Context').querySelector('[data-context-step]')?.textContent ?? null, fill: (bar.querySelector('[data-bucket="used"]') as HTMLElement | null)?.className ?? '' };
+      r.unmount();
+      return out;
+    };
+    expect(step(40)).toMatchObject({ level: 'ok', word: null });
+    const near = step(90);
+    expect(near).toMatchObject({ level: 'near', word: CONTEXT_METER.copy.near });
+    expect(near.fill).toContain('bg-attn');
+    expect(step(82).level).toBe('near');
+    const full = step(97);
+    expect(full).toMatchObject({ level: 'full', word: CONTEXT_METER.copy.full });
+    expect(full.fill).toContain('bg-danger');
+    expect(`${near.word} ${full.word}`).not.toMatch(/Limit reached|Near limit|Running low|left/);
   });
 
   it('Context: one line "Context · N% used" with used / window in mono, ONE stacked bar; the rows per plain-word bucket (free space last) are under More', async () => {
@@ -229,10 +257,10 @@ describe('Details column (v5)', () => {
     expect(within(servers).queryByText('No tool servers in this chat.')).toBeNull();
   });
 
-  it('Limits: one row for each account with what is left; amber only under 30% left, a plain reading above it', async () => {
+  it('Limits: one row for each account with what is left; amber at 20% left or less, a plain reading above it', async () => {
     const now = Date.now();
     useAccountMeta.setState({ loaded: true, details: {}, usage: {
-      a: { accountId: 'a', updatedAt: now, windows: [{ id: 'seven_day', percent: 74, resetsAt: now + 86_400_000 }] },
+      a: { accountId: 'a', updatedAt: now, windows: [{ id: 'seven_day', percent: 84, resetsAt: now + 86_400_000 }] },
       b: { accountId: 'b', updatedAt: now, windows: [{ id: 'seven_day', percent: 40, resetsAt: now + 86_400_000 }] },
     } } as never);
     const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { profiles: [
@@ -245,7 +273,7 @@ describe('Details column (v5)', () => {
     const a = document.querySelector('[data-limits-account="a"]')!;
     const b = document.querySelector('[data-limits-account="b"]')!;
     expect(within(a as HTMLElement).getByText('Personal')).toBeInTheDocument();
-    expect(a.querySelector('[data-limit-value]')).toHaveTextContent(/^26% left$/);
+    expect(a.querySelector('[data-limit-value]')).toHaveTextContent(/^16% left$/);
     expect(a.querySelector('[data-limit-value]')).toHaveAttribute('data-low');
     expect(b.querySelector('[data-limit-value]')).toHaveTextContent(/^60% left$/);
     expect(b.querySelector('[data-limit-value]')).not.toHaveAttribute('data-low');
@@ -291,12 +319,16 @@ describe('Details column (v5)', () => {
     // The account's other pool is one click away, never dropped.
     expect(row('cur').querySelector('[data-limit-more]')).toHaveTextContent('1 more limit');
     expect(document.body.textContent).not.toMatch(/claude And Gpt|cursor Models/);
-    // The bar fills with what is left: 54% left fills 54%; a used-up plan is an empty track (calm), never a full amber bar.
+    // The bar fills with what is left: 54% left fills 54%; a used-up plan is an empty track with the red Reached look, never a full amber bar.
     expect((row('agy').querySelector('[data-limit-fill]') as HTMLElement).style.width).toBe('54%');
-    // A plan at 100% with no refusal from the agent reads "0% left" (only a refusal says "Limit reached"); its bar is an empty track.
+    // A full window (nothing left) is drawn Reached on every row (this chat's or not): red, empty track, red outline. With no refusal
+    // from the agent its figure stays "0% left" (only a refusal says "Limit reached").
     expect(row('grok').querySelector('[data-limit-value]')).toHaveTextContent(/^0% left$/);
     expect((row('grok').querySelector('[data-limit-fill]') as HTMLElement).style.width).toBe('0%');
-    expect(row('grok').querySelector('[data-limit-bar]')!.className).toContain('bg-border');
+    expect(row('grok').querySelector('[data-limit-bar]')).toHaveAttribute('data-state', 'reached');
+    expect(row('grok').querySelector('[data-limit-bar]')!.className).toContain('ring-danger');
+    expect(row('grok').querySelector('[data-limit-value]')!.className).toContain('text-danger-text');
+    expect(row('grok').textContent).not.toMatch(/Near|Running low/);
   });
 
   it('ticket 1505: the bar is what is LEFT on every row (0 left empty, 30 left 30%, 88 left 88%, 100 left full), and a window with no percent is never a bar', async () => {
@@ -312,10 +344,11 @@ describe('Details column (v5)', () => {
     await openOthers(user);
     const fill = (id: string) => (document.querySelector(`[data-limits-account="${id}"] [data-limit-fill]`) as HTMLElement).style.width;
     expect([fill('a'), fill('b'), fill('c'), fill('d')]).toEqual(['0%', '30%', '88%', '100%']);
-    // Amber only on this chat's own account (a, spent); another account stays plain; the spent one says "Limit reached" (not "0% left").
+    // One rule on every row: the spent one is red (0% left, no refusal yet); 30% and more left is plain.
     const val = (id: string) => document.querySelector(`[data-limits-account="${id}"] [data-limit-value]`) as HTMLElement;
     expect(val('a')).toHaveTextContent('0% left');
-    expect(val('a')).toHaveAttribute('data-low');
+    expect(val('a')).toHaveAttribute('data-spent');
+    expect(val('a')).toHaveAttribute('data-state', 'reached');
     expect(val('b')).not.toHaveAttribute('data-low');
     expect(val('b')).toHaveTextContent('30% left');
     expect(val('c')).not.toHaveAttribute('data-low');
@@ -370,6 +403,7 @@ describe('Details column (v5)', () => {
     await openOthers(user);
     expect(others.querySelector('[data-limits-account="b"] [data-limit-window]')).toHaveTextContent(/Resets (Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d\d:\d\d$/);
     expect(others.querySelector('[data-limits-account="c"] [data-limit-value]')).toHaveTextContent('0% left');
+    expect(others.querySelector('[data-limits-account="c"] [data-limit-value]')).toHaveAttribute('data-state', 'reached');
     expect(others.querySelector('[data-limits-account="c"] [data-limit-value]')).not.toHaveAttribute('data-low');
   });
 });

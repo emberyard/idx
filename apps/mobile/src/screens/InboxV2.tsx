@@ -1,3 +1,4 @@
+import type { LimitBar } from '@idx/protocol/limit-view';
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, LayoutAnimation, PanResponder, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
@@ -53,7 +54,7 @@ const SWIPE_PX = SPACE.xxl * 2;
 const SWIPE_SPEED = 20;
 
 /** IDX-1166: a quiet row (Recent). When the Mac has said the chat has a pull request, its chip's words follow the state ("#894 ✕ Checks failing"); nothing is read for the row. */
-function DoneRow({ r, word, first, projectName, gauge }: { r: { session: { id: string; kind: string; title?: string | null; lastEventAt: number }; project: { name: string; quick?: boolean | undefined } | undefined; unread: boolean; failed: boolean }; word: string | null; first: boolean; projectName: (p: { name: string; quick?: boolean | undefined } | undefined) => string; gauge?: number | undefined }) {
+function DoneRow({ r, word, first, projectName, gauge }: { r: { session: { id: string; kind: string; title?: string | null; lastEventAt: number }; project: { name: string; quick?: boolean | undefined } | undefined; unread: boolean; failed: boolean }; word: string | null; first: boolean; projectName: (p: { name: string; quick?: boolean | undefined } | undefined) => string; gauge?: LimitBar | undefined }) {
   const { pr, checks } = usePr(r.session.id);
   const ship = pr ? phoneShip(pr, checks) : null;
   const state = r.unread ? A.newReply : word ?? undefined;
@@ -213,7 +214,7 @@ function NeedsRow({ r, p, online, first, onSwipeDeny, onDenyNote, onLater, onAll
 }
 
 /** A working chat: what it is doing right now in present tense and how long that has gone on, ticking each second. An older Mac sends no step: "Working" and the time since the turn began. */
-function RunningRow({ r, first, projectName, gauge, onLater }: { r: { session: Session; project: { name: string; quick?: boolean | undefined } | undefined }; first: boolean; projectName: (p: { name: string; quick?: boolean | undefined } | undefined) => string; gauge: number | undefined; onLater: () => void }) {
+function RunningRow({ r, first, projectName, gauge, onLater }: { r: { session: Session; project: { name: string; quick?: boolean | undefined } | undefined }; first: boolean; projectName: (p: { name: string; quick?: boolean | undefined } | undefined) => string; gauge: LimitBar | undefined; onLater: () => void }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
   const id = r.session.id;
@@ -237,7 +238,7 @@ export function safeBatchOf(sessionIds: readonly string[], waiting: Readonly<Rec
 }
 
 /** The usage line at the end of the list: the account and window closest to its limit, in words and a short meter. Null when the Mac reports nothing. */
-function useUsageGlance(): { text: string; percent: number } | null {
+function useUsageGlance(): { text: string; bar: LimitBar } | null {
   const usage = useApp((x) => x.usage);
   const accountUsage = useApp((x) => x.accountUsage);
   const profiles = useApp((x) => x.profiles);
@@ -249,7 +250,7 @@ function useUsageGlance(): { text: string; percent: number } | null {
  * IDX-1529: a chat row's small gauge is the limit of THAT chat's own account and model (it used to be the fullest window of any account
  * of the same CLI, so a chat on a calm second account showed the other account's 95%). Only near or at the limit, as on the Mac.
  */
-function useChatGauge(): (s: { profileId?: string | null | undefined; model?: string | null | undefined }) => number | undefined {
+function useChatGauge(): (s: { profileId?: string | null | undefined; model?: string | null | undefined }) => LimitBar | undefined {
   const accountUsage = useApp((x) => x.accountUsage);
   return useMemo(() => {
     const now = Date.now();
@@ -464,7 +465,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
           <Row variant="nav" first title={I.seeResults} onPress={() => go({ name: 'results' })} disabled={!hasResults} testID="open-results" />
           {hasResults ? null : <T style={[TYPE.meta, st.note, { color: c['ink-3'] }]} testID="results-needs">{PHONE_COMPAT.copy.needsFeature(featureSince('results.v1'))}</T>}
           <Row variant="nav" title={V.projects.title} onPress={() => go({ name: 'projects' })} testID="home-projects" />
-          {glance ? <UsageGlance text={glance.text} percent={glance.percent} onPress={() => go({ name: 'usage' })} /> : null}
+          {glance ? <UsageGlance text={glance.text} bar={glance.bar} onPress={() => go({ name: 'usage' })} /> : null}
         </View>
       </>
     );

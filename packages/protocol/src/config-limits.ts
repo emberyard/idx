@@ -16,8 +16,24 @@ export const LIMIT_VIEW = {
   durationUnderMs: 3 * 60 * 60 * 1000,
   /** A reset further out than this also names the date ("Fri 4 Dec 03:30"): a weekday alone would be ambiguous. */
   dateAfterMs: 6 * 24 * 60 * 60 * 1000,
-  /** Under this share left, the account's own row may wear the warning tone. */
-  lowLeftPercent: 30,
+  /**
+   * THE one visual rule of a plan-limit bar (`limitBar` in limit-view.ts), the same on the desktop and both phone apps. The bar is a fuel
+   * gauge: its fill is what is LEFT, so it agrees with the words "N% left" (full = plenty, empty track = nothing left).
+   * - OK: more than `lowLeftPercent` left. Ink fill, ink figure, no state word.
+   * - Low: `lowLeftPercent` or less left (the same line as `ACCOUNTS.usage.warnAtPercent`, 80 used; a test keeps them equal), or the
+   *   agent's own warning. Amber fill and figure, one word (`copy.low`).
+   * - Reached: the agent's own verdict, or a reading of a full window (100 used, nothing left). Empty track with a red outline and a red
+   *   start mark (so it never reads as "no data"), the figure in red, then the reset. The figure is "Limit reached" only on the verdict;
+   *   a full reading with no verdict says "0% left" (a stored 100 can be a rounded 99.6 the agent still serves, IDX-364). Whether a chat
+   *   is blocked is still decided only by the verdict (`limitReached`).
+   * - Not reported: no bar at all, the words.
+   * Exactly one state word per row; the figure of a reached row is that word.
+   */
+  bar: {
+    lowLeftPercent: 20,
+    /** A reading at this share left (or under) is drawn as Reached. */
+    reachedLeftPercent: 0,
+  },
   /**
    * Window ids whose meaning no vendor page explains. They are kept in the data but never shown as a limit: Claude's
    * `seven_day_overage_included` carried a figure far below the weekly one (13% next to 81%) under the name "This week".
@@ -41,7 +57,14 @@ export const LIMIT_VIEW = {
     /** A share USED in the one direction (`direction`): "19% left" or "81% used". The word is always beside the number. */
     figure: (usedPct: number): string => (LIMIT_VIEW.direction === 'left' ? `${Math.max(0, 100 - usedPct)}% left` : `${usedPct}% used`),
     reached: 'Limit reached',
+    /** The one state word of a Low row (amber). A Reached row's figure is `reached`; an OK row has no word. */
+    low: 'Running low',
     notReported: 'Not reported',
+    /**
+     * The even-pace mark on a "left" bar: where the fill would end now if the window were used evenly. Fill short of the mark = used
+     * faster than even; past it = slower.
+     */
+    paceMark: (leftAtPace: number): string => `Even pace mark: at an even pace about ${leftAtPace}% would be left by now. The fill short of this mark means faster than even.`,
     resets: (when: string): string => `Resets ${when}`,
     resetsUnknown: 'Reset time not reported',
     inMinutes: (mins: number): string => `in ${Math.max(1, mins)} min`,
@@ -60,5 +83,25 @@ export const LIMIT_VIEW = {
     measured: 'As the agent reported it.',
     /** The fold under the summary row that lists the account's other windows. */
     more: (n: number): string => `${n} more ${n === 1 ? 'limit' : 'limits'}`,
+  },
+} as const;
+
+/**
+ * The context meter is a different kind of meter from a plan limit: it FILLS UP (fill = used, the words say "N% used" / "full"), while a
+ * plan-limit bar empties ("N% left"). It shares only the colour steps: ink, then amber when close, then red at the point a compaction is
+ * forced. Its words never use the plan-limit words ("Running low", "Limit reached"), so nobody reads one as the other. Logic: `contextLevel`
+ * in limit-view.ts.
+ */
+export const CONTEXT_METER = {
+  /** From this share used: amber, "Close to full". */
+  nearPercent: 80,
+  /** From this share used: red, "Almost full": an agent that compacts by itself does so near the top of its window. */
+  fullPercent: 95,
+  copy: {
+    near: 'Close to full: a compaction is near',
+    full: 'Almost full: a compaction is due',
+    /** Short marks for tight places (the composer ring, a chip). */
+    nearShort: 'Close to full',
+    fullShort: 'Almost full',
   },
 } as const;

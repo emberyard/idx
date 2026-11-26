@@ -71,24 +71,8 @@ export function Tab({ href, current, label, name, icon, count, ...rest }: { href
   );
 }
 
-/** Meter: a usage bar. `ok`, `near` (80 and over) and `reached` (100) are chosen by the caller from the Mac's numbers; unknown is a word, never a bar at zero. */
-export const METER_VARIANTS = ['bar', 'ring', 'segmented'] as const;
-export const METER_SIZES = { bar: 6 } as const;
-export type MeterState = 'ok' | 'near' | 'reached';
-export function Meter({ percent, state, label, valueText, variant = 'bar', head, children, ...rest }: { percent: number; state: MeterState; label: string; valueText?: string; /** `bar` is the usage bar; `ring` a 16 pt ring for a tight place; `segmented` ten steps. */ variant?: (typeof METER_VARIANTS)[number]; /** The label and value line above the bar (`MeterLine`). */ head?: ReactNode; /** What goes under the bar (when it resets). */ children?: ReactNode } & Omit<HTMLAttributes<HTMLDivElement>, 'children'>) {
-  const aria = { role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': percent, 'aria-label': label, ...(valueText ? { 'aria-valuetext': valueText } : {}) } as const;
-  return (
-    <div {...rest} className="meter-row" data-kit="meter" data-variant={variant} data-size="bar" data-state={state}>
-      {head}
-      {variant === 'bar' ? <div className="meter" {...aria}><i style={{ width: `${percent}%` }} /></div>
-        : <div className={variant === 'ring' ? 'meter-ring' : 'meter-steps'} style={{ ['--meter-pct' as string]: `${percent}%` }} {...aria} />}
-      {children}
-    </div>
-  );
-}
-export function MeterLine({ label, value, state }: { label: string; value: string; state: MeterState }) {
-  return <div className="meter-line"><span>{label}</span><b className={state === 'reached' ? 'meter-limit' : state === 'near' ? 'meter-warn' : ''}>{value}</b></div>;
-}
+/** Meter and the limit row: the one plan-limit bar (IDX-1534), in `./LimitBar`. */
+export { METER_SIZES, METER_VARIANTS, LimitRow, Meter, MeterLine, type MeterState } from './LimitBar';
 
 /** EmptyState: one sentence, quiet (`page` pads it like a screen's body, `compact` sits inside a card). `lead` is the sentence that answers a question (Nothing needs you). */
 export const EMPTY_STATE_VARIANTS = ['page', 'compact'] as const;

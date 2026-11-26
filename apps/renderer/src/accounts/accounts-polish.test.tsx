@@ -56,8 +56,8 @@ describe('ticket 78: Settings ▸ Accounts polish', () => {
     const { user } = open(client);
     const row = (await screen.findByText('Personal', { selector: '[data-testid="account-name"]' })).closest('[data-account]') as HTMLElement;
     expect(await within(row).findByTestId('account-auto-label')).toHaveTextContent('Claude · Max · me@example.com');
-    expect(await within(row).findByRole('meter', { name: '5-hour window usage' })).toHaveAttribute('aria-valuenow', '42');
-    expect(within(row).getByRole('meter', { name: 'This week usage' })).toHaveAttribute('aria-valuenow', '61');
+    expect(await within(row).findByRole('meter', { name: '5-hour window usage' })).toHaveAttribute('aria-valuenow', '58');
+    expect(within(row).getByRole('meter', { name: 'This week usage' })).toHaveAttribute('aria-valuenow', '39');
     expect(within(row).getByTestId('usage-asof')).toHaveTextContent(/^As last reported at /); // ticket 198
     await user.click(within(row).getByRole('button', { name: 'Personal: more' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Rename' }));

@@ -202,7 +202,7 @@ describe('ticket 62 rendering', () => {
     const bg = task({ taskId: 'b1', toolUseId: 'toolu_B', taskType: 'local_bash', subagentType: undefined, description: 'npm test', background: true, outputFile: '/tmp/b1.output' });
     const msgs = [...subagentTurn(task({ status: 'completed', durationMs: 4200 })),
       makeMessage({ id: 'task:b1', role: 'system', parts: [bg], ts: 9 }),
-      makeMessage({ id: 'context:r', role: 'system', parts: [{ type: 'context', usedTokens: 144_000, maxTokens: 200_000, percentage: 72 }], ts: 10 })];
+      makeMessage({ id: 'context:r', role: 'system', parts: [{ type: 'context', usedTokens: 164_000, maxTokens: 200_000, percentage: 82 }], ts: 10 })];
     const { user, client } = renderWithIdx(<><RunningTray sessionId="s1" /><ContextMeter sessionId="s1" /></>, { state: chatState(msgs) });
     await user.click(screen.getByTestId('running-badge'));
     expect(screen.getByTestId('running-badge')).toHaveTextContent('1 running');
@@ -215,7 +215,7 @@ describe('ticket 62 rendering', () => {
     expect(client.calls.find((c) => c.method === 'session.stopTask')?.params).toEqual({ sessionId: 's1', taskId: 'b1' });
     expect(tray.querySelector('[data-task="a2f"]')).toHaveTextContent('4s');
     await user.keyboard('{Escape}');
-    expect(screen.getByTestId('context-meter')).toHaveTextContent('72% context');
+    expect(screen.getByTestId('context-meter')).toHaveTextContent('82% context');
     await user.click(screen.getByTestId('context-meter'));
     await user.click(screen.getByRole('button', { name: 'Compact now' }));
     await act(async () => { await Promise.resolve(); });

@@ -10499,9 +10499,12 @@ export const AGENT_ACTIVITY = {
   subagentTools: ['Agent', 'Task'],
   /** getContextUsage detail after each turn: 'summary' answers from the last response's usage, no extra API calls. */
   contextDetail: 'summary',
-  /** The context meter says "Near limit" (amber) from the first percentage and "Limit reached" (red) only from the second: a full window, never a nearly full one. */
-  contextWarnPercent: 70,
-  contextAlertPercent: 100,
+  /**
+   * The context meter's two steps, equal to `CONTEXT_METER.nearPercent` / `fullPercent` (config-limits.ts; a test keeps them equal):
+   * amber "Close to full" from the first, red "Almost full" from the second. Words come from `contextLevel`, never the plan-limit words.
+   */
+  contextWarnPercent: 80,
+  contextAlertPercent: 95,
   /** Finished tasks the Running tray keeps listing under the running ones. */
   trayRecentFinished: 6,
   /** Hook output / detail kept on a notice (characters). */

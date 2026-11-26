@@ -19,12 +19,13 @@ describe('usageView (IDX-747 P6, IDX-1529: through the desktop limit view)', () 
     expect(usageView({ enabled: true, accounts: [acct('Work', [])] }, NOW)[0]).toMatchObject({ state: 'unknown', windows: [], reportedAt: null });
   });
 
-  it('"limited" only on a standing rejected verdict, never 100% alone (the desktop rule)', () => {
+  it('"limited" on a standing rejected verdict or a reading of a full window (the desktop bar rule, IDX-1534); a chat is still blocked only by the verdict', () => {
     const v = usageView({ enabled: true, accounts: [
       acct('Full', [{ id: 'seven_day', percent: 100 }], NOW),
       acct('Out', [{ id: 'seven_day', percent: 40, status: 'rejected', resetsAt: NOW + 3_600_000 }], NOW),
     ] }, NOW);
-    expect(v.map((a) => [a.label, a.state])).toEqual([['Out', 'limited'], ['Full', 'near']]);
+    expect(v.map((a) => [a.label, a.state])).toEqual([['Full', 'limited'], ['Out', 'limited']]);
+    expect(v.flatMap((a) => a.windows.map((w) => [w.bar.state, w.bar.left, w.bar.figure, w.bar.word]))).toEqual([['reached', 0, '0% left', undefined], ['reached', 0, 'Limit reached', undefined]]); // only the verdict says "Limit reached"
   });
 
   it('a window past its reset shows nothing; the hidden overage windows never show', () => {
@@ -81,7 +82,7 @@ describe('chatLimitView (IDX-1529: a chat shows its OWN account and model)', () 
   });
 
   it('the row gauge is the chat\'s own account, only near or at its limit', () => {
-    expect(chatLimitGauge({ profileId: 'p1' }, usage, NOW)).toBe(95);
+    expect(chatLimitGauge({ profileId: 'p1' }, usage, NOW)).toMatchObject({ state: 'near', left: 5, figure: '5% left', word: 'Running low', pace: undefined });
     expect(chatLimitGauge({ profileId: 'p2', model: 'claude-sonnet-5' }, usage, NOW)).toBeUndefined();
     expect(chatLimitGauge({ profileId: 'nope' }, usage, NOW)).toBeUndefined();
     expect(chatLimitGauge({ profileId: 'p1' }, null, NOW)).toBeUndefined();
@@ -90,5 +91,23 @@ describe('chatLimitView (IDX-1529: a chat shows its OWN account and model)', () 
   it('no reading for the account = nothing shown (never 0%)', () => {
     expect(chatLimitView({ profileId: 'p3' }, usage, NOW)).toBeNull();
     expect(chatLimitView({ profileId: null }, usage, NOW)).toBeNull();
+  });
+});
+
+describe('the bar of every window (IDX-1534)', () => {
+  const bars = (percent: number | undefined) => usageView({ enabled: true, accounts: [acct('A', [{ id: 'seven_day', ...(percent === undefined ? {} : { percent }) }], NOW)] }, NOW)[0]!.windows[0]?.bar;
+  it('9% left: amber, fill 9, "Running low", figure "9% left"; no pace tick on a phone', () => {
+    expect(bars(91)).toEqual({ state: 'near', left: 9, figure: '9% left', word: 'Running low', pace: undefined });
+  });
+  it('55% left is calm: ink, no word; 100% left is a full bar', () => {
+    expect(bars(45)).toMatchObject({ state: 'ok', left: 55, word: undefined });
+    expect(bars(0)).toMatchObject({ state: 'ok', left: 100 });
+  });
+  it('every window of an account gets its own bar, the 5-hour and the week', () => {
+    const v = usageView({ enabled: true, accounts: [acct('A', [{ id: 'five_hour', percent: 12 }, { id: 'seven_day', percent: 88 }], NOW)] }, NOW)[0]!;
+    expect(v.windows.map((w) => w.bar.state)).toEqual(['ok', 'near']);
+  });
+  it('a reading with no share is not a window: no bar and no 0%', () => {
+    expect(bars(undefined)).toBeUndefined();
   });
 });

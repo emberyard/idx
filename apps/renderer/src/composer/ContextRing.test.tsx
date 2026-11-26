@@ -69,12 +69,12 @@ describe('ticket 810: context ring', () => {
   it('ticket 1259 (owner issue 8): the ring stays beside Attach whether or not the header is shown, calm or near full', () => {
     renderWithIdx(<Composer />, { state: chat('claude', 40_000, 1_000_000) });
     expect(screen.getByTestId('context-ring')).toHaveAttribute('data-tone', 'calm');
-    renderWithIdx(<Composer />, { state: chat('claude', 720_000, 1_000_000) });
+    renderWithIdx(<Composer />, { state: chat('claude', 820_000, 1_000_000) });
     expect(screen.getAllByTestId('context-ring').at(-1)).toHaveAttribute('data-tone', 'near');
   });
 
   it('turns amber only near the limit', () => {
-    renderWithIdx(<ContextRing sessionId="s1" />, { state: chat('claude', 720_000, 1_000_000) });
+    renderWithIdx(<ContextRing sessionId="s1" />, { state: chat('claude', 820_000, 1_000_000) });
     expect(screen.getByTestId('context-ring')).toHaveAttribute('data-tone', 'near');
     expect(screen.getByTestId('context-ring').className).toContain('text-attn');
   });

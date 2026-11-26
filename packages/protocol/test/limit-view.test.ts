@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { LIMIT_VIEW } from '../src/config-limits.js';
-import { limitFigureText, limitLeft, limitPercentText, limitResetText, limitSentence, limitUsed, limitView, limitWindowName } from '../src/limit-view.js';
+import { CONTEXT_METER, LIMIT_VIEW } from '../src/config-limits.js';
+import { ACCOUNTS } from '../src/config.js';
+import { contextLevel, limitBar, limitBarOf, limitFigureText, limitLeft, limitPercentText, limitResetText, limitSentence, limitUsed, limitView, limitWindowName } from '../src/limit-view.js';
 import type { AccountUsage } from '../src/schemas/entities.js';
 
 // The Claude account of 26 Nov 2026, 18:47 local, as stored (percents and times only). Claude's own page at that moment:
@@ -79,5 +80,74 @@ describe('one limit view', () => {
     expect(limitWindowName('claude_and_gpt_models_weekly')).toBe('Claude and GPT Models this week');
     expect(limitWindowName('plan_weekly')).toBe('Plan');
     expect(limitWindowName('monthly')).toBe('This month');
+  });
+});
+
+describe('one visual rule for a plan-limit bar', () => {
+  it('the fill is what is LEFT and agrees with the words, for every share the owner saw', () => {
+    const rows = [0, 12, 45, 81, 91, 100].map((used) => limitBar({ percent: used }));
+    expect(rows.map((b) => b.left)).toEqual([100, 88, 55, 19, 9, 0]);
+    expect(rows.map((b) => b.state)).toEqual(['ok', 'ok', 'ok', 'near', 'near', 'reached']);
+    expect(rows.map((b) => b.figure)).toEqual(['100% left', '88% left', '55% left', '19% left', '9% left', '0% left']);
+  });
+
+  it('Low starts at the same line as the warn threshold everywhere else', () => {
+    expect(LIMIT_VIEW.bar.lowLeftPercent).toBe(ACCOUNTS.usage.percent - ACCOUNTS.usage.warnAtPercent);
+    expect(limitBar({ percent: 80 }).state).toBe('near');
+    expect(limitBar({ percent: 79 }).state).toBe('ok');
+  });
+
+  it('exactly one state word per row: Low says "Running low"; Reached says only "Limit reached" (never "Near" beside it)', () => {
+    expect(limitBar({ percent: 91 })).toMatchObject({ word: 'Running low', figure: '9% left' });
+    const out = limitBar({ percent: 100, reached: true });
+    expect(out).toMatchObject({ state: 'reached', left: 0, figure: 'Limit reached', word: undefined });
+    expect([out.figure, out.word].filter(Boolean).join(' ')).not.toMatch(/near|low/i);
+    expect(limitBar({ percent: 30 }).word).toBeUndefined();
+  });
+
+  it('a full reading with no verdict LOOKS reached (red, empty) but keeps "0% left": only the verdict says "Limit reached"', () => {
+    expect(limitBar({ percent: 100 })).toMatchObject({ state: 'reached', left: 0, figure: '0% left', word: undefined });
+  });
+
+  it('Not reported draws no bar (left undefined), never an empty one that reads as 0', () => {
+    expect(limitBar({})).toMatchObject({ state: 'unknown', left: undefined, figure: 'Not reported', pace: undefined });
+  });
+
+  it('an old reading is never painted Low; the verdict alone is Reached at any share', () => {
+    expect(limitBar({ percent: 95, stale: true }).state).toBe('ok');
+    expect(limitBar({ percent: 40, reached: true })).toMatchObject({ state: 'reached', left: 0 });
+  });
+
+  it('the even-pace mark sits where the fill would end at an even pace (left = 100 - elapsed) and says so', () => {
+    const b = limitBar({ percent: 91, evenPace: 70 });
+    expect(b.pace?.left).toBe(30);
+    expect(b.pace?.label).toMatch(/30% would be left/);
+  });
+
+  it('same account, same fill and state, whichever view draws it (Details reads the view, Activity the raw percent)', () => {
+    const v = limitView(dubmate, NOW).tightest!;
+    expect(limitBarOf(v)).toMatchObject(limitBar({ percent: 81 }));
+    const spent = limitView({ accountId: 'a', updatedAt: NOW, windows: [{ id: 'seven_day', percent: 100, resetsAt: at(3, 30, 27) }] }, NOW).tightest!;
+    // A full reading with no verdict LOOKS reached (red, empty) but never claims a refusal: "0% left", and the chat is not blocked.
+    expect(spent).toMatchObject({ state: 'reached', reached: false });
+    expect(limitBarOf(spent)).toMatchObject({ state: 'reached', left: 0, figure: '0% left', word: undefined });
+  });
+});
+
+describe('the context meter fills up and has its own steps', () => {
+  it('ink, then amber from the near line, then red from the full line, with its own words', () => {
+    expect(contextLevel(40).level).toBe('ok');
+    expect(contextLevel(90)).toMatchObject({ level: 'near', word: CONTEXT_METER.copy.near });
+    expect(contextLevel(82).level).toBe('near');
+    expect(contextLevel(97)).toMatchObject({ level: 'full', word: CONTEXT_METER.copy.full });
+    expect(contextLevel(undefined).level).toBe('unknown');
+    // Never the plan-limit words.
+    expect(`${CONTEXT_METER.copy.near} ${CONTEXT_METER.copy.full}`).not.toMatch(/limit|left|low/i);
+  });
+
+  it('AGENT_ACTIVITY follows CONTEXT_METER', async () => {
+    const { AGENT_ACTIVITY } = await import('../src/config.js');
+    expect(AGENT_ACTIVITY.contextWarnPercent).toBe(CONTEXT_METER.nearPercent);
+    expect(AGENT_ACTIVITY.contextAlertPercent).toBe(CONTEXT_METER.fullPercent);
   });
 });

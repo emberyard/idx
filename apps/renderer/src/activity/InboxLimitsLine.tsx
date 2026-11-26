@@ -1,5 +1,5 @@
 import { limitPercentText, limitUsed } from '@idx/protocol/limit-view';
-import { USAGE_ACTIVITY, USAGE_PAGE } from '#config';
+import { LIMIT_VIEW, USAGE_ACTIVITY, USAGE_PAGE } from '#config';
 import { CircleAlert, TriangleAlert } from 'lucide-react';
 import { useMemo } from 'react';
 import { useAccountMeta } from '../accounts/meta';
@@ -7,7 +7,8 @@ import { useNow } from '../lib/useNow';
 import { useActions, useIdx } from '../store/context';
 import { stripAccounts } from '../usage/stripModel';
 import { clockText, worstHeadline } from './limitsModel';
-import { Button } from '../ui';
+import { Button, limitTextTone } from '../ui';
+import { cn } from '../lib/cn';
 
 const L = USAGE_ACTIVITY.page.copy.limits;
 
@@ -28,8 +29,8 @@ export function InboxLimitsLine({ inline = false }: { /** ticket 1259 (pages): d
   const parts = [account.label, `${w.short.toLowerCase()}${w.percent !== undefined ? ` ${limitPercentText(limitUsed(w.percent))}` : ''}`, w.resetsAt === undefined ? L.resetsUnknown : `resets ${clockText(w.resetsAt, now)}`];
   const button = (
       <Button variant="quiet" size="sm" data-testid="inbox-limits-line" data-state={state} onClick={() => actions.openActivity()} className="max-w-full gap-2 tabular-nums">
-        {reached ? <CircleAlert aria-hidden className="size-icon-sm shrink-0 text-danger" /> : <TriangleAlert aria-hidden className="size-icon-sm shrink-0 text-attn" />}
-        <span className={reached ? 'shrink-0 font-medium text-danger-text' : 'shrink-0 font-medium text-attn-text'}>{reached ? L.reached : L.near}</span>
+        {reached ? <CircleAlert aria-hidden className={cn('size-icon-sm shrink-0', limitTextTone(state))} /> : <TriangleAlert aria-hidden className={cn('size-icon-sm shrink-0', limitTextTone(state))} />}
+        <span className={cn('shrink-0 font-medium', limitTextTone(state))}>{reached ? LIMIT_VIEW.copy.reached : LIMIT_VIEW.copy.low}</span>
         <span className="truncate">{parts.join(' · ')}</span>
       </Button>
   );

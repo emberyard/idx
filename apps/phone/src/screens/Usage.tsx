@@ -8,7 +8,7 @@ import { BrandIcon, Header, Section, ago } from '../parts/ui';
 import { loadUsage, useV2, usageRows, type UsageRow } from '../v2';
 import { MacCard } from '../parts/MacCard';
 import { Skeleton } from './Home';
-import { EmptyState, Meter, Notice, RowItem, RowTitle } from '../kit';
+import { EmptyState, LimitRow, Notice, RowItem, RowTitle } from '../kit';
 
 const U = PHONE_REMOTE.v2.usage;
 const MARKS = new Set<string>(['claude', 'gemini', 'grok', 'cursor', 'codex', 'kimi', 'opencode', 'antigravity']);
@@ -34,23 +34,10 @@ function AccountTitle({ profile }: { profile: UsageRow['profile'] }) {
 function Meters({ row }: { row: UsageRow }) {
   return (
     <>
-      {row.meters.map((m) => {
-        // IDX-1529: "reached" is the desktop's standing verdict, never 100% alone; the reset and the age are the desktop's words.
-        const reached = m.reached;
-        const reset = [m.reset, m.age].filter(Boolean).join(' · ');
-        return (
-          <Meter key={m.id} data-testid="usage-meter" percent={m.percent} state={reached ? 'reached' : m.warn ? 'near' : 'ok'} label={`${row.profile.label} ${m.label}`}
-            head={(
-              /* IDX-1256: the percent is the first read; the window's name sits beside it, quieter. */
-              <div className="usage-head" data-state={reached ? 'reached' : m.warn ? 'near' : 'ok'}>
-                <b className="usage-pct">{usageUsedLine(m.percent)}</b>
-                <span className="usage-window">{m.label}</span>
-              </div>
-            )}>
-            {reset ? <Notice as="small" data-testid="usage-reset">{reset}</Notice> : null}
-          </Meter>
-        );
-      })}
+      {row.meters.map((m) => (
+        // IDX-1534: every window is the same row (name, bar, figure and its one word, reset); "reached" is the desktop's standing verdict.
+        <LimitRow key={m.id} data-testid="usage-meter" name={m.label} label={`${row.profile.label} ${m.label}`} bar={m.bar} reset={[m.reset, m.age].filter(Boolean).join(' · ') || undefined} />
+      ))}
     </>
   );
 }
