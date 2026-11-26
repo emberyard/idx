@@ -50,6 +50,19 @@ const NOT_A_LIMIT_COLOUR: Record<string, string> = {
   'chat/BackgroundWork.tsx': 'a background job progress meter',
 };
 
+/**
+ * One window name: a window is named only by the limit view (`limitWindowName`, `limitWindowShort`, `limitWindowIdentity`, or
+ * `windowInfo` in accounts/meta.ts, which reads it). A surface that reads the older label table for words, or spells a window's name
+ * itself, fails here: that is how Activity said "Weekly limit · Fable" beside Details' "Fable this week".
+ */
+const NAME_HOME = 'accounts/meta.ts';
+const OWN_NAME: ReadonlyArray<[RegExp, string]> = [
+  [/usageLimitLabel\([^)]*\)\s*\.\s*(label|short|tooltip|applies)\b/, 'reads a window name from usageLimitLabel (use limitWindowName / windowInfo)'],
+  [/\b(const|let)\s+\w+\s*=\s*usageLimitLabel\(/, 'keeps a usageLimitLabel result (its words are not the one name; use limitWindowIdentity)'],
+  [/\bUSAGE_LIMIT_LABELS\b/, 'spells window names from the old label table (use limitWindowName)'],
+  [/['"`](Weekly limit|5-hour window|Current 5-hour window|This week|Weekly limit · \w+)['"`]/, 'spells a window name itself (use limitWindowName)'],
+];
+
 describe('one limit view', () => {
   it('every limit bar and limit colour comes from the one LimitMeter (fill = what is left)', () => {
     const offenders: string[] = [];
@@ -64,6 +77,17 @@ describe('one limit view', () => {
       if (limitFile && !(rel in NOT_A_LIMIT_COLOUR) && lines.some((l) => OWN_COLOUR.test(l))) offenders.push(`${rel}: picks a limit colour itself (use limitTextTone / limitDotTone)`);
     }
     expect(offenders, 'draw limits with LimitMeter / LimitRow from ui/Meter.tsx').toEqual([]);
+  });
+
+  it('every window is named by the limit view, never by a surface', () => {
+    const offenders: string[] = [];
+    for (const f of files(ROOT)) {
+      const rel = relative(ROOT, f);
+      if (rel === NAME_HOME || rel === 'config.ts') continue;
+      const text = readFileSync(f, 'utf8').split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
+      for (const [re, why] of OWN_NAME) if (re.test(text)) offenders.push(`${rel}: ${why}`);
+    }
+    expect(offenders, 'name windows through @idx/protocol/limit-view').toEqual([]);
   });
 
   it('every allow-listed colour file still exists', () => {

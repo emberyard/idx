@@ -47,7 +47,7 @@ describe('C: a row never shows room the limit bar denies', () => {
     expect(p!.limit.text).toBe(C.limit.limited(null));
     expect(p!.limit.text).toContain('reset time not reported');
     expect(w!.limit).toMatchObject({ tone: 'ok', percentUsed: 39 });
-    expect(w!.limit.text).toBe(C.limit.left(61, 'week', when(now + 50 * HOUR)));
+    expect(w!.limit.text).toBe(C.limit.left(61, 'This week', when(now + 50 * HOUR)));
   });
 
   it('a limited row names the window and its reset when known', () => {

@@ -1,5 +1,5 @@
 import { limitBar, limitFigureText, limitReached, limitUsed } from '@idx/protocol/limit-view';
-import { ACCOUNTS, ANTIGRAVITY, UNITS, usageLimitLabel, type AccountKindId } from '#config';
+import { ACCOUNTS, ANTIGRAVITY, UNITS, type AccountKindId } from '#config';
 import { brandIconForAccountKind, type BrandIconId } from '@idx/protocol/brand-icons';
 import { BrandIcon } from '../ui/BrandIcon';
 import { DollarSign } from 'lucide-react';
@@ -42,7 +42,7 @@ export function UsageMeter({ usage, className, asOf = false }: { usage: AccountU
   const now = Date.now();
   const rows = (usage?.windows ?? []).filter((w) => (w.percent !== undefined || w.left !== undefined) && (w.resetsAt === undefined || w.resetsAt > now));
   const rank = (id: string, resetsAt?: number): number => {
-    const role = usageLimitLabel(id, resetsAt).role;
+    const role = windowInfo(id, resetsAt).role;
     return role === 'weekly' ? 0 : role === 'session' ? 1 : 2;
   };
   rows.sort((a, b) => rank(a.id, a.resetsAt) - rank(b.id, b.resetsAt));

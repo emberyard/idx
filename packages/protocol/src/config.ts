@@ -15297,12 +15297,12 @@ export const MODEL_SWITCHER = {
      * A pay-per-use account: "Pay per use". Nothing known: no line. A mark only for a state that matters (near the limit, at the limit).
      */
     limit: {
-      left: (pct: number, span: string, when: string | null) => `${pct}% of ${span} left${when ? ` \u00B7 resets ${when}` : ''}`,
+      /** `window` is the window's one name from the limit view ("This week", "5-hour window", "Fable this week"). */
+      left: (pct: number, window: string, when: string | null) => `${window}: ${pct}% left${when ? ` \u00B7 resets ${when}` : ''}`,
       /** IDX-1340: the window by name ("Weekly limit reached"), and the reset or that none was reported. */
       limited: (when: string | null, window?: string) => `${window ? `${window} limit reached` : 'Limit reached'} \u00B7 ${when ? `resets ${when}` : 'reset time not reported'}`,
       limitedNoTime: 'Limit reached \u00B7 reset time not reported',
       payPerUse: 'Pay per use',
-      spans: { weekly: 'week', session: '5 hours', monthly: 'month' } as Readonly<Record<string, string>>,
     },
     /** Shown once above an agent's models when it cannot take this chat, with the way to fix it when there is one. */
     blockedFix: 'Open its account settings',

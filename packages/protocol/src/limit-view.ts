@@ -149,6 +149,15 @@ export function limitWindowName(id: string, resetsAt?: number): string {
   return usageLimitLabel(id, resetsAt).label;
 }
 
+/**
+ * Everything a surface shows about a window's identity: its name (the vendor's, `limitWindowName`), its short form, its role, the raw id
+ * for hover and who a credit applies to. Every surface names a window through this; none reads `usageLimitLabel` for words.
+ */
+export function limitWindowIdentity(id: string, resetsAt?: number): { name: string; short: string; role: UsageLimitRole; tooltip: string; applies?: string } {
+  const l = usageLimitLabel(id, resetsAt);
+  return { name: limitWindowName(id, resetsAt), short: l.short, role: l.role, tooltip: l.tooltip, ...(l.applies ? { applies: l.applies } : {}) };
+}
+
 const PLAN_ROLES = new Set<UsageLimitRole>(['weekly', 'session']);
 const ROLE_RANK: Record<UsageLimitRole, number> = { session: 0, weekly: 1, cloud: 2, usage: 3, api: 4, other: 5 };
 

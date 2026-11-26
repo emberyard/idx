@@ -1,7 +1,7 @@
-import { limitBar, limitLeft, limitUsed } from '@idx/protocol/limit-view';
+import { limitBar, limitLeft, limitUsed, limitWindowName } from '@idx/protocol/limit-view';
 import {
   ACCOUNTS, AGENT_CHOICE_LABEL, agentAccountName, CHAT_FORK, LIMIT_REACHED, CHAT_OPTIONS, DEFAULT_PERMISSION_MODE, DSH_CLI, MODELS, MODEL_SWITCHER, PERMISSION_MODES,
-  agyPermissionModes, codexPermissionModes, usageLimitLabel, cursorPermissionModes, geminiPermissionModes, grokPermissionModes, kimiPermissionModes,
+  agyPermissionModes, codexPermissionModes, cursorPermissionModes, geminiPermissionModes, grokPermissionModes, kimiPermissionModes,
   opencodePermissionModes, permissionModeInfo, type AgentChoice,
 } from '#config';
 import type { AccountUsage, Message, ModelInfo, PermissionMode, Profile, Session } from '../../host/rpc';
@@ -47,9 +47,7 @@ export function limitState(account: Pick<Profile, 'kind' | 'provider'>, usage: A
   const top = topWindow(usage, now);
   if (!top || top.percent === undefined) return { tone: 'none', text: '', unread: true };
   const used = limitUsed(top.percent)!;
-  const role = usageLimitLabel(top.id, top.resetsAt).role;
-  const span = C.limit.spans[top.id === 'monthly' ? 'monthly' : role] ?? C.limit.spans.weekly!;
-  const text = C.limit.left(limitLeft(used)!, span, top.resetsAt !== undefined ? when(top.resetsAt) : null);
+  const text = C.limit.left(limitLeft(used)!, limitWindowName(top.id, top.resetsAt), top.resetsAt !== undefined ? when(top.resetsAt) : null);
   return { tone: limitBar({ percent: used, warning: top.status === 'allowed_warning' }).state === 'ok' ? 'ok' : 'near', text, percentUsed: used };
 }
 
