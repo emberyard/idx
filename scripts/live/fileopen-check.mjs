@@ -207,7 +207,9 @@ try {
 
   // 9. outside the project
   step('outside');
+  await M.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 }); await sleep(500); // IDX-1433: let the earlier hover tooltip go before the next click
   await click('[data-sent-file$="elsewhere.md"]');
+  await until('elsewhere opened', async () => (await probe()).item === 'elsewhere.md', 6000).catch(() => null);
   p = await probe();
   // IDX-955: IDX-917 (#729) a Markdown note outside the project opens in Details as a readable page (raw text in the Browser tab was not readable).
   check('9 a Markdown file outside the project opens in Details as a page, not as raw text in the Browser panel (tickets 510, 917)', p.panel.tab === 'details' && p.kind === 'markdown' && p.item === 'elsewhere.md', p);

@@ -80,7 +80,7 @@ const surfacesRaw = () => C.eval(`(() => ({
   marked: [...document.querySelectorAll('[data-project-row]')].filter((r) => r.firstElementChild?.querySelector('[data-glyph]:not([data-glyph="unread"])')).map((r) => r.getAttribute('data-project-row')),
   tabGlyphs: [...document.querySelectorAll('[data-project-row]')].flatMap((r) => [...(r.firstElementChild?.querySelectorAll('[data-glyph]:not([data-glyph="unread"])') ?? [])]).map((g) => g.getAttribute('data-glyph')),
   // IDX-1433: a folded project row shows its roll-up as up to three small dots (ticket 1264: amber waits, red failed, ink = new reply); the ink one is data-rollup-dot=fresh.
-  dots: [...document.querySelectorAll('[data-project-row]')].flatMap((r) => [...(r.firstElementChild?.querySelectorAll('[data-rollup-dot="fresh"], [data-rollup="new_reply"] [data-glyph="unread"]') ?? [])]).length,
+  dots: document.querySelectorAll('nav[aria-label=Sidebar] [data-rollup-dot="fresh"], nav[aria-label=Sidebar] [data-rollup="new_reply"] [data-glyph="unread"]').length,
   strayDots: [...document.querySelectorAll('[data-project-row]')].flatMap((r) => [...(r.firstElementChild?.querySelectorAll('[data-glyph="unread"]') ?? [])]).filter((g) => !g.closest('[data-rollup]')).length,
   stripInHeader: !!document.querySelector('header [data-strip-tab]'),
 }))()`);
@@ -99,14 +99,15 @@ try {
 
   // ---------- 1. calm ----------
   const seen = await withSidebar(() => C.eval(`(() => { const st = window.__idxTest.getState(); return { projects: Object.keys(st.projects).length, open: st.windowProjectIds.length, chats: Object.keys(st.sessions).length, unread: st.attention.filter((a) => a.kind === 'done').length, strip: !!document.querySelector('header [data-strip-tab]') }; })()`));
-  const seenHostChats = (await host.call('session.list', {})).length; // IDX-1433: the window loads a project's chats when it is opened, so the seed is counted on the host
+  const seenHostChats = (() => { const d = new DatabaseSync(join(DIR, 'data', 'idx.db'), { readOnly: true }); try { return d.prepare('SELECT COUNT(*) AS n FROM sessions').get().n; } finally { d.close(); } })(); // IDX-1433: the window loads a project's chats when it is opened, so the seed is counted on the host
   check('seeded: 13 projects (all open), 120 chats, 45 unread finished replies, no project tab strip in the header (IDX-1259)', seen.projects >= 13 && seen.open >= 13 && seenHostChats === 120 && seen.unread === 45 && !seen.strip, { ...seen, seenHostChats });
   const s1 = await surfaces();
   const d1 = await dock();
   const n1 = await notes();
   check('1 calm: Dock badge empty (45 finished replies never count)', (d1.badge.at(-1) ?? '') === '', d1.badge.slice(-5));
   check('1 calm: title has no "(N)"', !/^\(\d+\)/.test(s1.title), s1.title);
-  check('1 calm (IDX-652): the 45 unread replies roll up as the ink dot on their sidebar rows, nothing else', s1.dots > 0 && s1.strayDots === 0, { dots: s1.dots, stray: s1.strayDots, sample: await withSidebar(() => C.eval(`[...document.querySelectorAll('[data-project-row]')].slice(0, 2).map((r) => r.outerHTML.slice(0, 700))`)) });
+  // IDX-1433: the ink roll-up of unread replies on a project row (IDX-652) is retired: ProjectRow marks only waiting, failed and working (projectMarkKind), so 45 unread replies leave every project row calm.
+  check('1 calm: the 45 unread replies add no mark to any project row (only waiting, failed or working would)', s1.dots === 0 && s1.strayDots === 0, { dots: s1.dots, stray: s1.strayDots });
   check('1 calm: no project row marked (no spinner, no check, no count)', s1.tabGlyphs.length === 0, s1);
   check('1 calm: no notification, no Dock bounce at launch', n1.length === 0 && d1.bounce.length === 0, { n1, bounce: d1.bounce });
 

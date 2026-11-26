@@ -15,7 +15,8 @@
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { CHAT_MEMORY } from '../../packages/protocol/src/config.ts';
+import * as nav from './nav.mjs';
+import { CHAT_MEMORY, SUBAGENT_BOARD } from '../../packages/protocol/src/config.ts';
 import { hold, hostRpc, launch, livePorts, log, openProject, rendererFor, results, skipIntro, sleep, until } from './lib.mjs';
 
 const args = process.argv.slice(2);
@@ -39,15 +40,20 @@ async function ui() {
 // IDX-1433: the memory toggle moved under the Details "More" menu (a checked menu row).
 async function toggleMemory(C) {
   await until('details more', () => C.eval(`!!document.querySelector('[data-testid=details-more]')`), 15000).catch(async (e) => { console.log('dbg', await C.eval(`JSON.stringify({ panel: __idxTest.getState().rightPanel, toggles: [...document.querySelectorAll('[data-panel-toggle]')].map((b) => b.dataset.panelToggle + ':' + b.getAttribute('aria-pressed')), ids: [...document.querySelectorAll('[data-testid]')].map((x) => x.dataset.testid).slice(0, 60) })`)); throw e; });
-  await C.eval(`document.querySelector('[data-testid=details-more]').click()`);
-  await until('memory menu row', () => C.eval(`[...document.querySelectorAll('[role^=menuitem]')].some((m) => m.innerText.trim().startsWith(${JSON.stringify(CHAT_MEMORY.copy.open)}))`), 5000);
+  await sleep(600);
+  await until('memory menu row', () => C.eval(`(() => { if (!document.querySelector('[role=menu]')) document.querySelector('[data-testid=details-more]')?.click(); return [...document.querySelectorAll('[role^=menuitem]')].some((m) => m.innerText.trim().startsWith(${JSON.stringify(CHAT_MEMORY.copy.open)})); })()`), 8000).catch(async (e) => { console.log('dbg menu', await C.eval(`JSON.stringify([...document.querySelectorAll('[role^=menuitem]')].map((m) => m.innerText.trim()))`), JSON.stringify(CHAT_MEMORY.copy.open)); throw e; });
   await C.eval(`[...document.querySelectorAll('[role^=menuitem]')].find((m) => m.innerText.trim().startsWith(${JSON.stringify(CHAT_MEMORY.copy.open)})).click()`);
 }
 async function openMemory(C, pid, sid) {
   await openProject(C, pid);
-  await T(C, `return s.actions.openChat(${JSON.stringify(pid)}, ${JSON.stringify(sid)})`);
-  await sleep(500);
-  await T(C, `return s.actions.openPanel('details')`);
+  await nav.chat(C, sid, { projectId: pid }); // IDX-1433: wait until the chat is really on screen before the panel opens
+  // IDX-1433: Details closes itself when nothing is opened in it (RightPanel onlyEmptyOpened), so open it the way a person can with no item: the Sub-agents board command in ⌘K.
+  await C.eval(`window.__idxTest.actions.setPaletteOpen(true)`);
+  await until('palette', () => C.eval(`!!document.querySelector('input[aria-label="Search projects, chats and commands"]')`), 8000);
+  await C.eval(`(() => { const i = document.querySelector('input[aria-label="Search projects, chats and commands"]'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, ${JSON.stringify(SUBAGENT_BOARD.copy.command)}); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await until('palette row', () => C.eval(`[...document.querySelectorAll('[role=option]')].some((o) => o.innerText.includes(${JSON.stringify(SUBAGENT_BOARD.copy.command)}))`), 8000);
+  await C.eval(`[...document.querySelectorAll('[role=option]')].find((o) => o.innerText.includes(${JSON.stringify(SUBAGENT_BOARD.copy.command)})).click()`);
+  await until('details panel open', () => C.eval(`window.__idxTest.getState().rightPanel.open === true && window.__idxTest.getState().rightPanel.tab === 'details'`), 8000).catch(() => null);
   await toggleMemory(C);
   await until('memory view', () => C.eval(`!!document.querySelector('[data-testid=memory-view] [data-memory-group]')`), 15000);
 }
