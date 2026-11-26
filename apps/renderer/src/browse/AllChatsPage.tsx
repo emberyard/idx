@@ -396,7 +396,7 @@ function AllChatsBody({ startProject, back }: { startProject: string | null; bac
       <header className="flex flex-wrap items-end gap-x-4 gap-y-1">
         <h1 className="page-title text-foreground">{C.title}</h1>
         <p data-testid="all-chats-summary" className="pb-1 type-meta text-muted-foreground">{summary}</p>
-        {/* IDX-1497: chats run in a terminal or another app are on Projects ▸ Past chats; one quiet way there from the page people look on. */}
+        {/* ticket 1497: chats run in a terminal or another app are on Projects ▸ Past chats; one quiet way there from the page people look on. */}
         <Tooltip label={RECALL.page.paletteHint}>
           <Button size="sm" variant="quiet" data-testid="all-chats-past" className="ml-auto" onClick={() => actions.openProjects('past')}>{C.pastChats}</Button>
         </Tooltip>
