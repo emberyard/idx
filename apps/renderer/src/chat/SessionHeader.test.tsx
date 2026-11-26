@@ -12,7 +12,7 @@ import { placeMenu } from '../shell/placeMenu';
 import { findMenuEntry } from '../ui';
 import { useHeaderSlot } from '../shell/headerSlot';
 import { headerChatTitle } from '../sidebar/displayedTitle';
-import { SessionHeader } from './SessionHeader';
+import { SessionHeader, titleTailStart } from './SessionHeader';
 import { ChatWidthButton } from './ChatWidthMenu';
 import { tipOf } from '../test/tooltip';
 
@@ -427,7 +427,8 @@ describe('IDX-1183 (R2A2): a long title ends in an ellipsis and carries its full
       // IDX-1207: cut in the middle (head ellipsized, the last characters kept); the hover title is the whole title.
       const cell = within(header).getByRole('button', { name: /^Rename chat/ }).querySelector('[data-middle-title]')!;
       expect(cell.textContent).toBe(long);
-      expect(cell.lastElementChild?.textContent).toBe(long.slice(-HEADER_TITLE.tailChars));
+      // IDX-1467: the kept tail starts at a word ("application"), never mid-word.
+      expect(cell.lastElementChild?.textContent).toBe('application');
       expect(cell).toHaveAttribute('title', long);
       expect(within(header).getByTestId('chat-status-pill')).toHaveClass('shrink-0');
     } finally {
@@ -488,13 +489,30 @@ describe('the header names the chat at every width', () => {
   });
 });
 
+describe('IDX-1467: the header title tail starts at a word', () => {
+  it('never cuts the kept tail inside a word', () => {
+    const tail = (t: string) => t.slice(titleTailStart(t));
+    expect(tail('Sidebar shows a chat twice after rename')).toBe('after rename');
+    expect(tail('Fix the upload retry that loops forever in Safari')).toBe('in Safari');
+    expect(tail('Make the checkout total match everywhere')).toBe('everywhere');
+    // the word it cut is longer than tailMaxChars: the tail starts at the next word instead
+    expect(tail('Rename supercalifragilisticexpialidocious now')).toBe('now');
+    // one unbroken word: the plain tail
+    const word = 'AVeryLongUnbrokenTitleWithoutAnySpaces';
+    expect(tail(word)).toBe(word.slice(-HEADER_TITLE.tailChars));
+    // a cut that already falls on a space keeps the plain tail
+    expect(tail('abcdefgh abcdefgh')).toBe('abcdefgh');
+    for (const t of ['Sidebar shows a chat twice after rename', 'Fix the upload retry that loops forever in Safari']) expect(tail(t).length).toBeLessThanOrEqual(HEADER_TITLE.tailMaxChars);
+  });
+});
+
 describe('IDX-1207: the header title never collapses', () => {
   it('a long title keeps a 12-character floor and is cut in the middle; a short one is its own width', () => {
     const long = makeSession({ ...s1, title: 'Fix the upload retry that loops forever in Safari' });
     const { unmount } = renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: long } } });
     const title = screen.getByTestId('header-title');
     expect(title.parentElement).toHaveClass('min-w-header-title');
-    expect(title.querySelector('[data-middle-title]')?.lastElementChild?.textContent).toBe('n Safari');
+    expect(title.querySelector('[data-middle-title]')?.lastElementChild?.textContent).toBe('in Safari');
     unmount();
     renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: makeSession({ ...s1, title: 'Short one' }) } } });
     expect(screen.getByTestId('header-title').parentElement).not.toHaveClass('min-w-header-title');
