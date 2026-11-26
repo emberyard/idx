@@ -227,13 +227,15 @@ export function openFolder(actions: { showFolderInPanel(projectId: string, path:
 /**
  * ticket 1331: the right-click menu of a link to a file or folder, the same four names as a web link's: Open here, Open outside,
  * Copy path, Reveal in Finder. `here` is absent for a folder the Files pane cannot show (outside the project).
+ * `withLine` is the link's `path:12` (or `path:12:5`) when it carries a line: Copy path:line follows Copy path, as in the shared file menu.
  */
-export function pathLinkMenu(abs: string, here: (() => void) | undefined, outside: () => void): MenuEntry[] {
+export function pathLinkMenu(abs: string, here: (() => void) | undefined, outside: () => void, withLine?: string): MenuEntry[] {
   return [
     ...(here ? [{ kind: 'item' as const, id: 'link-open-here', label: CHAT_LINKS.openInPanel, icon: PanelRight, onSelect: here }] : []),
     { kind: 'item', id: 'link-open-outside', label: CHAT_LINKS.openInBrowser, icon: ExternalLink, onSelect: outside },
     { kind: 'separator', id: 'link-sep' },
     { kind: 'item', id: 'link-copy-path', label: CHAT_LINKS.copyPath, icon: Copy, onSelect: () => { void copyText(abs, 'Path'); } },
+    ...(withLine !== undefined && withLine !== abs ? [{ kind: 'item' as const, id: 'link-copy-path-line', label: FILE_OPEN.copy.copyPathLine, icon: Copy, onSelect: () => { void copyText(withLine, 'Path'); } }] : []),
     { kind: 'item', id: 'link-reveal', label: CHAT_LINKS.revealInFinder, icon: FolderOpen, onSelect: () => { void preload().revealInFinder(abs); } },
   ];
 }
@@ -260,7 +262,7 @@ export function FileLink({ path, children }: { path: string; verify?: boolean; a
   const clickHere = dir ? links.showsFolder(r.abs) : primary === 'idx';
   const entries = dir
     ? pathLinkMenu(r.abs, links.showsFolder(r.abs) ? () => { links.openFolder(r.abs); } : undefined, () => { links.openFolder(r.abs, { outside: true }); })
-    : pathLinkMenu(r.abs, () => { links.openFile(target, { way: 'idx' }); }, () => { links.openFile(target, { way: 'editor' }); });
+    : pathLinkMenu(r.abs, () => { links.openFile(target, { way: 'idx' }); }, () => { links.openFile(target, { way: 'editor' }); }, target);
   const other = clickHere || !dir ? { label: clickHere ? CHAT_LINKS.openInBrowser : CHAT_LINKS.openInPanel, outside: clickHere, onOpen: () => open(true, 'mouse') } : null;
   return (
     <>

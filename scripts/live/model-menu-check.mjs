@@ -47,6 +47,8 @@ const menu = () => M.eval(`(() => {
 })()`);
 const chip = (which) => M.eval(`(() => { const b = document.querySelector('[data-picker=${which}]'); if (!b) return null; const r = b.getBoundingClientRect(); return { label: b.getAttribute('aria-label'), l: r.left, r: r.right, focused: document.activeElement === b }; })()`);
 const openMenu = async (which) => { await M.eval(`document.querySelector('[data-picker=${which}]')?.click()`); return until(`${which} menu`, menu, 5000); };
+// IDX-1433 (ticket 1379, #1335): the tray opens on a few models (COMPACT_MAX) with an "All <agent> models" button; the older rows are in the expanded list.
+const expandAll = async () => { await M.eval(`document.querySelector('[data-model-tray] [data-switch-all]')?.click()`); await sleep(250); return menu(); };
 const close = async () => { await key('Escape', 'Escape', 27); await until('menu closed', async () => (await menu()) === null, 4000).catch(() => null); };
 const snap = async (name) => {
   // A picture of the open menu and its chip, clipped (a full 3840x2160 capture of a hidden window timed out under load); never fails the run.
@@ -104,9 +106,14 @@ try {
     const m = await openMenu('model');
     const live = m.rows.filter((r) => !r.disabled);
     check(`${size.name}: search field is the first item in the model menu`, /^Search models/.test(m.search?.ph ?? '') && m.search?.first === true, m.search);
-    check(`${size.name}: one list, newest first, no More models row, older rows still there`, m.labels.includes('Latest') && !live.some((r) => /^More models/.test(r.text)) && live.some((r) => /^fake-pro-5(?![\d.-])/.test(r.text)) && live.some((r) => /^fake-pro-3(?![\d.-])/.test(r.text)), live.map((r) => r.text.slice(0, 40)));
+    // The compact opening view lists the newest models first (fake-pro-5 before any older one) and offers "All models"; there is no More models row.
+    const firstFive = live.findIndex((r) => /^fake-pro-5(?![\d.-])/.test(r.text));
+    check(`${size.name}: opening view: newest first, an All models button, no More models row`, firstFive >= 0 && !live.some((r) => /^fake-pro-3(?![\d.-])/.test(r.text) && live.indexOf(r) < firstFive) && !live.some((r) => /^More models/.test(r.text)) && await M.eval(`!!document.querySelector('[data-model-tray] [data-switch-all]')`), live.map((r) => r.text.slice(0, 40)));
+    const full = await expandAll();
+    const fullLive = full.rows.filter((r) => !r.disabled);
+    check(`${size.name}: All models: one list, older rows still there, no More models row`, fullLive.some((r) => /^fake-pro-5(?![\d.-])/.test(r.text)) && fullLive.some((r) => /^fake-pro-3(?![\d.-])/.test(r.text)) && !fullLive.some((r) => /^More models/.test(r.text)), fullLive.map((r) => r.text.slice(0, 40)));
     // The row stays the model's own id. A missing CLI description is left blank (nothing invented, including the old "no description from Claude" line).
-    check(`${size.name}: a model with no CLI description stays the id, with nothing invented`, live.some((r) => /^fake-pro-5$/.test(r.text.trim())) && !live.some((r) => /no description from/.test(r.text)), live.find((r) => /^fake-pro-5/.test(r.text)));
+    check(`${size.name}: a model with no CLI description stays the id, with nothing invented`, fullLive.some((r) => /^fake-pro-5$/.test(r.text.trim())) && !fullLive.some((r) => /no description from/.test(r.text)), fullLive.find((r) => /^fake-pro-5/.test(r.text)));
     check(`${size.name}: the menu is inside the window and over its chip`, inside(m, c), { box: m.box, chip: c, vw: m.vw, vh: m.vh });
     await snap(`model-menu-latest-${size.name}.png`);
     await M.eval(`document.querySelector('[data-model-search]').focus()`);
@@ -161,7 +168,7 @@ try {
   await openMenu('model');
   await M.eval(`(() => { const s = document.querySelector('[data-model-search]'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(s, 'fake-pro-4'); s.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   await sleep(300);
-  await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitemcheckbox]')].find((e) => /^fake-pro-4(?![\\d.-])/.test(e.innerText))?.click()`);
+  await M.eval(`[...document.querySelectorAll('[data-model-tray] [role=option]')].find((e) => /^fake-pro-4(?![\\d.-])/.test(e.innerText))?.click()`);
   const picked = await until('model stored', async () => { const s = await host.call('session.get', { id: 'chat-auto' }).catch(() => null); return s?.model === 'fake-pro-4' ? s : (await M.eval(`window.__idxTest.getState().sessions['chat-auto']?.model`)) === 'fake-pro-4'; }, 10000).catch(() => false);
   check('picking a filtered older model sets the chat\'s model', !!picked && (await chip('model'))?.label === 'Model: fake-pro-4', await chip('model'));
 
@@ -171,7 +178,8 @@ try {
   await until('window ready again', () => M.eval(`!!window.__idxTest && !!document.querySelector('[data-home-page], [data-projects-page], [data-placement]')`), LAUNCH_MS);
   await openProject(M, proj.id);
   await openChat('chat-auto');
-  const flat = await openMenu('model');
+  await openMenu('model');
+  const flat = await expandAll();
   check('Latest models first Off: one flat list, search still there, no More row, older rows in place', !flat.labels.includes('Latest') && /^Search models/.test(flat.search?.ph ?? '') && !flat.rows.some((r) => /^More models/.test(r.text)) && flat.rows.some((r) => /^fake-pro-3(?![\d.-])/.test(r.text)), { labels: flat.labels, n: flat.rows.length });
   await close();
 } catch (err) {
