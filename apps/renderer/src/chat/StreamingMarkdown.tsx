@@ -1,7 +1,7 @@
 import { memo, useMemo, useRef } from 'react';
 import type { StreamGrowth } from './streamBlocks';
 import { LazyMarkdown } from './LazyMarkdown';
-import { splitStreamBlocks } from './streamBlocks';
+import { hidePartialLink, splitStreamBlocks } from './streamBlocks';
 
 /** A finished block: parsed once, then skipped by memo while later blocks stream in. */
 const Block = memo(function Block({ text }: { text: string }) {
@@ -29,7 +29,7 @@ export function StreamingMarkdown({ text }: { text: string }) {
     ? <CodeShell key={slot} lang={fence.lang} code={fence.code} />
     : tailInFence
       ? <pre key={slot} data-block className="overflow-x-auto whitespace-pre rounded-lg bg-well p-3 type-code text-well-foreground">{tail}</pre>
-      : <Block key={slot} text={tail} />;
+      : <Block key={slot} text={hidePartialLink(tail)} />;
   // One keyed list (keys only match within the same list): the tail and the block it becomes are the same child.
   // The caret is out of flow (absolute, a hairline). It adds no line box, so a streamed token never moves the rows around it.
   // It does not blink. When the answer row replaces this one, the caret is cut with it (no exit delay on the swap).
