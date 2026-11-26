@@ -27,6 +27,8 @@ import { projectRelative } from '../chat/paths';
 import { EMPTY_MESSAGES } from '../store/store';
 import { applyRootChanges, splitChanges } from './filesRefresh';
 import type { FileList, FsChange } from '../host/rpc';
+import { usePaneStore } from '../panes/paneStore';
+import { treeWant } from './filesFit';
 
 export function FilesView({ projectId }: { projectId: string }) {
   useEditor(); // loads the installed editors, so the file menu names the right one the first time it opens
@@ -227,6 +229,27 @@ export function FilesView({ projectId }: { projectId: string }) {
     mo.observe(el, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-expanded'] });
     return () => mo.disconnect();
   }, [filtering, tree.data, previewOnly]);
+  // While the tree is all Files shows, the panel needs only the tree's width: report it (it only grows while shown, so opening a folder
+  // never makes the chat jump back and forth). A file open, the split layout or leaving the panel hands the width back to the default.
+  useEffect(() => {
+    const store = usePaneStore.getState();
+    const el = treeBox.current;
+    const panel = el?.closest('aside');
+    if (!treeOnly || !el || !panel) { store.setFilesWant(null); return undefined; }
+    if (filtering) return undefined;
+    let most = 0;
+    const measure = () => {
+      const want = treeWant(el, panel);
+      if (want === null || want <= most) return;
+      most = want;
+      store.setFilesWant(want);
+    };
+    measure();
+    const mo = new MutationObserver(measure);
+    mo.observe(el, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-expanded'] });
+    return () => mo.disconnect();
+  }, [treeOnly, filtering, tree.data]);
+  useEffect(() => () => usePaneStore.getState().setFilesWant(null), []);
   const expandFolders = () => {
     const el = treeBox.current;
     if (el) foldMemory.setMany(foldScope, [...el.querySelectorAll<HTMLElement>('[role=treeitem][aria-expanded=false]')].map((d) => d.dataset.path ?? '').filter(Boolean), true);

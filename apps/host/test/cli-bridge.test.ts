@@ -206,6 +206,16 @@ describe('IDX-932 CLI control surface (host side)', () => {
       expect(((await ok(r.bridge.call('idx_chats_list', {}))).chats as Array<{ title?: string }>)[0]?.title).toBe('Fix the login bug');
     });
 
+    it('IDX-1497 idx_chats_list and idx_chat_status: every chat carries a Markdown link that opens it; the title is its text only with "Chat titles and text"', async () => {
+      r.settings.set({ mcpReadChats: false });
+      const off = (await ok(r.bridge.call('idx_chats_list', {}))).chats as Array<{ id: string; link?: string }>;
+      expect(off.map((x) => x.link)).toEqual(['[Open chat](idx://chat/s1)', '[Open chat](idx://chat/s2)', '[Open chat](idx://chat/s3)']);
+      on(r, 'chatText');
+      const shown = (await ok(r.bridge.call('idx_chats_list', {}))).chats as Array<{ id: string; link?: string }>;
+      expect(shown[0]?.link).toBe('[Fix the login bug](idx://chat/s1)');
+      expect((await ok(r.bridge.call('idx_chat_status', { chatId: 's1' }))).link).toBe('[Fix the login bug](idx://chat/s1)');
+    });
+
     it('idx_chat_status: approvals waiting, last error; unknown chat is not_found', async () => {
       const d = await ok(r.bridge.call('idx_chat_status', { chatId: 's1' }));
       expect(d).toMatchObject({ id: 's1', state: 'needs_you', needs: 'approve', approvalsWaiting: 1, questionsWaiting: 0, lastError: null });
@@ -228,7 +238,7 @@ describe('IDX-932 CLI control surface (host side)', () => {
       expect(a.accounts).toEqual([expect.objectContaining({ id: 'personal', label: 'Personal', cli: 'claude', billedPerToken: false, signedIn: 'signed-in', usage: [{ window: 'week', percent: 40, resetsAt: null, status: null }] })]);
       expect(JSON.stringify(a)).not.toContain('ANTHROPIC_API_KEY');
       expect(JSON.stringify(a)).not.toContain('SECRET');
-      expect(await ok(r.bridge.call('idx_alerts_get', {}))).toMatchObject({ mac: { notifyAttention: true, notifySound: false }, phones: [{ deviceId: 'ph1', enabled: true }] });
+      expect(await ok(r.bridge.call('idx_alerts_get', {}))).toMatchObject({ mac: { notifyAttention: true, notifySound: false, notifyFinished: false }, phones: [{ deviceId: 'ph1', enabled: true }] });
     });
 
     it('idx_approvals_list: what is waiting; what it asks only with "Chat titles and text", and secrets in it are masked', async () => {

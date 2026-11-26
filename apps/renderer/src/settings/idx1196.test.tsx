@@ -81,8 +81,8 @@ describe('IDX-1196 nested host writes', () => {
 
   it('a failed reset says so and leaves the switch as it was', async () => {
     const client = createFakeHost({
-      // notifyFinished defaults on, so the saved value is off: the row shows Reset.
-      'settings.get': () => ({ sandboxCleanupDays: 0, notifyFinished: false }),
+      // notifyFinished defaults off, so the saved value is on: the row shows Reset.
+      'settings.get': () => ({ sandboxCleanupDays: 0, notifyFinished: true }),
       'settings.reset': () => { throw new Error('nope'); },
     } as never);
     const { user } = renderWithIdx(<HostSettingsProvider><SwitchRow k="notifyFinished" /></HostSettingsProvider>, { client });
@@ -91,7 +91,7 @@ describe('IDX-1196 nested host writes', () => {
     await user.click(screen.getByTestId('setting-reset'));
     await waitFor(() => expect(useToasts.getState().items.map((t) => t.title)).toContain("Setting wasn't reset"));
     expect(useToasts.getState().items.map((t) => t.title)).not.toContain('Reset Notify when a chat finishes');
-    expect(sw).not.toBeChecked();
+    expect(sw).toBeChecked();
   });
 });
 

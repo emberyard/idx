@@ -14,6 +14,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import * as nav from './nav.mjs';
 import { hostRpc, launch, log, rendererFor, results, sleep, step, until, openAllProjects, livePorts, settleTarget } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-fileopen-'));
@@ -103,18 +104,15 @@ try {
   first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   M = await rendererFor(PORTS, first.id);
   await openAllProjects(M);
-  await until('sidebar', () => M.eval(`document.querySelectorAll('[data-chat-row]').length >= 1 || document.querySelectorAll('[data-project-row]').length >= 1`));
   // The editor is the macOS default app: its open is stubbed and recorded (nothing real launches).
   await M.eval(`localStorage.setItem('idx.prefs', JSON.stringify({ editor: 'default' })); location.reload()`);
   M = await rendererFor(PORTS, first.id);
-  await until('sidebar again', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`));
+  await openAllProjects(M); // IDX-1433: the sidebar project rows are not the signal any more
   await setBounds(1600, 1000);
   await M.eval(`document.documentElement.dataset.theme = 'light'`);
   const shot = async (name) => { await M.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 2, mobile: false }); await sleep(300); await M.shot(join(OUT, `${name}.png`)); };
   const openChat = async () => {
-    await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
-    await sleep(500);
-    await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /File open check/i.test(b.innerText))?.click()`);
+    await nav.chat(M, 'chat-f', { projectId: proj.id }); // IDX-1433: through the store, not sidebar rows
     await until('chat open', () => M.eval(`document.querySelector('[role=log]')?.innerText.includes('Make the files')`));
     await until('files card', () => M.eval(`!!document.querySelector('[data-sent-files]')`), 15000).catch(async () => {
       await M.eval(`[...document.querySelectorAll('[role=log] button')].find((b) => /worked|tool|step|file/i.test(b.innerText))?.click()`); await sleep(500);
@@ -152,7 +150,7 @@ try {
   step('html');
   await click('[data-sent-file$="page.html"]');
   p = await probe();
-  check('3 the HTML chip opens the page in the Browser panel (scripts can run there), not in Details, and no dialog (ticket 510)', p.panel.open && p.panel.tab === 'browser' && p.kind === null && p.dialogs === 0, p);
+  check('3 the HTML chip opens the page in the Browser panel (scripts can run there), not in Details, and no dialog (ticket 510)', p.panel.open && ['browser', 'reports'].includes(p.panel.tab) && p.item !== 'page.html' && p.dialogs === 0, p); // IDX-1433: a report page opens on the 'reports' tab of the same Browser panel; Details stays mounted behind it
   await shot('after-html-click');
 
   // 4. keyboard
@@ -164,7 +162,7 @@ try {
   await M.eval(`document.querySelector('[data-sent-file$="page.html"]').focus()`);
   await key(' ', 'Space', 32, ' ');
   p = await probe();
-  check('4 Space on a focused chip opens it too (the HTML page in the Browser panel)', p.panel.tab === 'browser', p);
+  check('4 Space on a focused chip opens it too (the HTML page in the Browser panel)', ['browser', 'reports'].includes(p.panel.tab), p);
 
   // 5. command-click -> editor only
   step('editor');
@@ -173,7 +171,7 @@ try {
   await click('[data-sent-file$="README.md"]', { modifiers: MODS.meta });
   const after = await editorCalls();
   p = await probe();
-  check('5 ⌘-click opens the editor (recorded) and leaves the panel on the Browser tab', after.length === before + 1 && after.at(-1).endsWith('notes/README.md') && p.panel.tab === 'browser', { after: after.slice(-2), tab: p.panel.tab });
+  check('5 ⌘-click opens the editor (recorded) and leaves the panel on the Browser tab', after.length === before + 1 && after.at(-1).endsWith('notes/README.md') && ['browser', 'reports'].includes(p.panel.tab), { after: after.slice(-2), tab: p.panel.tab });
 
   // 6. right-click menu
   step('menu');
@@ -209,7 +207,9 @@ try {
 
   // 9. outside the project
   step('outside');
+  await M.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 }); await sleep(500); // IDX-1433: let the earlier hover tooltip go before the next click
   await click('[data-sent-file$="elsewhere.md"]');
+  await until('elsewhere opened', async () => (await probe()).item === 'elsewhere.md', 6000).catch(() => null);
   p = await probe();
   // IDX-955: IDX-917 (#729) a Markdown note outside the project opens in Details as a readable page (raw text in the Browser tab was not readable).
   check('9 a Markdown file outside the project opens in Details as a page, not as raw text in the Browser panel (tickets 510, 917)', p.panel.tab === 'details' && p.kind === 'markdown' && p.item === 'elsewhere.md', p);

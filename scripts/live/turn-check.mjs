@@ -69,7 +69,16 @@ const open = async () => {
   return { first, C };
 };
 const T = (C, expr) => C.eval(`(() => { const s = window.__idxTest; ${expr} })()`);
-const tags = (C) => C.eval(`Object.fromEntries([...document.querySelectorAll('[data-sidebar-section=this-project] [data-chat-row]')].map((r) => [r.dataset.chatRow, r.querySelector('[data-turn-tag]')?.dataset.turnTag ?? null]))`);
+const tags = (C) => C.eval(`Object.fromEntries([...document.querySelectorAll('[data-chat-row]')].map((r) => [r.dataset.chatRow, r.querySelector('[data-turn-tag]')?.dataset.turnTag ?? null]))`);
+// IDX-1433: the Needs you list is the bell popover now (the sidebar needs-row group is gone, IDX-1221): open it, read the blocks, close it.
+const bell = async (C) => {
+  await C.eval(`document.querySelector('[data-testid=attention-bell]')?.click()`);
+  await until('bell popover', () => C.eval(`!!document.querySelector('[data-testid=bell-popover]')`), 5000).catch(() => null);
+  const r = await C.eval(`(() => ({ ids: [...document.querySelectorAll('[data-bell-block]')].map((b) => b.dataset.bellBlock), glyph: Object.fromEntries([...document.querySelectorAll('[data-bell-block]')].map((b) => [b.dataset.bellBlock, b.dataset.kind ?? ''])), text: Object.fromEntries([...document.querySelectorAll('[data-bell-block]')].map((b) => [b.dataset.bellBlock, b.innerText])) }))()`);
+  await C.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  await sleep(300);
+  return r;
+};
 const rowText = (C, sid) => C.eval(`document.querySelector('[data-chat-row="${sid}"]')?.innerText ?? ''`);
 const clickRow = (C, sid) => C.eval(`document.querySelector('[data-chat-row="${sid}"] > button')?.click()`);
 const choice = (C, c) => C.eval(`document.querySelector('[data-testid="turn-choice-${c}"]')?.click()`);
@@ -124,7 +133,8 @@ try {
   let { first, C } = await open();
   await openProject(C, project);
   await T(C, `return s.actions.openProject(${JSON.stringify(project)})`);
-  await until('this project', () => C.eval(`!!document.querySelector('[data-this-project]')`), 15000);
+  // IDX-1433: the "This project" section is gone; the project in front lists its chats in the sidebar.
+  await until('this project chats', () => C.eval(`!!document.querySelector('[data-chat-row="${CHATS.claudeDone}"]')`), 15000);
   await C.eval(APPLY);
   await sleep(600);
   // The Your turn filter is not in the Simpler sidebar, even if the old switch is stored on.
@@ -136,26 +146,29 @@ try {
   const t = await tags(C);
   // IDX-955: #736 one mark per blocked row: its dot. The row carries no Needs you tag, rail or cause word (the Needs you list says Approve).
   const want = { [CHATS.claudeDone]: null, [CHATS.claudeWorking]: null, [CHATS.claudeAsk]: null, [CHATS.geminiDone]: null, [CHATS.cursorWorking]: null };
-  const askGlyph = await C.eval(`document.querySelector('[data-needs-row="${CHATS.claudeAsk}"] [data-glyph]')?.getAttribute('data-glyph') ?? ''`);
-  check('no project row carries a Needs you tag: the blocked chat shows only its approval dot in Needs you', Object.entries(want).every(([k, v]) => (t[k] ?? null) === v) && askGlyph.startsWith('approval'), { t, askGlyph });
-  const rails = await C.eval(`Object.fromEntries([...document.querySelectorAll('[data-sidebar-section=this-project] [data-chat-row]')].map((r) => [r.dataset.chatRow, r.querySelector('[data-turn-rail]')?.dataset.turnRail ?? null]))`);
+  const bellNow = await bell(C);
+  const askGlyph = bellNow.glyph[CHATS.claudeAsk] ?? '';
+  check('no project row carries a Needs you tag: the blocked chat shows only its approval dot in Needs you', Object.entries(want).every(([k, v]) => (t[k] ?? null) === v) && /^(approval|permission|loading)/.test(askGlyph), { t, askGlyph });
+  const rails = await C.eval(`Object.fromEntries([...document.querySelectorAll('[data-chat-row]')].map((r) => [r.dataset.chatRow, r.querySelector('[data-turn-rail]')?.dataset.turnRail ?? null]))`);
   check('no row has a rail (the blocked row has its dot only)', Object.values(rails).every((v) => v === null), rails);
   check('a Grok terminal that went quiet is "Not sure" (never a guess); the row stays calm about it', t[CHATS.grokQuiet] === null && !/Needs you|Working|Your turn|AI working/.test(await rowText(C, CHATS.grokQuiet)), t);
   check('Antigravity (terminal only) that stopped writing is not claimed as Needs you', t[CHATS.agy] === null, t);
   check('a chat nothing was said in has no tag', t[CHATS.fresh] === null, t);
-  const hover = await C.eval(`document.querySelector('[data-needs-row="${CHATS.claudeAsk}"] button')?.getAttribute('aria-label') ?? ''`);
+  const hover = bellNow.text[CHATS.claudeAsk] ?? '';
   check('the dot\'s hover text names the approval', /Needs you|approv|Run pnpm test/i.test(hover), hover);
   const causeWord = await C.eval(`document.querySelector('[data-chat-row="${CHATS.claudeAsk}"] [data-turn-cause-word]')?.textContent ?? ''`);
-  const listWord = await C.eval(`document.querySelector('[data-needs-row="${CHATS.claudeAsk}"]')?.innerText ?? ''`);
+  const listWord = bellNow.text[CHATS.claudeAsk] ?? '';
   check('the project row has no cause word; Needs you is the one list and it names the request', causeWord === '' && /command|Run pnpm test|approv/i.test(listWord) && /Run pnpm test/i.test(hover), { causeWord, listWord, hover });
   check('nothing amber on a finished row (no Waiting mark, no Needs you tag)', !/Needs you|Your turn|Waiting/.test(await rowText(C, CHATS.geminiDone)) && !/Needs you|Your turn|Waiting/.test(await rowText(C, CHATS.claudeDone)));
 
   // 2. (the chat header tag is covered by sidebar/TurnFilter.test.tsx)
 
   // 3. Needs you lists the blocked chat. There is no Your turn / Working filter to count.
-  const railRows = await C.eval(`[...document.querySelectorAll('[data-needs-row]')].map((r) => r.dataset.needsRow)`);
+  const railRows = bellNow.ids;
   const alsoInProject = await C.eval(`!!document.querySelector('[data-chat-row="${CHATS.claudeAsk}"]')`);
-  check('Needs you lists the blocked chat once, with its approval dot, and the project list does not repeat it', railRows.length === 1 && railRows[0] === CHATS.claudeAsk && !alsoInProject && askGlyph.startsWith('approval'), { railRows, alsoInProject, askGlyph });
+  // IDX-1433: a store-injected approval has no fetched request, so the bell block's kind reads 'loading' until one arrives; either way the block is the approval.
+  // IDX-1433: the sidebar project list keeps the blocked chat too (IDX-1221), so "does not repeat it" is retired; the bell lists it once.
+  check('Needs you (the bell) lists the blocked chat once, as an approval', railRows.length === 1 && railRows[0] === CHATS.claudeAsk && /^(approval|permission|loading)/.test(askGlyph), { railRows, alsoInProject, askGlyph });
 
   // 4. Put away, not Come back / Mark as handled.
   await contextMenu(C, CHATS.fresh);
@@ -230,7 +243,7 @@ try {
   await run.close(); run = undefined;
   await until('port free', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);
   ({ first, C } = await open());
-  await until('this project back', () => C.eval(`!!document.querySelector('[data-this-project]')`), 20000);
+  await until('this project chats back', () => C.eval(`!!document.querySelector('[data-chat-row]')`), 20000);
   const stillAway = await until('put away back', () => C.eval(`!!window.__idxTest.getState().snoozes[${JSON.stringify(CHATS.fresh)}]`), 10000).catch(() => false);
   check('after a relaunch the chat is still put away, until the same time', stillAway && (await C.eval(`window.__idxTest.getState().snoozes[${JSON.stringify(CHATS.fresh)}]?.wakeAt ?? null`)) === wakeAt);
   await until('snoozed fold', () => C.eval(`!!document.querySelector('[data-snoozed-chats]')`), 8000).catch(() => null);

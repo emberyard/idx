@@ -59,7 +59,7 @@ describe('the chat surface', () => {
     const client = createFakeHost({ 'orchestration.board': () => board(rows) });
     const { user, store } = renderWithIdx(<Composer />, {
       client,
-      state: draft({ activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'idle' }) } }),
+      state: draft({ sidebarOpen: false, activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'idle' }) } }), // the header names no project, so the strip shows
     });
     const line = await screen.findByTestId('workers-line');
     const parts = workersLine(2, 1, 3)!;
@@ -85,7 +85,7 @@ describe('the chat surface', () => {
     const client = createFakeHost({ 'orchestration.board': () => board([]) });
     renderWithIdx(<Composer />, {
       client,
-      state: draft({ activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) } }),
+      state: draft({ sidebarOpen: false, activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) } }),
     });
     await waitFor(() => expect(client.calls.some((c) => c.method === 'orchestration.board')).toBe(true));
     expect(screen.queryByTestId('workers-line')).toBeNull();

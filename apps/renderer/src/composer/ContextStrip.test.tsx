@@ -1,6 +1,6 @@
 import { COMPOSER, PROJECTS_PAGE } from '#config';
 import { CHAT_SURFACE, branchChipText } from '@idx/protocol/config-chatstd';
-import { screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
 import { ToastViewport } from '../ui';
@@ -57,9 +57,18 @@ describe('design v5: the context strip attached above the message box', () => {
     expect(await screen.findByRole('menuitemcheckbox', { name: PROJECTS_PAGE.noProject })).toBeInTheDocument();
   });
 
-  it('a started chat shows its project, where it runs and its branch; the branch menu copies the name', async () => {
+  it('ticket 1467: a started chat whose project the header names has no strip (it only repeated the crumb), the box keeps its place', async () => {
     const client = createFakeHost({ 'branch.badges': () => ({ badges: [{ sessionId: 's1', branch: 'feat/upload-retry', worktree: false, dirty: false, ahead: null, behind: null, copy: false }] }) } as never);
-    const { user } = renderWithIdx(<Composer />, { client, state: draft({ activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) } }) });
+    renderWithIdx(<Composer />, { client, state: draft({ sidebarOpen: true, view: 'chat', activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) } }) });
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'branch.badges')).toBe(true));
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(screen.queryByRole('group', { name: COMPOSER.strip.label })).toBeNull();
+    expect(document.querySelector('.composer-surface')).not.toBeNull();
+  });
+
+  it('with the sidebar hidden the header names no project, so a started chat shows its project, where it runs and its branch; the branch menu copies the name', async () => {
+    const client = createFakeHost({ 'branch.badges': () => ({ badges: [{ sessionId: 's1', branch: 'feat/upload-retry', worktree: false, dirty: false, ahead: null, behind: null, copy: false }] }) } as never);
+    const { user } = renderWithIdx(<Composer />, { client, state: draft({ sidebarOpen: false, activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) } }) });
     const branch = await within(strip()).findByRole('button', { name: new RegExp(COMPOSER.branchOnly('feat/upload-retry')) });
     await user.click(branch);
     expect(await screen.findByRole('menuitem', { name: new RegExp(COMPOSER.copyBranch) })).toBeInTheDocument();
@@ -68,7 +77,7 @@ describe('design v5: the context strip attached above the message box', () => {
 
   it('a started chat in the project folder shows the tick unticked, and offers no way to move it', async () => {
     const client = createFakeHost({ 'branch.badges': () => ({ badges: [{ sessionId: 's1', branch: 'main', worktree: false, dirty: false, ahead: null, behind: null, copy: false }] }) } as never);
-    const { user } = renderWithIdx(<Composer />, { client, state: draft({ activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) } }) });
+    const { user } = renderWithIdx(<Composer />, { client, state: draft({ sidebarOpen: false, activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) } }) });
     await user.click(await within(strip()).findByRole('button', { name: new RegExp(COMPOSER.branchOnly('main')) }));
     const tick = await screen.findByRole('menuitemcheckbox', { name: CHAT_SURFACE.copy.tick });
     expect(tick).toHaveAttribute('aria-checked', 'false');
@@ -76,13 +85,14 @@ describe('design v5: the context strip attached above the message box', () => {
     expect(screen.queryByRole('menuitem', { name: CHAT_SURFACE.copy.bring })).toBeNull();
   });
 
-  it('a copy keeps the project branch on the chip and offers bring-in, with no raw id', async () => {
+  it('a copy keeps the strip even where the header names the project (Bring in lives there), with the project branch on the chip and no raw id', async () => {
     const raw = 'idx/e7d3a1b2c3d40cb8';
     const client = createFakeHost({
       'branch.badges': () => ({ badges: [{ sessionId: 's1', branch: raw, worktree: true, dirty: false, ahead: null, behind: null, copy: true }] }),
       'worktree.bringIn': () => ({ ok: true, branch: raw, files: ['a.ts'], alreadyIn: false, copyRemoved: true, message: `Brought ${raw}` }),
     } as never);
-    const { user } = renderWithIdx(<><Composer /><ToastViewport /></>, { client, state: draft({ activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) } }) });
+    const { user } = renderWithIdx(<><Composer /><ToastViewport /></>, { client, state: draft({ sidebarOpen: true, view: 'chat', activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) } }) });
+    await screen.findByRole('group', { name: COMPOSER.strip.label });
     const branch = await within(strip()).findByRole('button', { name: new RegExp(branchChipText('main', true).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) });
     expect(within(strip()).getByRole('button', { name: new RegExp(COMPOSER.strip.thisMac) })).toBeInTheDocument();
     expect(strip().textContent).not.toMatch(/e7d3/);
