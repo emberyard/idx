@@ -56,7 +56,7 @@ export const EMAIL = {
    */
   tierOf: {
     secret: 'urgent', 'force-push': 'urgent', spend: 'urgent', 'delete-outside': 'urgent', 'remote-delete': 'urgent', publish: 'urgent',
-    system: 'notable', guardrail: 'notable', 'write-outside': 'notable', 'pipe-to-shell': 'notable', download: 'notable', 'always-ask': 'notable',
+    system: 'notable', guardrail: 'notable', 'write-outside': 'notable', 'pipe-to-shell': 'notable', download: 'notable', 'app-data': 'notable', 'always-ask': 'notable',
   } as Readonly<Record<HeldCategory, 'urgent' | 'notable'>>,
   /** Where the host remembers which version's release email it handled last (in its data folder). */
   releaseSeenFile: 'email-release-seen.txt',
@@ -97,7 +97,7 @@ export const EMAIL = {
   },
   copy: {
     footerWhy: (what: string) => `You get this because ${what}.`,
-    settingsBypass: 'Settings ▸ Trust & permissions ▸ Run without asking',
+    settingsBypass: 'Settings ▸ Notifications ▸ Email',
     footerChange: (where: string) => `Change what ${PRODUCT_NAME} emails you about in ${where}.`,
     sample: 'Sample email with example data.',
     open: 'Open the chat',
@@ -113,7 +113,7 @@ export const EMAIL = {
     statusNow: {
       working: 'Still working', needs_you: 'Needs you', done: 'Finished', error: 'Failed', idle: 'Nothing running', gone: 'Chat closed',
     } as Readonly<Record<string, string>>,
-    /** Settings ▸ Trust & permissions ▸ Bypass ▸ email (folded part). */
+    /** Settings ▸ Notifications ▸ Email. */
     settings: {
       domainLabel: 'Sending domain',
       domainHelp: 'A domain you verified at Resend. Each kind of email then comes from its own address on it, so your inbox can sort them. Empty = Resend’s test sender (it only reaches your own Resend address).',

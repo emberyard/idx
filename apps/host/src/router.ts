@@ -54,6 +54,7 @@ import type { ContextChanges } from './context/context-changes.js';
 import type { ContextIntelService } from './sync/context-intel-service.js';
 import type { FrecencyService } from './frecency/frecency-service.js';
 import type { SnoozeService } from './snooze/snooze-service.js';
+import type { ChatAgentsService } from './chat-agents/chat-agents-service.js';
 import type { ResumeAtReset } from './sessions/resume-at-reset.js';
 import type { AnnotationService } from './annotations/annotation-service.js';
 import type { OrchestrationService } from './orchestration/orchestration-service.js';
@@ -143,6 +144,8 @@ export interface HostServices {
   safety?: SafetyPrefsService | undefined;
   /** IDX-698: snoozed chats. */
   snooze?: SnoozeService | undefined;
+  /** IDX-1399: programs the chats started on their own. */
+  chatAgents?: ChatAgentsService | undefined;
   /** Ticket 800, IDX-897: one Continue at a limit reset, kept in the host database. */
   resumeAt?: ResumeAtReset | undefined;
   /** IDX-1113: the update centre's agent rows (real app only). */
@@ -315,6 +318,10 @@ export function registerCoreHandlers(
   server.handle('acpAgents.add', (p) => added().add(p));
   server.handle('acpAgents.remove', (p) => { added().remove(p.id); return ok; });
   server.handle('snooze.list', () => snooze().list());
+  // IDX-1399: without the service (old test wiring) the list is empty and nothing stops.
+  server.handle('chatAgents.list', () => s.chatAgents?.list() ?? []);
+  server.handle('chatAgents.stop', async (p) => ({ stopped: (await s.chatAgents?.stop(p.sessionId, p.pid)) ?? false }));
+  server.handle('chatAgents.readLog', (p) => s.chatAgents?.readLog(p.sessionId, p.pid) ?? { found: false, text: '', bytes: 0, cut: false });
   server.handle('snooze.set', (p) => snooze().set(p.sessionId, p.wakeAt));
   // IDX-516: comments on Browser pages (Labs > Annotate).
   const annotations = (): AnnotationService => { if (!s.annotations) throw new RpcError(RpcErrorCode.Conflict, 'Annotate is not available'); return s.annotations; };
@@ -717,7 +724,7 @@ export function registerCoreHandlers(
     await s.sessions.stopTask(p.id, p.taskId);
     return ok;
   });
-  server.handle('session.jobTail', (p) => s.sessions.jobTail(p.id, p.taskId));
+  server.handle('session.jobTail', (p) => s.sessions.jobTail(p.id, p.taskId, p.full === true));
   server.handle('session.answerPermission', (p) => s.sessions.answerPermission(p.id, p.permissionId, p.decision, { message: p.message, answers: p.answers, mode: p.mode, elicitation: p.elicitation, via: p.via ?? 'mac', phoneName: p.phoneName, phonePath: p.phonePath }));
   server.handle('session.setModel', (p) => s.sessions.setModel(p.id, p.model));
   server.handle('session.setMode', (p) => s.sessions.setMode(p.id, p.mode, p.phoneName));
@@ -766,6 +773,7 @@ export function registerCoreHandlers(
   const recall = (): RecallService => { if (!s.recall) throw new RpcError(RpcErrorCode.Conflict, 'Past chats are not available'); return s.recall; };
   server.handle('recall.search', (p) => recall().search(p));
   server.handle('recall.recent', (p) => recall().recent(p));
+  server.handle('recall.folders', (p) => recall().folders(p));
   server.handle('recall.read', (p) => recall().read(p));
   server.handle('recall.status', () => recall().status());
   server.handle('recall.rebuild', () => recall().rebuild());

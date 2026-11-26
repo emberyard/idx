@@ -6,7 +6,7 @@ describe('IDX-1113: the phone mode list', () => {
   it('lists every mode a phone may name, in the desktop order, with the desktop words', () => {
     const ids = modeChoices('claude').map((m) => m.id);
     expect(ids).toEqual(PERMISSION_MODES.map((m) => m.id).filter((id) => (PHONE_REMOTE.modes as readonly string[]).includes(id)));
-    expect(modeChoices('claude').map((m) => m.label)).toEqual(['Ask first', 'Accept edits', 'Plan only', 'Run without asking']);
+    expect(modeChoices('claude').map((m) => m.label)).toEqual(['Ask first', 'Edits only', 'Plan only', 'Run without asking']);
     for (const m of modeChoices('claude')) expect(m.label).toBe(permissionModeInfo(m.id).label);
   });
 

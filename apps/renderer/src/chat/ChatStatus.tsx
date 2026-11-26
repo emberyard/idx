@@ -1,4 +1,6 @@
-import { ACCOUNTS, AGENT_ACTIVITY, CHECKLIST, CLI_FEATURES, CONTEXT_MAP, LONG_CHAT, TASKS_CHIP, DETAILS, RENDERER } from '#config';
+import { ACCOUNTS, AGENT_ACTIVITY, BACKGROUND_WORK, CHECKLIST, CLI_FEATURES, CONTEXT_MAP, LONG_CHAT, TASKS_CHIP, DETAILS, RENDERER } from '#config';
+import { ChatAgentRows } from './ChatAgentRows';
+import { runningChatAgents, useChatAgents } from './chatAgents';
 import { OpenChip } from '../details/OpenChip';
 import { useIsAntigravityChat } from '../antigravity/AntigravityChat';
 import { chatCli } from './cliFeatures';
@@ -8,7 +10,6 @@ import { Bot, PanelRight, ChevronsRight, Circle, CircleCheck, CircleDashed, Circ
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import type { Message } from '../host/rpc';
 import { cn } from '../lib/cn';
-import { useEditor } from '../lib/editor';
 import { useReadingWidth } from '../lib/readingWidth';
 import { formatDuration, formatTokens } from '../lib/format';
 import { useNow } from '../lib/useNow';
@@ -68,7 +69,6 @@ export function outputFileOf(task: TaskPart, messages: readonly Message[]): stri
 function TaskRow({ task, sessionId, messages, now, nested = false, onOpened }: { task: TaskPart; sessionId: string; messages: readonly Message[]; now: number; nested?: boolean; onOpened?: () => void }) {
   const actions = useActions();
   const details = useDetails(sessionId);
-  const editor = useEditor();
   const state = taskState(task, task.status === 'running');
   const Icon = taskIcon(task);
   const file = outputFileOf(task, messages);
@@ -76,7 +76,7 @@ function TaskRow({ task, sessionId, messages, now, nested = false, onOpened }: {
     <li data-task={task.taskId} data-status={task.status} className={cn('flex min-w-0 items-start gap-2 rounded-md px-2 py-1.5 hover:bg-hover', nested && 'ml-4')}>
       <Icon aria-hidden className="mt-0.5 size-icon shrink-0 text-muted-foreground" />
       <div className="flex min-w-0 flex-1 flex-col">
-        <Truncate text={task.description || taskKind(task)} className="text-foreground" />
+        <Truncate text={task.purpose || task.description || taskKind(task)} className="text-foreground" />
         <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
           <StatusGlyph kind={state.glyph} label={state.label} />
           <span>{state.label}</span>
@@ -94,8 +94,9 @@ function TaskRow({ task, sessionId, messages, now, nested = false, onOpened }: {
         {task.taskType === 'local_agent' && task.toolUseId ? (
           <IconButton label={`Open ${task.description || taskKind(task)} in Details`} size="xs" variant="quiet" onClick={() => { details.open({ kind: 'agent', id: task.toolUseId! }); onOpened?.(); }}><PanelRight /></IconButton>
         ) : null}
+        {/* ticket 1410: a job's output opens as its log in Details, never in another app. */}
         {file ? (
-          <IconButton label={`Open output in ${editor.label}`} size="xs" variant="quiet" onClick={() => editor.open(file)}><FileText /></IconButton>
+          <IconButton label={`${BACKGROUND_WORK.viewLog}: ${task.description || taskKind(task)}`} size="xs" variant="quiet" data-task-view-log onClick={() => { details.open({ kind: 'job', id: task.taskId }); onOpened?.(); }}><FileText /></IconButton>
         ) : null}
         {/* ticket 200: a task the turn is waiting on can go to the background (the terminal's Ctrl+B); the SDK moves it, the turn goes on. */}
         {task.status === 'running' && !task.background && task.toolUseId ? (
@@ -148,19 +149,23 @@ export function RunningTray({ sessionId, open: openProp, onOpenChange, anchor: a
   const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
   const tasks = useMemo(() => chatTasks(messages), [messages]);
   const running = useMemo(() => runningWork(messages, working), [messages, working]);
+  // ticket 1399: what the chat started on its own counts in the same number as the foot list.
+  const ownAll = useChatAgents(sessionId);
+  const own = useMemo(() => runningChatAgents(ownAll), [ownAll]);
   const footVisible = useFootInView(sessionId);
   const [openState, setOpenState] = useState(false);
   const open = openProp ?? openState;
   const setOpen = (o: boolean) => { setOpenState(o); onOpenChange?.(o); };
   const chipRef = useRef<HTMLButtonElement>(null);
-  const now = useNow(open || running.length > 0 ? RENDERER.clockTickMs : AGENT_ACTIVITY.idleTickMs);
-  if (tasks.length === 0) return null;
+  const now = useNow(open || running.length + own.length > 0 ? RENDERER.clockTickMs : AGENT_ACTIVITY.idleTickMs);
+  if (tasks.length === 0 && own.length === 0) return null;
   const runningIds = new Set(running.map((t) => t.taskId));
   // A task the turn is waiting on (not counted: it is the live line's step) stays listed so it can still go to the background.
   const inTurn = tasks.filter((t) => t.status === 'running' && !runningIds.has(t.taskId));
   const finished = tasks.filter((t) => t.status !== 'running').slice(0, AGENT_ACTIVITY.trayRecentFinished);
-  const chipShown = chip && running.length > 0 && !footVisible;
-  const hint = TASKS_CHIP.title(running.length, tasks.length - running.length);
+  const count = running.length + own.length;
+  const chipShown = chip && count > 0 && !footVisible;
+  const hint = TASKS_CHIP.title(count, tasks.length - running.length);
   const anchor = chipShown || !anchorProp ? chipRef : anchorProp;
   return (
     <>
@@ -169,13 +174,14 @@ export function RunningTray({ sessionId, open: openProp, onOpenChange, anchor: a
           <Button ref={chipRef} variant="quiet" size="sm" data-testid="running-badge" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}
             aria-label={hint} className="tabular-nums text-foreground">
             <Layers aria-hidden />
-            <span>{TASKS_CHIP.running(running.length)}</span>
+            <span>{TASKS_CHIP.running(count)}</span>
           </Button>
         </Tooltip>
       ) : null}
       <Popover anchor={anchor} open={open && (chipShown || anchorProp !== undefined)} onClose={() => setOpen(false)} label={TASKS_CHIP.listLabel}>
         <div className="max-h-tray-list-max overflow-y-auto">
-          {running.length > 0 ? <p className="px-2 py-1 text-xs font-medium text-muted-foreground">Running</p> : null}
+          {count > 0 ? <p className="px-2 py-1 text-xs font-medium text-muted-foreground">Running</p> : null}
+          {own.length > 0 ? <ChatAgentRows list={own} now={now} className="px-2" /> : null}
           <ul>{nestUnder(running).map(({ task: t, nested }) => <TaskRow key={t.taskId} task={t} nested={nested} sessionId={sessionId} messages={messages} now={now} onOpened={() => setOpen(false)} />)}</ul>
           {inTurn.length > 0 ? <p className="px-2 py-1 text-xs font-medium text-muted-foreground">{TASKS_CHIP.inTurn}</p> : null}
           <ul>{inTurn.map((t) => <TaskRow key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} onOpened={() => setOpen(false)} />)}</ul>

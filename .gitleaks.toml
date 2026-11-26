@@ -1,0 +1,157 @@
+# IDX-1416: gitleaks config for the merge gate (scripts/ci/secret-scan.mjs) and the daily full-history scan.
+# The default rules stay on. Every allowlist below is ONE file + the rule(s) it fires + the exact fake value(s) in it (condition AND),
+# so a real key pasted into the same file still fails. No folder-wide or test-wide allow. Add an entry only for a value you checked
+# is fake, with a comment saying why; never for a value that was ever real (rotate that key instead).
+# Values are matched as the secret gitleaks extracted (regexTarget "secret", anchored).
+
+[extend]
+useDefault = true
+
+# Redaction tests: the redactor must recognise each provider's key shape, so the test holds made-up keys of every shape.
+[[allowlists]]
+description = "observability redaction test: made-up keys of each provider shape"
+condition = "AND"
+paths = ['''^packages/protocol/test/observability\.test\.ts$''']
+targetRules = ["generic-api-key", "aws-access-token", "gitlab-pat", "jwt", "stripe-access-token"]
+regexes = [
+  '''^0123456789abcdef0123456789abcdef$''',
+  '''^AIzaSyA1234567890abcdefghijklmnop$''',
+  '''^abc123def456$''',
+  '''^abcdef123456$''',
+  '''^ASIAABCDEFGHIJKLMNOP$''',
+  '''^glpat-abcdefghij1234567890$''',
+  '''^eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiIxMjM0NTY3ODkwIn0\.abcdefghijk$''',
+  '''^sk_live_51Habcdefghijk$''',
+]
+
+[[allowlists]]
+description = "terminal copy-text redaction test: made-up API key and a sample JWT"
+condition = "AND"
+paths = ['''^apps/renderer/src/terminal/copy-text\.test\.ts$''']
+targetRules = ["generic-api-key", "jwt"]
+regexes = ['''^abcd1234efgh5678$''', '''^eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiIxMjM0NTY3ODkwIn0\.abcdefghijk$''']
+
+[[allowlists]]
+description = "email redaction samples: made-up OpenAI and paste-site keys"
+condition = "AND"
+paths = ['''^packages/protocol/test/fixtures/email-samples\.ts$''']
+targetRules = ["generic-api-key", "curl-auth-header"]
+regexes = ['''^sk-proj-AbCdEfGhIjKlMnOpQrStUvWx1234$''', '''^sk-live-4f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c$''']
+
+[[allowlists]]
+description = "chat agents env test (deleted; still in the history): made-up API key"
+condition = "AND"
+paths = ['''^packages/protocol/test/chat-agents\.test\.ts$''']
+targetRules = ["generic-api-key"]
+regexes = ['''^abcd1234efgh$''']
+
+# Placeholder PEM blocks used to prove a page never shows a key: a one-word body, not a usable key. Matched on that body, so a real key
+# pasted into the same file still fails.
+[[allowlists]]
+description = "local page scheme test: placeholder private-key block"
+condition = "AND"
+paths = ['''^apps/desktop/src/main/browser/page-scheme\.test\.ts$''']
+targetRules = ["private-key"]
+# The bodies are the letter "x" and the base64 of the bare "openssh-key-v1" header (written with \n in the source); a real key body
+# is many lines of base64.
+regexes = [
+  '''^-----BEGIN OPENSSH PRIVATE KEY-----\\nx\\n-----END OPENSSH PRIVATE KEY-----''',
+  '''^-----BEGIN OPENSSH PRIVATE KEY-----\\nb3BlbnNzaC1rZXktdjEAAAAA\\n-----END OPENSSH PRIVATE KEY-----''',
+]
+
+[[allowlists]]
+description = "local page scope live check: placeholder private-key block"
+condition = "AND"
+paths = ['''^scripts/live/local-page-scope-check\.mjs$''']
+targetRules = ["private-key"]
+# The body is the marker word KEY-SECRET the check looks for; a real key body is many lines of base64.
+regexes = ['''^-----BEGIN OPENSSH PRIVATE KEY-----\\nKEY-SECRET\\n-----END OPENSSH PRIVATE KEY-----''']
+
+# Not secrets at all: storage key names that end in "Key".
+[[allowlists]]
+description = "protocol config: localStorage key names (detailsWidthKey, sizesKey), not secrets"
+condition = "AND"
+paths = ['''^packages/protocol/src/config\.ts$''']
+targetRules = ["generic-api-key"]
+regexes = ['''^idx\.detailsWidth\.v1$''', '''^idx\.paneSizes\.v1$''']
+
+# Published test vectors and hashes.
+[[allowlists]]
+description = "XChaCha20 known-answer test vector (the published HChaCha20 subkey), Swift test (deleted; still in the history)"
+condition = "AND"
+paths = ['''^apps/mobile/native-tests/XChaChaKAT\.swift$''']
+targetRules = ["generic-api-key"]
+regexes = ['''^81fcf0d478f5767e2c57e169720162f9da489a1de2ca36c8cc9aad677fc06956$''']
+
+[[allowlists]]
+description = "XChaCha20 known-answer test vector (the published HChaCha20 subkey), JSON (deleted; still in the history)"
+condition = "AND"
+paths = ['''^apps/mobile/native-tests/xchacha-vectors\.json$''']
+targetRules = ["generic-api-key"]
+regexes = ['''^81fcf0d478f5767e2c57e169720162f9da489a1de2ca36c8cc9aad677fc06956$''']
+
+[[allowlists]]
+description = "nightly update key test: SHA-256 of the fake device token (a hash vector)"
+condition = "AND"
+paths = ['''^apps/mobile/test/nightly\.test\.tsx$''']
+targetRules = ["generic-api-key"]
+regexes = ['''^271a413bd339c5709fdceaec41f14f11e9fbfb5042d72d331c65f32b284cd09a$''']
+
+[[allowlists]]
+description = "phone WebSocket tests: the RFC 6455 sample Sec-WebSocket-Key ('the sample nonce')"
+condition = "AND"
+paths = ['''^apps/host/test/phone\.test\.ts$''', '''^apps/host/test/phone-review-attacks\.test\.ts$''']
+targetRules = ["generic-api-key"]
+regexes = ['''^dGhlIHNhbXBsZSBub25jZQ==$''']
+
+# Made-up tokens and keys in host, desktop and renderer tests (dashed "AIza-..." is not a real Google key shape).
+[[allowlists]]
+description = "host test fakes: Gemini keys AIza-<word>, device tokens, AssemblyAI key"
+condition = "AND"
+paths = [
+  '''^apps/host/test/accounts\.test\.ts$''',
+  '''^apps/host/test/accounts-diagnose\.test\.ts$''',
+  '''^apps/host/test/profile-service\.test\.ts$''',
+  '''^apps/host/test/headless\.test\.ts$''',
+  '''^apps/host/test/cli-bridge\.test\.ts$''',
+  '''^apps/host/test/voice-service\.test\.ts$''',
+]
+targetRules = ["generic-api-key"]
+regexes = [
+  '''^AIza-plain-1234$''',
+  '''^AIza-SECRETKEY-1$''',
+  '''^AIza-legacy-plain-99$''',
+  '''^AIza-test-key-123456$''',
+  '''^AIza-waits-for-key-11$''',
+  '''^abcdEFGH-0123456789$''',
+  '''^abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789$''',
+  '''^aai_0123456789abcdef0123456789abcdef$''',
+]
+
+[[allowlists]]
+description = "desktop hosts controller test: made-up host token"
+condition = "AND"
+paths = ['''^apps/desktop/src/main/hosts/controller\.test\.ts$''']
+targetRules = ["generic-api-key"]
+regexes = ['''^abcdEFGH-0123456789abcdEFGH-0123456789$''']
+
+[[allowlists]]
+description = "renderer settings tests: made-up Gemini and AssemblyAI keys"
+condition = "AND"
+paths = ['''^apps/renderer/src/settings/GeminiSignIn\.test\.tsx$''', '''^apps/renderer/src/settings/VoiceNotesCard\.test\.tsx$''']
+targetRules = ["generic-api-key"]
+regexes = ['''^AIza-secret-56$''', '''^aai_secret_0123456789$''']
+
+[[allowlists]]
+description = "phone live check: a made-up secret it sends to prove a push alert never holds message text"
+condition = "AND"
+paths = ['''^scripts/live/phone-check\.mjs$''']
+targetRules = ["generic-api-key"]
+regexes = ['''^ZEBRA-7734-secret$''']
+
+[[allowlists]]
+description = "IDX-1421 chat-agents STATUS.log redaction test: a made-up private-key block (the body is not a key)"
+condition = "AND"
+paths = ['''^apps/host/test/chat-agents\.test\.ts$''']
+targetRules = ["private-key"]
+regexes = ['''(?s)^-----BEGIN PRIVATE KEY-----.*MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7.*-----END PRIVATE KEY-----$''']

@@ -1,0 +1,9 @@
+{
+  "headline": "Backups no longer pile up one full copy per database version",
+  "new": [
+    "Settings ▸ Data and privacy ▸ Backups shows how many copies there are and how much disk they use, with a button to open the folder."
+  ],
+  "behind": [
+    "Beyond the copies you choose to keep, only the newest copy of the last 3 database versions and up to 5 upgrade copies from the last 7 days stay. The newest readable copy is never removed. Before, the newest copy of every version stayed forever."
+  ]
+}

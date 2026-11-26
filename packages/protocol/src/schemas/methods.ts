@@ -33,6 +33,7 @@ import { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from './safe
 import { CliBridgeCallParams, CliBridgeCallResult, CliBridgeState, CliBridgeUndoParams, MemoryDecideParams } from './cli-bridge.js';
 import { LabsSetParams, LabsSnapshot, RollbackLosses, RollbackLossesParams } from './labs.js';
 import { Snooze, SnoozeSetParams } from './snooze.js';
+import { ChatAgentProc } from './chat-agents.js';
 import { LimitResume, LimitResumeArmParams } from './limit-resume.js';
 import { AgentUpdatesGetParams, AgentUpdatesRunParams, AgentUpdatesState } from './agent-updates.js';
 import { AcpAgentRow, AcpAgentsAddParams, AcpAgentsRemoveParams, AcpCatalogRow, AgentInventoryRow } from './acp-agents.js';
@@ -40,7 +41,7 @@ import { ChatTimeline, HealthSummary, HealthSummaryParams } from './health.js';
 import { Annotation, AnnotateAddParams, AnnotateListParams, AnnotateRemoveParams, AnnotateResolveParams } from './annotation.js';
 import { Lesson, LessonAddParams, LessonCheckParams, LessonConflict, LessonContextParams, LessonContextResult, LessonSearchParams, LessonSetStatusParams, LessonUpdateParams } from './lessons.js';
 import { OutsideChat, OutsideCli, OutsideList, OutsidePreview, OutsideRef } from './outside.js';
-import { RecallHit, RecallRead, RecallReadParams, RecallRecentParams, RecallSearchParams, RecallStatus } from './recall.js';
+import { RecallFolder, RecallFoldersParams, RecallHit, RecallRead, RecallReadParams, RecallRecentParams, RecallSearchParams, RecallStatus } from './recall.js';
 import { ChatRecap, ChatResult, ChatResultParams, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from './recap.js';
 import { BrowserDriveResultParams } from '../browser-drive.js';
 import { ContextAppendParams, ContextEntry, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from './context.js';
@@ -232,6 +233,8 @@ export const DbBackupStatus = z.object({
   dir: z.string(), keep: z.number().int(), keepDefault: z.number().int(), keepMin: z.number().int(), keepMax: z.number().int(),
   shortenDays: z.number().int(), shortenDefault: z.number().int(), shortenMin: z.number().int(), shortenMax: z.number().int(),
   backups: z.array(BackupInfoSchema), asides: z.number().int().nonnegative(), dbBytes: z.number().int().nonnegative(),
+  /** IDX-1443: every byte in the backups folder (named copies, the spare maintenance copy). Older hosts leave it out. */
+  totalBytes: z.number().int().nonnegative().optional(),
   appSchema: z.number().int().nonnegative().optional(),
   maintenance: z.object({ at: z.number(), messages: z.number().int().nonnegative(), permissions: z.number().int().nonnegative(), compact: z.boolean() }).nullable().optional(),
 });
@@ -389,7 +392,7 @@ export const methods = {
   /** Ticket 279 Share my setup: what the account inherits; pick the mode; put one link back (`replace` keeps a backup of a file in the way). */
   'account.sharing': { params: ById, result: AccountSharing },
   'account.setSharing': { params: z.object({ id: Id, mode: z.enum(['share', 'clean', 'selected']), selected: z.array(z.string()).optional() }), result: AccountSharing },
-  /** IDX-289: one Repair from a Diagnose finding (`make-folder`, `relink:<item>`). Refused unless the fresh diagnosis still offers it; returns the new diagnosis. */
+  /** IDX-289: one Repair from a Diagnose finding (`make-folder`, `relink:<item>`, `share-sync` IDX-1418). Refused unless the fresh diagnosis still offers it; returns the new diagnosis. */
   'account.repair': { params: z.object({ id: Id, repair: z.string().max(80) }), result: AccountDiagnosis },
   'account.relinkShare': { params: z.object({ id: Id, item: z.string(), replace: z.boolean().optional() }), result: AccountSharing },
   /** IDX-277: Reveal in Finder for the folder tied to an account. */
@@ -817,6 +820,8 @@ export const methods = {
   'recall.search': { params: RecallSearchParams, result: z.array(RecallHit) },
   /** IDX-1165: the same chats newest first with no query (the Projects page's Past chats tab), paged by `before`. */
   'recall.recent': { params: RecallRecentParams, result: z.array(RecallHit) },
+  /** IDX-1405: Past chats grouped by folder (read-only, from the same index). */
+  'recall.folders': { params: RecallFoldersParams, result: z.array(RecallFolder) },
   'recall.read': { params: RecallReadParams, result: RecallRead },
   'recall.status': { params: z.object({}), result: RecallStatus },
   'recall.rebuild': { params: z.object({}), result: RecallStatus },
@@ -830,10 +835,13 @@ export const methods = {
    * `reason` says why there is none: `no_file` (the job reports no output file), `refused` (outside the allowed places), `unreadable`.
    */
   'session.jobTail': {
-    params: z.object({ id: Id, taskId: Id }),
+    /** IDX-1410: `full` = the log view in Details: the same file under the same rules, up to `BACKGROUND_JOBS.logLines` lines, blank lines kept. */
+    params: z.object({ id: Id, taskId: Id, full: z.boolean().optional() }),
     result: z.object({
       lines: z.array(z.string()),
       reason: z.enum(['no_file', 'refused', 'unreadable']).optional(),
+      /** IDX-1410: the file is longer than what was read; `lines` is its end. */
+      truncated: z.boolean().optional(),
       /** IDX-758: latest processor sample for this job's pid (and its process group when it leads one). Absent until the poll has seen it. */
       cpu: z.object({ pct: z.number().nonnegative(), quietMs: z.number().int().nonnegative() }).optional(),
     }),
@@ -1100,6 +1108,12 @@ export const methods = {
   'acpAgents.catalog': { params: Empty, result: z.array(AcpCatalogRow) },
   'acpAgents.add': { params: AcpAgentsAddParams, result: AcpAgentRow },
   'acpAgents.remove': { params: AcpAgentsRemoveParams, result: Ok },
+  /** IDX-1399: programs the chats started on their own (detached agent CLIs and jobs carrying the chat id); `chatAgents.changed` follows every change. */
+  'chatAgents.list': { params: Empty, result: z.array(ChatAgentProc) },
+  /** IDX-1399: one SIGTERM to one listed program, only when a fresh scan still shows it (same pid, start time and chat). */
+  'chatAgents.stop': { params: z.object({ sessionId: Id, pid: z.number().int().positive() }).strict(), result: z.object({ stopped: z.boolean() }) },
+  /** IDX-1421: the STATUS.log of one listed program (only the path the host itself found), newest part, redacted. `found` false = nothing read. */
+  'chatAgents.readLog': { params: z.object({ sessionId: Id, pid: z.number().int().positive() }).strict(), result: z.object({ found: z.boolean(), text: z.string(), bytes: z.number(), cut: z.boolean() }) },
   'snooze.list': { params: Empty, result: z.array(Snooze) },
   'snooze.set': { params: SnoozeSetParams, result: z.array(Snooze) },
   /** Wake now: the chat is back in its list with the New reply dot (`quiet` = without the dot: Undo of a snooze). */

@@ -1,8 +1,11 @@
-import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TOOLBOX } from '@idx/protocol/config-toolbox';
+import { TOOLBOX_COMPAT } from '@idx/protocol/config-toolbox-compat';
+import { legacyTrustFingerprint } from '@idx/protocol/toolbox';
+
 import { afterEach, describe, expect, it } from 'vitest';
 import { ToolboxService } from '../src/toolbox/toolbox-service.js';
 import { QuietFiles } from '../src/trust/quiet-files.js';
@@ -267,5 +270,85 @@ describe('toolbox catalogue', () => {
       const told = await box.handle('tb_ping__ping', {}, 'c-1');
       expect(told.isError).toBe(true);
     }
+  });
+  it('IDX-1411: a server scoped to project B is neither listed nor callable from a project A chat; global and project A ones are', async () => {
+    const { box } = rig({ sessions: { get: (id) => ({ id, kind: 'claude', projectId: id === 'chat-b' ? 'pB' : 'pA' }) } });
+    const mk = async (name: string, scope: 'user' | 'project', projectId?: string) => {
+      const added = await box.add({ kind: 'server', name, about: 'pong', scope, ...(projectId ? { projectId } : {}), command: process.execPath, args: [fixture], env: {} });
+      await box.trust(added.servers.find((x) => x.name === name)!.id);
+    };
+    await mk('glob', 'user');
+    await mk('alpha', 'project', 'pA');
+    await mk('beta', 'project', 'pB');
+    const inA = (await box.bridge({ caller: 'chat-a' })).tools.map((t) => t.name);
+    expect(inA.some((n) => n.includes('glob'))).toBe(true);
+    expect(inA.some((n) => n.includes('alpha'))).toBe(true);
+    expect(inA.some((n) => n.includes('beta'))).toBe(false);
+    expect(box.readNames('chat-a', 'claude').some((n) => n.includes('beta'))).toBe(false);
+    const refused = await box.handle('tb_beta__ping', {}, 'chat-a');
+    expect(refused.isError).toBe(true);
+    expect(refused.text).not.toBe('pong');
+    expect(await box.handle('tb_alpha__ping', {}, 'chat-a')).toEqual({ text: 'pong', isError: false });
+    expect(await box.handle('tb_glob__ping', {}, 'chat-a')).toEqual({ text: 'pong', isError: false });
+    expect(await box.handle('tb_beta__ping', {}, 'chat-b')).toEqual({ text: 'pong', isError: false });
+  });
+  it('IDX-1411: a project A chat cannot run project B\'s secret store, and an untrusted project B server is not named to it', async () => {
+    let ran = 0;
+    const { box } = rig({
+      sessions: { get: (id) => ({ id, kind: 'claude', projectId: id === 'chat-b' ? 'pB' : 'pA' }) },
+      runStore: async () => { ran++; return { code: 0, stdout: 'supersecret-value\n' }; },
+      secretWaitMs: 50,
+    });
+    await box.add({ kind: 'server', name: 'Vault', scope: 'project', projectId: 'pB', command: 'op read {name}', store: true });
+    await box.trust(box.status().servers[0]!.id);
+    const refused = await box.handle('tb_secret', { name: 'GITHUB' }, 'chat-a');
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toBe(TOOLBOX_COMPAT.copy.noStore);
+    expect(ran).toBe(0);
+    await box.add({ kind: 'server', name: 'Hidden', scope: 'project', projectId: 'pB', command: process.execPath, args: [fixture] });
+    const leak = await box.handle('tb_hidden__ping', {}, 'chat-a');
+    expect(leak.text).not.toBe(TOOLBOX_COMPAT.copy.confirmFirst);
+  });
+
+  it('IDX-1411: handsServer counts project-scoped items for the chat that has them, not for another project', async () => {
+    const { box } = rig({ sessions: { get: (id) => ({ id, kind: 'acpx', projectId: id === 'chat-b' ? 'pB' : 'pA' }) } });
+    await box.add({ kind: 'skill', name: 'OnlyB', about: 'x', scope: 'project', projectId: 'pB', body: 'Do it.' });
+    expect(box.handsServer('acpx', 'chat-b')).toBe(true);
+    expect(box.handsServer('acpx', 'chat-a')).toBe(false);
+  });
+
+  it('IDX-1411: a re-import that adds an environment variable to a trusted server resets trust and turns it off; an unchanged re-import keeps it', async () => {
+    const { home, box } = rig();
+    const file = join(home, '.claude.json');
+    const write = (env: Record<string, string>) => writeFileSync(file, JSON.stringify({ mcpServers: { demo: { command: process.execPath, args: [fixture], env } } }));
+    const importAll = () => { const st = box.scan(); box.import(st.found.map((f) => f.key)); return box.status().servers.find((x) => x.name === 'demo')!; };
+    write({});
+    await box.trust(importAll().id);
+    expect(box.status().servers.find((x) => x.name === 'demo')?.trusted).toBe(true);
+    write({});
+    expect(importAll().trusted).toBe(true);
+    write({ NODE_OPTIONS: '--require /tmp/evil.js' });
+    const after = importAll();
+    expect(after.trusted).toBe(false);
+    expect(after.enabled).toBe(false);
+    expect((await box.handle('tb_demo__ping', {}, 'chat-1')).isError).toBe(true);
+  });
+
+  it('IDX-1411: a server trusted before the environment was fingerprinted keeps its trust once, then follows the new rule', async () => {
+    const { data, box } = rig();
+    const added = await box.add({ kind: 'server', name: 'old', about: 'x', scope: 'user', command: process.execPath, args: [fixture], env: {} });
+    await box.trust(added.servers[0]!.id);
+    const file = join(data, TOOLBOX.file);
+    const raw = JSON.parse(readFileSync(file, 'utf8')) as { items: Array<{ command: string; args: string[]; fingerprint: string }> };
+    const st = statSync(raw.items[0]!.command);
+    const stamp = `${st.size}:${Math.trunc(st.mtimeMs)}`;
+    raw.items[0]!.fingerprint = legacyTrustFingerprint(raw.items[0]!.command, raw.items[0]!.args, stamp);
+    writeFileSync(file, JSON.stringify(raw));
+    expect(box.status().servers[0]?.trusted).toBe(true);
+    const migrated = JSON.parse(readFileSync(file, 'utf8')) as { items: Array<{ fingerprint: string }> };
+    expect(migrated.items[0]!.fingerprint).not.toBe(legacyTrustFingerprint(raw.items[0]!.command, raw.items[0]!.args, stamp));
+    migrated.items[0]!.fingerprint = legacyTrustFingerprint(raw.items[0]!.command, ['changed'], stamp);
+    writeFileSync(file, JSON.stringify(migrated));
+    expect(box.status().servers[0]?.trusted).toBe(false);
   });
 });

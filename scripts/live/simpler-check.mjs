@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SIMPLER, PUT_AWAY } from '../../packages/protocol/src/config.ts';
 import { hold, hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { protocolModule } from './protocol-import.mjs';
 
 const args = process.argv.slice(2);
 const SHOTS = args.includes('--shots');
@@ -47,8 +48,12 @@ try {
   const chats = {};
   for (const name of ['a', 'b', 'c']) { chats[name] = await host.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask' }); await sleep(30); }
   // Ticket 1160: one open project has no tab strip. The sidebar checks below read This project.
-  await until('project in front', () => M.eval(`!!document.querySelector('[data-this-project="${project.id}"]')`), 15000);
-  await until('chat rows', () => M.eval(`document.querySelectorAll('[data-this-project] [data-chat-row]').length === 3`), 20000);
+  // IDX-1433: v5 (IDX-1259, b075d04261) lists a main window's chats under each project row of the projects tree; "This project" is drawn only in a
+  // project's own window. The rows below are read under this project's row, unfolded once.
+  const P = `[data-project-row="${project.id}"]`;
+  await until('project in front', () => M.eval(`!!document.querySelector('${P}')`), 15000);
+  await M.eval(`(() => { const r = document.querySelector('${P}'); if (r && !r.hasAttribute('data-expanded')) r.querySelector('[data-fold-chevron]')?.closest('button, a')?.click(); })()`);
+  await until('chat rows', () => M.eval(`document.querySelectorAll('${P} [data-chat-row]').length === 3`), 20000);
   const shot = async (tag) => {
     if (!SHOTS) return;
     for (const [w, h] of [[1440, 900], [3840, 2160]]) {
@@ -89,16 +94,16 @@ try {
   await clickItem(`^${PUT_AWAY.copy.untilReply}`);
   await until('snoozed on host', async () => (await host.call('snooze.list', {})).some((z) => z.sessionId === chats.b.id && z.wakeAt === null), 10000);
   await sleep(500);
-  facts.fold = await M.eval(`document.querySelector('[data-this-project] [data-snoozed-chats]')?.innerText.replace(/\\s+/g, ' ').trim() ?? null`);
-  facts.oldFolds = await M.eval(`document.querySelectorAll('[data-this-project] [data-snoozed-chats], [data-this-project] [data-parked-chats]').length`);
+  facts.fold = await M.eval(`document.querySelector('${P} [data-snoozed-chats]')?.innerText.replace(/\\s+/g, ' ').trim() ?? null`);
+  facts.oldFolds = await M.eval(`document.querySelectorAll('${P} [data-snoozed-chats], ${P} [data-parked-chats]').length`);
   check('3 Put away > Until it replies: the host keeps it with no time; ONE "1 put away" row, no snoozed or parked rows', facts.fold === PUT_AWAY.copy.row(1) && facts.oldFolds === 0, facts);
-  await M.eval(`document.querySelector('[data-this-project] [data-snoozed-chats]').click()`);
+  await M.eval(`document.querySelector('${P} [data-snoozed-chats]').click()`);
   await sleep(300);
   await shot('3-fold-open');
   await M.eval(`document.querySelector('[data-snooze-wake="${chats.b.id}"]').click()`);
   await until('brought back', async () => (await host.call('snooze.list', {})).length === 0, 10000);
   await sleep(400);
-  facts.back = await M.eval(`({ rows: document.querySelectorAll('[data-this-project] [data-chat-row]').length, fold: !!document.querySelector('[data-this-project] [data-snoozed-chats]') })`);
+  facts.back = await M.eval(`({ rows: document.querySelectorAll('${P} [data-chat-row]').length, fold: !!document.querySelector('${P} [data-snoozed-chats]') })`);
   check('3 Bring back: listed again, no fold', facts.back.rows === 3 && !facts.back.fold, facts.back);
 
   // 4. A chat parked by the old layout is copied into Put away once (the old flag kept).
@@ -112,9 +117,9 @@ try {
   await M.eval(`window.__idxTest.actions.openSettings('general')`);
   await until('settings', () => M.eval(`!!document.querySelector('nav[aria-label=Settings]')`), 10000);
   facts.nav = await M.eval(`[...document.querySelectorAll('nav[aria-label=Settings] button')].map((b) => b.innerText.trim()).filter((t) => t && !/^Back to /.test(t) && t !== 'Advanced')`);
-  const { SETTINGS_NAV } = await import('../../packages/protocol/src/config.ts');
+  const { SETTINGS_LOOK } = await protocolModule('config-settings-look'); // IDX-1433: plain import() cannot resolve its ./x.js neighbours
   facts.settingsChrome = await M.eval(`(() => { const b = document.querySelector('[data-testid=settings-back]'); const name = (b?.getAttribute('aria-label') || '').trim(); return { search: !!document.querySelector('[role=combobox][aria-label="Search settings"], [data-settings-search]'), back: name }; })()`);
-  check('5 Settings lists the ten entries, with search and Back to Inbox', JSON.stringify(facts.nav) === JSON.stringify(SETTINGS_NAV.entries.map((g) => g.label)) && facts.settingsChrome.search && facts.settingsChrome.back === 'Back to Inbox', { nav: facts.nav, ...facts.settingsChrome });
+  check('5 Settings lists the one list (SETTINGS_LOOK), with search and Back to Inbox', JSON.stringify(facts.nav) === JSON.stringify(SETTINGS_LOOK.items.filter((g) => !g.devOnly).map((g) => g.label)) && facts.settingsChrome.search && facts.settingsChrome.back === 'Back to Inbox', { nav: facts.nav, ...facts.settingsChrome });
   const visible = () => M.eval(`[...document.querySelectorAll('[data-settings-row]')].filter((r) => !r.closest('[data-advanced-rows]')).length`);
   facts.rowsGeneral = await visible();
   await shot('5-settings-general');

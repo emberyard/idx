@@ -12,6 +12,7 @@ import { GitCore, type Repo, type StatusEntry } from './git-core.js';
 import type { ShipRunner } from './git-run.js';
 import { lastLines, notAllowed } from './ship-errors.js';
 import { suggestedBranch, ticketKeyFor, type ShipHost } from './ship-host.js';
+import { GUARD_REFUSED, GUARD_UNKNOWN } from './safe-git.js';
 import { PlanBook } from './plan-book.js';
 import type { ShipStore } from './ship-store.js';
 
@@ -303,12 +304,20 @@ export class GitService {
       const fresh = paths.filter((x) => plan.data.untracked.has(x));
       if (fresh.length > 0) {
         const add = await run.git(repo.folder, ['add', '--', ...fresh]);
-        if (add.code !== 0) throw conflict(SHIP_HOST.copy.commitFailed(lastLines(add.stderr || add.stdout, REVIEW.commit.hookOutputLines)));
+        if (add.code !== 0) {
+          if (p.newBranch !== undefined) await run.git(repo.folder, ['switch', branch], { ctx: { defaultBranch, switchBack: true } }).catch(() => undefined);
+          if (add.code === GUARD_REFUSED) throw conflict(SHIP_HOST.copy.ownProgram);
+          if (add.code === GUARD_UNKNOWN) throw conflict(SHIP_HOST.copy.settingsUnchecked);
+          throw conflict(SHIP_HOST.copy.commitFailed(lastLines(add.stderr || add.stdout, REVIEW.commit.hookOutputLines)));
+        }
       }
       const message = p.body.trim() === '' ? p.subject : `${p.subject}\n\n${p.body}`;
       const res = await run.git(repo.folder, ['commit', '-F', '-', '--only', '--', ...paths], { stdin: `${message}\n`, ctx, timeoutMs: SHIP_HOST.limits.pushMs });
       if (res.code !== 0) {
         if (p.newBranch !== undefined) await run.git(repo.folder, ['switch', branch], { ctx: { defaultBranch, switchBack: true } }).catch(() => undefined);
+        // IDX-1411: the guard stopped git before it started: its own line, not "a hook stopped the commit".
+        if (res.code === GUARD_REFUSED) throw conflict(SHIP_HOST.copy.ownProgram);
+        if (res.code === GUARD_UNKNOWN) throw conflict(SHIP_HOST.copy.settingsUnchecked);
         const text = `${res.stderr}\n${res.stdout}`;
         const low = text.toLowerCase();
         if (SHIP_HOST.identityWords.some((w) => low.includes(w))) throw conflict(REVIEW.copy.sheet.noIdentity);

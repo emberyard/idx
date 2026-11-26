@@ -3,6 +3,7 @@ import { APPROVAL_CARD } from '@idx/protocol/config-approval-card';
 import { stepTitleNow } from '@idx/protocol/step-line';
 import { channelFor } from '@idx/protocol/working-rules';
 import { START_FAILURE } from '@idx/protocol/config-start-failure';
+import { redactCliOutput } from '@idx/protocol/observability';
 import { ChatLabeler } from './chat-labeler.js';
 import { SmartTitles } from './smart-title.js';
 import { completeFor } from './smart-engines.js';
@@ -75,6 +76,7 @@ const toSlashCommands = (list: readonly CommandInfo[]): SlashCommand[] => list.m
 import { TurnSnapshots } from './turn-snapshots.js';
 import { ReviewService } from '../review/review-service.js';
 import type { ShipStore } from '../git/ship-store.js';
+import { shipHoldReason } from '../git/ship-hold.js';
 import { REVIEW } from '@idx/protocol/config-review';
 import { SnapshotService, type TurnOwner } from '../snapshots/snapshot-service.js';
 import type { SnapReason } from '../snapshots/shadow-store.js';
@@ -215,7 +217,7 @@ export interface SessionServiceDeps extends HostDeps {
    */
   readonly chatLaunch?: ((session: Session) => { env: Record<string, string>; idxServer?: IdxServerSpec | undefined } | null) | undefined;
   /** True when this agent should take the app server because the Toolbox has something for it, and it is not already on the server list. */
-  readonly toolboxHandsServer?: ((kind: string) => boolean) | undefined;
+  readonly toolboxHandsServer?: ((kind: string, chatId?: string) => boolean) | undefined;
   /** Slash commands and skill text from the Toolbox, merged under the agent's own commands. */
   readonly toolboxCommands?: ((kind: string | null, projectId: string | undefined) => SlashCommand[]) | undefined;
   /** IDX-63: Claude transcript access (terminal chats, history, change marks); the real SDK functions when absent. */
@@ -412,7 +414,7 @@ const isKimiNotFound = (err: unknown): boolean => err instanceof RpcError && err
 const isOpenCodeNotFound = (err: unknown): boolean => err instanceof RpcError && err.code === RpcErrorCode.OpenCodeNotFound;
 const isDshNotFound = (err: unknown): boolean => err instanceof RpcError && err.code === RpcErrorCode.DshNotFound;
 const launchError = (verb: string, err: unknown): string => (isClaudeNotFound(err) ? CLAUDE_CLI.notFoundMessage
-  : isGeminiNotFound(err) ? GEMINI_CLI.notFoundMessage : isGrokNotFound(err) ? GROK_CLI.notFoundMessage : isCursorNotFound(err) ? CURSOR_CLI.notFoundMessage : isKimiNotFound(err) ? KIMI_CLI.notFoundMessage : isCodexNotFound(err) ? CODEX_CLI.notFoundMessage : isOpenCodeNotFound(err) ? OPENCODE_CLI.notFoundMessage : isDshNotFound(err) ? DSH_CLI.notFoundMessage : `${verb} failed: ${errorMessage(err)}`);
+  : isGeminiNotFound(err) ? GEMINI_CLI.notFoundMessage : isGrokNotFound(err) ? GROK_CLI.notFoundMessage : isCursorNotFound(err) ? CURSOR_CLI.notFoundMessage : isKimiNotFound(err) ? KIMI_CLI.notFoundMessage : isCodexNotFound(err) ? CODEX_CLI.notFoundMessage : isOpenCodeNotFound(err) ? OPENCODE_CLI.notFoundMessage : isDshNotFound(err) ? DSH_CLI.notFoundMessage : `${verb} failed: ${redactCliOutput(errorMessage(err))}`);
 
 /** Protocol `UserInput` → contract `SendInput`. */
 const toSendInput = (input: UserInput): SendInput => ({
@@ -711,7 +713,7 @@ export class SessionService {
         const s = this.store.getSession(sessionId);
         if (!s || s.archived) return;
         // IDX-403: a failed job needs the person (error); a finished one is only the quiet New reply mark.
-        if (outcome === 'failed') this.deps.attention.raise(s, 'error', BACKGROUND_JOBS.copy.failed(plainCommand(task.description.split('\n')[0] ?? '') || task.taskType));
+        if (outcome === 'failed') this.deps.attention.raise(s, 'error', BACKGROUND_JOBS.copy.failed(task.purpose ?? (plainCommand(task.description.split('\n')[0] ?? '') || task.taskType)));
         else if (outcome === 'completed' || outcome === 'ended') this.deps.attention.raise(s, 'done');
       },
       log: (msg) => deps.log(msg),
@@ -1932,7 +1934,7 @@ export class SessionService {
       const message: Message = {
         id: `limit:${randomUUID()}`, sessionId, role: 'system', ts: this.deps.now(),
         parts: [{
-          type: 'notice', kind: 'limit', title, detail: f.message.slice(0, LIMIT_CARD.detailChars), tone: 'warning', limitStatus: 'rejected',
+          type: 'notice', kind: 'limit', title, detail: redactCliOutput(f.message).slice(0, LIMIT_CARD.detailChars), tone: 'warning', limitStatus: 'rejected',
           ...(hit?.kind === 'plan' && typeof hit.resetsAt === 'number' ? { resetsAt: hit.resetsAt } : {}),
         }],
       };
@@ -1971,9 +1973,9 @@ export class SessionService {
   }
 
   /** IDX-399: the last lines of a running background job's output (the host finds and reads the file; see BackgroundJobs.tail). */
-  jobTail(id: string, taskId: string): { lines: string[]; reason?: 'no_file' | 'refused' | 'unreadable'; cpu?: { pct: number; quietMs: number } } {
+  jobTail(id: string, taskId: string, full = false): { lines: string[]; reason?: 'no_file' | 'refused' | 'unreadable'; truncated?: boolean; cpu?: { pct: number; quietMs: number } } {
     this.get(id);
-    return this.jobs.tail(id, taskId);
+    return this.jobs.tail(id, taskId, full);
   }
 
   /** ticket 200: send the running foreground task (or all of them) to the background, like Ctrl+B in the terminal. */
@@ -3329,6 +3331,15 @@ export class SessionService {
     return plan.overCap;
   }
 
+  /** IDX-1446: an agent terminal tab opened: idle chat CLIs over the limit (which now counts that tab) stop at once, never a busy one. */
+  async makeRoom(): Promise<string[]> {
+    const lc = this.deps.lifecycle;
+    if (!lc) return [];
+    const plan = pickStops(this.liveChats(), { idleStopMs: 0, maxLive: lc.maxLive() });
+    for (const id of plan.overCap) await this.quietStop(id, 'over the cap');
+    return plan.overCap;
+  }
+
   /**
    * Settings ▸ Diagnostics "Stop", and a chat closed with ⌘W (`force` false: a busy chat keeps running and stops once
    * idle). The conversation is kept; the next message resumes it.
@@ -3554,6 +3565,16 @@ export class SessionService {
     if (this.deps.labs?.allows(CODEX_CLI.labId, { projectId }) !== true) throw invalid(CODEX_CLI.gate.off);
   }
 
+  /** IDX-1411: a driver that answers from its own "Always allow" memory asks the chat's ship hold first (a failing lookup holds, like the Claude path). */
+  private withShipHold<D extends SessionDriver>(sessionId: string, driver: D): D {
+    driver.setShipHold?.((tool, input) => {
+      let held = true;
+      try { held = this.deps.ship?.get(sessionId)?.shipHold === true; } catch { /* a failing lookup holds a push rather than letting it through */ }
+      return shipHoldReason(held, tool, input);
+    });
+    return driver;
+  }
+
   private factoryFor(kind: SessionKind): DriverFactory {
     const factory = this.deps.drivers[kind];
     if (!factory) throw invalid(`No driver registered for ${kind} sessions`);
@@ -3640,7 +3661,7 @@ export class SessionService {
       await this.stop(session.id);
       existing = undefined;
     }
-    const entry = existing ?? this.attach(session.id, this.factoryFor(session.kind)(session.id));
+    const entry = existing ?? this.attach(session.id, this.withShipHold(session.id, this.factoryFor(session.kind)(session.id)));
     entry.cliPath = cliPath;
     const opts: StartOptions = {
       cwd: this.cwdFor(session),
@@ -3673,12 +3694,15 @@ export class SessionService {
         // The agents on the server list, plus any other agent the Toolbox has something for.
         // A worker never gets the server: it would ask to start workers of its own. Antigravity never does (terminal by default).
         const worker = this.workerSessions.has(session.id) || this.deps.orchestration?.isChild?.(session.id) === true;
-        const hand = ORCH_MCP.serverAgents.includes(session.kind) || this.deps.toolboxHandsServer?.(session.kind) === true;
+        const hand = ORCH_MCP.serverAgents.includes(session.kind) || this.deps.toolboxHandsServer?.(session.kind, session.id) === true;
         if (own.idxServer && !worker && hand && !this.agyAgent(session)) opts.idxServer = own.idxServer;
       }
       // IDX-157/158: the CLI this spawns is labelled with the chat (Settings ▸ Diagnostics ▸ Running now).
       // IDX-157: make room first, so the cap holds even while this one starts.
-      if (!existing) await this.enforceCap(session.id);
+      if (!existing) {
+        await this.enforceCap(session.id);
+        this.deps.lifecycle?.agentStarting?.({ sessionId: session.id }); // IDX-1446: after making room, before the CLI starts; never blocks
+      }
       const ctx = { sessionId: session.id, kind: (session.kind === 'acp' ? 'other' : session.kind === 'gemini' ? 'gemini' : session.kind === 'grok' ? 'grok' : session.kind === 'cursor' ? 'cursor' : session.kind === 'kimi' ? 'kimi' : session.kind === 'codex' ? 'codex' : session.kind === 'opencode' ? 'opencode' : session.kind === 'dsh' ? 'dsh' : 'claude') as ChildKind };
       if (from.kind === 'resume') await procContext.run(ctx, () => entry.driver.resume({ ...opts, providerSessionId: from.providerSessionId, fork: from.fork, ...(from.at ? { resumeAt: from.at } : {}) }));
       else await procContext.run(ctx, () => entry.driver.start(opts));
@@ -4007,7 +4031,7 @@ export class SessionService {
     let session: Session;
     try { session = this.get(sessionId); } catch { return null; }
     const worker = this.workerSessions.has(session.id) || this.deps.orchestration?.isChild?.(session.id) === true;
-    const hand = ORCH_MCP.serverAgents.includes(session.kind) || this.deps.toolboxHandsServer?.(session.kind) === true;
+    const hand = ORCH_MCP.serverAgents.includes(session.kind) || this.deps.toolboxHandsServer?.(session.kind, session.id) === true;
     if (worker || !hand || this.agyAgent(session)) return null;
     const spec = this.deps.chatLaunch(session);
     if (!spec?.idxServer) return null;
@@ -4846,7 +4870,8 @@ export class SessionService {
   private setStatus(id: string, status: SessionStatus, detail: StatusDetail = {}): Session {
     const before = this.get(id);
     const now = this.deps.now();
-    const lastError = status === 'error' ? (detail.error ?? before.lastError) : undefined;
+    // IDX-1434: a CLI's own output can carry its launch line (the chat token, env, --mcp-config): never stored or shown raw.
+    const lastError = status === 'error' ? (detail.error === undefined ? before.lastError : redactCliOutput(detail.error)) : undefined;
     const session = this.store.updateSession(id, { status, lastError, updatedAt: now, lastEventAt: now });
     if (before.status !== status || before.lastError !== session.lastError) {
       this.emit(id, {

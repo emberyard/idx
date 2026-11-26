@@ -14,6 +14,7 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, mkdtempSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ACCOUNTS } from '../../packages/protocol/src/config.ts';
+import * as nav from './nav.mjs';
 import { ROOT, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-accounts-scratch-')));
@@ -65,8 +66,9 @@ try {
 
   // ---- IDX-287: plugins and MCP servers by reference (the account's own folder gets one small file; your .claude.json is never copied)
   const mcpFile = join(a.folder, 'idx-mcp.json');
-  check('mcp share: one small file of your safe servers is written in the account folder', existsSync(mcpFile) && JSON.stringify(Object.keys(JSON.parse(readFileSync(mcpFile, 'utf8')).mcpServers)) === '["fine"]', existsSync(mcpFile) ? readFileSync(mcpFile, 'utf8') : 'no file');
-  check('mcp share: nothing of your sign-in state or the token-holding server is in it', existsSync(mcpFile) && !/NOT-REAL|withToken|oauthAccount/.test(readFileSync(mcpFile, 'utf8')));
+  // IDX-1418 (#1417): a server holding a token is now SHARED with the token stripped (kept, no secret value in the file).
+  check('mcp share: one small file of your servers is written in the account folder', existsSync(mcpFile) && JSON.stringify(Object.keys(JSON.parse(readFileSync(mcpFile, 'utf8')).mcpServers)) === '["fine","withToken"]', existsSync(mcpFile) ? readFileSync(mcpFile, 'utf8') : 'no file');
+  check('mcp share: nothing of your sign-in state and no secret value is in it; the token-holding server is kept without its token', existsSync(mcpFile) && !/NOT-REAL|oauthAccount|TOKEN/.test(readFileSync(mcpFile, 'utf8')) && !!JSON.parse(readFileSync(mcpFile, 'utf8')).mcpServers.withToken && !JSON.parse(readFileSync(mcpFile, 'utf8')).mcpServers.withToken.env);
   check('mcp share: the file is private (0600) and your .claude.json is not linked into the account', existsSync(mcpFile) && (lstatSync(mcpFile).mode & 0o777) === 0o600 && !existsSync(join(a.folder, '.claude.json')));
   const ash = await host.call('account.sharing', { id: a.id });
   check('inherits table: plugins read from your folder, MCP rebuilt at each start with the left-out server named', ash.rows.some((r) => r.id === 'plugins' && r.state === 'linked') && ash.rows.some((r) => r.id === 'mcp' && r.state === 'refreshed' && /withToken/.test(r.detail ?? '')), JSON.stringify(ash.rows.map((r) => [r.id, r.state])));
@@ -78,17 +80,20 @@ try {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const M = await rendererFor(PORTS, first.id);
   await until('app ready', () => M.eval(`!document.querySelector('[aria-label^="Starting"]')`));
+  await M.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => undefined); // another live run's window can take focus and close a ⋯ menu at once
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', metaKey: true, bubbles: true }))`);
   await sleep(600);
   const click = (re) => M.eval(`(() => { const b = [...document.querySelectorAll('button')].find((b) => new RegExp(${JSON.stringify(re)}).test((b.getAttribute('aria-label') || b.innerText || '').trim())); if (b) b.click(); return !!b; })()`);
-  await until('Accounts page', async () => { await click('^Accounts'); return M.eval(`!!document.querySelector('[data-account]')`); }, 10000);
+  await nav.settings(M, 'profiles'); // IDX-1433: the page is now "Agents and accounts" (section 'profiles')
+  await sleep(800); // let the Settings dialog finish opening (a ⋯ menu pressed during its focus move closes at once)
+  await until('Accounts page', async () => M.eval(`!!document.querySelector('[data-account]')`), 10000);
   const rowOf = `[...document.querySelectorAll('[data-account]')].find((r) => r.querySelector('[data-testid=account-name]')?.innerText === 'Claude account 2')`;
   const inRow = (expr) => M.eval(`(() => { const row = ${rowOf}; return row ? (${expr}) : null; })()`);
   const rowText = () => inRow(`row.innerText.replace(/\\s+/g, ' ')`);
   const clickInRow = (re) => inRow(`(() => { const b = [...row.querySelectorAll('button, a')].find((b) => new RegExp(${JSON.stringify(re)}).test((b.getAttribute('aria-label') || b.innerText || '').trim())); if (b) b.click(); return !!b; })()`);
   const clickMenu = async (re) => {
-    await clickInRow('Claude account 2: more');
-    await until('menu', () => M.eval(`!!document.querySelector('[role=menuitem]')`), 4000);
+    // The row re-renders while its first check runs; press the ⋯ again until the menu is really open (it opens, never toggles, when closed).
+    await until('menu', async () => { if (!(await M.eval(`!!document.querySelector('[role=menuitem]')`))) { await inRow(`[...row.querySelectorAll('button')].find((x) => x.getAttribute('aria-label') === 'Claude account 2: more')?.scrollIntoView({ block: 'center' })`); await clickInRow('Claude account 2: more'); } await sleep(300); return M.eval(`!!document.querySelector('[role=menuitem]')`); }, 8000, 100).catch(async (e) => { log('DIAG', await inRow(`JSON.stringify([[...row.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') || b.innerText), [...document.querySelectorAll('[role^=menu]')].map((m) => m.getAttribute('role') + ':' + m.innerText.slice(0, 80))])`)); throw e; });
     return M.eval(`(() => { const e = [...document.querySelectorAll('[role=menuitem]')].find((x) => new RegExp(${JSON.stringify(re)}).test(x.innerText.trim())); if (e) e.click(); return !!e; })()`);
   };
 

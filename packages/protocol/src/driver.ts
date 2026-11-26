@@ -50,6 +50,8 @@ export interface TaskPartShape {
   taskType: string;
   subagentType?: string | undefined;
   description: string;
+  /** IDX-1404: see TaskPart.purpose. */
+  purpose?: string | undefined;
   status: TaskStatusShape;
   background: boolean;
   startedAt: number;
@@ -342,6 +344,9 @@ export interface SendInput {
 /** IDX-63: Remote Control (phone access) of a running chat. */
 export interface RemoteControlInfo { enabled: boolean; sessionUrl?: string | undefined }
 
+/** IDX-1411: the host's ship-hold lookup for one chat: the reason a request is held, or null. */
+export type ShipHoldCheck = (tool: string, input: unknown) => string | null;
+
 export interface SessionDriver {
   readonly kind: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'acp' | 'shell';
   readonly sessionId: string;
@@ -365,6 +370,12 @@ export interface SessionDriver {
   takeQueued?(): string[];
   /** IDX-357: takes `SendInput.context` (Claude, Gemini over ACP). */
   readonly acceptsContext?: boolean | undefined;
+  /**
+   * IDX-1411: the host's ship-hold check (the chat's hold on its own `git push` / `gh pr` writes, IDX-1166). A driver that keeps its own
+   * "Always allow" memory or auto-approves a request itself calls it first: a held request always reaches the host as a 'permission' event.
+   * Returns the reason, or null when not held.
+   */
+  setShipHold?(check: ShipHoldCheck): void;
   start(opts: StartOptions): Promise<void>;
   resume(opts: ResumeOptions): Promise<void>;
   send(input: SendInput): Promise<{ messageId: string }>;

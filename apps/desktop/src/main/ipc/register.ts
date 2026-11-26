@@ -336,6 +336,7 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
     handle(IPC.obsBundlePreview, (e, [note]) => { who(e); return obs.bundlePreview(note); });
     handle(IPC.obsBundleSave, (e, [note]) => { who(e); return obs.bundleSave(note); });
     handle(IPC.obsRevealLogs, (e) => { who(e); obs.revealLogs(); });
+    handle(IPC.obsReadLog, (e, [name]) => { who(e); return obs.readLog(name); });
     safeOn(IPC.obsReport, (e, [r]) => { obs.report(who(e), r); });
   }
 

@@ -33,12 +33,14 @@ mkdirSync(HOME, { recursive: true });
 const fake = (src, dest) => { writeFileSync(join(BIN, dest), `#!${process.execPath}\n${readFileSync(join(ROOT, 'scripts/live', src), 'utf8').replace(/^#!.*\n/, '')}`); chmodSync(join(BIN, dest), 0o755); };
 fake('fake-grok-tui.mjs', 'grok');
 fake('fake-cursor-tui.mjs', 'cursor-agent');
+// IDX-1433 (review): a fake Gemini, so its menu row is always there (IDX-1384 hides an agent not on this Mac) and its "Chat view only" reason is asserted.
+fake('fake-gemini-acp.mjs', 'gemini');
 mkdirSync(join(HOME, '.grok'), { recursive: true });
 writeFileSync(join(HOME, '.grok', 'auth.json'), '{}'); // a stand-in login the host only stat-s
 const LOG = join(DIR, 'tui.jsonl');
 writeFileSync(LOG, '');
 const CHAT_ID = 'c0ffee00-0000-4000-8000-0000000000c1';
-const ENV = { IDX_FAKE_DRIVER: '0', IDX_GROK_PATH: join(BIN, 'grok'), IDX_CURSOR_PATH: join(BIN, 'cursor-agent'), FAKE_TUI_LOG: LOG, FAKE_CURSOR_NEXT_ID: CHAT_ID, IDX_EMPTY_CHAT_IDLE_MS: '60000' };
+const ENV = { IDX_FAKE_DRIVER: '0', IDX_GEMINI_PATH: join(BIN, 'gemini'), GEMINI_API_KEY: 'fake-key-never-sent', IDX_GROK_PATH: join(BIN, 'grok'), IDX_CURSOR_PATH: join(BIN, 'cursor-agent'), FAKE_TUI_LOG: LOG, FAKE_CURSOR_NEXT_ID: CHAT_ID, IDX_EMPTY_CHAT_IDLE_MS: '60000' };
 const starts = () => readFileSync(LOG, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
 const act = (c, expr) => c.eval(`(async () => { const a = window.__idxTest.actions; const s = window.__idxTest.getState(); return ${expr}; })()`);
 const st = (c, expr) => c.eval(`(() => { const s = window.__idxTest.getState(); return ${expr}; })()`);
@@ -82,12 +84,11 @@ try {
   const card = await M.eval(`document.querySelector('[data-testid=terminal-draft]').innerText`);
   check('the card is titled "New chat in terminal" and says in one line that Gemini is chat view only', /New chat in terminal/.test(card) && card.includes(GEMINI_TERMINAL_START.card.split(':')[0]), card);
   await M.eval(`document.querySelector('[data-picker=profile]').click()`);
-  const rows = await until('cli menu rows', () => M.eval(`(() => { const rows = [...document.querySelectorAll('[role=menu] [role^=menuitem]')].map((e) => { const desc = e.getAttribute('aria-describedby'); const extra = desc ? (document.getElementById(desc)?.textContent || '') : (e.getAttribute('title') || ''); return { t: ((e.textContent || '') + ' ' + extra).replace(/\\s+/g, ' ').trim(), dis: e.getAttribute('aria-disabled') }; }); return rows.some((r) => r.t.startsWith('Gemini')) ? rows : null; })()`), 8000);
+  const rows = await until('cli menu rows', () => M.eval(`(() => { const rows = [...document.querySelectorAll('[role=menu] [role^=menuitem]')].map((e) => { const desc = e.getAttribute('aria-describedby'); const extra = desc ? (document.getElementById(desc)?.textContent || '') : (e.getAttribute('title') || ''); return { t: ((e.textContent || '') + ' ' + extra).replace(/\\s+/g, ' ').trim(), dis: e.getAttribute('aria-disabled') }; }); return rows.some((r) => r.t.startsWith('Grok')) && rows.some((r) => r.t.startsWith('Cursor')) ? rows : null; })()`), 8000);
   const row = (n) => rows.find((r) => r.t.startsWith(n));
   const gem = row('Gemini');
   const chatViewOnly = gem?.dis === 'true' && /Chat view only/.test(gem.t) && gem.t.includes(GEMINI_TERMINAL_START.reason);
-  const notInstalled = /Not installed/.test(gem?.t ?? '') && gem?.dis !== 'false';
-  check('CLI menu lists Grok and Cursor as pickable, Gemini as "Chat view only" with its reason', row('Grok')?.dis == null && row('Cursor')?.dis == null && (chatViewOnly || notInstalled) && card.includes(GEMINI_TERMINAL_START.card), { gem, grok: row('Grok'), cursor: row('Cursor') });
+  check('CLI menu lists Grok and Cursor as pickable, Gemini as "Chat view only" with its reason', row('Grok')?.dis == null && row('Cursor')?.dis == null && chatViewOnly && card.includes(GEMINI_TERMINAL_START.card), { gem, grok: row('Grok'), cursor: row('Cursor') });
   check('the Start card says once that the CLI asks to trust the folder and IDX does not answer', /asks to trust the folder/.test(card) && /does not answer/.test(card), card);
   await shot('start-card-menu.png');
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);

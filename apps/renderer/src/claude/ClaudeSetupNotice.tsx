@@ -42,7 +42,7 @@ export function ClaudeSetupNotice({ kind, check, onRetry, retryLabel = 'Try agai
       <div className="flex flex-wrap gap-1.5">
         {kind === 'missing' ? (
           <>
-            <Button size="sm" variant="primary" onClick={() => void preload().openExternal(CLAUDE_CLI.installDocsUrl)}>Install Claude Code</Button>
+            <Button size="sm" variant="primary" onClick={() => void preload().openExternal(CLAUDE_CLI.installDocsUrl)}>Install Claude</Button>
             <Button size="sm" variant="secondary" onClick={() => actions.openSettings('profiles')}>Set path in Settings</Button>
           </>
         ) : check?.path ? (

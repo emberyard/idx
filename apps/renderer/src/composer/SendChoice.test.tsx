@@ -39,4 +39,13 @@ describe('SendChoice', () => {
     fireEvent.click(skipNow);
     expect(onPick).toHaveBeenCalledWith('skip-card');
   });
+
+  it('IDX-1407: with a question (enterSkips) Enter is shown on Skip the card and send now, and Send anyway has no key', () => {
+    render(<SendChoice question canAnswer={false} mode="now" enterSkips onPick={vi.fn()} />);
+    const skip = screen.getByRole('button', { name: new RegExp(c.skipCard) });
+    const anyway = screen.getByRole('button', { name: new RegExp(c.sendAnyway) });
+    expect(skip).toHaveAttribute('data-enter', 'true');
+    expect(skip.className).toMatch(/bg-primary/);
+    expect(anyway).not.toHaveAttribute('data-enter');
+  });
 });

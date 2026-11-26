@@ -117,3 +117,94 @@ export function writeOutsideFixture(home, cwd, base = Date.parse('2026-10-30T10:
   db.close();
   return { ids: IDS, words: WORDS };
 }
+
+/**
+ * IDX-1405: chats in MANY folders for the Past chats "By folder" view (several projects and folders that are not projects, long names).
+ * `folders` = [{ path, chats: [{ cli: 'claude'|'codex'|'gemini'|'grok'|'cursor'|'kimi'|'opencode', title, ageH }] }]. Every word is made up; ids are derived
+ * from the folder and the chat's place so two folders never share one. Writes under `home` only (a scratch HOME).
+ */
+export function writeEverywhereFixture(home, folders, base = Date.parse('2026-11-24T18:00:00Z')) {
+  const iso = (ms) => new Date(ms).toISOString();
+  const idOf = (fi, ci, cli) => {
+    const h = createHash('sha1').update(`${fi}|${ci}|${cli}`).digest('hex');
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
+  };
+  const geminiProjects = {};
+  const kimiIndex = [];
+  const opencodeRows = [];
+  folders.forEach((f, fi) => {
+    const cwd = f.path;
+    mkdirSync(cwd, { recursive: true });
+    f.chats.forEach((c, ci) => {
+      const at = base - c.ageH * 3_600_000;
+      const id = idOf(fi, ci, c.cli);
+      const ask = `${c.title} (fixture ${fi}.${ci})`;
+      if (c.cli === 'claude') {
+        const common = { sessionId: id, cwd, version: '2.1.295', gitBranch: 'main', userType: 'external', isSidechain: false };
+        put(join(home, '.claude', 'projects', claudeDirName(cwd), `${id}.jsonl`), jsonl([
+          { ...common, type: 'user', uuid: `${id}-u1`, parentUuid: null, timestamp: iso(at - 60_000), message: { role: 'user', content: ask } },
+          { ...common, type: 'assistant', uuid: `${id}-a1`, parentUuid: `${id}-u1`, timestamp: iso(at), message: { id: `msg_${ci}`, type: 'message', role: 'assistant', model: 'fixture-model', content: [{ type: 'text', text: 'Done; the fixture answer.' }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } } },
+        ]), at);
+      } else if (c.cli === 'codex') {
+        const d = new Date(at);
+        const day = join(home, '.codex', 'sessions', String(d.getUTCFullYear()), String(d.getUTCMonth() + 1).padStart(2, '0'), String(d.getUTCDate()).padStart(2, '0'));
+        put(join(day, `rollout-${iso(at).slice(0, 19).replace(/:/g, '-')}-${id}.jsonl`), jsonl([
+          { timestamp: iso(at - 60_000), type: 'session_meta', payload: { id, cwd, timestamp: iso(at - 60_000), originator: 'codex_cli_rs', source: 'cli', cli_version: '0.167.1' } },
+          { timestamp: iso(at - 50_000), type: 'event_msg', payload: { type: 'user_message', message: ask } },
+          { timestamp: iso(at), type: 'response_item', payload: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'Done; the fixture answer.' }] } },
+        ]), at);
+      } else if (c.cli === 'gemini') {
+        const slug = `fixture-${fi}`;
+        geminiProjects[cwd] = slug;
+        put(join(home, '.gemini', 'tmp', slug, '.project_root'), cwd);
+        put(join(home, '.gemini', 'tmp', slug, 'chats', `session-${iso(at).slice(0, 16).replace(/:/g, '-')}-${id.slice(0, 8)}.jsonl`), jsonl([
+          { sessionId: id, projectHash: createHash('sha256').update(cwd).digest('hex'), startTime: iso(at - 60_000), lastUpdated: iso(at), kind: 'main' },
+          { id: `${id}-u1`, timestamp: iso(at - 60_000), type: 'user', content: [{ text: ask }] },
+          { id: `${id}-a1`, timestamp: iso(at), type: 'gemini', content: 'Done; the fixture answer.', model: 'fixture-model' },
+        ]), at);
+      } else if (c.cli === 'grok') {
+        const gdir = join(home, '.grok', 'sessions', encodeURIComponent(cwd), id);
+        put(join(gdir, 'summary.json'), JSON.stringify({ info: { id, cwd }, agent_id: 'fixture', session_summary: c.title, created_at: iso(at - 60_000), updated_at: iso(at),
+          num_messages: 2, num_chat_messages: 2, chat_format_version: 1, git_root_dir: cwd, last_active_at: iso(at), generated_title: c.title }), at);
+        put(join(gdir, 'chat_history.jsonl'), jsonl([
+          { type: 'user', prompt_index: 0, content: `<user_query>${ask}</user_query>` },
+          { type: 'assistant', content: 'Done; the fixture answer.', tool_calls: [] },
+        ]), at);
+      } else if (c.cli === 'kimi') {
+        // IDX-1405: Kimi Code 0.20 shapes (session_index.jsonl + state.json + agents/main/wire.jsonl).
+        const dir = join(home, '.kimi-code', 'sessions', `wd_${fi}`, id);
+        put(join(dir, 'state.json'), JSON.stringify({ createdAt: iso(at - 60_000), updatedAt: iso(at), title: c.title, lastPrompt: ask }), at);
+        put(join(dir, 'agents', 'main', 'wire.jsonl'), jsonl([
+          { type: 'context.append_message', message: { role: 'user', content: [{ type: 'text', text: ask }] }, time: 1 },
+          { type: 'context.append_loop_event', event: { type: 'content.part', turnId: '0', step: 1, part: { type: 'text', text: 'Done; the fixture answer.' } }, time: 2 },
+        ]), at);
+        kimiIndex.push({ sessionId: id, sessionDir: dir, workDir: cwd });
+      } else if (c.cli === 'opencode') {
+        opencodeRows.push({ id, cwd, title: c.title, ask, at });
+      } else if (c.cli === 'cursor') {
+        const cdir = join(home, '.cursor', 'chats', createHash('md5').update(cwd).digest('hex'), id);
+        put(join(cdir, 'meta.json'), JSON.stringify({ schemaVersion: 1, createdAtMs: at - 60_000, hasConversation: true, updatedAtMs: at, cwd }), at);
+        put(join(home, '.cursor', 'projects', cursorSlug(cwd), 'agent-transcripts', id, `${id}.jsonl`), jsonl([
+          { role: 'user', message: { content: [{ type: 'text', text: `<user_query>\n${ask}\n</user_query>` }] } },
+          { role: 'assistant', message: { content: [{ type: 'text', text: 'Done; the fixture answer.' }] } },
+        ]), at);
+      }
+    });
+  });
+  if (Object.keys(geminiProjects).length) put(join(home, '.gemini', 'projects.json'), JSON.stringify({ projects: geminiProjects }, null, 2));
+  if (kimiIndex.length) put(join(home, '.kimi-code', 'session_index.jsonl'), jsonl(kimiIndex));
+  if (opencodeRows.length) {
+    // OpenCode 2.2 shapes: one SQLite file, tables session_v2 + session_message.
+    const file = join(home, '.local', 'share', 'opencode', 'opencode.db');
+    mkdirSync(dirname(file), { recursive: true });
+    const db = new Database(file);
+    db.exec(`CREATE TABLE session_v2 (id text PRIMARY KEY, project_id text, parent_id text, directory text NOT NULL, title text, time_created integer, time_updated integer, time_archived integer);
+      CREATE TABLE session_message (id text PRIMARY KEY, session_id text NOT NULL, type text NOT NULL, seq integer NOT NULL, time_created integer, time_updated integer, data text NOT NULL);`);
+    for (const r of opencodeRows) {
+      db.prepare('INSERT INTO session_v2 VALUES (?,?,?,?,?,?,?,?)').run(r.id, 'fixture', null, r.cwd, r.title, r.at - 60_000, r.at, null);
+      db.prepare('INSERT INTO session_message VALUES (?,?,?,?,?,?,?)').run(`${r.id}-u`, r.id, 'user', 1, r.at - 60_000, r.at - 60_000, JSON.stringify({ text: r.ask }));
+      db.prepare('INSERT INTO session_message VALUES (?,?,?,?,?,?,?)').run(`${r.id}-a`, r.id, 'assistant', 2, r.at, r.at, JSON.stringify({ content: [{ type: 'text', text: 'Done; the fixture answer.' }] }));
+    }
+    db.close();
+  }
+}

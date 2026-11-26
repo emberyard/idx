@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { editPathsOf } from '@idx/protocol/safe-path'
 import { EventEmitter } from 'node:events'
 import { readFile } from 'node:fs/promises'
 import { basename, dirname, extname } from 'node:path'
@@ -102,6 +103,13 @@ export class AcpHarnessDriver implements SessionDriver {
   #permissions = new Map<string, PendingPermission>()
   #stopping = false
   #alwaysAllowed = new Set<string>()
+  #shipHold: ((tool: string, input: unknown) => string | null) | undefined
+  /** IDX-1411: the host's ship-hold check; a held request is never answered from the Always memory or the auto-approve rule. */
+  setShipHold(check: (tool: string, input: unknown) => string | null): void { this.#shipHold = check }
+  #shipHeld(tool: string, input: unknown): boolean {
+    if (!this.#shipHold) return false
+    try { return this.#shipHold(tool, input) !== null } catch { return true }
+  }
   #totalCost = 0
   #totalTokens = 0
 
@@ -420,6 +428,7 @@ export class AcpHarnessDriver implements SessionDriver {
     const turn = this.#turn
     if (!turn || turn.interrupted) return Promise.resolve({ outcome: 'cancelled' })
     // The request carries a thin tool call (Kimi 0.20.1: id, title, text; no kind). The kind comes from the `tool_call` update that came first.
+    const before = turn.tools.get(req.toolCall.toolCallId) // its paths count too: the merge below lets the request's fields replace them
     const known = this.#trackTool(turn, req.toolCall)
     const kind = known.kind ?? req.toolCall.kind
     const shown = presentTool(known)
@@ -429,7 +438,7 @@ export class AcpHarnessDriver implements SessionDriver {
     const input = fromText ? { ...shown.input, command: fromText } : shown.input
     const command = typeof input.command === 'string' ? input.command : undefined
     const key = allowKey(kind, req.toolCall.title, command, req.toolCall.toolCallId)
-    if ((key !== null && this.#alwaysAllowed.has(key)) || autoApproves(this.#cfg, this.#mode, kind)) return Promise.resolve(permissionOutcome(this.#cfg, req.options, { decision: 'allow' }))
+    if (!this.#shipHeld(name, input) && ((key !== null && this.#alwaysAllowed.has(key)) || autoApproves(this.#cfg, this.#mode, kind, this.#cwd, editPathsOf(before, known, req.toolCall)))) return Promise.resolve(permissionOutcome(this.#cfg, req.options, { decision: 'allow' }))
     const id = (this.#d.newId ?? randomUUID)()
     const permission: DriverPermission = {
       id, sessionId: this.sessionId, tool: name, input, suggestions: [], toolUseId: req.toolCall.toolCallId,

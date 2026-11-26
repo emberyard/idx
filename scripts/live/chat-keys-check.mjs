@@ -77,16 +77,16 @@ try {
   check('2 Down past the newest restores the (empty) draft', d2 === '', d2);
 
 
-  // 3. Shift+Tab cycles the mode (Ask first, Accept edits, Plan only)
+  // 3. Shift+Tab cycles the mode (Ask first, Edits only, Plan only)
   const modeLabel = () => M.eval(`document.querySelector('[data-picker=mode]')?.getAttribute('aria-label')`);
   await setBox(''); await focus();
   const modes = [await modeLabel()];
-  for (const label of ['Mode: Plan only', 'Mode: Ask first', 'Mode: Accept edits']) {
+  for (const label of ['Mode: Plan only', 'Mode: Ask first', 'Mode: Edits only']) {
     await press(M, 'Tab', { mods: 8, vk: 9 });
     await until(label, async () => (await modeLabel()) === label ? true : null, 4000);
     modes.push(await modeLabel());
   }
-  check('3 Shift+Tab cycles Ask first, Accept edits, Plan only and round (from Accept edits: Plan, Ask, Accept)', JSON.stringify(modes) === JSON.stringify(['Mode: Accept edits', 'Mode: Plan only', 'Mode: Ask first', 'Mode: Accept edits']), modes);
+  check('3 Shift+Tab cycles Ask first, Edits only, Plan only and round (from Edits only: Plan, Ask, Edits)', JSON.stringify(modes) === JSON.stringify(['Mode: Edits only', 'Mode: Plan only', 'Mode: Ask first', 'Mode: Edits only']), modes);
   check('3 Shift+Tab keeps the focus in the message box (no jump backwards)', await M.eval(`document.activeElement === ${box}`));
 
   // 4. Esc Esc clears typed text and keeps it for Up

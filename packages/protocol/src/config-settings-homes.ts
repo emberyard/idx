@@ -189,6 +189,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   shortcutHintMode: set('shortcuts', 'Hints', 'Hint style', 'How often a hint repeats.'),
   bypassNoticeDismissed: state('Set when the first Run without asking notice is closed or Don\'t show again is pressed.'),
   runWithoutAskingSeen: state('Set once when Run without asking is turned on from the mode menu.'),
+  moreModesInMenu: adv('permissions', 'Advanced', 'Auto and Don’t ask in the mode menu', 'Two more modes most chats never need. Off keeps the menu to four.', { words: 'auto dont ask more modes advanced permission menu' }),
   trustByProject: place('project-menu', 'Project ⋯ Trust…'),
   rememberModeChoice: set('permissions', 'New chats start in', 'New chats start in', 'Last used, or one fixed permission mode.'),
   permissionsIntroSeen: state('Set once when the permissions intro was shown.'),

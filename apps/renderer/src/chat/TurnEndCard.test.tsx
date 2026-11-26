@@ -24,6 +24,14 @@ describe('TurnEndCard', () => {
     expect(container.querySelectorAll('[data-changed-dir]').length).toBe(20);
     expect(screen.getByRole('button', { name: /Show fewer/ })).toBeInTheDocument();
   });
+  it('IDX-1486: the header wraps its actions in a narrow chat instead of a fixed one-line row (Open changes stuck out of the transcript)', () => {
+    renderWithIdx(<TurnEndCard sessionId="s1" messageId="a1" files={files} diffAvailable />, { state });
+    const head = screen.getByTestId('turn-end-head').closest('header') as HTMLElement;
+    const c = head.className.split(/\s+/);
+    expect(c).toContain('flex-wrap');
+    expect(c).toContain('min-h-control');
+    expect(c).not.toContain('h-control');
+  });
   it('shows paths relative to the project, never /private/tmp/…', () => {
     renderWithIdx(<TurnEndCard sessionId="s1" messageId="a1" files={files} diffAvailable />, { state });
     expect(screen.getByText('greet.js')).toBeInTheDocument();

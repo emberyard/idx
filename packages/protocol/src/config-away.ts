@@ -15,7 +15,7 @@ export const AWAY_ANSWER = {
   minuteMs: 60_000,
   minMinutes: 0.05,
   maxMinutes: 120,
-  /** Choices in Settings ▸ Trust & permissions (minutes). */
+  /** Choices in Settings ▸ Trust and permissions (minutes). */
   minuteChoices: [1, 2, 3, 5, 10, 15, 30] as readonly number[],
   /** The Trust row “Answer questions and plans for me”: Wait, or these minute waits. */
   unansweredMinutes: [1, 5, 15] as readonly number[],
@@ -38,7 +38,7 @@ export const AWAY_ANSWER = {
   /** The plan modes IDX may approve into. A chat already in one of these keeps it; otherwise Accept edits (never Auto, never Bypass from Plan). */
   planKeepModes: ['ask', 'accept-edits', 'auto', 'bypass'] as readonly string[],
   planFallbackMode: 'accept-edits',
-  planModeLabels: { ask: 'Ask first', 'accept-edits': 'Accept edits', auto: 'Auto', bypass: 'Run without asking' } as Readonly<Record<string, string>>,
+  planModeLabels: { ask: 'Ask first', 'accept-edits': 'Edits only', auto: 'Auto', bypass: 'Run without asking' } as Readonly<Record<string, string>>,
   /** `Recommended` in an option's label marks the agent's own pick. Finding 24: never used to choose (see `recommendedOption`). */
   recommendedPattern: /\(?\brecommended\b\)?/i,
   /** id prefix of the note rows in the chat. */
@@ -54,7 +54,7 @@ export const AWAY_ANSWER = {
     minutesText: (m: number) => (m < 1 ? `${Math.round(m * 60)} s` : `${m} min`),
     reset: 'Reset',
     note: (what: string) => `${PRODUCT_NAME} chose "${what}" because you were away`,
-    noteReason: 'First option. It answered once your wait passed the time in Settings ▸ Trust & permissions.',
+    noteReason: 'First option. It answered once your wait passed the time in Settings ▸ Trust and permissions.',
     change: 'Change',
     changeDraft: (what: string) => `About the choice ${PRODUCT_NAME} made while I was away ("${what}"): I want to change it. Instead, please `,
     diagnostics: 'Chose for you (away)',

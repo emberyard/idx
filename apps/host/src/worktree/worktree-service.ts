@@ -9,6 +9,8 @@ import { isProtectedBranch } from '../git/git-allow.js';
 import type { Db } from '../db/database.js';
 import { projectCanBeCopied } from './can-copy.js';
 import { cloneFile, seedCopy } from './copy-seed.js';
+import { gitGuard, guardArgs, levelFor } from '../git/safe-git.js';
+import { SHIP_HOST } from '@idx/protocol/config-review';
 
 const W = WORKTREE_TASK;
 
@@ -36,13 +38,17 @@ export function assertGitAllowed(args: readonly string[], allowRemove: boolean):
 
 export type Git = (cwd: string, args: readonly string[], allowRemove?: boolean) => Promise<string>;
 
-export const realGit: Git = (cwd, args, allowRemove = false) => new Promise((resolve, reject) => {
+export const realGit: Git = async (cwd, args, allowRemove = false) => {
   assertGitAllowed(args, allowRemove);
-  execFile('git', ['-C', cwd, ...args], {
-    timeout: W.gitTimeoutMs, maxBuffer: W.maxBufferBytes, windowsHide: true,
-    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_PAGER: 'cat', LC_ALL: 'C' },
-  }, (err, stdout, stderr) => (err ? reject(new Error(String(stderr || err.message).trim().slice(0, W.gitErrorChars))) : resolve(String(stdout))));
-});
+  const guard = await gitGuard(cwd, { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_PAGER: 'cat', LC_ALL: 'C' }, levelFor(args));
+  if (!guard.ok) throw new Error(guard.reason === 'unknown' ? SHIP_HOST.copy.settingsUnchecked : SHIP_HOST.copy.ownProgram);
+  const env = guard.env;
+  return new Promise<string>((resolve, reject) => {
+    execFile('git', ['-C', cwd, ...guardArgs(args)], {
+      timeout: W.gitTimeoutMs, maxBuffer: W.maxBufferBytes, windowsHide: true, env,
+    }, (err, stdout, stderr) => (err ? reject(new Error(String(stderr || err.message).trim().slice(0, W.gitErrorChars))) : resolve(String(stdout))));
+  });
+};
 
 export interface BranchBadge {
   sessionId: string;

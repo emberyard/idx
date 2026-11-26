@@ -124,7 +124,7 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
               {Icon ? <Icon aria-hidden /> : t.danger && !selected ? <ShieldAlert aria-hidden data-tab-danger /> : null}
               {iconsOnly ? null : <span className="min-w-0 truncate">{t.label}</span>}
               {selected && (t.danger || checkPicked) ? <Check aria-hidden data-tab-check /> : null}
-              {t.badge ? <span data-tab-badge className="rounded-sm bg-hover px-1 text-xs tabular-nums text-muted-foreground">{t.badge}</span> : null}
+              {t.badge ? <span data-tab-badge className="rounded-sm bg-hover px-1 text-xs tabular-nums text-foreground">{t.badge}</span> : null}
               {t.adornment}
             </button>
         );

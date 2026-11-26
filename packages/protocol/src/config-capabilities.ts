@@ -3,7 +3,7 @@ import { APPROVAL_CONTROL } from './config-approval-control.js';
 import { CLI_FEATURES, LIMIT_CARD, REWIND, SEND_MODE, USAGE_READERS, sendingCopy } from './config.js';
 
 /**
- * IDX-1269: what works with each agent, in one table the app can show (Settings > Accounts, "What works with each agent").
+ * IDX-1269: what works with each agent, in one table the app can show (Settings > Agents and accounts, "What works with each agent").
  * Every cell is read from the tables the app itself runs on (CLI_FEATURES, LIMIT_CARD, SEND_MODE, REWIND, USAGE_READERS) plus the
  * plan-usage readers listed below, so the table cannot drift from what the chat actually does. A test fails when any agent lacks a
  * capability without a plain reason. `app` = the agent has no such feature of its own and the app supplies an equivalent.
@@ -45,7 +45,10 @@ export const AGENT_FEATURES = {
   copy: {
     askYes: 'A risky command came to you as an approval card in a real check.',
     /** The mode menu's line in a Claude chat that asks (never the rules themselves, only how many). */
-    claudeAllowRules: (n: number): string => `Your Claude allow rules still apply: ${n} ${n === 1 ? 'rule' : 'rules'}. Those commands run without a card.`,
+    // IDX-1406: one quiet line, only in Ask first and Edits only.
+    claudeAllowRules: (n: number): string => `${n} Claude allow ${n === 1 ? 'rule runs' : 'rules run'} without asking`,
+    /** IDX-1406: the same fact in Settings ▸ Trust and permissions ▸ Advanced. */
+    claudeAllowRulesHelp: 'From your Claude settings. Those commands never show a card, in any mode.',
     askClaude: 'Asks, except for commands your own Claude allow rules already permit; those run without a card, as in the Claude terminal.',
     askUnchecked: (name: string): string => `Not checked yet that ${name} asks before every command, so the app does not promise it.`,
     askNot: (name: string): string => `${name} runs commands without asking the app in this setup.`,

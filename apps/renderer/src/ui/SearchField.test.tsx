@@ -29,7 +29,10 @@ it('shows a named clear button only with text, and clearing puts focus back in t
 });
 it('the search box fills the field so the hit target is the control, not the text line', () => {
   render(<SearchField label="Find" value="" onValueChange={() => {}} size="sm" />);
-  expect(screen.getByRole('searchbox', { name: 'Find' }).className).toMatch(/\bh-full\b/);
+  // IDX-1483: h-full against the field's min-height resolves to the line height (measured 17 px in a 28 px box); self-stretch fills it.
+  const c = screen.getByRole('searchbox', { name: 'Find' }).className;
+  expect(c).toMatch(/\bself-stretch\b/);
+  expect(c).not.toMatch(/\bh-full\b/);
 });
 it('Escape still clears when the caller handles keys, and input props cannot replace the field', async () => {
   const user = userEvent.setup();

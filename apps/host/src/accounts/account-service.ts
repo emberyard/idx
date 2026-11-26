@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { detectGeminiAuth, parseAgyModels } from '@idx/adapter-gemini';
 import { revealPath } from '../files/reveal.js';
 import { folderExists, folderInUse } from './account-folders.js';
-import { applyGeminiSettings, applyMcp, applyShare, inspectGeminiSettings, inspectShare, itemsOf, pluginSeed, relink as relinkItem, type ShareMode, type ShareProvider, type ShareRow } from './share-setup.js';
+import { applyGeminiSettings, applyMcp, applyShare, inspectGeminiSettings, inspectShare, itemsOf, pluginSeed, relink as relinkItem, setupGap, syncPlugins, type ShareMode, type ShareProvider, type ShareRow } from './share-setup.js';
 import { ACCOUNT_CAPABILITIES, ACCOUNT_DIAGNOSE, ACCOUNTS, ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, CLAUDE_CLI, CLI_MARK, CLI_READINESS, CODEX_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, GROK_CLI, cursorBuildIsOld, DATA_PERMISSIONS, GEMINI_CLI, MODELS, UNITS, USAGE_SAMPLES, type AccountKindId, type UsageSampleSource } from '@idx/protocol/config';
 import { ACP_OWN_FOLDER_KINDS } from '@idx/protocol/config-acp-agents';
 import type { ModelOption } from '@idx/protocol/driver';
@@ -174,6 +174,9 @@ export class AccountService {
       await applyShare({ provider: ACCOUNT_KIND_INFO[a.kind].provider as ShareProvider, folder: a.folder, sourceRoot: userDir, mode: a.sharing.mode, selected: a.sharing.selected })
         .catch((e: unknown) => this.d.log?.(`account ${a.id}: could not apply Share my setup`, e));
       if (ACCOUNT_KIND_INFO[a.kind].provider === 'claude') {
+        // IDX-1418: a settings copy this module made keeps following the plugins you turn on (only ids it has not set itself are added).
+        await syncPlugins({ folder: a.folder, sourceRoot: userDir, mode: a.sharing.mode, selected: a.sharing.selected }, 'copy', this.d.now())
+          .catch((e: unknown) => this.d.log?.(`account ${a.id}: could not add your plugins`, e));
         await applyMcp({ folder: a.folder, claudeJson: ownClaude && ownClaude.trim() !== '' ? join(ownClaude, ACCOUNTS.share.mcp.sourceFile) : join(home, ACCOUNTS.share.mcp.sourceFile), mode: a.sharing.mode, selected: a.sharing.selected })
           .catch((e: unknown) => this.d.log?.(`account ${a.id}: could not write the shared MCP servers`, e));
       }
@@ -286,7 +289,7 @@ export class AccountService {
     if (info.agent === 'kimi') throw new Error(KIMI_CLI.signInHint('kimi')); // IDX-969: IDX never starts a Kimi sign-in
     if (info.agent === 'codex') throw new Error(CODEX_CLI.signInHint('codex')); // IDX-1167: IDX never starts a Codex sign-in (the owner runs `codex login` in a terminal)
     if (info.agent === 'opencode') throw new Error(OPENCODE_CLI.signInHint('opencode')); // IDX-970: IDX never starts an OpenCode sign-in
-    if (!info.signIn) throw new Error(`${info.label} has no sign-in; it uses the details saved in Settings ▸ Accounts`);
+    if (!info.signIn) throw new Error(`${info.label} has no sign-in; it uses the details saved in Settings ▸ Agents and accounts`);
     if (info.agent === 'antigravity') {
       if (logout) throw new Error('Sign out inside agy (its own /logout); IDX does not do it for you');
       if (!this.d.agyPath) throw new Error(ANTIGRAVITY.copy.notFound);
@@ -338,7 +341,7 @@ export class AccountService {
       launch = await this.d.profiles.resolveLaunch(id);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      return { ...base, state: 'incomplete', detail: msg.replace(/^[^:]*: /, '').replace(/\. Finish it in Settings ▸ Accounts\.$/, '') };
+      return { ...base, state: 'incomplete', detail: msg.replace(/^[^:]*: /, '').replace(/\. Finish it in Settings ▸ Agents and accounts\.$/, '') };
     }
     if (kind === 'claude-custom') {
       const p = this.d.profiles.get(id);
@@ -842,7 +845,7 @@ export class AccountService {
         const host = url ? new URL(url).host : (c.baseUrl ?? '');
         return { models: configured(ids), source: 'configured', detail: ACCOUNTS.custom.discoverCopy.notRunning(host) };
       }
-      return { models: configured(ids), source: 'configured', ...(ids.length ? {} : { detail: 'Add model ids in Settings ▸ Accounts' }) };
+      return { models: configured(ids), source: 'configured', ...(ids.length ? {} : { detail: 'Add model ids in Settings ▸ Agents and accounts' }) };
     }
     if (kind === 'claude-bedrock' || kind === 'claude-vertex') {
       const ids = [...new Set([c.model, c.opusModel, c.sonnetModel, c.haikuModel].filter((v): v is string => typeof v === 'string' && v.trim() !== ''))];
@@ -1121,13 +1124,18 @@ export class AccountService {
         linkFacts.push({ id: r.id, label: r.label, source: r.source, target, state: r.state, wanted, sourceExists });
       }
     }
+    // 2b. IDX-1418: what of your setup (plugins on, MCP servers) the account does not have. Read only; Repair `share-sync` brings it in.
+    let gap: DiagnoseFacts['setupGap'];
+    if (sharing?.applicable && claude && folder) {
+      gap = await setupGap({ folder, sourceRoot: this.d.profiles.defaultClaudeDir(), claudeJson: this.d.profiles.defaultClaudeJson(), mode: sharing.mode, selected: sharing.selected }).catch(() => undefined);
+    }
     // 3. The CLI's own read-only status (10 s), or for key/cloud accounts whether a key is saved (never its value).
     const lines: string[] = [];
     let launch: LaunchEnv | undefined;
     let incomplete: string | undefined;
     try { launch = await this.d.profiles.resolveLaunch(id, { prepare: false }); } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      incomplete = msg.replace(/^[^:]*: /, '').replace(/\. Finish it in Settings ▸ Accounts\.$/, '');
+      incomplete = msg.replace(/^[^:]*: /, '').replace(/\. Finish it in Settings ▸ Agents and accounts\.$/, '');
       lines.push(`Account setup: ${msg}`);
     }
     await loginEnvReady();
@@ -1230,7 +1238,7 @@ export class AccountService {
     // 5. One next step per problem.
     out.findings = diagnoseFindings({
       cls, cliName: CLI_MARK.products[info.agent], outsideSignInHint: outsideHint, folder, folderState: out.folderState, links: linkFacts, cli,
-      credentialPresent: out.credentialPresent, incomplete, folderMatches: out.folderMatches, outranking: out.outranking,
+      credentialPresent: out.credentialPresent, incomplete, folderMatches: out.folderMatches, outranking: out.outranking, setupGap: gap,
     });
     const yes = (b: boolean | undefined): string => (b === undefined ? 'unknown' : b ? 'yes' : 'no');
     const C = ACCOUNT_DIAGNOSE.copy;
@@ -1279,6 +1287,12 @@ export class AccountService {
       await this.prepareFolder({ id, kind: this.d.profiles.kind(id), folder, sharing: this.d.profiles.sharing(id) });
     } else if (repair.startsWith('relink:')) {
       await this.relinkShare(id, repair.slice('relink:'.length), false);
+    } else if (repair === 'share-sync') {
+      const folder = this.d.profiles.folder(id);
+      const cur = this.d.profiles.sharing(id);
+      if (!folder || !cur) throw new Error(ACCOUNT_DIAGNOSE.copy.repairRefused);
+      await syncPlugins({ folder, sourceRoot: this.d.profiles.defaultClaudeDir(), mode: cur.mode, selected: cur.selected }, 'own', this.d.now());
+      await applyMcp({ folder, claudeJson: this.d.profiles.defaultClaudeJson(), mode: cur.mode, selected: cur.selected });
     } else throw new Error(ACCOUNT_DIAGNOSE.copy.repairRefused);
     return this.diagnose(id);
   }

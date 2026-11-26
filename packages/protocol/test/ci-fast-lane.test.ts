@@ -1,7 +1,7 @@
 // IDX-1207: the dev fast lane. Merging into dev waits for fast checks only (scripts/ci/related-tests.mjs, scripts/ci/fragment-check.mjs);
 // ticket 1386: CI runs only on the owner's Mac runner; pull requests into dev run the light gate (ci-dev.yml: scripts/dev/gate.mjs),
 // the full suites run on main (ci.yml). `dev-health` reads locally: node scripts/dev/dev-health.mjs.
-// The fast lane must still fail on a broken related test, a scanner, a missing fragment; main keeps the full gate.
+// The fast lane must still fail on a broken related test or a scanner (a missing fragment is only a notice: IDX-1422); main keeps the full gate.
 import { spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -80,19 +80,34 @@ describe('related tests plan (IDX-1207)', () => {
   });
 });
 
-describe('changelog fragment rule (IDX-1207)', () => {
+describe('changelog fragment rule (IDX-1207; optional since IDX-1275, IDX-1422)', () => {
   const v = (o: any) => frag.fragmentVerdict({ base: 'dev', title: 'IDX-77 Thing', branch: 'feat/IDX-77-thing', names: [], ...o });
-  it('a dev pull request needs KEY.json or KEY-suffix.json for the title key', () => {
-    expect(v({}).ok).toBe(false);
-    expect(v({ names: ['IDX-77.json'] }).ok).toBe(true);
-    expect(v({ names: ['IDX-77-fast.json'] }).ok).toBe(true);
-    expect(v({ names: ['IDX-770.json', 'IDX-7.json', 'IDX-77-Fast.json'] }).ok).toBe(false);
-    expect(v({ title: 'no key', branch: 'fix/IDX-77-x', names: ['IDX-77.json'] }).ok).toBe(true);
-    expect(v({ title: 'no key', branch: 'nokey' }).ok).toBe(false);
+  it('IDX-1422: a dev pull request without a fragment passes with a note (CLAUDE.md: a fragment is optional)', () => {
+    const r = v({});
+    expect(r.ok).toBe(true);
+    expect(r.note).toBe(true);
+    expect(r.reason).toMatch(/optional/);
+    expect(v({ names: ['IDX-770.json', 'IDX-7.json', 'IDX-77-Fast.json'] })).toMatchObject({ ok: true, note: true });
+    expect(v({ title: 'no key', branch: 'nokey' })).toMatchObject({ ok: true, note: true });
+  });
+  it('a fragment for the title key (KEY.json or KEY-suffix.json) is found and named', () => {
+    expect(v({ names: ['IDX-77.json'] })).toMatchObject({ ok: true, reason: 'packages/protocol/changelog.d/IDX-77.json' });
+    expect(v({ names: ['IDX-77-fast.json'] })).toMatchObject({ ok: true, reason: 'packages/protocol/changelog.d/IDX-77-fast.json' });
+    expect(v({ title: 'no key', branch: 'fix/IDX-77-x', names: ['IDX-77.json'] }).note).toBeFalsy();
   });
   it('main pull requests and release bumps are not asked', () => {
     expect(v({ base: 'main' }).ok).toBe(true);
     expect(v({ branch: 'feat/IDX-900-release-v0.1.90', title: 'IDX-900 Release v0.1.90: version bump' }).ok).toBe(true);
+  });
+  it('IDX-1422: the CLI exits 0 with a notice when there is no fragment', () => {
+    const r = spawnSync(process.execPath, [join(ROOT, 'scripts/ci/fragment-check.mjs'), '--title', 'IDX-999999 nothing', '--branch', 'feat/IDX-999999-x', '--base', 'dev'], { encoding: 'utf8' });
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain('::notice::');
+    expect(r.stdout).not.toContain('::error::');
+  });
+  it('fragments that DO exist stay strict: the gate step still runs release-notes --check after the fragment line', () => {
+    const j = job('gate');
+    expect(j.indexOf('node scripts/release-notes.ts --check')).toBeGreaterThan(j.indexOf('node scripts/ci/fragment-check.mjs'));
   });
 });
 

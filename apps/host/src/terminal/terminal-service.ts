@@ -115,6 +115,8 @@ interface Entry {
   launch: TerminalLaunch | undefined
   restored: { savedAt: number; launch?: TerminalLaunch | undefined } | undefined
   saveTimer: ReturnType<typeof setTimeout> | null
+  /** IDX-1446: when IDX last launched or resumed an agent CLI in this tab (open with a Claude launch, or Resume / Run again). */
+  agentAt?: number | undefined
   /** Last probe said the tty is reading a secret (echo off, canonical): the quit flush skips scrollback too. */
   secret: boolean
   closed: boolean
@@ -196,17 +198,20 @@ export class TerminalService {
   }
 
   /** IDX-69: Run again / Resume on a restored tab: its saved launch, planned now (a handoff pauses the chat first). */
-  async rerun(id: string, again = false): Promise<void> {
+  /** Returns true when it typed a launch line (IDX-1446: only then did an agent start). */
+  async rerun(id: string, again = false): Promise<boolean> {
     const e = this.#terms.get(id)
     // IDX-375: `again`: a live chat tab can be launched again too (Start this chat over: the CLI refused the chat and the shell is back at its prompt).
     const launch = e?.restored?.launch ?? (again && e?.launch?.type === 'claude-handoff' ? e.launch : undefined)
-    if (!e || !launch) return
+    if (!e || !launch) return false
     e.restored = undefined
     const plan = await planLaunch({ terminalId: id, projectId: e.projectId, cwd: e.cwd, cols: e.cols, rows: e.rows, launch }, this.#launchDeps(), id)
-    if (plan.launchLine === undefined || this.#terms.get(id) !== e) return
+    if (plan.launchLine === undefined || this.#terms.get(id) !== e) return false
+    e.agentAt = this.#now()
     // IDX-68: the restored tab's account env goes on the line, as for a fresh launch.
     const line = withAccountEnv(plan.launchLine, e.unset, Object.fromEntries(Object.entries(e.env).filter(([k]) => ACCOUNTS.nonSecretEnv.includes(k))))
     e.pty.write(`${line}\r`)
+    return true
   }
 
   /** Quit: every saved tab is written now (sync) and its shell stopped; records stay for the next launch. */
@@ -301,6 +306,26 @@ export class TerminalService {
 
   /** IDX-67: open PTYs (Settings ▸ Diagnostics). */
   get count(): number { return this.#terms.size }
+
+  /**
+   * IDX-1446: the tabs that run an agent CLI (a Claude terminal chat, or a chat handed to its terminal), with their shell's
+   * process group. They count in the live-agent memory budget; IDX never stops one. A tab restored as a plain shell that has
+   * not run its saved command yet does not count.
+   */
+  agentTabs(): Array<{ id: string; pid: number }> {
+    return this.tabs().filter((t) => t.agentLaunch).map(({ id, pid }) => ({ id, pid }))
+  }
+
+  /** IDX-1446: every open tab with its shell pid, whether IDX runs an agent CLI in it, and when it launched one (for the budget). */
+  tabs(): Array<{ id: string; pid: number; agentLaunch: boolean; agentAt: number }> {
+    const out: Array<{ id: string; pid: number; agentLaunch: boolean; agentAt: number }> = []
+    for (const e of this.#terms.values()) {
+      if (e.closed) continue
+      const agentLaunch = e.restored?.launch === undefined && (e.launch?.type === 'claude' || e.launch?.type === 'claude-handoff')
+      out.push({ id: e.id, pid: e.pty.pid, agentLaunch, agentAt: e.agentAt ?? e.createdAt })
+    }
+    return out
+  }
   closeAll(): void { for (const id of [...this.#terms.keys()]) this.close(id) }
 
   #now(): number { return (this.#deps.now ?? Date.now)() }

@@ -222,7 +222,17 @@ export function applyTrust(item: ToolboxItem, fingerprint: string): ToolboxItem 
   return { ...item, trusted: true, fingerprint, enabled: true, agents: null, future: true, health };
 }
 
-export function trustFingerprint(command: string | null, args: readonly string[], binStamp: string | null): string {
+/**
+ * What trust was given for. IDX-1411: the environment is part of it (names and stored values: a secret is its sealed id, so no secret text is
+ * here), because `NODE_OPTIONS` or `LD_PRELOAD` added to a trusted server changes what the command runs.
+ */
+export function trustFingerprint(command: string | null, args: readonly string[], binStamp: string | null, env: Readonly<Record<string, string>>): string {
+  const pairs = Object.keys(env).sort().map((k) => [k, env[k] ?? '']);
+  return JSON.stringify([command ?? '', [...args], packagePin(command, args) ?? '', binStamp ?? '', pairs]);
+}
+
+/** The fingerprint written before IDX-1411 (no environment). Only used to move an existing trusted row to the new form once. */
+export function legacyTrustFingerprint(command: string | null, args: readonly string[], binStamp: string | null): string {
   return JSON.stringify([command ?? '', [...args], packagePin(command, args) ?? '', binStamp ?? '']);
 }
 
@@ -314,10 +324,20 @@ export function isToolboxTool(name: string): boolean {
   return name === TOOLBOX.skillsList || name === TOOLBOX.skillLoad || name.startsWith(TOOLBOX.prefix);
 }
 
-/** Tools one chat should see. `chatOff` is the item ids that chat turned off. */
-export function exposeTools(items: readonly ToolboxItem[], agent: string, chatOff: readonly string[]): ExposedTool[] {
+/**
+ * IDX-1411: a project-scoped item belongs to its own project's chats only; a user (global) item is visible everywhere.
+ * Stricter than the slash-command list on purpose: a project item with a project id is hidden from a chat with no project too.
+ */
+export function inChatProject(item: ToolboxItem, chatProjectId: string | null | undefined): boolean {
+  if (item.scope !== 'project' || !item.projectId) return true;
+  return item.projectId === chatProjectId;
+}
+
+/** Tools one chat should see. `chatOff` is the item ids that chat turned off; `projectId` is the chat's project (null for none). */
+export function exposeTools(items: readonly ToolboxItem[], agent: string, chatOff: readonly string[], projectId: string | null | undefined): ExposedTool[] {
   const off = new Set(chatOff);
   const gateway = agentGetsGateway(agent);
+  items = items.filter((i) => inChatProject(i, projectId));
   const servers = gateway ? items.filter((i) => i.kind === 'server' && !i.secretStore && i.transport === 'stdio' && agentOn(i, agent) && !off.has(i.id)) : [];
   const slugs = assignSlugs(servers.map((s) => ({ id: s.id, name: s.name })));
   const tools: ExposedTool[] = [];

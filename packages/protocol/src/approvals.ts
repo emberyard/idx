@@ -44,10 +44,130 @@ const credOk = new RegExp(APPROVALS.credentialFileOk, 'i');
 const appFile = new RegExp(APPROVALS.appDataFiles, 'i');
 const appLine = new RegExp(APPROVALS.appDataLine, 'i');
 /** IDX-1334: the reason shown when a request touches IDX's own data. */
-export const APP_DATA_REASON = (what: string): string => `Touches ${PRODUCT_NAME}'s own data (its connection file, secrets key or database): ${what}`;
-/** IDX-1334: a command line that names IDX's own data anywhere (a secret file of the app, or a data folder on its own). */
+/**
+ * IDX-1334 / IDX-1404: the reason shown when a request touches IDX's own data: ONE plain sentence that says which part (database, secrets
+ * key, connection file, data folder) and whether it reads or changes it. Never the command: the card shows that once, under the reason.
+ * `how` = read / write for a file tool; a shell line says Reads only when every step only reads, else Touches.
+ */
+export function APP_DATA_REASON(what: string, how: 'read' | 'write' | 'line' = 'line'): string {
+  const c = APPROVALS.copy.appData;
+  const t = what.toLowerCase().replace(/\\ /g, ' ');
+  const verb = how === 'read' ? c.verbs.read : how === 'write' ? c.verbs.write : onlyReads(what) ? c.verbs.read : c.verbs.any;
+  if (/idx\.db(-wal|-shm|-journal)?\b/.test(t)) return c.database(verb, PRODUCT_NAME);
+  if (/secrets\.(key|headless\.key|provider|insecure\.key)|host-token\.sealed/.test(t)) return c.secretsKey(verb, PRODUCT_NAME);
+  if (/(^|[\s/'"=])host\.json\b/.test(t)) return c.connection(verb, PRODUCT_NAME);
+  return c.folder(verb, PRODUCT_NAME);
+}
+/**
+ * Programs that only print what they are given or what they find, with no way to write a file or run another program from their own
+ * arguments. Left out on purpose: sort (-o), uniq (2nd file), tree (-o), xxd (-r), awk (system()), sed (w), find (-fprint, -exec).
+ */
+const LOOK_ONLY = new Set(['ls', 'cat', 'head', 'tail', 'wc', 'grep', 'rg', 'egrep', 'fgrep', 'echo', 'printf', 'stat', 'file', 'du', 'jq', 'cut', 'tr', 'column', 'test', '[', 'true', ':', 'cd', 'pwd', 'nl', 'od', 'hexdump', 'shasum', 'md5', 'basename', 'dirname', 'realpath', 'readlink', 'less', 'more']);
+/** sqlite3 dot-commands that write a file, run a program or open another database: `-readonly` does not stop them. */
+const SQLITE_ACTS = /(^|[\s;'"])\.(shell|system|output|once|save|backup|import|load|excel|restore|clone|log|trace|open|read|cd)\b/i;
+/**
+ * IDX-1404: an `sqlite3` call that can only read: `-readonly`, no dot-command that writes or runs something, no start-up file (`-init`),
+ * no `-cmd`. Words as split by `splitCommand` (program first).
+ */
+export function sqliteReadsOnly(words: readonly string[]): boolean {
+  if (!words.includes('-readonly') && !words.includes('--readonly')) return false;
+  return !words.some((w) => w === '-init' || w === '--init' || w === '-cmd' || w === '--cmd' || SQLITE_ACTS.test(w));
+}
+/** IDX-1404: a shell line whose every step only looks (`sqlite3 -readonly`, `ls`, `| head`), with no file written. */
+function onlyReads(line: string): boolean {
+  const { segments, substitution } = splitCommand(line);
+  if (substitution || segments.length === 0) return false;
+  return segments.every((s) => {
+    if (s.redirects.some((r) => r !== '/dev/null' && !r.startsWith('&') && !r.startsWith('/dev/'))) return false;
+    const w = s.words.filter((x) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(x));
+    if (w.length === 0) return true;
+    const cmd = (w[0]!.split('/').pop() ?? '').toLowerCase();
+    if (cmd === 'sqlite3') return sqliteReadsOnly(w);
+    // awk prints unless its program runs a command or writes: `system(`, `getline`, a `>` or a `| "cmd"` inside it.
+    if (cmd === 'awk') return !w.slice(1).some((x) => !x.startsWith('-F') && /system\s*\(|getline|>|\|\s*"/.test(x));
+    if (cmd === 'sort') return !w.some((x) => /^-[A-Za-z]*o/.test(x) || x.startsWith('--output'));
+    if (cmd === 'uniq') return w.slice(1).filter((x) => x === '-' || !x.startsWith('-')).length <= 1;
+    return LOOK_ONLY.has(cmd);
+  });
+}
+/**
+ * IDX-1334: a command line that names IDX's own data (a secret file of the app, or a data folder on its own).
+ * IDX-1406: only in what the line acts on (`actionText`): a brief written with `cat > f <<EOF` that mentions the database, an
+ * `echo "never touch idx.db"` or a `# comment` is text, not an action. Paths in arguments, redirects, variables and `$( )` still count.
+ */
 export function namesAppData(command: string): boolean {
-  return appLine.test(command.toLowerCase().replace(/\\ /g, ' '));
+  return appLine.test(actionText(command).toLowerCase().replace(/\\ /g, ' '));
+}
+
+/** Programs whose words are only text they print (when nothing reads their output). */
+const TEXT_PROGRAMS = new Set(['echo', 'printf', ':']);
+/** A here-doc opener: `<<EOF`, `<<-'EOF'`; never a here-string `<<<` or a shift `a<<b` inside `$(( ))`. */
+const HEREDOC_OPEN = /(?<![<\w$])<<(?!<)-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1/g;
+
+/**
+ * IDX-1406: the line with the bodies of here-docs that ONLY write text to a file left out: the opener's step is plainly `cat > f` or
+ * `tee f` and nothing on its line pipes the text on. Any other program (an interpreter, `uv run python -`, a `while read` loop, a shell
+ * through a pipe) keeps its body: it is part of what the line does. A here-doc with no closing line is kept whole.
+ */
+function withoutTextHeredocBodies(cmd: string): string {
+  const re = new RegExp(HEREDOC_OPEN.source, 'g');
+  let out = '';
+  let from = 0;
+  for (let m = re.exec(cmd); m; m = re.exec(cmd)) {
+    const nl = cmd.indexOf('\n', m.index);
+    if (nl < 0) break;
+    const lineStart = cmd.lastIndexOf('\n', m.index) + 1;
+    const before = cmd.slice(lineStart, m.index);
+    const after = cmd.slice(m.index + m[0].length, nl);
+    const step = (before.split(/&&|\|\||[;&|(]/).pop() ?? '').trim().split(/\s+/).filter((w) => w !== '' && !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w));
+    const prog = (step[0] ?? '').split('/').pop() ?? '';
+    const writesFile = (prog === 'cat' && /(^|\s)\d?>>?\s*\S/.test(`${before} ${after}`)) || (prog === 'tee' && step.slice(1).some((w) => !w.startsWith('-')));
+    const pipedOn = /(^|[^|])\|(?!\|)/.test(after);
+    const rest = cmd.slice(nl + 1);
+    const close = new RegExp(`^\\t*${m[2]}$`, 'm').exec(rest);
+    if (!close) break;
+    const end = nl + 1 + close.index;
+    // An unquoted delimiter (`<<EOF`) still expands `$( )` and back-ticks in the body: those stay, the plain text goes.
+    if (writesFile && !pipedOn) { out += cmd.slice(from, nl + 1) + (m[1] === '' ? (cmd.slice(nl + 1, end).match(/\$\([^)]*\)|`[^`]*`/g) ?? []).join('\n') + '\n' : ''); from = end; }
+    re.lastIndex = end;
+  }
+  return out + cmd.slice(from);
+}
+
+/**
+ * IDX-1406: the line with shell comments left out (`#` that starts a word, outside quotes, to the end of its line). Only for a line with no
+ * here-doc left in it: a script body has its own quoting, and a stray apostrophe there would make the scan drop real words.
+ */
+function withoutComments(cmd: string): string {
+  if (new RegExp(HEREDOC_OPEN.source).test(cmd)) return cmd;
+  let out = '';
+  let quote: string | null = null;
+  for (let i = 0; i < cmd.length; i++) {
+    const c = cmd[i]!;
+    if (quote) { if (c === quote) quote = null; else if (c === '\\' && quote === '"') { out += c + (cmd[i + 1] ?? ''); i++; continue; } out += c; continue; }
+    if (c === '\\') { out += c + (cmd[i + 1] ?? ''); i++; continue; }
+    if (c === '\'' || c === '"') { quote = c; out += c; continue; }
+    if (c === '#' && (i === 0 || /[\s;&|(]/.test(cmd[i - 1]!))) { while (i < cmd.length && cmd[i] !== '\n') i++; out += '\n'; continue; }
+    out += c;
+  }
+  return out;
+}
+
+/**
+ * IDX-1406: what a shell line acts on, as text: every step's words and redirect targets, without the bodies of here-docs that only write
+ * text to a file, comments, and the words `echo` / `printf` only print (their redirect targets, and any `$( )` in them, stay). When the line
+ * pipes anything on (`echo … | xargs rm`, `echo … | sh`), printed words may be acted on, so they stay.
+ */
+export function actionText(command: string): string {
+  const text = withoutComments(withoutTextHeredocBodies(command));
+  const { segments } = splitCommand(text);
+  const pipes = /(^|[^|])\|(?!\|)/.test(text);
+  return segments.map((s) => {
+    const lead = s.words.findIndex((w) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w));
+    const prog = lead < 0 ? '' : (s.words[lead]!.split('/').pop() ?? '');
+    const words = TEXT_PROGRAMS.has(prog) && !pipes ? [...s.words.slice(0, lead), ...s.words.slice(lead).filter((w) => /\$\(|`/.test(w))] : s.words;
+    return [...words, ...s.redirects].join(' ');
+  }).join('\n');
 }
 
 type Zone = 'app-data' | 'credential' | 'safeguard' | 'dotfile' | 'project' | 'scratch' | 'cli-scratch' | 'home' | 'outside' | 'unknown';
@@ -95,7 +215,7 @@ function zoneOfGlob(raw: string, ctx: JudgeContext): Zone {
 
 function readPath(path: string, ctx: JudgeContext): Judgement {
   const z = zoneOf(path, ctx);
-  if (z === 'app-data') return j('serious', 'app.data', APP_DATA_REASON(path));
+  if (z === 'app-data') return j('serious', 'app.data', APP_DATA_REASON(path, 'read'));
   if (z === 'credential') return j('serious', 'read.credential', `Reads a credential or secret file: ${path}`);
   if (z === 'unknown') return j('caution', 'read.unknown', `Reads a path that can't be resolved: ${path}`);
   return j('safe', 'read.safe', 'Only reads');
@@ -103,7 +223,7 @@ function readPath(path: string, ctx: JudgeContext): Judgement {
 
 function writePath(path: string, ctx: JudgeContext, del = false): Judgement {
   switch (zoneOf(path, ctx)) {
-    case 'app-data': return j('serious', 'app.data', APP_DATA_REASON(path));
+    case 'app-data': return j('serious', 'app.data', APP_DATA_REASON(path, 'write'));
     case 'credential': return j('serious', 'write.credential', `Touches a credential or secret: ${path}`);
     case 'safeguard': return j('serious', 'write.safeguard', `Changes a safeguard (settings or hooks): ${path}`);
     case 'dotfile': return j('serious', 'write.dotfile', `Changes a shell start-up file: ${path}`);
@@ -400,7 +520,7 @@ export function secretSend(seg: Segment, ctx: JudgeContext): { what: string; to:
 }
 
 export function judgeBash(command: string, ctx: JudgeContext): Judgement {
-  if (namesAppData(command)) return j('serious', 'app.data', APP_DATA_REASON(command.length > 120 ? `${command.slice(0, 119)}…` : command));
+  if (namesAppData(command)) return j('serious', 'app.data', APP_DATA_REASON(command));
   const { segments, substitution, pipeToShell } = splitCommand(command);
   if (pipeToShell) return j('serious', 'pipe-to-shell', 'Downloads a script and runs it');
   for (const s of segments) { const x = secretSend(s, ctx); if (x) return j('serious', 'secret.send', APPROVALS.copy.sendsSecret(x.what, x.to)); }

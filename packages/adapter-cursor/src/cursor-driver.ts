@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { editPathsOf } from '@idx/protocol/safe-path'
 import { EventEmitter } from 'node:events'
 import { basename, dirname } from 'node:path'
 import { readFile } from 'node:fs/promises'
@@ -101,6 +102,13 @@ export class CursorAcpDriver implements SessionDriver {
   /** A model Cursor runs that is not in the included set and could not be switched: sends are refused (never billed silently). */
   #blocked: string | undefined
   #alwaysAllowed = new Set<string>()
+  #shipHold: ((tool: string, input: unknown) => string | null) | undefined
+  /** IDX-1411: the host's ship-hold check; a held request is never answered from the Always memory or an auto-approve rule. */
+  setShipHold(check: (tool: string, input: unknown) => string | null): void { this.#shipHold = check }
+  #shipHeld(tool: string, input: unknown): boolean {
+    if (!this.#shipHold) return false
+    try { return this.#shipHold(tool, input) !== null } catch { return true }
+  }
 
   constructor(sessionId: string, deps: CursorDeps) {
     this.sessionId = sessionId
@@ -414,12 +422,14 @@ export class CursorAcpDriver implements SessionDriver {
   #askPermission(req: AcpRequestPermission): Promise<AcpPermissionOutcome> {
     const turn = this.#turn
     if (!turn || turn.interrupted) return Promise.resolve({ outcome: 'cancelled' })
-    this.#trackTool(turn, req.toolCall)
+    const before = turn.tools.get(req.toolCall.toolCallId) // its paths count too: the merge below lets the request's fields replace them
+    const known = this.#trackTool(turn, req.toolCall)
     const kind = req.toolCall.kind
-    const key = `${kind ?? 'other'}:${req.toolCall.title ?? req.toolCall.toolCallId}`
-    if (this.#alwaysAllowed.has(key) || autoApproves(this.#mode, kind)) return Promise.resolve(permissionOutcome(req.options, { decision: 'allow' }))
-    const id = (this.#d.newId ?? randomUUID)()
     const { name, input } = presentTool(req.toolCall)
+    // IDX-1411: Always binds the command the card shows, never a title the CLI may share between commands.
+    const key = `${kind ?? 'other'}:${kind === 'execute' && typeof input.command === 'string' ? input.command : req.toolCall.title ?? req.toolCall.toolCallId}`
+    if (!this.#shipHeld(name, input) && (this.#alwaysAllowed.has(key) || autoApproves(this.#mode, kind, this.#cwd, editPathsOf(before, known, req.toolCall)))) return Promise.resolve(permissionOutcome(req.options, { decision: 'allow' }))
+    const id = (this.#d.newId ?? randomUUID)()
     const permission: DriverPermission = {
       id, sessionId: this.sessionId, tool: name, input, suggestions: [], toolUseId: req.toolCall.toolCallId,
       title: req.toolCall.title, displayName: name,

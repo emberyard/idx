@@ -210,7 +210,7 @@ describe('ticket 62 rendering', () => {
     const row = tray.querySelector('[data-task="b1"]') as HTMLElement;
     expect(row).toHaveTextContent('npm test');
     expect(row).toHaveTextContent('Shell · background');
-    expect(within(row).getByRole('button', { name: /Open output in/ })).toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: 'View log: npm test' })).toBeInTheDocument();
     await user.click(within(row).getByRole('button', { name: 'Stop npm test' }));
     expect(client.calls.find((c) => c.method === 'session.stopTask')?.params).toEqual({ sessionId: 's1', taskId: 'b1' });
     expect(tray.querySelector('[data-task="a2f"]')).toHaveTextContent('4s');

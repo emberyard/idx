@@ -127,6 +127,21 @@ describe('ticket 472: the agent is fixed once the chat has started', () => {
   });
 });
 
+describe('IDX-1408: a chip hover never doubles a full stop', () => {
+  for (const [profileId, kind, agent] of [['agy', 'gemini', 'antigravity'], ['personal', 'claude', 'claude'], ['cur', 'cursor', 'cursor']] as const) {
+    it(`a started ${agent} chat: the agent chip's hover reads one sentence after another`, () => {
+      renderWithIdx(<CliPicker />, { client: host([]), state: {
+        activeProjectId: 'p1', projects: { p1: project('p1') }, profiles: ALL, activeSessionByProject: { p1: 's1' },
+        sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind, profileId }) }, draft: { model: null, mode: 'ask', profileId },
+      } as never });
+      const chip = document.querySelector('[data-picker="profile"]')!;
+      const tip = chip.getAttribute('aria-description') ?? '';
+      expect(tip).toContain(CLI_CHIP.fixed(AGENT_CHOICE_LABEL[agent]));
+      expect(tip).not.toMatch(/\.\s*\./);
+    });
+  }
+});
+
 describe('ticket 472 / ticket 476: the Start card only offers agents that can start a terminal chat', () => {
   it('Claude, Antigravity, Grok and Cursor are pickable; Gemini says why it is chat view only and cannot be picked', async () => {
     const { user, store } = renderWithIdx(<TerminalDraftStart />, { client: host(CLAUDE), state: draftState('personal', { surface: 'terminal' }) as never });

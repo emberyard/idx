@@ -72,9 +72,11 @@ import { visibleSessionIds } from './sessions/visible-sessions.js';
 import { onRowProblem } from './util/tolerant.js';
 import { reapOrphans } from './sessions/orphans.js';
 import { ChildRegistry } from './proc/child-registry.js';
-import { ResourceBudget, simFromEnv } from './proc/resource-budget.js';
+import { ResourceBudget, chatSlots, countedTabs, shouldWarnLowMemory, simFromEnv } from './proc/resource-budget.js';
 import type { ChatLifecycleSettings } from './sessions/chat-lifecycle.js';
 import { children } from '@idx/protocol/proc';
+import { ChatAgentsService } from './chat-agents/chat-agents-service.js';
+import { CHAT_AGENTS } from '@idx/protocol/config-chat-agents';
 import { ViewService } from './views/view-service.js';
 
 import { HOST_VERSION } from './version.js';
@@ -682,9 +684,23 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const drivers: DriverRegistry = { ...given };
   const modelProbe = options.modelProbe?.({ claudeCli, paths });
   // IDX-164: the live-chat limit and the Automatic idle stop come from the machine's memory, read once now and then every few seconds.
-  const budget = new ResourceBudget({ log: (m) => log(m), sim: simFromEnv(process.env[CHAT_PROCESSES.envBudgetSimFile]) });
+  // IDX-1446: Claude terminal tabs count in the same budget; the terminal service exists later (subsystem E), hence the reference.
+  let terminalTabs = (): ReadonlyArray<{ id: string; pid: number; agentLaunch: boolean; agentAt: number }> => [];
+  let liveChatIds = (): string[] => [];
+  const budget = new ResourceBudget({ log: (m) => log(m), sim: simFromEnv(process.env[CHAT_PROCESSES.envBudgetSimFile]), terminals: () => terminalTabs(), now });
   await budget.refresh().catch(() => undefined);
-  const lifecycle = chatLifecycle(settings, budget);
+  // The tabs counted as an agent right now (an agent CLI seen in the tab at the last sample, or just launched by IDX).
+  const agentTabsNow = (): Array<{ id: string }> => countedTabs(terminalTabs(), budget.agentTabPids(), now());
+  let lowMemoryAt = Number.NEGATIVE_INFINITY;
+  const lowMemoryCooldownMs = envNumber(CHAT_PROCESSES.envLowMemoryCooldownMs) ?? CHAT_PROCESSES.lowMemory.cooldownMs;
+  const lifecycle = chatLifecycle(settings, budget, () => agentTabsNow().length, (not) => {
+    // IDX-1446: critical pressure and the agents already running (the one starting left out) fill the limit: say so (never blocks).
+    const b = budget.current();
+    const agents = liveChatIds().filter((id) => id !== not.sessionId).length + agentTabsNow().filter((t) => t.id !== not.terminalId).length;
+    if (!shouldWarnLowMemory(b, agents, now(), lowMemoryAt, lowMemoryCooldownMs)) return;
+    lowMemoryAt = now();
+    deps.broadcast('memory.low', { agents, maxLive: b.maxLive });
+  });
   // IDX-916: what Bypass ran without asking reaches the person (phone alert, email, Diagnostics). The phone is wired once it exists.
   let phonePushRef: { bypassAlert(sessionId: string, line: string): boolean } | null = null;
   let phoneBaseRef: (() => Promise<string | null>) | null = null;
@@ -821,7 +837,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   sessions = new SessionService({
     appMemory,
     chatLaunch,
-    toolboxHandsServer: (kind) => toolboxRef.current?.handsServer(kind) === true,
+    toolboxHandsServer: (kind, chatId) => toolboxRef.current?.handsServer(kind, chatId) === true,
     toolboxCommands: (kind, projectId) => toolboxRef.current?.commands(kind, projectId) ?? [],
     ship: shipStore,
     jobHistory: history,
@@ -1051,11 +1067,13 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const recall = new RecallService({
     dataDir: paths.root, log, now, settings, ...(options.recallHomes ? { homes: options.recallHomes } : {}),
     heldBy: (cli, nativeId) => {
-      if (cli === 'codex') return undefined;
+      // IDX-1405: Codex threads are adopted too (IDX-1167), so a Codex past chat can be held like the rest.
       const held = sessions.heldBy(outsideProviderIds(cli, nativeId));
       return held ? { sessionId: held.id, projectId: held.projectId } : undefined;
     },
     projectOf: (folder) => projects.list().find((p) => !p.archived && p.path === folder)?.id,
+    // IDX-1405: chats run on a second or third Claude account live in that account's own folder; Past chats lists them too.
+    claudeFolders: () => profiles.list().filter((p) => profiles.kind(p.id) === 'claude-subscription').flatMap((p) => { const f = profiles.folder(p.id); return f ? [{ folder: f, label: p.label }] : []; }),
     noteRead: (sessionId, line) => { sessions.notePastChatRead(sessionId, line); },
     nearestMessage: (sessionId, role, ts) => (db.prepare('SELECT id FROM messages WHERE session_id = ? AND role = ? ORDER BY abs(ts - ?) LIMIT 1').get(sessionId, role, ts) as { id: string } | undefined)?.id,
   });
@@ -1151,6 +1169,14 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   });
   const browserDrive = new BrowserDriveHub({ broadcast: (event) => deps.broadcast('browser.drive', event) });
   const acpAgents = new AcpAgentService({ db, now, profiles });
+  // IDX-1399: agents and jobs a chat started on its own (they carry its IDX_CHAT_ID), outside its CLI and the jobs IDX already watches.
+  const chatAgents = new ChatAgentsService({
+    now, log: (m) => log(m),
+    // A chat of this data folder whose project the Labs switch allows (read at every scan and before Stop).
+    knownChat: (id) => { const s = snoozeStore.getSession(id); return s !== undefined && labs.allows(CHAT_AGENTS.labId, { projectId: s.projectId }); },
+    exclude: () => new Set([process.pid, ...children.list().map((c) => c.pid), ...sessions.jobs.watchedPids()]),
+    changed: (items) => deps.broadcast('chatAgents.changed', { items }),
+  });
   registerCoreHandlers(server, { browserDrive, supervisor, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, appMemory, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, codexSafety, opencodeCli, dshCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, library, outputs, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, voice, git: gitService, pr: prService, memory, contextChanges, contextIntel, acpAgents, contextReview: (p) => {
     const allowed = labs.allows(CONTEXT_REVIEW.labId, { projectId: p.projectId }) && labs.allows(CONTEXT_CHANGES.labId, { projectId: p.projectId });
     let projectPath: string | null = null;
@@ -1160,7 +1186,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       try { lines = memory.read({ chatId: p.chatId }).entries.map((e) => ({ kind: e.kind, text: e.text, at: e.writtenAt })); } catch { lines = []; }
     }
     return answerContextReview({ text: p.text, at: p.at, compaction: p.compaction, projectPath, memory: lines, allowed });
-  }, keepAwake, snooze, resumeAt: limitResume, ...(agentUpdates ? { agentUpdates } : {}), annotations: new AnnotationService({ db, now, labs }), lessons, health, chatTimeline: (id) => chatTimeline(db, id), orchestration, onPresence: (p) => { approvals.presence(p); if (p.appFocused) void usageMonitor.onWindowFocus(); }, shellEnv: options.shellEnv, schedules, ...(agentsHere ? { agentPresence: agentsHere } : {}) }, {
+  }, keepAwake, snooze, chatAgents, resumeAt: limitResume, ...(agentUpdates ? { agentUpdates } : {}), annotations: new AnnotationService({ db, now, labs }), lessons, health, chatTimeline: (id) => chatTimeline(db, id), orchestration, onPresence: (p) => { approvals.presence(p); if (p.appFocused) void usageMonitor.onWindowFocus(); }, shellEnv: options.shellEnv, schedules, ...(agentsHere ? { agentPresence: agentsHere } : {}) }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
     machine: { hostId, platform: process.platform, headless: options.headless === true, address: bind, name: macDisplayName() },
   });
@@ -1382,13 +1408,20 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     deps, server, profiles, accounts, projects, sessions, labs, version: HOST_VERSION,
     // IDX-38: real CLIs → Gemini chats over ACP; the fake-driver/test host keeps terminal-only Gemini.
     ...(options.claudePreflight ? { geminiCli } : {}),
-  }, { onTerminalOpened: (projectId) => { usage.recordEvent('terminal', 'terminal.open', { projectId }); }, ...options.subsystemE }));
+  }, {
+    onTerminalOpened: (projectId) => { usage.recordEvent('terminal', 'terminal.open', { projectId }); },
+    // IDX-1446: a Claude terminal is an agent like a chat: warn first at critical memory, then stop idle chat CLIs over the limit.
+    onAgentTerminal: async (terminalId) => { await sessions.makeRoom(); lifecycle.agentStarting?.({ terminalId }); },
+    ...options.subsystemE,
+  }));
   terminalCount = () => subsystemE.terminals.count;
+  terminalTabs = () => subsystemE.terminals.tabs();
+  liveChatIds = () => sessions.liveIds();
   // IDX-77: Return to chat closes the terminal tab that holds the chat.
   sessions.setHandoffTerminals({
     close: (id) => subsystemE.terminals.close(id), has: (id) => subsystemE.terminals.has(id),
     // IDX-422: Continue after a restart resumes a restored tab and types the note.
-    restoredPending: (id) => subsystemE.terminals.restoredPending(id), rerun: (id) => subsystemE.terminals.rerun(id),
+    restoredPending: (id) => subsystemE.terminals.restoredPending(id), rerun: async (id) => { await subsystemE.terminals.rerun(id); },
     write: (id, d) => subsystemE.terminals.write(id, d), listen: (id, cb) => subsystemE.terminals.listen(id, cb),
     text: (id) => subsystemE.terminals.text(id),
   });
@@ -1473,6 +1506,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   phase('orchestration', () => { orchestration.start_(); }, undefined); // IDX-729: starts queued children that fit, notices Stuck
   phase('schedules', () => { schedules.start(); }, undefined);
   phase('snooze', () => { snooze.start(); }, undefined); // IDX-698: wakes every snooze whose time passed while closed, then checks on a timer
+  phase('chat agents', () => { chatAgents.start(); }, undefined); // IDX-1399: programs the chats started on their own, one capped scan per poll
   // IDX-897: the reset time from the account's own usage report when a CLI's limit failure gave none (a rejected window, latest reset).
   resetForResume = (profileId) => {
     const t = now();
@@ -1543,6 +1577,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         smokeScheduler.stop();
         usageMonitor.stop();
         supervisor.stop();
+        chatAgents.dispose();
         projectCards.dispose();
         foundFolders.dispose();
         memory.dispose();
@@ -1593,18 +1628,22 @@ function envNumber(name: string): number | undefined {
  * the user's explicit Settings ▸ Diagnostics choice when there is one, else Automatic (follows free memory). Env overrides
  * (tests) win over both.
  */
-function chatLifecycle(settings: SettingsService, budget: ResourceBudget): ChatLifecycleSettings {
+function chatLifecycle(settings: SettingsService, budget: ResourceBudget, agentTerminals: () => number = () => 0, agentStarting?: (not: { sessionId?: string; terminalId?: string }) => void): ChatLifecycleSettings {
   const chosen = (): number | undefined => {
     const m = settings.get().chatIdleStopMinutes;
     return m === undefined || m === CHAT_PROCESSES.idleStopAutomatic ? undefined : m;
   };
   return {
     idleStopMs: () => envNumber(CHAT_PROCESSES.envIdleStopMs) ?? (chosen() ?? budget.current().idleAutoMinutes) * UNITS.minuteMs,
-    maxLive: () => envNumber(CHAT_PROCESSES.envMaxLive) ?? budget.current().maxLive,
+    // IDX-1446: the Claude terminal tabs open now take their share of the limit (live count, not the last sample).
+    maxLive: () => envNumber(CHAT_PROCESSES.envMaxLive) ?? chatSlots(budget.current().maxLive, agentTerminals()),
     view: () => {
       const b = budget.current();
-      return { automatic: chosen() === undefined, pressure: b.pressure, totalBytes: b.totalBytes, availableBytes: b.availableBytes, perChatBytes: b.perChatBytes, maxBytes: b.maxBytes };
+      const tabs = agentTerminals();
+      // IDX-1446: Diagnostics shows the chat places left after the terminals, so the memory figure is for those places too.
+      return { automatic: chosen() === undefined, pressure: b.pressure, totalBytes: b.totalBytes, availableBytes: b.availableBytes, perChatBytes: b.perChatBytes, maxBytes: chatSlots(b.maxLive, tabs) * b.perChatBytes, agentTerminals: tabs };
     },
+    ...(agentStarting ? { agentStarting } : {}),
   };
 }
 

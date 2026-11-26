@@ -3,6 +3,7 @@ import type { Dirent } from 'node:fs';
 import { lstat, open, opendir, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { UNITS } from '@idx/protocol/config';
+import { gitReadEnv, guardArgs } from '../git/safe-git.js';
 import { PROJECT_CARDS, cardState } from '@idx/protocol/config-project-cards';
 import type { Project, ProjectCard } from '@idx/protocol/schemas';
 
@@ -51,10 +52,12 @@ export function makeGitRunner(opts: { timeoutMs?: number; concurrency?: number }
   return async (cwd, args) => {
     await slot();
     try {
+      const env = await gitReadEnv(cwd, { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', GIT_PAGER: 'cat', LC_ALL: 'C' });
+      if (env === null) return null;
       return await new Promise<string | null>((resolve) => {
-        execFile('git', ['--no-optional-locks', '-C', cwd, ...args], {
+        execFile('git', ['--no-optional-locks', '-C', cwd, ...guardArgs(args)], {
           timeout, maxBuffer: C.git.maxBufferBytes, windowsHide: true,
-          env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', GIT_PAGER: 'cat', LC_ALL: 'C' },
+          env,
         }, (err, stdout) => resolve(err ? null : String(stdout)));
       });
     } finally { release(); }

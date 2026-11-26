@@ -13,7 +13,7 @@ How IDX is built, where the words live, how to run a live test, and how a releas
 ## Where config lives
 
 - Words, limits and the shortcut list: `packages/protocol/src/config.ts`. Smaller areas have their own `config-*.ts` beside it.
-- Labs switches: `LABS.features` in that file (16 now). A saved switch is a row in the host settings table, key `lab:<id>`. No database migration.
+- Labs switches: `LABS.features` in that file (17 now). A saved switch is a row in the host settings table, key `lab:<id>`. No database migration.
 - Shortcut rows: `SHORTCUTS` in the same file. Menus, Settings and this guide read that list. Do not type a key anywhere else.
 
 ### Labs switches
@@ -22,6 +22,7 @@ How IDX is built, where the words live, how to run a live test, and how a releas
 - Codex as an agent (`agents.codex`) ships on
 - Gemini runs commands through IDX (`chats.gemini-terminal`) ships on
 - Answer for me when away (`approvals.away-answer`) ships off, retired
+- Agents a chat started (`chats.started-agents`) ships on
 - Chats started elsewhere (`chats.started-elsewhere`) ships on
 - Context changes (`chats.context-changes`) ships on
 - Review compaction and hand-off (`chats.context-review`) ships on
@@ -35,35 +36,39 @@ How IDX is built, where the words live, how to run a live test, and how a releas
 - Voice notes from the phone (`phone.voice-notes`) ships on
 - Keep the Mac awake for the phone (`phone.keep-awake`) ships off
 
-### Settings, full list
+### Settings, the list on screen (SETTINGS_LOOK)
 
 - What IDX can do (`capabilities`)
-- General (`general`)
+- Agents and accounts (`agents`)
+- Trust and permissions (`trust`)
+- Limits (`limits`)
+- Chats (`chats`)
+- Memory and instructions (`memory`)
+- Toolbox (`toolbox`)
+- Phone (`phone`)
+- Voice (`voice`)
 - Notifications (`notifications`)
 - Appearance (`appearance`)
-- Keyboard (`shortcuts`)
-- Accounts & agents (`profiles`)
-- Connections (`connections`)
+- Data and privacy (`privacy`)
+- Labs (`labs`)
+- About and updates (`updates`)
+
+### Settings pages by stored id (SETTINGS_PAGES)
+
+- What IDX can do (`capabilities`)
+- Chats (`general`)
+- Notifications (`notifications`)
+- Appearance (`appearance`)
+- Keyboard shortcuts (`shortcuts`)
+- Agents and accounts (`profiles`)
+- Toolbox (`connections`)
 - Phone (`phone`)
-- Rules & memory (`rules`)
-- Trust (`permissions`)
-- Data (`data`)
+- Memory and instructions (`rules`)
+- Trust and permissions (`permissions`)
+- Data and privacy (`data`)
 - Labs (`labs`)
 - Diagnostics (`diagnostics`)
-- About (`about`)
-
-### Settings, shorter list
-
-- General (`general`)
-- Notifications (`notifications`)
-- Appearance (`appearance`)
-- Keyboard (`shortcuts`)
-- Accounts & agents (`profiles`)
-- Connections (`connections`)
-- Phone (`phone`)
-- Rules & memory (`rules`)
-- Trust (`permissions`)
-- Data (`data`)
+- About and updates (`about`)
 
 ### Keys the guide names
 

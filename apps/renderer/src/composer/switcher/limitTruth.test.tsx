@@ -76,13 +76,17 @@ describe('C: a row never shows room the limit bar denies', () => {
     expect(dot.getAttribute('data-limit-mark')).toBe('limited');
     expect(dot.className).toContain('bg-attn');
     expect(dot.className).not.toMatch(/danger/);
-    const groups = within(tray).getAllByRole('group').map((g) => g.getAttribute('aria-label'));
-    expect(groups).toContain('Claude \u00b7 Personal \u00b7 Limit reached');
+    // Ticket 1402: the account row names each account with its own limit; the one in use is ticked and says Limit reached in amber.
+    const row = within(tray).getByRole('group', { name: C.accountRow('Claude') });
+    const mine = within(row).getByRole('button', { name: /^Personal/ });
+    expect(mine).toHaveAttribute('data-in-use');
+    const lim = mine.querySelector('[data-account-limit]')!;
+    expect(lim.textContent).toBe(C.short.limited);
+    expect(lim.className).toContain('text-attn');
+    expect(lim.className).not.toMatch(/danger/);
     expect(within(tray).getByRole('option', { name: /^Opus/ }).querySelector(`[aria-label="${C.inUse}"], [aria-label="${C.current}"]`)).toBeTruthy();
-    // The agent's chip lists both accounts as headings; the other one is not at its limit.
-    await user.click(chip);
-    const heads = within(tray).getAllByRole('group').map((g) => g.getAttribute('aria-label') ?? '');
-    expect(heads.find((h) => h.includes('Work'))).not.toMatch(/Limit reached/);
+    // The other account is not at its limit.
+    expect(within(row).getByRole('button', { name: /^Work/ }).textContent).not.toMatch(/Limit reached/);
   });
 });
 

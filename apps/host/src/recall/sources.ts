@@ -1,9 +1,11 @@
-import { readdir, readFile, stat } from 'node:fs/promises';
+import { readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 import { parseGeminiConversation } from '@idx/adapter-gemini';
 import { RECALL, type RecallCliId as RecallCli } from '@idx/protocol/config-recall';
+import { listKimi, listOpenCode, opencodeDbPath, parseKimi, parseOpenCode } from '../outside/stores.js';
+import { OUTSIDE_CHATS } from '@idx/protocol/config';
 
 /**
  * IDX-920: where each CLI keeps its chats on this Mac, and how one line of each store reads. Shapes verified 4 Nov 2026 on real stores
@@ -16,11 +18,16 @@ import { RECALL, type RecallCliId as RecallCli } from '@idx/protocol/config-reca
 export interface RecallHomes {
   home: string;
   claude: string;
+  /** IDX-1405: the other Claude accounts' own config folders (each account's CLAUDE_CONFIG_DIR), read like `claude`. A folder that is the same place as another is read once. */
+  claudeMore?: readonly string[] | undefined;
   codex: string;
   /** The folder that holds `.gemini` (Gemini CLI's `GEMINI_CLI_HOME`, else the home folder). */
   gemini: string;
   grok: string;
   cursor: string;
+  /** IDX-1405: Kimi Code's home and OpenCode's XDG data home (absent in an old caller: not read). */
+  kimi?: string | undefined;
+  opencode?: string | undefined;
 }
 
 export function recallHomes(home: string, env: Record<string, string | undefined>): RecallHomes {
@@ -32,7 +39,63 @@ export function recallHomes(home: string, env: Record<string, string | undefined
     gemini: env[s.gemini.env] || home,
     grok: env[s.grok.env] || join(home, s.grok.dir),
     cursor: env[s.cursor.env] || join(home, s.cursor.dir),
+    kimi: env[s.kimi.env] || join(home, s.kimi.dir),
+    opencode: env[s.opencode.env] || join(home, s.opencode.dir),
   };
+}
+
+/**
+ * IDX-1405: Kimi and OpenCode chats for Past chats, every folder, newest first, capped like Chats started elsewhere. Their stores are not
+ * one plain file per chat (Kimi: an index + wire logs; OpenCode: one SQLite file), so the index reads each chat whole, through the same
+ * read-only readers as Chats started elsewhere, and only again when its fingerprint changes.
+ */
+export interface WholeChat { cli: RecallCli; key: string; nativeId: string; folder: string; title: string; startedAt: number; updatedAt: number; fingerprint: string; read(): Promise<Said[]> }
+/** The outcome of listing one whole-chat store: `complete` = every chat it has was listed (under the cap), so one missing from it is gone. */
+export interface WholeList { chats: WholeChat[]; unreadable: Array<{ cli: RecallCli; reason: string }>; complete: Set<RecallCli> }
+export async function listWholeChats(h: RecallHomes): Promise<WholeList> {
+  const chats: WholeChat[] = [];
+  const unreadable: Array<{ cli: RecallCli; reason: string }> = [];
+  const complete = new Set<RecallCli>();
+  const said = (messages: ReadonlyArray<{ role: string; parts: ReadonlyArray<{ type: string; text?: string }> }>): Said[] => messages.flatMap((m) => {
+    if (m.role !== 'user' && m.role !== 'assistant') return [];
+    const text = m.parts.flatMap((p) => (p.type === 'text' && typeof p.text === 'string' ? [p.text] : [])).join('\n').trim();
+    return text ? [{ role: m.role, text, ts: 0 }] : [];
+  });
+  const stores = { home: h.home, grokHome: h.grok, cursorHome: h.cursor, kimiHome: h.kimi ?? '', opencodeHome: h.opencode ?? '', geminiHome: h.gemini };
+  type Listed = { nativeId: string; file: string; folder?: string | undefined; title?: string | undefined; firstPrompt?: string | undefined; createdAt?: number | undefined; lastModified: number; fingerprint: string; size: number; storeCount?: number | undefined };
+  const add = async (cli: 'kimi' | 'opencode', probe: () => Promise<'absent' | 'ok'>, list: () => Promise<Listed[]>, parse: (file: string) => Promise<{ messages: Array<{ role: string; parts: Array<{ type: string; text?: string }> }> }>, tooBig: (f: Listed) => boolean) => {
+    try {
+      // The readers return nothing both for "no store" and "store could not be read": probe first, so a busy or broken store never
+      // reads as "every chat is gone" (its rows stay; it is named as unreadable).
+      if ((await probe()) === 'absent') { complete.add(cli); return; }
+      const listed = await list();
+      for (const f of listed) {
+        const title = f.title ?? f.firstPrompt ?? '';
+        chats.push({
+          cli, key: `${cli}:${f.nativeId}`, nativeId: f.nativeId, folder: f.folder ?? '', title, startedAt: f.createdAt ?? 0,
+          updatedAt: Math.round(f.lastModified), fingerprint: f.fingerprint,
+          // A chat over the size cap is listed by its title only (as Chats started elsewhere does), never loaded whole.
+          read: async () => (tooBig(f) ? (title ? [{ role: 'user' as const, text: title, ts: 0 }] : []) : said((await parse(f.file)).messages as never)),
+        });
+      }
+      if (listed.length < OUTSIDE_CHATS.scanLimit) complete.add(cli); // at the cap, older chats are simply not listed: none is dropped
+    } catch (err) { unreadable.push({ cli, reason: err instanceof Error ? err.message.slice(0, RECALL.text.reasonChars) : 'unreadable' }); }
+  };
+  if (h.kimi) {
+    const indexFile = join(h.kimi, 'session_index.jsonl');
+    await add('kimi', async () => { if (!(await statOf(indexFile))) return 'absent'; await readFile(indexFile, { encoding: 'utf8', flag: 'r' }).then(() => undefined); return 'ok'; },
+      () => listKimi(stores, null), parseKimi as never, (f) => f.size > OUTSIDE_CHATS.maxParseBytes);
+  }
+  if (h.opencode) {
+    const dbFile = opencodeDbPath(stores);
+    await add('opencode', async () => {
+      if (!(await statOf(dbFile))) return 'absent';
+      const db = new Database(dbFile, { readonly: true, fileMustExist: true });
+      try { db.prepare('SELECT COUNT(*) FROM session_v2').get(); } finally { db.close(); }
+      return 'ok';
+    }, () => listOpenCode(stores, null), parseOpenCode as never, (f) => (f.storeCount ?? 0) > RECALL.limits.maxWholeChatMessages);
+  }
+  return { chats, unreadable, complete };
 }
 
 /** One chat file to index. `format` says how its lines read; `whole` = a single JSON document (read whole, capped). */
@@ -89,7 +152,12 @@ export async function listChatFiles(h: RecallHomes): Promise<{ files: ChatFile[]
   const S = RECALL.stores;
   await Promise.all([
     guard('claude', async () => {
-      const root = join(h.claude, S.claude.projects);
+      const seen = new Set<string>();
+      for (const base of [h.claude, ...(h.claudeMore ?? [])]) {
+      const root = join(base, S.claude.projects);
+      const real = await realpath(root).catch(() => undefined);
+      if (!real || seen.has(real)) continue;
+      seen.add(real);
       for (const dir of await names(root)) {
         const d = join(root, dir);
         for (const n of await names(d)) {
@@ -106,6 +174,7 @@ export async function listChatFiles(h: RecallHomes): Promise<{ files: ChatFile[]
             }
           }
         }
+      }
       }
     }),
     guard('codex', async () => {
@@ -148,12 +217,23 @@ export async function listChatFiles(h: RecallHomes): Promise<{ files: ChatFile[]
       }
     }),
     guard('cursor', async () => {
+      // IDX-1405: the transcript's folder name is lossy; each chat's `chats/<md5 of folder>/<id>/meta.json` carries its `cwd` (read-only, capped like every list).
+      const folders = new Map<string, string>();
+      const chats = join(h.cursor, S.cursor.chats);
+      for (const hash of await names(chats)) {
+        for (const id of await names(join(chats, hash))) {
+          const meta = join(chats, hash, id, 'meta.json');
+          const st = await statOf(meta);
+          if (!st || st.size > RECALL.limits.metaBytes) continue;
+          try { const j: unknown = JSON.parse(await readFile(meta, 'utf8')); if (isObj(j) && typeof j.cwd === 'string' && j.cwd) folders.set(id, j.cwd); } catch { /* not this chat */ }
+        }
+      }
       const root = join(h.cursor, S.cursor.projects);
       for (const slug of await names(root)) {
         const tr = join(root, slug, S.cursor.transcripts);
         for (const id of await names(tr)) {
           const p = id.endsWith('.jsonl') ? join(tr, id) : join(tr, id, `${id}.jsonl`);
-          const f = await fileOf({ cli: 'cursor', path: p, format: 'cursor', whole: false, nativeId: stripExt(id), folder: '', agent: false });
+          const f = await fileOf({ cli: 'cursor', path: p, format: 'cursor', whole: false, nativeId: stripExt(id), folder: folders.get(stripExt(id)) ?? '', agent: false });
           if (f) files.push(f);
         }
       }
@@ -299,11 +379,15 @@ export function geminiWhole(text: string): LineOut[] {
   return [{ meta: { nativeId: conv.sessionId, startedAt: head ? tsOf(head[1]) || undefined : undefined }, said }];
 }
 
+const QUERY = /<user_query>\s*([\s\S]*?)\s*<\/user_query>/;
 export function grokLine(line: string): LineOut | undefined {
   const d = parse(line);
   if (!d) return undefined;
   if (d.type === 'user' && d.synthetic_reason === undefined) {
-    const text = stripNoise(textOfContent(d.content));
+    // IDX-1405: Grok wraps what was typed in <user_query> (its adapter unwraps it the same way); a list showed the tags.
+    const raw = textOfContent(d.content);
+    const m = QUERY.exec(raw);
+    const text = stripNoise(m ? m[1]! : raw);
     return text ? { said: [{ role: 'user', text, ts: 0 }] } : undefined;
   }
   if (d.type === 'assistant') {
@@ -313,7 +397,6 @@ export function grokLine(line: string): LineOut | undefined {
   return undefined;
 }
 
-const QUERY = /<user_query>\s*([\s\S]*?)\s*<\/user_query>/;
 export function cursorLine(line: string): LineOut | undefined {
   const d = parse(line);
   if (!d || (d.role !== 'user' && d.role !== 'assistant')) return undefined;

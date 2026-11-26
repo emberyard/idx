@@ -6,7 +6,7 @@ import { GUIDE, LABS, SHORTCUTS, keysFor, renderKnowledgeTransfer, type Shortcut
 import { formatShortcut } from '../lib/format';
 import { renderWithIdx } from '../test/render';
 import { PAGE_LIST } from '../settings/settingsIndex';
-import { SETTINGS_NAV } from '#config';
+import { SETTINGS_LOOK } from '@idx/protocol/config-settings-look';
 import { SETTINGS_ROUTES } from '../settings/routes';
 import { SettingsView } from '../settings/SettingsView';
 import { useLabsStore } from '../store/labs';
@@ -68,12 +68,12 @@ describe('ticket 205 in-app guide', () => {
   });
 
   it('docs/KT.md matches the shortcut list, the Settings pages and the Labs list', () => {
-    const text = renderKnowledgeTransfer(pages(PAGE_LIST), pages(SETTINGS_NAV.entries), Object.keys(SETTINGS_ROUTES));
+    const text = renderKnowledgeTransfer(pages(SETTINGS_LOOK.items), pages(PAGE_LIST), Object.keys(SETTINGS_ROUTES));
     if (process.env.UPDATE_KT === '1') writeFileSync(ktPath, text);
     expect(readFileSync(ktPath, 'utf8')).toBe(text);
     for (const f of LABS.features) expect(text).toContain(f.name);
     for (const s of PAGE_LIST) expect(text).toContain(`- ${s.label} (\`${s.id}\`)`);
-    for (const s of SETTINGS_NAV.entries) expect(text).toContain(`- ${s.label} (\`${s.id}\`)`);
+    for (const s of SETTINGS_LOOK.items) expect(text).toContain(`- ${s.label} (\`${s.id}\`)`);
     for (const topic of GUIDE.topics) for (const id of topic.shortcuts) expect(text).toContain(`${id} ${keysFor(id as ShortcutId)}`);
   });
 });

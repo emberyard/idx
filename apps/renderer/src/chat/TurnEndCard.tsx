@@ -178,7 +178,7 @@ export function TurnEndCard({ sessionId, messageId, files, diffAvailable, source
   return (
     <Card shape="transcript" padded={false} role="region" aria-label="Changed files" tabIndex={0} onKeyDown={key} data-testid="turn-end-card" data-state={dataState} data-head={head} data-latest={latest || undefined}
       data-session={sessionId} className={cn('focus-ring', enter && 'animate-message-in')}>
-      <header className="group/files flex h-control items-center gap-2 px-3 text-sm text-muted-foreground">
+      <header className="group/files flex min-h-control flex-wrap items-center gap-x-2 gap-y-1 px-3 py-0.5 text-sm text-muted-foreground">
         <span data-testid="turn-end-head" className="min-w-0 truncate font-medium text-foreground">{headText}</span>
         {head === 'large' ? <span data-testid="turn-end-large" className="shrink-0 type-caption text-muted-foreground">{C.card.large}</span> : null}
         <span data-testid="turn-end-actions" className="ml-auto flex shrink-0 items-center gap-2">

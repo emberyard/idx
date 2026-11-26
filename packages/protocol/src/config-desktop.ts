@@ -266,7 +266,7 @@ export const UPDATE_NOTICE = {
  * guard as ⌘Q (quit-guard.ts); only the wording differs.
  */
 export const UPDATE_RESTART_GUARD = {
-  detail: 'Restarting to update stops them midway. IDX saves where each one was first and marks it "Interrupted by restart"; after the restart press Continue on it (or turn on Settings > General > Auto-continue).',
+  detail: 'Restarting to update stops them midway. IDX saves where each one was first and marks it "Interrupted by restart"; after the restart press Continue on it (or turn on Settings > Chats > After a restart).',
   confirmButton: 'Restart Anyway',
 } as const;
 
@@ -293,7 +293,7 @@ export const QUIT_GUARD = {
   /** Titles listed in the dialog; the rest are counted. */
   maxListed: 5,
   message: (n: number) => (n === 1 ? 'A chat is working or waiting for you.' : `${n} chats are working or waiting for you.`),
-  detail: 'Quitting stops them midway. IDX saves where each one was first and marks it "Interrupted by restart"; after reopening, press Continue on it (or turn on Settings > General > Auto-continue).',
+  detail: 'Quitting stops them midway. IDX saves where each one was first and marks it "Interrupted by restart"; after reopening, press Continue on it (or turn on Settings > Chats > After a restart).',
   /** IDX-422: how long quit / restart waits for the host to write the run-state snapshot. A slow host never blocks the quit. */
   snapshotTimeoutMs: 3_000,
   quitButton: 'Quit Anyway',
@@ -301,12 +301,12 @@ export const QUIT_GUARD = {
 } as const;
 
 /**
- * IDX-51: Settings ▸ Data & privacy ▸ "Remove all IDX data…" and Help ▸ "Uninstall IDX…". Every place IDX writes
+ * IDX-51: Settings ▸ Data and privacy ▸ "Remove all IDX data…" and Help ▸ "Uninstall IDX…". Every place IDX writes
  * on disk, relative to the user's home (`{appId}`, `{productName}` filled in per flavour). The data folder itself
  * (userData) is added at run time, since IDX_DATA_DIR can move it. Sources: docs/uninstall.md.
  */
 export const DATA_REMOVAL = {
-  /** Help ▸ Uninstall IDX… → renderer opens Settings ▸ Data & privacy. */
+  /** Help ▸ Uninstall IDX… → renderer opens Settings ▸ Data and privacy. */
   menuCommand: 'show-data-settings',
   menuLabel: (name: string) => `Uninstall ${name}…`,
   /** Library paths outside the data folder (home-relative). Absent ones are skipped. */
@@ -381,6 +381,12 @@ export const OPEN_PATH_SAFETY = {
     // Also launched on open: Finder link files that open their target, panes and profiles that install themselves.
     '.fileloc', '.inetloc', '.webloc', '.prefpane', '.mobileconfig',
   ],
+  /**
+   * IDX-1410: plain text with no app of its own on macOS (`''` = no extension): a job's `b85740z0m.output` made macOS ask "There is no
+   * application set to open the document". These open in the default text editor (`open -t`), never through the type lookup. `.log` is
+   * not here: macOS has an app for it (Console, or the one the person chose). IDX-1419: `.jsonl` / `.ndjson` (IDX's own logs) have none.
+   */
+  plainTextExtensions: ['', '.output', '.out', '.stdout', '.stderr', '.err', '.trace', '.jsonl', '.ndjson'],
   /** A regular file with the execute bit runs in Terminal unless its extension names a document; these do not run. */
   documentExtensions: [
     '.txt', '.md', '.markdown', '.rtf', '.pdf', '.html', '.htm', '.css', '.json', '.jsonl', '.yaml', '.yml', '.toml', '.xml', '.csv', '.tsv', '.log',

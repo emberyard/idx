@@ -147,14 +147,14 @@ describe('plan approval (ExitPlanMode)', () => {
     expect(await within(card).findByRole('heading', { name: 'Plan: add hello.sh' }, { timeout: 5000 })).toBeInTheDocument();
     expect(card).toHaveTextContent('FINAL-LINE');
     expect(card).not.toHaveTextContent('{"plan"');
-    expect(within(card).getByRole('button', { name: /Approve and switch to Accept edits/ })).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: /Approve and switch to Edits only/ })).toBeInTheDocument();
     expect(within(card).getByRole('button', { name: /Approve and switch to Ask first/ })).toBeInTheDocument();
     expect(within(card).getByRole('button', { name: /Keep planning \(tell Claude what to change\)/ })).toBeInTheDocument();
     expect(within(card).queryByRole('button', { name: /Always/ })).toBeNull();
   });
   it('approve choices allow and switch the mode (accept-edits / ask), by click or keys 1 and 2', async () => {
     const { user, client, unmount } = renderWithIdx(<PermissionCard permission={plan} active />);
-    await user.click(screen.getByRole('button', { name: /Approve and switch to Accept edits/ }));
+    await user.click(screen.getByRole('button', { name: /Approve and switch to Edits only/ }));
     expect(answers(client.calls)).toEqual([{ sessionId: 's1', permissionId: 'plan1', decision: 'allow', mode: 'accept-edits' }]);
     unmount();
     const r2 = renderWithIdx(<PermissionCard permission={plan} active />);
@@ -190,7 +190,7 @@ describe('plan approval (ExitPlanMode)', () => {
     const { client } = renderWithIdx(<PermissionCard permission={plan} active />);
     const names = within(screen.getByRole('group', { name: 'Plan approval' })).getAllByRole('button').map((b) => b.textContent);
     expect(names[0]).toMatch(/^Approve and switch to Auto/);
-    expect(names[1]).toMatch(/^Approve and switch to Accept edits/);
+    expect(names[1]).toMatch(/^Approve and switch to Edits only/);
     arm();
     fireEvent.keyDown(window, { key: '1' });
     expect(answers(client.calls)).toEqual([{ sessionId: 's1', permissionId: 'plan1', decision: 'allow', mode: 'auto' }]);
@@ -538,16 +538,15 @@ describe('IDX-660 command card', () => {
   const REAL = `aws ec2 describe-key-pairs --region us-east-1 --query 'KeyPairs[].KeyName' --output text; echo; test -s "$HOME/.cache/huggingface/token" && echo HF_TOKEN_PRESENT || echo NO_TOKEN; aws ec2 describe-instances --region us-east-1 --instance-ids i-0a3ce1c363920a1d0 --output json`;
   const grokPerm = makePermission({ id: 'gk', sessionId: 'gk', tool: 'Bash', title: `Execute \`${REAL}\``, input: { command: REAL, raw: { description: 'Find key name, HF token, and old subnet' } }, risk: { level: 'caution', reason: 'reads', ruleId: 'cloud.read' } });
   const grokState = (mode: 'bypass' | 'ask') => ({ state: { sessions: { gk: makeSession({ id: 'gk', kind: 'grok', permissionMode: mode }) } } });
-  it('plain first line, the command once, folded after 3 steps with Show all, Copy, and a scoped Always allow', async () => {
+  it('plain first line, the command once and whole (IDX-1404: never cut into step rows), Copy, and a scoped Always allow', async () => {
     const { user, client } = renderWithIdx(<PermissionCard permission={grokPerm} active />, grokState('ask'));
     const card = screen.getByRole('group', { name: 'Permission request' });
     expect(within(card).getByRole('heading')).toHaveTextContent('Read from AWS');
     expect(card.querySelector('[data-kicker]')).toHaveTextContent(/^Grok/);
     expect(card).toHaveTextContent('Find key name, HF token, and old subnet');
     expect(card).not.toHaveTextContent('Execute `');
-    expect(card.querySelectorAll('[data-step]')).toHaveLength(3);
-    await user.click(within(card).getByRole('button', { name: 'Show all 6' }));
-    expect(card.querySelectorAll('[data-step]')).toHaveLength(6);
+    expect(card.querySelectorAll('[data-step]')).toHaveLength(0);
+    expect(within(card).getByTestId('approval-command-text').textContent).toBe(REAL);
     expect(within(card).getByRole('button', { name: /Copy/ })).toBeInTheDocument();
     const always = within(card).getByRole('button', { name: /For this chat: allow aws ec2 describe-\* · test/ });
     await user.click(always);

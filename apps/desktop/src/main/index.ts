@@ -1,4 +1,5 @@
 import { BrowserWindow, Menu, Notification, app, crashReporter, dialog, ipcMain, nativeTheme, net, powerMonitor, powerSaveBlocker, safeStorage, screen, session, shell, systemPreferences, webContents } from 'electron';
+import { refusedDebugSwitch } from './shell/debug-switches';
 import { createPermissions } from './permissions';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
@@ -34,6 +35,8 @@ import { createElectronView, debugPages, windowViewHost } from './browser/electr
 import { setPageProjectFolders, shownUrlOf } from './browser/page-protocol';
 import { toHostInfo } from './host/endpoint';
 import { HostConnection, pingHost } from './host/host-api';
+import { proveHost } from './host/prove-host';
+import { isHostProcess } from './host/host-pid';
 import { isPidAlive, readHostLock, waitForHostLock } from './host/lockfile';
 import { resolveHostToken } from './host/host-token';
 import { protocolClientFactory } from './host/protocol-client';
@@ -103,6 +106,13 @@ let devCommitCache: DevCommit | null | undefined;
 function devCommit(): DevCommit | null {
   if (devCommitCache === undefined) devCommitCache = loadDevCommit(FLAVOR);
   return devCommitCache;
+}
+// IDX-1411: a packaged app never runs with a debugger port open (no fuse covers the Chromium switches). Before anything starts.
+const refusedSwitch = refusedDebugSwitch(app.isPackaged, (n) => app.commandLine.hasSwitch(n));
+if (refusedSwitch !== null) {
+  process.stderr.write(`${IDENTITY.productName} refuses --${refusedSwitch} (a debugger would bypass every approval)\n`);
+  app.exit(1);
+  process.exit(1); // app.exit can be deferred; stop before any listener or lock starts
 }
 const PRODUCT_NAME = IDENTITY.productName;
 app.setName(PRODUCT_NAME); // first thing: before ready, so the menu, About and Keychain item use it
@@ -269,6 +279,8 @@ async function main(): Promise<void> {
       }),
       isPidAlive: (pid) => isPidAlive(pid),
       killPid: (pid, signal) => { try { process.kill(pid, signal); } catch { /* already gone */ } },
+      isHostPid: (pid) => isHostProcess(pid),
+      proveHost: (port, pid, token) => proveHost(port, pid, token, C.HOST_PING_TIMEOUT_MS),
       ping: (endpoint) => pingHost(endpoint, C.HOST_PING_TIMEOUT_MS, protocolClientFactory),
       now: Date.now,
       log: createLogger('host'),
@@ -520,6 +532,7 @@ async function main(): Promise<void> {
       }
     },
     revealLogs: () => { void shell.openPath(join(userData, 'logs')); },
+    readLog: (name: string) => obs.readLog(name),
     report: (windowId: string, r: { component: string; kind: string; message: string; stack?: string | undefined }) => { obs.rendererError(windowId, r, false); },
   };
   if (FLAVOR === 'dev' && process.env[C.ENV_TEST_OBS_HOOK] === '1') {

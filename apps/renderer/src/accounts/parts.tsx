@@ -113,7 +113,7 @@ export function detailWithout(detail: string | undefined, omit: string | undefin
 }
 /** Ticket 274: what a check that could not say signed in / signed out is called. */
 const PROBLEM_LABEL: Record<NonNullable<AccountStatus['problem']>, string> = {
-  'timed-out': 'Timed out', 'cli-missing': 'Claude Code not found', error: 'Check failed', 'no-answer': 'No answer',
+  'timed-out': 'Timed out', 'cli-missing': 'Claude not found', error: 'Check failed', 'no-answer': 'No answer',
 };
 export const stateLabel = (s: AccountStatus): string => (s.problem ? PROBLEM_LABEL[s.problem] : STATE_LABEL[s.state]);
 /** "12:03" today, "Mon 12:03" before, from epoch ms. */

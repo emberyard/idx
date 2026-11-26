@@ -82,9 +82,13 @@ export function jobTitleFrom(task: TaskPart, inputOf: (toolUseId: string) => unk
     const d = input?.description;
     const cmd = typeof input?.command === 'string' ? input.command : undefined;
     if (typeof d === 'string' && d.trim() !== '') return clip(shortJobName(d, cmd), BACKGROUND_WORK.titleMaxChars);
+    // ticket 1404: the starting call is not loaded (only the newest page is): the sentence kept on the task names it.
+    if (input === undefined && task.purpose) return clip(shortJobName(task.purpose, task.description), BACKGROUND_WORK.titleMaxChars);
     // ticket 884: no sentence from the agent: a server or watcher still reads as what it is.
     const e = endlessJob(cmd ?? task.description);
     if (e) return e.name;
+  } else if (task.purpose) {
+    return clip(shortJobName(task.purpose, task.description), BACKGROUND_WORK.titleMaxChars);
   } else {
     const e = endlessJob(task.description);
     if (e) return e.name;
@@ -94,7 +98,8 @@ export function jobTitleFrom(task: TaskPart, inputOf: (toolUseId: string) => unk
 
 /** ticket 884: the sentence the agent wrote for a job, when the row shows a shorter name instead (it goes in the hover); else null. */
 export function jobSentence(task: TaskPart, messages: readonly Message[]): string | null {
-  if (!task.toolUseId) return null;
+  const kept = task.purpose && task.purpose !== jobTitle(task, messages) ? task.purpose : null;
+  if (!task.toolUseId) return kept;
   for (let i = messages.length - 1; i >= 0; i--) {
     for (const p of messages[i]!.parts) {
       if (p.type === 'tool_use' && p.id === task.toolUseId) {
@@ -103,7 +108,7 @@ export function jobSentence(task: TaskPart, messages: readonly Message[]): strin
       }
     }
   }
-  return null;
+  return kept;
 }
 
 /** ticket 884: a job that never finishes on its own (dev server, watcher): its row shows no progress bar. */

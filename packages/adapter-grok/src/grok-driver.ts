@@ -4,6 +4,7 @@ import { readFile, stat } from 'node:fs/promises'
 import { dirname, extname } from 'node:path'
 import { resolvedChangePath, takeFileMentions } from '@idx/protocol'
 import { unreadablePictures } from '@idx/protocol'
+import { editPathsOf, editsAutoAllowed } from '@idx/protocol/safe-path'
 import { GROK_CLI, GROK_ERRORS, INTERRUPT, MODELS } from '@idx/protocol/config'
 import { AlwaysAllowMemory } from '@idx/protocol/command-steps'
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
@@ -143,6 +144,13 @@ export class GrokDriver implements SessionDriver {
   #totalCost = 0
   /** IDX-660: "Always allow" remembers a shell command's patterns (aws ec2 describe-*), any other tool by name; `alwaysScope` labels it. */
   #alwaysAllowed = new AlwaysAllowMemory()
+  #shipHold: ((tool: string, input: unknown) => string | null) | undefined
+  /** IDX-1411: the host's ship-hold check; a held request is never answered from the Always memory or an auto-approve rule. */
+  setShipHold(check: (tool: string, input: unknown) => string | null): void { this.#shipHold = check }
+  #shipHeld(tool: string, input: unknown): boolean {
+    if (!this.#shipHold) return false
+    try { return this.#shipHold(tool, input) !== null } catch { return true }
+  }
   /** Ticket 499: the effort the chat chose (undefined = Grok's own default) and the one Grok reports (`reasoning_effort` currentValue). */
   #wantedEffort: string | undefined
   /** IDX-557: window asked for on this chat (256000 or 500000). Absent = Grok's advertised total. */
@@ -557,13 +565,15 @@ export class GrokDriver implements SessionDriver {
   #askPermission(req: AcpRequestPermission): Promise<AcpPermissionOutcome> {
     const turn = this.#turn
     if (!turn || turn.interrupted) return Promise.resolve({ outcome: 'cancelled' })
-    this.#trackTool(turn, req.toolCall)
+    const before = turn.tools.get(req.toolCall.toolCallId) // its paths count too: the merge below lets the request's fields replace them
+    const known = this.#trackTool(turn, req.toolCall)
     const tool = grokToolName(req.toolCall) ?? req.toolCall.title ?? req.toolCall.toolCallId
     const kind = req.toolCall.kind
     const isEdit = kind === 'edit' || kind === 'delete' || kind === 'move'
     const { name, input } = presentTool(req.toolCall)
     const command = name === 'Bash' && typeof input.command === 'string' ? input.command : null
-    if (this.#alwaysAllowed.allows(tool, command) || (this.#mode === 'accept-edits' && isEdit)) {
+    if (!this.#shipHeld(name, input) && (this.#alwaysAllowed.allows(tool, command) || (this.#mode === 'accept-edits' && isEdit && editsAutoAllowed(this.#cwd, editPathsOf(before, known, req.toolCall))))) {
+      // IDX-1417: Edits-only covers an edit inside the chat folder only; anything outside it or sensitive is a card.
       return Promise.resolve(permissionOutcome(req.options, { decision: 'allow' }))
     }
     const id = (this.#d.newId ?? randomUUID)()

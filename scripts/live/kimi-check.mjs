@@ -47,6 +47,7 @@ const rpc = async (dir) => {
 const textOf = async (id) => (await host.call('session.messages', { id })).messages.filter((m) => m.role === 'assistant').flatMap((m) => m.parts).filter((p) => p.type === 'text').map((p) => p.text).join('');
 const getSession = async (id) => (await host.call('session.list', {})).find((x) => x.id === id);
 const statusIs = (id, s) => until(`${id} ${s}`, async () => (await getSession(id))?.status === s, 20_000);
+let runFailed = false;
 try {
   run = await launch(DIR, PORTS, ENV);
   host = await rpc(DIR);
@@ -66,7 +67,7 @@ try {
   check('kimi.check finds kimi via IDX_KIMI_PATH, reads the version, sees a saved sign-in (never logs in)', pre.found === true && pre.version === '0.20.1' && pre.signedIn === true && pre.binary === 'kimi', pre);
 
   // ---- the list before any chat
-  const listed = await host.call('account.models', { id: 'kimi' }, 20_000);
+  const listed = await host.call('account.models', { id: 'kimi', refresh: true }, 20_000); // IDX-1389 (2d734fd1e2): a bare call is cache-only
   check('the probe lists the real models with no chat ever started', listed.source === 'acp' && listed.models.length === 4 && listed.models.some((m) => m.value === 'moonshot-ai/kimi-k2.7-code'), listed);
   check('the probe sent no prompt and created no chat', events().length > 0 && events().every((e) => e.event === 'session_new') && (await host.call('session.list', {})).length === 0, events());
 
@@ -123,16 +124,20 @@ try {
   check('resume: the CLI restarts and loads the same session id with session/load', events().some((e) => e.event === 'session_load' && e.sessionId === kimiId), events().slice(-4));
 
   // The Settings switch no longer hides Kimi. Writing it off keeps the account and the chat.
-  await host.call('settings.set', { kimiEnabled: false });
-  check('switch off: Kimi stays listed and the chat is kept', (await host.call('profile.list', {})).some((p) => p.id === 'kimi') && (await getSession(s.id)) !== undefined, {});
+  // IDX-1387 (3525de7b27): the per-agent switch is `agentsOff`; the account stays listed, marked off + unavailable, so every picker skips it.
+  await host.call('settings.set', { agentsOff: ['kimi'] });
+  const offRow = (await host.call('profile.list', {})).find((p) => p.id === 'kimi');
+  check('switch off: Kimi stays listed (marked off, not offered) and the chat is kept', offRow?.off === true && offRow.available === false && (await getSession(s.id)) !== undefined, offRow ?? {});
 } catch (err) {
+  runFailed = true; // IDX-1433: 'run completed' and 'teardown' always run (pass or fail), so the coverage line has no never-ran
   check('run completed', false, String(err?.stack ?? err));
 } finally {
   try { host?.close(); } catch { /* gone */ }
   try { await run?.close(); } catch { /* gone */ }
   for (let i = 0; i < 20 && killLeftovers.length === 0; i++) await sleep(50);
   const left = killLeftovers(DIR);
-  if (left.length > 0) check('teardown: nothing of this run outlives it', false, left.map((r) => r.command.slice(0, 120)));
+  if (!runFailed) check('run completed', !runFailed, {});
+  check('teardown: nothing of this run outlives it', left.length === 0, left.map((r) => r.command.slice(0, 120)));
   rmSync(DIR, { recursive: true, force: true });
 }
 const failed = list.filter((c) => !c.ok);

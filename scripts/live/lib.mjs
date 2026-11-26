@@ -47,8 +47,54 @@ export function stallWatch(ms, cleanup = async () => {}) {
   return () => clearInterval(timer);
 }
 
+/**
+ * IDX-1433: a harness that aborts half way used to print "FAIL 5 of 23 checks" while 80 written checks never ran. At exit, `results()`
+ * prints one coverage line for the calling script: checks run, failed, and the literal-named checks written in its source that never ran
+ * (names built with `${}` cannot be matched and are only counted). Report only: the exit code stays the harness's own.
+ */
+export function notRunChecks(source, ranNames) {
+  const ran = new Set(ranNames);
+  const literal = new Set();
+  let templated = 0;
+  for (const m of source.matchAll(/(?<![.\w$])check\(\s*(['"`])((?:\\.|(?!\1)[^\\])*)\1(\s*,\s*false\b)?/g)) {
+    if (m[3]) continue; // `check(name, false, err)`: recorded only when the run crashes (a catch), never expected to run
+    if (m[1] === '`' && m[2].includes('${')) { templated++; continue; }
+    literal.add(m[2].replace(/\\(.)/g, '$1'));
+  }
+  return { written: literal.size, templated, notRun: [...literal].filter((n) => !ran.has(n)) };
+}
+
+function callerScript() {
+  // The script node was started with is the suite (IDX-1433 review: a helper module calling results() must not be read instead).
+  const main = process.argv[1];
+  if (main && /\.mjs$/.test(main) && !main.endsWith('/scripts/live/lib.mjs')) return main;
+  const lines = String(new Error().stack ?? '').split('\n').slice(1);
+  for (const l of lines) {
+    const m = /(file:\/\/[^\s)]+?\.mjs)(?::\d+){0,2}\)?\s*$/.exec(l.trim());
+    if (m && !m[1].endsWith('/scripts/live/lib.mjs')) return fileURLToPath(m[1]);
+  }
+  return null;
+}
+
+let coverageHooked = false;
+function hookCoverage(list) {
+  if (coverageHooked) return;
+  coverageHooked = true;
+  const script = callerScript();
+  process.on('exit', () => {
+    if (!script || list.length === 0 && !existsSync(script)) return;
+    let src = '';
+    try { src = readFileSync(script, 'utf8'); } catch { return; }
+    const { written, templated, notRun } = notRunChecks(src, list.map((r) => r.name));
+    const failed = list.filter((r) => !r.ok).length;
+    console.log(`coverage: ${list.length} checks ran, ${failed} failed; ${notRun.length} of ${written} named checks in ${basename(script)} never ran${templated ? ` (+${templated} built names not counted)` : ''}`);
+    if (notRun.length > 0) console.log(`not run: ${notRun.slice(0, 40).map((n) => JSON.stringify(n)).join(', ')}${notRun.length > 40 ? ', …' : ''}`);
+  });
+}
+
 export function results() {
   const list = [];
+  hookCoverage(list);
   const check = function (name, ok, detail) {
     if (typeof name !== 'string' || arguments.length < 2 || typeof ok === 'string' || (ok && typeof ok.then === 'function')) {
       throw new Error(`check() needs a name and a real result (a string or a promise always passes): ${JSON.stringify(name)}`);
@@ -628,8 +674,11 @@ export async function hostRpc(dir) {
   }, 60_000, 500);
   let n = 0;
   const wait = new Map();
+  const listeners = new Map();
   ws.addEventListener('message', (m) => {
     const d = readRpcMessage(m.data);
+    // IDX-1446: host broadcasts (no id) go to `on(event, cb)` listeners.
+    if (d && !d.id && typeof d.method === 'string') { for (const cb of [...(listeners.get(d.method) ?? []), ...(listeners.get('*') ?? [])]) { try { cb(d.params); } catch { /* a listener's bug is its own */ } } return; }
     if (!d || !d.id || !wait.has(d.id)) return;
     const settle = wait.get(d.id);
     wait.delete(d.id);
@@ -643,6 +692,8 @@ export async function hostRpc(dir) {
   });
   return {
     call,
+    /** IDX-1446: listen to a host broadcast (`memory.low`, `session.event`, ...; `'*'` = every one, called with the params); returns the unsubscribe. */
+    on: (method, cb) => { const set = listeners.get(method) ?? new Set(); set.add(cb); listeners.set(method, set); return () => set.delete(cb); },
     close: () => {
       settleWaits(wait, 'host closed');
       try { ws.close(); } catch { /* gone */ }

@@ -1,0 +1,11 @@
+{
+  "headline": "A message sent while a question waits is no longer stuck behind it",
+  "new": [
+    "A message queued behind a question or an approval now says what it waits for and has a Skip the card and send now button on it at once: the card is dismissed (nothing is approved) and Claude reads your message.",
+    "Behind a single question, the queued message also offers Use as the answer.",
+    "With a question waiting, pressing Enter twice in the message box now skips the question and sends your message. Send anyway is still there to keep it for after the answer. Approvals keep Send anyway on Enter."
+  ],
+  "behind": [
+    "Use as the answer takes the message back from Claude's queue first, so it is read once, as the answer. If Claude already has it, the app says it is too late and answers nothing."
+  ]
+}

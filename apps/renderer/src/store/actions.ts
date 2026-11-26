@@ -18,8 +18,11 @@ import { uid } from '../lib/uid';
 import { REMOTE_HOST } from '@idx/protocol/config-remote-host';
 import { useHostUi } from '../host/hostSession';
 import { toast } from '../ui/Toast';
+import { redactCliOutput } from '@idx/protocol/observability';
+import { plainStop } from '../lib/plainError';
 import { useCloseConfirm } from '../shell/closeProjectConfirm';
 import { isChatStopped, stoppedAnswerText } from '../chat/stoppedAsk';
+import { parseQuestions } from '../chat/toolSteps';
 import { clearAnswerDraft, clearQuestionDrafts } from './answerDrafts';
 import { isAdopting, nextWindowRev, seenWindowSeq, windowRevFailed } from './adoptEcho';
 import { closeTry, isTryLane } from '../compare/tryHide';
@@ -223,7 +226,8 @@ export interface Actions {
   /** ticket 63 / ticket 113: the Import from terminal… dialog for this project (null closes it). */
   openImport(projectId: string | null, focus?: { cli: OutsideCli; nativeId: string }): void;
   /** ticket 716: a chat started elsewhere: open the chat that holds it, else adopt it (the next send resumes it), then open it. */
-  openOutsideChat(chat: OutsideChat): Promise<boolean>;
+  /** ticket 1405: `quiet` = no error toast (the caller falls back to the Started elsewhere dialog, which says why). */
+  openOutsideChat(chat: Pick<OutsideChat, 'projectId' | 'cli' | 'nativeId'>, opts?: { quiet?: boolean }): Promise<boolean>;
   /**
    * ticket 112 long lists, never a modal: a project's (or quick chats') All chats page in this window's main area; All
    * projects goes to Home's full project list (a project's own window: the ⌘K switcher). null leaves the page.
@@ -268,6 +272,8 @@ export interface Actions {
   withdrawQueued(sessionId: string, messageId: string, edit: boolean): Promise<boolean>;
   /** ticket 689: Send now on one message already queued with Send (the running step moves to the background; nothing is stopped). */
   promoteQueued(sessionId: string, messageId: string): Promise<boolean>;
+  /** ticket 1407: a message queued behind a one-question card becomes that question's answer (taken back from the queue first, so it is read once). */
+  answerWithQueued(sessionId: string, messageId: string): Promise<boolean>;
   /**
    * ticket 340: put the chat's queued messages in `order` (the ids as shown, the wanted order). Only ever called by a person's gesture (buttons,
    * the handle's keys, drag). Resolves the queue's new ids in order (the agent's own queue gets new ids for messages that moved), or null when
@@ -286,8 +292,14 @@ export interface Actions {
   setPhoneAccess(sessionId: string, enabled: boolean): Promise<void>;
   /** ticket 62: stop one task (subagent, background shell, monitor) of a chat. */
   stopTask(sessionId: string, taskId: string): Promise<void>;
+  /** ticket 1399: stop one program the chat started on its own (one SIGTERM to that pid; the host re-checks it is still that program). */
+  stopChatAgent(sessionId: string, pid: number): Promise<boolean>;
+  /** ticket 1421: the STATUS.log of one listed program, as the host read it (for the in-app Logs view). */
+  readChatAgentLog(sessionId: string, pid: number): Promise<{ found: boolean; text: string; bytes: number; cut: boolean }>;
   /** ticket 399: the last lines of a running background job's output; empty when there are none (or the host cannot say). ticket 758: `cpu` is the host's latest sample. */
   jobTail(sessionId: string, taskId: string): Promise<{ lines: string[]; cpu: { pct: number; quietMs: number } | null }>;
+  /** ticket 1410: the job's log for Details (the host reads only the job's own file); `reason` says why there is none. Never throws. */
+  jobLog(sessionId: string, taskId: string): Promise<{ lines: string[]; reason: 'no_file' | 'refused' | 'unreadable' | 'failed' | null; truncated: boolean }>;
   /**
    * ticket 357: run a command typed in shell mode (`!`). False = it did not start (the reason is a toast: shell mode off, an approval waiting, too many running).
    * Only ever called by the person's Enter in the message box.
@@ -414,7 +426,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     store.subscribe((s) => { if (s.outgoing !== last) { last = s.outgoing; saveFailedOutgoing(s.windowId, s.outgoing); } });
   }
   const fail = (title: string) => (e: unknown) => {
-    toast({ title, description: e instanceof Error ? e.message : String(e), tone: 'error' });
+    // ticket 1434: a CLI's output (launch line, chat token) never reaches a toast; a raw stop reads as its plain reason.
+    toast({ title, description: plainStop(redactCliOutput(e instanceof Error ? e.message : String(e))), tone: 'error' });
   };
   /** Why the last newSession / newChat / sendNow failed (read by `send` to tell the composer). */
   let lastFailure: unknown = null;
@@ -927,7 +940,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     };
     const holdNew = (reason: string | undefined): SendResult => {
       const w = place(out.id);
-      set((s) => ({ outgoing: patchOutgoing(s.outgoing, w.key, out.id, { state: 'failed', error: reason || undefined }) }));
+      set((s) => ({ outgoing: patchOutgoing(s.outgoing, w.key, out.id, { state: 'failed', error: reason ? redactCliOutput(reason) : undefined }) }));
       return notSent(true);
     };
     let ahead = aheadOf();
@@ -997,7 +1010,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         set((s) => ({ outgoing: removeOutgoing(s.outgoing, at, out.id) }));
         return notSent();
       }
-      set((s) => ({ outgoing: patchOutgoing(s.outgoing, at, out.id, { state: 'failed', error: text || undefined }) }));
+      set((s) => ({ outgoing: patchOutgoing(s.outgoing, at, out.id, { state: 'failed', error: text ? redactCliOutput(text) : undefined }) })); // ticket 1434: kept in local storage, never raw
       return notSent(true);
     };
     if (!sessionId) {
@@ -2242,6 +2255,35 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       } else if (!edit) toast({ title: SENDING.withdraw.cancelled });
       return true;
     },
+    async answerWithQueued(sessionId, messageId) {
+      const card = get().permissions[sessionId]?.[0];
+      const q = card && (card.isQuestion === true || card.tool === 'AskUserQuestion') ? parseQuestions(card.input) : [];
+      const msg = get().messages[sessionId]?.find((m) => m.id === messageId);
+      const text = msg?.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim() ?? '';
+      if (!card || q.length !== 1 || !text || (msg?.parts.some((p) => p.type !== 'text') ?? false) || isChatStopped(get(), sessionId)) { toast({ title: SENDING.blocked.answerFailed, tone: 'warning' }); return false; }
+      let cancelled = false;
+      try {
+        cancelled = (await client.call('session.cancelQueued', { sessionId, messageId }))?.cancelled === true;
+      } catch (e) {
+        fail(SENDING.blocked.answerFailed)(e);
+        return false;
+      }
+      // Too late: the agent already has the message, so it is not also sent as the answer (never twice).
+      if (!cancelled) { toast({ title: SENDING.withdraw.tooLate(sendingCopyFor(get().sessions[sessionId]?.kind).name), tone: 'warning' }); return false; }
+      set((s) => ({ messages: { ...s.messages, [sessionId]: (s.messages[sessionId] ?? []).filter((m) => m.id !== messageId) } }));
+      const only = q[0]!;
+      try {
+        await client.call('session.answerPermission', { sessionId, permissionId: card.id, decision: 'allow', answers: { [only.question]: only.multiSelect ? [text] : text } });
+        clearAnswerDraft(card.id);
+        clearQuestionDrafts(sessionId);
+        return true;
+      } catch {
+        // Answered elsewhere meanwhile, or the chat stopped: the message was already taken back, so its text goes to the message box, never lost.
+        set((s) => ({ composerPut: { key: sessionId, text, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + 1 }));
+        toast({ title: SENDING.blocked.answerFailed, description: SENDING.blocked.answerBack, tone: 'warning' });
+        return false;
+      }
+    },
     async promoteQueued(sessionId, messageId) {
       try {
         const r = await client.call('session.promoteQueued', { sessionId, messageId });
@@ -2262,10 +2304,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         return null;
       }
     },
-    async openOutsideChat(chat) {
+    async openOutsideChat(chat, opts) {
       const agent: ModeAgent = chat.cli === 'antigravity' ? 'gemini' : chat.cli === 'codex' ? 'claude' : chat.cli; // Codex has no mode memory of its own yet (lane C1 adds it)
       const session = await client.call('outside.open', { projectId: chat.projectId, cli: chat.cli, nativeId: chat.nativeId, permissionMode: modeForProject(chat.projectId, agent) })
-        .catch(fail(OUTSIDE_CHATS.copy.openFailed));
+        .catch(opts?.quiet ? () => undefined : fail(OUTSIDE_CHATS.copy.openFailed));
       if (!session) return false;
       set((s) => ({ sessions: { ...s.sessions, [session.id]: session }, outsideRev: s.outsideRev + 1 }));
       const popped = poppedSession(get(), chat.projectId, session.id);
@@ -2297,9 +2339,15 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     moveToBackground: (sessionId, toolUseId) => client.call('session.moveToBackground', { sessionId, ...(toolUseId ? { toolUseId } : {}) }).then((r) => r.moved, (e: unknown) => { fail("Couldn't move it to the background")(e); return false; }),
     stopTask: (sessionId, taskId) => client.call('session.stopTask', { sessionId, taskId }).catch(fail("Couldn't stop the task")),
+    readChatAgentLog: (sessionId, pid) => client.call('chatAgents.readLog', { sessionId, pid }),
+    stopChatAgent: (sessionId, pid) => client.call('chatAgents.stop', { sessionId, pid }).then((r) => r.stopped, (e: unknown) => { fail("Couldn't stop it")(e); return false; }),
     jobTail: (sessionId, taskId) => client.call('session.jobTail', { sessionId, taskId }).then(
       (r) => ({ lines: Array.isArray(r?.lines) ? r.lines : [], cpu: r?.cpu && typeof r.cpu.pct === 'number' && typeof r.cpu.quietMs === 'number' ? r.cpu : null }),
       () => ({ lines: [], cpu: null }),
+    ),
+    jobLog: (sessionId, taskId) => client.call('session.jobTail', { sessionId, taskId, full: true }).then(
+      (r) => ({ lines: Array.isArray(r?.lines) ? r.lines : [], reason: r?.reason ?? null, truncated: r?.truncated === true }),
+      () => ({ lines: [], reason: 'failed' as const, truncated: false }),
     ),
     async runShell(sessionId, command) {
       try {

@@ -1,5 +1,5 @@
 import { AgentStateLine, AllAgentsOffLine, agentLineShown, everyAgentOff } from '../chat/AgentStateLine';
-import { AGENT_ACTIVITY, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, MENU_DANGER, PERMISSION_MODES, RENDERER, REWIND, SENDING, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, codexPermissionModes, opencodePermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor } from '#config';
+import { AGENT_ACTIVITY, SEND_HOLD, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, MENU_DANGER, PERMISSION_MODES, RENDERER, REWIND, SENDING, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, codexPermissionModes, opencodePermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor } from '#config';
 import { HighRiskArrivals } from '../approval/HighRiskArrivals';
 import { StartFailure } from '../startfailure/StartFailure';
 import { armLimitReminder, useChatLimit, whenText } from '../accounts/limit';
@@ -12,6 +12,7 @@ import { CORRECT_COURSE, composeBrief, correctionPlan } from '@idx/protocol/conf
 import { openCompare } from '../compare/CompareDialog';
 import { useLab } from '../store/labs';
 import { ContextReviewAboveSend } from '../chat/ContextReviewCard';
+import { useCliReadiness } from '../home/cliReadinessStore';
 import { type FormEvent, type KeyboardEvent, memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useNarrowerThan } from '../lib/useElementWidth';
@@ -165,6 +166,9 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const waitingCard = useIdx((s) => (sessionId ? s.permissions[sessionId]?.[0] : undefined));
   const pending = waitingCard !== undefined;
   const kind = useIdx((s) => (sessionId ? s.sessions[sessionId]?.kind : undefined));
+  // ticket 1407: with a QUESTION waiting in a chat whose CLI can skip a card (SENDING.blocked.skipClis), Enter Enter skips it and sends now.
+  const enterSkips = waitingCard !== undefined && (waitingCard.isQuestion === true || waitingCard.tool === 'AskUserQuestion')
+    && SENDING.blocked.skipClis.includes(kind ?? '');
   /** ticket 77: the chat continues in a terminal tab: one writer at a time, so the composer waits for Return to chat. */
   const handedOff = useIdx((s) => (sessionId ? s.sessions[sessionId]?.handoff !== undefined : false));
   const [returning, setReturning] = useState(false);
@@ -224,6 +228,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const [shell, setShell] = useState(() => decodeBox(initial.current?.text ?? '').shell);
   const [text, setText] = useState(() => blankless(decodeBox(initial.current?.text ?? '').text));
   const textRef = useRef(text);
+  /** ticket 1436: the text whose send was held once because the CLI is not set up (a second Enter sends it). */
+  const heldFor = useRef<string | null>(null);
   textRef.current = text;
   const tryWays = useCallback(() => { if (projectId) openCompare(projectId, textRef.current); }, [projectId]);
   const shellRef = useRef(shell);
@@ -558,6 +564,19 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     // State still holds the text until the next paint. A second submit in this same turn must see the box as already taken.
     const body = textRef.current.trim();
     if (!body && att.itemsRef.current.length === 0) return;
+    // ticket 1436: a new chat whose CLI the notice above found missing or signed out is not started (it could only fail, three ways at
+    // once). The text stays; the notice with its fix (Install, Sign in) is pointed at. A second Enter sends anyway (the check can be wrong).
+    if (!sessionId && useCliReadiness.getState().blocked && heldFor.current !== body && !body.startsWith('/')) {
+      heldFor.current = body;
+      useCliReadiness.setState({ held: true });
+      const box = document.querySelector<HTMLElement>('[data-preflights]');
+      if (box) {
+        box.scrollIntoView({ block: 'nearest' });
+        box.dataset.attention = '1';
+        window.setTimeout(() => { delete box.dataset.attention; }, SEND_HOLD.ringMs);
+      }
+      return;
+    }
     const held = chatLimit.reach;
     if (held && sessionId && projectId && held.resetsAt !== undefined) {
       await armLimitReminder({
@@ -585,17 +604,22 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       toast({ title: `/${termCmd} opened in a terminal` });
       return;
     }
-    // ticket 199: Gemini takes no message while it works. Say so; nothing is faked as sent.
+    // ticket 199: Gemini takes no message while it works. Say so; nothing is faked as sent. (Before the ticket 1407 switch below, so a Skip
+    // reaches only a CLI that takes Send now.)
     if (mode === 'now' && midTurn && words.noNow !== undefined) {
       toast({ title: `${SENDING.names.sendNow} isn't available for ${words.name}`, description: words.noNow, tone: 'warning' });
       return;
     }
     // ticket 199: an approval or question is waiting. The agent cannot read the message until it is answered, so ask first
     // (the text stays); a second press of the same key is the answer. Typing never approves anything.
+    // ticket 1407: with a QUESTION waiting, a new message is a new instruction: Enter's choice is Skip the card and send now (the question is
+    // dismissed, never answered for the person). An approval keeps Send anyway on Enter.
     if (pending && sessionId && mode !== 'redirect' && !confirmed && choice === null) {
-      setChoice(mode === 'now' ? 'now' : 'queue');
+      setChoice(mode === 'now' || enterSkips ? 'now' : 'queue');
       return;
     }
+    // The second Enter does what the bar marks with ↵ now (the card in front may have changed since the bar opened).
+    if (pending && !confirmed && choice !== null && mode === 'queue' && enterSkips) mode = 'now';
     setChoice(null);
     textRef.current = '';
     setText('');
@@ -890,7 +914,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       ) : null}
       <UsageWarningMemo profileId={accountId} sessionId={sessionId} />
       <SpendBannerMemo profileId={accountId} sessionId={sessionId} />
-      {choice !== null && pending ? <SendChoice question={questions !== null} canAnswer={canAnswer} mode={choice} onPick={pick} /> : null}
+      {choice !== null && pending ? <SendChoice question={questions !== null} canAnswer={canAnswer} mode={choice} enterSkips={enterSkips} onPick={pick} /> : null}
       <span aria-live="polite" className="sr-only">{modeNote}</span>
       {sessionId ? null : <SwitchNote />}
       {editing ? <EditingNote editor={editor.label} onDone={() => { void finishEdit(); }} /> : null}
@@ -1036,7 +1060,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           aria-activedescendant={search ? (searchHits[search.active] ? optionDomId(HISTORY_SEARCH_ID, String(search.active)) : undefined) : menuOpen && activeOpt ? optionDomId(COMPOSER_MENU_ID, activeOpt) : undefined}
           aria-autocomplete="list"
           onKeyDown={onKeyDown}
-          placeholder={search ? COMPOSER.historySearchPlaceholder : shell ? SHELL_MODE.copy.placeholder : handedOff ? CHAT_SYNC.composerPlaceholder : pending ? SENDING.waitingPlaceholder : startingChat ? COMPOSER.startingPlaceholder : limitReached ? LIMIT_REACHED.copy.hint(chatLimit.reach?.resetsAt !== undefined ? whenText(chatLimit.reach.resetsAt, chatLimit.now) : null) : working ? COMPOSER.steerPlaceholder : composerPlaceholder(emptySandbox)}
+          placeholder={search ? COMPOSER.historySearchPlaceholder : shell ? SHELL_MODE.copy.placeholder : handedOff ? CHAT_SYNC.composerPlaceholder : pending ? (enterSkips ? SENDING.waitingQuestionPlaceholder : SENDING.waitingPlaceholder) : startingChat ? COMPOSER.startingPlaceholder : limitReached ? LIMIT_REACHED.copy.hint(chatLimit.reach?.resetsAt !== undefined ? whenText(chatLimit.reach.resetsAt, chatLimit.now) : null) : working ? COMPOSER.steerPlaceholder : composerPlaceholder(emptySandbox)}
           style={sizing.style}
           className={cn('field-sizing-content min-h-[calc(var(--idx-size-spacing)*19.5)] w-full resize-none bg-transparent px-4 font-normal text-foreground outline-none placeholder:font-normal placeholder:text-composer-placeholder disabled:opacity-(--idx-effect-disabled-opacity)', shell ? 'pt-1.5 type-code-inline' : 'text-read ps-6 pe-3.5 pt-5')}
         />

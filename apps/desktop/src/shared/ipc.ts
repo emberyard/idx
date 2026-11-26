@@ -111,6 +111,7 @@ export const IPC = {
   obsBundlePreview: 'idx:obs:bundle-preview',
   obsBundleSave: 'idx:obs:bundle-save',
   obsRevealLogs: 'idx:obs:reveal-logs',
+  obsReadLog: 'idx:obs:read-log',
   // renderer → main (send)
   obsReport: 'idx:obs:report',
   dragStart: 'idx:drag:start',

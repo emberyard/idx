@@ -50,8 +50,8 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   'phone.stepUp.start', // IDX-1335: Run without asking from a phone needs a signed single-use challenge
   'phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test',
   'phone.alerts.fcm.get', 'phone.alerts.fcm.subscribe', 'phone.alerts.fcm.unsubscribe',
-  'health.summary', 'session.timeline' /* IDX-521 */, 'orchestration.board', 'orchestration.delegate', 'orchestration.stop', 'orchestration.collect' /* IDX-729 */, 'orchestration.bringIn', 'orchestration.note', 'orchestration.stopAll', 'orchestration.rerun', 'orchestration.setLead' /* IDX-1286 */, 'orchestration.waiting', 'orchestration.links' /* IDX-1329 */, 'limitResume.list', 'limitResume.arm', 'limitResume.clear' /* IDX-800 */, 'agentUpdates.get', 'agentUpdates.run', 'agentUpdates.inventory' /* IDX-1113 */, 'acpAgents.list', 'acpAgents.catalog', 'acpAgents.add', 'acpAgents.remove', 'snooze.list', 'snooze.set', 'snooze.wake' /* IDX-698 */, 'frecency.record', 'frecency.scores', 'frecency.forget' /* IDX-539 */, 'annotate.list', 'annotate.add', 'annotate.resolve', 'annotate.remove' /* IDX-516 */, 'session.recap', 'session.suggest', 'session.mergedPrs' /* IDX-705 */, 'session.result', 'session.results' /* IDX-674 */,
-  'outside.list', 'outside.preview', 'outside.open', 'outside.hide' /* IDX-716 */, 'recall.search', 'recall.read', 'recall.status', 'recall.rebuild' /* IDX-920 */, 'recall.recent' /* IDX-1165 */,
+  'health.summary', 'session.timeline' /* IDX-521 */, 'orchestration.board', 'orchestration.delegate', 'orchestration.stop', 'orchestration.collect' /* IDX-729 */, 'orchestration.bringIn', 'orchestration.note', 'orchestration.stopAll', 'orchestration.rerun', 'orchestration.setLead' /* IDX-1286 */, 'orchestration.waiting', 'orchestration.links' /* IDX-1329 */, 'limitResume.list', 'limitResume.arm', 'limitResume.clear' /* IDX-800 */, 'agentUpdates.get', 'agentUpdates.run', 'agentUpdates.inventory' /* IDX-1113 */, 'acpAgents.list', 'acpAgents.catalog', 'acpAgents.add', 'acpAgents.remove', 'snooze.list', 'snooze.set', 'snooze.wake' /* IDX-698 */, 'chatAgents.list', 'chatAgents.stop' /* IDX-1399 */, 'chatAgents.readLog' /* IDX-1421 */, 'frecency.record', 'frecency.scores', 'frecency.forget' /* IDX-539 */, 'annotate.list', 'annotate.add', 'annotate.resolve', 'annotate.remove' /* IDX-516 */, 'session.recap', 'session.suggest', 'session.mergedPrs' /* IDX-705 */, 'session.result', 'session.results' /* IDX-674 */,
+  'outside.list', 'outside.preview', 'outside.open', 'outside.hide' /* IDX-716 */, 'recall.search', 'recall.read', 'recall.status', 'recall.rebuild' /* IDX-920 */, 'recall.recent' /* IDX-1165 */, 'recall.folders' /* IDX-1405 */,
 
   'context.read', 'context.append', 'context.update', 'context.remove', 'context.refresh' /* IDX-460 */,
   'context.pack', 'context.linkFork', 'context.forks' /* IDX-460 A3 */, 'session.handover',
@@ -249,9 +249,9 @@ describe('rpc contract', () => {
     }
     expect(PermissionMode.options).toEqual(['ask', 'accept-edits', 'plan', 'auto', 'dont-ask', 'bypass']);
     expect(methods['session.setMode'].params.safeParse({ id: 's', mode: 'bypassPermissions' }).success).toBe(false);
-    expect(PERMISSION_MODES.map((m) => m.label)).toEqual(['Ask first', 'Accept edits', 'Auto', "Don't ask", 'Plan only', 'Run without asking']);
+    expect(PERMISSION_MODES.map((m) => m.label)).toEqual(['Ask first', 'Edits only', 'Auto', "Don't ask", 'Plan only', 'Run without asking']);
     // ticket 755: trust tabs use those same words. Bypass is not also named on the row or the project tab.
-    expect([TRUST_LEVELS.careful.label, TRUST_LEVELS.balanced.label, TRUST_LEVELS.full.label]).toEqual(['Ask first', 'Accept edits', 'Run without asking']);
+    expect([TRUST_LEVELS.careful.label, TRUST_LEVELS.balanced.label, TRUST_LEVELS.full.label]).toEqual(['Ask first', 'Edits only', 'Run without asking']);
     expect(AWAY_ANSWER.copy.autonomousLabel).toBe('Run without asking');
     expect(AWAY_ANSWER.copy.offerTitle).toBe('Start new chats in Run without asking?');
     expect(AWAY_ANSWER.copy.offerBody.startsWith('Run without asking ')).toBe(true);

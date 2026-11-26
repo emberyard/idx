@@ -163,6 +163,7 @@ export const IPC_ARGS = {
   [IPC.obsBundlePreview]: z.tuple([BundleNote]),
   [IPC.obsBundleSave]: z.tuple([BundleNote]),
   [IPC.obsRevealLogs]: z.tuple([]),
+  [IPC.obsReadLog]: z.tuple([z.string().min(1).max(100)]),
   [IPC.obsReport]: z.tuple([ObsReportSchema]),
   [IPC.hostsList]: z.tuple([]),
   [IPC.hostsCurrent]: z.tuple([]),

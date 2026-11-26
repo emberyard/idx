@@ -103,6 +103,10 @@ const guardDeps: GuardedOpenDeps = {
   stat: async (p) => { try { const s = await stat(p); return { isFile: s.isFile(), isDirectory: s.isDirectory(), mode: s.mode }; } catch { return null; } },
   openPath: async (p) => (await shell.openPath(p)) === '',
   showItemInFolder: (p) => { shell.showItemInFolder(p); },
+  // IDX-1410: `.output`, `.log` or no extension has no app of its own on macOS; the default text editor opens it (no "choose an app" dialog).
+  openText: process.platform === 'darwin'
+    ? async (p) => { try { await run('open', ['-t', p], { timeout: SHELL_TIMEOUT_MS.openEditor }); return true; } catch { return false; } }
+    : undefined,
 };
 
 export function revealInFinder(absPath: string): void {

@@ -188,7 +188,7 @@ describe('IDX-1196 process spawn and cleanup edges', () => {
 
   it('resource budget maxLive is the exact cap and does not grow one byte past it', () => {
     // Reserve and the RAM share are zeroed so one byte of `available` is one byte of room. floorChats is 1 so a halved warn limit is not masked by the default floor of 4.
-    const cfg = { ...defaultBudgetConfig(), keepFreePct: 0, minFreeGb: 0, usePct: 1, floorChats: 1 };
+    const cfg = { ...defaultBudgetConfig(), keepFreePct: 0, minFreeGb: 0, usePct: 1, floorChats: 1, floorChatsSmall: 1 }; // IDX-1445: these tiny machines take the small-Mac floor
     const per = 1_000;
     const ceiling = CHAT_PROCESSES.budget.ceilingChats;
     const budget = (total: number, available: number, pressure: MachineState['pressure'] = 'normal') => computeBudget({

@@ -49,7 +49,7 @@ describe('IDX-1183 Settings', () => {
 
   it('Keyboard: "None muted" is said once, and the filter field has its search icon', async () => {
     page('shortcuts');
-    await screen.findByRole('heading', { level: 1, name: 'Keyboard' });
+    await screen.findByRole('heading', { level: 1, name: 'Keyboard shortcuts' });
     const row = document.querySelector('[data-setting-key="mutedShortcuts"]') as HTMLElement;
     expect(row.textContent!.match(/None muted/g)).toHaveLength(1);
     expect(screen.getByTestId('muted-none')).toBeInTheDocument();

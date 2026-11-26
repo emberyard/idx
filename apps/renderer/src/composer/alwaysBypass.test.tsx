@@ -83,7 +83,7 @@ describe('Always use Run without asking (IDX-26)', () => {
   it('Settings ▸ Trust & permissions: the first Full access shows the one-time sheet (Cancel keeps it off); later switches apply directly', async () => {
     usePrefs.getState().update({ defaultMode: 'ask', rememberModeChoice: false });
     const { user, store } = renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'permissions', draft: { model: null, mode: 'ask', profileId: null } } });
-    expect(screen.getByRole('heading', { name: 'Trust' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Trust and permissions' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Default permission mode/ })).toBeNull();
     const group = screen.getByRole('tablist', { name: 'Trust level' });
     expect(within(group).getByRole('tab', { name: 'Ask first' })).toHaveAttribute('aria-selected', 'true');
@@ -103,7 +103,7 @@ describe('Always use Run without asking (IDX-26)', () => {
     store.setState((s) => ({ draft: { ...s.draft, mode: modeForProject(s.activeProjectId) } }));
     expect(store.getState().draft.mode).toBe('bypass');
 
-    await user.click(within(group).getByRole('tab', { name: 'Accept edits' }));
+    await user.click(within(group).getByRole('tab', { name: 'Edits only' }));
     expect(usePrefs.getState()).toMatchObject({ alwaysBypass: false, defaultMode: 'accept-edits' });
     await user.click(within(group).getByRole('tab', { name: 'Run without asking' }));
     expect(screen.queryByRole('dialog')).toBeNull();

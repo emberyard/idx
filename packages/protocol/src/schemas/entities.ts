@@ -823,6 +823,11 @@ export const TaskPart = z.object({
   /** Agent type of a subagent, e.g. "Explore". */
   subagentType: z.string().optional(),
   description: z.string(),
+  /**
+   * IDX-1404: the plain sentence the agent wrote on the call that started it (a Bash call's `description`), kept on the task itself so
+   * its row keeps that name when the call is no longer among the loaded messages (only the newest page is loaded).
+   */
+  purpose: z.string().optional(),
   status: TaskStatus,
   /** Runs in the background (the turn did not wait for it). */
   background: z.boolean(),
@@ -1535,7 +1540,7 @@ export const HostSettings = z.object({
   /** IDX-660: retired by IDX-916 (the secret kind's Bypass row decides); kept so an old stored value still parses. Never read. */
   approvalBypassAskSecrets: z.boolean().optional(),
   /** IDX-916 (was ticket 838): the kinds set to "Hold and ask" in Bypass (default: BYPASS_HELD.defaultHeld, none: every kind runs and is reported). */
-  approvalBypassHeld: z.array(z.enum(['publish', 'secret', 'spend', 'force-push', 'delete-outside', 'remote-delete', 'system', 'guardrail', 'write-outside', 'pipe-to-shell', 'download'])).max(11).optional(),
+  approvalBypassHeld: z.array(z.enum(['publish', 'secret', 'spend', 'force-push', 'delete-outside', 'remote-delete', 'system', 'guardrail', 'write-outside', 'pipe-to-shell', 'download', 'app-data'])).max(12).optional(),
   /** IDX-916: where Bypass emails what it ran (absent or empty = no email), the sender, and an optional file holding RESEND_API_KEY. */
   bypassNoticeEmail: z.string().max(200).optional(),
   bypassNoticeEmailFrom: z.string().max(200).optional(),
@@ -1680,6 +1685,8 @@ export const RunningProcesses = z.object({
     perChatBytes: z.number().nonnegative(),
     /** maxLive x perChatBytes: what the limit may use. */
     maxBytes: z.number().nonnegative(),
+    /** IDX-1446: Claude terminal tabs open now; each takes one place of the limit (`maxLive` is what is left for chats). */
+    agentTerminals: z.number().int().nonnegative().optional(),
   }),
 });
 export type RunningProcesses = z.infer<typeof RunningProcesses>;
