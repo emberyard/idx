@@ -561,6 +561,12 @@ export const QUICK_CHAT_ID_LENGTH = 6;
 export const QUICK_CHAT_FOLDER_WORDS = 5;
 export const QUICK_CHAT_FOLDER_SLUG_MAX = 40;
 /**
+ * How much of a first message a new chat's folder name can use: only the first few words ever reach the name, so a window, a phone or the
+ * host passes at most this many characters (cut on a whole character, never inside an emoji or a letter with its accent). The message
+ * itself is sent whole, never through this.
+ */
+export const NAME_HINT_CHARS = 200;
+/**
  * IDX-180 chat naming. A chat's title is SHORT and clean, never the user's sentence. Order of authority: the user's
  * rename ('user') > the CLI's own generated title ('cli', read for free from its transcript, never a model call of
  * ours) > a title cleaned locally from the first message ('auto-local'). The full text stays in `titleFull` for tooltips.
@@ -1222,12 +1228,17 @@ export const SEND_LATENCY = {
   startingAfterMs: 400,
   /** A host row stamped this much earlier than the window's copy is not that copy's row. */
   echoSkewMs: 10_000,
+  /** The phone's own limit: one message travels in one frame (`PHONE_REMOTE.limits.maxFrameBytes`, 1 MB, up to 4 bytes a character). */
+  phoneMaxChars: 200_000,
   copy: {
     sending: 'Sending…',
     starting: (cli: string) => `Starting ${cli}…`,
     /** Open Antigravity: the chat view comes when its terminal has started; until then the Start card says so at once. */
     startingAntigravity: 'Starting Antigravity in a terminal…',
     failed: 'Not sent',
+    /** A schema or validation failure on a send, said plainly; the technical text stays in the log. */
+    refused: 'The app could not take that message. Try again, or send it in smaller parts.',
+    phoneTooLong: (max: number): string => `That message is too long to send from the phone (over ${max.toLocaleString('en-US')} characters). Send it in smaller parts.`,
     retry: 'Retry',
     retryHint: 'Send the messages that did not go, in order',
     edit: 'Edit',
@@ -9000,12 +9011,7 @@ export const BROWSER_LOAD = {
     closedMany: (n: number) => `Closed ${n} ${n === 1 ? 'tab' : 'tabs'}`,
     undo: 'Undo',
     fileHelp: 'A file on this Mac',
-    /** IDX-659: site tabs as a list down the side (remembered per project). IDX-1516: one ticked row in the toolbar's More menu. */
-    sideTabs: 'Tabs at the side',
-    sideList: 'Site tabs',
-    /** IDX-1516: the divider between the side list and the page (drag, arrow keys; double-click resets). */
-    resizeSideList: 'Resize the tab list',
-    /** IDX-659: per-project Browser layout memory (side tabs, full width), a per-viewer convenience in localStorage. */
+    /** IDX-659: per-project Browser layout memory (full width), a per-viewer convenience in localStorage. */
     layoutStorageKey: 'idx.browser.layout.v1',
   },
   start: {

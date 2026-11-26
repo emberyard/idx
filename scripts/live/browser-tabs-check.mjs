@@ -14,7 +14,7 @@
 //     and keeps you on yours.
 //   5 Close all tabs (list footer) leaves the start page; Reopen closed tab (Cmd+Shift+T) brings the newest back.
 //   6 the address of a file shows its folder relative to the project and its full file name at a 503 px panel; no "Local file" chip.
-//   7 IDX-659: site tabs down the side (toggle), remembered per project; Cmd+Shift+J from the page switches the panel to full width
+//   7 IDX-659: tabs on top (IDX-1524: the side list is gone), full width remembered per project; Cmd+Shift+J from the page switches the panel to full width
 //     and back; a second project keeps its own layout; Undo after Close other tabs restores the exact order.
 // Pictures (Dark, 1440x900) go to outDir. Every wait is bounded; the run is capped by the stall watch. Exit 0 only when all pass.
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
@@ -202,17 +202,11 @@ try {
   await until('two sites', async () => (await tabs()).filter((t) => t.url.startsWith(SITE)).length >= 2, WAIT);
   await showBrowser();
   await until('sites for layout', async () => !/^file:/.test((await activeTab())?.url ?? 'file:'), 5000);
-  // IDX-1516: the layout switch is a ticked row in the More menu (it used to be a button in front of the first tab).
-  const sideRow = `[...document.querySelectorAll('[role=menu] [role=menuitemcheckbox]')].find((m) => m.innerText.startsWith(${JSON.stringify(BROWSER_LOAD.tabs.sideTabs)}))`;
-  await M.eval(`[...document.querySelectorAll('button[aria-label="More browser actions"]')].find((b) => !b.closest('[hidden]'))?.click()`);
-  await until('side tabs row', () => M.eval(`!!${sideRow}`), 5000).catch(async () => { await M.shot(join(OUT, '7-no-toggle.png')); console.log('no-toggle', await M.eval(`JSON.stringify({ panel: __idxTest.getState().rightPanel, rows: [...document.querySelectorAll('[role=menu] [role^=menuitem]')].map((m) => m.innerText.split('\\n')[0]) })`)); });
-  await M.eval(`${sideRow}?.click()`);
-  await until('side tabs', () => M.eval(`!!document.querySelector('[data-testid=browser-side-tabs]')`), 5000);
-  // IDX-1502: the Reports pane keeps its own strip mounted and hidden; only a strip on screen counts.
-  const side = await M.eval(`(() => ({ rows: [...document.querySelectorAll('[data-side-tab]')].length, strip: new Set([...document.querySelectorAll('[data-browser-tab]')].filter((t) => !t.closest('[hidden]')).map((t) => t.dataset.browserTab)).size }))()`);
+  // IDX-1524: the tabs are always on top; there is no side list and no layout row in the More menu. IDX-1502: the Reports pane keeps its own strip mounted and hidden; only a strip on screen counts.
+  const top = await M.eval(`(() => ({ strip: new Set([...document.querySelectorAll('[data-browser-tab]')].filter((t) => !t.closest('[hidden]')).map((t) => t.dataset.browserTab)).size, side: !!document.querySelector('[data-testid=browser-side-tabs], [data-side-tab]') }))()`);
   const siteCount = (await tabs()).filter((t) => !/^file:/.test(t.url)).length;
-  check('7 site tabs down the side: every site listed, the strip holds none', side.rows === siteCount && siteCount >= 2 && side.strip === 0, { ...side, siteCount });
-  await M.shot(join(OUT, '7-side-tabs.png'));
+  check('7 site tabs are on top, no side list', top.strip >= 1 && !top.side && siteCount >= 2, { ...top, siteCount });
+  await M.shot(join(OUT, '7-tabs-on-top.png'));
   const full = () => M.eval(`document.querySelector('[data-maximized]')?.getAttribute('data-maximized') ?? null`);
   let frontUrl = '';
   const pageKey = (key, code) => run.main.eval(`(() => { const { webContents } = process.mainModule.require('electron'); const w = webContents.getAllWebContents().find((w) => w.getURL() === ${JSON.stringify(frontUrl)}); w.emit('before-input-event', { preventDefault() {} }, { type: 'keyDown', key: ${JSON.stringify(key)}, code: ${JSON.stringify(code)}, meta: true, shift: true, alt: false, control: false }); return true; })()`);
@@ -223,15 +217,15 @@ try {
   await until('full width', async () => (await full()) === 'true', 5000).catch(() => {});
   check('7 Cmd+Shift+J with the page focused: the panel goes full width', (await full()) === 'true', await full());
   await M.shot(join(OUT, '7-full-width.png'));
-  // Another project: its own layout (beside the chat, tabs on top).
+  // Another project: its own layout (beside the chat).
   await M.eval(`window.idx.browser.open(${JSON.stringify(proj2.id)}, ${JSON.stringify(`${SITE}other`)})`);
   await openProjectById(proj2.id);
-  await until('other project layout', async () => (await full()) !== 'true' && !(await M.eval(`!!document.querySelector('[data-testid=browser-side-tabs]')`)) ? true : null, 8000).catch(() => null);
-  const two = { full: await full(), side: await M.eval(`!!document.querySelector('[data-testid=browser-side-tabs]')`) };
+  await until('other project layout', async () => (await full()) !== 'true' ? true : null, 8000).catch(() => null);
+  const two = { full: await full() };
   await openProjectById(proj.id);
-  await until('this project layout back', async () => (await full()) === 'true' && (await M.eval(`!!document.querySelector('[data-testid=browser-side-tabs]')`)) ? true : null, 8000).catch(() => null);
-  const one = { full: await full(), side: await M.eval(`!!document.querySelector('[data-testid=browser-side-tabs]')`) };
-  check('7 each project keeps its own layout: the other is beside the chat with tabs on top; back here, full width and side tabs', two.full !== 'true' && !two.side && one.full === 'true' && one.side, { two, one });
+  await until('this project layout back', async () => (await full()) === 'true' ? true : null, 8000).catch(() => null);
+  const one = { full: await full() };
+  check('7 each project keeps its own width: the other is beside the chat; back here, full width', two.full !== 'true' && one.full === 'true', { two, one });
   await pageKey('J', 'KeyJ');
   await until('side by side', async () => (await full()) === 'false', 5000).catch(() => {});
   check('7 Cmd+Shift+J again: back beside the chat', (await full()) === 'false', await full());
