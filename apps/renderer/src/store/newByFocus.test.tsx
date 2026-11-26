@@ -213,6 +213,28 @@ describe('pane groups: ⌘T and ⌘W follow the group that has focus, not the la
     r.unmount();
   });
 
+  it('the last terminal: its view closes its own group first; the panel stays with the Browser group and the next ⌘W is "Nothing to close"', async () => {
+    const { registerPanelCloser } = await import('./closeFocused');
+    const { allPanes, closePane } = await import('../panes/paneLayout');
+    const { useToasts } = await import('../ui/Toast');
+    const { FOCUS_KEYS } = await import('#config');
+    const r = await setup();
+    // Like the Terminal pane: the last tab closed takes its group out (useCloseGroupWhenEmpty) before ⌘W hears back.
+    const off = registerPanelCloser('terminal', async () => { r.panes.getState().set('chat:s1', closePane(r.panes.getState().get('chat:s1'), 'terminal')); return 'last'; });
+    const t = r.getByLabelText('terminal input');
+    act(() => { (t as HTMLElement).focus(); });
+    await act(async () => { key(t, 'w'); });
+    off();
+    expect(allPanes(r.panes.getState().get('chat:s1'))).toEqual(['browser']);
+    expect(r.store.getState().rightPanel.open).toBe(true);
+    act(() => { useToasts.setState({ items: [] }); });
+    await act(async () => { key(document.activeElement!, 'w'); });
+    expect(r.store.getState().activeSessionByProject.p1).toBe('s1');
+    expect(r.store.getState().rightPanel.open).toBe(true);
+    expect(useToasts.getState().items.some((x) => x.title === FOCUS_KEYS.nothingToClose)).toBe(true);
+    r.unmount();
+  });
+
   it('⌘W walks the Browser group only: its last tab takes the group, the Terminal group stays, then "Nothing to close" and ⌘T opens a Browser tab again', async () => {
     const { registerPanelCloser } = await import('./closeFocused');
     const { allPanes } = await import('../panes/paneLayout');

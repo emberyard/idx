@@ -1793,7 +1793,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const closeGroup = (k: PanelTab): boolean => {
         const key = paneKey(get());
         const l = usePaneStore.getState().get(key);
-        if (!kind || !key || !hasPane(l, k)) return false;
+        if (!kind || !key) return false;
+        // The view may have closed its own group already (a Terminal group goes with its last tab): only the panel's state is left to follow.
+        if (!hasPane(l, k)) { const first = allPanes(l)[0]; if (first) api.openPanel(first); else api.closePanel(); return true; }
         const next = closePane(l, k);
         const first = allPanes(next)[0];
         if (first) holdPanelFocus();
@@ -1823,7 +1825,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
           break;
         }
         case 'group':
-          if (!closeGroup(step.kind)) { noteNothing('close'); return 'none'; }
+          if (!groupOpen(step.kind) || !closeGroup(step.kind)) { noteNothing('close'); return 'none'; }
           break;
         case 'panel':
           pushClosed({ kind: 'panel', projectId: step.projectId, tab: get().rightPanel.tab });

@@ -226,7 +226,9 @@ try {
     await cmdW();
     await sleep(700);
     const one = { chat: await chatShown(), area: await area(), panel: await panelOpen(), strip: await stripCount() };
-    check('chat area: ⌘W closes the chat view only (focus stays in the chat area, the panel stays open)', !one.chat && one.area === 'main' && one.panel && one.strip === strip0, one);
+    // IDX-1433: panes belong to a chat, so the closed chat's panes leave the screen with it (the empty draft has none) and come back with it.
+    // ⌘W itself never closes them: reopening the chat below must show them again.
+    check('chat area: ⌘W closes the chat view only (focus stays in the chat area; its panes go with it, not closed)', !one.chat && one.area === 'main' && one.strip === strip0, one);
     const more = [];
     for (let i = 0; i < 2; i++) {
       await cmdW();
@@ -236,7 +238,10 @@ try {
       }, 4000).catch(async () => ({ panel: await panelOpen(), strip: await stripCount(), win: await winOpen(), note: await noteShown(), area: await area() }));
       more.push(snap);
     }
-    check('chat area: two more ⌘W say "Nothing to close"; panel, project tabs and window untouched', more.every((x) => x.panel && x.strip === strip0 && x.win && x.note && x.area === 'main'), more);
+    check('chat area: two more ⌘W say "Nothing to close"; panel, project tabs and window untouched', more.every((x) => x.panel === one.panel && x.strip === strip0 && x.win && x.note && x.area === 'main'), more);
+    await openAlpha();
+    const back = await until('panes back with the chat', panelOpen, 5000).catch(() => false);
+    check('chat area: the chat opened again brings its panes back (⌘W closed none of them)', back === true, { back });
   }
 
   // 9. Projects (IDX-1259: the header has no project tabs and so no strip focus area): ⌘W with focus in the page never closes a project or the window.

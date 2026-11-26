@@ -9,6 +9,8 @@ const AREA_TARGET: Record<'panel' | 'strip', string[]> = {
   // A terminal tab takes its input; a Browser tab its tab button.
   panel: [
     '[data-close-pane="panel"] [role="tabpanel"] [role="tabpanel"]:not([hidden]) textarea',
+    // Pane groups: the Terminal group's own tab panels.
+    '[data-close-pane="panel"] [id^="terminal-panel-"]:not([hidden]) textarea',
     '[data-close-pane="panel"] [data-browser-tab] [role="tab"][aria-selected="true"]',
     '[data-close-pane="panel"] [role="tabpanel"] [role="tab"][aria-selected="true"]',
   ],
