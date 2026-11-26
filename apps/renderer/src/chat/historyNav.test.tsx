@@ -6,6 +6,7 @@ import { useGlobalShortcuts } from '../app/useGlobalShortcuts';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
+import { useIdx } from '../store/context';
 import { HistoryButtons } from './HistoryButtons';
 import { useSwipeHistory } from './useHistoryNav';
 
@@ -96,6 +97,30 @@ describe('IDX-697: Back / Forward keys, buttons and swipe', () => {
     for (let i = 0; i < 12; i++) fireEvent.wheel(area, { deltaX: -30, deltaY: 1 });
     expect(active(store)).toBe('a');
     expect(store.getState().chatHistory.index).toBe(0);
+  });
+  it('IDX-1499: one swipe goes Forward once even though the chat that comes up mounts a new chat area mid-gesture', () => {
+    // The app keys each chat column by its chat (ChatColumns ErrorBoundary key), so the chat area is a new element after the step.
+    function Area() {
+      const area = useRef<HTMLDivElement>(null);
+      useSwipeHistory(area);
+      return <div ref={area} data-testid="chat-area">text</div>;
+    }
+    function Keyed() {
+      const id = useIdx((s) => s.activeSessionByProject.p1);
+      return <Area key={id ?? 'none'} />;
+    }
+    const state = {
+      ...base(),
+      sessions: { ...base().sessions, c: makeSession({ id: 'c', projectId: 'p1' }) },
+      activeSessionByProject: { p1: 'a' as string | null },
+      messagesLoad: { a: ready, b: ready, c: ready },
+      chatHistory: { places: [{ projectId: 'p1', sessionId: 'a' }, { projectId: 'p1', sessionId: 'b' }, { projectId: 'p1', sessionId: 'c' }], index: 0 },
+    };
+    const { store } = renderWithIdx(<Keyed />, { state });
+    // One gesture: 12 events, 30 px each, no pause. Forward fires on the 5th; the other 7 arrive at the chat that came up.
+    for (let i = 0; i < 12; i++) act(() => { fireEvent.wheel(screen.getByTestId('chat-area'), { deltaX: 30, deltaY: 1 }); });
+    expect(active(store)).toBe('b');
+    expect(store.getState().chatHistory.index).toBe(1);
   });
   it('a vertical scroll, a pinch (⌃) and a sideways scroll of a wide block do not navigate', () => {
     const { store } = renderWithIdx(<Probe />, { state: base() });

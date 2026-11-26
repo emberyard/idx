@@ -223,16 +223,19 @@ try {
   check('a swipe left goes Forward', afterLeft === before, { expected: before, got: afterLeft, left });
 
   // 7. Browser panel in focus keeps its own keys.
-  if (!(await M.eval(`!!document.querySelector('aside[aria-label=Panel]')`))) await key('j', 'KeyJ', 74, META);
-  await until('panel open', () => M.eval(`!!document.querySelector('aside[aria-label=Panel]')`), 5000);
-  await M.eval(`(() => { const b = document.querySelector('button[data-panel-toggle="browser"]'); b?.click(); b?.focus(); return !!b; })()`);
-  await until('browser tab focused', () => M.eval(`document.activeElement?.matches?.('button[data-panel-toggle="browser"]') || !!document.activeElement?.closest('[data-pane=browser]')`), 4000);
+  // IDX-1499: the side panel is pane groups now (IDX-1259, `section[data-pane=<kind>]`); there is no `aside[aria-label=Panel]` to open first.
+  // The Browser toggle opens its pane; it is pressed only when the pane is not already there (a second press would close it).
+  // The toggle lives in the window's top bar now, so focus goes to the pane itself (its address field, else its first control).
+  await M.eval(`(() => { const b = document.querySelector('button[data-panel-toggle="browser"]'); if (!document.querySelector('[data-pane=browser]')) b?.click(); return !!b; })()`);
+  await until('browser pane open', () => M.eval(`!!document.querySelector('[data-pane=browser]')`), 5000);
+  await M.eval(`(() => { const p = document.querySelector('[data-pane=browser]'); const t = p?.querySelector('input') ?? p?.querySelector('button, [tabindex]'); t?.focus(); return !!t; })()`);
+  await until('browser pane focused', () => M.eval(`!!document.activeElement?.closest('[data-pane=browser]')`), 4000);
   const beforeBrowser = await here();
   await cmdBack();
   check('7. ⌘[ with the Browser panel in focus leaves the chat alone', await hold('browser keeps the chat', async () => (await here()) === beforeBrowser, 700), { beforeBrowser, now: await here() });
 
   // 9. IDX-731: numbered window-state pushes.
-  if (await M.eval(`!!document.querySelector('aside[aria-label=Panel]')`)) { await key('j', 'KeyJ', 74, META); await until('panel closed', () => M.eval(`!document.querySelector('aside[aria-label=Panel]')`), 4000); } // step 7 opened the Browser panel: close it
+  if (await M.eval(`!!document.querySelector('[data-pane=browser]')`)) { await M.eval(`document.querySelector('button[data-panel-toggle="browser"]')?.click(); 0`); await until('browser pane closed', () => M.eval(`!document.querySelector('[data-pane=browser]')`), 4000); } // step 7 opened the Browser pane: close it
   await M.eval(`(() => { document.activeElement?.blur?.(); document.querySelector('[data-testid=composer-slot] textarea, [data-testid=composer-slot] [contenteditable]')?.focus(); return true; })()`); // step 7 left the Browser panel in focus: its keys are not Back / Forward
   await M.eval(`(() => { window.__fronts = []; const tick = () => { const p = window.__idxTest.getState().activeProjectId; if (window.__fronts.at(-1) !== p) window.__fronts.push(p); requestAnimationFrame(tick); }; tick(); return true; })()`);
   const fronts = () => M.eval(`window.__fronts.slice()`);
