@@ -22,6 +22,8 @@ export const CHAT_LINK = {
     fallbackText: 'Open chat',
     /** A link to a chat this Mac does not have (deleted, or from another Mac). */
     missing: `This chat is not in ${PRODUCT_NAME} on this Mac.`,
+    /** The lookup of a chat this window does not hold failed (the host did not answer); nothing is opened. */
+    lookupFailed: 'Could not look up this chat. Try again.',
     /** One sentence the read tools add to their help. */
     toolHelp: 'Each chat has "link": a Markdown link that opens that chat when the person clicks it. Paste it as is.',
   },
