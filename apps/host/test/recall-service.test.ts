@@ -1,3 +1,4 @@
+import { chatLinkMarkdown } from '@idx/protocol/config-chat-links';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -60,6 +61,18 @@ describe('IDX-920 past chats service', () => {
     expect(existsSync(svc.file)).toBe(false);
     expect(svc.search({ query: 'goa' })).toEqual([]);
     expect(svc.toolSearch({ query: 'goa' })).toEqual({ text: RECALL.copy.indexOff, isError: true });
+  });
+
+  it('IDX-1497 search tool: a past chat an IDX chat holds carries that chat id and a link that opens it; others carry none', async () => {
+    const { svc } = await setup();
+    const s = json(svc.toolSearch({ query: 'goa villa' }));
+    const results = s.results as Array<{ title: string; chatId?: string; link?: string }>;
+    const goa = results.find((x) => x.chatId === 's-goa');
+    expect(goa?.link).toBe(chatLinkMarkdown(goa!.title, 's-goa'));
+    expect(goa?.link).toMatch(/^\[Plan the trip to Goa[^\]]*\]\(idx:\/\/chat\/s-goa\)$/);
+    const food = (json(svc.toolSearch({ query: 'rotis' })).results as Array<{ chatId?: string; link?: string }>);
+    expect(food.length).toBeGreaterThan(0);
+    expect(food.every((x) => x.chatId === undefined && x.link === undefined)).toBe(true);
   });
 
   it('search tool: excerpts with ids, the calling chat left out, quoted reads, secrets removed', async () => {

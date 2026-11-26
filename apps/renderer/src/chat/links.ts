@@ -1,4 +1,4 @@
-import { CHAT_LINKS } from '#config';
+import { CHAT_LINKS, chatIdFromHref } from '#config';
 
 /*
  * tickets 151 / 152: what a link or a mentioned path in an assistant message is, and where it opens. Pure helpers; the
@@ -10,6 +10,8 @@ export type LinkTarget =
   | { kind: 'web'; url: string }
   | { kind: 'mail'; url: string }
   | { kind: 'file'; path: string }
+  /** IDX-1497: `idx://chat/<id>`: opens that chat. */
+  | { kind: 'chat'; id: string }
   | { kind: 'blocked' };
 
 const SCHEME_RE = /^([a-z][a-z0-9+.-]*):/i;
@@ -24,6 +26,8 @@ export function linkTarget(href: string | undefined): LinkTarget {
     try { new URL(raw); return { kind: 'web', url: raw }; } catch { return { kind: 'blocked' }; }
   }
   if (scheme === 'mailto') return { kind: 'mail', url: raw };
+  const chat = chatIdFromHref(raw);
+  if (chat !== null) return { kind: 'chat', id: chat };
   if (scheme === 'file') {
     try {
       const u = new URL(raw);
