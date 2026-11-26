@@ -29,6 +29,9 @@ export const CHAT_LINK = {
     continuedIn: 'Continued in',
     /** More than `continuedMax` later chats: the rest are counted. */
     continuedMore: (n: number) => `and ${n} more`,
+||||||| merged common ancestors
+    /** The lookup of a chat this window does not hold failed (the host did not answer); nothing is opened. */
+    lookupFailed: 'Could not look up this chat. Try again.',
     /** One sentence the read tools add to their help. */
     toolHelp: 'Each chat has "link": a Markdown link that opens that chat when the person clicks it. Paste it as is.',
   },
