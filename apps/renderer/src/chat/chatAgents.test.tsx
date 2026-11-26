@@ -28,7 +28,7 @@ const state = (agents: ChatAgentProc[]) => ({
   activeSessionByProject: { p1: 's1' },
   chatAgents: { s1: agents },
 });
-const openStrip = async (user: ReturnType<typeof renderWithIdx>['user']) => { await user.click(within(screen.getByTestId('background-work')).getByRole('button', { expanded: false })); };
+const openStrip = async (user: ReturnType<typeof renderWithIdx>['user']) => { const t = screen.getByTestId('background-work').querySelector('[data-bg-toggle][aria-expanded=false]'); if (t) await user.click(t); };
 const host = () => createFakeHost({ 'mcp.status': () => ({ sessionId: null, servers: [] }) as never });
 
 describe('ticket 1399 agents a chat started on its own', () => {

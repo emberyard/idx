@@ -78,13 +78,13 @@ describe('ticket 62 timeline', () => {
     expect(buildTimeline([...msgs], false).find((i) => i.kind === 'agent')).toBe(agent);
   });
 
-  it('IDX-1247: the agent row shows the reply\'s first sentence; the whole reply is the opened run\'s result', async () => {
+  it('IDX-1247: the agent row shows the reply\'s first sentence; the whole reply is the opened run\'s result', () => {
     const msgs = subagentTurn(task({ status: 'completed', background: true }));
     msgs.push(makeMessage({ id: 'task-done:a2f:', role: 'system', parts: [{ type: 'notice', kind: 'task_done', title: 'Background task finished', detail: 'Audit done. Nothing is broken.\n\n- 11 web links', taskId: 'a2f' }], ts: 170_000 }));
-    const user = userEvent.setup();
     renderWithIdx(<Transcript sessionId="s1" />, { state: { activeProjectId: 'p1', activeSessionByProject: { p1: 's1' }, projects: { p1: makeProject({ id: 'p1' }) }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'idle' }) }, messages: { s1: msgs }, messagesLoad: { s1: { status: 'ready' as const, error: null } } } });
     expect(document.querySelector('[data-notice="task_done"]')).toBeNull();
-    await user.click(document.querySelector('[data-agents-done-fold]') as HTMLElement);
+    // The finished helper's row is open at once with its result line.
+    expect(document.querySelector('[data-agents-done-fold]')).toHaveAttribute('aria-expanded', 'true');
     const row = document.querySelector('[data-run-row]') as HTMLElement;
     expect(row.querySelector('[data-run-line]')).toHaveTextContent('Audit done.');
     expect(row).not.toHaveTextContent('11 web links');

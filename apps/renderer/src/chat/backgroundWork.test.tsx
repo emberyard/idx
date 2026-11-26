@@ -91,11 +91,11 @@ describe('ticket 393: Background work', () => {
     s.messages.s1.push(out);
     const { user, client } = renderWithIdx(<BackgroundWork sessionId="s1" />, { state: s });
     client.handlers['session.stopTask'] = () => undefined;
-    const folded = screen.getByTestId('background-work');
-    expect(folded.querySelector('[data-bg-job]')).toBeNull();
-    expect(folded.querySelector('[data-bg-summary]')).toHaveTextContent(/2 running · oldest/);
-    const strip = await openJobs(user);
-    expect(strip.querySelector('[data-bg-header]')).toHaveTextContent('2 running');
+    // One block, open while something runs: "Background work · 2 running", the oldest at the right.
+    const strip = screen.getByTestId('background-work');
+    expect(strip.querySelector('[data-bg-summary]')).toHaveTextContent(/^Background work · 2 running$/);
+    expect(strip.querySelector('[data-bg-oldest]')).toHaveTextContent(/^oldest /);
+    expect(strip.querySelector('[data-bg-job]')).not.toBeNull();
     const up = strip.querySelector('[data-bg-job="a"]') as HTMLElement;
     expect(up).toHaveTextContent('Upload the raw files');
     expect(up).toHaveTextContent('1m');
@@ -108,7 +108,8 @@ describe('ticket 393: Background work', () => {
     expect(up.querySelector('[data-bg-state]')).toHaveTextContent('Running');
     // ticket 756: Stop is words, away from View log, and it asks. Escape, Cancel and Enter keep the job running.
     const stopBtn = within(up).getByRole('button', { name: /Stop Upload the raw files/ });
-    expect(stopBtn).toHaveTextContent('Stop…');
+    // "Stop", no ellipsis: it still asks first.
+    expect(stopBtn).toHaveTextContent(/^Stop$/);
     await user.click(stopBtn);
     expect(client.calls.find((c) => c.method === 'session.stopTask')).toBeUndefined();
     expect(within(up).getByText(/Stop Upload the raw files\? It has been running/)).toBeInTheDocument();
@@ -149,8 +150,8 @@ describe('ticket 393: Background work', () => {
     const client = createFakeHost();
     client.handlers['session.jobTail'] = () => new Promise<{ lines: string[] }>((resolve) => { pending.push(resolve); });
     const view = renderWithIdx(<BackgroundWork sessionId="s1" />, { state: state([task()]), client });
-    const toggle = screen.getByTestId('background-work').querySelector('[data-bg-toggle]') as HTMLElement;
-    await act(async () => { fireEvent.click(toggle); await Promise.resolve(); });
+    // The block is open while the job runs.
+    await act(async () => { await Promise.resolve(); });
     expect(pending.length).toBeGreaterThanOrEqual(1);
     await act(async () => { vi.advanceTimersByTime(BACKGROUND_JOBS.tailPollMs); await Promise.resolve(); });
     expect(pending.length).toBeGreaterThanOrEqual(2);
@@ -251,7 +252,7 @@ describe('ticket 393: Background work', () => {
     useDismissedJobs.setState({ ids: [] });
     const { user } = renderWithIdx(<BackgroundWork sessionId="s1" />, { state: state([task({ status: 'failed', endedAt: Date.now(), error: 'exit code 2' }), task({ taskId: 'z', status: 'completed' })]) });
     const strip = screen.getByTestId('background-work');
-    expect(strip.querySelector('[data-bg-summary]')).toHaveTextContent('1 background job failed');
+    expect(strip.querySelector('[data-bg-failed-count]')).toHaveTextContent('1 failed');
     expect(strip.querySelector('[data-bg-summary]')).not.toHaveTextContent('running');
     await openJobs(user);
     expect(strip.querySelector('[data-bg-job="a"] [data-bg-line]')).toHaveTextContent('exit code 2');

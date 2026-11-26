@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, BACKGROUND_JOBS, BACKGROUND_WORK, LONG_CHAT, RENDERER, STUCK_JOBS, UNITS, resolveStuckMinutes } from '#config';
+import { AGENT_ACTIVITY, BACKGROUND_JOBS, BACKGROUND_WORK, RENDERER, STUCK_JOBS, UNITS, resolveStuckMinutes } from '#config';
 import { Bot, Eye, Layers, SquareTerminal, TriangleAlert, X, XCircle, type LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Message } from '../host/rpc';
@@ -7,18 +7,21 @@ import { create } from 'zustand';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
-import { Button, IconButton, Meter, StopConfirm, Truncate, useStopConfirm } from '../ui';
+import { Button, Fold, IconButton, Meter, RevealSlot, revealGroup, StopConfirm, Truncate, useStopConfirm } from '../ui';
 import { usePrefs } from '../theme/prefs';
 import { isLaunchAck } from '../details/agentFacts';
 import { useDetails } from '../details/useDetails';
 import { formatTokens } from '../lib/format';
 import { outputFileOf } from './ChatStatus';
-import { failedJobs, jobBarPercent, jobSentence, jobTitle, parseProgress, runningWork, stuckVerdict } from './jobs';
-import { chatTasks } from './timeline';
+import { failedJobs, jobBarPercent, jobSentence, jobTitle, parseProgress, stuckVerdict } from './jobs';
 import { setFootInView } from './footInView';
 import type { TaskPart } from './timeline';
 import { ChatAgentRows } from './ChatAgentRows';
-import { runningChatAgents, useChatAgents } from './chatAgents';
+import { useChatAgents } from './chatAgents';
+import { type NoteItem, plainJobName, useBackgroundCount } from './backgroundCount';
+import { NoticeRow } from './AgentActivity';
+
+const NO_NOTES: readonly NoteItem[] = [];
 
 const jobIcon = (t: TaskPart): LucideIcon => (t.taskType === 'local_agent' ? Bot : t.taskType === 'local_bash' || t.detached ? SquareTerminal : t.taskType.includes('monitor') ? Eye : Layers);
 
@@ -65,7 +68,8 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
   const details = useDetails(sessionId);
   const agent = task.taskType === 'local_agent';
   const Icon = jobIcon(task);
-  const title = jobTitle(task, messages);
+  // A raw command line as a name reads as its program; the whole line is in the hover.
+  const title = plainJobName(jobTitle(task, messages));
   const file = outputFileOf(task, messages);
   const { lines: tail, changedAt, cpu } = useJobTail(sessionId, task);
   const capPref = usePrefs((p) => p.stuckJobMinutes);
@@ -93,8 +97,21 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
   const sentence = jobSentence(task, messages);
   const hover = `${sentence ? `${sentence}\n` : ''}${BACKGROUND_WORK.commandHover(task.description)}${task.detached ? `\n${BACKGROUND_WORK.detachedNote}` : ''}${tokens ? `\n${tokens}` : ''}`;
   const lastLine = shownLines.length > 0 ? shownLines[shownLines.length - 1] : undefined;
+  const meta = (
+    <span data-bg-meta className="shrink-0 tabular-nums text-muted-foreground">
+      {formatDuration(elapsed)}
+      {progress.done !== null && progress.total !== null ? ` · ${BACKGROUND_WORK.counted(progress.done, progress.total)}` : ''}
+      {progress.eta ? ` · ${BACKGROUND_WORK.eta(progress.eta)}` : ''}
+    </span>
+  );
+  const opens = (agent && task.toolUseId) || file ? (
+    <span className="flex items-center gap-1">
+      {agent && task.toolUseId ? <Button size="sm" variant="quiet" onClick={() => details.open({ kind: 'agent', id: task.toolUseId! })}>{BACKGROUND_WORK.openAgent}</Button> : null}
+      {file ? <Button size="sm" variant="quiet" data-bg-view-log onClick={() => details.open({ kind: 'job', id: task.taskId })}>{BACKGROUND_WORK.viewLog}</Button> : null}
+    </span>
+  ) : null;
   return (
-    <li data-reveal-group="" data-bg-job={task.taskId} data-bg-detached={task.detached ? '' : undefined} data-bg-long={longJob ? '' : undefined} data-bg-cpu={cpu ? String(cpu.pct) : undefined} className="group/bg flex min-w-0 items-start gap-2 px-2 py-1.5">
+    <li {...revealGroup()} data-bg-job={task.taskId} data-bg-detached={task.detached ? '' : undefined} data-bg-long={longJob ? '' : undefined} data-bg-cpu={cpu ? String(cpu.pct) : undefined} className="flex min-w-0 items-start gap-2 px-2 py-1.5">
       <Icon aria-hidden className="mt-0.5 size-icon shrink-0 text-muted-foreground" />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 items-center gap-2">
@@ -102,11 +119,8 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
           <span data-bg-state className="shrink-0 text-muted-foreground">{stateWord}</span>
           {stuck ? <span data-bg-stuck-label className="shrink-0 font-medium tabular-nums text-muted-foreground"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{STUCK_JOBS.copy.label(formatDuration(elapsed))}</span> : null}
           {stoppable ? <Button ref={stop.trigger} size="sm" variant="quiet" className="ml-auto" data-bg-stop data-bg-stuck-stop={stuck ? '' : undefined} aria-label={`${BACKGROUND_WORK.stop} ${title}`} aria-expanded={stop.asking} onClick={stop.ask}>{BACKGROUND_WORK.stopAsk}</Button> : null}
-          <span data-bg-meta className="shrink-0 tabular-nums text-muted-foreground">
-            {formatDuration(elapsed)}
-            {progress.done !== null && progress.total !== null ? ` · ${BACKGROUND_WORK.counted(progress.done, progress.total)}` : ''}
-            {progress.eta ? ` · ${BACKGROUND_WORK.eta(progress.eta)}` : ''}
-          </span>
+          {/* Open in Details and View log take the place of the time on hover or keyboard focus (the kit slot): the row never grows under the pointer. */}
+          {opens ? <RevealSlot className="shrink-0" rest={meta}>{opens}</RevealSlot> : meta}
         </span>
         {/* ticket 756: one muted line, the latest. The full command stays on the name. */}
         {lastLine ? <Truncate text={lastLine} data-bg-line data-bg-tail={tail.length > 0 ? '' : undefined} className="text-muted-foreground" /> : null}
@@ -122,12 +136,6 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
           <Meter label={title} value={percent} valueText={`${Math.round(percent)}%`} />
         ) : null}
         {stop.asking ? <StopConfirm destructive initialFocus="cancel" question={BACKGROUND_WORK.confirmJob(title, formatDuration(elapsed))} onConfirm={() => { stop.close(); void actions.stopTask(sessionId, task.taskId); }} onCancel={stop.close} /> : null}
-        {(agent && task.toolUseId) || file ? (
-          <div data-reveal="" className="flex min-w-0 items-center gap-1 pt-0.5 transition-quick">
-            {agent && task.toolUseId ? <Button size="sm" variant="quiet" onClick={() => details.open({ kind: 'agent', id: task.toolUseId! })}>{BACKGROUND_WORK.openAgent}</Button> : null}
-            {file ? <Button size="sm" variant="quiet" data-bg-view-log onClick={() => details.open({ kind: 'job', id: task.taskId })}>{BACKGROUND_WORK.viewLog}</Button> : null}
-          </div>
-        ) : null}
       </div>
     </li>
   );
@@ -176,52 +184,31 @@ function FailedJob({ task, sessionId, messages, now }: { task: TaskPart; session
   );
 }
 
-/** ticket 802: finished sub-agents in this list, one row. Running jobs above are untouched. */
-function FinishedAgentJobs({ tasks }: { tasks: readonly TaskPart[] }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <li data-bg-finished-agents={tasks.length} className="px-2 py-1.5">
-      <Button variant="quiet" size="sm" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-        {LONG_CHAT.finishedAgents(tasks.length)}
-      </Button>
-      {open ? (
-        <ul className="mt-1 flex flex-col gap-0.5 pl-4 motion-safe:transition-opacity motion-safe:duration-(--idx-motion-quick) motion-reduce:transition-none">
-          {tasks.map((t) => <li key={t.taskId} data-bg-job={t.taskId} className="truncate text-muted-foreground">{t.description || t.subagentType || BACKGROUND_WORK.untitled}</li>)}
-        </ul>
-      ) : null}
-    </li>
-  );
-}
-
 /**
- * ticket 393: what the agent left running, in plain sight at the foot of the chat: each job's name, how long, its last reported line (and a
- * bar when that line carries a percentage), Stop and its output. Present exactly while a job runs (SDK task events), gone when it ends.
+ * ticket 393: what the agent left running, in plain sight at the foot of the chat, as ONE block: failed jobs, each running row (name, how long,
+ * its last line, Stop), the programs the chat started, one line naming what finished, and the notes from background commands folded inside it.
+ * Its header count is `backgroundCount`, the same one Details and the sidebar row read. Notes arrive from the transcript (the items under the
+ * last answer), which no longer shows them itself.
  */
-export function BackgroundWork({ sessionId }: { sessionId: string }) {
+export function BackgroundWork({ sessionId, notes = NO_NOTES }: { sessionId: string; notes?: readonly NoteItem[] }) {
   const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
-  const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
-  // ticket 632 (H2): the same list the header chip counts (runningWork), sub-agents included, so both say the same number.
-  const jobs = useMemo(() => runningWork(messages, working), [messages, working]);
+  const count = useBackgroundCount(sessionId);
+  // A running helper whose call is in the thread is listed once, in its reply's agents block; here it is only counted in the header.
+  const inThread = useMemo(() => {
+    const ids = new Set<string>();
+    const tools: readonly string[] = AGENT_ACTIVITY.subagentTools;
+    for (const m of messages) for (const p of m.parts) if (p.type === 'tool_use' && tools.includes(p.name)) ids.add(p.id);
+    return ids;
+  }, [messages]);
+  const jobs = useMemo(() => count.jobs.filter((t) => !(t.taskType === 'local_agent' && t.toolUseId !== undefined && inThread.has(t.toolUseId))), [count.jobs, inThread]);
   // ticket 644: failed jobs stay here (with their last lines) until dismissed, so the chat that started one keeps its trace.
   const dismissed = useDismissedJobs((s) => s.ids);
   const failed = useMemo(() => { const gone = new Set(dismissed); return failedJobs(messages).filter((t) => !gone.has(t.taskId)); }, [messages, dismissed]);
-  // ticket 802: finished sub-agents share one row. Running rows above stay as they are. The list still hides when nothing is running or failed.
-  const finishedAgents = useMemo(() => {
-    const seen = new Set<string>();
-    const out: TaskPart[] = [];
-    for (const t of chatTasks(messages)) {
-      if (seen.has(t.taskId) || t.taskType !== 'local_agent' || t.status === 'running' || t.status === 'failed') continue;
-      seen.add(t.taskId);
-      out.push(t);
-    }
-    return out;
-  }, [messages]);
-  // ticket 1399: agents and jobs this chat started on its own (detached, found by the chat id they carry) count here too.
+  // ticket 1399: every program this chat started on its own: the running ones, and the ones that ended (they read Finished or Ended).
   const ownAll = useChatAgents(sessionId);
-  const own = useMemo(() => runningChatAgents(ownAll), [ownAll]);
-  const now = useNow(jobs.length + own.length > 0 ? RENDERER.clockTickMs : AGENT_ACTIVITY.idleTickMs);
+  const now = useNow(count.running > 0 ? RENDERER.clockTickMs : AGENT_ACTIVITY.idleTickMs);
   const ref = useRef<HTMLElement>(null);
-  const shownNow = jobs.length + own.length > 0;
+  const shownNow = count.running > 0;
   // The header chip shows the count only while this list is scrolled out of view (one place on screen at a time).
   useEffect(() => {
     const el = ref.current;
@@ -231,32 +218,38 @@ export function BackgroundWork({ sessionId }: { sessionId: string }) {
     io.observe(el);
     return () => { io.disconnect(); setFootInView(sessionId, null); };
   }, [sessionId, shownNow]);
-  const [open, setOpen] = useState(false);
-  if (jobs.length === 0 && failed.length === 0 && own.length === 0) return null;
-  // Only sub-agents are running: the reply's agents block says so (count, state, time), so this strip would say it twice.
-  if (failed.length === 0 && own.length === 0 && jobs.every((t) => t.taskType === 'local_agent')) return null;
-  const shown = jobs.slice(0, BACKGROUND_WORK.maxRows);
-  const oldest = Math.max(jobs.reduce((m, t) => Math.max(m, now - t.startedAt), 0), own.reduce((m, p) => Math.max(m, now - p.startedAt), 0));
-  const count = jobs.length + own.length;
-  const summary = BACKGROUND_WORK.summary(count, count > 0 ? formatDuration(oldest) : null, failed.length);
+  // Open while something runs or failed; a block that only says what finished or holds notes stays one line until opened.
+  const [toggled, setToggled] = useState<boolean | null>(null);
+  const open = toggled ?? (count.running > 0 || failed.length > 0);
+  if (count.running + count.finished + failed.length + notes.length === 0 && ownAll.length === 0) return null;
   return (
     <section ref={ref} data-testid="background-work" aria-label={BACKGROUND_WORK.title} className="transcript-card min-w-0 shrink-0 border-border bg-card text-xs">
-      <Button variant="quiet" size="sm" data-bg-header data-bg-toggle aria-expanded={open} onClick={() => setOpen((v) => !v)} className="w-full min-w-0 justify-start gap-2 font-normal">
+      <Button variant="quiet" size="sm" data-bg-header data-bg-toggle aria-expanded={open} onClick={() => setToggled(!open)} className="w-full min-w-0 justify-start gap-2 font-normal">
         {/* ticket 630: one slow spinner per chat, in its header; lists are static. */}
         <Layers aria-hidden className="size-icon-sm shrink-0" />
-        <span data-bg-summary className="min-w-0 truncate font-normal">{summary}</span>
+        <span data-bg-summary data-bg-running={count.running} className="min-w-0 truncate font-normal">{BACKGROUND_WORK.head(count.running, count.finished, notes.length)}</span>
         {failed.length > 0 ? <span data-bg-failed-count className="shrink-0 font-normal tabular-nums text-danger-text">{BACKGROUND_WORK.failedCount(failed.length)}</span> : null}
+        {count.oldestStart !== null ? <span data-bg-oldest className="ml-auto shrink-0 tabular-nums text-muted-foreground">{BACKGROUND_WORK.oldest(formatDuration(Math.max(0, now - count.oldestStart)))}</span> : null}
       </Button>
       {open ? (
         <ul>
           {failed.map((t) => <FailedJob key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} />)}
-          {shown.map((t) => <Job key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} />)}
-          {/* Every program this chat started: the running ones, and the ones that ended (they read Finished or Ended). */}
-          {own.length > 0 ? <li data-bg-own className="px-2 py-0.5"><ChatAgentRows list={ownAll} now={now} /></li> : null}
-          {finishedAgents.length >= LONG_CHAT.foldAt ? <FinishedAgentJobs tasks={finishedAgents} /> : null}
+          {jobs.map((t) => <Job key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} />)}
+          {ownAll.length > 0 ? <li data-bg-own className="px-2 py-0.5"><ChatAgentRows list={ownAll} now={now} /></li> : null}
+          {count.finished > 0 ? (
+            <li data-bg-finished={count.finished} className="flex min-w-0 px-2 py-1.5 text-muted-foreground">
+              <Truncate text={BACKGROUND_WORK.finishedNames(count.finishedNames)} full={count.finishedNames.join('\n')} />
+            </li>
+          ) : null}
+          {notes.length > 0 ? (
+            <li data-bg-notes={notes.length} className="px-2 pb-1">
+              <Fold id={`bg-notes:${sessionId}`} defaultOpen={false} title={BACKGROUND_WORK.notesHelp} headerClassName="text-xs text-muted-foreground" label={BACKGROUND_WORK.notesFold(notes.length)}>
+                {notes.map((n) => <NoticeRow key={n.id} id={n.id} part={n.part} group={n.group} repeat={n.repeat} sessionId={sessionId} />)}
+              </Fold>
+            </li>
+          ) : null}
         </ul>
       ) : null}
-      {open && jobs.length > shown.length ? <p className="px-2 pb-1.5 text-muted-foreground">{BACKGROUND_WORK.more(jobs.length - shown.length)}</p> : null}
     </section>
   );
 }

@@ -67,14 +67,15 @@ describe('IDX-1515 a worker\'s final report', () => {
 });
 
 describe('IDX-1259 the agents block', () => {
-  it('counts by state in its header, lists every agent that is not done, and folds the done ones', () => {
+  it('counts by state in its header, lists every agent that is not done, and shows a few done ones open with their result line', () => {
     const { container } = renderWithIdx(<AgentsBlock items={items()} sessionId="s1" />, { state: stateWith(reply()) });
     expect(container.querySelector('[data-agents-header]')!.textContent).toBe('5 agents · 1 working · 1 needs you · 2 stopped');
-    expect([...container.querySelectorAll('[data-run-row]')].map((r) => r.getAttribute('data-run-state'))).toEqual(['working', 'needs', 'stopped', 'stopped']);
+    expect([...container.querySelectorAll('[data-run-row]')].map((r) => r.getAttribute('data-run-state'))).toEqual(['working', 'needs', 'stopped', 'stopped', 'done']);
     expect(container.querySelector('[data-agents-done-fold]')).toHaveTextContent('1 done');
-    expect(container.querySelector('[data-run-row="d"]')).toBeNull();
-    fireEvent.click(container.querySelector('[data-agents-done-fold]')!);
+    // A finished helper says what it came back with, without a click (up to AGENT_RUNS.doneShownUpTo); the fold still hides it.
     expect(container.querySelector('[data-run-row="d"] [data-run-line]')).toHaveTextContent('12 open, 3 overdue');
+    fireEvent.click(container.querySelector('[data-agents-done-fold]')!);
+    expect(container.querySelector('[data-run-row="d"]')).toBeNull();
   });
   it('colour is for state only: amber asks, red stopped or failed, no outline, no blue', () => {
     const { container } = renderWithIdx(<AgentsBlock items={items()} sessionId="s1" />, { state: stateWith(reply()) });
@@ -106,9 +107,9 @@ describe('IDX-1259 the agents block', () => {
     const head = container.querySelector('[data-agents-header]')!;
     expect(head.textContent).toBe('1 agent · 1 done');
     expect(container.querySelectorAll('[data-agents-done-fold]')).toHaveLength(1);
-    expect(container.querySelector('[data-run-row="d"]')).toBeNull();
-    fireEvent.click(head);
     expect(container.querySelector('[data-run-row="d"]')).not.toBeNull();
+    fireEvent.click(head);
+    expect(container.querySelector('[data-run-row="d"]')).toBeNull();
   });
   it('counts come from the runs: failed and stopped are both stopped', () => {
     const runs = runsOf(items(), 10_000, asks);

@@ -5,7 +5,7 @@ import { useIdx } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
 import { runningChatAgents, useChatAgents } from './chatAgents';
 import { jobTitle, runningWork } from './jobs';
-import { chatTasks, type TaskPart } from './timeline';
+import { chatTasks, type NoticePart, type TaskPart, type TimelineItem } from './timeline';
 
 /**
  * THE count of what runs behind a chat: background shells, monitors, workflows and sub-agents it left running, plus the programs it started on
@@ -61,4 +61,29 @@ export function useBackgroundCount(sessionId: string): BackgroundCount {
   const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
   const own = useChatAgents(sessionId);
   return useMemo(() => backgroundCount(messages, working, own), [messages, working, own]);
+}
+
+/** A note about work behind the chat, not about anything the person did: a command a helper ran on its own, or a job or helper that ended. */
+export const isBackgroundNote = (p: NoticePart): boolean => p.bypassRan !== undefined || p.kind === 'task_done';
+
+export type NoteItem = Extract<TimelineItem, { kind: 'notice' }>;
+
+/**
+ * The notes under the last answer that belong to Background work (they move into its block). None while the chat works: a note during a turn
+ * belongs to that turn.
+ */
+export function tailNotes(items: readonly TimelineItem[], working: boolean): NoteItem[] {
+  if (working) return [];
+  let last = -1;
+  for (let i = items.length - 1; i >= 0; i--) { const it = items[i]!; if (it.kind === 'text' && it.answer) { last = i; break; } }
+  const out: NoteItem[] = [];
+  for (let i = last + 1; i < items.length; i++) { const it = items[i]!; if (it.kind === 'notice' && isBackgroundNote(it.part)) out.push(it); }
+  return out;
+}
+
+/** A row named by a raw command line ("mdfind -onlyin ~ 'kMDItem…'") reads as its program ("mdfind command"); the caller keeps the line for the hover. */
+export function plainJobName(title: string): string {
+  if (title.length <= BACKGROUND_WORK.commandNameAfter || !/[|'"=*]/.test(title)) return title;
+  const program = title.trim().split(/\s+/)[0]!.split('/').pop() ?? '';
+  return program ? BACKGROUND_WORK.commandName(program) : title;
 }
