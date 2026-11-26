@@ -1,6 +1,6 @@
 import { limitApplies, limitPercentText, limitView, type AccountLimitView, type LimitState, type LimitWindowView } from '@idx/protocol/limit-view';
 import { LIMIT_VIEW } from '@idx/protocol/config-limits';
-import { PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_REMOTE, USAGE_SAMPLES } from '@idx/protocol/config';
 import type { AccountUsage, PhoneUsage, PhoneUsageAccount, Profile } from '@idx/protocol/schemas';
 
 /*
@@ -129,4 +129,24 @@ export function chatLimitGauge(session: { profileId?: string | null | undefined;
   const t = chatLimitView(session, usage, now)?.tightest;
   if (!t || t.stale || (t.state !== 'near' && t.state !== 'reached')) return undefined;
   return t.used ?? (t.reached ? 100 : undefined);
+}
+
+/**
+ * IDX-1530: should the chat sheet ask the Mac for one fresh read of this chat's account? Only a Claude account the Mac lists as usable
+ * (not off, not missing), only a Mac that has the feature, only when the newest reading is older than `USAGE_SAMPLES.detailsStaleAfterMs`.
+ * The Mac keeps the once-a-minute limit across every window and phone, so this is a request, never a poll.
+ */
+export function freshReadAccount(
+  session: { profileId?: string | null | undefined } | null | undefined,
+  profiles: readonly Profile[],
+  usage: readonly AccountUsage[] | null | undefined,
+  hasFeature: boolean,
+  now: number = Date.now(),
+): string | null {
+  if (!hasFeature || !session?.profileId) return null;
+  const p = profiles.find((x) => x.id === session.profileId);
+  if (!p || p.provider !== 'claude' || p.available === false || p.off === true) return null;
+  const u = usage?.find((x) => x.accountId === p.id);
+  const newest = Math.max(u?.updatedAt ?? 0, ...(u?.windows ?? []).map((w) => w.at ?? 0));
+  return newest > 0 && now - newest < USAGE_SAMPLES.detailsStaleAfterMs ? null : p.id;
 }

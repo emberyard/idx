@@ -1748,6 +1748,8 @@ export const PHONE_REMOTE = {
     'session.result', 'session.results', 'session.diff',
     // ticket 746 / 747: read-only. Usage and models feed the phone's new screens; phone.usage is the Usage glance; labs.get tells whether Phone chat v2, Phone app v2 and Phone: new screens are on. labs.set stays on the Mac.
     'account.usage', 'account.models', 'phone.usage', 'labs.get',
+    // IDX-1530: the chat sheet opening asks for ONE fresh read of its Claude account (`reason: 'details'`, forced by the guard); the Mac keeps the once-a-minute limit.
+    'usage.recheck',
     // IDX-746 P5: read-only. Project cards (branch, unsaved counts) for the Projects tab; message-text search and whether its index is ready for Search.
     'project.cards', 'session.search', 'search.status',
     // IDX-1166: read-only PR and review state, and the one write the phone gets: sending the failing checks to the agent (a message; the same 3rd-send confirm and ship hold). Commit, push, revert and accept stay on the Mac.
@@ -12862,6 +12864,12 @@ export const USAGE_SAMPLES = {
   replyRefreshGapMs: 60 * 1000,
   /** A window coming to the front refreshes a reading older than this. */
   focusRefreshAfterMs: 10 * 60 * 1000,
+  /** Details (or the phone chat sheet) opening: a Claude account whose newest reading is older than this is read once more. No prompt is sent. */
+  detailsStaleAfterMs: 60 * 1000,
+  /** Such a read happens at most once per account per this long, across every window and phone (the host keeps the time). */
+  detailsGapMs: 60 * 1000,
+  /** After a rate limit or a timeout the gap doubles each time, up to this. */
+  detailsBackoffMaxMs: 15 * 60 * 1000,
   /** One reading may take this long (the CLI starts, answers, and is closed). */
   readTimeoutMs: 30 * 1000,
   /** An identical figure for the same window is stored once per this long. */

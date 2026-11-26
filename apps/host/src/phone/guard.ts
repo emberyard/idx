@@ -151,6 +151,11 @@ export async function guardCall(method: string, raw: unknown, ctx: GuardContext)
       }
       return { ok: true, params: { id: p.id } };
     }
+    // IDX-1530: a phone may only ask for the one fresh read of ONE account, as Details does; never the all-accounts Re-check.
+    case 'usage.recheck': {
+      if (typeof p.accountId !== 'string') return refuse(GUARD_COPY.account);
+      return { ok: true, params: { accountId: p.accountId, reason: 'details' } };
+    }
     case 'project.create': {
       const allowed = await ctx.folders();
       if (typeof p.path !== 'string' || !allowed.includes(p.path)) return refuse(GUARD_COPY.folder);

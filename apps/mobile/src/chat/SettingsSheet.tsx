@@ -1,4 +1,4 @@
-import { limitFigureText, limitHoverText, type LimitWindowView } from '@idx/protocol/limit-view';
+import { limitAgeText, limitFigureText, limitHoverText, type LimitWindowView } from '@idx/protocol/limit-view';
 import { LIMIT_VIEW } from '@idx/protocol/config-limits';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
@@ -26,8 +26,11 @@ export type DetailsPage = 'root' | 'model' | 'mode';
  * confirmation are unchanged: the Mac still decides, the sheet only asks. Opened from the header's info button (root) and from the
  * message box chips (straight to that picker).
  */
-export function SettingsSheet({ visible, onClose, session, safety, onMode, onModel, error, modelName, models = [], page: start = 'root', changes }: {
-  visible: boolean; onClose: () => void; session: Session | undefined; safety: BypassFacts;
+export function SettingsSheet({ visible, onClose, refreshing = false, session, safety, onMode, onModel, error, modelName, models = [], page: start = 'root', changes }: {
+  visible: boolean; onClose: () => void;
+  /** A fresh reading of this chat's account is being read: each figure says how old it is meanwhile (never a spinner in its place). */
+  refreshing?: boolean;
+  session: Session | undefined; safety: BypassFacts;
   onMode: (mode: PermissionModeId, confirmBypass: boolean) => void;
   /** Present when the Mac lists models (`session.setModel`). Absent = the name is plain text. */
   onModel?: (model: string) => void;
@@ -118,7 +121,7 @@ export function SettingsSheet({ visible, onClose, session, safety, onMode, onMod
           </Section>
           {limits.length > 0 ? (
             <Section grouped title={C.limitsRow} testID="sheet-limits">
-              {limits.map((w, i) => <LimitRow key={w.id} w={w} kind={session?.kind} first={i === 0} />)}
+              {limits.map((w, i) => <LimitRow key={w.id} w={w} kind={session?.kind} first={i === 0} refreshing={refreshing} />)}
             </Section>
           ) : null}
           {changes || ship ? (
@@ -164,12 +167,13 @@ function ModeRow({ m, first, selected, onPick }: { m: ModeChoice; first: boolean
 
 /** A limit: the agent's mark and the window's name, "N% left" in mono, a 4 pt bar of what is left (amber under 30%) and when it resets. */
 /** One window of this chat's limits: the desktop's figure ("19% left"), name, reset and, when the figure is old, its age. */
-function LimitRow({ w, kind, first }: { w: LimitWindowView; kind: string | undefined; first: boolean }) {
+function LimitRow({ w, kind, first, refreshing }: { w: LimitWindowView; kind: string | undefined; first: boolean; refreshing: boolean }) {
   const { c } = useTheme();
   const left = w.left ?? null;
   const low = w.state === 'near' || w.state === 'reached';
   const label = w.name;
-  const reset = [w.reset ? LIMIT_VIEW.copy.resets(w.reset) : null, w.age].filter(Boolean).join(' · ');
+  const age = w.age ?? (refreshing && w.readAt !== undefined ? LIMIT_VIEW.copy.asOf(limitAgeText(Date.now() - w.readAt)) : null);
+  const reset = [w.reset ? LIMIT_VIEW.copy.resets(w.reset) : null, age].filter(Boolean).join(' · ');
   return (
     <View style={st.limitRow} testID={`sheet-limit-${w.id}`} accessible accessibilityLabel={limitHoverText(w, Date.now()).replace(/\n/g, ', ')}>
       {!first ? <View style={[st.modeLine, { backgroundColor: c.hairline }]} /> : null}

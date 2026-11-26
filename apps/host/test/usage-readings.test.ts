@@ -144,13 +144,13 @@ describe('AccountService readings (IDX-747)', () => {
   });
 });
 
-function monitor(opts: { read?: (id: string) => Promise<unknown>; pollOn?: boolean }) {
+function monitor(opts: { read?: (id: string) => Promise<unknown>; pollOn?: boolean; readable?: string[] }) {
   const r = rig();
   const sent: string[] = [];
   let calls = 0;
   const m = new UsageMonitor({
     now: r.now, log: () => undefined,
-    readable: () => ['a1'],
+    readable: () => opts.readable ?? ['a1'],
     ...(opts.read ? { read: async (id: string) => { calls++; return opts.read!(id); } } : {}),
     pollOn: () => opts.pollOn === true,
     accounts: { recordReading: (id, i) => r.accounts.recordReading(id, i), recordCheckFailure: (id, s, k, n) => r.accounts.recordCheckFailure(id, s, k, n), recordNextCheck: (id, n) => r.accounts.recordNextCheck(id, n), usageOf: (id) => r.accounts.usageOf(id) },
@@ -158,6 +158,64 @@ function monitor(opts: { read?: (id: string) => Promise<unknown>; pollOn?: boole
   });
   return { r, m, sent, calls: () => calls };
 }
+
+describe('UsageMonitor: Details opening (a fresh reading, no prompt)', () => {
+  const D = USAGE_SAMPLES;
+  const seed = (r: ReturnType<typeof rig>) => r.accounts.recordReading('a1', { unifiedWindows: { five_hour: { utilization: 0.2, resetsAt: (T0 + 9e6) / 1000 } } });
+  it('a stale reading is read once; a second window opening Details right after reads nothing', async () => {
+    const { r, m, calls } = monitor({ read: async () => report() });
+    seed(r);
+    r.set(T0 + D.detailsStaleAfterMs + 1);
+    const first = await m.recheck('a1', 'details');
+    const second = await m.recheck('a1', 'details');
+    expect(first).toHaveLength(1);
+    expect(second).toEqual([]);
+    expect(calls()).toBe(1);
+  });
+  it('two windows asking at the same moment share one read', async () => {
+    const { r, m, calls } = monitor({ read: async () => report() });
+    seed(r);
+    r.set(T0 + D.detailsStaleAfterMs + 1);
+    await Promise.all([m.recheck('a1', 'details'), m.recheck('a1', 'details')]);
+    expect(calls()).toBe(1);
+  });
+  it('a reading younger than the threshold is left alone', async () => {
+    const { r, m, calls } = monitor({ read: async () => report() });
+    seed(r);
+    r.set(T0 + D.detailsStaleAfterMs - 1);
+    expect(await m.recheck('a1', 'details')).toEqual([]);
+    expect(calls()).toBe(0);
+  });
+  it('an agent that is off or not installed (not readable) is never read; no reader (the fake driver) leaves no trace', async () => {
+    const off = monitor({ read: async () => report(), readable: [] });
+    off.r.set(T0 + D.detailsStaleAfterMs + 1);
+    expect(await off.m.recheck('a1', 'details')).toEqual([]);
+    expect(off.calls()).toBe(0);
+    const fake = monitor({});
+    fake.r.set(T0 + D.detailsStaleAfterMs + 1);
+    expect(await fake.m.recheck('a1', 'details')).toEqual([]);
+    expect(fake.r.accounts.usageOf('a1')).toBeUndefined();
+    const other = monitor({ read: async () => report() });
+    expect(await other.m.recheck('g1', 'details')).toEqual([]);
+    expect(other.calls()).toBe(0);
+  });
+  it('after a rate limit the gap doubles; a good read resets it', async () => {
+    let fail = true;
+    const { r, m, calls } = monitor({ read: async () => { if (fail) throw new Error('HTTP 429 Too Many Requests'); return report(); } });
+    seed(r);
+    let t = T0 + D.detailsStaleAfterMs + 1;
+    r.set(t);
+    expect((await m.recheck('a1', 'details'))[0]!.check.failure?.kind).toBe('rate_limited');
+    r.set(t + D.detailsGapMs + 1); // one gap is not enough any more (it doubled)
+    expect(await m.recheck('a1', 'details')).toEqual([]);
+    expect(calls()).toBe(1);
+    fail = false;
+    t += 2 * D.detailsGapMs + 2;
+    r.set(t);
+    expect((await m.recheck('a1', 'details'))[0]!.ok).toBe(true);
+    expect(calls()).toBe(2);
+  });
+});
 
 describe('UsageMonitor', () => {
   it('Re-check reads, stores a sdk-usage sample, broadcasts, and returns a schema-valid row', async () => {

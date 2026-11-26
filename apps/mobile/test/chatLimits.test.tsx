@@ -42,6 +42,16 @@ describe('chat details limits (IDX-1529)', () => {
     expect(screen.getByTestId('sheet-limit-figure-five_hour')).toHaveTextContent('88% left');
   });
 
+  it('IDX-1530: while a fresh reading runs, a figure younger than the staleness line still says its age', async () => {
+    const now = Date.now();
+    useApp.setState({ profiles: [{ id: 'work', label: 'Work', provider: 'claude', kind: 'claude' } as never], usage: null, accountUsage: [{ accountId: 'work', updatedAt: now - 3 * 60_000, windows: [{ id: 'seven_day', percent: 81, at: now - 3 * 60_000, resetsAt: now + 3 * 86_400_000 }] }] });
+    const { rerender } = await render(wrap(<SettingsSheet visible session={session} safety={NO_SAFETY} onClose={() => {}} onMode={() => {}} error={null} />));
+    expect(screen.getByTestId('sheet-limit-reset-seven_day')).not.toHaveTextContent(/as of/);
+    await rerender(wrap(<SettingsSheet visible refreshing session={session} safety={NO_SAFETY} onClose={() => {}} onMode={() => {}} error={null} />));
+    expect(screen.getByTestId('sheet-limit-reset-seven_day')).toHaveTextContent(/as of 3 min ago/);
+    expect(screen.getByTestId('sheet-limit-figure-seven_day')).toHaveTextContent('19% left');
+  });
+
   it('shows no limits when the phone holds no reading for the chat\'s account (never 0% or another account\'s)', async () => {
     useApp.setState({ profiles: [], usage: null, accountUsage: [{ accountId: 'personal', updatedAt: Date.now(), windows: [{ id: 'seven_day', percent: 50 }] }] });
     await render(wrap(<SettingsSheet visible session={session} safety={NO_SAFETY} onClose={() => {}} onMode={() => {}} error={null} />));
