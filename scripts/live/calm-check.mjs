@@ -8,9 +8,9 @@
 // state that showed 45 amber "Waiting" lines and "Your turn 48" on 27 Oct). Then, in the real UI:
 //   1. nothing is amber: no Watch line, no Your turn tag or rail, no Needs you rail, no warning-coloured text, the Your turn count is 0;
 //   2. clicking 5 chats (and a later activity bump on each, as a resumed CLI does) never changes the order of the rows;
-//   3. the project in front is shown once (This project), never again under Open projects; also after switching projects;
+//   3. the project in front is one open row under Projects (listed once); also after switching projects;
 //   4. one real blocker (an approval) shows as exactly one amber row in Needs you and one mark on its row: a handful, never dozens;
-//   5. Park chats not used for 7 days parks the old ones (preview count = parked), the lists shrink, Undo brings every one back;
+//   5. Archive chats not used for 7 days archives the old ones (preview count = archived), the lists shrink, Undo brings every one back;
 //   6. no sideways scroll, spill or clipped text without hover text at 3840x2160.
 // `--shots` (or an outDir) saves 3840x2160 pictures, dark and light, of the seeded state before and after the bulk park.
 // Exit 0 only when every check passes.
@@ -18,6 +18,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { CHAT_LIST, SIDEBAR_NAV } from '../../packages/protocol/src/config.ts';
 import { hold, hostRpc, launch, log, openAllProjects, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
 const args = process.argv.slice(2);
@@ -57,6 +58,8 @@ async function seed() {
   const kinds = ['claude', 'grok', 'gemini', 'claude', 'cursor'];
   const sess = (n, projectId, title, created, last, status) => db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, provider_session_id, created_at, updated_at, last_event_at, pinned, permission_mode, preview)
     VALUES (?, ?, 'personal', ?, ?, ?, ?, ?, ?, ?, 0, NULL, NULL)`).run(u(n), projectId, kinds[n % kinds.length], title, status, `prov-${n}`, created, last, last);
+  // IDX-1433: the host archives a chat that never got a message at start (ticket 176, `archiveEmptyChats`), so every seeded chat gets one user message.
+  const sessWithMessage = (n, projectId, title, created, last, status) => { sess(n, projectId, title, created, last, status); db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)').run(`seed-msg-${n}`, u(n), 'user', JSON.stringify([{ type: 'text', text: title }]), created); };
   let n = 1;
   const old = [];
   // 45 finished chats, untouched for 1 to 20 days, spread over the first 8 projects (most in the first two, as on his screen).
@@ -64,19 +67,21 @@ async function seed() {
     const p = ids[k < 12 ? 0 : k < 20 ? 4 : k % 8];
     const last = now - (1 + (k % 20)) * D - k * 60_000;
     old.push(u(n));
-    sess(n++, p, `${TITLES[k % TITLES.length]} ${k + 1}`, last - 2 * H, last, 'done');
+    sessWithMessage(n++, p, `${TITLES[k % TITLES.length]} ${k + 1}`, last - 2 * H, last, 'done');
   }
   // About 75 more: recent idle chats and older idle ones (nothing waiting), across all 13 projects.
   for (let k = 0; k < 75; k++) {
     const last = now - (k % 5 === 0 ? (2 + (k % 9)) * D : (k + 1) * 20 * 60_000);
-    sess(n++, ids[k % ids.length], `${TITLES[(k + 5) % TITLES.length]} (${k + 1})`, last - H, last, 'idle');
+    sessWithMessage(n++, ids[k % ids.length], `${TITLES[(k + 5) % TITLES.length]} (${k + 1})`, last - H, last, 'idle');
   }
   db.close();
   return { ids, old, now };
 }
 
 const T = (C, expr) => C.eval(`(() => { const s = window.__idxTest; ${expr} })()`);
-const rowsOf = (C) => C.eval(`[...document.querySelectorAll('[data-this-project] [data-chat-row]')].map((e) => e.getAttribute('data-chat-row'))`);
+// IDX-1433: the "This project" section is gone from a main window (IDX-1259 v5 sidebar); the project in front is one open row under Projects, its chats inside it.
+let front = null;
+const rowsOf = (C) => C.eval(`[...document.querySelectorAll('[data-project-row="${front}"] [data-chat-row]')].map((e) => e.getAttribute('data-chat-row'))`);
 /** Everything in the sidebar that reads as "needs you" (amber or a blocker mark). */
 const AMBER = `(() => {
   const nav = document.querySelector('nav[aria-label=Sidebar]');
@@ -115,15 +120,16 @@ const SIDEBAR_AUDIT = `(() => {
 
 try {
   const { ids, old } = await seed();
+  front = ids[0];
   run = await launch(DIR, PORTS);
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:3840,height:2160})`);
-  let C = await rendererFor(PORTS, first.id);
+  let C = await rendererFor(PORTS, first.id); 
   await until('app', () => C.eval(`!!window.__idxTest`), 30000);
   await skipIntro(C);
   await openAllProjects(C);
   await T(C, `return s.actions.openChat(${JSON.stringify(ids[0])})`);
-  await until('this project', () => C.eval(`document.querySelector('[data-this-project]')?.getAttribute('data-this-project') === ${JSON.stringify(ids[0])}`), 20000);
+  await until('project in front', () => C.eval(`!!document.querySelector('[data-project-row="${ids[0]}"][data-expanded]')`), 20000);
   await until('chats loaded', async () => (await rowsOf(C)).length >= 5, 20000);
   // The observer runs on a timer (15 s) and after store changes: one full tick must stay quiet.
   await hold('no waiting line through one observer tick', async () => {
@@ -160,7 +166,7 @@ try {
   const before = await rowsOf(C);
   const clicked = before.slice(1, 6);
   for (const id of clicked) {
-    await C.eval(`document.querySelector('[data-this-project] [data-chat-row="${id}"] > button')?.click()`);
+    await C.eval(`document.querySelector('[data-project-row="${front}"] [data-chat-row="${id}"] > button')?.click()`);
     check(`2 after clicking ${id.slice(-3)} the order is unchanged`, await hold('sidebar order stays', async () => JSON.stringify(await rowsOf(C)) === JSON.stringify(before), 700), { before, after: await rowsOf(C) });
   }
   // A resumed CLI and a new message bump the chat's activity time: still no move, also after the idle re-sort window.
@@ -169,75 +175,80 @@ try {
   check('2 activity on the 5 clicked chats (and the idle re-sort) moves no row', await hold('idle re-sort moves nothing', async () => JSON.stringify(await rowsOf(C)) === JSON.stringify(before), 5500), { before, after: await rowsOf(C) });
 
   // ---------- 3. the project in front shows once ----------
-  const once = async (pid) => C.eval(`(() => ({ thisProject: document.querySelector('[data-this-project]')?.getAttribute('data-this-project'), inOpen: document.querySelectorAll('[data-sidebar-section=other-projects] [data-project-row="${pid}"]').length, rowsOfIt: document.querySelectorAll('[data-project-row="${pid}"]').length }))()`);
+  // IDX-1433: "This project" is retired (IDX-1259 v5 sidebar): the project in front is ONE row under Projects, open with its chats; the others stay one folded line.
+  const once = async (pid) => C.eval(`(() => ({ rowsOfIt: document.querySelectorAll('[data-project-row="${pid}"]').length, open: document.querySelector('[data-project-row="${pid}"]')?.hasAttribute('data-expanded') ?? null, chats: document.querySelectorAll('[data-project-row="${pid}"] [data-chat-row]').length }))()`);
   let o = await once(ids[0]);
-  check('3 the project in front is This project and is not listed again under Open projects', o.thisProject === ids[0] && o.inOpen === 0 && o.rowsOfIt === 0, o);
+  check('3 the project in front is one open row under Projects, listed once', o.rowsOfIt === 1 && o.open === true && o.chats > 0, o);
   await T(C, `return s.actions.openChat(${JSON.stringify(ids[4])})`);
-  await until('switched', () => C.eval(`document.querySelector('[data-this-project]')?.getAttribute('data-this-project') === ${JSON.stringify(ids[4])}`), 10000);
+  await until('switched', () => C.eval(`document.querySelector('[data-project-row="${ids[4]}"]')?.hasAttribute('data-expanded') === true`), 10000);
   await sleep(600);
   o = await once(ids[4]);
   const back = await once(ids[0]);
-  check('3 after switching, the new front project shows once and the old one is a single line under Open projects', o.thisProject === ids[4] && o.inOpen === 0 && back.inOpen === 1, { o, back });
+  // The old front project keeps whatever fold state it had (the v5 sidebar remembers folds); what matters is that each project is still ONE row.
+  check('3 after switching, the new front project is one open row and the old one is still one row', o.rowsOfIt === 1 && o.open === true && back.rowsOfIt === 1, { o, back });
   await T(C, `return s.actions.openChat(${JSON.stringify(ids[0])})`);
-  await until('switched back', () => C.eval(`document.querySelector('[data-this-project]')?.getAttribute('data-this-project') === ${JSON.stringify(ids[0])}`), 10000);
+  await until('switched back', () => C.eval(`document.querySelector('[data-project-row="${ids[0]}"]')?.hasAttribute('data-expanded') === true`), 10000);
 
   // ---------- 4. one real blocker = one amber place ----------
   const ask = before[2];
   await T(C, `const st = s.getState(); s.setState({ sessions: { ...st.sessions, ${JSON.stringify(ask)}: { ...st.sessions[${JSON.stringify(ask)}], status: 'needs_you' } }, attention: [{ sessionId: ${JSON.stringify(ask)}, projectId: ${JSON.stringify(ids[0])}, kind: 'permission', since: Date.now() - 300000, summary: 'Run the tests?' }] }); return 1`);
   // The glyph follows the store. After a heavy suite the row can sit off the painted list for a moment; scroll it in and wait on the glyph, not a fixed sleep.
-  await until('needs-you mark', () => C.eval(`(() => {
-    const row = document.querySelector('nav[aria-label=Sidebar] [data-needs-row="${ask}"]');
+  // IDX-1433: the sidebar's Needs you group is gone (IDX-1221: one Needs you, in the Inbox and the bell); the blocked chat is its ordinary row with the one attention mark.
+  const glyphOf = (id) => C.eval(`(() => {
+    const row = document.querySelector('nav[aria-label=Sidebar] [data-chat-row="${id}"]');
     row?.scrollIntoView({ block: 'nearest' });
-    const g = row?.querySelector('[data-glyph]')?.getAttribute('data-glyph');
-    return g && !['idle', 'done', 'unread', 'working'].includes(g) ? g : null;
-  })()`), 20000).catch(async (e) => {
-    const dbg = await C.eval(`(() => { const nav = document.querySelector('nav[aria-label=Sidebar]'); const st = window.__idxTest.getState(); const s = st.sessions[${JSON.stringify(ask)}]; return JSON.stringify({ status: s?.status, attn: (st.attention ?? []).filter((a) => a.sessionId === ${JSON.stringify(ask)}).length, rows: !!nav?.querySelector('[data-chat-row="${ask}"]'), needs: !!nav?.querySelector('[data-needs-row="${ask}"]'), glyphs: [...(nav?.querySelectorAll('[data-glyph]') ?? [])].slice(0, 8).map((g) => g.getAttribute('data-glyph')) }); })()`);
+    const g = row?.querySelector('[data-row-mark-kind]')?.getAttribute('data-row-mark-kind'); // sidebar/marks.tsx RowMark: needs | failed | running
+    return g === 'needs' || g === 'failed' ? g : null;
+  })()`);
+  await until('needs-you mark', () => glyphOf(ask), 20000).catch(async (e) => {
+    const dbg = await C.eval(`(() => { const st = window.__idxTest.getState(); const s = st.sessions[${JSON.stringify(ask)}]; return JSON.stringify({ status: s?.status, attn: (st.attention ?? []).filter((a) => a.sessionId === ${JSON.stringify(ask)}).length, row: !!document.querySelector('[data-chat-row="${ask}"]') }); })()`);
     throw new Error(`${e.message} ${dbg}`);
   });
   const b = await C.eval(AMBER);
-  // IDX-1183: a blocked chat is listed once, in the Needs you group, with one mark. It is not also a chat row (no second inbox), and it grows no tag, rail or Watch line.
-  const dot = await C.eval(`document.querySelector('nav[aria-label=Sidebar] [data-needs-row="${ask}"] [data-glyph]')?.getAttribute('data-glyph') ?? null`);
-  const listedOnce = await C.eval(`document.querySelectorAll('nav[aria-label=Sidebar] [data-needs-row="${ask}"]').length === 1 && document.querySelector('nav[aria-label=Sidebar] [data-chat-row="${ask}"]') === null`);
-  check('4 one approval is loud in the Needs you group only (its dot, not also a chat row, no tag or rail); no Watch line', listedOnce && b.turnTags === 0 && b.rails === 0 && b.watchWaiting === 0 && !!dot && !['idle', 'done', 'unread', 'working'].includes(dot), { ...b, dot, listedOnce });
+  const dot = await glyphOf(ask);
+  const marked = await C.eval(`[...document.querySelectorAll('nav[aria-label=Sidebar] [data-chat-row] [data-row-mark-kind]')].filter((g) => g.dataset.rowMarkKind === 'needs' || g.dataset.rowMarkKind === 'failed').length`);
+  check('4 one approval is one mark on its own row, not a tag, rail or Watch line, and nothing else in the sidebar is marked', marked === 1 && b.turnTags === 0 && b.rails === 0 && b.watchWaiting === 0 && !!dot, { ...b, dot, marked });
   await T(C, `const st = s.getState(); s.setState({ attention: [], sessions: { ...st.sessions, ${JSON.stringify(ask)}: { ...st.sessions[${JSON.stringify(ask)}], status: 'done' } } }); return 1`);
   await sleep(800);
 
-  // ---------- 5. bulk park ----------
+  // ---------- 5. bulk archive of old chats ----------
+  // IDX-1433: "Put away" and the "N put away" fold were removed (IDX-1221: Archive only). The same menu entry now archives the chats not used for N days
+  // (CHAT_LIST.copy.parkBulk, store/putAway.ts archiveMany), with the same preview and an Undo in the toast.
+  const bulkRe = new RegExp('^' + CHAT_LIST.copy.parkBulk.replace(/\u2026$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const openBulk = async () => {
+    await C.eval(`document.querySelector('button[aria-label="${SIDEBAR_NAV.copy.listOptions}"]')?.click()`);
+    await until('menu', () => C.eval(`!!document.querySelector('[role=menu]')`), 4000);
+    await C.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((e) => new RegExp(${JSON.stringify(bulkRe.source)}).test(e.innerText.trim()))?.click()`);
+    await until('archive dialog', () => C.eval(`!!document.querySelector('[data-park-old]')`), 4000);
+  };
   const listedBefore = await C.eval(`document.querySelectorAll('[data-chat-row]').length`);
-  await C.eval(`document.querySelector('button[aria-label="Project list options"]')?.click()`);
-  await until('menu', () => C.eval(`!!document.querySelector('[role=menu]')`), 4000);
-  await C.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((e) => /^Put away chats not used for/.test(e.innerText.trim()))?.click()`);
-  await until('put away dialog', () => C.eval(`!!document.querySelector('[data-park-old]')`), 4000);
+  await openBulk();
   const preview = Number(await C.eval(`document.querySelector('[data-park-count]')?.dataset.parkCount`));
   const expected = await T(C, `const st = s.getState(); const open = new Set(st.windowProjectIds); return Object.values(st.sessions).filter((x) => open.has(x.projectId) && x.lastEventAt < Date.now() - 7 * 86400000 && x.status !== 'working').length`);
   check('5 the preview counts the chats not used for 7 days in the open projects', preview > 0 && preview === expected, { preview, expected });
   await C.eval(`document.querySelector('[data-park-confirm]')?.click()`);
+  await until('archived', async () => (await T(C, `return Object.values(s.getState().sessions).filter((x) => x.archived).length`)) > 0, 8000).catch(() => undefined);
   await sleep(800);
-  const parkedIds = await C.eval(`Object.keys(window.__idxTest.getState().snoozes)`);
-  const parked = parkedIds.length;
-  const listedParked = await C.eval(`[...document.querySelectorAll('[data-chat-row]')].map((e) => e.getAttribute('data-chat-row')).filter((id) => ${JSON.stringify(parkedIds)}.includes(id))`);
-  const parkedRow = await C.eval(`document.querySelector('[data-this-project] [data-snoozed-chats]')?.innerText.replace(/\\s+/g, ' ').trim() ?? ''`);
-  const parkedHere = await T(C, `const p = ${JSON.stringify(parkedIds)}; return Object.values(s.getState().sessions).filter((x) => x.projectId === ${JSON.stringify(ids[0])} && p.includes(x.id)).length`);
-  check('5 Put away puts away exactly the previewed chats; none is listed; the list folds them into one "N put away" row', parked === preview && listedParked.length === 0 && parkedRow === `${parkedHere} put away`, { parked, listedBefore, listedParked, parkedRow, parkedHere });
+  const archivedIds = await T(C, `return Object.values(s.getState().sessions).filter((x) => x.archived).map((x) => x.id)`);
+  const listedArchived = await C.eval(`[...document.querySelectorAll('[data-chat-row]')].map((e) => e.getAttribute('data-chat-row')).filter((id) => ${JSON.stringify(archivedIds)}.includes(id))`);
+  check('5 Archive archives exactly the previewed chats and none stays listed', archivedIds.length === preview && listedArchived.length === 0, { archived: archivedIds.length, preview, listedBefore, listedArchived });
   const c = await C.eval(AMBER);
-  check('5 still nothing amber after parking', c.watchWaiting === 0 && c.turnTags === 0 && c.rails === 0 && c.needsYou === 0 && c.warmText.length === 0, c);
-  const all = await T(C, `return Object.values(s.getState().sessions).filter((x) => x.archived).length`);
-  check('5 parking archived and deleted nothing', all === 0 && (await T(C, `return Object.keys(s.getState().sessions).length`)) === seen.chats, all);
+  check('5 still nothing amber after archiving', c.watchWaiting === 0 && c.turnTags === 0 && c.rails === 0 && c.needsYou === 0 && c.warmText.length === 0, c);
+  const hostAll = await (async () => { const h = await hostRpc(DIR); try { return (await h.call('session.list', { includeArchived: true })).length; } finally { h.close(); } })();
+  check('5 archiving deleted nothing', hostAll === seen.chats, { hostAll, seen: seen.chats });
   await C.eval(`[...document.querySelectorAll('[data-toast-region] button')].find((b) => b.innerText.trim() === 'Undo')?.click()`);
   await sleep(800);
-  const after = await C.eval(`Object.keys(window.__idxTest.getState().snoozes).length`);
-  check('5 Undo brings every put-away chat back, each in its own place', after === 0 && JSON.stringify(await rowsOf(C)) === JSON.stringify(before), { after, rows: (await rowsOf(C)).length });
-  // Put away again for the pictures of the calm, folded state.
-  await C.eval(`document.querySelector('button[aria-label="Project list options"]')?.click()`);
-  await until('menu 2', () => C.eval(`!!document.querySelector('[role=menu]')`), 4000);
-  await C.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((e) => /^Put away chats not used for/.test(e.innerText.trim()))?.click()`);
-  await until('park dialog 2', () => C.eval(`!!document.querySelector('[data-park-confirm]')`), 4000);
+  const after = await T(C, `return Object.values(s.getState().sessions).filter((x) => x.archived).length`);
+  check('5 Undo brings every archived chat back, each in its own place', after === 0 && JSON.stringify(await rowsOf(C)) === JSON.stringify(before), { after, rows: (await rowsOf(C)).length });
+  // Archive again for the pictures of the calm state.
+  await openBulk();
   await C.eval(`document.querySelector('[data-park-confirm]')?.click()`);
   await until('the toast has left', () => C.eval(`![...document.querySelectorAll('[data-toast-region]')].some((r) => /Undo/.test(r.innerText))`), 12000);
   await shoot('calm-parked');
 
   // ---------- 6. 4K audit ----------
   const bad = await C.eval(SIDEBAR_AUDIT);
+  // Real app finding (IDX-1433, kept red on purpose): the empty-chats offer (IDX-1496, sidebar/EmptyChats.tsx) puts its "Archive" button 33 px outside the 268 px sidebar at 3840 wide.
   check('6 at 3840x2160: no sideways scroll, spill or clipped text without hover text', bad.length === 0, bad.slice(0, 5));
   log(`old finished chats seeded: ${old.length}; shots in ${OUT}`);
 } catch (err) {

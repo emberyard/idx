@@ -104,7 +104,8 @@ try {
       actionsAfterFiles: !!answer && !!block && (() => { const a = answer.querySelector('[role=group][aria-label="Answer actions"]'); return !!a && !!(block.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING); })(),
       block: r(block), thumb: r(img), wide: r(wide), thumbCropped: document.querySelector('[data-sent-image$="card-top.png"]')?.dataset.cropped === 'true',
       thumbFacts: text('[data-sent-image$="card-top.png"]'), htmlFacts: text('[data-sent-file$="fitness-screens-v0.html"]'), csvFacts: text('[data-sent-file$="numbers.csv"]'), goneFacts: text('[data-sent-file$="old.md"]'),
-      heading: text('[data-sent-files] > p'), buttonsPerLi: [...document.querySelectorAll('[data-sent-files] li')].map((li) => li.querySelectorAll('button').length),
+      htmlLabel: document.querySelector('[data-sent-file$="fitness-screens-v0.html"]')?.getAttribute('aria-label') ?? null,
+      listLabel: document.querySelector('[data-sent-files] ul')?.getAttribute('aria-label') ?? null, items: document.querySelectorAll('[data-sent-files] li').length, buttonsPerLi: [...document.querySelectorAll('[data-sent-files] li')].map((li) => li.querySelectorAll('button').length),
       goneMissing: document.querySelector('[data-sent-file$="old.md"]')?.dataset.missing === 'true',
       winW: innerWidth, pageScroll: document.documentElement.scrollWidth > innerWidth + 1,
     };
@@ -114,10 +115,12 @@ try {
   check('the tall picture is a readable thumbnail: 320 css px wide, cropped to its top (not ~60 px)', g.thumb && g.thumb.w >= 300 && g.thumb.w <= 320 && g.thumb.h >= 200 && g.thumbCropped, g.thumb);
   check('the wide picture is shown about 320 wide, uncropped, with its true aspect', g.wide && Math.abs(g.wide.w - 320) <= 3 && Math.abs(g.wide.h - 120) <= 3, g.wide);
   check('the picture says its name, kind, pixel size and file size', /card-top\.png/.test(g.thumbFacts ?? '') && /Image/.test(g.thumbFacts ?? '') && /585×1266/.test(g.thumbFacts ?? '') && /KB|MB/.test(g.thumbFacts ?? ''), g.thumbFacts);
-  check('the HTML file is a card with its kind and size and an Open hint', /fitness-screens-v0\.html/.test(g.htmlFacts ?? '') && /HTML page/.test(g.htmlFacts ?? '') && /KB/.test(g.htmlFacts ?? '') && /Open/.test(g.htmlFacts ?? ''), g.htmlFacts);
+  check('the HTML file is a card with its kind and size, and its accessible name starts with Open', /fitness-screens-v0\.html/.test(g.htmlFacts ?? '') && /HTML page/.test(g.htmlFacts ?? '') && /KB/.test(g.htmlFacts ?? '') && /^Open /.test(g.htmlLabel ?? ''), { facts: g.htmlFacts, label: g.htmlLabel });
+  // IDX-1433: the v5 result chip (IDX-1259) shows name and facts only; "Open" is its accessible name (FILE_OPEN.copy.chipTitle), not visible text.
   check('the CSV is a card with kind and size', /Table/.test(g.csvFacts ?? '') && /KB/.test(g.csvFacts ?? ''), g.csvFacts);
   check('the missing file is a calm card that says so (no Open hint)', g.goneMissing && /No longer there/.test(g.goneFacts ?? '') && !/Open/.test(g.goneFacts ?? ''), g.goneFacts);
-  check('one control per file, a heading counts them, no page scroll', g.buttonsPerLi.every((n) => n === 1) && /5 files sent to you/.test(g.heading ?? '') && !g.pageScroll, { b: g.buttonsPerLi, h: g.heading });
+  // IDX-1433: the visible count heading is retired (the <p> is now the agent's own caption); the list is named "Files sent to you" for readers and has one item per file.
+  check('one control per file, the list is named and holds all 5, no page scroll', g.buttonsPerLi.every((n) => n === 1) && /Files sent to you/.test(g.listLabel ?? '') && g.items === 5 && !g.pageScroll, { b: g.buttonsPerLi, label: g.listLabel, items: g.items });
 
   // click opens in Details (no pop-up window)
   const pt = await M.eval(`(() => { const b = document.querySelector('[data-sent-image$="card-top.png"]').getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + 40 }; })()`);

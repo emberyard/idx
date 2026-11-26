@@ -118,8 +118,9 @@ try {
       tags: [...c.querySelectorAll('[data-step-tag]')].map((e) => e.innerText),
       risks: [...c.querySelectorAll('[data-step-risk]')].map((e) => e.getAttribute('aria-label')),
       always: c.querySelector('[data-testid=approval-always]')?.innerText.replace(/\\s+\\d$/, '').trim() ?? null,
+      open: c.querySelector('[data-command]')?.dataset.open ?? null, clamped: /line-clamp-3/.test(c.querySelector('[data-testid=approval-command-text]')?.className ?? ''),
       copy: !!c.querySelector('[data-copy-command]'), showAll: c.querySelector('[data-command] button[aria-expanded]')?.innerText.trim() ?? null,
-      commandTimes: [c.querySelector('header'), c.querySelector('[data-note]'), c.querySelector('[data-command] ol')].map((e) => e?.innerText ?? '').join('\\n').split('describe-key-pairs').length - 1, bypassNote: !!c.querySelector('[data-bypass-note]'), held: c.querySelector('[data-bypass-held]')?.innerText ?? null,
+      commandTimes: [c.querySelector('header'), c.querySelector('[data-note]'), c.querySelector('[data-command] ol'), c.querySelector('[data-testid=approval-command-text]')].map((e) => e?.innerText ?? '').join('\\n').split('describe-key-pairs').length - 1, bypassNote: !!c.querySelector('[data-bypass-note]'), held: c.querySelector('[data-bypass-held]')?.innerText ?? null,
       live: document.querySelector('[data-testid=live-status] [data-live-text]')?.innerText ?? null,
       width: Math.round(r.width), right: Math.round(r.right), winW: innerWidth, pageScroll: document.documentElement.scrollWidth > innerWidth + 1,
       rail: getComputedStyle(c.querySelector('[data-accent-rail]') ?? c).backgroundColor,
@@ -150,18 +151,20 @@ try {
     }
     // ticket 1259: the title is one plain line (shared words); the CLI is named in the small line above it.
     check(`${cli}: first line is plain language`, c?.headline === APPROVAL_CARD.copy.titles.cloudRead('AWS'), c?.headline);
-    check(`${cli}: the command is shown once (no "Execute \`…\`" title), one row per step, folded after 3, Show all, Copy`,
-      !!c && c.commandTimes === 1 && !/Execute `/.test(c.text) && c.steps === 6 && c.rows === 3 && c.showAll === 'Show all 6' && c.copy, c && { times: c.commandTimes, steps: c.steps, rows: c.rows, showAll: c.showAll });
+    // IDX-1433: IDX-1404 shows the command WHOLE, as the agent wrote it (one text, not a row per step); a long one folds to its first lines and
+    // "Show the whole command" opens it. The old "one row per step, folded after 3, Show all N" is retired.
+    check(`${cli}: the command is shown once (no "Execute \`…\`" title), whole, folded to its first lines, Show the whole command, Copy`,
+      !!c && c.commandTimes === 1 && !/Execute `/.test(c.text) && c.steps === 6 && c.open === 'false' && c.clamped && c.showAll === APPROVAL_CARD.copy.showCommand && c.copy, c && { times: c.commandTimes, steps: c.steps, open: c.open, clamped: c.clamped, showAll: c.showAll });
     check(`${cli}: a read-only step has no risk chip (only a delete or a spend carries one)`, (c?.tags ?? []).length === 0 && (c?.risks ?? []).length === 0, c?.risks);
     check(`${cli}: amber needs-you card, no "High risk"`, c?.accent === 'needs' && !/High risk/.test(c?.text ?? ''), { accent: c?.accent, risk: c?.risk });
     check(`${cli}: the live line does not repeat the wait`, c?.live == null, c?.live);
     check(`${cli}: Always allow says what it allows`, ALWAYS[cli].test(c?.always ?? ''), c?.always);
     await M.eval(`document.querySelector('[data-permission-card] [data-command] button[aria-expanded]')?.click(); 0`);
-    await until(`${cli} show all`, async () => (await card())?.rows === 6 ? true : null, 4000);
+    await until(`${cli} show all`, async () => (await card())?.open === 'true' ? true : null, 4000);
     // A key answers only while focus is idle or inside the card. Show all took focus; put it back on the card.
     // Keys answer only while focus is idle or inside the card. Show all leaves focus on its button (inside the card).
     await M.eval(`document.querySelector('[data-permission-card]')?.focus(); 0`);
-    check(`${cli}: Show all lists every step`, (await card())?.rows === 6);
+    check(`${cli}: Show the whole command opens it (no longer clamped)`, (await card())?.open === 'true' && (await card())?.clamped === false);
     if (cli === 'grok') await M.shot(join(OUT, 'grok-real-1440-dark-showall.png'));
     await press('1');
     if (c?.risk === 'medium') {
