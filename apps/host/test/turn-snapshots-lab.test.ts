@@ -330,6 +330,19 @@ describe('Undo this turn (IDX-684)', { timeout: 60_000 }, () => {
     await expect(sessions.snapshotFileDiff(s.id, second.id, '../outside.txt')).rejects.toThrow();
   });
 
+  it('IDX-1495: Discard never reaches a file outside the chat\'s folder (a worker\'s own worktree); nothing is restored', async () => {
+    const { projectId, folder } = setup();
+    enabled.add(projectId);
+    writeFileSync(join(folder, 'a.md'), 'old');
+    const s = await sessions.create({ projectId, kind: 'gemini' });
+    await send(s.id, 'look');
+    await send(s.id, 'write a.md new');
+    const second = prompts(s.id)[1]!;
+    const worker = join(folder, '..', 'worker-wt-fake-vault.mjs');
+    await expect(sessions.snapshotRestore(s.id, second.id, ['a.md', worker])).rejects.toThrow(/not inside this chat/);
+    expect(read(folder, 'a.md')).toBe('new');
+  });
+
   it('a turn still running has no end to compare', async () => {
     const { projectId } = setup();
     enabled.add(projectId);
