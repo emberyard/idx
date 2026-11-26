@@ -60,6 +60,9 @@ case "$PWD" in
 esac
 `);
 chmodSync(join(BIN, 'gh'), 0o755);
+// IDX-1433: the first send is held when the Claude CLI cannot be found ("Not sent: fix the notice above first"); this run's PATH is restricted to BIN, so a stub that answers --version stands in for it (the chat itself runs on the fake driver).
+writeFileSync(join(BIN, 'claude'), '#!/bin/sh\necho "2.1.0 (Claude Code)"\n');
+chmodSync(join(BIN, 'claude'), 0o755);
 const ghCalls = () => { try { return readFileSync(GH_LOG, 'utf8').split('\n').filter(Boolean); } catch { return []; } };
 
 const git = (cwd, ...a) => execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { stdio: 'ignore' });
