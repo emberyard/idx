@@ -6,7 +6,7 @@ import { buildTimeline, type NoticePart } from './timeline';
 import { groupTitle, taskEnd } from './taskEnds';
 import type { Message } from '../host/rpc';
 
-// IDX-1495: hand-written shapes of what the Claude adapter stores after a restart (activity.ts #taskNotification: title
+// ticket 1495: hand-written shapes of what the Claude adapter stores after a restart (activity.ts #taskNotification: title
 // `Background task ${verb}`, detail = the CLI's summary; Claude Code 2.1.332 writes `${label} didn't finish before the previous session ended`).
 const names = ['IDX-1477 secret value leak', 'IDX-1420 security follow-ups', 'Jira and handoff tracking sync', 'Open-source pre-flip prep', 'Side panel review', 'Release worker', 'Docs sweep'];
 const stopped = (name: string, i: number): NoticePart => ({ type: 'notice', kind: 'task_done', taskId: `a${i}`, title: 'Background task stopped', tone: 'info', detail: `Background agent "${name}" didn't finish before the previous session ended` });
@@ -21,7 +21,7 @@ function thread(): Message[] {
   ];
 }
 
-describe('IDX-1495: background task ends', () => {
+describe('ticket 1495: background task ends', () => {
   it('seven stopped workers are ONE row in the thread, not seven', () => {
     const items = buildTimeline(thread(), false);
     const ends = items.filter((i) => i.kind === 'notice' && i.part.kind === 'task_done');

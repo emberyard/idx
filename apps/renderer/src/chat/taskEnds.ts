@@ -2,7 +2,7 @@ import { BACKGROUND_REPLY, TASK_END_ROWS, type TaskEndVerb } from '#config';
 import type { NoticePart } from './timeline';
 
 /**
- * IDX-1495: what a background task's end notice says, read from the notice the adapter wrote (`Background task <verb>`,
+ * ticket 1495: what a background task's end notice says, read from the notice the adapter wrote (`Background task <verb>`,
  * tone error = failed) and the CLI's own note. A stopped task never reads as finished.
  */
 export interface TaskEnd { verb: TaskEndVerb; name: string | null; agent: boolean; orphan: boolean }

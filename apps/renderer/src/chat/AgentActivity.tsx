@@ -109,7 +109,7 @@ function HookGroup({ parts, id }: { parts: NoticePart[]; id: string }) {
 }
 
 /**
- * IDX-1495: background tasks that ended together, as one row: "7 background agents stopped when the session ended · A, B, C +4 more".
+ * ticket 1495: background tasks that ended together, as one row: "7 background agents stopped when the session ended · A, B, C +4 more".
  * Open, it lists each task by name with the CLI's own line. The icon says how they ended (a stop is never a done tick).
  */
 function TaskEndGroup({ parts, id, sessionId }: { parts: NoticePart[]; id: string; sessionId?: string | undefined }) {
@@ -228,7 +228,7 @@ function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: Notic
   // ticket 926: a reply is open by default (Settings ▸ General ▸ Open replies from background work); log-like notices follow the Detail level.
   const openReplies = usePrefs((p) => p.openBackgroundReplies);
   // ticket 926: a reply is titled by the task it answers ("Finished: Check model cards one to three"), not a generic "Background task finished".
-  // IDX-1495: every task end is named (the task's own name, else the name in the CLI's note), never a bare "Background task finished".
+  // ticket 1495: every task end is named (the task's own name, else the name in the CLI's note), never a bare "Background task finished".
   const end = part.kind === 'task_done' ? taskEnd(part) : null;
   const storedName = useIdxOr((s) => (end && sessionId && part.taskId ? taskDescription(s.messages[sessionId], part.taskId) : null), null);
   const taskName = end ? storedName ?? end.name : null;

@@ -812,7 +812,7 @@ function foldHookNotices(items: TimelineItem[]): void {
 }
 
 /**
- * IDX-1495: background tasks that end together are one row. A restart stops every worker at once and each one wrote its own
+ * ticket 1495: background tasks that end together are one row. A restart stops every worker at once and each one wrote its own
  * "Background task stopped" line (7 rows, some open, some folded, each with a done tick). A run of two or more task-end
  * status lines becomes one notice with `group`; a written reply keeps its own row.
  */
