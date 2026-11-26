@@ -30,7 +30,7 @@ describe('the work behind a chat is one count on its sidebar row', () => {
   });
 
   it('a quiet count with the names in its accessible name; no nested row under the chat', () => {
-    renderWithIdx(<SessionRow session={session} />, { state: state as never });
+    renderWithIdx(<SessionRow session={session} active={false} now={NOW} onSelect={() => undefined} />, { state: state as never });
     const mark = screen.getByRole('img', { name: /2 running behind this chat/ });
     expect(mark).toHaveAttribute('data-behind-mark', '2');
     expect(mark.getAttribute('aria-label')).toBe(BACKGROUND_WORK.rowTip(['Dev server', 'Chat data census'], ['Nightly build']));
