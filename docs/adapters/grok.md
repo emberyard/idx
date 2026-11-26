@@ -126,7 +126,7 @@ Sources: real capture `grok-acp-capture1.json` (grok 1.0.67, `session/new` only;
 
 ## IDX-532: model list before the first message (promptless probe)
 
-A brand-new Grok chat shows the real model list at once. How: `probeGrokCatalog` (`packages/adapter-grok/src/grok-probe.ts`) starts `grok agent --no-leader stdio`, sends `initialize` and `session/new` in an empty folder under the data root (`grok-probe`), reads `models.availableModels` with each model's effort levels (R, 1.0.67, `captures/grok-acp-capture1.json`), then kills the process group by its own handle. It never sends `session/prompt`, `authenticate`, a model or effort switch, never touches a project folder, never signs in.
+A brand-new Grok chat shows the real model list at once. How: `probeGrokCatalog` (`packages/adapter-grok/src/grok-probe.ts`) starts `grok agent --no-leader stdio`, sends `initialize` and `session/new` in an empty folder under the data root (`grok-probe`), reads `models.availableModels` with each model's effort levels (R, 1.0.67, `captures/grok-acp-capture1.json`), then kills the process group by its own handle. It never sends `session/prompt`, `authenticate`, a model or effort switch, never touches a project folder, never signs in. Grok saves a session for every probe (88 measured on 26 Nov 2026), so Past chats and the recall index give a probe folder no rows; nothing in Grok's store is written or deleted (IDX-1508).
 
 | Part | Behaviour |
 |---|---|
