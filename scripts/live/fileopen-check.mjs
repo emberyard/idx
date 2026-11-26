@@ -14,6 +14,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import * as nav from './nav.mjs';
 import { hostRpc, launch, log, rendererFor, results, sleep, step, until, openAllProjects, livePorts, settleTarget } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-fileopen-'));
@@ -103,18 +104,15 @@ try {
   first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   M = await rendererFor(PORTS, first.id);
   await openAllProjects(M);
-  await until('sidebar', () => M.eval(`document.querySelectorAll('[data-chat-row]').length >= 1 || document.querySelectorAll('[data-project-row]').length >= 1`));
   // The editor is the macOS default app: its open is stubbed and recorded (nothing real launches).
   await M.eval(`localStorage.setItem('idx.prefs', JSON.stringify({ editor: 'default' })); location.reload()`);
   M = await rendererFor(PORTS, first.id);
-  await until('sidebar again', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`));
+  await openAllProjects(M); // IDX-1433: the sidebar project rows are not the signal any more
   await setBounds(1600, 1000);
   await M.eval(`document.documentElement.dataset.theme = 'light'`);
   const shot = async (name) => { await M.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 2, mobile: false }); await sleep(300); await M.shot(join(OUT, `${name}.png`)); };
   const openChat = async () => {
-    await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
-    await sleep(500);
-    await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /File open check/i.test(b.innerText))?.click()`);
+    await nav.chat(M, 'chat-f', { projectId: proj.id }); // IDX-1433: through the store, not sidebar rows
     await until('chat open', () => M.eval(`document.querySelector('[role=log]')?.innerText.includes('Make the files')`));
     await until('files card', () => M.eval(`!!document.querySelector('[data-sent-files]')`), 15000).catch(async () => {
       await M.eval(`[...document.querySelectorAll('[role=log] button')].find((b) => /worked|tool|step|file/i.test(b.innerText))?.click()`); await sleep(500);

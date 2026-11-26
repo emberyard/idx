@@ -22,6 +22,8 @@ import { createServer as createHttp } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import * as nav from './nav.mjs';
+import { TAB_CLOSE } from '../../packages/protocol/src/config.ts';
 import { hostRpc, launch, livePorts, log, openAllProjects, rendererFor, results, sleep, stallWatch, step, until } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-browsertabs-'));
@@ -68,10 +70,8 @@ try {
   const M = await rendererFor(PORTS, first.id);
   await M.eval(`document.documentElement.dataset.theme = 'dark'`);
   await openAllProjects(M);
-  await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`), WAIT);
-  await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
-  await sleep(500);
-  await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /tabs chat/i.test(b.innerText))?.click()`);
+  // IDX-1433: open the chat through the store (nav.mjs); the sidebar project rows are not the way in any more.
+  await nav.chat(M, 'chat-bt', { projectId: proj.id });
   await until('chat open', () => M.eval(`document.querySelectorAll('[data-web-link]').length >= 1`), WAIT);
   await M.eval(`window.__idxTest.prefs.getState().update({ linkMode: 'panel' })`);
   const clickLink = () => M.eval(`document.querySelector('[data-web-link]').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))`);
@@ -109,6 +109,7 @@ try {
   const siteTab = (await tabs()).find((t) => t.url.startsWith(SITE));
   await M.eval(`window.idx.browser.activate(${JSON.stringify(siteTab.id)})`);
   await until('sites row', () => M.eval(`document.querySelectorAll('[data-browser-tab]').length >= 1`), 5000);
+  await until('sites row settled', () => M.eval(`document.querySelectorAll('[data-browser-tab]').length === 1`), 5000).catch(() => {});
   const strip = await M.eval(`(() => ({ tabs: [...document.querySelectorAll('[data-browser-tab]')].map((t) => ({ name: t.querySelector('[role=tab]').innerText, kind: t.querySelector('[data-tab-kind]')?.dataset.tabKind, title: t.title })) }))()`);
   check('2 Sites mode: the tab row shows the site, named by its title, with a site icon', strip.tabs.length === 1 && strip.tabs[0].name === 'Dev app' && strip.tabs[0].kind === 'site', strip);
   await M.shot(join(OUT, '2-strip.png'));
@@ -153,9 +154,9 @@ try {
   await until('tab menu', () => M.eval(`!!document.querySelector('[role=menu]')`), 5000);
   const menuRows = await M.eval(`[...document.querySelectorAll('[role=menu] [role^=menuitem]')].map((m) => m.innerText.split('\\n')[0])`);
   const lastTab = (await tabs()).at(-1)?.id === before; // the menu leaves out a row that cannot work (nothing to the right of the last tab)
-  check('4 the tab menu: Close tab, Close other tabs, Close tabs to the right (unless last), Close all tabs', ['Close tab', 'Close other tabs', 'Close all tabs', ...(lastTab ? [] : ['Close tabs to the right'])].every((w) => menuRows.includes(w)) && menuRows.includes('Close tabs to the right') !== lastTab, { menuRows, lastTab });
+  check('4 the tab menu: Close tab, Close other tabs, Close tabs to the right (unless last), Close all tabs', [TAB_CLOSE.copy.close, TAB_CLOSE.copy.closeOthers, TAB_CLOSE.copy.closeAll, ...(lastTab ? [] : [TAB_CLOSE.copy.closeRight])].every((w) => menuRows.includes(w)) && menuRows.includes(TAB_CLOSE.copy.closeRight) !== lastTab, { menuRows, lastTab });
   await M.shot(join(OUT, '4-tab-menu.png'));
-  await M.eval(`[...document.querySelectorAll('[role=menu] [role^=menuitem]')].find((m) => m.innerText.startsWith('Close other tabs')).click()`);
+  await M.eval(`[...document.querySelectorAll('[role=menu] [role^=menuitem]')].find((m) => m.innerText.startsWith(${JSON.stringify(TAB_CLOSE.copy.closeOthers)})).click()`);
   await until('sites closed', async () => (await tabs()).length === 11, 5000).catch(() => {});
   const toastText = await M.eval(`[...document.querySelectorAll('[data-toast-region] [role=status]')].map((t) => t.innerText).join(' | ')`);
   const left = await tabs();

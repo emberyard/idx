@@ -15,6 +15,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import * as nav from './nav.mjs';
 import { FILE_OPEN } from '../../packages/protocol/src/config.ts';
 import { hostRpc, launch, log, rendererFor, results, sleep, step, until, openAllProjects, livePorts, settleTarget } from './lib.mjs';
 
@@ -105,9 +106,7 @@ try {
   await setBounds(1600, 1000);
   await M.eval(`document.documentElement.dataset.theme = 'light'`);
   const openChat = async () => {
-    await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
-    await sleep(500);
-    await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /Right panel check/i.test(b.innerText))?.click()`);
+    await nav.chat(M, 'chat-r', { projectId: proj.id }); // IDX-1433: through the store, not sidebar rows
     await until('chat open', () => M.eval(`document.querySelector('[role=log]')?.innerText.includes('Make the files')`));
     await until('files card', () => M.eval(`!!document.querySelector('[data-sent-files]')`), 15000);
     await sleep(400);
