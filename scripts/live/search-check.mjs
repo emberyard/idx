@@ -199,7 +199,7 @@ try {
   const rebuilt = await until('rebuild done', async () => { const s = await host.call('search.status', {}); return s.state === 'ready' ? s : null; }, 30000, 300).catch(() => null);
   check('settings: Rebuild index starts over and finishes ready with the same count', !!rebuilt && rebuilt.indexed >= 130, rebuilt);
   await C.eval(`window.__idxTest.actions.openSettings('data')`);
-  await until('switch still there', () => C.eval(`!!${sw}`), 8000);
+  await until('switch still there', () => C.eval(`!!${sw} && !${sw}.disabled`), 8000); // enabled: it is disabled until the status loads
   await C.eval(`${sw}.click()`);
   const off = await until('off', async () => { const s = await host.call('search.status', {}); return s.state === 'off' ? s : null; }, 8000).catch(() => null);
   check('settings: switching it off empties the index (nothing kept)', !!off && off.indexed === 0, off);

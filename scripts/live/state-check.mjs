@@ -61,7 +61,7 @@ const PROBE = String.raw`(() => {
   const onScreen = (r) => r.width > 1 && r.height > 1 && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight;
   const name = (e) => { const parts = []; for (let p = e, i = 0; p && p !== document.body && i < 4; p = p.parentElement) { const id = p.getAttribute('data-testid') || p.getAttribute('data-kit') || p.getAttribute('aria-label') || (p.getAttribute('role') && p.getAttribute('role') !== 'presentation' && p.getAttribute('role') !== 'status' ? p.getAttribute('role') : null) || [...p.attributes].map((a) => a.name).find((n) => n.startsWith('data-') && !/^data-(state|side|align|shown|variant|size|reveal|radix|orientation)/.test(n))?.slice(5); if (id) { parts.unshift(id.slice(0, 32)); i += 1; } } return parts.join(' > ') || e.tagName.toLowerCase(); };
   const box = (r) => [r.left, r.top, r.right, r.bottom].map(Math.round);
-  const words = (e) => { let t = ''; const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { const p = n.parentElement; if (!p || !n.textContent.trim() || p.closest('.sr-only, svg') || hiddenEl(p)) continue; if (!onScreen(R(p))) continue; t += ' ' + n.textContent.trim(); } return t.trim(); };
+  const words = (e, any = false) => { let t = ''; const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { const p = n.parentElement; if (!p || !n.textContent.trim() || p.closest('.sr-only, svg') || hiddenEl(p)) continue; if (!any && !onScreen(R(p))) continue; t += ' ' + n.textContent.trim(); } return t.trim(); };
   const controls = (e) => [...e.querySelectorAll('button, a[href], input, select, textarea, [role=button], [role=menuitem], [role=option], [role=tab], [contenteditable=true]')].filter((c) => !hiddenEl(c) && onScreen(R(c)));
   // Raw error text: what a program says to a programmer. Words a person reads never look like this.
   const RAW = [
@@ -105,7 +105,8 @@ const PROBE = String.raw`(() => {
       if (hiddenEl(a)) continue; const r = R(a); if (!onScreen(r) || r.width < 120 || r.height < 60) continue;
       if (a.closest('[data-no-audit], .xterm, [data-terminal], webview, iframe') || a.querySelector('webview, iframe, canvas, .xterm, [data-terminal], .cm-editor, img, video')) continue;
       if (a.querySelector('[data-kit=skeleton], [aria-busy=true]')) continue; // a skeleton shaped like the content is the loading state
-      if (!words(a) && !controls(a).length) add('blank', a, '', { w: Math.round(r.width), h: Math.round(r.height) });
+      // a card that only starts above the fold (a Settings card whose first line is below the window edge) is judged by all its words, not only the ones in view
+      if (!words(a, r.bottom > innerHeight || r.top < 0) && !controls(a).length) add('blank', a, '', { w: Math.round(r.width), h: Math.round(r.height) });
     }
     for (const l of document.querySelectorAll('[data-kit=loader], [role=progressbar], .animate-spin')) {
       if (hiddenEl(l) || !onScreen(R(l))) continue;

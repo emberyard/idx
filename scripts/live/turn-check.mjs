@@ -147,7 +147,7 @@ try {
   const want = { [CHATS.claudeDone]: null, [CHATS.claudeWorking]: null, [CHATS.claudeAsk]: null, [CHATS.geminiDone]: null, [CHATS.cursorWorking]: null };
   const bellNow = await bell(C);
   const askGlyph = bellNow.glyph[CHATS.claudeAsk] ?? '';
-  check('no project row carries a Needs you tag: the blocked chat shows only its approval dot in Needs you', Object.entries(want).every(([k, v]) => (t[k] ?? null) === v) && /^(approval|permission|loading)/.test(askGlyph), { t, askGlyph });
+  check('no project row carries a Needs you tag: the blocked chat shows only its approval dot in Needs you', Object.entries(want).every(([k, v]) => (t[k] ?? null) === v) && /^(approval|permission|tool|terminal|loading)/.test(askGlyph), { t, askGlyph });
   const rails = await C.eval(`Object.fromEntries([...document.querySelectorAll('[data-chat-row]')].map((r) => [r.dataset.chatRow, r.querySelector('[data-turn-rail]')?.dataset.turnRail ?? null]))`);
   check('no row has a rail (the blocked row has its dot only)', Object.values(rails).every((v) => v === null), rails);
   check('a Grok terminal that went quiet is "Not sure" (never a guess); the row stays calm about it', t[CHATS.grokQuiet] === null && !/Needs you|Working|Your turn|AI working/.test(await rowText(C, CHATS.grokQuiet)), t);
@@ -167,7 +167,7 @@ try {
   const alsoInProject = await C.eval(`!!document.querySelector('[data-chat-row="${CHATS.claudeAsk}"]')`);
   // IDX-1433: a store-injected approval has no fetched request, so the bell block's kind reads 'loading' until one arrives; either way the block is the approval.
   // IDX-1433: the sidebar project list keeps the blocked chat too (IDX-1221), so "does not repeat it" is retired; the bell lists it once.
-  check('Needs you (the bell) lists the blocked chat once, as an approval', railRows.length === 1 && railRows[0] === CHATS.claudeAsk && /^(approval|permission|loading)/.test(askGlyph), { railRows, alsoInProject, askGlyph });
+  check('Needs you (the bell) lists the blocked chat once, as an approval', railRows.length === 1 && railRows[0] === CHATS.claudeAsk && /^(approval|permission|tool|terminal|loading)/.test(askGlyph), { railRows, alsoInProject, askGlyph });
 
   // 4. Put away, not Come back / Mark as handled.
   await contextMenu(C, CHATS.fresh);

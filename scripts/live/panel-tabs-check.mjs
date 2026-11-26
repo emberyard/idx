@@ -30,7 +30,7 @@ try {
   mkdirSync(path, { recursive: true });
   const project = await host.call('project.create', { path });
   await openProject(M, project.id);
-  await M.eval(`window.__idxTest.setState({ activeProjectId: ${JSON.stringify(project.id)}, rightPanel: { open: false, tab: 'files' } }); true`);
+  await M.eval(`window.__idxTest.setState({ activeProjectId: ${JSON.stringify(project.id)}, view: 'chat', rightPanel: { open: false, tab: 'files' } }); true`);
   await until('project in front', () => M.eval(`window.__idxTest.getState().activeProjectId === ${JSON.stringify(project.id)}`), 8000);
 
   const chord = (n) => M.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(String(n))}, code: ${JSON.stringify(`Digit${n}`)}, metaKey: true, ctrlKey: true, bubbles: true, cancelable: true })); true`);
@@ -42,10 +42,10 @@ try {
     check(`⌃⌘${i + 1} opens ${tab}`, got === tab, { got, pane });
   }
 
-  await M.eval(`document.querySelector('button[data-panel-toggle="diff"]')?.click()`);
+  // The panel holds a few panes at once (the chords above evict the oldest), so the diff pane may be gone: read the menu of whichever pane header is on screen.
   await sleep(200);
   const buttons = await M.eval(`document.querySelectorAll('button[aria-label="Pop out to new window"], [data-panel-pop-out]').length`);
-  await M.eval(`document.querySelector('[data-group-header="diff"]')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))`);
+  await M.eval(`document.querySelector('[data-group-header]')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))`);
   await sleep(300);
   const rows = await M.eval(`[...document.querySelectorAll('[role=menuitem]')].map((e) => e.textContent ?? '')`);
   const pop = rows.filter((t) => /Pop out/.test(t));
