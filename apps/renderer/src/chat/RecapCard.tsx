@@ -36,7 +36,11 @@ export async function startHandoff(actions: Actions, store: IdxStore, sessionId:
   await actions.newSession();
   if (store.getState().draft.profileId !== session.profileId) actions.setDraftProfile(session.profileId, { remember: false });
   const text = handoffMessage(facts, { id: session.id, title: session.title }, texts);
-  store.setState((s) => ({ composerPut: { key: session.projectId, text, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + 1 }));
+  // IDX-1497: the first send links the new chat to this one (both show "Continued from / in"), the same way a fork is linked.
+  store.setState((s) => ({
+    forkPending: { projectId: session.projectId, parentId: session.id, via: 'handoff' },
+    composerPut: { key: session.projectId, text, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + 1,
+  }));
 }
 
 /** ticket 1183 (UX-55): Start fresh with notes from anywhere: asks the host for the chat's facts, then opens the hand-off draft. */
