@@ -1,0 +1,209 @@
+import { existsSync } from 'node:fs';
+import { basename } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { FakeDriver } from '../src/sessions/fake-driver.js';
+import { shortTitle } from '../src/projects/chat-title.js';
+import { makeSessionEnv, type SessionEnv } from './session-env.js';
+
+/**
+ * IDX-1520: the first-send test matrix, host layer (fake drivers only, no real CLI, no sign-in).
+ * where x CLI x first message. A cell that is a known gap is `it.fails` and names its finding (FS-n) from the IDX-1520 audit.
+ */
+
+let env: SessionEnv | undefined;
+afterEach(async () => { await env?.sessions.stopAll(); env?.cleanup(); env = undefined; });
+
+const CLIS = ['claude', 'gemini', 'grok', 'cursor'] as const;
+type Cli = typeof CLIS[number];
+
+const mkEnv = (): { e: SessionEnv; drivers: FakeDriver[] } => {
+  const drivers: FakeDriver[] = [];
+  const e = makeSessionEnv({
+    autoReply: true, gemini: true, grok: true,
+    cursor: (id: string) => { const d = new FakeDriver(id, { kind: 'cursor' }); drivers.push(d); return d; },
+  });
+  return { e, drivers };
+};
+const sends = (d: FakeDriver): Array<{ text: string; context?: string; imagePaths?: string[] }> =>
+  d.calls.filter((c) => c.method === 'send').map((c) => c.args[0] as { text: string; context?: string; imagePaths?: string[] });
+const driverOf = (e: SessionEnv, extra: FakeDriver[], sessionId: string): FakeDriver => {
+  const d = [...e.made, ...extra].find((x) => x.sessionId === sessionId);
+  if (!d) throw new Error(`no driver for ${sessionId}`);
+  return d;
+};
+
+const at = (n: number, tail: string): string => `${'a'.repeat(n - tail.length)}${tail}`;
+const MESSAGES: Record<string, string> = {
+  '1 char': 'x',
+  '3,999 chars': at(3999, ' end'),
+  '4,001 chars': at(4001, ' end'),
+  '20,000 chars': `${'word '.repeat(3999)}last`,
+  '200,000 chars': `${'line of text\n'.repeat(15_384)}done`,
+  'emoji at the 4,000 cut': `${'a'.repeat(3999)}👨‍👩‍👧 tail`,
+  'CJK at the 4,000 cut': `${'a'.repeat(3999)}漢字のテキスト`,
+};
+
+type Where = 'project' | 'no project' | 'sandbox project';
+const start = async (e: SessionEnv, where: Where, kind: Cli, firstPrompt: string) => {
+  if (where === 'no project') return (await e.sessions.quickStart({ kind, firstPrompt })).session;
+  if (where === 'sandbox project') {
+    const p = await e.projects.createSandbox({ asProject: true });
+    return e.sessions.create({ projectId: p.id, kind });
+  }
+  return e.sessions.create({ projectId: e.projectId, kind });
+};
+
+describe('IDX-1520 first send, host: the whole message reaches the CLI, once', () => {
+  for (const where of ['project', 'no project', 'sandbox project'] as const) {
+    for (const kind of CLIS) {
+      for (const [label, text] of Object.entries(MESSAGES)) {
+        it(`${where} · ${kind} · ${label}`, async () => {
+          const { e, drivers } = mkEnv();
+          env = e;
+          const s = await start(e, where, kind, text);
+          expect(e.sessions.get(s.id).kind).toBe(kind);
+          await e.sessions.send(s.id, { text });
+          const got = sends(driverOf(e, drivers, s.id));
+          expect(got).toHaveLength(1);
+          expect(got[0]!.text).toBe(text);
+          // A chat view never shows the hidden context: the stored user row is exactly what was typed.
+          const user = e.sessions.messages(s.id).messages.filter((m) => m.role === 'user');
+          expect(user.map((m) => m.parts.map((p) => (p.type === 'text' ? p.text : '')).join(''))).toEqual([text]);
+          // The title is short and never empty.
+          const title = e.sessions.get(s.id).title;
+          expect(title.length).toBeGreaterThan(0);
+          expect(title.length).toBeLessThanOrEqual(80);
+          if (where === 'no project') {
+            const folder = basename(e.projects.get(s.projectId).path);
+            expect(existsSync(e.projects.get(s.projectId).path)).toBe(true);
+            expect(folder.length).toBeLessThan(80);
+            expect(folder).not.toMatch(/[\uD800-\uDFFF�]/); // never half an emoji or a replacement character
+          }
+        });
+      }
+    }
+  }
+});
+
+describe('IDX-1520 first send, host: attachments and context', () => {
+  it('text plus an image: the image path reaches the driver and the row', async () => {
+    const { e, drivers } = mkEnv();
+    env = e;
+    const s = await e.sessions.create({ projectId: e.projectId, kind: 'claude' });
+    await e.sessions.send(s.id, { text: 'look at this', images: ['/tmp/idx-1520-shot.png'] });
+    expect(sends(driverOf(e, drivers, s.id))[0]!.imagePaths).toEqual(['/tmp/idx-1520-shot.png']);
+  });
+
+  it('only whitespace: the host still sends it to the CLI (only the window refuses it)', async () => {
+    // FS-9: the window refuses an empty or blank message, but the host does not; a phone or tool caller can send "   ".
+    const { e, drivers } = mkEnv();
+    env = e;
+    const s = await e.sessions.create({ projectId: e.projectId, kind: 'claude' });
+    await e.sessions.send(s.id, { text: '   ' });
+    expect(sends(driverOf(e, drivers, s.id))[0]!.text).toBe('   ');
+  });
+});
+
+describe('IDX-1520 first send, host: the title comes from what was typed', () => {
+  const paste = (text: string) => `hi\n\nPasted text:\n\`\`\`\n${text}\n\`\`\``;
+
+  it('typed text plus a paste: the title is the typed words', async () => {
+    const { e } = mkEnv();
+    env = e;
+    const s = await e.sessions.create({ projectId: e.projectId, kind: 'claude' });
+    await e.sessions.send(s.id, { text: paste('some log line\n'.repeat(400)) });
+    expect(e.sessions.get(s.id).title).toBe('Hi');
+  });
+
+  // FS-4: the labeler reads the first asks INCLUDING the pasted block, so a ticket key inside a paste becomes the title prefix.
+  it.fails('FS-4: a ticket key that is only inside the pasted text does not prefix the title', async () => {
+    const { e } = mkEnv();
+    env = e;
+    const s = await e.sessions.create({ projectId: e.projectId, kind: 'claude' });
+    await e.sessions.send(s.id, { text: paste(`notes from ABC-123 and more\n${'x\n'.repeat(400)}`) });
+    await new Promise((r) => setTimeout(r, 20));
+    await e.sessions.refreshLabels(s.id);
+    expect(e.sessions.get(s.id).title).toBe('Hi');
+  });
+
+  // FS-5: a message that is only a paste is titled "Pasted text" (the label line the window adds), and so is a no-project chat's project.
+  it.fails('FS-5: only a paste: the title comes from the paste, not from its label', () => {
+    expect(shortTitle(`Pasted text:\n\`\`\`\nPlan the release for Friday\n${'x\n'.repeat(400)}\`\`\``)).toBe('Plan the release for Friday');
+  });
+
+  it('only a paste, today: the title reads "Pasted text" (FS-5 evidence)', () => {
+    expect(shortTitle(`Pasted text:\n\`\`\`\nPlan the release for Friday\n${'x\n'.repeat(400)}\`\`\``)).toBe('Pasted text');
+  });
+});
+
+describe('IDX-1520 second Enter during start, host', () => {
+  // Gemini-kind fake: no mid-turn input (ACP: a second session/prompt aborts or waits on the running one), so the host must hold the second.
+  const holdEnv = () => {
+    const e = makeSessionEnv({ gemini: true, holdPrefix: '!hold' });
+    env = e;
+    return e;
+  };
+  it('gemini: a second send AFTER the first returned is held by the host (control)', async () => {
+    const e = holdEnv();
+    const s = await e.sessions.create({ projectId: e.projectId, kind: 'gemini' });
+    await e.sessions.send(s.id, { text: '!hold first' });
+    await e.sessions.send(s.id, { text: 'second' });
+    expect(sends(driverOf(e, [], s.id)).map((x) => x.text)).toEqual(['!hold first']);
+  });
+  it('gemini: two sends at once (second Enter while the first is starting): the second is held, not pushed into the running turn', async () => {
+    const e = holdEnv();
+    const s = await e.sessions.create({ projectId: e.projectId, kind: 'gemini' });
+    await Promise.all([e.sessions.send(s.id, { text: '!hold first' }), e.sessions.send(s.id, { text: 'second' })]);
+    expect(sends(driverOf(e, [], s.id)).map((x) => x.text)).toEqual(['!hold first']);
+  });
+  it('gemini: two sends at once on a stopped chat (both wait for the resume)', async () => {
+    const e = holdEnv();
+    const s = await e.sessions.create({ projectId: e.projectId, kind: 'gemini' });
+    await e.sessions.stopProject(e.projectId);
+    await Promise.all([e.sessions.send(s.id, { text: '!hold first' }), e.sessions.send(s.id, { text: 'second' })]);
+    const all = e.made.filter((x) => x.sessionId === s.id).flatMap((x) => sends(x).map((y) => y.text));
+    expect(all).toEqual(['!hold first']);
+  });
+});
+
+describe('IDX-1520 first send, host: a project with "a copy per chat" on', () => {
+  type Deps = { prepareCopy?: (s: unknown, o: unknown) => Promise<void>; copyChoice?: (projectId: string) => boolean | undefined };
+  const depsOf = (e: SessionEnv): Deps => (e.sessions as unknown as { deps: Deps }).deps;
+
+  for (const kind of CLIS) {
+    for (const [label, text] of Object.entries({ '1 char': 'x', '200,000 chars': 'line of text\n'.repeat(15_385) })) {
+      it(`own copy · ${kind} · ${label}: the copy is asked for before the CLI starts and the message arrives whole`, async () => {
+        const { e, drivers } = mkEnv();
+        env = e;
+        const asked: string[] = [];
+        depsOf(e).prepareCopy = async (s) => { asked.push((s as { id: string }).id); };
+        const s = await e.sessions.create({ projectId: e.projectId, kind, ownCopy: true });
+        expect(asked).toEqual([s.id]);
+        await e.sessions.send(s.id, { text });
+        expect(sends(driverOf(e, drivers, s.id))[0]!.text).toBe(text);
+      });
+    }
+  }
+
+  // FS-12: when making the copy fails (git worktree add refused: disk full, locked index, a path too long), session-service.ts create
+  // only logs "per-chat copy was not made" and starts the CLI in the SHARED project folder; the person is told nothing.
+  it.fails('FS-12: a copy that could not be made is said in the chat (it does not silently run in the project folder)', async () => {
+    const { e } = mkEnv();
+    env = e;
+    depsOf(e).prepareCopy = async () => { throw new Error('fatal: could not create work tree dir'); };
+    const s = await e.sessions.create({ projectId: e.projectId, kind: 'claude', ownCopy: true });
+    const said = e.sessions.messages(s.id).messages.some((m) => m.role === 'system' && m.parts.some((p) => p.type === 'notice'));
+    expect(said || e.sessions.get(s.id).status === 'error').toBe(true);
+  });
+});
+
+describe('IDX-1520 first send, host: a long unbroken first message', () => {
+  // FS-15: chat-title.ts PATH_RE (`[\w.-]+(?:\/[\w.@-]+){2,}`) is quadratic on one long run of word characters (base64, minified JSON, a
+  // hash list without spaces). Measured: 40,000 characters = about 1 s per pass, and the first send makes about 4 passes (setPreview,
+  // autoTitle, shortTitle, titleParts) on the host's one thread: 200,000 characters froze the host for about 150 s in this matrix.
+  it.fails('FS-15: titling a 40,000-character unbroken first message takes under 100 ms', () => {
+    const t = Date.now();
+    shortTitle('y'.repeat(40_000));
+    expect(Date.now() - t).toBeLessThan(100);
+  });
+});
