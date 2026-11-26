@@ -163,3 +163,11 @@ describe('IDX-884 endlessJob / shortJobName / progressBarPercent', () => {
     expect(progressBarPercent([])).toBeNull();
   });
 });
+
+describe('IDX-1495: a background row is named by its real command', () => {
+  it('a status echo and a time limit never name a job', () => {
+    expect(plainCommand('cd /x && pnpm check:pr > out.log 2>&1; echo exit ${PIPESTATUS[0]}')).toBe('pnpm check:pr');
+    expect(plainCommand('timeout 580 pnpm check:pr > out.log 2>&1')).toBe('pnpm check:pr');
+    expect(readableJobName('timeout -s KILL 10m node build.mjs; echo "rc=$?"')).toBe('build');
+  });
+});

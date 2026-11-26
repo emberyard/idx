@@ -142,3 +142,37 @@ describe('IDX-704 first line', () => {
     } finally { vi.useRealTimers(); }
   });
 });
+
+describe('ticket 1495: the tree after a restart (8 agents, 5 jobs)', () => {
+  // Hand-written shapes: one general agent started in this reply, seven resumed ones whose Agent calls are not in the loaded chat,
+  // and jobs whose starting call is not loaded (named from the task's own command).
+  const resumed = Array.from({ length: 7 }, (_, i) => taskMsg(task({ taskId: `r${i}`, toolUseId: `old_${i}`, subagentType: undefined, description: `Lane ${i} worker`, startedAt: NOW - 30_000 })));
+  const jobs = [
+    taskMsg(shellTask({ taskId: 'j1', toolUseId: 'gone_1', description: 'cd /w && pnpm check:pr > out.log 2>&1; echo exit ${PIPESTATUS[0]}', startedAt: NOW - 20_000 })),
+    taskMsg(shellTask({ taskId: 'j2', toolUseId: 'gone_2', description: 'timeout 580 pnpm check:pr > out.log 2>&1', startedAt: NOW - 20_000 })),
+  ];
+  const messages = [call('toolu_g', 'general-purpose', 'Side panel PR 1362 review'), taskMsg(task({ taskId: 'g', toolUseId: 'toolu_g', subagentType: 'general-purpose', description: 'Side panel PR 1362 review', startedAt: NOW - 10_000 })), ...resumed, ...jobs];
+
+  it('every running agent has a row, so the rows agree with the running count', () => {
+    const rows = subagentRows(messages, true, NOW);
+    expect(rows.filter((r) => r.kind === 'agent')).toHaveLength(8);
+    expect(rows.filter((r) => r.state === 'running')).toHaveLength(runningWorkCount(messages, true));
+  });
+
+  it('rows carry plain names: never the bare word "Agent", never a status echo or a time limit', () => {
+    const names = subagentRows(messages, true, NOW).map((r) => r.name);
+    expect(names).toContain('Side panel PR 1362 review');
+    expect(names).toContain('Lane 0 worker');
+    expect(names).not.toContain('Agent');
+    expect(names.some((n) => /PIPESTATUS|timeout 580/.test(n))).toBe(false);
+  });
+
+  it('a running row under a minute says so instead of a frozen "0s"', async () => {
+    const s = { activeProjectId: 'p1', projects: {}, profiles: [], sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'working' } as never) }, messagesLoad: { s1: { status: 'ready' as const, error: null } }, messages: { s1: messages } };
+    const { user } = renderWithIdx(<SubagentTree session={s.sessions.s1} nested />, { state: s as never });
+    await user.click(await screen.findByRole('button', { name: SUBAGENT_BOARD.copy.treeToggle }));
+    const states = [...document.querySelectorAll('[data-sub-state]')].map((e) => e.textContent);
+    expect(states.length).toBeGreaterThan(0);
+    expect(states.every((t) => t === `Running · ${SUBAGENT_BOARD.copy.underAMinute}`)).toBe(true);
+  });
+});

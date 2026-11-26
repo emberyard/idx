@@ -18,18 +18,29 @@ function AgentsBlockImpl({ items, sessionId }: { items: readonly AgentItem[]; se
   const session = useIdx((s) => s.sessions[sessionId]);
   const { runs, counts } = useRunsOf(sessionId, items);
   const [open, setOpen] = useState(false);
-  const head = AGENT_RUNS.header(counts);
   const active = runs.filter((r) => r.state !== 'done');
   const done = runs.filter((r) => r.state === 'done');
+  // ticket 1495: the done count is said once. With working runs it is the "n done" fold row (not also in the header); with every run done the
+  // header itself is the fold ("1 agent · 1 done" then "1 done" said it twice).
+  const allDone = active.length === 0 && done.length > 0;
+  const head = AGENT_RUNS.header(allDone ? counts : { ...counts, done: 0 });
   const openRun = (id: string) => () => showAgentRun(actions, sessionId, id);
   return (
     <section data-agents-block={runs.length} aria-label={AGENT_RUNS.name} className="min-w-0 overflow-hidden rounded-xl bg-overlay-hover py-1">
       <div className="flex min-h-8 items-center gap-2 px-3.5 type-meta text-muted-foreground">
-        <span data-agents-header className="min-w-0 truncate"><span className="font-medium text-foreground">{head.lead}</span>{head.rest ? ` · ${head.rest}` : ''}</span>
+        {allDone ? (
+          <Button look="text" variant="quiet" size="sm" data-agents-done-fold aria-expanded={open} aria-label={AGENT_RUNS.doneFoldLabel(done.length, open)} onClick={() => setOpen((v) => !v)} className="min-w-0 justify-start gap-1">
+            <ChevronRight aria-hidden className={cn('size-icon-sm shrink-0 transition-quick', open && 'rotate-90')} />
+            <span data-agents-header className="min-w-0 truncate"><span className="font-medium text-foreground">{head.lead}</span>{head.rest ? ` · ${head.rest}` : ''}</span>
+          </Button>
+        ) : (
+          <span data-agents-header className="min-w-0 truncate"><span className="font-medium text-foreground">{head.lead}</span>{head.rest ? ` · ${head.rest}` : ''}</span>
+        )}
         <Button variant="quiet" size="sm" className="ml-auto shrink-0" data-agents-open-all onClick={() => showAllAgents(actions, sessionId)}>{AGENT_RUNS.openAll}</Button>
       </div>
       {active.map((r) => <BlockRow key={r.id} run={r} session={session} onOpen={openRun(r.id)} />)}
-      {done.length > 0 ? (
+      {allDone && open ? done.map((r) => <BlockRow key={r.id} run={r} session={session} onOpen={openRun(r.id)} />) : null}
+      {done.length > 0 && !allDone ? (
         <>
           <Row size="sm" title={AGENT_RUNS.doneFold(done.length)} onClick={() => setOpen((v) => !v)}
             leading={<ChevronRight aria-hidden className={cn('transition-quick', open && 'rotate-90')} />}
