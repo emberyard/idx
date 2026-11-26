@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AttentionItem } from '../host/host-api';
-import { menuBarModel, menuChats, needsCount, type MenuBarEntry } from './menu-bar';
+import { menuBarModel, menuBarOff, menuChats, needsCount, type MenuBarEntry } from './menu-bar';
 
 const item = (sessionId: string, kind: AttentionItem['kind'], since: number, projectId = 'p1'): AttentionItem => ({ sessionId, projectId, kind, since });
 
@@ -10,9 +10,22 @@ describe('menu bar', () => {
   it('says all clear when nothing is working and nothing needs you', () => {
     const model = menuBarModel({ working: 0, needs: 0, projectName: () => 'Idx', chats: [] });
     expect(model.title).toBe('All clear');
+    // ticket 1503: the menu bar itself shows the mark alone; "All clear" is the hover text and the first menu row.
+    expect(model.barText).toBe('');
     expect(labels(model.items)).toEqual(['All clear', '—', 'Open inbox']);
     expect(model.items[0]).toMatchObject({ enabled: false });
     expect(model.items[2]).toMatchObject({ action: { type: 'inbox' } });
+  });
+
+  it('ticket 1503: words sit in the menu bar only when there is a count to read', () => {
+    expect(menuBarModel({ working: 1, needs: 0, projectName: () => '', chats: [] }).barText).toBe('1 working');
+    expect(menuBarModel({ working: 0, needs: 2, projectName: () => '', chats: [] }).barText).toBe('2 need you');
+  });
+
+  it('ticket 1503: a run with its windows kept off screen puts nothing in the menu bar', () => {
+    expect(menuBarOff({ IDX_HIDE_WINDOWS: '1' })).toBe(true);
+    expect(menuBarOff({ IDX_HIDE_WINDOWS: '0' })).toBe(false);
+    expect(menuBarOff({})).toBe(false);
   });
 
   it('drops a zero half of the title', () => {

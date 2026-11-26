@@ -4,7 +4,7 @@
  */
 import { Menu, Tray, nativeImage, type MenuItemConstructorOptions } from 'electron';
 import { ATTENTION_INBOX } from '@idx/protocol/config-attention-inbox';
-import { menuBarModel, type MenuBarAction, type MenuBarEntry, type MenuChat } from './menu-bar';
+import { menuBarModel, menuBarOff, type MenuBarAction, type MenuBarEntry, type MenuChat } from './menu-bar';
 
 export interface MenuBarHandle { refresh(): Promise<void>; stop(): void }
 
@@ -44,7 +44,7 @@ function template(items: readonly MenuBarEntry[], act: (a: MenuBarAction) => voi
 
 /** Darwin only. Refresh on a timer, and whenever the caller asks (attention changed, or the menu is about to open). */
 export function startMenuBar(d: MenuBarDeps): MenuBarHandle {
-  if (process.platform !== 'darwin') return { async refresh() {}, stop() {} };
+  if (process.platform !== 'darwin' || menuBarOff(process.env)) return { async refresh() {}, stop() {} };
   const tray = new Tray(glyph());
   let busy = false;
   let again = false;
@@ -60,7 +60,7 @@ export function startMenuBar(d: MenuBarDeps): MenuBarHandle {
           d.chats().catch(() => [] as MenuChat[]),
         ]);
         const model = menuBarModel({ working, needs, chats, projectName: d.projectName });
-        tray.setTitle(` ${model.title}`);
+        tray.setTitle(model.barText ? ` ${model.barText}` : '');
         tray.setToolTip(model.title);
         tray.setContextMenu(Menu.buildFromTemplate(template(model.items, d.act)));
       } while (again);
