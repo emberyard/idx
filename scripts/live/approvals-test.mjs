@@ -234,6 +234,33 @@ try {
   const heldChat = await chat('bypass', '!cmd npm publish');
   await until('held request waits', async () => (await pending(heldChat)) === 1, 15000);
   check('IDX-742: a held Bypass request (npm publish) still waits while away', await hold('held publish stays', async () => (await pending(heldChat)) === 1, 7000) && !(await approvals()).entries.some((e) => e.sessionId === heldChat.id && e.outcome === 'away-chose'));
+  // IDX-1546: every question leaves one record row, whatever he did with it. Away answering is off and he is at the Mac.
+  await host.call('settings.set', { approvalAwayMinutes: 0 });
+  await presence({ idleMs: 0, locked: false, asleep: false, appFocused: true });
+  const record = async (s, permId) => (await host.call('session.messages', { id: s.id })).messages.filter((m) => m.id === `decision:${permId}`).flatMap((m) => m.parts);
+  const waiting = async (s) => (await host.call('session.messages', { id: s.id })).pendingPermissions?.[0];
+  const recChat = await chat('ask', '!ask');
+  await until('record: question waits', async () => (await pending(recChat)) === 1, 15000);
+  const q1 = await waiting(recChat);
+  await host.call('session.answerPermission', { id: recChat.id, permissionId: q1.id, decision: 'allow', answers: { 'Which test runner?': 'vitest (Recommended)' } });
+  const r1 = (await record(recChat, q1.id))[0];
+  check('IDX-1546: answered: one record "You answered: <option>", options with the chosen one marked, no internal tool name',
+    r1?.title === 'You answered: vitest (Recommended)' && r1.decision?.questions?.[0]?.options?.find((o) => o.label === 'vitest (Recommended)')?.chosen === true && !JSON.stringify(r1).includes('AskUserQuestion'), r1);
+  const sk = await chat('ask', '!ask');
+  await until('record: second question waits', async () => (await pending(sk)) === 1, 15000);
+  const q2 = await waiting(sk);
+  await host.call('session.answerPermission', { id: sk.id, permissionId: q2.id, decision: 'deny', message: "The user doesn't want to proceed with this tool use. The tool use was rejected (nothing ran or changed). To tell you how to proceed, the user said:\nJust pick the simplest" });
+  const r2 = (await record(sk, q2.id))[0];
+  check('IDX-1546: skipped with a note: "You skipped this question", the offered options and his words kept', r2?.title === 'You skipped this question' && r2.decision?.note === 'Just pick the simplest' && r2.decision?.questions?.[0]?.options?.length === 2, r2);
+  const ot = await chat('ask', '!ask');
+  await until('record: third question waits', async () => (await pending(ot)) === 1, 15000);
+  const q3 = await waiting(ot);
+  await host.call('session.answerPermission', { id: ot.id, permissionId: q3.id, decision: 'allow', answers: { 'Which test runner?': 'node:test' } });
+  const r3 = (await record(ot, q3.id))[0];
+  check('IDX-1546: Other with text: the typed words are the answer', r3?.title === 'You answered: node:test' && r3.decision?.questions?.[0]?.other === 'node:test', r3);
+  const reloaded = (await host.call('session.messages', { id: recChat.id })).messages.find((m) => m.id === `decision:${q1.id}`);
+  check('IDX-1546: the record is a stored row (a reload still has it)', reloaded?.parts?.[0]?.decision?.kind === 'question');
+  check('IDX-1546: away answer is the same row, with the chosen option marked', noteMsg?.parts?.[0]?.decision?.outcome === 'away' && noteMsg.parts[0].decision.questions?.[0]?.options?.find((o) => o.label === 'jest')?.chosen === true, noteMsg?.parts?.[0]);
   const asked = events().filter((e) => e.event === 'asked');
   check('the fake CLI saw judge-allowed answers only for safe/timeout cases (no sudo allowed)', !asked.some((e) => e.command.startsWith('sudo') && e.behavior === 'allow'), asked.map((e) => `${e.command}:${e.behavior}`));
 } catch (err) {

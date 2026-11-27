@@ -285,15 +285,33 @@ export function detectDetached(command: string, output = ''): DetachedJob[] {
   if (parts.some((p) => { const s = splitBackground(p); return [...s.background, s.rest].some((x) => /^wait\b/.test(x.trim())); })) return [];
   let dir: string | undefined;
   const pieces: { piece: string; dir: string | undefined }[] = [];
+  /** A background piece the same command ends itself (`kill %1`, `kill $!`, `kill $pid` after `pid=$!`): nothing is left running. */
+  const killed = new Set<number>();
+  const pidVars = new Set<string>();
   for (const p of parts) {
     const cd = /^cd\s+(.+)$/.exec(p.trim());
     if (cd) { const to = tokens(cd[1]!)[0]; if (to) dir = dir && !/^[/~]/.test(unquote(to)) ? `${dir}/${unquote(to)}` : unquote(to); continue; }
-    for (const piece of splitBackground(p).background) pieces.push({ piece, dir });
+    const split = splitBackground(p);
+    for (const piece of split.background) pieces.push({ piece, dir });
+    for (const x of [...split.background, split.rest]) {
+      const v = /^([A-Za-z_]\w*)=\$!$/.exec(x.trim());
+      if (v) pidVars.add(v[1]!);
+      const k = /^kill\b(.*)$/.exec(x.trim());
+      if (!k) continue;
+      for (const t of tokens(k[1]!).filter((w) => !w.startsWith('-'))) {
+        const job = /^%(\d+)$/.exec(t);
+        const ref = /^\$\{?([A-Za-z_]\w*)\}?$/.exec(t);
+        if (job) killed.add(Number(job[1]) - 1);
+        else if (t === '%%' || t === '%+' || t === '$!') killed.add(pieces.length - 1);
+        else if (ref && pidVars.has(ref[1]!)) killed.add(pieces.length - 1);
+      }
+    }
   }
   // A pid printed by the call: `echo $!` gives a bare number line; shells with job control print `[1] 123`.
   const pids = [...output.matchAll(/^\s*(?:\[\d+\]\s+)?(\d{2,7})\s*$/gm), ...output.matchAll(/\bpid[:= ]+(\d{2,7})\b/gi)].map((m) => Number(m[1]));
   const out: DetachedJob[] = [];
   pieces.forEach(({ piece, dir: at }, i) => {
+    if (killed.has(i)) return;
     const { words, redirects } = parseSimple(piece);
     if (words.length === 0 || /^sleep$/.test(words[0]!) && words.length <= 2) return;
     const log = [...redirects].reverse().find((r) => r.op !== '<' && r.target !== '/dev/null' && !/^&?\d+$/.test(r.target));

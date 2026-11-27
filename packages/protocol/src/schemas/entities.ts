@@ -907,6 +907,29 @@ export const NoticePart = z.object({
   /** IDX-739: "Stop asking for <label> in this project?" after enough Allows of one held kind in Bypass. `answer` once he chose. */
   /** IDX-742: IDX answered a question or plan for the person while they were away; `chose` is the option it picked (the row offers Change). */
   awayChoice: z.object({ chose: z.string().max(300) }).optional(),
+  /**
+   * IDX-1546: the record of a question, plan, form or approval once it is over: what was asked, what the person did, who and when.
+   * The title carries the one-line version; the fold opens to this. Built by the host from the stored request (`@idx/protocol/decision-record`).
+   */
+  decision: z.object({
+    kind: z.enum(['question', 'plan', 'form', 'approval']),
+    outcome: z.enum(['answered', 'skipped', 'away', 'allowed', 'denied', 'always', 'approved', 'kept_planning']),
+    who: z.enum(['mac', 'phone', 'agent', 'rule', 'away', 'none']),
+    /** The phone's name, or the words of the rule that answered. */
+    by: z.string().max(200).optional(),
+    at: Timestamp,
+    /** What was asked: the question text, the plan, the command, a form's message. */
+    asked: z.string().max(4000),
+    questions: z.array(z.object({
+      header: z.string().max(200).optional(),
+      question: z.string().max(2000),
+      multiSelect: z.boolean(),
+      options: z.array(z.object({ label: z.string().max(300), description: z.string().max(600).optional(), chosen: z.boolean() })).max(20),
+      /** What the person typed instead of an option. */
+      other: z.string().max(2000).optional(),
+    })).max(10).optional(),
+    note: z.string().max(2000).optional(),
+  }).optional(),
   /** ticket 824: what a Bypass chat's request was for: the whole command, the verdict and the rule the app already recorded. */
   approval: z.object({ command: z.string().max(4000), level: z.enum(['safe', 'caution', 'serious']), reason: z.string().max(500), ruleId: z.string().max(100).optional() }).optional(),
   /** IDX-916: the request ran in Bypass with something risky in it (the person was told): its kinds and how to undo it, when that is possible. */

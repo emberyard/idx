@@ -112,6 +112,7 @@
     "./config-layered-defaults": { "@idx/source": "./src/config-layered-defaults.ts", "types": "./dist/config-layered-defaults.d.ts", "default": "./dist/config-layered-defaults.js" },
     "./layered-defaults": { "@idx/source": "./src/layered-defaults.ts", "types": "./dist/layered-defaults.d.ts", "default": "./dist/layered-defaults.js" },
     "./config-correct-course": { "@idx/source": "./src/config-correct-course.ts", "types": "./dist/config-correct-course.d.ts", "default": "./dist/config-correct-course.js" },
+    "./decision-record": { "@idx/source": "./src/decision-record.ts", "types": "./dist/decision-record.d.ts", "default": "./dist/decision-record.js" },
     "./config-away": { "@idx/source": "./src/config-away.ts", "types": "./dist/config-away.d.ts", "default": "./dist/config-away.js" },
     "./replay-repair": { "@idx/source": "./src/replay-repair.ts", "types": "./dist/replay-repair.d.ts", "default": "./dist/replay-repair.js" },
     "./bypass-policy": { "@idx/source": "./src/bypass-policy.ts", "types": "./dist/bypass-policy.d.ts", "default": "./dist/bypass-policy.js" },
