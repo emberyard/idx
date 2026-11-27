@@ -233,6 +233,8 @@ export function PanesFollowChat() {
     const was = prev.current;
     prev.current = key;
     if (was === key || key === null) return;
+    // A draft has no chat, so its panes are kept per project: a switch between two drafts keeps the window's panel as the person left it (open stays open, closed stays closed).
+    if (was !== null && was.startsWith('project:') && key.startsWith('project:')) return;
     const l = usePaneStore.getState().get(key);
     // A layout of Opened alone, with nothing opened in it, is no panes at all: the chat comes back without an empty column.
     const chatId = key.startsWith('chat:') ? key.slice(5) : null;

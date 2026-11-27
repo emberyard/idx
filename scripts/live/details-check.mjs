@@ -98,6 +98,7 @@ try {
   run = await launch(DIR, PORTS);
   let host = await hostRpc(DIR);
   const proj = await host.call('project.createSandbox', { asProject: true, name: 'details check' });
+  const proj2 = await host.call('project.createSandbox', { asProject: true, name: 'details check two' });
   host.close();
   await run.close();
   run = undefined;
@@ -491,6 +492,27 @@ try {
   const roomForTwo = cols.main && cols.main.w >= 1280;
   check('6 chat columns beside the panel (3840 wide): as many columns as fit, every one inside the chat area and none under the panel', cols.logs.length >= (roomForTwo ? 2 : 1) && cols.logs.every((l) => cols.aside && l.r <= cols.aside.l + 1) && !cols.overflow, { cols, dbg });
   await M.eval(`__idxTest.actions.closeColumn?.()`);
+
+  // IDX-1544: on a New chat draft, changing the project never opens, closes or flickers the Details panel: it stays as the person left it.
+  step('draft project switch');
+  await setBounds(1440, 960);
+  await openAllProjects(M);
+  await liveNav.newChat(M, proj.id);
+  const panelWrites = `window.__panelWrites`;
+  await M.eval(`(() => { window.__panelWrites = []; const t = window.__idxTest; if (window.__panelUnsub) window.__panelUnsub(); window.__panelUnsub = t.subscribe((s, p) => { if (s.rightPanel !== p.rightPanel) window.__panelWrites.push(s.rightPanel.open + '/' + s.rightPanel.tab); }); })()`);
+  for (const want of [true, false]) {
+    await M.eval(want ? `__idxTest.actions.openPanel('info')` : `__idxTest.actions.closePanel()`);
+    await sleep(600);
+    await M.eval(`${panelWrites}.length = 0`);
+    const seen = [];
+    for (const id of [proj2.id, proj.id]) {
+      await liveNav.newChat(M, id);
+      await sleep(500);
+      seen.push(await M.eval(`__idxTest.getState().rightPanel.open`));
+    }
+    const writes = await M.eval(`${panelWrites}.slice()`);
+    check(`13 IDX-1544 a New chat draft keeps Details ${want ? 'open' : 'closed'} when the project changes (no open, close or flicker write)`, writes.length === 0 && seen.every((o) => o === want), { want, seen, writes });
+  }
 
   const guard = await run.screenGuard();
   check('screen guard: nothing reached the real screen', guard.dialogs.length === 0 && guard.visible.length === 0, guard);
