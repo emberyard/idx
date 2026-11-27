@@ -1,4 +1,4 @@
-import { AGENT_CHOICE_LABEL, AGENT_RUNS, BACKGROUND_WORK, agentAccountName, CHAT_AGENTS, CHAT_INFO, CLI_MARK, COMPOSER, CONTEXT_MAP, LIMIT_VIEW, MCP, USAGE_STRIP, type AgentChoice } from '#config';
+import { AGENT_CHOICE_LABEL, AGENT_RUNS, BACKGROUND_WORK, agentAccountName, CHAT_AGENTS, CHAT_INFO, CLI_MARK, COMPOSER, CONTEXT_MAP, LIMIT_REACHED, LIMIT_VIEW, MCP, USAGE_STRIP, type AgentChoice } from '#config';
 import { plainStop } from '../lib/plainError';
 import { CHAT_SURFACE, branchChipText } from '@idx/protocol/config-chatstd';
 import { BrandIcon } from '../ui/BrandIcon';
@@ -15,6 +15,7 @@ import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
 import { useBranchBadge, shortBranch, isOwnCopyBranch } from '../chat/branchBadge';
 import { copyText } from '../lib/clipboard';
 import { contextUpdating, latestContext, latestLimit } from '../chat/timeline';
+import { useChatLimit } from '../accounts/limit';
 import { detailsMemory } from '../details/detailsMemory';
 import { allCalls, chatFiles, editedPath } from '../details/itemKinds';
 import { useChatTimeline } from '../details/useChatItems';
@@ -136,7 +137,8 @@ function StatusBlock({ sessionId }: { sessionId: string }) {
   const status = useIdx((s) => s.sessions[sessionId]?.status);
   const lastError = useIdx((s) => s.sessions[sessionId]?.lastError);
   const limit = useIdx((s) => latestLimit(s.messages[sessionId] ?? EMPTY_MESSAGES));
-  const now = useNow(limit?.resetsAt ? USAGE_STRIP.tickMs : 0);
+  // The one limit rule (accounts/limit.ts): a refusal ends at its reset, on a newer reading with room, or on a later real reply.
+  const { reach, now } = useChatLimit(sessionId);
   const items = useChatTimeline(sessionId);
   // ticket 1399: agents and jobs this chat started on its own; while any runs, an idle chat never reads Ready.
   const ownAgents = useChatAgents(sessionId);
@@ -149,10 +151,12 @@ function StatusBlock({ sessionId }: { sessionId: string }) {
     return typeof said === 'string' && said.trim() !== '' ? said.trim() : liveStepText(call.call);
   }, [items]);
   // "Limit reached" is said only when the limit IS reached (the agent refused); a warning that it is near belongs to the Limits block, in amber.
-  const limitOn = limit !== null && limitIsReached(limit) && (limit.resetsAt === undefined || limit.resetsAt > now);
+  const limitOn = reach !== null;
+  const limitTitle = limit !== null && limitIsReached(limit) ? limit.title : LIMIT_REACHED.copy.title(reach?.name ?? '', null);
+  const limitResets = reach?.resetsAt ?? limit?.resetsAt;
   const c = CHAT_INFO.status;
   const view = asks > 0 ? { word: c.needsYou, text: CHAT_INFO.waiting.you(asks), tone: 'attn' as const, calm: false }
-    : limitOn && limit ? { word: c.limit, text: limit.resetsAt ? `${limit.title} \u00b7 ${CHAT_INFO.limits.resets(resetText(limit.resetsAt, now) ?? '')}` : limit.title, tone: 'attn' as const, calm: false }
+    : limitOn ? { word: c.limit, text: limitResets ? `${limitTitle} \u00b7 ${CHAT_INFO.limits.resets(resetText(limitResets, now) ?? '')}` : limitTitle, tone: 'attn' as const, calm: false }
     : status === 'error' ? { word: c.failed, text: plainStop(lastError) || CHAT_INFO.waiting.error, tone: 'danger' as const, calm: false }
     : status === 'working' ? { word: c.working, text: step ?? c.workingNoStep, tone: 'none' as const, calm: true }
     : agentsRunning > 0 ? { word: CHAT_AGENTS.copy.count(agentsRunning), text: CHAT_AGENTS.copy.countText, tone: 'none' as const, calm: false }
