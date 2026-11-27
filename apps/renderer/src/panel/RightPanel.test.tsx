@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PANES } from '#config';
 import { usePaneStore } from '../panes/paneStore';
 import { parseLayout } from '../panes/paneLayout';
@@ -352,6 +352,27 @@ it('owner 21 Nov: panes belong to a chat; switching chats shows that chat\'s own
   act(() => store.setState({ activeSessionByProject: { p1: 'a' } }));
   expect(store.getState().rightPanel).toMatchObject({ open: true, tab: 'browser' });
   expect(usePaneStore.getState().get('chat:a').columns.flatMap((c) => c.stacks.flatMap((s) => s.tabs))).toEqual(['browser']);
+});
+
+// A draft has no chat, so its panes are kept per project: changing the project on a draft used to read the other project's layout and open or close the panel.
+describe.each([
+  ['open', true, { 'project:p1': parseLayout({ columns: [{ id: 'c', size: 1, stacks: [stack('s', ['browser'])] }] }) }],
+  ['closed', false, { 'project:p2': parseLayout({ columns: [{ id: 'c', size: 1, stacks: [stack('s', ['browser'])] }] }), }],
+] as const)('a draft: changing the project with the panel %s', (_name, wasOpen, layouts) => {
+  it('never writes the panel state (no open, close or flicker) and keeps what the person chose', () => {
+    usePaneStore.setState({ byChat: { ...layouts }, hidden: { 'project:p2': true } });
+    const state = {
+      activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1' }), p2: makeProject({ id: 'p2' }) },
+      rightPanel: { open: wasOpen, tab: 'browser' as const },
+    };
+    const { store } = renderWithIdx(<><PanesFollowChat /><RightPanel views={{ browser: <p>browser view</p>, info: <p>details view</p> }} /></>, { state });
+    const writes: string[] = [];
+    store.subscribe((s, prev) => { if (s.rightPanel !== prev.rightPanel) writes.push(`${s.rightPanel.open}/${s.rightPanel.tab}`); });
+    act(() => store.setState({ activeProjectId: 'p2' }));
+    act(() => store.setState({ activeProjectId: 'p1' }));
+    expect(writes).toEqual([]);
+    expect(store.getState().rightPanel.open).toBe(wasOpen);
+  });
 });
 
 // ticket 1274 (real-app sweep 16): an empty Opened pane, restored from an older window, took a column and squeezed the chat.
