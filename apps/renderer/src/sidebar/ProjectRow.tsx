@@ -19,7 +19,7 @@ import { usePrefs } from '../theme/prefs';
 import { ModeBadge, projectMarkKind, RestAge, RowMark, rowWhenLine } from './marks';
 import { itemShown } from './layout';
 import { glyphFor } from './status';
-import { ICON_SLOT, ROW_NESTED } from './geometry';
+import { ICON_SLOT, ROW_EMPTY, ROW_NESTED } from './geometry';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { useHostSettings } from '../settings/row';
 import { modeBadge } from './rowDetail';
@@ -226,7 +226,7 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
             renderRow={(x) => <SessionRow key={x.id} session={x} now={now} nested active={active && activeSession === x.id} onSelect={() => void actions.openChat(project.id, x.id)} />} />
           {chats.length === 0 && triesFor(project.id).length === 0 ? (
             <Row variant="list" size="sm" title={SIDEBAR_NAV.copy.noChatsNewChat} leading={<span aria-hidden />}
-              onClick={newChat.run} controlProps={{ className: ROW_NESTED, 'data-new-chat-in': project.id, 'aria-label': newChat.label, 'aria-description': SIDEBAR_NAV.copy.newChatIn(placeNoun(project)) }} />
+              onClick={newChat.run} controlProps={{ className: cn(ROW_NESTED, ROW_EMPTY), 'data-new-chat-in': project.id, 'aria-label': newChat.label, 'aria-description': SIDEBAR_NAV.copy.newChatIn(placeNoun(project)) }} />
           ) : null}
         </div>
       ) : null}

@@ -20,6 +20,8 @@ export const SECTION_HEAD = 'h-control-sm min-h-0 gap-2 overflow-hidden pl-2 tex
  * ticket 1164 (K2), ticket 1192: indent the row's main control only (pass this as `controlProps.className`).
  * Margin, not padding: the selected fill starts after the tree guide. `max-w` keeps the margin inside the row.
  */
+/** The "No chats yet. New chat" line under an empty project: a secondary line, quieter than a real chat row, brightening only on hover or keyboard focus. */
+export const ROW_EMPTY = '[&_[data-row-title]]:text-sidebar-subtle-foreground hover:[&_[data-row-title]]:text-sidebar-foreground focus-visible:[&_[data-row-title]]:text-sidebar-foreground';
 export const ROW_NESTED = 'ms-(--spacing-tree-indent) max-w-[calc(100%-var(--spacing-tree-indent))]';
 /** The same indent for content that is not the row control (smart tags under the row). */
 export const ROW_NESTED_PAD = 'ps-(--spacing-tree-indent)';

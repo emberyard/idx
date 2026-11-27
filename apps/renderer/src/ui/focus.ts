@@ -72,9 +72,17 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active: boolean
  * any pointer press; styles.css hides the ring on text fields while it is absent. A field you click into shows its caret and border, not the ring.
  */
 export const FOCUS_KBD_ATTR = 'data-focus-kbd';
+const FOCUS_MOVING_KEYS: ReadonlySet<string> = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown']);
 export function installFocusModality(doc: Document = document): () => void {
   const root = doc.documentElement;
-  const onKey = (e: KeyboardEvent) => { if (e.key === 'Tab') root.setAttribute(FOCUS_KBD_ATTR, ''); };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Tab') { root.setAttribute(FOCUS_KBD_ATTR, ''); return; }
+    // Keys that move focus along a list (arrows, Home, End, paging) count as the keyboard too, except inside a text field, where they move the caret.
+    if (!FOCUS_MOVING_KEYS.has(e.key)) return;
+    const t = e.target;
+    if (t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    root.setAttribute(FOCUS_KBD_ATTR, '');
+  };
   const onPointer = () => root.removeAttribute(FOCUS_KBD_ATTR);
   doc.addEventListener('keydown', onKey, true);
   doc.addEventListener('pointerdown', onPointer, true);
