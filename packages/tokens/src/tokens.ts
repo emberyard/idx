@@ -155,8 +155,13 @@ const chartSeries = (l: number, c: number) => Object.fromEntries(CHART_HUES.map(
  * The context bar's five data colours (Details ▸ Context): messages, memory and instructions, tool servers, built-in tools, everything else.
  * They colour that one bar and its rows and nothing else, so they are tokens of their own, not the accent, not a status colour and not a series.
  */
+/**
+ * Hues of the context bar's kinds. None may sit in the red or amber band (hue 10 to 95: danger is 22, attn is 57 to 72), because a kind of
+ * context is not a state: colour must never mean "warning" on one meter and "kind of content" on the next (IDX-1541).
+ */
+export const CONTEXT_HUES = { messages: 255, memory: 210, servers: 155, tools: 120 } as const;
 const contextSeries = (l: number, c: number) => ({
-  'context-messages': oklch(l, c, 255), 'context-memory': oklch(l, c, 48), 'context-servers': oklch(l, c, 160), 'context-tools': oklch(l + 0.04, c, 72),
+  'context-messages': oklch(l, c, CONTEXT_HUES.messages), 'context-memory': oklch(l, c, CONTEXT_HUES.memory), 'context-servers': oklch(l, c, CONTEXT_HUES.servers), 'context-tools': oklch(l + 0.04, c, CONTEXT_HUES.tools),
 });
 const cliAccents = (l: number, c: number) => Object.fromEntries(Object.entries(CLI_MARK_HUES).map(([k, h]) => [`cli-${k}`, oklch(l, c, h)])) as Record<`cli-${keyof typeof CLI_MARK_HUES}`, string>;
 
