@@ -17,7 +17,7 @@ import { RowActions } from './RowActions';
 import { PROJECT_CHATS, PROJECT_CHATS_NESTED, ProjectMarks } from './ProjectRow';
 import { ChatListTail, useProjectChatList } from './ChatListTail';
 import { StartedElsewhereRow } from './StartedElsewhereRow';
-import { ROW_NESTED } from './geometry';
+import { ROW_EMPTY, ROW_NESTED } from './geometry';
 import { SessionRow } from './SessionRow';
 import { notPinned } from './waitingOnce';
 import { nestedUnder, useNestRev, workersUnder } from './nest';
@@ -119,7 +119,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
         {/* ticket 790: the text row only when the project has no chats. With chats, the header + is the same action. */}
         {chats.length === 0 && activeSession === null && triesFor(projectId).length === 0 ? (
           <Row variant="list" size="sm" title={SIDEBAR_NAV.copy.noChatsNewChat} leading={<Plus aria-hidden />}
-            onClick={() => void actions.newChatInProject(projectId)} controlProps={{ ...(tree ? { className: ROW_NESTED } : {}), 'data-new-chat-in': projectId, 'aria-label': SIDEBAR_NAV.copy.newChatNamed(name), 'aria-description': newChatTitle }} />
+            onClick={() => void actions.newChatInProject(projectId)} controlProps={{ className: cn(tree && ROW_NESTED, ROW_EMPTY), 'data-new-chat-in': projectId, 'aria-label': SIDEBAR_NAV.copy.newChatNamed(name), 'aria-description': newChatTitle }} />
         ) : null}
       </div>}
     </section>
