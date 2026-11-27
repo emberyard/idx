@@ -583,15 +583,26 @@ describe('IDX-660 command card', () => {
 describe('request card context and borders', () => {
   const withPreview = makePermission({ id: 'qp', sessionId: 's1', tool: 'AskUserQuestion', isQuestion: true, input: { questions: [{ question: 'Send both?', header: 'Send', multiSelect: false,
     options: [{ label: 'Send both', description: '', preview: 'Subject: Support ticket\nBody line' }, { label: 'Ticket only', description: '', preview: 'Subject: Only the ticket' }, { label: 'Change wording', description: '' }] }] } });
-  it('shows the preview of the option pointed at, read-only, and none when the option has none', async () => {
+  it('shows a preview with no hover (the Recommended option first), then the option pointed at; one without a preview says so', async () => {
     const { user } = renderWithIdx(<PermissionCard permission={withPreview} active />);
     const box = () => document.querySelector<HTMLElement>('[data-option-preview]');
     expect(box()).toHaveTextContent('Subject: Support ticket');
+    expect(box()?.tagName).toBe('PRE');
     await user.hover(document.querySelector('[data-option="Ticket only"]')!);
     expect(box()).toHaveTextContent('Subject: Only the ticket');
-    expect(box()?.tagName).toBe('PRE');
     await user.hover(document.querySelector('[data-option="Change wording"]')!);
     expect(box()).toBeNull();
+    expect(document.querySelector('[data-option-preview-none]')).not.toBeNull();
+  });
+  it('the answer buttons sit in the footer, outside the scrolling middle', () => {
+    renderWithIdx(<PermissionCard permission={withPreview} active />);
+    const body = document.querySelector<HTMLElement>('[data-card-body]')!;
+    const footer = document.querySelector<HTMLElement>('[data-card-footer]')!;
+    expect(body.className).toContain('overflow-y-auto');
+    expect(footer.contains(screen.getByRole('button', { name: 'Submit answer' }))).toBe(true);
+    expect(footer.contains(screen.getByTestId('question-skip'))).toBe(true);
+    expect(body.contains(screen.getByRole('button', { name: 'Submit answer' }))).toBe(false);
+    expect(footer.closest('[data-card-body]')).toBeNull();
   });
   it('a question without previews draws no preview box', () => {
     renderWithIdx(<PermissionCard permission={makePermission({ id: 'qn', sessionId: 's1', tool: 'AskUserQuestion', isQuestion: true, input: { questions: [{ question: 'Which?', header: 'h', multiSelect: false, options: [{ label: 'A', description: '' }, { label: 'B', description: '' }] }] } })} active />);
@@ -605,7 +616,8 @@ describe('request card context and borders', () => {
     const ch = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(400);
     renderWithIdx(<div style={{ overflowY: 'auto', height: 400 }}><PermissionCard permission={withPreview} active /></div>);
     const card = document.querySelector<HTMLElement>('[data-permission-card]')!;
-    expect(card.style.getPropertyValue('--card-max')).toBe(`${Math.floor(400 * 0.55)}px`);
+    // 55% of 400 is 220, under the 300 px floor: the floor wins.
+    expect(card.style.getPropertyValue('--card-max')).toBe('300px');
     expect(card.querySelector('[data-card-body]')?.className).toContain('overflow-y-auto');
     expect(calls).toEqual([{ block: 'end' }]);
     raf.mockRestore();
