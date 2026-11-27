@@ -50,6 +50,7 @@ export const LAB_HOMES = {
   'desktop.browser': 'phone',
   'phone.voice-notes': 'phone',
   'phone.keep-awake': 'phone',
+  'claude.code-mode': 'profiles',
 } as const;
 export type LabHomeId = keyof typeof LAB_HOMES;
 export type LabHome = (typeof LAB_HOMES)[LabHomeId];
@@ -156,6 +157,7 @@ export const CAPABILITIES: readonly Capability[] = [
   { id: 'away-address', name: 'Away address', line: 'A saved address lets you reach this Mac from elsewhere. You type it yourself.', group: 'needs', control: { kind: 'phone', field: 'away' }, defaultOn: false, reason: 'An address off this Mac needs one explicit yes.', show: show('phone') },
   { id: 'browser-chat', name: 'Browser chat', line: 'A chat page on the phone address. It stays off until you turn it on.', group: 'needs', control: { kind: 'lab', labId: 'desktop.browser' }, defaultOn: false, reason: 'The page is served on the phone address.', show: show('phone') },
   { id: 'phone-keep-awake', name: 'Keep the Mac awake for the phone', line: 'On the power adapter the Mac stays awake so the phone can reach it.', group: 'needs', control: { kind: 'lab', labId: 'phone.keep-awake' }, defaultOn: false, reason: 'It keeps the Mac awake while nothing is working.', show: show('phone') },
+  { id: 'claude-code-mode', name: 'Code Mode (experimental, Claude Code)', line: 'Claude terminal chats start in its experimental Code Mode.', group: 'needs', control: { kind: 'lab', labId: 'claude.code-mode' }, defaultOn: false, reason: 'It is experimental and Claude Code may change or remove it.', show: show('profiles') },
   { id: 'codex', agent: 'codex', name: 'Codex as an agent', line: 'Codex is in the agent picker, and you approve each change it makes.', group: 'agents', control: { kind: 'lab', labId: 'agents.codex' }, defaultOn: true, show: show('profiles') },
 ];
 

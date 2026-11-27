@@ -48,8 +48,9 @@ describe('SessionService.pauseForHandoff: Code Mode (IDX-1540)', () => {
       drivers: { claude: (id) => new PausableFake(id, { now: env.deps.now }) },
     });
     const s = await sessions.create({ projectId: projects.create({ path: env.root }).id, kind: 'claude' });
-    await sessions.stop(s.id);
-    sessions.update(s.id, { providerSessionId: undefined });
+    const priv = sessions as unknown as { stop(id: string): Promise<void>; update(id: string, p: object): void };
+    await priv.stop(s.id);
+    priv.update(s.id, { providerSessionId: undefined });
     return { id: s.id, gate };
   };
   it('a new terminal chat with the switch on is marked, and the mark survives the switch going Off', async () => {

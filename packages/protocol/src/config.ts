@@ -16418,6 +16418,7 @@ export const LABS = {
       'chats.memory-vectors': 'Re-ranks project-memory search with a small local hash.',
       'desktop.browser': 'Opens a chat page in a browser on the phone address.',
       'phone.keep-awake': 'Keeps the Mac awake on the power adapter so the phone can reach it.',
+      'claude.code-mode': 'Starts Claude terminal chats in Claude Code\'s experimental Code Mode.',
     } as Readonly<Record<string, string>>,
     empty: 'No Labs features yet. A feature that needs a switch appears here in the release that adds it.',
     /** IDX-1440: Labs lists every switch; one that also sits on the page it changes is grouped under that page's name. */
