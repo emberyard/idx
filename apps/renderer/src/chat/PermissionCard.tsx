@@ -295,7 +295,7 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
                 const text = shown?.preview;
                 return text ? (
                   <pre data-option-preview={shown!.label} tabIndex={0} aria-label={APPROVAL_CARD.copy.previewLabel(shown!.label)}
-                    className="code-well mt-2 whitespace-pre-wrap break-words rounded-md border border-border bg-background px-3 py-2 font-mono text-xs text-foreground focus-ring">{text}</pre>
+                    className="code-well mt-2 whitespace-pre-wrap break-words rounded-md border border-border bg-background px-3 py-2 type-code text-foreground focus-ring">{text}</pre>
                 ) : null;
               })()}
             </fieldset>
