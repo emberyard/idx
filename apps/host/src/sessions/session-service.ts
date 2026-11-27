@@ -108,7 +108,7 @@ import type { UsageLedger } from '../usage/usage-ledger.js';
 import { scheduledJobs } from '@idx/protocol/scheduled';
 import type { MemoryDelivery } from '@idx/protocol/app-memory';
 import { copyWanted } from '@idx/protocol/config-worktree';
-import { AGENT_PRESENCE, AGENT_CHOICE_LABEL, SMART_TITLES, ENV_PHONE_DEFAULT_OFF, APPROVALS, CLI_BRIDGE, BACKGROUND_JOBS, TASK_ENDS, SCHEDULED_WORK, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, RESTART_RESUME, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
+import { CODE_MODE, AGENT_PRESENCE, AGENT_CHOICE_LABEL, SMART_TITLES, ENV_PHONE_DEFAULT_OFF, APPROVALS, CLI_BRIDGE, BACKGROUND_JOBS, TASK_ENDS, SCHEDULED_WORK, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, RESTART_RESUME, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 
 /** IDX-625: where a chat works. `host` is a value now so a later remote host is data, not a rewrite. */
@@ -394,6 +394,8 @@ export interface HandoffTarget {
   effort?: string | undefined;
   /** ticket 476: a fresh Cursor terminal chat starts on this model (`--model`). */
   cursorModel?: string | undefined;
+  /** IDX-1540: this Claude conversation runs in Code Mode, so the terminal sets it (new chat with the Labs switch on, or a stored yes). */
+  codeMode?: boolean | undefined;
 }
 
 const isClaudeDriver = (d: SessionDriver): d is ClaudeSessionDriver =>
@@ -2867,7 +2869,21 @@ export class SessionService {
     return this.update(id, { providerSessionId });
   }
 
+  /** IDX-1540: only a Claude terminal chat. A conversation remembered as Code Mode stays so; a new one joins when the switch is on. */
   private async pauseForHandoffOnce(id: string): Promise<HandoffTarget> {
+    const t = await this.pauseForHandoffBase(id);
+    if (this.get(id).kind !== 'claude') return t;
+    const key = CODE_MODE.chatKey(id);
+    const row = this.deps.db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined;
+    let codeMode = row?.value === 'true';
+    if (!codeMode && t.fresh === true && this.deps.labs?.allows(CODE_MODE.labId, { projectId: this.get(id).projectId }) === true) {
+      codeMode = true;
+      this.deps.db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, 'true');
+    }
+    return codeMode ? { ...t, codeMode } : t;
+  }
+
+  private async pauseForHandoffBase(id: string): Promise<HandoffTarget> {
     const session = this.get(id);
     if (session.kind === 'gemini') return this.stopForGeminiTerminal(id);
     if (session.kind === 'grok' || session.kind === 'cursor' || session.kind === 'kimi' || session.kind === 'opencode' || session.kind === 'codex') return this.stopForAcpTerminal(id, session.kind);

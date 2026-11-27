@@ -384,6 +384,31 @@ describe('TerminalService persistence (IDX-69)', () => {
   })
 })
 
+describe('IDX-1540 Code Mode in a Claude terminal tab', () => {
+  const on = "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE='1' command claude"
+  const newStore = () => new TerminalStore(join(mkTmp('idx-term-store-'), 'terminals'), { maxChars: 100_000, maxAgeMs: 1e12, maxEntries: 50 })
+  it('switch on: the new tab sets the variable and keeps it in its stored launch; Resume sets it with the switch Off', async () => {
+    const store = newStore()
+    let sw = true
+    const svc = make({ store, codeMode: () => sw })
+    await svc.open({ ...params, launch: { type: 'claude' } }, { persist: true })
+    await vi.waitFor(() => expect(last().written.join('')).toContain(`${on}\r`))
+    await vi.waitFor(() => expect(store.load('t1', clock)?.launch).toEqual({ type: 'claude', codeMode: true }))
+    sw = false
+    FakePty.reset()
+    const svc2 = make({ store, codeMode: () => sw })
+    await svc2.open({ ...params, restore: true, launch: { type: 'claude' } }, { persist: true })
+    expect(await svc2.rerun('t1')).toBe(true)
+    await vi.waitFor(() => expect(last().written.join('')).toContain(`${on}\r`))
+  })
+  it('switch off: no variable', async () => {
+    const svc = make({ codeMode: () => false })
+    await svc.open({ ...params, launch: { type: 'claude' } })
+    await vi.waitFor(() => expect(last().written.join('')).toContain('command claude\r'))
+    expect(last().written.join('')).not.toContain('CODE_MODE')
+  })
+})
+
 describe('IDX-116 hooks for the claude a tab runs', () => {
   const hooks = () => {
     const calls: string[] = []

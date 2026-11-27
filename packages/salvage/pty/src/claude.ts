@@ -15,6 +15,8 @@ export interface ClaudeLaunchOptions {
   effort?: string | undefined
   /** IDX-287: `--mcp-config <file>` (the user's MCP servers shared into an added account). */
   mcpConfig?: string | undefined
+  /** Variables for this one launch, as `NAME=value` in front of the command. Names are plain identifiers; values are quoted. */
+  env?: Readonly<Record<string, string>> | undefined
 }
 
 /**
@@ -23,7 +25,12 @@ export interface ClaudeLaunchOptions {
  * Profile env is applied to the PTY env, not inlined here.
  */
 export function buildClaudeLaunchCommand(o: ClaudeLaunchOptions = {}): string {
-  const parts = ['command', 'claude']
+  const parts: string[] = []
+  for (const [k, v] of Object.entries(o.env ?? {})) {
+    if (!/^[A-Z][A-Z0-9_]*$/.test(k)) throw new Error(`unsafe variable name: ${k}`)
+    parts.push(`${k}=${shellQuote(v)}`)
+  }
+  parts.push('command', 'claude')
   if (o.settingsPath !== undefined) parts.push('--settings', shellQuote(o.settingsPath))
   if (o.resumeId !== undefined) {
     if (!SAFE_ID.test(o.resumeId)) throw new Error(`unsafe session id: ${o.resumeId}`)
