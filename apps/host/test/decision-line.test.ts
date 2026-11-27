@@ -21,6 +21,6 @@ describe('IDX-1183: every decision a person made is a quiet line in the transcri
     const lines = notices(s.id);
     expect(lines.map((l) => l.title)).toEqual(['Allowed by you from your Mac: pnpm test --filter cart', "Denied by you from Rahul's iPhone through Tailscale: rm -rf build"]);
     expect(lines[0]!.detail).toBeUndefined(); // IDX-1546: the time lives in the record, never as a raw string
-    expect(typeof env.sessions.messages(s.id).messages.flatMap((m) => m.parts).find((p) => p.type === 'notice' && p.decision)?.['decision']?.at).toBe('number');
+    expect(typeof (env.sessions.messages(s.id).messages.flatMap((m) => m.parts).find((p) => p.type === 'notice' && p.decision) as { decision?: { at?: number } } | undefined)?.decision?.at).toBe('number');
   });
 });

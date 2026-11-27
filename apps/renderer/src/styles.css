@@ -209,7 +209,7 @@
 html:not([data-focus-kbd]) :is(input, textarea, [contenteditable='true']):focus-visible { outline: none; box-shadow: none; }
 /* A request card takes focus by script when nothing else has it: no ring then (the amber rail is its edge). Tab into it and the ring shows. */
 html:not([data-focus-kbd]) :is([data-permission-card], [data-ship-card]):focus-visible { outline: none; }
-/* IDX-1546: a fold row in the thread (a notice, a record, a work row) takes focus when it is clicked; the ring is for the keyboard only, like the card above. */
+/* A fold row in the thread (a notice, a record, a work row) takes focus when it is clicked; the ring is for the keyboard only, like the card above. */
 @media not (forced-colors: active) { html:not([data-focus-kbd]) [data-transcript-scroller] :is(button, [role='button']):focus-visible { outline: none; } }
 /* Keyboard focus keeps the same 2 px ring. This rule sits after the suppressor so it wins for a real Tab, in the app and in the lab. */
 html[data-focus-kbd] :is(input, textarea, [contenteditable='true']).focus-ring:focus-visible,

@@ -14,7 +14,7 @@ type WithDecision = NoticePart & { decision: NonNullable<NoticePart['decision']>
 const GOOD = new Set(['answered', 'away', 'allowed', 'always', 'approved']);
 
 /**
- * IDX-1546: the one calm row every question, plan, form and approval leaves in the thread, for every outcome (answered, skipped, closed, allowed,
+ * The one calm row every question, plan, form and approval leaves in the thread, for every outcome (answered, skipped, closed, allowed,
  * denied, answered for the person while away). The title says what happened; the fold opens to what was asked, what was on offer, what was
  * chosen, the person's note, and who decided and when. Reads only the stored record; every word is in `DECISION_RECORD`.
  */

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { NoticePart } from '@idx/protocol/schemas';
@@ -67,9 +69,8 @@ describe('IDX-1546: the record row', () => {
 });
 
 describe('IDX-1546: the focus ring on thread fold rows is for the keyboard only', () => {
-  it('the stylesheet hides it in the transcript unless the keyboard moved focus', async () => {
-    const { readFileSync } = await import('node:fs');
-    const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  it('the stylesheet hides it in the transcript unless the keyboard moved focus', () => {
+    const css = readFileSync(join(process.cwd(), 'src/styles.css'), 'utf8');
     expect(css).toMatch(/html:not\(\[data-focus-kbd\]\) \[data-transcript-scroller\] :is\(button, \[role='button'\]\):focus-visible \{ outline: none; \}/);
   });
 });
