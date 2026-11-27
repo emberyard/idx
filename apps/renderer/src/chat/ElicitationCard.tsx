@@ -174,7 +174,13 @@ function UrlCard({ permission, active, enter }: { permission: Permission; active
   };
   const rest = u.ok ? u.url.replace(u.host, '\u0000').split('\u0000') : [];
   return (
-    <CardShell label="Request to open a page" who={req.serverName} tone="warning" enter={enter} sessionId={permission.sessionId} icon={<ExternalLink aria-hidden className="size-icon" />} title={copy.cardTitleUrl}>
+    <CardShell label="Request to open a page" who={req.serverName} tone="warning" enter={enter} sessionId={permission.sessionId} icon={<ExternalLink aria-hidden className="size-icon" />} title={copy.cardTitleUrl} footer={
+        <Footer>
+          <Button ref={open} size="md" variant="primary" disabled={!u.ok} onClick={go}>{copy.openPage}</Button>
+          <Tooltip label={copy.declineHint}><Button size="md" variant="secondary" onClick={() => reply('decline')}>{copy.decline}</Button></Tooltip>
+          <Tooltip label={copy.laterHint}><Button size="sm" variant="quiet" onClick={() => reply('cancel')}>{copy.later}</Button></Tooltip>
+        </Footer>
+      }>
       {req.message ? <p data-elicitation-message className="mt-2 whitespace-pre-wrap wrap-anywhere text-sm text-foreground">{req.message}</p> : null}
       {u.ok ? (
         <div className="mt-2 flex flex-col gap-1">
@@ -187,11 +193,7 @@ function UrlCard({ permission, active, enter }: { permission: Permission; active
         </div>
       ) : <p role="alert" className="mt-2 text-sm text-danger-text">{copy.badUrl}</p>}
       <p className="mt-2 text-xs text-muted-foreground">{copy.urlConsent}</p>
-      <Footer>
-        <Button ref={open} size="md" variant="primary" disabled={!u.ok} onClick={go}>{copy.openPage}</Button>
-        <Tooltip label={copy.declineHint}><Button size="md" variant="secondary" onClick={() => reply('decline')}>{copy.decline}</Button></Tooltip>
-        <Tooltip label={copy.laterHint}><Button size="sm" variant="quiet" onClick={() => reply('cancel')}>{copy.later}</Button></Tooltip>
-      </Footer>
+      
     </CardShell>
   );
 }

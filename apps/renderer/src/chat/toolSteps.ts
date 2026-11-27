@@ -353,14 +353,14 @@ export function todos(input: unknown): TodoItem[] {
   return Array.isArray(t) ? t.map((x) => ({ content: str(x, 'content') ?? str(x, 'subject') ?? '', status: str(x, 'status') ?? 'pending' })) : [];
 }
 
-export interface Question { question: string; header: string; multiSelect: boolean; options: { label: string; description: string }[] }
+export interface Question { question: string; header: string; multiSelect: boolean; options: { label: string; description: string; /** The SDK's optional per-option preview (plain text: a mockup, a snippet, a draft). */ preview?: string }[] }
 /** AskUserQuestion input → questions (SDK: 1–4 questions, 2–4 options each; "Other" is added by the UI). */
 export function parseQuestions(input: unknown): Question[] {
   return questions(input).map((q) => ({
     question: str(q, 'question') ?? '',
     header: str(q, 'header') ?? '',
     multiSelect: q.multiSelect === true,
-    options: (Array.isArray(q.options) ? q.options : []).map((o) => ({ label: str(o, 'label') ?? '', description: str(o, 'description') ?? '' })),
+    options: (Array.isArray(q.options) ? q.options : []).map((o) => { const preview = str(o, 'preview'); return { label: str(o, 'label') ?? '', description: str(o, 'description') ?? '', ...(preview ? { preview } : {}) }; }),
   }));
 }
 
