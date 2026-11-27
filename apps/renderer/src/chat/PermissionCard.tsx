@@ -1,7 +1,7 @@
 import { PERMISSION_ANSWER, STOPPED_ASK } from '#config';
 import { APPROVAL_CARD, APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import { MessageCircleQuestion } from 'lucide-react';
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import type { Permission, PermissionAnswerExtra, PermissionDecision, PermissionMode } from '../host/rpc';
 import { useActions, useIdx } from '../store/context';
@@ -14,6 +14,7 @@ import { loadAnswerDraft, type Picked, questionDraftId, saveAnswerDraft } from '
 import { useStoppedChat } from './stoppedAsk';
 import { type RiskLevel } from './risk';
 import { focusCardIfIdle, guardKeyboard, refocusCard, useArmed } from './cardFocus';
+import { scrollParent } from './useHistoryPaging';
 import { ApprovalCard } from '../approval/ApprovalCard';
 import { useAgentName, AutoAllowNote, denyMessage, HeldLine, ReasonBox, RiskLine, StoppedNote, useCardKeys } from '../approval/parts';
 
@@ -51,17 +52,33 @@ export function CardShell({ label, tone, icon, title, enter, sessionId, risk, wh
   /** ticket 585: the judge's level; it picks the stripe instead of `tone`. */
   risk?: RiskLevel | undefined;
 }) {
+  const cardRef = useRef<HTMLDivElement>(null);
+  // The card sits at the end of the thread. It never takes more than a share of the thread's height (it scrolls inside), and when it appears
+  // the thread scrolls so the card's bottom edge is in view with the text it refers to above it.
+  useLayoutEffect(() => {
+    const el = cardRef.current;
+    const scroller = el ? scrollParent(el) : null;
+    if (!el || !scroller) return;
+    const fit = () => { if (scroller.clientHeight > 0) el.style.setProperty('--card-max', `${Math.floor(scroller.clientHeight * APPROVAL_CARD.maxShare)}px`); };
+    fit();
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
+    ro?.observe(scroller);
+    const raf = requestAnimationFrame(() => { if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'end' }); });
+    return () => { ro?.disconnect(); cancelAnimationFrame(raf); };
+  }, []);
   return (
-    <Card variant="raised" shape="transcript" role="group" aria-label={label} data-permission-card={sessionId} data-tone={tone} {...(risk ? { 'data-risk': risk } : {})}
-      data-stripe={risk ? STRIPE_OF[risk] : 'ask'} tabIndex={-1} className={cn('request-card pl-5 outline-none focus-ring', enter && 'animate-message-in')}>
-      <header className="flex min-w-0 flex-col gap-1">
-        <span data-kicker className="inline-flex min-w-0 items-center gap-1.5 group-label">
-          {who ? <><span className="min-w-0 truncate text-muted-foreground">{who}</span><span aria-hidden className="text-muted-foreground">·</span></> : null}
-          <span data-card-kind className="inline-flex items-center gap-1.5 text-attn-text [&_svg]:size-icon-sm">{icon}{label}</span>
-        </span>
-        <h3 data-headline className="section-title min-w-0">{title}</h3>
-      </header>
-      {children}
+    <Card ref={cardRef} variant="raised" shape="transcript" role="group" aria-label={label} data-permission-card={sessionId} data-tone={tone} {...(risk ? { 'data-risk': risk } : {})}
+      data-stripe={risk ? STRIPE_OF[risk] : 'ask'} tabIndex={-1} className={cn('request-card flex max-h-(--card-max) flex-col pl-5 outline-none focus-ring', enter && 'animate-message-in')}>
+      <div data-card-body className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <header className="flex min-w-0 flex-col gap-1">
+          <span data-kicker className="inline-flex min-w-0 items-center gap-1.5 group-label">
+            {who ? <><span className="min-w-0 truncate text-muted-foreground">{who}</span><span aria-hidden className="text-muted-foreground">·</span></> : null}
+            <span data-card-kind className="inline-flex items-center gap-1.5 text-attn-text [&_svg]:size-icon-sm">{icon}{label}</span>
+          </span>
+          <h3 data-headline className="section-title min-w-0">{title}</h3>
+        </header>
+        {children}
+      </div>
     </Card>
   );
 }
@@ -176,6 +193,8 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
   }, [permission.id, picks, qs.length]);
   const { stopped, resuming } = useStoppedChat(permission.sessionId);
   const [current, setCurrent] = useState(0);
+  // The option whose preview shows, per question: the one pointed at or focused last, else the chosen one.
+  const [looked, setLooked] = useState<Record<number, string>>({});
   const [reason, setReason] = useState(false);
   const otherRefs = useRef<(HTMLInputElement | null)[]>([]);
   const submitRef = useRef<HTMLButtonElement>(null);
@@ -241,7 +260,7 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
                   const chosen = p.labels.includes(o.label);
                   const cid = `${groupId}-${qi}-${oi}`;
                   return (
-                    <div key={o.label} data-option={o.label} className={cn('-mx-3 flex cursor-pointer items-start gap-2 rounded-md border px-3 py-1.5 type-ui transition-quick hover:bg-hover', chosen ? 'border-input bg-hover' : 'border-transparent')}>
+                    <div key={o.label} data-option={o.label} onMouseEnter={() => setLooked((l) => ({ ...l, [qi]: o.label }))} onFocus={() => setLooked((l) => ({ ...l, [qi]: o.label }))} className={cn('-mx-3 flex cursor-pointer items-start gap-2 rounded-md border px-3 py-1.5 type-ui transition-quick hover:bg-hover', chosen ? 'border-input bg-hover' : 'border-transparent')}>
                       {q.multiSelect
                         ? <Check className="-ml-1 mt-0.5" id={cid} checked={chosen} onChange={() => pick(qi, o.label)} />
                         : <Radio className="-ml-1 mt-0.5" id={cid} name={`${groupId}-${qi}`} checked={chosen} onChange={() => pick(qi, o.label)} />}
@@ -271,6 +290,14 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
                     className="min-w-0 flex-1" />
                 </div>
               </div>
+              {(() => {
+                const shown = q.options.find((o) => o.label === (looked[qi] ?? p.labels[0])) ?? q.options.find((o) => o.preview) ;
+                const text = shown?.preview;
+                return text ? (
+                  <pre data-option-preview={shown!.label} tabIndex={0} aria-label={APPROVAL_CARD.copy.previewLabel(shown!.label)}
+                    className="code-well mt-2 whitespace-pre-wrap break-words rounded-md border border-border bg-background px-3 py-2 font-mono text-xs text-foreground focus-ring">{text}</pre>
+                ) : null;
+              })()}
             </fieldset>
           );
         })}

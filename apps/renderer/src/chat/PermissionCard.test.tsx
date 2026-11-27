@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { useState } from 'react';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -574,5 +576,46 @@ describe('IDX-660 command card', () => {
     expect(label('cursor')).toMatch(/^For this chat: allow this exact command/);
     expect(label('claude')).toMatch(/^For this chat: allow this exact command/);
     expect(label('claude', { suggestions: [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'git status:*' }], behavior: 'allow', destination: 'localSettings' }] })).toMatch(/^Always allow git status \*/);
+  });
+});
+
+// ---- the text a question refers to stays readable; one border language ----
+describe('request card context and borders', () => {
+  const withPreview = makePermission({ id: 'qp', sessionId: 's1', tool: 'AskUserQuestion', isQuestion: true, input: { questions: [{ question: 'Send both?', header: 'Send', multiSelect: false,
+    options: [{ label: 'Send both', description: '', preview: 'Subject: Support ticket\nBody line' }, { label: 'Ticket only', description: '', preview: 'Subject: Only the ticket' }, { label: 'Change wording', description: '' }] }] } });
+  it('shows the preview of the option pointed at, read-only, and none when the option has none', async () => {
+    const { user } = renderWithIdx(<PermissionCard permission={withPreview} active />);
+    const box = () => document.querySelector<HTMLElement>('[data-option-preview]');
+    expect(box()).toHaveTextContent('Subject: Support ticket');
+    await user.hover(document.querySelector('[data-option="Ticket only"]')!);
+    expect(box()).toHaveTextContent('Subject: Only the ticket');
+    expect(box()?.tagName).toBe('PRE');
+    await user.hover(document.querySelector('[data-option="Change wording"]')!);
+    expect(box()).toBeNull();
+  });
+  it('a question without previews draws no preview box', () => {
+    renderWithIdx(<PermissionCard permission={makePermission({ id: 'qn', sessionId: 's1', tool: 'AskUserQuestion', isQuestion: true, input: { questions: [{ question: 'Which?', header: 'h', multiSelect: false, options: [{ label: 'A', description: '' }, { label: 'B', description: '' }] }] } })} active />);
+    expect(document.querySelector('[data-option-preview]')).toBeNull();
+  });
+  it('the card keeps to a share of the thread and scrolls its own body; it scrolls itself into view when it appears', () => {
+    const calls: unknown[] = [];
+    const orig = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (arg?: unknown) { calls.push(arg); };
+    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => { cb(0); return 1; });
+    const ch = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(400);
+    renderWithIdx(<div style={{ overflowY: 'auto', height: 400 }}><PermissionCard permission={withPreview} active /></div>);
+    const card = document.querySelector<HTMLElement>('[data-permission-card]')!;
+    expect(card.style.getPropertyValue('--card-max')).toBe(`${Math.floor(400 * 0.55)}px`);
+    expect(card.querySelector('[data-card-body]')?.className).toContain('overflow-y-auto');
+    expect(calls).toEqual([{ block: 'end' }]);
+    raf.mockRestore();
+    ch.mockRestore();
+    Element.prototype.scrollIntoView = orig;
+  });
+  it('script focus draws no ring (CSS), Tab does; the card keeps the amber rail only', () => {
+    const css = readFileSync(join(__dirname, '..', 'styles.css'), 'utf8');
+    expect(css).toMatch(/html:not\(\[data-focus-kbd\]\) :is\(\[data-permission-card\], \[data-ship-card\]\):focus-visible \{ outline: none; \}/);
+    renderWithIdx(<PermissionCard permission={withPreview} active />);
+    expect(document.querySelector('[data-permission-card]')?.getAttribute('data-stripe')).toBe('ask');
   });
 });

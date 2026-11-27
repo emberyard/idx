@@ -304,3 +304,15 @@ it('IDX-1043: the same message array builds once', () => {
   expect(second).toBe(first);
   expect(againMs).toBeLessThan(5);
 });
+
+it('the drafts written before a question stay in the thread while the question waits (live and settled)', () => {
+  const ask: Part = { type: 'tool_use', id: 'q1', name: 'AskUserQuestion', input: { questions: [{ question: 'Send both?', header: 'Send', multiSelect: false, options: [] }] } };
+  for (const live of [true, false]) {
+    const items = buildTimeline([
+      makeMessage({ id: 'u1', role: 'user', parts: [textPart('draft them')], ts: 1 }),
+      makeMessage({ id: 'a1', role: 'assistant', parts: [textPart('Draft 1: ticket text\n\nDraft 2: email text'), ask], ts: 2 }),
+    ], live);
+    const say = items.find((i) => i.kind === 'text');
+    expect(say, `live=${live}`).toMatchObject({ kind: 'text', text: 'Draft 1: ticket text\n\nDraft 2: email text' });
+  }
+});

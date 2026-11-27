@@ -123,6 +123,8 @@ export const SERIOUS_APPROVAL = {
 } as const;
 
 export const APPROVAL_CARD = {
+  /** A request card never takes more than this share of the thread's height; past it the card scrolls inside, so the text it refers to stays readable above. */
+  maxShare: 0.55,
   /** The quiet decision line in the transcript names the command, cut to this many characters. */
   decisionWhatChars: 120,
   /** Steps shown before "Show all" (and line-clamped text for a single long step). */
@@ -142,6 +144,8 @@ export const APPROVAL_CARD = {
   /** Longest pattern shown on the button before it is cut (the full list is in its hover text). */
   alwaysPatternChars: 48,
   copy: {
+    /** Name of the box that shows an option's preview. */
+    previewLabel: (option: string): string => `Preview of ${option}`,
     /**
      * The plain-words line for a command whose every step IDX can name ("Claude wants to create the folder notes and write notes/today.md").
      * A command it cannot name keeps the count line above; nothing is guessed.
