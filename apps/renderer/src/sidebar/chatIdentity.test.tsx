@@ -122,22 +122,14 @@ describe('chat identity row (ticket 599)', () => {
     expect(stamp.className).toContain('type-caption');
     expect(stamp.className).toContain('text-muted-foreground');
   });
-  it('ticket 614: a mouse press marks the row (no focus ring for the mouse), a key press clears it; the rail is a thin hairline; a finished tag is quiet', () => {
+  it('ticket 614: a mouse press never draws a focus ring, a list key does; the rail is a thin hairline; a finished tag is quiet', () => {
     renderWithIdx(<Sidebar />, { state: state() });
     const r = btn('c');
     fireEvent.pointerDown(r);
-    expect(r).toHaveAttribute('data-pointer');
-    // ticket 925: switching to another app (the window loses focus) keeps the mark, so coming back draws no ring on the clicked row.
-    const has = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
-    fireEvent.blur(r);
-    expect(r).toHaveAttribute('data-pointer');
-    has.mockReturnValue(true);
-    fireEvent.blur(r); // leaving the row inside the window clears it
-    expect(r).not.toHaveAttribute('data-pointer');
-    has.mockRestore();
-    fireEvent.pointerDown(r);
+    expect(document.documentElement).not.toHaveAttribute('data-focus-kbd'); // no focus ring for the mouse
     fireEvent.keyDown(r, { key: 'ArrowDown' });
-    expect(r).not.toHaveAttribute('data-pointer');
+    expect(document.documentElement).toHaveAttribute('data-focus-kbd');
+    fireEvent.pointerDown(r);
     const rail = document.querySelector('[data-turn-rail]');
     if (rail) expect(rail.className).toContain('w-px');
     const fin = document.querySelector('[data-turn-cause="finished"] [data-turn-cause-word]');

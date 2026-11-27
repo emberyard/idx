@@ -16,7 +16,7 @@ import { useRemoveCopy } from '../chat/WorktreeDialogs';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { useHostSettings } from '../settings/row';
-import { type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, type MouseEvent, type RefObject, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { MoveTo } from './manualOrder';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
@@ -287,8 +287,8 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
           </span>
         }
         controlProps={{
-          // Design v5: ink2 at rest, ink when selected or unread; the selected row is the raised fill with a hairline inside it.
-          className: cn(nested && ROW_NESTED, LEADING, 'gap-0 [&_[data-row-meta]]:pl-0 [&_[data-row-title]]:text-sidebar-muted-foreground', (active || onScreen) && 'bg-card inset-ring-1 inset-ring-separator [&_[data-row-title]]:text-sidebar-foreground', unread && !(active || onScreen) && '[&_[data-row-title]]:text-sidebar-foreground'),
+          // Ink2 at rest, ink when selected or unread; the selected row is the kit's one selected fill (Row `selected`), never an outline.
+          className: cn(nested && ROW_NESTED, LEADING, 'gap-0 [&_[data-row-meta]]:pl-0 [&_[data-row-title]]:text-sidebar-muted-foreground', (active || onScreen) && '[&_[data-row-title]]:text-sidebar-foreground', unread && !(active || onScreen) && '[&_[data-row-title]]:text-sidebar-foreground'),
           // ticket 1181 (1b-20): the status sentences are the row's description for screen readers; the sighted tooltip is the title's own (it shows only when the title is cut).
           'data-roving': 'chat',
           'aria-description': slim ? undefined : hoverText,
@@ -297,10 +297,8 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
           // ticket 66: drag the chat out of the window to open it in its own window.
           ...dragOutProps(title, popOut, canColumn ? session.id : undefined, reorder ? { list: reorder.list, id: session.id } : undefined),
           onContextMenu: (e: MouseEvent<HTMLElement>) => { e.preventDefault(); setMenuOpen(true); },
-          // ticket 614: a mouse click selects with the quiet background only; the focus ring is for the keyboard.
-          onPointerDown: (e: PointerEvent<HTMLElement>) => e.currentTarget.setAttribute('data-pointer', ''),
-          onBlur: (e: FocusEvent<HTMLElement>) => { if (document.hasFocus()) e.currentTarget.removeAttribute('data-pointer'); }, // ticket 925: a window switch keeps the mark
-          onKeyDown: (e: KeyboardEvent<HTMLElement>) => { e.currentTarget.removeAttribute('data-pointer'); if (isContextMenuKey(e)) { e.preventDefault(); setMenuOpen(true); } },
+          // A mouse click selects with the quiet background only; the focus ring is for the keyboard (styles.css, ui/focus.ts).
+          onKeyDown: (e: KeyboardEvent<HTMLElement>) => { if (isContextMenuKey(e)) { e.preventDefault(); setMenuOpen(true); } },
         }}
       >
       {session.smart && session.smart.tags.length > 0 ? (

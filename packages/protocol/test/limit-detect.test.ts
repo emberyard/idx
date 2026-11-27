@@ -71,6 +71,13 @@ describe('limit sentences', () => {
     expect(detectLimitMessage(text, now)?.kind).toBe('plan');
   });
 
+  it('a long answer that quotes a limit sentence is prose, not a refusal (IDX-1541)', () => {
+    const answer = `Everything is merged.\n${'A line of the report about the work done tonight.\n'.repeat(20)}Status block reads: Usage limit reached.\nResets Fri 4 Dec 03:30.`;
+    expect(answer.length).toBeGreaterThan(600);
+    expect(detectLimitMessage(answer, now)).toBeNull();
+    expect(detectLimitMessage('Usage limit reached.', now)?.kind).toBe('plan');
+  });
+
   it('every simulator sentence detects, and the grok line is marked as not a stored spoken sentence', () => {
     for (const [key, line] of Object.entries(LIMIT_SIM_LINES)) {
       expect(detectLimitMessage(line.text, now)?.kind, key).toBe('plan');

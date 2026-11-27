@@ -1147,7 +1147,7 @@ const SafeProviderId = z.string().regex(/^[A-Za-z0-9-]+$/);
 /** What a terminal runs after the login shell starts. */
 export const TerminalLaunch = z.discriminatedUnion('type', [
   z.object({ type: z.literal('shell') }),
-  z.object({ type: z.literal('claude'), resumeId: SafeProviderId.optional(), remoteControl: z.boolean().optional() }),
+  z.object({ type: z.literal('claude'), resumeId: SafeProviderId.optional(), remoteControl: z.boolean().optional(), /** IDX-1540: this conversation started in Claude Code's Code Mode, so a resume must set it too. */ codeMode: z.boolean().optional() }),
   /** Host pauses the chat driver (one-writer rule), then runs `claude --resume <providerSessionId>`. */
   z.object({ type: z.literal('claude-handoff'), sessionId: Id, remoteControl: z.boolean().optional() }),
   z.object({ type: z.literal('command'), file: Id, args: z.array(z.string()) }),

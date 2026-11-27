@@ -143,6 +143,12 @@ export const LIMIT_SIM_LINES: Record<string, LimitSimLine> = {
   dsh: { text: '402 - Insufficient Balance', spoken: true, code: 'rate_limit' },
 };
 
+/**
+ * A refusal is one short sentence ("You've hit your weekly limit · resets 3:30pm"). A longer text is prose that talks about limits (an answer,
+ * a report, a pasted page), never the agent refusing: it must not stop the chat or leave a "Limit reached" row.
+ */
+export const LIMIT_SENTENCE = { maxChars: 600 } as const;
+
 const SOURCE = /limitStatus|expect\(|\bfunction\b|=>|\.tsx\b|\.ts\b|\bimport |\bfrom ['"]|console\./;
 const EXTRA = /out of extra usage|extra usage.{0,40}(covered|overage)|covered by extra usage/i;
 const PLAN = [
@@ -272,6 +278,7 @@ export function usableReset(at: number | undefined, now: number): number | undef
 
 /** A plan-limit sentence, an extra-usage sentence, or null. `now` is only for the reset clock. */
 export function detectLimitMessage(text: string, now: number): LimitPhrase | null {
+  if (text.trim().length > LIMIT_SENTENCE.maxChars) return null;
   const body = spokenLines(text);
   if (!body) return null;
   const excerpt = body.length > 300 ? body.slice(0, 300) : body;

@@ -16027,6 +16027,21 @@ export type LabLimit =
  * `id` is stable and never reused (it is the stored key). A retired feature keeps its row with `retired` set, so an old
  * changelog line and a stored state still resolve.
  */
+/**
+ * IDX-1540: Claude Code's experimental Code Mode, terminal chats only. Claude Code reads one environment variable
+ * (https://code.claude.com/docs/en/code-mode, read 27 Nov 2026) and asks the person its own question at every start; the app
+ * never answers it. A conversation that ran in Code Mode can be resumed only with the variable set, so the app remembers that per
+ * chat (`chatKey`) and keeps setting it on resume, also after the switch is turned Off. Chat view cannot use it: the Agent SDK
+ * route in Claude Code's notes (`--settings` env block) was tried on 2.1.332 and did not add the REPL tool.
+ */
+export const CODE_MODE = {
+  labId: 'claude.code-mode',
+  envVar: 'CLAUDE_CODE_EXPERIMENTAL_CODE_MODE',
+  envValue: '1',
+  /** Host settings key holding "this chat's conversation ran in Code Mode". */
+  chatKey: (sessionId: string): string => `codeMode:${sessionId}`,
+} as const;
+
 export interface LabFeature {
   readonly id: string;
   /** The switch's name in Settings ▸ Labs and in the release notes ("Switch: Settings ▸ Labs ▸ <name>"). */
@@ -16368,6 +16383,13 @@ export const LABS = {
       writes: 'Nothing. It only stops the Mac from going to sleep on its own while on the power adapter.',
       since: '0.1.93', ships: 'off', limited: { kind: 'projects' },
     },
+    {
+      // IDX-1540: starts Claude Code with an experimental mode switched on in its terminal. Ships Off like every experimental row.
+      id: CODE_MODE.labId, name: 'Code Mode (experimental, Claude Code)',
+      what: 'Claude writes one script that makes its tool calls. Fewer round trips on tool-heavy work. May change or be removed by Claude Code.',
+      writes: 'Starts Claude terminal chats with one extra setting (CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1) and remembers which chats used it, so they resume. Claude Code asks you its own question at each start. Chat view does not use it.',
+      since: '0.1.94', ships: 'off', limited: { kind: 'projects' },
+    },
   ] as readonly LabFeature[],
   states: LAB_STATES,
   /** The host keeps each switch as one row of the `settings` table, key `lab:<id>` (no migration, so an older build can still open the file). */
@@ -16396,6 +16418,7 @@ export const LABS = {
       'chats.memory-vectors': 'Re-ranks project-memory search with a small local hash.',
       'desktop.browser': 'Opens a chat page in a browser on the phone address.',
       'phone.keep-awake': 'Keeps the Mac awake on the power adapter so the phone can reach it.',
+      'claude.code-mode': 'Starts Claude terminal chats in Claude Code\'s experimental Code Mode.',
     } as Readonly<Record<string, string>>,
     empty: 'No Labs features yet. A feature that needs a switch appears here in the release that adds it.',
     /** IDX-1440: Labs lists every switch; one that also sits on the page it changes is grouped under that page's name. */
