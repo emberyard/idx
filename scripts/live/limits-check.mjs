@@ -277,6 +277,29 @@ try {
     });
   }
 
+  // IDX-1541: the Details status block ("Limit reached" at the top) must end with the refusal: a real reply after it, or a newer reading with
+  // room, clears it; a refusal still standing keeps showing. The account's own pages and Details read the one limit rule.
+  await reboot({ accountId: 'personal', status: 'allowed', windows: [], updatedAt: Date.now() });
+  await section('1541 stale refusal', async () => {
+    const a = await chat();
+    await openChat(a.id);
+    await M.eval(`__idxTest.actions.openPanel('info'); 0`);
+    const word = () => M.eval(`document.querySelector('[data-info-status-word]')?.textContent ?? null`);
+    await send(a, '!usage:reached');
+    await calm(a);
+    await sleep(700);
+    const standing = await until('Limit reached shows while the refusal stands', async () => ((await word()) === 'Limit reached' ? true : null), 8000).catch(() => false);
+    check('1541: a refusal that still stands (reset ahead, no reply since) says Limit reached in Details', !!standing, await word());
+    await shot('1541-standing');
+    await send(a, 'hello again');
+    await calm(a);
+    await sleep(700);
+    const cleared = await until('status clears after a real reply', async () => ((await word()) !== 'Limit reached' ? true : null), 8000).catch(() => false);
+    check('1541: after a real reply the status block no longer says Limit reached (the reset is still ahead)', !!cleared, await word());
+    check('1541: ...and the message box and pill agree (no wait hint, no limit pill)', !/Limit reached|Waits until/.test(await placeholder()) && (await pill())?.state !== 'limit', [await placeholder(), await pill()]);
+    await shot('1541-cleared');
+  });
+
   // Ticket 1183 took the plan meter off the header (title, CLI, one status pill). The same two windows are the status strip meter and its panel.
   // The 370 sections leave a reported plan window, so the "hidden until reported" check needs an account with no window.
   await reboot({ accountId: 'personal', status: 'allowed', windows: [], updatedAt: Date.now() });

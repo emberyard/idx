@@ -8,6 +8,7 @@ import type { Message } from '../host/rpc';
 import { useIdx } from '../store/context';
 import { useLab } from '../store/labs';
 import { asOfText, displayUsagePercent, readingMeasuredAt, resetText, topWindow, usageAnnouncement, usageIsStale, useAccountMeta, usageWarns, whenText, windowInfo } from './meta';
+import { useChatLimit } from './limit';
 
 /**
  * ticket 78 / ticket 754: a calm line above the composer only when this chat's account crosses the warning threshold
@@ -39,8 +40,11 @@ function lastUserTs(messages: readonly Message[]): number | undefined {
 
 export function UsageWarning({ profileId, sessionId = null }: { profileId: string | null; sessionId?: string | null }) {
   // A reached limit shows inline (with "Continue with another account"); it silences this line.
+  const { reach } = useChatLimit(sessionId);
   const limit = useIdx((s) => {
     const l = latestLimit(sessionId ? s.messages[sessionId] ?? NONE : NONE);
+    // A refusal counts only while the one limit rule (accounts/limit.ts) still holds it.
+    if (l !== null && l.limitStatus === 'rejected' && reach === null) return null;
     return l !== null && l.limitStatus !== 'allowed' && (l.resetsAt === undefined || l.resetsAt > Date.now()) ? l : null;
   });
   const banner = limit !== null && limit.limitStatus !== 'allowed_warning';

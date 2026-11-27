@@ -127,6 +127,9 @@ export function limitApplies(id: string, model?: string | null): boolean {
  */
 export function limitReached(w: UsageWindow, now: number, model?: string | null): boolean {
   if (w.status !== 'rejected' || w.covered || ACCOUNTS.usage.infoOnly.includes(w.id) || !limitApplies(w.id, model)) return false;
+  // A newer reading of this window that shows room is the account's own word that the refusal is over (a verdict reads at the same instant
+  // as its figure, so only a LATER figure counts).
+  if (w.percent !== undefined && w.at !== undefined && w.at > (w.statusAt ?? 0) && ACCOUNTS.usage.percent - w.percent > LIMIT_VIEW.bar.reachedLeftPercent) return false;
   if (w.resetsAt !== undefined) return w.resetsAt > now;
   return w.statusAt !== undefined && now - w.statusAt < ACCOUNTS.usage.rejectionNoResetMs;
 }
@@ -190,9 +193,11 @@ export function limitView(u: AccountUsage | undefined, now: number, opts: { mode
     if (used === undefined && !reached && w.status !== 'rejected') continue;
     // Drawn as reached on the agent's verdict or on a reading of a full window (`LIMIT_VIEW.bar`); only the verdict says "Limit reached".
     const full = used !== undefined && limitLeft(used)! <= LIMIT_VIEW.bar.reachedLeftPercent;
-    const label = usageLimitLabel(w.id, w.resetsAt);
     const readAt = w.at ?? u.updatedAt;
     const stale = readAt !== undefined && now - readAt >= ACCOUNTS.usage.staleAfterMs;
+    // A full reading with no reset time, read long ago, cannot say the limit still stands: the window may have reset since. Not read.
+    if (full && !reached && w.resetsAt === undefined && stale) continue;
+    const label = usageLimitLabel(w.id, w.resetsAt);
     const state: LimitState = reached || full ? 'reached' : used === undefined ? 'unknown' : limitLeft(used)! <= LIMIT_VIEW.bar.lowLeftPercent || w.status === 'allowed_warning' ? 'near' : 'ok';
     windows.push({
       id: w.id, role: label.role, name: limitWindowName(w.id, w.resetsAt), used, left: limitLeft(used), state, reached,
