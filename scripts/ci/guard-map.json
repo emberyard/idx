@@ -294,6 +294,7 @@
     "apps/host/test/shadow-store.test.ts": "The word link is a temp symlink filename inside the host test; no file under packages/link is read.",
     "apps/host/test/share-setup.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
     "apps/host/test/working-rules-drivers.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
+    "apps/renderer/src/chat/DecisionRow.test.tsx": "Reads apps/renderer/src/styles.css only (the keyboard-only ring rule); @idx/protocol is imported constants, so the renderer suite already runs when they change.",
     "apps/renderer/src/chat/Markdown.test.tsx": "Reads apps/renderer/src/styles.css only. The word link is the accessible role of an anchor, not a read of packages/link.",
     "apps/renderer/src/composer/modePlaces.test.tsx": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
     "apps/renderer/src/glossary.test.ts": "Reads its own package only; a wording guard that runs in the daily report (scripts/ci/test-tiers.json), not per change.",

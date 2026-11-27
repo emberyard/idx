@@ -289,3 +289,44 @@ export const APPROVAL_FLOW = {
     showAll: APPROVAL_CARD.copy.showAllLines,
   },
 } as const;
+
+/**
+ * IDX-1546: the one record row every question, plan, form and approval leaves in the thread, whatever happened to it (answered, skipped,
+ * closed, allowed, denied, answered for the person while away). The words of every case are here; a surface never spells them.
+ */
+export const DECISION_RECORD = {
+  /** The most options and questions kept in a record, and the longest text of each. */
+  maxQuestions: 10,
+  maxOptions: 20,
+  maxAskedChars: 4000,
+  maxTextChars: 2000,
+  copy: {
+    /** The row's title, by what happened. */
+    answered: (labels: string) => `You answered: ${labels}`,
+    answeredForm: 'You answered a form',
+    declinedForm: 'You declined a form',
+    skippedQuestion: 'You skipped this question',
+    approvedPlan: 'You approved the plan',
+    keptPlanning: 'You kept planning',
+    /** An approval keeps its older wording (verb + who + what), built by the host. */
+    /** The fold's section names. */
+    sectionQuestion: 'Question',
+    sectionOptions: 'Options',
+    sectionPlan: 'Plan',
+    sectionAsked: 'Asked to run',
+    sectionNote: 'Your note',
+    sectionForm: 'Form',
+    chosen: 'You chose this',
+    otherAnswer: 'You wrote',
+    noOptions: 'No options were offered.',
+    /** Who decided and when ("You, on this Mac · 14:52"). `at` is already in the app's time format. */
+    whoLine: {
+      mac: (at: string) => `You, on this Mac · ${at}`,
+      phone: (name: string | undefined, at: string) => `You, on ${name ?? 'your phone'} · ${at}`,
+      away: (app: string, at: string) => `${app}, while you were away · ${at}`,
+      rule: (rule: string, at: string) => `${rule} · ${at}`,
+      agent: (at: string) => `Another chat, for you · ${at}`,
+      none: (at: string) => `Closed with no answer · ${at}`,
+    },
+  },
+} as const;

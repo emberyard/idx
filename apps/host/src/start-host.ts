@@ -730,7 +730,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     allow: (sid, pid, rule) => allowOnce(sid, pid, rule),
     // IDX-786: Trust ▸ Answer for me. Absent or 0 waits for the person. The old Labs switch is retired.
     awayAllowed: () => (settings.get().approvalAwayMinutes ?? AWAY_ANSWER.offMinutes) > AWAY_ANSWER.offMinutes,
-    answerAway: (sid, pid, extra) => (sessionsRef ? sessionsRef.answerPermission(sid, pid, 'allow', extra as AnswerExtra) : Promise.reject(new Error('not ready'))),
+    answerAway: (sid, pid, extra) => (sessionsRef ? sessionsRef.answerPermission(sid, pid, 'allow', { ...(extra as AnswerExtra), via: 'away' }) : Promise.reject(new Error('not ready'))),
     noteAway: (sid, pid, what) => { sessionsRef?.noteAway(sid, pid, what); },
     ran: (r) => bypassNotifier.add(r),
     // IDX-1166: the agent's own push and PR writes are held in every mode while the chat's ship hold is on.

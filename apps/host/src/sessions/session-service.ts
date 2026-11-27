@@ -33,7 +33,7 @@ import type {
 import type {
   AttentionKind, ChatOptions, EffortId, ElicitationAnswer, FileDiff, Message, ModelInfo, Permission, PermissionRisk, Project, PermissionDecision, PermissionMode, PermissionResolution, Session, SessionEvent, SessionKind,
   SessionStatus, UserInput, ReturnedMessage, ShellPart, Part,
-  SessionSearchHit, McpServer, ClaudeDefaults, HostSettings, PhoneState, TerminalChat, RewindMode, RewindPlan, RewindResult,
+  NoticePart, SessionSearchHit, McpServer, ClaudeDefaults, HostSettings, PhoneState, TerminalChat, RewindMode, RewindPlan, RewindResult,
 } from '@idx/protocol/schemas';
 import type { AttentionService } from '../attention/attention-service.js';
 import type { SnoozeService } from '../snooze/snooze-service.js';
@@ -95,6 +95,7 @@ import { JobLedger } from './job-ledger.js';
 import { BackgroundJobs, type BackgroundJobsDeps } from './background-jobs.js';
 import { plainCommand } from '@idx/protocol/jobs';
 import { JUDGE_HOME_MARKER, judgeCwdForWire, summarizeTool } from '@idx/protocol/approvals';
+import { buildDecision, decisionKind, type DecisionWho } from '@idx/protocol/decision-record';
 import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
 import { answersOnlyAction } from '../compare/compare-rules.js';
 import { AWAY_ANSWER } from '@idx/protocol/config-away';
@@ -482,7 +483,7 @@ export interface AnswerExtra {
   /** IDX-234: the reply to an MCP elicitation. */
   elicitation?: ElicitationAnswer | undefined;
   /** IDX-1183: a person answered (from this Mac or the phone), or another chat did (Act for me): the transcript gets a quiet line saying who decided what and when. */
-  via?: 'mac' | 'phone' | 'agent' | undefined;
+  via?: 'mac' | 'phone' | 'agent' | 'away' | undefined;
   /** IDX-1185: the paired phone's name and path, set by the gateway. Absent keeps the older "your phone" line. */
   phoneName?: string | undefined;
   phonePath?: 'tailscale' | 'lan' | 'away' | 'relay' | undefined;
@@ -2054,11 +2055,14 @@ export class SessionService {
     if (!permission || permission.sessionId !== id) throw notFound('permission', permissionId);
     if (permission.resolvedAs !== undefined) throw conflict('Permission already answered');
     const driver = this.requireLive(id);
+    this.decisionBy.set(permissionId, extra);
+    if (extra.via === 'away' && extra.answers) this.awayAnswersOf.set(permissionId, extra.answers);
     if (permission.elicitation !== undefined) {
       // IDX-234: accept needs the reply object; decline / cancel close it. Nothing else can answer an elicitation.
       const e = extra.elicitation ?? { action: decision === 'allow' ? 'accept' as const : 'decline' as const };
       driver.answerPermission(permissionId, { decision: 'elicitation', action: e.action, ...(e.content ? { content: e.content } : {}) });
       const done = this.onPermissionResolved(id, permissionId, e.action === 'accept' ? 'allow' : e.action === 'decline' ? 'deny' : 'cancelled');
+      this.decisionBy.delete(permissionId);
       if (!done) throw notFound('permission', permissionId);
       return done;
     }
@@ -2071,28 +2075,56 @@ export class SessionService {
       if (extra.mode === 'bypass' && this.get(id).permissionMode !== 'bypass') this.noteBypassFromPhone(id, extra.via === 'phone' ? extra.phoneName : undefined);
       this.update(id, { permissionMode: extra.mode });
     }
-    // The driver normally echoes `permissionResolved`; resolve here too in case it does not.
+    // The driver normally echoes `permissionResolved`; resolve here too in case it does not. The record is written there, once.
     const resolved = this.onPermissionResolved(id, permissionId, decision);
+    this.decisionBy.delete(permissionId);
     if (!resolved) throw notFound('permission', permissionId);
-    if (extra.via || extra.rule) this.noteDecision(id, permission, decision, extra);
     return resolved;
   }
 
+  /** IDX-1546: who answered each request still being answered (set before the CLI can echo the result), read once when it resolves. */
+  private readonly decisionBy = new Map<string, AnswerExtra>();
+
   /**
-   * IDX-1183: every answer a person gave is written into the transcript as a quiet line: who decided, what, when, and from where. It is a stored message, so it survives a reload.
-   * Best effort: a failure to write the line never fails the answer.
+   * IDX-1183 / IDX-1546: every question, plan, form and approval leaves one quiet record in the thread, at the place it was asked: what was
+   * asked, what happened and who did it. It is a stored message (id `decision:<request id>`), so it survives a reload. A question, plan or form
+   * always leaves one (answered, skipped, closed by the agent or a restart). An approval leaves one when a person or a rule the person chose
+   * answered it (the app's own quiet Bypass answers do not). Best effort: a failure to write it never fails the answer.
+   * `by` is absent when the CLI or the host ended the request with nobody pressing.
    */
-  private noteDecision(id: string, permission: Permission, decision: PermissionDecision, by: Pick<AnswerExtra, 'via' | 'rule' | 'phoneName' | 'phonePath'>): void {
+  private noteDecision(id: string, permission: Permission, resolution: PermissionResolution, by: AnswerExtra | undefined): void {
     try {
+      const kind = decisionKind(permission);
+      const pressed = by !== undefined && (by.via !== undefined || by.rule !== undefined);
+      if (by?.via === 'away') return; // `noteAway` writes the record of an answer the app gave while the person was away
+      if (kind === 'approval' && !pressed) return;
+      if (kind !== 'approval' && by !== undefined && !pressed) return; // the app's own answer (a plan approved by Run without asking)
       const ts = this.deps.now();
-      const what = (permission.tool === 'Bash' && typeof (permission.input as { command?: unknown } | null)?.command === 'string' ? (permission.input as { command: string }).command : permission.title ?? permission.tool).split('\n')[0]!.slice(0, APPROVAL_CARD.decisionWhatChars);
-      const verb = decision === 'deny' ? 'Denied' : decision === 'always' ? 'Always allowed' : 'Allowed';
+      const who: DecisionWho = by?.rule !== undefined ? 'rule' : by?.via === 'phone' ? 'phone' : by?.via === 'agent' ? 'agent' : pressed ? 'mac' : 'none';
+      const phone = who === 'phone' ? this.phoneLabel(by!) : undefined;
+      const rule = who === 'rule' ? by!.rule : who === 'agent' ? APPROVAL_CARD.copy.rule.actForMe : undefined;
+      const what = this.askedOf(permission);
+      const verb = resolution === 'deny' || resolution === 'cancelled' ? 'Denied' : resolution === 'always' ? 'Always allowed' : 'Allowed';
+      const approvalTitle = by ? this.decisionTitle(verb, what, by) : `${verb}: ${what}`;
+      const { title, decision } = buildDecision({ permission, resolution, who, by: phone ?? rule, at: ts, answers: by?.answers, message: by?.message, asked: what }, approvalTitle);
       const message: Message = {
         id: `decision:${permission.id}`, sessionId: id, role: 'system', ts,
-        parts: [{ type: 'notice', kind: 'info', title: this.decisionTitle(verb, what, by), detail: new Date(ts).toISOString(), tone: 'info' }],
+        parts: [{ type: 'notice', kind: 'info', title, tone: 'info', decision }],
       };
       this.emit(id, { type: 'message', message: this.store.upsertMessage(message) });
     } catch (e) { this.deps.log(`session ${id}: decision line failed: ${(e as Error).message}`); }
+  }
+
+  /** What a request asked to run, in one line of plain words: the command, else the card's own title, else the tool's summary. */
+  private askedOf(permission: Permission): string {
+    const cmd = permission.tool === 'Bash' && typeof (permission.input as { command?: unknown } | null)?.command === 'string' ? (permission.input as { command: string }).command : undefined;
+    const line = (cmd ?? permission.title ?? summarizeTool(permission.tool, permission.input)).split('\n')[0]!;
+    return line.slice(0, APPROVAL_CARD.decisionWhatChars);
+  }
+
+  private phoneLabel(by: Pick<AnswerExtra, 'phoneName' | 'phonePath'>): string {
+    const path = by.phonePath === 'relay' ? PHONE_RELAY.copy.via : by.phonePath ? PHONE_REMOTE.copy.phonePath[by.phonePath] : undefined;
+    return by.phoneName && path ? `${by.phoneName} through ${path}` : by.phoneName ?? 'your phone';
   }
 
   /**
@@ -2117,9 +2149,7 @@ export class SessionService {
     if (by.rule !== undefined) return C.byRule(verb, by.rule, what);
     if (by.via === 'agent') return C.byRule(verb, C.rule.actForMe, what);
     if (by.via === 'phone') {
-      const path = by.phonePath === 'relay' ? PHONE_RELAY.copy.via : by.phonePath ? PHONE_REMOTE.copy.phonePath[by.phonePath] : undefined;
-      const who = by.phoneName && path ? `${by.phoneName} through ${path}` : by.phoneName ?? 'your phone';
-      return `${verb} by you from ${who}: ${what}`;
+      return `${verb} by you from ${this.phoneLabel(by)}: ${what}`;
     }
     return `${verb} by you from your Mac: ${what}`;
   }
@@ -4249,14 +4279,25 @@ export class SessionService {
     return { approval: { command: cmd.slice(0, APPROVALS.copy.commandMax), level: risk.level, reason: risk.reason.slice(0, APPROVALS.copy.reasonMax), ...(risk.ruleId ? { ruleId: risk.ruleId } : {}) } };
   }
 
-  /** IDX-742: the visible note after IDX answered a question or plan while the person was away. */
+  /** IDX-742 / IDX-1546: the record after IDX answered a question or plan while the person was away: the same row as every other outcome, with Change. */
   noteAway(sessionId: string, permissionId: string, what: string): void {
-    const message: Message = {
-      id: `${AWAY_ANSWER.noticePrefix}${permissionId}`, sessionId, role: 'system', ts: this.deps.now(),
-      parts: [{ type: 'notice', kind: 'info', title: AWAY_ANSWER.copy.note(what), detail: AWAY_ANSWER.copy.noteReason, awayChoice: { chose: what } }],
-    };
+    const permission = this.store.getPermission(permissionId);
+    const ts = this.deps.now();
+    const base = { type: 'notice' as const, kind: 'info' as const, title: AWAY_ANSWER.copy.note(what), detail: AWAY_ANSWER.copy.noteReason, awayChoice: { chose: what } };
+    let part: NoticePart = base;
+    try {
+      if (permission) {
+        const awayAnswers = this.awayAnswersOf.get(permissionId);
+        const built = buildDecision({ permission, resolution: 'allow', who: 'away', at: ts, answers: awayAnswers, asked: what }, base.title);
+        part = { ...base, decision: built.decision };
+      }
+    } catch (e) { this.deps.log(`session ${sessionId}: away record failed: ${(e as Error).message}`); }
+    this.awayAnswersOf.delete(permissionId);
+    const message: Message = { id: `${AWAY_ANSWER.noticePrefix}${permissionId}`, sessionId, role: 'system', ts, parts: [part] };
     this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
   }
+  /** The answers IDX gave for the person while away, kept until its note is written (so the record can mark the chosen option). */
+  private readonly awayAnswersOf = new Map<string, Record<string, string | string[]>>();
 
   /** IDX-585: the judge's verdict for a request, never a failure for the card. */
   private riskOf(p: Permission): PermissionRisk | undefined {
@@ -4292,6 +4333,7 @@ export class SessionService {
     if (!current || current.sessionId !== sessionId) return undefined;
     if (current.resolvedAs !== undefined) return current;
     const resolved = this.store.resolvePermission(permissionId, resolution);
+    this.noteDecision(sessionId, current, resolution, this.decisionBy.get(permissionId));
     if (isWorkerStartTool(current.tool)) {
       const extras = this.workerBatch.takeFolded(sessionId, permissionId);
       const allow = resolution === 'allow' || resolution === 'always';
@@ -4352,7 +4394,10 @@ export class SessionService {
   /** Resolves every still-pending permission as `deny` (they died with the old process). Returns whether any existed. */
   private expirePendingPermissions(id: string): boolean {
     const pending = this.store.pendingPermissions(id);
-    for (const p of pending) this.emit(id, { type: 'permission', permission: this.store.resolvePermission(p.id, 'deny') });
+    for (const p of pending) {
+      this.emit(id, { type: 'permission', permission: this.store.resolvePermission(p.id, 'deny') });
+      this.noteDecision(id, p, 'cancelled', undefined);
+    }
     return pending.length > 0;
   }
 
