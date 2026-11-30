@@ -39,7 +39,9 @@ say "$TAG = ${SHA:0:8}"
 # The release on the feed repo (drafts are invisible to `gh release view <tag>`, so list).
 # IDX-852: a draft made before its tag exists on the feed repo is listed as tag_name 'untagged-<hash>' with name '<tag>', so match drafts by name too;
 # the publish PATCH below sets tag_name + target_commitish so GitHub creates the real tag on publish.
-ROW="$(ghr api "repos/$FEED_REPO/releases?per_page=100" --arg tag "$TAG" --jq '.[] | select(.tag_name == $tag or (.draft and .name == $tag)) | "\(.id) \(.draft) \([.assets[] | select(.state == "uploaded") | .name] | sort | join(","))"' 2>/dev/null | head -n1)"
+# IDX-1551: the tag is spliced into the filter (it is checked against ^[A-Za-z0-9._-]+$ above); `gh api` has no --arg, and with it this lookup
+# failed silently and promote said "no release yet" for a complete draft (30 Nov, gh 2.53.0).
+ROW="$(ghr api "repos/$FEED_REPO/releases?per_page=100" --jq '.[] | select(.tag_name == "'"$TAG"'" or (.draft and .name == "'"$TAG"'")) | "\(.id) \(.draft) \([.assets[] | select(.state == "uploaded") | .name] | sort | join(","))"' 2>/dev/null | head -n1)"
 [ -n "$ROW" ] || not_ready "no release $TAG on $FEED_REPO yet (build has not created the draft)"
 ID="${ROW%% *}"; rest="${ROW#* }"; DRAFT="${rest%% *}"; ASSETS="${rest#* }"; [ "$ASSETS" = "$rest" ] && ASSETS=""
 
