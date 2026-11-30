@@ -466,31 +466,32 @@ try {
   }
   await M.eval(`__idxTest.prefs.getState().update({ chatWidth: 'auto' })`);
   check('6 with the chat width control on Narrow, Medium, Wide, Full and Auto the chat never runs under or past the panel', Object.keys(widthBad).length === 0, widthBad);
-  // Columns: a column is shown only when it keeps 640 px, so the count steps down when the panel takes room; whatever the count, no column may run under the panel.
+  // Columns: a column is shown only when it keeps 640 px, so the count steps down as room shrinks.
   const pnl = () => M.eval(`({ open: __idxTest.getState().rightPanel.open, aside: !!document.querySelector('aside[aria-label=Panel]') })`);
   const dbg = { pre: await pnl() };
   await setBounds(3840, 2160);
   dbg.afterBounds = await pnl();
   await M.eval(`__idxTest.actions.openInColumn('chat-b')`);
   dbg.afterColumn = await pnl();
-  // ticket 1352 (AppShell useNarrowKeepsChat): a change of room (a second column here) can put the panel away; the person opens it again, then the columns must sit beside it.
+  // IDX-1551 (ticket 1273): with two or more chats side by side each chat group draws its own panes, so the window's Panel steps aside. The check is no
+  // longer "the columns sit beside the window's panel" (it is gone by design) but "both columns fit, inside the chat area, nothing overflows". The panel that
+  // closed on the switch to chat-b (panes belong to a chat, IDX-1433) is not reopened.
   await sleep(400);
-  if (!(await pnl()).open) { await M.eval(`__idxTest.actions.openPanel('details')`); await sleep(500); dbg.reopened = await pnl(); }
   // Under load the column node is in the DOM before its transcript (role=log) has a box. Wait for those boxes.
-  // The assertion below is unchanged: still two columns when the chat area fits them, none under the panel.
+  // Still two columns when the chat area fits them.
   let cols;
   try {
-    cols = await until('chat columns laid out beside the panel', async () => {
+    cols = await until('chat columns laid out', async () => {
       const c = await M.eval(PROBE);
       const room = c.main && c.main.w >= 1280;
-      const ok = c.logs.length >= (room ? 2 : 1) && c.logs.every((l) => c.aside && l.r <= c.aside.l + 1) && !c.overflow;
+      const ok = c.logs.length >= (room ? 2 : 1) && c.logs.every((l) => c.main && l.l >= c.main.l - 1 && l.r <= c.main.r + 1) && !c.overflow;
       return ok ? c : null;
     }, 8000);
   } catch {
     cols = await M.eval(PROBE);
   }
   const roomForTwo = cols.main && cols.main.w >= 1280;
-  check('6 chat columns beside the panel (3840 wide): as many columns as fit, every one inside the chat area and none under the panel', cols.logs.length >= (roomForTwo ? 2 : 1) && cols.logs.every((l) => cols.aside && l.r <= cols.aside.l + 1) && !cols.overflow, { cols, dbg });
+  check('6 chat columns (3840 wide): as many columns as fit, every one inside the chat area, nothing overflows; the window Panel steps aside (each chat group draws its own panes)', cols.logs.length >= (roomForTwo ? 2 : 1) && cols.logs.every((l) => cols.main && l.l >= cols.main.l - 1 && l.r <= cols.main.r + 1) && !cols.overflow && (!roomForTwo || cols.aside === null), { cols, dbg });
   await M.eval(`__idxTest.actions.closeColumn?.()`);
 
   // IDX-1544: on a New chat draft, changing the project never opens, closes or flickers the Details panel: it stays as the person left it.

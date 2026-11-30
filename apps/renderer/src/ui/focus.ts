@@ -103,6 +103,19 @@ export function focusIsLost(doc: Document = document): boolean {
   const a = doc.activeElement;
   return !a || a === doc.body || a === doc.documentElement || !a.isConnected;
 }
+/** IDX-1551: the control a closing layer last gave focus back to, and when. */
+let handedBack: { el: Element; at: number } | null = null;
+/** How long after a hand-back the focus event still counts as that hand-back (the event comes in the same tick). */
+const HANDED_BACK_MS = 200;
+/**
+ * IDX-1551: true when `el` has just got focus because a closing menu, popover or dialog gave it back (not because the person moved there). A tooltip
+ * is for a control the person moved to; one that popped up on a hand-back stood over the Browser page and froze it as a still after Esc on More.
+ */
+export function wasJustHandedBack(el: EventTarget | null | undefined): boolean {
+  const yes = !!handedBack && handedBack.el === el && Date.now() - handedBack.at <= HANDED_BACK_MS;
+  if (yes) handedBack = null; // one focus event is one hand-back: reaching the control again by the keyboard is the person's own move
+  return yes;
+}
 /**
  * ticket 1353: after a menu, popover, sheet or dialog closes, focus goes back to the control that opened it. When that control is gone (the row
  * it belonged to was archived, the menu that opened the dialog has closed), it goes to the message box; never to the page body.
@@ -110,6 +123,7 @@ export function focusIsLost(doc: Document = document): boolean {
 export function returnFocus(opener: HTMLElement | null | undefined, fallback?: HTMLElement | null): void {
   for (const el of [opener, fallback]) {
     if (!canTake(el)) continue;
+    handedBack = { el, at: Date.now() };
     el.focus({ preventScroll: true });
     if (document.activeElement === el) return;
   }

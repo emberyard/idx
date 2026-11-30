@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fitMiddle, layoutTabs, TAB, tabNaturalWidth, tabTextWidth } from './tabFit';
+import { fitMiddle, layoutTabs, TAB, tabKeepsIcon, tabNaturalWidth, tabTextWidth } from './tabFit';
 
 // ticket 1338: an even-width stand-in font (7 px a letter), so widths are exact in a test.
 const m = (s: string): number => s.length * 7;
@@ -62,5 +62,14 @@ describe('a tab at its minimum width keeps a readable name', () => {
   it('the tab in front, at the minimum, leaves at least 64 px for its name; the others more', () => {
     expect(tabTextWidth(TAB.min, true)).toBeGreaterThanOrEqual(64);
     expect(tabTextWidth(TAB.min, false)).toBeGreaterThanOrEqual(64);
+  });
+});
+
+describe('IDX-1551: a row too short for one tab keeps the name, not the icon', () => {
+  it('the icon goes only when the measured room is under the tab minimum', () => {
+    expect(tabKeepsIcon(TAB.min - 1)).toBe(false);
+    expect(tabKeepsIcon(TAB.min)).toBe(true);
+    expect(tabKeepsIcon(400)).toBe(true);
+    expect(tabKeepsIcon(0)).toBe(true); // not measured yet
   });
 });

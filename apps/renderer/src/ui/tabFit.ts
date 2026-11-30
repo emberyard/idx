@@ -13,6 +13,14 @@ export const TAB = {
   padL: UNIT * 2, padR: UNIT * 2, gap: UNIT,
 } as const;
 
+/**
+ * IDX-1551: a row that cannot give even one tab its minimum (four panes at 1728: the Browser tab, its "All tabs" count and the pane's buttons share about
+ * 110 px) lets the tab's icon go, so its name keeps that room: 72 px of name instead of 52 ("Quart…" is not which page is in front). A row with room keeps it.
+ */
+export function tabKeepsIcon(room: number): boolean {
+  return !(room > 0 && room < TAB.min);
+}
+
 /** A tab's natural width for a name `textWidth` px wide (not yet capped). */
 export function tabNaturalWidth(textWidth: number, front: boolean): number {
   return TAB.padL + TAB.icon + TAB.gap + Math.ceil(textWidth) + (front ? TAB.gap + TAB.close : TAB.padR);

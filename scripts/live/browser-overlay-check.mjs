@@ -147,10 +147,10 @@ try {
   check('2 nothing else is drawn in the panel (no stray thumbnail)', (await panelImages()) === 1, await panelImages());
   await M.shot(join(OUT, '2-menu-over-page-still.png'));
   await escape();
-  // The pointer still rests on the More button, and since IDX-1191 its kit tooltip (an overlay too) stands over the top of the page while it does; move away so only the menu's close is measured.
+  // IDX-1551: focus is NOT blurred here any more: Esc hands focus back to the More button as for a person, and that hand-back must not pop the button's tooltip
+  // over the page (it kept the still up for as long as the button had focus; this step used to blur it, which hid the bug).
+  // The pointer is moved off the button, as a person's is after a click: a pointer resting on it brings its hover tooltip (IDX-1191), an overlay that rightly covers the page.
   await M.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 300, y: 700 });
-  // Closing a menu returns focus to its trigger, and the focused trigger shows its tooltip; blur it so the tooltip (a separate overlay) does not hold the still up.
-  await M.eval(`document.activeElement?.blur?.(); true`);
   const t0 = Date.now();
   await until('live again', async () => (await attached()) === 1, 2000, 20).catch(() => {});
   const back = Date.now() - t0;
