@@ -265,6 +265,7 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   recallIndex: { access: 'hidden', default: true, help: '' },
   recallTools: { access: 'hidden', default: true, help: '' },
   projectMemory: { access: 'change', default: PROJECT_MEMORY.defaultOn, help: PROJECT_MEMORY.copy.help },
+  smartTitlesModel: { access: 'change', default: null, help: SMART_TITLES.copy.modelHelp },
   smartTitles: { access: 'change', default: SMART_TITLES.defaultEngine, help: SMART_TITLES.copy.settingsHelp },
   grokUseClaudeSetup: { access: 'change', default: false, help: 'Grok chats also load your Claude Code MCP servers, skills and hooks.' },
   readAgyUsage: { access: 'change', default: true, help: 'Read Antigravity plan usage.' },
