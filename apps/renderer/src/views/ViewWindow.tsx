@@ -77,7 +77,7 @@ function ViewBody({ view }: { view: View }) {
 }
 
 /**
- * ticket 7: a popped-out window (Confluence 224657557 §5): slim chrome — the title ("chat — project"), its own
+ * ticket 7: a popped-out window: slim chrome — the title ("chat — project"), its own
  * attention dot, Dock back — and the one view, fully working (a chat keeps its composer and approvals; a terminal
  * is the real PTY). No strip, no sidebar, no panel. Closing the window docks the view back (main does it).
  */

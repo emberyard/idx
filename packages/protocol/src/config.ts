@@ -6931,8 +6931,8 @@ export const resolveObserverLimit = (id: ObserverRuleId, raw: number | null | un
 };
 
 /**
- * About and licences (IDX-33). The three sentences are verbatim from the terms pass (Confluence 224723366,
- * "Terms & compliance — IDX", site copy + footer), with the display name from PRODUCT_NAME.
+ * About and licences (IDX-33). The three sentences are verbatim from the terms pass
+  * "Terms & compliance — IDX", site copy + footer, with the display name from PRODUCT_NAME.
  * IDX-1417 (owner 2026-11-25): IDX is open source under the MIT License (repo-root LICENSE, every package.json `license`
  * "MIT"); it replaced IDX-212's "All rights reserved". About shows the licence id, the copyright and the full text.
  */
@@ -9189,7 +9189,7 @@ export const SHORTCUTS = [
   { id: 'terminal.clear', keys: ['mod+alt+k'], label: 'Clear the terminal (scrollback and screen)', scope: 'app', menu: 'edit', menuLabel: 'Clear Terminal', command: 'clear-terminal' },
   { id: 'session.copyMarkdown', keys: ['mod+alt+o'], label: CHAT_ACTIONS.copyMarkdown.label, scope: 'app', menu: 'chat', menuLabel: menuBarLabel(CHAT_ACTIONS.copyMarkdown.label), command: 'copy-session-markdown' },
   // IDX-7: pop the chat (or the right panel's terminal / diff / file) out into its own window, and dock it back. ⌥⌘N and
-  // ⌥⌘B were free; ⌘⇧D is Fork and ⌥⌘D is the macOS Dock toggle (Confluence 224657557 §5).
+  // ⌥⌘B were free; ⌘⇧D is Fork and ⌥⌘D is the macOS Dock toggle.
   { id: 'view.popOut', keys: ['mod+alt+n'], label: CHAT_ACTIONS.popOut.label, scope: 'app', menu: 'view', menuLabel: menuBarLabel(CHAT_ACTIONS.popOut.label), command: 'pop-out' },
   { id: 'view.dockBack', keys: ['mod+alt+b'], label: CHAT_ACTIONS.dockBack.label, scope: 'app', menu: 'view', menuLabel: menuBarLabel(CHAT_ACTIONS.dockBack.label), command: 'dock-back' },
   { id: 'turn.stop', keys: ['mod+.'], label: 'Stop the running reply', scope: 'app', menu: 'chat', menuLabel: 'Stop reply', command: 'stop-turn' },
@@ -12641,7 +12641,7 @@ export const ACCOUNTS = {
   },
 } as const;
 /**
- * IDX-67 observability phase 1 (IDX-14 design, Confluence 224657592): local only, nothing ever leaves the Mac.
+ * IDX-67 observability phase 1 (IDX-14 design): local only, nothing ever leaves the Mac.
  * Structured logs, error records, per-day usage aggregates and the diagnostics bundle. Never content: no prompt or
  * answer text, no file contents, no secrets; paths are shown with the home folder as `~`.
  */

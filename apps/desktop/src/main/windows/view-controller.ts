@@ -15,7 +15,7 @@ export interface ViewControllerDeps {
 }
 
 /**
- * IDX-7 Phase 1 (Confluence 224657557): pop a session / terminal / diff / file out into its own window and dock it
+ * IDX-7 Phase 1: pop a session / terminal / diff / file out into its own window and dock it
  * back. The host owns the views (one row per target); this only decides which window places them. The three Zed
  * PR #55404 failure modes are handled here on purpose:
  *  - closing a detached window docks its views back (nothing is lost);

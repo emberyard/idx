@@ -40,7 +40,7 @@ Fixture data only (`apps/mobile/src/shots.tsx`, compiled when `EXPO_PUBLIC_PHONE
 
 ## How it was built
 
-Pods came from `/Users/rahulsoni/idx-wt/W9-release/apps/mobile/ios` (copied into this worktree; `apps/mobile/.gitignore` ignores `ios/`). `pod install` was not run. One Debug simulator build, `-jobs 2`, after `uptime` showed load1 under 6. A later incremental rebuild only refreshed the JS bundle after the shot walk was added. `FORCE_BUNDLING=1` embeds `main.jsbundle`, and the local `AppDelegate` (not committed; it lives under ignored `ios/`) prefers that bundle so Metro is not required.
+Pods came from `/Users/you/idx-wt/W9-release/apps/mobile/ios` (copied into this worktree; `apps/mobile/.gitignore` ignores `ios/`). `pod install` was not run. One Debug simulator build, `-jobs 2`, after `uptime` showed load1 under 6. A later incremental rebuild only refreshed the JS bundle after the shot walk was added. `FORCE_BUNDLING=1` embeds `main.jsbundle`, and the local `AppDelegate` (not committed; it lives under ignored `ios/`) prefers that bundle so Metro is not required.
 
 ```
 EXPO_PUBLIC_PHONE_SHOTS=1 FORCE_BUNDLING=1 xcodebuild \

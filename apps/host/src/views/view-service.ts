@@ -20,7 +20,7 @@ const toView = (r: ViewRow): View => ({
 });
 
 /**
- * IDX-7: popped-out views (Confluence 224657557, option B). The host owns them; a window only places them.
+ * IDX-7: popped-out views. The host owns them; a window only places them.
  * Hard rule, enforced by the UNIQUE `target_key`: one row per session / terminal / diff / file, so a view is never in
  * two windows at once. Moving a view is one row update; the thing behind it (driver, PTY, file) never restarts.
  */

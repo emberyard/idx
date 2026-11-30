@@ -1,5 +1,5 @@
 {
-  "error": "Error: timeout waiting for 3: false\n    at until (file:///Users/rahulsoni/idx-wt/W9-781/scripts/live/lib.mjs:64:9)\n    at async file:///private/tmp/idx-tiles-audit.mjs:132:3",
+  "error": "Error: timeout waiting for 3: false\n    at until (file:///Users/you/idx-wt/W9-781/scripts/live/lib.mjs:64:9)\n    at async file:///private/tmp/idx-tiles-audit.mjs:132:3",
   "notes": [
     {
       "step": "two projects before tiles",

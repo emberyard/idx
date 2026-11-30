@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { fileUrlPath, findLinksInText, wholeSpanPath } from './linkDetect';
 
-const SB = '/Users/rahulsoni/Library/Application Support/IDX/sandboxes/2026-10-26-sandbox-r6v6rz';
+const SB = '/Users/you/Library/Application Support/IDX/sandboxes/2026-10-26-sandbox-r6v6rz';
 const vals = (t: string, mode: 'prose' | 'code' = 'prose') => findLinksInText(t, mode).map((h) => `${h.kind}:${h.value}`);
 
 describe('IDX-634 link detector: every form from the Grok chat', () => {
   it('(a) a file:// URL with %20 becomes the decoded path', () => {
-    const t = `file:///Users/rahulsoni/Library/Application%20Support/IDX/sandboxes/2026-10-26-sandbox-r6v6rz/design-bench/skill-test-2/grok.html`;
+    const t = `file:///Users/you/Library/Application%20Support/IDX/sandboxes/2026-10-26-sandbox-r6v6rz/design-bench/skill-test-2/grok.html`;
     expect(vals(t, 'code')).toEqual([`file:${SB}/design-bench/skill-test-2/grok.html`]);
     expect(fileUrlPath('file://remote.host/a.html')).toBeNull();
   });

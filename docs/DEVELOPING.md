@@ -444,7 +444,7 @@ The nightly app is "IDX Nightly", bundle id ending in `.nightly`, data folder `I
 
 ## Landing a batch
 
-`node scripts/batch/land.mjs --prs 604,611,613 [--branch integ-N] [--live] [--push]` fetches `origin/main` and each `pull/N/head` into `refs/rev/N`, then merges those PRs in order onto a new branch in a new worktree at `/Users/rahulsoni/idx-wt/W-batch-<time>`. It does not reuse a worktree and stops if that worktree is dirty. Known conflicts it will fix: a NEXT changelog entry with more than two headlines (the extra lines move into `improved`), an import both sides only added names to (the names are unioned), and `packages/protocol/changelog.d/*.json` (lines are unioned). Two migrations that take the same version number stop the run; it never renumbers them. It rewrites `docs/KT.md` with the guide test's `renderKnowledgeTransfer` helper (`UPDATE_KT=1`) and the working-rules default markdown the same way, then runs `pnpm install --frozen-lockfile`, `pnpm build`, `pnpm typecheck` and `pnpm test`. `--live` runs `pnpm live:affected --full` and reruns each failed suite once: `switch`, `modelmenu` and `sidebar` passing alone are load flakes; a suite that fails alone is real. The summary is `/tmp/land-<branch>.md`. `--push` pushes the branch and opens one PR. It does not merge that PR and it does not close the source PRs.
+`node scripts/batch/land.mjs --prs 604,611,613 [--branch integ-N] [--live] [--push]` fetches `origin/main` and each `pull/N/head` into `refs/rev/N`, then merges those PRs in order onto a new branch in a new worktree at `/Users/you/idx-wt/W-batch-<time>`. It does not reuse a worktree and stops if that worktree is dirty. Known conflicts it will fix: a NEXT changelog entry with more than two headlines (the extra lines move into `improved`), an import both sides only added names to (the names are unioned), and `packages/protocol/changelog.d/*.json` (lines are unioned). Two migrations that take the same version number stop the run; it never renumbers them. It rewrites `docs/KT.md` with the guide test's `renderKnowledgeTransfer` helper (`UPDATE_KT=1`) and the working-rules default markdown the same way, then runs `pnpm install --frozen-lockfile`, `pnpm build`, `pnpm typecheck` and `pnpm test`. `--live` runs `pnpm live:affected --full` and reruns each failed suite once: `switch`, `modelmenu` and `sidebar` passing alone are load flakes; a suite that fails alone is real. The summary is `/tmp/land-<branch>.md`. `--push` pushes the branch and opens one PR. It does not merge that PR and it does not close the source PRs.
 
 ## Release
 
@@ -500,7 +500,7 @@ Before a release: `release.mjs` starts `scripts/release/regression.sh <version>`
 
 `scripts/live/nightly.sh` checks out `origin/main` in `~/idx-nightly` (a worktree of this repo; reset hard each night), runs `pnpm install --frozen-lockfile`, `pnpm build`, then `pnpm live:affected --full`. Every suite that failed in that pack is rerun once, alone. A suite that then passes is a load flake; a suite that fails again is real. The report is `~/Library/Caches/rahul-reset/idx/nightly/<date>.md`: what passed, flakes with a count over the last 14 nights, and real failures with the commit range since the last green night and `git log --first-parent`. The script exits non-zero only for real failures. It refuses when `uptime` load is above 8 and prints why. Windows stay hidden. Nothing here installs a scheduler.
 
-The plist is not loaded. To install it, save this as `~/Library/LaunchAgents/com.rahulsoni.idx.nightly.plist` and run the one command under it. Point `ProgramArguments` at `scripts/live/nightly.sh` in the checkout the nightly should test. The sample uses that placeholder. The `PATH` below is this machine's Node 22 from `.nvmrc` and is an example.
+The plist is not loaded. To install it, save this as `~/Library/LaunchAgents/dev.example.idx.nightly.plist` and run the one command under it. Point `ProgramArguments` at `scripts/live/nightly.sh` in the checkout the nightly should test. The sample uses that placeholder. The `PATH` below is this machine's Node 22 from `.nvmrc` and is an example.
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -508,7 +508,7 @@ The plist is not loaded. To install it, save this as `~/Library/LaunchAgents/com
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>com.rahulsoni.idx.nightly</string>
+  <string>dev.example.idx.nightly</string>
   <key>ProgramArguments</key>
   <array>
     <string>/bin/bash</string>
@@ -517,9 +517,9 @@ The plist is not loaded. To install it, save this as `~/Library/LaunchAgents/com
   <key>EnvironmentVariables</key>
   <dict>
     <key>PATH</key>
-    <string>/Users/rahulsoni/.nvm/versions/node/v22.22.2/bin:/opt/homebrew/bin:/usr/bin:/bin</string>
+    <string>/Users/you/.nvm/versions/node/v22.22.2/bin:/opt/homebrew/bin:/usr/bin:/bin</string>
     <key>HOME</key>
-    <string>/Users/rahulsoni</string>
+    <string>/Users/you</string>
   </dict>
   <key>StartCalendarInterval</key>
   <dict>
@@ -529,15 +529,15 @@ The plist is not loaded. To install it, save this as `~/Library/LaunchAgents/com
     <integer>15</integer>
   </dict>
   <key>StandardOutPath</key>
-  <string>/Users/rahulsoni/Library/Caches/rahul-reset/idx/nightly/launchd.out.log</string>
+  <string>/Users/you/Library/Caches/rahul-reset/idx/nightly/launchd.out.log</string>
   <key>StandardErrorPath</key>
-  <string>/Users/rahulsoni/Library/Caches/rahul-reset/idx/nightly/launchd.err.log</string>
+  <string>/Users/you/Library/Caches/rahul-reset/idx/nightly/launchd.err.log</string>
 </dict>
 </plist>
 ```
 
 ```bash
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.rahulsoni.idx.nightly.plist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.example.idx.nightly.plist
 ```
 
 After it publishes, verify the installed app **read-only**: `scripts/post-install-check.sh` (version, Gatekeeper,
@@ -566,7 +566,7 @@ Measured before this change (Actions job `build-mac` on the self-hosted Mac, ste
 
 What was cold each time, from the v0.1.61 log (the other two match the install and notarize clocks):
 
-- **pnpm store: cold.** Install printed `Packages: +1180` and downloaded tarballs (the agent SDK alone is 125 MB). The store path was `/Users/rahulsoni/setup-pnpm/node_modules/.bin/store/v11`, next to that job's pnpm, so the next release did not see it. `setup-node` had `cache: false` on purpose (IDX-105): the GitHub actions cache would have added a download and an upload.
+- **pnpm store: cold.** Install printed `Packages: +1180` and downloaded tarballs (the agent SDK alone is 125 MB). The store path was `/Users/you/setup-pnpm/node_modules/.bin/store/v11`, next to that job's pnpm, so the next release did not see it. `setup-node` had `cache: false` on purpose (IDX-105): the GitHub actions cache would have added a download and an upload.
 - **Electron zip: already on the machine.** electron-builder logged `downloaded` at 100% and extracted the zip in about 2 s (`electron=44.7.0`). The default cache is `~/Library/Caches/electron`.
 - **electron-builder cache: the slow part is not a download.** The package step is about 8 minutes because Apple notarizes the app (`notarization successful` near the end of that step). The DMG step then waits again (`notarytool submit --wait`, about 109 s of the 115 s on v0.1.61, Accepted). Those waits stay. The workflow now also pins `~/Library/Caches/electron-builder` so builder tooling is not fetched into the workspace.
 - **Checkout depth: full history, 9 to 13 s.** `release-notes.ts` does not read git. The gate script fetches `origin/main` itself and does not need tags. The checkout is now one commit (`fetch-depth: 1`). The gate fetches the last 300 commits of `main` only when the checkout is shallow.

@@ -85,7 +85,7 @@ async function setup(saved: SavedWindow[] = [win('w1', ['p1']), win('w2', ['p2']
   return { wm, vc, host, created, handle, open, docked };
 }
 
-/** The invariant (Confluence 224657557 §3): one placement per view, and every placement is an open view window. */
+/** The invariant: one placement per view, and every placement is an open view window. */
 function assertInvariant(s: Awaited<ReturnType<typeof setup>>) {
   const keys = s.host.views.map((v) => viewTargetKey(v));
   expect(new Set(keys).size).toBe(keys.length);

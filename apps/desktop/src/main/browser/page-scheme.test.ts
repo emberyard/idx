@@ -377,7 +377,7 @@ describe('IDX-1359 review fixes', () => {
   const H = join(T, 'h1359'); // a scratch home
   const homes = [H];
   const f = (rel: string, body = 'x'): string => w(join('h1359', rel), body);
-  const LAB = 'Library/Caches/rahul-reset';
+  const LAB = 'Library/Caches/lab-cache';
   f(`${LAB}/idx-llm-lab/research/report.html`, '<h1>report</h1>');
   f(`${LAB}/outreach/research/builds/v1.html`, '<h1>build</h1>');
   f(`${LAB}/outreach/research/builds/shot.png`, 'png');
