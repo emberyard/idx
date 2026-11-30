@@ -152,6 +152,11 @@ describe('IDX-746 P2 samples and the validator', () => {
     expect(negated).toBeDefined();
     expect(/^[^0-9]$/.test(negated!)).toBe(true);
     expect(stringMatching('^[A-Za-z0-9_-]{10}')).toBe('AAAAAAAAAA');
+    // IDX-1554: the language tag of voice.transcribe has an optional group; the sample must match the pattern, not fall back to 'x'.
+    const tag = '^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$';
+    expect(new RegExp(tag).test(stringMatching(tag)!)).toBe(true);
+    expect(stringMatching('^a(?:bc){2}(d)?$')).toBe('abcbc');
+    expect(stringMatching('^(a|b)$')).toBeUndefined();
   });
   it('samples walk every value of an enum and every union branch', () => {
     const schema: JsonSchema = { type: 'object', required: ['a', 'b'], properties: { a: { enum: ['x', 'y', 'z'] }, b: { anyOf: [{ type: 'string' }, { type: 'number' }] } } };
