@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 import { parseGeminiConversation } from '@idx/adapter-gemini';
 import { RECALL, type RecallCliId as RecallCli } from '@idx/protocol/config-recall';
-import { listKimi, listOpenCode, opencodeDbPath, parseKimi, parseOpenCode } from '../outside/stores.js';
+import { listKimi, listOpenCode, openCodeShapeOf, opencodeDbPath, parseKimi, parseOpenCode } from '../outside/stores.js';
 import { OUTSIDE_CHATS } from '@idx/protocol/config';
 
 /**
@@ -90,8 +90,9 @@ export async function listWholeChats(h: RecallHomes): Promise<WholeList> {
     const dbFile = opencodeDbPath(stores);
     await add('opencode', async () => {
       if (!(await statOf(dbFile))) return 'absent';
-      const db = new Database(dbFile, { readonly: true, fileMustExist: true });
-      try { db.prepare('SELECT COUNT(*) FROM session_v2').get(); } finally { db.close(); }
+      // IDX-1555: both store shapes (session_v2, or session + message) read; anything else is named unreadable, not "no chats".
+      const shape = openCodeShapeOf(dbFile);
+      if (shape.kind === 'unsupported') throw new Error(`unsupported OpenCode store shape: ${shape.reason}`);
       return 'ok';
     }, () => listOpenCode(stores, null), parseOpenCode as never, (f) => (f.storeCount ?? 0) > RECALL.limits.maxWholeChatMessages);
   }
