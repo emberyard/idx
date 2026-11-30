@@ -43,6 +43,9 @@ const ALLOW = [
   ['filler', 'settings-column', 'Checking…', 'each account card is checked on its own; the line is true per card while its own check runs'],
   ['filler', 'settings-column', 'Check failed · checked', 'each account card\'s own check result and time (the host failed every check on purpose in this condition); Retry sits beside each'],
   // IDX-1433: added with the two findings that went red after the IDX-1384 / IDX-1388 redesigns (each is a true per-row fact, not filler).
+  // IDX-1551: the palette's no-match line is ACTION_COPY.noMatch, the one sentence every search uses (IDX-469, glossary rule); the EmptyState title carries it whole.
+  ['voice', 'palette-empty', 'No results match', 'the Command palette\'s no-match line is the shared ACTION_COPY.noMatch sentence (one wording for every search), not a headline'],
+  ['voice', 'palette-count', 'Nothing listed', 'the palette footer\'s count line (PALETTE_VIEW.copy.count: "6 chats · 4 projects"); with no result it says Nothing listed beside the real EmptyState above it'],
   ['filler', 'settings-column', 'Not installed', 'Agents on this Mac: each agent card states its own presence; this scratch Mac has none of the CLIs, so every row is true (IDX-1384)'],
   ['voice', 'switch-options', 'No effort setting for this model', 'the model tray\'s Effort row for a model without effort levels: a dimmed control with its reason, never removed (IDX-1388, CLI_FEATURES rule)'],
   ['filler', 'settings-column', "Couldn't check this path.", 'each agent card\'s own path check (the host failed every call on purpose in this condition)'],
