@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { RpcNote } from '../parts/RpcNote';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import type { PhoneAlertKind, PhoneAlerts } from '@idx/protocol/schemas';
 import { useConn } from '../app';
@@ -118,7 +119,7 @@ export function AlertsScreen({ support: given }: { support?: AlertSupport }) {
       ) : null}
       <div className="form">
         {note ? <p className="muted" role="status" data-testid="alerts-note">{note}</p> : null}
-        {error ? <p className="error-text" role="alert" data-testid="alerts-error">{error}</p> : null}
+        {error ? <RpcNote raw={error} testID="alerts-error" /> : null}
       </div>
     </main>
   );

@@ -75,11 +75,24 @@ describe('HostSupervisor', () => {
       waitForLock: async (pid) => (pid === undefined ? null : { pid, port: 4000 + pid }),
     });
     const started = sup.start();
-    await vi.advanceTimersByTimeAsync(5_000);
+    await vi.advanceTimersByTimeAsync(7_000); // IDX-1420: 2 more pings 500 ms apart, then the stop grace
     await expect(started).resolves.toEqual({ port: 4100, token: 'mine' });
     expect(ping).toHaveBeenCalledWith({ port: 4200, token: 'mine' });
+    expect(ping).toHaveBeenCalledTimes(3);
     expect(killPid.mock.calls.map((c) => c[1])).toEqual(['SIGTERM', 'SIGKILL']);
     expect(children).toHaveLength(1);
+  });
+
+  it('IDX-1420: a proven host that misses one ping (busy) is asked again and adopted, not stopped', async () => {
+    const killPid = vi.fn();
+    let n = 0;
+    const ping = vi.fn(async () => (++n >= 2));
+    const { sup, children } = setup({ hostToken: () => 'mine', proveHost: async () => true, readLock: async () => ({ pid: 42, port: 4200 }), isPidAlive: (pid) => pid === 42, killPid, ping });
+    const started = sup.start();
+    await vi.advanceTimersByTimeAsync(1_000);
+    await expect(started).resolves.toEqual({ port: 4200, token: 'mine' });
+    expect(killPid).not.toHaveBeenCalled();
+    expect(children).toHaveLength(0);
   });
 
   it('IDX-1411: a listener that cannot prove it holds the token never gets the token: not pinged, not adopted, replaced', async () => {

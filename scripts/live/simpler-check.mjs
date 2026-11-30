@@ -14,7 +14,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SIMPLER, PUT_AWAY } from '../../packages/protocol/src/config.ts';
+import { SIMPLER } from '../../packages/protocol/src/config.ts';
 import { hold, hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
 import { protocolModule } from './protocol-import.mjs';
 
@@ -81,37 +81,15 @@ try {
   await rowMenu(chats.b.id);
   facts.menuTop = await menuItems();
   check(`2 at most ${SIMPLER.maxMenuRows} rows at the top of the chat menu`, facts.menuTop.length > 0 && facts.menuTop.length <= SIMPLER.maxMenuRows, facts.menuTop);
-  // The plain Archive action is a top row; the put-away entry (same word) sits under More and opens choices (a chevron).
-  const putAwayItem = `[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => !!x.querySelector('.lucide-chevron-right') && x.innerText.trim().startsWith(${JSON.stringify(PUT_AWAY.copy.menu)}))`;
-  await clickItem('^More$');
-  await until('Put away under More', () => M.eval(`!!(${putAwayItem})`), 5000);
-  facts.menu = await menuItems();
-  check('2 the row menu has Put away and none of Snooze, Done with this, Come back to this, Mark as handled, Snooze Watch alerts, Expect',
-    facts.menu.some((t) => t.startsWith(PUT_AWAY.copy.menu)) && !facts.menu.some((t) => /^(Snooze|Done with this|Come back to this|Mark as handled|Expect this)/.test(t)), facts.menu);
-  await shot('2-menu');
-  await M.eval(`(${putAwayItem}).click()`);
-  await until('put away choices', async () => (await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].map((e) => e.innerText.trim())`)).includes(PUT_AWAY.copy.untilReply), 5000);
-  await clickItem(`^${PUT_AWAY.copy.untilReply}`);
-  await until('snoozed on host', async () => (await host.call('snooze.list', {})).some((z) => z.sessionId === chats.b.id && z.wakeAt === null), 10000);
-  await sleep(500);
-  facts.fold = await M.eval(`document.querySelector('${P} [data-snoozed-chats]')?.innerText.replace(/\\s+/g, ' ').trim() ?? null`);
-  facts.oldFolds = await M.eval(`document.querySelectorAll('${P} [data-snoozed-chats], ${P} [data-parked-chats]').length`);
-  check('3 Put away > Until it replies: the host keeps it with no time; ONE "1 put away" row, no snoozed or parked rows', facts.fold === PUT_AWAY.copy.row(1) && facts.oldFolds === 0, facts);
-  await M.eval(`document.querySelector('${P} [data-snoozed-chats]').click()`);
+  // IDX-1433: the Put away entry (and its "N put away" fold, Bring back and the parked-flag copy, sections 3 and 4) was removed on purpose by IDX-1221 (#1100,
+  // navigation consolidation: Archive only), so those checks are retired. What still holds: the menu carries none of the older lifecycle words.
+  await clickItem('^More$').catch(() => undefined);
   await sleep(300);
-  await shot('3-fold-open');
-  await M.eval(`document.querySelector('[data-snooze-wake="${chats.b.id}"]').click()`);
-  await until('brought back', async () => (await host.call('snooze.list', {})).length === 0, 10000);
-  await sleep(400);
-  facts.back = await M.eval(`({ rows: document.querySelectorAll('${P} [data-chat-row]').length, fold: !!document.querySelector('${P} [data-snoozed-chats]') })`);
-  check('3 Bring back: listed again, no fold', facts.back.rows === 3 && !facts.back.fold, facts.back);
-
-  // 4. A chat parked by the old layout is copied into Put away once (the old flag kept).
-  await M.eval(`window.__idxTest.prefs.getState().update({ parked: { ${JSON.stringify(chats.c.id)}: Date.now() }, putAwayMigrated: null })`);
-  const moved = await until('migrated', async () => (await host.call('snooze.list', {})).some((z) => z.sessionId === chats.c.id), 15000).catch(() => false);
-  await until('migration flag written', () => M.eval(`window.__idxTest.prefs.getState().putAwayMigrated !== null`), 5000).catch(() => undefined); // the flag is set just after the last snooze.set returns
-  facts.migrated = await M.eval(`({ done: window.__idxTest.prefs.getState().putAwayMigrated !== null, kept: Object.keys(window.__idxTest.prefs.getState().parked) })`);
-  check('4 a parked chat becomes Put away once; the old flag is kept', !!moved && facts.migrated.done && facts.migrated.kept.includes(chats.c.id), facts.migrated);
+  facts.menu = [...facts.menuTop, ...(await menuItems())];
+  check('2 the row menu has none of Snooze, Done with this, Come back to this, Mark as handled, Snooze Watch alerts, Expect, Put away',
+    !facts.menu.some((t) => /^(Snooze|Done with this|Come back to this|Mark as handled|Expect this|Put away)/.test(t)), facts.menu);
+  await shot('2-menu');
+  await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
 
   // 5. Settings sections (Labs is its own section, ticket 763), General + Chats within the row budget before Advanced.
   await M.eval(`window.__idxTest.actions.openSettings('general')`);
@@ -134,9 +112,11 @@ try {
     return M.eval(`[...document.querySelectorAll('[data-settings-layout] [role=tablist][aria-label] [role=tab]')].map((t) => t.innerText.trim())`);
   };
   facts.dataTabs = await tabLabels('data');
-  check('5 Keyboard is one of the ten Settings entries', facts.nav.includes('Keyboard') && !facts.nav.includes('Shortcuts'), facts.nav);
+  // IDX-1433: IDX-1441 settings look folded Keyboard into Appearance (`also: ['shortcuts']`), so it is no longer its own entry.
+  check('5 Keyboard shortcuts are inside Appearance, not an entry of their own', facts.nav.includes('Appearance') && !facts.nav.includes('Keyboard') && !facts.nav.includes('Shortcuts'), facts.nav);
   facts.archiveCopy = await M.eval(`(document.querySelector('[data-settings-layout]')?.innerText ?? '').replace(/\\s+/g, ' ')`);
-  check('5 Archive is not a Settings tab or a top-level entry; Data points at Projects > Archived', !facts.dataTabs.includes('Archive') && !facts.nav.includes('Archive') && /Projects > Archived/.test(facts.archiveCopy), { tabs: facts.dataTabs, copy: facts.archiveCopy.slice(0, 400) });
+  // IDX-1433: the Projects > Archived pointer is retired with the Archived entry (IDX-1221); Data keeps only its Archive rules.
+  check('5 Archive is not a Settings tab or a top-level entry; Data shows Archive rules only', !facts.dataTabs.includes('Archive') && !facts.nav.includes('Archive') && /Archive rules/.test(facts.archiveCopy), { tabs: facts.dataTabs, copy: facts.archiveCopy.slice(0, 400) });
 
   // 6. No way back. labs.set off does not restore the old controls.
   await M.eval(`window.__idxTest.actions.openSettings('general')`);

@@ -1,4 +1,5 @@
 import { ACCOUNTS, ACCOUNT_KIND_INFO, CAPABILITY_COPY, GOOGLE_ROUTES, googleRoute, CAPABILITY_IDS, CAPABILITY_LABELS, type AccountKindId } from '#config';
+import { limitFigureText, limitView } from '@idx/protocol/limit-view';
 import type { AccountDetails, AccountInfo, AccountStatus, AccountUsage, Profile } from '../host/rpc';
 import { joinSentences, relativeAge } from '../lib/format';
 import { accountKind } from './parts';
@@ -17,11 +18,7 @@ const agentOf = (p: Pick<Profile, 'kind' | 'provider'>): 'claude' | 'codex' | 'g
 
 /** One line per usage window: "This week 21% used, resets Mon 12:00", stamped "as last reported 9:12". */
 export function usageLines(usage: AccountUsage | undefined, now: number): string[] {
-  const live = (usage?.windows ?? []).filter((w) => w.percent !== undefined && (w.resetsAt === undefined || w.resetsAt > now));
-  return live.map((w) => {
-    const reset = resetText(w.resetsAt, now);
-    return `${windowInfo(w.id, w.resetsAt).label} ${w.percent}% used${reset ? `, resets ${reset}` : ''}`;
-  });
+  return limitView(usage, now).windows.filter((w) => w.used !== undefined).map((w) => ACCOUNTS.info.usageLine(w.name, limitFigureText(w, true), w.reset ?? null, w.age ?? null));
 }
 
 /**
@@ -80,11 +77,10 @@ export function headroom(account: Pick<Profile, 'kind' | 'provider'>, usage: Acc
   const caps = capabilitiesOf(account);
   if (caps.usageStyle === 'tokens-cost' && caps.billing === 'per-token') return ACCOUNTS.info.glance.payPerToken;
   if (caps.usageStyle !== 'plan-windows') return ACCOUNTS.info.glance.notReported;
-  const top = topWindow(usage, now);
-  if (!top || top.percent === undefined) return ACCOUNTS.info.glance.notReported;
-  const week = (usage?.windows ?? []).find((w) => w.id === 'seven_day' && w.percent !== undefined && (w.resetsAt === undefined || w.resetsAt > now));
-  const w = week ?? top;
-  return ACCOUNTS.info.glance.left(Math.max(0, 100 - Math.min(100, w.percent ?? 0)), windowInfo(w.id, w.resetsAt).short.toLowerCase() === 'weekly' ? 'week' : windowInfo(w.id, w.resetsAt).label.toLowerCase());
+  // The window that binds first, named: a nearly full 5-hour window is not hidden behind a roomy week.
+  const w = limitView(usage, now).tightest;
+  if (!w || w.left === undefined) return ACCOUNTS.info.glance.notReported;
+  return ACCOUNTS.info.glance.left(w.left, w.name);
 }
 
 /**

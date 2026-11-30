@@ -2,7 +2,8 @@ import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { HOME_PAGE } from '@idx/protocol/config-home';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import type { ChatResult } from '@idx/protocol/schemas';
-import type { AttentionItem, Permission, Project, ProjectCard, Session } from '../host/rpc';
+import type { AttentionItem, ChatAgentProc, Permission, Project, ProjectCard, Session } from '../host/rpc';
+import { runningChatAgents } from '../chat/chatAgents';
 import { isToolApproval } from '../chat/liveStatus';
 import { riskTier as commandTier } from '../approval/riskWord';
 import { EDIT_TOOLS, parseQuestions, type Question, str } from '../chat/toolSteps';
@@ -137,14 +138,30 @@ export function firstSentence(text: string | null | undefined): string | null {
 /** `Session.turnStartedAt` is a host field that older hosts (and the renderer's types before it lands) do not carry. */
 export const turnStartedAt = (x: Session): number | undefined => (x as Session & { turnStartedAt?: number }).turnStartedAt;
 
-export interface WorkingRow { session: Session; projectId: string; /** When the running turn began (the host's field, else the last activity). */ startedAt: number; exact: boolean }
+export interface WorkingRow {
+  session: Session; projectId: string; /** When the running turn began (the host's field, else the last activity). */ startedAt: number; exact: boolean;
+  /** ticket 1478: the programs this chat started on its own that still run (ticket 1399 scan), oldest first; empty when none. */
+  agents: readonly ChatAgentProc[];
+  /** ticket 1478: the chat's own turn is over and only its agents keep it working (no turn to stop, no turn silence to judge). */
+  agentsOnly: boolean;
+}
 
-/** Working: the shared phase (status working, or a send still queued), not waiting on you. Oldest started first, so a new one appends. */
-export function workingRows(f: { sessions: Readonly<Record<string, Session>>; projects: Readonly<Record<string, Project>>; pendingArchive: Readonly<Record<string, unknown>>; waiting: ReadonlySet<string>; queued?: ReadonlySet<string> }): WorkingRow[] {
-  return Object.values(f.sessions)
-    .filter((x) => inboxGroup(chatPhase({ status: x.status, queued: f.queued?.has(x.id) === true })) === 'working' && !f.waiting.has(x.id) && listed(x, f))
-    .map((x): WorkingRow => { const t = turnStartedAt(x); return { session: x, projectId: x.projectId, startedAt: t ?? activityAt(x), exact: t !== undefined }; })
-    .sort((a, b) => a.startedAt - b.startedAt || a.session.id.localeCompare(b.session.id));
+/**
+ * Working: the shared phase (status working, or a send still queued), not waiting on you. Oldest started first, so a new one appends.
+ * ticket 1478: a chat whose turn ended while programs it started still run (a detached lane, a job with a STATUS.log; ticket 1399) is
+ * working too, the same rule `chatAttention` uses, so a lead chat never drops out of Working while its lanes run.
+ */
+export function workingRows(f: { sessions: Readonly<Record<string, Session>>; projects: Readonly<Record<string, Project>>; pendingArchive: Readonly<Record<string, unknown>>; waiting: ReadonlySet<string>; queued?: ReadonlySet<string>; agents?: Readonly<Record<string, readonly ChatAgentProc[]>> }): WorkingRow[] {
+  const out: WorkingRow[] = [];
+  for (const x of Object.values(f.sessions)) {
+    if (f.waiting.has(x.id) || !listed(x, f)) continue;
+    const agents = runningChatAgents(f.agents?.[x.id] ?? []).sort((a, b) => a.startedAt - b.startedAt);
+    const own = inboxGroup(chatPhase({ status: x.status, queued: f.queued?.has(x.id) === true })) === 'working';
+    if (!own && agents.length === 0) continue;
+    if (own) { const t = turnStartedAt(x); out.push({ session: x, projectId: x.projectId, startedAt: t ?? activityAt(x), exact: t !== undefined, agents, agentsOnly: false }); }
+    else out.push({ session: x, projectId: x.projectId, startedAt: agents[0]!.startedAt, exact: true, agents, agentsOnly: true });
+  }
+  return out.sort((a, b) => a.startedAt - b.startedAt || a.session.id.localeCompare(b.session.id));
 }
 
 /** Minutes of silence worth showing; null while the chat has said something lately or never (no clock to read). */

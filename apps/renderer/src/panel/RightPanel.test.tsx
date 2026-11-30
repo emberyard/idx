@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PANES } from '#config';
 import { usePaneStore } from '../panes/paneStore';
 import { parseLayout } from '../panes/paneLayout';
@@ -7,7 +7,9 @@ import { makeProject, makeSession } from '../test/fixtures';
 import { getPreloadMock } from '../test/preloadMock';
 import { usePanelPopOut } from './panelPopOut';
 import { renderWithIdx } from '../test/render';
-import { DetailsColumn, PanesFollowChat, RightPanel, withoutEmptyOpened } from './RightPanel';
+import { DetailsColumn, onlyEmptyOpened, PanesFollowChat, RightPanel, withoutEmptyOpened } from './RightPanel';
+import { showMemoryView, useMemoryShown } from '../details/memoryShown';
+import { useSubagentBoard } from '../subagents/boardStore';
 import { GroupContext, GroupTabs, useCloseGroupWhenEmpty, useGroup } from './GroupSlot';
 import { detailsMemory, resetDetailsMemoryForTests } from '../details/detailsMemory';
 import { AppShell, DetailsFitContext } from '../shell/AppShell';
@@ -108,25 +110,45 @@ function GroupHarness({ closeGroup, children }: { closeGroup: () => void; childr
   return <GroupContext.Provider value={{ kind: 'terminal', slot: null, closeGroup }}>{children}</GroupContext.Provider>;
 }
 
-it('a view draws its tabs in its group header, and the header has enlarge and close at the right', () => {
+it('a view draws its tabs in its group header, and the header has expand and close at the right', () => {
   function Mine() { return <GroupTabs><span role="tab" aria-selected>dev server</span></GroupTabs>; }
   renderWithIdx(<RightPanel views={{ terminal: <Mine /> }} />, { state: { ...inProject, rightPanel: { open: true, tab: 'terminal' } } });
   const header = document.querySelector<HTMLElement>('[data-group-header="terminal"]')!;
   expect(within(header).getByRole('tab', { name: 'dev server' })).toBeInTheDocument();
-  expect(within(header).getByRole('button', { name: 'Enlarge' })).toBeInTheDocument();
+  expect(within(header).getByRole('button', { name: 'Expand' })).toBeInTheDocument();
   expect(within(header).getByRole('button', { name: 'Close Terminal' })).toBeInTheDocument();
   expect(header.className).toContain('h-group-header');
   expect(header.className).not.toContain('border-b');
 });
 
-it('enlarge fills the pane area with that group and toggles back', async () => {
+it('Expand makes the panel cover the chat (one state per window), keeps every group tiled, and the same button restores', async () => {
   usePaneStore.setState({ byChat: { 'project:p1': parseLayout({ columns: [{ id: 'c', size: 1, stacks: [stack('s', ['browser', 'terminal', 'diff'])] }] }) } });
-  const { user } = renderWithIdx(<RightPanel views={views} />, { state: { ...inProject, rightPanel: { open: true, tab: 'browser' } } });
-  await user.click(within(document.querySelector<HTMLElement>('[data-group-header="terminal"]')!).getByRole('button', { name: 'Enlarge' }));
-  expect(groupsIn()).toEqual(['terminal']);
-  expect(document.querySelector('[data-pane-tiles]')).toHaveAttribute('data-plan', '1');
-  await user.click(screen.getByRole('button', { name: 'Back to tiles' }));
+  const { user, store } = renderWithIdx(<RightPanel views={views} />, { state: { ...inProject, rightPanel: { open: true, tab: 'browser' } } });
+  // Only one expand concept: no group-only Enlarge / Back to tiles.
+  expect(screen.queryByRole('button', { name: /^(Enlarge|Back to tiles)$/ })).toBeNull();
+  await user.click(within(document.querySelector<HTMLElement>('[data-group-header="terminal"]')!).getByRole('button', { name: 'Expand' }));
+  expect(store.getState().panelMaximized).toBe(true);
   expect(groupsIn()).toEqual(['browser', 'terminal', 'diff']);
+  // Every header now says Restore; one click on any of them brings the split back.
+  const restore = within(document.querySelector<HTMLElement>('[data-group-header="browser"]')!).getByRole('button', { name: 'Restore' });
+  expect(restore).toHaveAttribute('aria-pressed', 'true');
+  await user.click(restore);
+  expect(store.getState().panelMaximized).toBe(false);
+  expect(within(document.querySelector<HTMLElement>('[data-group-header="terminal"]')!).getByRole('button', { name: 'Expand' })).toHaveAttribute('aria-pressed', 'false');
+});
+
+it('with one panel open Expand still works (it covers the chat); beside other chats it is dimmed and says why', async () => {
+  const { user, store, unmount } = renderWithIdx(<RightPanel views={{ terminal: <span /> }} />, { state: { ...inProject, rightPanel: { open: true, tab: 'terminal' } } });
+  const btn = within(document.querySelector<HTMLElement>('[data-group-header="terminal"]')!).getByRole('button', { name: 'Expand' });
+  expect(btn).not.toBeDisabled();
+  await user.click(btn);
+  expect(store.getState().panelMaximized).toBe(true);
+  unmount();
+  renderWithIdx(<RightPanel views={{ terminal: <span /> }} group={{ focused: true, maxCols: 2, idBase: 'g1' }} />, { state: { ...inProject, rightPanel: { open: true, tab: 'terminal' } } });
+  const dim = within(document.querySelector<HTMLElement>('[data-group-header="terminal"]')!).getByRole('button', { name: 'Expand' });
+  expect(dim).toBeDisabled();
+  await user.hover(dim.parentElement ?? dim);
+  expect(await screen.findAllByText(PANES.copy.expandColumns)).not.toHaveLength(0);
 });
 
 it('a divider between two groups drags live, saves its weights once, never goes under the minimum, and double-click forgets them', () => {
@@ -280,6 +302,19 @@ it('IDX-1183 r3: under 1200px the Chat button says Writing while a reply is runn
   expect(screen.getByRole('button', { name: /Writing/ })).toHaveAttribute('data-live', 'true');
 });
 
+it('in a window so narrow the panel already covers the chat, Expand is dimmed and says why (the Chat button goes back)', async () => {
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1100 });
+  const { store, user } = renderWithIdx(
+    <AppShell topBar={<div>top</div>} sidebar={null} main={<div>chat</div>} panel={<RightPanel views={views} />} />,
+    { state: { boot: { status: 'ready', error: null }, ...inProject } },
+  );
+  act(() => { store.setState({ rightPanel: { open: true, tab: 'files' } }); });
+  const btn = within(document.querySelector<HTMLElement>('[data-group-header="files"]')!).getByRole('button', { name: 'Expand' });
+  expect(btn).toBeDisabled();
+  await user.hover(btn.parentElement ?? btn);
+  expect(await screen.findAllByText(PANES.copy.expandNarrow)).not.toHaveLength(0);
+});
+
 it('ticket 1265: the layout is remembered per chat (a draft: its project) and survives a reload (localStorage)', () => {
   const v = { files: <p>files view</p>, diff: <p>diff view</p> };
   const { store, unmount } = renderWithIdx(<RightPanel views={v} />, { state: { ...inProject, rightPanel: { open: true, tab: 'files' } } });
@@ -317,6 +352,27 @@ it('owner 21 Nov: panes belong to a chat; switching chats shows that chat\'s own
   act(() => store.setState({ activeSessionByProject: { p1: 'a' } }));
   expect(store.getState().rightPanel).toMatchObject({ open: true, tab: 'browser' });
   expect(usePaneStore.getState().get('chat:a').columns.flatMap((c) => c.stacks.flatMap((s) => s.tabs))).toEqual(['browser']);
+});
+
+// A draft has no chat, so its panes are kept per project: changing the project on a draft used to read the other project's layout and open or close the panel.
+describe.each([
+  ['open', true, { 'project:p1': parseLayout({ columns: [{ id: 'c', size: 1, stacks: [stack('s', ['browser'])] }] }) }],
+  ['closed', false, { 'project:p2': parseLayout({ columns: [{ id: 'c', size: 1, stacks: [stack('s', ['browser'])] }] }), }],
+] as const)('a draft: changing the project with the panel %s', (_name, wasOpen, layouts) => {
+  it('never writes the panel state (no open, close or flicker) and keeps what the person chose', () => {
+    usePaneStore.setState({ byChat: { ...layouts }, hidden: { 'project:p2': true } });
+    const state = {
+      activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1' }), p2: makeProject({ id: 'p2' }) },
+      rightPanel: { open: wasOpen, tab: 'browser' as const },
+    };
+    const { store } = renderWithIdx(<><PanesFollowChat /><RightPanel views={{ browser: <p>browser view</p>, info: <p>details view</p> }} /></>, { state });
+    const writes: string[] = [];
+    store.subscribe((s, prev) => { if (s.rightPanel !== prev.rightPanel) writes.push(`${s.rightPanel.open}/${s.rightPanel.tab}`); });
+    act(() => store.setState({ activeProjectId: 'p2' }));
+    act(() => store.setState({ activeProjectId: 'p1' }));
+    expect(writes).toEqual([]);
+    expect(store.getState().rightPanel.open).toBe(wasOpen);
+  });
 });
 
 // ticket 1274 (real-app sweep 16): an empty Opened pane, restored from an older window, took a column and squeezed the chat.
@@ -372,4 +428,18 @@ it('minimums: groups are never under 240 x 160, a narrow pane area stacks them i
   for (const g of document.querySelectorAll<HTMLElement>('section[data-pane]')) expect(g.className).toMatch(/min-h-40.*min-w-60|min-w-60.*min-h-40/);
   for (const r of document.querySelectorAll<HTMLElement>('[data-pane-row]')) expect(r.className).toContain('min-h-40');
   expect(document.querySelectorAll('[data-pane-body]')).toHaveLength(4);
+});
+
+it('the chat menu\'s memory view keeps Opened up in a plain chat: nothing opened, a board was on, the view still shows', () => {
+  resetDetailsMemoryForTests();
+  const onlyOpened = parseLayout({ columns: [{ id: 'c1', size: 1, stacks: [stack('s1', ['details'])] }] });
+  expect(onlyEmptyOpened(onlyOpened, 'chat-1')).toBe(true);
+  act(() => useSubagentBoard.getState().set(true));
+  const open = vi.fn();
+  act(() => showMemoryView(open, 'chat-1'));
+  expect(open).toHaveBeenCalledTimes(1);
+  expect(useSubagentBoard.getState().open).toBe(false); // the board would cover the view
+  expect(onlyEmptyOpened(onlyOpened, 'chat-1')).toBe(false);
+  expect(onlyEmptyOpened(onlyOpened, 'chat-2')).toBe(true); // another chat is still empty
+  act(() => useMemoryShown.getState().set(null));
 });

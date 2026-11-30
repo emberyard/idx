@@ -96,9 +96,6 @@
   /* ticket 1175 (polish R6): every UI icon draws a 1.5 CSS px stroke at every size (non-scaling), so a 14 px icon is not thinner than a 16 px one. */
   svg.lucide { stroke-width: calc(var(--idx-size-hairline) * 1.5); }
   svg.lucide :is(path, circle, line, polyline, polygon, rect, ellipse) { vector-effect: non-scaling-stroke; }
-  @media not (forced-colors: active) { [data-chat-row] > button[data-pointer]:focus-visible { outline: none; } }
-  /* ticket 617: a mouse click on any sidebar control never draws the ring (Chromium shows it after a header toggles); the keyboard still does. */
-  @media not (forced-colors: active) { nav[aria-label='Sidebar'] [data-pointer]:focus-visible { outline: none; } }
   ::selection { background: var(--idx-selection); }
   /* Settled transcript rows skip layout and paint until they near the viewport (ticket 1043). */
   .cv-row { content-visibility: auto; contain-intrinsic-size: auto 4.5rem; }
@@ -202,11 +199,20 @@
 @utility focus-ring-inset {
   &:focus-visible { outline: var(--idx-size-focus-ring) solid var(--idx-focus); outline-offset: calc(var(--idx-size-focus-offset) * -1); }
 }
+/* The sidebar draws the keyboard ring only for the keyboard: `data-focus-kbd` is on <html> after Tab or a list key and off after any pointer press (ui/focus.ts).
+   A click, or focus moved by script after a click, shows the quiet fill only. Unlayered on purpose: the `focus-ring-inset` utility sits in the utilities layer and would win over a base-layer rule. */
+@media not (forced-colors: active) { html:not([data-focus-kbd]) nav[aria-label='Sidebar'] :focus-visible { outline: none; } }
 /* ticket 1183 (UX-59): F6 lands on the transcript; its ring sits inside the edge (an outside ring is cut by the scroller's overflow). */
 [data-transcript-scroller]:focus-visible, aside[aria-label='Panel']:focus-visible { outline-offset: calc(var(--idx-size-focus-offset) * -1); }
 /* ticket 1183 (R2-52): a text field matches :focus-visible whenever it has focus, so a page that focuses its search on open drew the ring with no key pressed.
    Keyboard only: `data-focus-kbd` (ui/focus.ts) is on <html> after Tab and off after a pointer press. */
 html:not([data-focus-kbd]) :is(input, textarea, [contenteditable='true']):focus-visible { outline: none; box-shadow: none; }
+/* A request card takes focus by script when nothing else has it: no ring then (the amber rail is its edge). Tab into it and the ring shows. */
+html:not([data-focus-kbd]) :is([data-permission-card], [data-ship-card]):focus-visible { outline: none; }
+/* A fold row in the thread (a notice, a record, a work row) takes focus when it is clicked; the ring is for the keyboard only, like the card above. */
+@media not (forced-colors: active) { html:not([data-focus-kbd]) [data-transcript-scroller] :is(button, [role='button']):focus-visible { outline: none; } }
+/* Ticket 1548: the same for the fold rows and chips in Details (a click leaves focus on the row; the ring is for the keyboard). */
+@media not (forced-colors: active) { html:not([data-focus-kbd]) [data-details-column] :is(button, [role='button']):focus-visible { outline: none; } }
 /* Keyboard focus keeps the same 2 px ring. This rule sits after the suppressor so it wins for a real Tab, in the app and in the lab. */
 html[data-focus-kbd] :is(input, textarea, [contenteditable='true']).focus-ring:focus-visible,
 html[data-focus-kbd] [data-kit='search-field']:focus-within {

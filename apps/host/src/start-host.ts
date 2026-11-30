@@ -730,7 +730,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     allow: (sid, pid, rule) => allowOnce(sid, pid, rule),
     // IDX-786: Trust ▸ Answer for me. Absent or 0 waits for the person. The old Labs switch is retired.
     awayAllowed: () => (settings.get().approvalAwayMinutes ?? AWAY_ANSWER.offMinutes) > AWAY_ANSWER.offMinutes,
-    answerAway: (sid, pid, extra) => (sessionsRef ? sessionsRef.answerPermission(sid, pid, 'allow', extra as AnswerExtra) : Promise.reject(new Error('not ready'))),
+    answerAway: (sid, pid, extra) => (sessionsRef ? sessionsRef.answerPermission(sid, pid, 'allow', { ...(extra as AnswerExtra), via: 'away' }) : Promise.reject(new Error('not ready'))),
     noteAway: (sid, pid, what) => { sessionsRef?.noteAway(sid, pid, what); },
     ran: (r) => bypassNotifier.add(r),
     // IDX-1166: the agent's own push and PR writes are held in every mode while the chat's ship hold is on.
@@ -830,6 +830,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     setAccount: (id, profileId) => sessions.setAccount(id, profileId),
     send: (id, text) => sessions.send(id, { text }),
     create: (input) => sessions.create(input),
+    linkChats: (parentId, childId) => memory.linkFork(parentId, childId),
     addRow: (id, message) => sessions.addRow(id, message),
     limitHit: (id, hit) => { arming.current = true; try { limitResume.limitHit(id, hit); } finally { arming.current = false; } },
     parentOf: (id) => { const row = orchestrationRef?.mainOf(id); return row ? { mainId: row.mainId, task: row.task } : undefined; },
@@ -844,6 +845,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     laneWorkspace: (sessionId) => laneWorktreeOf(db, sessionId),
     copyWorkspace: (sessionId) => copies?.pathFor(sessionId) ?? null,
     prepareCopy: (session, opts) => copies?.prepare(session, opts) ?? Promise.resolve(),
+    copyInFolder: (sessionId) => { copies?.markInProjectFolder(sessionId); },
     copyChoice: (projectId) => copies?.ownsCopy(projectId),
     rememberCopyChoice: (projectId, own) => { copies?.choiceSet(projectId, own ? 'copy' : 'folder'); },
     afterLaunch: (session) => copies?.maybeSetup(session),
@@ -1079,7 +1081,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   });
   sessions.pastChatsOn = () => recall.toolsOn();
   sessions.pastChats = (sessionId) => recall.toolsFor(sessionId, () => { try { return sessions.get(sessionId).providerSessionId ?? undefined; } catch { return undefined; } });
-  const outputs = new OutputsService({ db, dataDir: paths.root, now, log });
+  const outputs = new OutputsService({ db, dataDir: paths.root, now, log, folderOf: (id) => sessions.folderOf(id) });
   const library = new LibrarySearch({ db, sessions, recall, outputs, outside, log });
   sessions.whenChatText = () => { recall.poke(); };
   sessions.keepOutputs = (sessionId, projectId, title, roots, files) => { outputs.keep(sessionId, projectId, title, roots, files); };
@@ -1358,6 +1360,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     dataDir: paths.root, home: homedir(), projects, secrets, quiet: quietFiles, now, log,
     controlOn: () => labs.allows(CLI_BRIDGE.labId), identity: callerIdentity,
     sessions: { get: (id) => { try { const s = sessions.get(id); return { id: s.id, kind: s.kind, projectId: s.projectId }; } catch { return undefined; } } },
+    cwdFor: (id) => { try { return sessions.cwdFor(sessions.get(id)); } catch { return undefined; } },
+    // IDX-1477: a tb_run_with_secret command meets the person's own Bypass holds, exactly as a Bash command would.
+    judgeCommand: (command, cwd) => { const v = approvals.bypassVerdict('Bash', { command }, cwd); return { held: v.held, reason: v.reason }; },
     memory: { save: (input) => { appMemory.save(input); } },
   });
   toolboxRef.current = toolbox;

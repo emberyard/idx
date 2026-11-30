@@ -4,6 +4,7 @@ import { RENDERER } from '#config';
 import { cloneElement, type ReactElement, type ReactNode, type RefObject, type SyntheticEvent, useEffect, useId, useRef, useState } from 'react';
 import { useFloating } from './floating';
 import { hintShortcut } from '../keys/hints';
+import { wasJustHandedBack } from './focus';
 import { Kbd } from './Kbd';
 import { Portal } from './Portal';
 import { usePresence } from './presence';
@@ -94,7 +95,7 @@ export function useAnchoredTooltip(label: string | undefined, anchor: RefObject<
     handlers: { onPointerEnter: () => show(true), onPointerLeave: hide, onPointerDown: hide, onFocus: (e?: SyntheticEvent) => {
       const ev = e?.nativeEvent;
       if (ev) { if (claimed.has(ev)) return; claimed.add(ev); }
-      if (!pointerLast) show(false);
+      if (!pointerLast && !wasJustHandedBack(ev?.target)) show(false);
     }, onBlur: hide },
     describedBy: open && describe ? id : undefined,
     node: mounted && enabled ? (

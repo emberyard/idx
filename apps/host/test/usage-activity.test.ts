@@ -189,3 +189,16 @@ describe('exportActivity (IDX-972)', () => {
     expect(csvCell('-1 day')).toBe("'-1 day");
   });
 });
+
+describe('reply time sum (ticket 1547)', () => {
+  it('leaves an impossible stored reply time out of the sum, and reads Not reported (null) when nothing real is left', () => {
+    const { db, now } = seed();
+    db.prepare(`INSERT INTO usage_events (id, kind, ts, day, cli, origin, model, account_id, in_total, out, cost_source, duration_ms, session_id, project_id)
+      VALUES ('bad1', 'turn', ?, ?, 'solo', 'chat', 'm', 'acct', 1, 1, 'none', 1796025027898, 's1', 'p1')`).run(now - 1000, day(now));
+    const r = queryActivity(db, q(now), now);
+    const solo = r.rows.find((x) => x.key === 'solo');
+    expect(solo?.turns).toBe(1);
+    expect(solo?.durationMs).toBeNull();
+    expect(r.totals.durationMs).toBeLessThan(7 * D);
+  });
+});

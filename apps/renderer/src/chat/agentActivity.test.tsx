@@ -78,13 +78,13 @@ describe('ticket 62 timeline', () => {
     expect(buildTimeline([...msgs], false).find((i) => i.kind === 'agent')).toBe(agent);
   });
 
-  it('IDX-1247: the agent row shows the reply\'s first sentence; the whole reply is the opened run\'s result', async () => {
+  it('IDX-1247: the agent row shows the reply\'s first sentence; the whole reply is the opened run\'s result', () => {
     const msgs = subagentTurn(task({ status: 'completed', background: true }));
     msgs.push(makeMessage({ id: 'task-done:a2f:', role: 'system', parts: [{ type: 'notice', kind: 'task_done', title: 'Background task finished', detail: 'Audit done. Nothing is broken.\n\n- 11 web links', taskId: 'a2f' }], ts: 170_000 }));
-    const user = userEvent.setup();
     renderWithIdx(<Transcript sessionId="s1" />, { state: { activeProjectId: 'p1', activeSessionByProject: { p1: 's1' }, projects: { p1: makeProject({ id: 'p1' }) }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'idle' }) }, messages: { s1: msgs }, messagesLoad: { s1: { status: 'ready' as const, error: null } } } });
     expect(document.querySelector('[data-notice="task_done"]')).toBeNull();
-    await user.click(document.querySelector('[data-agents-done-fold]') as HTMLElement);
+    // The finished helper's row is open at once with its result line.
+    expect(document.querySelector('[data-agents-done-fold]')).toHaveAttribute('aria-expanded', 'true');
     const row = document.querySelector('[data-run-row]') as HTMLElement;
     expect(row.querySelector('[data-run-line]')).toHaveTextContent('Audit done.');
     expect(row).not.toHaveTextContent('11 web links');
@@ -202,7 +202,7 @@ describe('ticket 62 rendering', () => {
     const bg = task({ taskId: 'b1', toolUseId: 'toolu_B', taskType: 'local_bash', subagentType: undefined, description: 'npm test', background: true, outputFile: '/tmp/b1.output' });
     const msgs = [...subagentTurn(task({ status: 'completed', durationMs: 4200 })),
       makeMessage({ id: 'task:b1', role: 'system', parts: [bg], ts: 9 }),
-      makeMessage({ id: 'context:r', role: 'system', parts: [{ type: 'context', usedTokens: 144_000, maxTokens: 200_000, percentage: 72 }], ts: 10 })];
+      makeMessage({ id: 'context:r', role: 'system', parts: [{ type: 'context', usedTokens: 164_000, maxTokens: 200_000, percentage: 82 }], ts: 10 })];
     const { user, client } = renderWithIdx(<><RunningTray sessionId="s1" /><ContextMeter sessionId="s1" /></>, { state: chatState(msgs) });
     await user.click(screen.getByTestId('running-badge'));
     expect(screen.getByTestId('running-badge')).toHaveTextContent('1 running');
@@ -215,7 +215,7 @@ describe('ticket 62 rendering', () => {
     expect(client.calls.find((c) => c.method === 'session.stopTask')?.params).toEqual({ sessionId: 's1', taskId: 'b1' });
     expect(tray.querySelector('[data-task="a2f"]')).toHaveTextContent('4s');
     await user.keyboard('{Escape}');
-    expect(screen.getByTestId('context-meter')).toHaveTextContent('72% context');
+    expect(screen.getByTestId('context-meter')).toHaveTextContent('82% context');
     await user.click(screen.getByTestId('context-meter'));
     await user.click(screen.getByRole('button', { name: 'Compact now' }));
     await act(async () => { await Promise.resolve(); });

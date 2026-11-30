@@ -1,3 +1,4 @@
+import type { PanelTab } from '../host/rpc';
 import { selectActiveSessionId } from './selectors';
 import type { IdxState } from './store';
 
@@ -31,6 +32,7 @@ export type CloseStep =
   | { do: 'settings' }
   | { do: 'panelTab'; projectId: string; tab: PanelCloserTab }
   | { do: 'panel'; projectId: string | null }
+  | { do: 'group'; projectId: string; kind: PanelTab }
   | { do: 'drawer'; projectId: string }
   | { do: 'column'; projectId: string; index: number }
   | { do: 'chat'; projectId: string; sessionId: string }
@@ -41,7 +43,8 @@ type ChainState = Pick<IdxState, 'windowKind' | 'view' | 'rightPanel' | 'drawer'
   | 'windowProjectIds' | 'dedicatedProjectId'> & Partial<Pick<IdxState, 'columns' | 'columnFit'>>;
 
 /** `stripProjectId`: the project tab that has focus in the strip (else the active one). */
-export function nextClose(s: ChainState, pane: FocusPane, stripProjectId?: string | null): CloseStep {
+/** `kind`: the panel group in focus (`focusedKind`); without one the panel's last asked tab decides, as before pane groups. */
+export function nextClose(s: ChainState, pane: FocusPane, stripProjectId?: string | null, kind?: PanelTab | null): CloseStep {
   if (s.windowKind === 'view') return { do: 'window' };
   // Settings and the All chats page (ticket 112) are full pages: ⌘W goes back to the chat, whatever had focus before.
   if (s.view !== 'chat' && s.view !== 'projects' && s.view !== 'home') return { do: 'settings' };
@@ -56,8 +59,10 @@ export function nextClose(s: ChainState, pane: FocusPane, stripProjectId?: strin
   const p = s.activeProjectId;
   if (pane === 'panel') {
     if (!s.rightPanel.open) return { do: 'none' };
-    const t = s.rightPanel.tab;
-    return p && (t === 'browser' || t === 'terminal' || t === 'details') ? { do: 'panelTab', projectId: p, tab: t } : { do: 'panel', projectId: p };
+    const t = kind ?? s.rightPanel.tab;
+    if (p && (t === 'browser' || t === 'terminal' || t === 'details')) return { do: 'panelTab', projectId: p, tab: t };
+    // A group with no tabs of its own (Files, Changes, …) closes; the other groups stay.
+    return kind && p ? { do: 'group', projectId: p, kind } : { do: 'panel', projectId: p };
   }
   if (pane === 'drawer') return s.drawer.open && p ? { do: 'drawer', projectId: p } : { do: 'none' };
   if (!p) return { do: 'none' };
@@ -96,6 +101,16 @@ export async function closePanelTab(tab: PanelCloserTab): Promise<PanelCloseResu
   return fn ? fn() : 'none';
 }
 
+/**
+ * The panel holds a group per kind of tool (Browser, Terminal, Files, Changes, Opened…), so "the panel" is not enough to know what ⌘W and ⌘T act
+ * on: the group holding focus is (`data-pane` on its section). `rightPanel.tab` is only the last pane asked for, and stays put while focus moves
+ * between groups.
+ */
+export function paneKindOf(el: Element | null): PanelTab | null {
+  const v = el?.closest('[data-close-pane="panel"] [data-pane]')?.getAttribute('data-pane');
+  return v ? (v as PanelTab) : null;
+}
+
 /** The pane holding `el` (the focused element, else the last one clicked): see `data-close-pane`. */
 export function paneOf(el: Element | null): FocusPane {
   const v = el?.closest('[data-close-pane]')?.getAttribute('data-close-pane');
@@ -108,9 +123,26 @@ export function paneOf(el: Element | null): FocusPane {
  * themselves (a Browser page's keys arrive from main with their area).
  */
 let lastPane: FocusPane = 'main';
-export function notePane(p: FocusPane): void { lastPane = p; }
+let lastKind: PanelTab | null = null;
+/** `kind`: the panel group that had focus (left as it was when not given, so a key's own note keeps the group). */
+export function notePane(p: FocusPane, kind?: PanelTab | null): void {
+  lastPane = p;
+  if (kind !== undefined) lastKind = p === 'panel' ? kind : null;
+}
+
+const holds = (active: Element | null): active is Element =>
+  !!active && active !== active.ownerDocument.body && active !== active.ownerDocument.documentElement;
 
 /** The area ⌘W / ⌘T act on: the focused element's, else the last area that had focus. */
 export function focusedArea(active: Element | null): FocusPane {
-  return active && active !== active.ownerDocument.body && active !== active.ownerDocument.documentElement ? paneOf(active) : lastPane;
+  return holds(active) ? paneOf(active) : lastPane;
+}
+
+/**
+ * The panel group ⌘W / ⌘T act on: the focused element's group, else the last group that had focus (a closed tab, or a closed group, drops
+ * focus out of it but the group keeps the key). Null outside the panel.
+ */
+export function focusedKind(active: Element | null): PanelTab | null {
+  if (focusedArea(active) !== 'panel') return null;
+  return (holds(active) ? paneKindOf(active) : null) ?? lastKind;
 }

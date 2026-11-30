@@ -103,8 +103,8 @@ export const MEANINGS: readonly Meaning[] = [
   },
   {
     id: 'meter', name: 'Limits and meters',
-    tokens: [], shapes: ['bar'], words: ['Near limit', 'Limit reached'],
-    mayAppear: 'ink below warn, `attn` at warn, `danger` at 100%', mustNeverAppear: 'green or teal for "fine"',
+    tokens: [], shapes: ['bar (fill = what is left)'], words: ['Running low', 'Limit reached'],
+    mayAppear: 'ink above 20% left, `attn` at 20% left or less, `danger` with nothing left (empty track, red outline)', mustNeverAppear: 'green or teal for "fine"',
   },
   {
     id: 'brand', name: 'Brand accent',

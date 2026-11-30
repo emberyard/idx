@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { applySessionEvent, emptyCore, type ConnState, type CoreState, type Negotiated } from '@idx/phone-core';
 import type { Way } from '@idx/protocol/phone-ways';
-import type { Message, Permission, PhoneUsage, Project, ProjectCard, Session, SessionEvent } from '@idx/protocol/schemas';
+import type { AccountUsage, Message, Permission, PhoneUsage, Project, ProjectCard, Session, SessionEvent } from '@idx/protocol/schemas';
 import type { PairedHost } from './hosts';
 
 /** The bottom tab bar is gone (one stack, the Inbox is the root). The type stays so older saved places and callers still compile; nothing reads it to draw a screen. */
@@ -54,6 +54,11 @@ export interface AppState extends CoreState {
   labs: Array<{ id: string; state: string; projects: string[] }> | null;
   /** IDX-747 P6: the Mac's Usage answer (`null` = not asked yet or an older Mac; `enabled: false` = Labs ▸ Phone usage is Off). */
   usage: PhoneUsage | null;
+  /**
+   * IDX-1529: each account's full reading (`account.usage`: per-window read times, extra-usage cover), keyed by account id, so a chat's
+   * limits are its own account's and a figure says its age. Null = not read (an older Mac): the screens then fall back to `usage`.
+   */
+  accountUsage: AccountUsage[] | null;
   /** ticket 746: the Mac's Settings ▸ Labs ▸ Phone app v2 is on (read through `labs.get`; an older Mac, or no answer, reads Off). */
   v2: boolean;
   /** No longer drawn (no tab bar). Kept so `go` and `back` keep their saved places. */
@@ -74,7 +79,7 @@ export interface AppState extends CoreState {
   inboxQuery: string;
 }
 
-export const useApp = create<AppState>(() => ({ ...emptyCore(), hosts: null, conn: 'connecting', way: null, route: { name: 'inbox' }, history: [], offlineSince: null, homeLoaded: false, homeAt: null, labs: null, usage: null, v2: false, tab: 'inbox', inboxFilter: NO_FILTER, waiting: {}, inboxNote: null, cards: {}, compat: null, nativeChrome: false, inboxQuery: '' }));
+export const useApp = create<AppState>(() => ({ ...emptyCore(), hosts: null, conn: 'connecting', way: null, route: { name: 'inbox' }, history: [], offlineSince: null, homeLoaded: false, homeAt: null, labs: null, usage: null, accountUsage: null, v2: false, tab: 'inbox', inboxFilter: NO_FILTER, waiting: {}, inboxNote: null, cards: {}, compat: null, nativeChrome: false, inboxQuery: '' }));
 
 /**
  * The native stack (nav.tsx) registers these while it is mounted. Tests render screens without it, so `go` and `back` stay on this store.
@@ -132,7 +137,7 @@ export const onProject = (p: Project): void => useApp.setState((s) => {
 export const onProjectRemoved = (id: string): void => useApp.setState((s) => ({ projects: s.projects.filter((p) => p.id !== id) }));
 
 /** Forget everything the last Mac sent (after Forget this Mac or a removed phone). */
-export const resetData = (): void => useApp.setState({ ...emptyCore(), route: { name: 'inbox' }, history: [], homeLoaded: false, homeAt: null, labs: null, usage: null, v2: false, tab: 'inbox', inboxFilter: NO_FILTER, waiting: {}, inboxNote: null, cards: {}, compat: null, inboxQuery: '', offlineSince: null });
+export const resetData = (): void => useApp.setState({ ...emptyCore(), route: { name: 'inbox' }, history: [], homeLoaded: false, homeAt: null, labs: null, usage: null, accountUsage: null, v2: false, tab: 'inbox', inboxFilter: NO_FILTER, waiting: {}, inboxNote: null, cards: {}, compat: null, inboxQuery: '', offlineSince: null });
 
 /**
  * IDX-942: half-streamed text kept across a refresh only while it is still being written. A reply that finished while the phone was away

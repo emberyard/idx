@@ -78,6 +78,8 @@ export const PROJECT_CARDS = {
     reading: 'Reading…',
     monorepo: 'Monorepo',
     since: (age: string) => `last activity ${age} ago`,
+    /** IDX-1502: under a minute ago ("last activity now ago" read wrong). */
+    sinceJustNow: 'last activity just now',
     never: 'no activity found',
   },
   /** The renderer asks the host at most this often (a forced ask, on window focus, waits `focusMinMs`); while the host is still reading it asks again after `pollMs`, up to `pollMax` times. */

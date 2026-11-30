@@ -7,6 +7,7 @@ import type { ChatOptionsInfo, EffortId, ClaudeSessionDriver, CommandInfo, McpSe
 import { CLAUDE_PARITY, CLAUDE_REPORTED, MID_RUN } from '@idx/protocol/config';
 import type { HeldCategory } from '@idx/protocol/config-bypass';
 import { buildUserMessage, type ReadFileFn } from './images.js';
+import { unreadablePictures } from '@idx/protocol';
 import { AGENT_ACTIVITY, MCP } from '@idx/protocol/config';
 import { claudeContextMap } from '@idx/protocol/context-map';
 import { redactCliOutput } from '@idx/protocol/observability';
@@ -17,7 +18,7 @@ import { TranscriptMapper } from './mapper.js';
 import { buildQueryOptions, toSdkMode } from './options.js';
 import { MidRunTracker } from './midrun.js';
 import { PermissionBroker } from './permissions.js';
-import { TurnTracker } from './turn.js';
+import { TurnTracker, turnDurationMs } from './turn.js';
 import type { SaveImage } from './sessions.js';
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure';
 import { groupSpawner, newStdoutTap, realQuery, realSessionFns, type QueryFn, type QueryHandle, type SessionStoreFns } from './transport.js';
@@ -93,7 +94,8 @@ export class ClaudeDriver implements ClaudeSessionDriver {
   #idleTimer: ReturnType<typeof setTimeout> | undefined;
   /** IDX-158: the CLI's last stderr (the group spawner hands it here); appended to exit failures that lack it. */
   #stderrTail = '';
-  #turnStartedAt = 0;
+  /** undefined = this turn's start was never seen (ticket 1547: it used to be 0, so a reply measured from it read as the whole Unix time). */
+  #turnStartedAt: number | undefined;
   #pendingCheckpoints: string[] = [];
   #turn = new TurnTracker();
   #interrupted = false;
@@ -180,11 +182,16 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     const id = this.#newId();
     const imagePaths = input.imagePaths ?? [];
     // IDX-357: the commands the user ran with `!` are read before the text; the chat shows only the text.
-    const message = await buildUserMessage({ uuid: id, text: input.context ? `${input.context}\n\n${input.text}` : input.text, imagePaths, readFile: this.#cfg.readFile });
+    const unread: string[] = [];
+    const message = await buildUserMessage({ uuid: id, text: input.context ? `${input.context}\n\n${input.text}` : input.text, imagePaths, readFile: this.#cfg.readFile, unread });
+    // Nothing left to send (no text, every picture gone): say which picture, never push an empty message.
+    if (unread.length > 0 && unread.length === imagePaths.length && input.text.trim() === '') throw new Error(unreadablePictures(unread));
     const live = this.#requireLive('send');
     const parts: Part[] = [];
     if (input.text.length > 0) parts.push({ type: 'text', text: input.text });
     for (const path of imagePaths) parts.push({ type: 'image', path });
+    // A picture that is gone is left out; the text goes and the message says so (the same words as the other drivers).
+    if (unread.length > 0) parts.push({ type: 'notice', kind: 'info', title: unreadablePictures(unread), tone: 'warning' });
     // Mid-turn (terminal: Enter while Claude works): fold into the running turn at the next tool boundary. A redirect
     // interrupted that turn, so its message starts the next one instead and is not shown as queued.
     // After a Stop/redirect the interrupted turn is ending: this message starts the next turn, it is not folded in.
@@ -587,7 +594,11 @@ export class ClaudeDriver implements ClaudeSessionDriver {
         case 'message': this.#noteReplyText(ev.message); this.events.emit('message', ev.message); break;
         case 'output': this.#onOutput(); break;
         case 'task': this.events.emit('message', { id: `task:${ev.part.taskId}`, sessionId: this.sessionId, role: 'system', parts: [ev.part], ts: this.#now() }); break;
-        case 'notice': this.#onNotice(ev.id, ev.part, ev.deferred === true); break;
+        case 'notice':
+          this.#onNotice(ev.id, ev.part, ev.deferred === true);
+          // A compaction changes the window at once: ask for the new figure now, not after the next reply.
+          if (ev.part.kind === 'compact' && this.#live) this.#refreshContext(this.#live, ev.id, ev.part.preTokens);
+          break;
         case 'toolImages': this.#keepImages(ev); break;
         case 'activity': this.events.emit('activity', ev.activity); break;
         case 'compacted': break;
@@ -650,7 +661,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
   }
 
   /** IDX-62: context-window use after a turn (summary detail: no extra API calls). Best effort. */
-  #refreshContext(live: Live, key: string): void {
+  #refreshContext(live: Live, key: string, staleAt?: number): void {
     live.q.getContextUsage({ detail: AGENT_ACTIVITY.contextDetail }).then((u) => {
       if (this.#live !== live) return;
       // IDX-80: a partial answer (missing / NaN numbers) is skipped, never stored: the meter keeps its last value.
@@ -658,6 +669,8 @@ export class ClaudeDriver implements ClaudeSessionDriver {
       const limit = Number(u?.maxTokens);
       if (!Number.isFinite(total) || !Number.isFinite(limit)) return;
       const used = Math.max(0, Math.round(total));
+      // Right after a compaction the summary can still answer from the last reply (the old size): that is not a reading, so nothing is stored and the figure stays "updating".
+      if (staleAt !== undefined && used >= staleAt) return;
       const max = Math.max(0, Math.round(limit));
       const reported = Number(u?.percentage);
       const percentage = Number.isFinite(reported) ? Math.max(0, reported) : max > 0 ? (used / max) * 100 : 0;
@@ -673,7 +686,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     this.#autoTurn = false;
     if (this.#live) this.#refreshContext(this.#live, result.uuid);
     const { summary, outcome } = this.#turn.finish(result, {
-      interrupted: this.#interrupted, durationMs: now - this.#turnStartedAt,
+      interrupted: this.#interrupted, durationMs: turnDurationMs(this.#turnStartedAt, now, result.duration_ms),
       summaryId: `turn:${result.uuid}`, sessionId: this.sessionId, now,
     });
     if (summary) this.events.emit('message', summary);

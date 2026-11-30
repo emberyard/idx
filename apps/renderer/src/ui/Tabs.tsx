@@ -88,7 +88,7 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
   };
   return (
     <div role="tablist" aria-label={label} onKeyDown={onKeyDown} data-kit="tabs" data-variant={variant} data-size={variant === 'segmented' ? 'xs' : 'sm'}
-      className={cn(variant === 'segmented' ? 'inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg bg-input/40 p-0.5' : 'flex min-w-0 items-stretch gap-1 self-stretch overflow-x-auto', className)}>
+      className={cn(variant === 'segmented' ? 'inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-md bg-input/40 p-0.5' : 'flex min-w-0 items-stretch gap-1 self-stretch overflow-x-auto', className)}>
       {items.map((t) => {
         const selected = t.value === value;
         const Icon = t.icon;
@@ -109,8 +109,8 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
               {...t.attrs}
               className={cn(
                 // ticket 1181 (1b-15): one state set for both variants (hover, pressed, selected are fills; focus is drawn INSIDE, because the row scrolls and clips an outside ring).
-                'inline-flex min-w-0 shrink-0 items-center gap-1.5 font-medium transition-quick focus-ring-inset [&_svg]:size-icon-sm',
-                variant === 'segmented' ? 'min-h-control-xs rounded-md border border-transparent px-2 text-xs' : 'relative min-h-control-sm rounded-none px-2 text-sm',
+                'inline-flex min-w-0 items-center gap-1.5 font-medium transition-quick focus-ring-inset [&_svg]:size-icon-sm',
+                variant === 'segmented' ? 'min-h-control-xs rounded-sm border border-transparent px-2 text-xs' : 'relative min-h-control-sm rounded-none px-2 text-sm',
                 // `danger` is a destructive tab (archive, delete). A mode name, including Bypass, does not use it. Amber is Needs you, never a mode.
                 t.danger && selected ? 'bg-danger-surface text-danger-text'
                   // ticket 1247 r2 (DESIGN-V3): an underline tab is ink only. In front: primary ink over a square-ended 2 px accent bar on the row's bottom
@@ -125,7 +125,7 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
               {iconsOnly ? null : <span className="min-w-0 truncate">{t.label}</span>}
               {selected && (t.danger || checkPicked) ? <Check aria-hidden data-tab-check /> : null}
               {t.badge ? <span data-tab-badge className="rounded-sm bg-hover px-1 text-xs tabular-nums text-foreground">{t.badge}</span> : null}
-              {t.adornment}
+              {t.adornment ? <span className="inline-flex shrink-0 items-center">{t.adornment}</span> : null}
             </button>
         );
         return (

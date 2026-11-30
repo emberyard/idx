@@ -35,7 +35,7 @@ import { loadAttachments, saveAttachments, useAttachments } from './attachments'
 import { draftMemory, type SavedDraft } from '../store/restoreMemory';
 import { COMPOSER_CLEAR_EVENT, useNewChatText } from '../store/newChatText';
 import type { IdxStore } from '../store/store';
-import { classifyPaste, spliceText } from './paste';
+import { classifyPaste, composeMessage, spliceText } from './paste';
 import { AttachmentStrip } from './AttachmentStrip';
 import { useComposerResize } from './ComposerResize';
 import { COMPOSER_MENU_ID, ComposerMenu } from './ComposerMenu';
@@ -219,6 +219,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const emptySandbox = useIdx((s) => (s.activeProjectId ? isQuickChat(s.projects[s.activeProjectId]) : true)) && messageCount === 0;
   const focusNonce = useIdx((s) => s.composerFocus);
   const startingChat = useIdx((s) => s.startingChat);
+  // A second Enter on the New chat page with No project joins the chat the first one is starting (same as a project draft).
+  const startBlocks = startingChat && !(!sessionId && !projectId);
   // Polish A: the draft belongs to the chat in front (else the project, '' = Home), and survives switching and relaunch.
   const key = sessionId ?? projectId ?? '';
   const draftKey = useRef(key);
@@ -368,20 +370,27 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
 
   // ticket 63: a queued message taken back to edit lands in its chat's composer, before anything typed since.
   const put = useIdx((s) => s.composerPut);
+  const addPastedText = att.addText;
   useEffect(() => {
     if (!put) return;
     // ticket 217: in a column only the composer that owns the key takes it (the others leave it for that composer).
     if (inColumn && put.key !== draftKey.current) return;
     idxStore.setState({ composerPut: null });
     // ticket 199: a message handed back by the host is already saved with that chat's draft: never added twice.
-    if (put.key === draftKey.current) { setText((now) => (now.includes(put.text) ? now : now.trim() ? `${put.text}\n${now}` : put.text)); return; }
+    if (put.key === draftKey.current) {
+      setText((now) => (now.includes(put.text) ? now : now.trim() ? `${put.text}\n${now}` : put.text));
+      for (const p of put.pasted ?? []) addPastedText(p);
+      return;
+    }
     // Another chat is in front (or this one is not shown): park it for that chat's composer.
+    // Parked drafts hold text only: a long paste goes back in its sent form there (it becomes a chip when that chat's box opens).
+    const parked = put.pasted?.length ? composeMessage(put.text, put.pasted.map((t) => ({ text: t }))) : put.text;
     idxStore.setState((s) => {
       const now = s.composerDrafts[put.key] ?? draftMemory.get(put.key)?.text ?? '';
-      if (now.includes(put.text)) return { composerDrafts: { ...s.composerDrafts, [put.key]: now } };
-      return { composerDrafts: { ...s.composerDrafts, [put.key]: now.trim() ? `${put.text}\n${now}` : put.text } };
+      if (now.includes(parked)) return { composerDrafts: { ...s.composerDrafts, [put.key]: now } };
+      return { composerDrafts: { ...s.composerDrafts, [put.key]: now.trim() ? `${parked}\n${now}` : parked } };
     });
-  }, [put, inColumn, idxStore]);
+  }, [put, inColumn, idxStore, addPastedText]);
   // Browser ▸ Attach page screenshot: add once, then clear (same contract as composerInsert).
   const attach = useIdx((s) => s.composerAttach);
   const addPaths = att.addPaths;
@@ -510,6 +519,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const editDraft = async () => {
     const cur = editingRef.current;
     if (cur) { void preload().openInEditor(cur.path, editor.choice); return; }
+    const chars = Array.from(text).length; // the host's limit counts characters, not UTF-16 units
+    if (chars > DRAFT_EDIT.maxChars) { toast({ title: DRAFT_EDIT.copy.couldNotOpen, description: DRAFT_EDIT.copy.tooLong(chars, DRAFT_EDIT.maxChars), tone: 'warning' }); return; }
     try {
       const f = await client.call('draft.editCreate', { text });
       const next = { id: f.id, path: f.path, mtime: f.mtimeMs };
@@ -557,7 +568,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const canCorrect = correctLab.allows({ projectId }) && midTurn && !shell && correctPlan.ok && (text.trim() !== '' || att.items.length > 0);
   const submit = async (mode: SendMode, confirmed = false, correction = false) => {
     if (sessionId && agentGone) return; // Ticket 1387: the line above says why; nothing is sent
-    if (startingChat) return; // keep the text; Send comes back once the new chat is in front
+    if (startBlocks) return; // keep the text; Send comes back once the new chat is in front
     if (handedOff) return; // ticket 77: the terminal holds this chat (the text stays for after Return to chat)
     if (editingRef.current) { await finishEdit(); return; } // ticket 358: Enter while the editor holds the draft takes its text back first; a second Enter sends
     if (shell) { await runShell(); return; } // ticket 357: Enter in shell mode runs the command; nothing is sent to the agent
@@ -1086,24 +1097,24 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           <div data-actions className="flex shrink-0 items-center gap-1">
             {canCorrect && correctPlan.ok ? (
               <Tooltip label={`${CORRECT_COURSE.copy.label} · ${CORRECT_COURSE.copy.tooltip} ${correctPlan.plan.when}`}>
-                <IconButton label={CORRECT_COURSE.copy.label} shape="round" size="md" variant="secondary" data-testid="correct-course" disabled={blocked || startingChat} className={FAMILY_IN}
+                <IconButton label={CORRECT_COURSE.copy.label} shape="round" size="md" variant="secondary" data-testid="correct-course" disabled={blocked || startBlocks} className={FAMILY_IN}
                   onClick={() => void submit(correctPlan.plan.method === 'now' ? 'now' : 'queue', false, true)}><Compass /></IconButton>
               </Tooltip>
             ) : null}
             {midTurn && !shell && words.noNow === undefined && hasContent ? (
               <Tooltip label={`${SENDING.names.sendNow} (${formatShortcut(shortcutInfo('composer.sendNow').keys[0] ?? '')}) · ${SENDING.explain.sendNow}`}>
-                <IconButton label={SENDING.names.sendNow} shape="round" size="md" variant="ghost" className={FAMILY_IN} disabled={blocked || startingChat} onClick={() => void submit('now')}><Zap /></IconButton>
+                <IconButton label={SENDING.names.sendNow} shape="round" size="md" variant="ghost" className={FAMILY_IN} disabled={blocked || startBlocks} onClick={() => void submit('now')}><Zap /></IconButton>
               </Tooltip>
             ) : null}
             {shell && working && text.trim() ? (
               <Tooltip label={COMPOSER.shellRunTooltip}>
-                <IconButton type="submit" label={COMPOSER.shellRun} shape="round" size="md" variant="primary" className={FAMILY_IN} disabled={blocked || startingChat}><Play /></IconButton>
+                <IconButton type="submit" label={COMPOSER.shellRun} shape="round" size="md" variant="primary" className={FAMILY_IN} disabled={blocked || startBlocks}><Play /></IconButton>
               </Tooltip>
             ) : null}
             {/* Typing mid-turn: Send fades in to the LEFT of the Stop slot. */}
             {!shell && working && hasContent ? (
               <Tooltip label={`${words.sendLabel} (${SEND_KEY}) · ${words.sendExplain}`}>
-                <IconButton type="submit" label={words.sendLabel} shape="round" size="md" variant="ghost" data-testid="composer-send" data-send className={FAMILY_IN} disabled={blocked || startingChat}>
+                <IconButton type="submit" label={words.sendLabel} shape="round" size="md" variant="ghost" data-testid="composer-send" data-send className={FAMILY_IN} disabled={blocked || startBlocks}>
                   <ArrowUp />
                 </IconButton>
               </Tooltip>
@@ -1118,12 +1129,12 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             ) : shell ? (
               text.trim() ? (
                 <Tooltip label={COMPOSER.shellRunTooltip}>
-                  <IconButton type="submit" label={COMPOSER.shellRun} shape="round" size="md" variant="primary" disabled={blocked || startingChat}><Play /></IconButton>
+                  <IconButton type="submit" label={COMPOSER.shellRun} shape="round" size="md" variant="primary" disabled={blocked || startBlocks}><Play /></IconButton>
                 </Tooltip>
               ) : <span aria-hidden className="size-control shrink-0" />
             ) : (
               <Tooltip label={midTurn ? `${words.sendLabel} (${SEND_KEY}) · ${words.sendExplain}` : `Send (${SEND_KEY})`}>
-                <IconButton type="submit" label={midTurn ? words.sendLabel : 'Send'} shape="round" size="md" variant={hasContent ? 'primary' : 'secondary'} data-testid="composer-send" data-send data-ready={hasContent || undefined} className="relative" disabled={blocked || startingChat || !hasContent}>
+                <IconButton type="submit" label={midTurn ? words.sendLabel : 'Send'} shape="round" size="md" variant={hasContent ? 'primary' : 'secondary'} data-testid="composer-send" data-send data-ready={hasContent || undefined} className="relative" disabled={blocked || startBlocks || !hasContent}>
                   <SlotIcon on><ArrowUp /></SlotIcon><SlotIcon on={false}><Square className="fill-current" /></SlotIcon>
                 </IconButton>
               </Tooltip>

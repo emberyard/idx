@@ -9,6 +9,7 @@ import { Button, DateRange, Dialog, DropdownMenu, EmptyState, IconButton, Kbd, S
 import { activityDay, activityDayRange } from './dates';
 import { buildQuery, customDays, dayString, describeFilters, effectiveRange, loadFilters, parseDay, periodOf, saveFilters, timeRangeOf, type ActivityFilters } from '../usage/activityModel';
 import { useRecheck } from '../usage/UsageBar';
+import { SCHEDULES } from '@idx/protocol/config-schedules';
 import { CostRegion } from './CostRegion';
 import { LimitsRegion } from './LimitsRegion';
 import { StatTiles } from './StatTiles';
@@ -108,6 +109,10 @@ export function ActivityPage() {
       <div className="sticky top-0 layer-sticky border-b border-border bg-background py-2">
        <div data-page-column style={{ maxWidth: column }} className="mx-auto flex min-h-12 w-full min-w-0 flex-wrap items-center px-page-gutter gap-x-3 gap-y-2">
         <h1 className="page-title">{H.title}</h1>
+        {/* Scheduled has no sidebar icon: it opens from here (and ⌘K), next to the page that shows scheduled work. */}
+        <Button look="text" variant="quiet" size="sm" data-testid="activity-open-scheduled" className="gap-1 text-muted-foreground" onClick={() => actions.openScheduled()}>
+          <CalendarClock aria-hidden />{SCHEDULES.copy.title}
+        </Button>
         <span className="flex-1" />
         <Segmented label={A.copy.rangeLabel} value={filters.range} onValueChange={(range) => { set({ range, offset: 0 }); setAnchor(Date.now()); if (range === 'custom') setRangeOpen(true); }} options={A.ranges.map((r) => ({ value: r.id, label: r.label }))} />
         {custom ? (

@@ -3,7 +3,7 @@ import { useCallback } from 'react';
 import type { Actions } from '../store/actions';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { detailsMemory, useChatDetails } from './detailsMemory';
-import { type ItemRef, sameItem } from './itemRef';
+import { type ItemRef, itemKey, sameItem } from './itemRef';
 import { useSubagentBoard } from '../subagents/boardStore';
 import { showAgentRun } from '../agentruns/agentsMemory';
 
@@ -13,11 +13,15 @@ let opener: { chat: string; ref: ItemRef } | null = null;
 const chipOf = (o: { chat: string; ref: ItemRef }): HTMLElement | null =>
   document.querySelector<HTMLElement>(`[data-detail-chip="${CSS.escape(`${o.ref.kind}:${o.ref.id}`)}"][data-chat="${CSS.escape(o.chat)}"]`);
 
-/** Keyboard open moves focus to the item header (it is tabIndex -1); a mouse open leaves focus alone. Retries while the tab mounts. */
-export function focusDetailsHeader(tries: number = DETAILS.focusRetries): void {
+/**
+ * Keyboard open moves focus to the item header (the tab in front); a mouse open leaves focus alone. Retries while the tab mounts. With `want`
+ * (the item's key) it waits for THAT tab to be in front: right after an open the strip has not re-rendered yet, so the header on the page is
+ * still the previous item's tab, which can leave the strip a moment later and drop focus on the page.
+ */
+export function focusDetailsHeader(tries: number = DETAILS.focusRetries, want?: string): void {
   const el = document.querySelector<HTMLElement>('[data-details-header]');
-  if (el) { el.focus({ preventScroll: true }); return; }
-  if (tries > 0) requestAnimationFrame(() => focusDetailsHeader(tries - 1));
+  if (el && (want == null || el.dataset['tabId'] === want)) { el.focus({ preventScroll: true }); return; }
+  if (tries > 0) requestAnimationFrame(() => focusDetailsHeader(tries - 1, want));
 }
 
 /**
@@ -31,7 +35,7 @@ export function showInDetails(actions: Pick<Actions, 'openPanel'>, chat: string,
   useSubagentBoard.getState().set(false); // ticket 704: an item opened on purpose replaces the board
   detailsMemory.open(chat, ref);
   actions.openPanel('details');
-  if (by === 'keyboard') focusDetailsHeader();
+  if (by === 'keyboard') focusDetailsHeader(DETAILS.focusRetries, itemKey(ref));
 }
 
 /**

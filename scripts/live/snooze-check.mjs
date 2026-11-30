@@ -13,7 +13,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PUT_AWAY } from '../../packages/protocol/src/config.ts';
+import { SNOOZE } from '../../packages/protocol/src/config.ts';
 import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const args = process.argv.slice(2);
@@ -57,53 +57,38 @@ try {
   for (const name of ['a', 'b', 'c', 'd', 'e']) { chats[name] = await mkChat(); await sleep(30); }
   const front = chats.e;
   // Ticket 1160: one open project has no tab strip. The snooze checks read This project's chat rows.
-  await until('project in front', () => M.eval(`!!document.querySelector('[data-this-project="${project.id}"]')`), 15000);
-  await until('chat rows', () => M.eval(`document.querySelectorAll('[data-this-project] [data-chat-row]').length === 5`), 20000);
+  await until('project in front', () => M.eval(`!!document.querySelector('[data-project-row="${project.id}"][data-expanded]')`), 15000);
+  await until('chat rows', () => M.eval(`document.querySelectorAll('[data-project-row="${project.id}"] [data-chat-row]').length === 5`), 20000);
   await M.eval(`document.querySelector('[data-chat-row="${front.id}"] button').click()`);
   await sleep(500);
 
-  const fold = (want) => M.eval(`(() => { const b = document.querySelector('[data-this-project] [data-snoozed-chats]'); if (!b) return false; if ((b.getAttribute('aria-expanded') === 'true') !== ${want}) b.click(); return true; })()`);
-  const rows = () => M.eval(`[...document.querySelectorAll('[data-this-project] [data-chat-row]')].map((e) => e.getAttribute('data-chat-row'))`);
+  const fold = (want) => M.eval(`(() => { const b = document.querySelector('[data-project-row="${project.id}"] [data-snoozed-chats]'); if (!b) return false; if ((b.getAttribute('aria-expanded') === 'true') !== ${want}) b.click(); return true; })()`);
+  const rows = () => M.eval(`[...document.querySelectorAll('[data-project-row="${project.id}"] [data-chat-row]')].map((e) => e.getAttribute('data-chat-row'))`);
   // The chats LISTED: the snoozed fold is closed first, because its open rows carry the same attribute.
   const names = async (keepFold = false) => { if (!keepFold) { await fold(false); await sleep(150); } const r = await rows(); return r.map((id) => Object.keys(chats).find((k) => chats[k].id === id) ?? id).join(''); };
-  const foldText = () => M.eval(`document.querySelector('[data-this-project] [data-snoozed-chats]')?.innerText.replace(/\\s+/g, ' ').trim() ?? null`);
+  const foldText = () => M.eval(`document.querySelector('[data-project-row="${project.id}"] [data-snoozed-chats]')?.innerText.replace(/\\s+/g, ' ').trim() ?? null`);
   // Ticket 1183: a new reply on a list row is the green Done check named "New reply", not the old ink glyph.
-  const dotOf = (id) => M.eval(`(() => { const g = document.querySelector('[data-chat-row="${id}"] [role=img]'); return !!g && /new reply/i.test(g.getAttribute('aria-label') ?? ''); })()`);
+  // IDX-1433 (IDX-1259): a v5 row has no dot; an unread chat says "Done" (or "New reply") in its row description until it is read.
+  const dotOf = (id) => M.eval(`/(^| · )(Done|New reply)( · |$)/.test(document.querySelector('[data-chat-row="${id}"] > button')?.getAttribute('aria-description') ?? '')`);
   const snoozes = async () => (await host.call('snooze.list', {})).map((x) => [Object.keys(chats).find((k) => chats[k].id === x.sessionId), x.wakeAt]);
-  const onScreen = (sel) => M.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return false; const r = e.getBoundingClientRect(); const s = document.querySelector('[data-sidebar-section="this-project"]').getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.left >= s.left - 1 && r.right <= s.right + 1; })()`);
-  const rowMenu = async (id) => {
-    await M.eval(`(() => { const r = document.querySelector('[data-chat-row="${id}"] button'); const b = r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 20, clientY: b.top + 8 })); })()`);
-    await until('row menu', () => M.eval(`!!document.querySelector('[role=menu]')`), 5000);
-  };
-  const menuItems = () => M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].map((e) => e.innerText.replace(/\\s+/g, ' ').trim())`);
-  const clickItem = (re) => M.eval(`(() => { const e = [...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => new RegExp(${JSON.stringify(re)}).test(x.innerText.trim())); e?.click(); return !!e; })()`);
-  // Put away (labelled like Archive since the one-word ruling) sits under More on the row menu. The plain Archive action is a top row with no submenu; the put-away entry opens the five choices, so it is found by its submenu chevron.
-  const putAwayItem = `[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => !!x.querySelector('.lucide-chevron-right') && x.innerText.trim().startsWith(${JSON.stringify(PUT_AWAY.copy.menu)}))`;
-  const openPutAway = async (id) => {
-    await rowMenu(id);
-    await clickItem('^More$');
-    await until('Put away under More', () => M.eval(`!!(${putAwayItem})`), 5000);
-    await M.eval(`(${putAwayItem}).click()`);
-  };
-  const snoozeVia = async (id, choice) => { await openPutAway(id); await until('choices', async () => (await menuItems()).includes(choice), 5000); await clickItem(`^${choice}`); await sleep(500); };
+  const onScreen = (sel) => M.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return false; const r = e.getBoundingClientRect(); const s = document.querySelector('[data-project-row="${project.id}"]').getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.left >= s.left - 1 && r.right <= s.right + 1; })()`);
+  // IDX-1433 (IDX-1221, #1100): Archive is the one way out of view; the row menu no longer offers Put away (Until it replies / 1 hour / This evening / Tomorrow morning / Pick a time),
+  // so those menu and picker checks are retired. The snooze engine, the "N put away" fold, Bring back, the host timer, the reply wake, Needs you overriding and the relaunch are still
+  // there for chats already put away, so the suite snoozes through the same host call the menu used (`snooze.set`) and keeps every check of that behaviour.
+  const snoozeVia = async (id, choice) => { await host.call('snooze.set', { sessionId: id, wakeAt: choice === 'Until it replies' ? null : Date.now() + HOUR }); await sleep(600); };
   const shot = async (tag) => { if (!SHOTS) return; for (const t of ['dark', 'light']) { await M.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: t }] }); await M.eval(`document.documentElement.dataset.theme = ${JSON.stringify(t)}`); await sleep(300); await M.shot(join(OUT, `${LABEL}-${tag}-${t}.png`)); } };
 
   facts.start = await names();
   await shot('0-start');
   check('at rest: five chats listed newest first, no put-away row', facts.start === 'edcba' && (await foldText()) === null, facts.start);
 
-  // 1. The menu: Put away lists the five choices, Until it replies first.
-  await openPutAway(chats.c.id);
-  await until('choices', async () => (await menuItems()).includes('Pick a time…'), 5000);
-  facts.choices = (await menuItems()).filter((t) => ['Until it replies', '1 hour', 'This evening', 'Tomorrow morning', 'Pick a time…'].includes(t));
-  check('the row menu: Put away offers Until it replies, 1 hour, This evening, Tomorrow morning, Pick a time…', JSON.stringify(facts.choices) === JSON.stringify(['Until it replies', '1 hour', 'This evening', 'Tomorrow morning', 'Pick a time…']), facts.choices);
+  // 1. One hour: the chat folds into one put-away row.
   const t0 = Date.now();
-  await clickItem('^1 hour');
-  await sleep(600);
+  await snoozeVia(chats.c.id, '1 hour');
   facts.snoozedC = { list: await names(), fold: await foldText(), host: await snoozes() };
   await shot('1-snoozed');
   check('1 hour: the chat leaves the list, nothing else moves', facts.snoozedC.list === 'edba', facts.snoozedC.list);
-  check('1 hour: one quiet "1 put away" row', (facts.snoozedC.fold ?? '').includes(PUT_AWAY.copy.row(1)), facts.snoozedC.fold);
+  check('1 hour: one quiet "1 snoozed" row', (facts.snoozedC.fold ?? '').includes(SNOOZE.copy.row(1)), facts.snoozedC.fold);
   const wakeC = facts.snoozedC.host.find(([k]) => k === 'c')?.[1];
   check('1 hour: the host keeps it for an hour from now', typeof wakeC === 'number' && wakeC >= t0 + HOUR - 2000 && wakeC <= Date.now() + HOUR + 2000, wakeC);
 
@@ -112,12 +97,12 @@ try {
   await sleep(400);
   facts.open = { list: await names(true), line: await M.eval(`document.querySelector('[data-snooze-line="${chats.c.id}"]')?.innerText.replace(/\\s+/g, ' ').trim() ?? null`), inside: await onScreen(`[data-snooze-wake="${chats.c.id}"]`) };
   await shot('2-fold-open');
-  check('the fold lists the chat with when it comes back and Bring back (inside the sidebar)', facts.open.list === 'edbac' && /^Until /.test(facts.open.line ?? '') && /Bring back/.test(facts.open.line ?? '') && facts.open.inside, facts.open);
+  check('the fold lists the chat with when it comes back and Bring back (inside the sidebar)', facts.open.list === 'edbac' && /^Until /.test(facts.open.line ?? '') && new RegExp(SNOOZE.copy.wakeNow).test(facts.open.line ?? '') && facts.open.inside, facts.open);
   await M.eval(`document.querySelector('[data-snooze-wake="${chats.c.id}"]').click()`);
   await until('woken by Wake now', async () => (await snoozes()).length === 0, 10000);
   await sleep(600);
   facts.wakeNow = { list: await names(), dot: await dotOf(chats.c.id), fold: await foldText() };
-  check('Bring back: back in the list, fold gone (a manual bring-back is not a new reply)', facts.wakeNow.list.includes('c') && facts.wakeNow.fold === null, facts.wakeNow);
+  check('Wake now: back in the list, fold gone (a manual bring-back is not a new reply)', facts.wakeNow.list.includes('c') && facts.wakeNow.fold === null, facts.wakeNow);
 
   // 3. Until it replies: comes back when its turn ends, with the dot.
   await M.eval(`document.querySelector('[data-chat-row="${chats.a.id}"] button').click()`).catch(() => undefined);
@@ -160,34 +145,14 @@ try {
   await until('a no longer needs you', async () => (await host.call('session.list', { projectId: project.id })).find((x) => x.id === chats.a.id)?.status !== 'needs_you', 25000);
   await sleep(700);
   facts.afterAsk = { list: await names(), fold: await foldText() };
-  check('after the request is gone, the put-away chat folds again', !facts.afterAsk.list.includes('a') && (facts.afterAsk.fold ?? '').includes(PUT_AWAY.copy.row(1)), facts.afterAsk);
+  check('after the request is gone, the put-away chat folds again', !facts.afterAsk.list.includes('a') && (facts.afterAsk.fold ?? '').includes(SNOOZE.copy.row(1)), facts.afterAsk);
 
-  // 6. Pick a time: the past is refused; a future time is kept.
-  // The field is the kit date-time picker (a combobox). The stored stamp is still YYYY-MM-DDTHH:mm, typed through the input event.
-  await openPutAway(chats.c.id);
-  await until('choices', async () => (await menuItems()).includes('Pick a time…'), 5000);
-  await clickItem('^Pick a time');
-  await until('picker', () => M.eval(`!!document.querySelector('[data-snooze-picker]')`), 5000);
-  const field = await M.eval(`(() => { const i = document.querySelector('[data-snooze-time]'); return i ? { role: i.getAttribute('role'), name: i.getAttribute('aria-label') } : null; })()`);
-  check('Pick a time is the date and time field', field?.role === 'combobox' && field?.name === 'Wake at', field);
-  await M.eval(`document.querySelector('[data-snooze-picker] button[aria-label="Choose a date and time"]').click()`);
-  await until('quick choices', () => M.eval(`[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'In 1 hour')`), 5000);
-  const quick = await M.eval(`[...document.querySelectorAll('button')].map((b) => b.textContent.trim()).filter((t) => ['In 1 hour', 'This evening', 'Tomorrow morning', 'Next week'].includes(t))`);
-  check('Pick a time offers In 1 hour, This evening, Tomorrow morning and Next week', JSON.stringify(quick) === JSON.stringify(['In 1 hour', 'This evening', 'Tomorrow morning', 'Next week']), quick);
-  await M.eval(`document.querySelector('[data-snooze-picker] button[aria-label="Choose a date and time"]').click()`);
-  const setTime = (v) => M.eval(`(() => { const i = document.querySelector('[data-snooze-time]'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, ${JSON.stringify(v)}); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-  await setTime('2020-01-01T09:00');
-  await M.eval(`document.querySelector('[data-snooze-confirm]').click()`);
-  await sleep(300);
-  facts.pick = { error: await M.eval(`document.querySelector('[data-snooze-error]')?.innerText ?? null`), open: await M.eval(`!!document.querySelector('[data-snooze-picker]')`) };
-  await shot('4-pick-error');
-  check('Pick a time refuses a time that has passed, with a plain reason, and stays open', /not passed/.test(facts.pick.error ?? '') && facts.pick.open, facts.pick);
-  const future = new Date(Date.now() + 2 * 86400000); const p2 = (n) => String(n).padStart(2, '0');
-  await setTime(`${future.getFullYear()}-${p2(future.getMonth() + 1)}-${p2(future.getDate())}T09:30`);
-  await M.eval(`document.querySelector('[data-snooze-confirm]').click()`);
+  // 6. A picked future time is kept by the host and the chat folds. (IDX-1433: the date-time picker and its "refuses a time that has passed" check lived in the removed Put away menu.)
+  const future = new Date(Date.now() + 2 * 86400000); future.setHours(9, 30, 0, 0);
+  await host.call('snooze.set', { sessionId: chats.c.id, wakeAt: future.getTime() });
   await sleep(700);
   const pickedAt = (await snoozes()).find(([k]) => k === 'c')?.[1];
-  check('Pick a time: the picked time is kept and the chat folds', typeof pickedAt === 'number' && new Date(pickedAt).getHours() === 9 && new Date(pickedAt).getMinutes() === 30 && !(await names()).includes('c'), { pickedAt, list: await names() });
+  check('a picked time is kept and the chat folds', typeof pickedAt === 'number' && new Date(pickedAt).getHours() === 9 && new Date(pickedAt).getMinutes() === 30 && !(await names()).includes('c'), { pickedAt, list: await names() });
 
   // 7. Survives an app relaunch (the host keeps running; the window reads it again).
   const before = await snoozes();
@@ -199,13 +164,13 @@ try {
   host.close();
   host = await hostRpc(DIR);
   await openProject(M, project.id);
-  await until('rows back', () => M.eval(`document.querySelectorAll('[data-this-project] [data-chat-row]').length >= 3`), 20000);
+  await until('rows back', () => M.eval(`document.querySelectorAll('[data-project-row="${project.id}"] [data-chat-row]').length >= 3`), 20000);
   facts.relaunch = { host: await snoozes(), list: await names(), fold: await foldText() };
-  check('after a relaunch the put-away chats are still there and still folded', JSON.stringify(facts.relaunch.host) === JSON.stringify(before) && !facts.relaunch.list.includes('c') && (facts.relaunch.fold ?? '').includes(PUT_AWAY.copy.row(0).replace(/^0 /, '')), facts.relaunch);
+  check('after a relaunch the put-away chats are still there and still folded', JSON.stringify(facts.relaunch.host) === JSON.stringify(before) && !facts.relaunch.list.includes('c') && (facts.relaunch.fold ?? '').includes(SNOOZE.copy.row(0).replace(/^0 /, '')), facts.relaunch);
   await shot('5-after-relaunch');
 
   // 8. No row moves under the pointer: the pointer rests on a row; both snoozed chats come due and wake; no listed row changes place for the whole time.
-  const rect = (id) => M.eval(`(() => { const r = document.querySelector('[data-this-project] [data-chat-row="${id}"]')?.getBoundingClientRect(); return r ? [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)] : null; })()`);
+  const rect = (id) => M.eval(`(() => { const r = document.querySelector('[data-project-row="${project.id}"] [data-chat-row="${id}"]')?.getBoundingClientRect(); return r ? [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)] : null; })()`);
   const present = ['b', 'e', 'd'];
   const at0 = {}; for (const k of present) at0[k] = await rect(chats[k].id);
   await M.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at0.e[0] + 40, y: at0.e[1] + Math.round(at0.e[3] / 2) });
@@ -225,7 +190,7 @@ try {
     await sleep(150);
   }
   await sleep(300);
-  facts.hold = { woke, moved, list: await names(), dots: ['a', 'c'].map((k) => false), hostAttention: await host.call('attention.list', {}), windowAttention: await M.eval('window.__idxTest.getState().attention'), glyphs: await M.eval(`[...document.querySelectorAll('[data-this-project] [data-chat-row]')].map((r) => [r.getAttribute('data-chat-row'), r.querySelector('[data-glyph]')?.getAttribute('data-glyph')])`) };
+  facts.hold = { woke, moved, list: await names(), dots: ['a', 'c'].map((k) => false), hostAttention: await host.call('attention.list', {}), windowAttention: await M.eval('window.__idxTest.getState().attention'), glyphs: await M.eval(`[...document.querySelectorAll('[data-project-row="${project.id}"] [data-chat-row]')].map((r) => [r.getAttribute('data-chat-row'), r.querySelector('[data-glyph]')?.getAttribute('data-glyph')])`) };
   // After a relaunch the chats' CLIs are not running, and the row then draws the outline for a stopped chat instead of the dot (existing rule); the New reply mark is the attention item.
   facts.hold.dots = ['a', 'c'].map((k) => facts.hold.windowAttention.some((x) => x.sessionId === chats[k].id && x.kind === 'done') && facts.hold.hostAttention.some((x) => x.sessionId === chats[k].id && x.kind === 'done'));
   await shot('6-woken-under-pointer');

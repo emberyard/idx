@@ -1,7 +1,8 @@
+import type { LimitBar } from '@idx/protocol/limit-view';
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, LayoutAnimation, PanResponder, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
-import { allowStep, APPROVAL_TEST_IDS, attentionLoad, commandClippedOnCard, commandCutByLayout, denyNoteMessage, elapsedText, has, INBOX_COMMAND_CHARS, INBOX_COMMAND_LINES, inboxV2Of, lowRiskBatch, needsSwipeLeft, needsSwipeRight, phoneShip, requestDetail, riskKind, swipeApprovable, swipeDecision, usageView, type Connection, type NeedsYouRow } from '@idx/phone-core';
+import { allowStep, APPROVAL_TEST_IDS, attentionLoad, commandClippedOnCard, commandCutByLayout, denyNoteMessage, elapsedText, has, INBOX_COMMAND_CHARS, INBOX_COMMAND_LINES, inboxV2Of, lowRiskBatch, safeBatchOf as coreSafeBatchOf, needsSwipeLeft, needsSwipeRight, phoneShip, requestDetail, riskKind, swipeApprovable, swipeDecision, chatLimitGauge, usageGlanceMeter, type Connection, type NeedsYouRow } from '@idx/phone-core';
 import { CHAT_ACTIONS, GLOSSARY, PHONE_REMOTE, PHONE_USAGE, RESTART_RESUME, SIDEBAR_NAV } from '@idx/protocol/config';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
@@ -21,7 +22,6 @@ import { unpairMac } from '../cache';
 import { allowSentHaptic, denyHaptic, holdStartHaptic } from '../haptic';
 import { allowFromInbox, denyFromInbox, laterFromInbox, loadHome, loadWaiting } from '../net';
 import { bindAllowSender, pendingAllows, PendingAllowToast, UndoToast, useArmedAction } from '../safeAllow';
-import { copyText } from './ChatParts';
 import { narrowInbox } from '../links';
 import { InboxFilterButton } from '../shell';
 import { go, upsertSession, useApp } from '../store';
@@ -54,7 +54,7 @@ const SWIPE_PX = SPACE.xxl * 2;
 const SWIPE_SPEED = 20;
 
 /** IDX-1166: a quiet row (Recent). When the Mac has said the chat has a pull request, its chip's words follow the state ("#894 ✕ Checks failing"); nothing is read for the row. */
-function DoneRow({ r, word, first, projectName, gauge }: { r: { session: { id: string; kind: string; title?: string | null; lastEventAt: number }; project: { name: string; quick?: boolean | undefined } | undefined; unread: boolean; failed: boolean }; word: string | null; first: boolean; projectName: (p: { name: string; quick?: boolean | undefined } | undefined) => string; gauge?: number | undefined }) {
+function DoneRow({ r, word, first, projectName, gauge }: { r: { session: { id: string; kind: string; title?: string | null; lastEventAt: number }; project: { name: string; quick?: boolean | undefined } | undefined; unread: boolean; failed: boolean }; word: string | null; first: boolean; projectName: (p: { name: string; quick?: boolean | undefined } | undefined) => string; gauge?: LimitBar | undefined }) {
   const { pr, checks } = usePr(r.session.id);
   const ship = pr ? phoneShip(pr, checks) : null;
   const state = r.unread ? A.newReply : word ?? undefined;
@@ -214,7 +214,7 @@ function NeedsRow({ r, p, online, first, onSwipeDeny, onDenyNote, onLater, onAll
 }
 
 /** A working chat: what it is doing right now in present tense and how long that has gone on, ticking each second. An older Mac sends no step: "Working" and the time since the turn began. */
-function RunningRow({ r, first, projectName, gauge, onLater }: { r: { session: Session; project: { name: string; quick?: boolean | undefined } | undefined }; first: boolean; projectName: (p: { name: string; quick?: boolean | undefined } | undefined) => string; gauge: number | undefined; onLater: () => void }) {
+function RunningRow({ r, first, projectName, gauge, onLater }: { r: { session: Session; project: { name: string; quick?: boolean | undefined } | undefined }; first: boolean; projectName: (p: { name: string; quick?: boolean | undefined } | undefined) => string; gauge: LimitBar | undefined; onLater: () => void }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
   const id = r.session.id;
@@ -223,7 +223,7 @@ function RunningRow({ r, first, projectName, gauge, onLater }: { r: { session: S
   return (
     <Row testID={`chat-${id}`} first={first} kind={r.session.kind} eyebrow={projectName(r.project)} accessory={null} gauge={gauge}
       title={r.session.title || GLOSSARY.newChat} detail={`${step} · ${elapsedText(now - since)}`} detailTone="running" onPress={() => go({ name: 'chat', id })}
-      menu={[{ id: 'open', title: 'Open', icon: 'open', onPress: () => go({ name: 'chat', id }) }, { id: 'later', title: V.later, icon: 'later', onPress: onLater }, { id: 'copy', title: 'Copy command', icon: 'copy', onPress: () => void copyText(r.session.title || '') }]} />
+      menu={[{ id: 'open', title: V.open, icon: 'open', onPress: () => go({ name: 'chat', id }) }, { id: 'later', title: V.later, icon: 'later', onPress: onLater }]} />
   );
 }
 
@@ -233,36 +233,29 @@ function RunningRow({ r, first, projectName, gauge, onLater }: { r: { session: S
  * phone rates above Low (medium, high, held, a question, a plan, no verdict) is left out here, so it cannot reach `pendingAllows.pressAllowAll`.
  */
 export function safeBatchOf(sessionIds: readonly string[], waiting: Readonly<Record<string, Permission | undefined>>) {
-  return lowRiskBatch(sessionIds.flatMap((sid) => {
-    const p = waiting[sid];
-    if (!p || p.held || !swipeApprovable(p) || riskKind(p) !== 'low' || tierOf(p) !== 'low') return [];
-    return [{ requestId: p.id, sessionId: sid, risk: 'low' as const }];
-  }));
+  // IDX-1529: the one rule, shared with the web phone app (phone-core).
+  return lowRiskBatch(coreSafeBatchOf(sessionIds, waiting).map((x) => ({ requestId: x.requestId, sessionId: x.sessionId, risk: 'low' as const })));
 }
 
 /** The usage line at the end of the list: the account and window closest to its limit, in words and a short meter. Null when the Mac reports nothing. */
-function useUsageGlance(): { text: string; percent: number } | null {
+function useUsageGlance(): { text: string; bar: LimitBar } | null {
   const usage = useApp((x) => x.usage);
-  return useMemo(() => {
-    for (const a of usageView(usage)) {
-      const w = a.windows.find((x) => x.percent !== null);
-      if (w && w.percent !== null) return { text: `${a.label}  ·  ${w.label}  ·  ${PHONE_USAGE.copy.used(w.percent)}`, percent: w.percent };
-    }
-    return null;
-  }, [usage]);
+  const accountUsage = useApp((x) => x.accountUsage);
+  const profiles = useApp((x) => x.profiles);
+  // IDX-1529: the same words and figure as the Usage screen (the desktop's one limit view), never a template of its own.
+  return useMemo(() => usageGlanceMeter(usage, Date.now(), { profiles, usage: accountUsage }), [usage, accountUsage, profiles]);
 }
 
-/** The percent used on each CLI's account that is at or past the near-limit line (80 and up), by CLI kind: a row of that kind shows a small gauge. Nothing when the Mac reports no usage. */
-function useNearLimit(): Readonly<Record<string, number>> {
-  const usage = useApp((x) => x.usage);
+/**
+ * IDX-1529: a chat row's small gauge is the limit of THAT chat's own account and model (it used to be the fullest window of any account
+ * of the same CLI, so a chat on a calm second account showed the other account's 95%). Only near or at the limit, as on the Mac.
+ */
+function useChatGauge(): (s: { profileId?: string | null | undefined; model?: string | null | undefined }) => LimitBar | undefined {
+  const accountUsage = useApp((x) => x.accountUsage);
   return useMemo(() => {
-    const out: Record<string, number> = {};
-    for (const a of usageView(usage)) {
-      const worst = Math.max(-1, ...a.windows.map((w) => w.percent ?? -1));
-      if (worst >= PHONE_USAGE.nearPercent) out[a.provider] = Math.max(out[a.provider] ?? 0, worst);
-    }
-    return out;
-  }, [usage]);
+    const now = Date.now();
+    return (s: { profileId?: string | null | undefined; model?: string | null | undefined }) => chatLimitGauge(s, accountUsage, now);
+  }, [accountUsage]);
 }
 
 /**
@@ -298,16 +291,17 @@ export function InboxV2({ conn }: { conn?: Connection }) {
   const bottomInset = useContext(SafeAreaInsetsContext)?.bottom ?? 0;
   const hasResults = has(useApp((x) => x.compat), 'results.v1');
   const glance = useUsageGlance();
-  const near = useNearLimit();
+  const gaugeOf = useChatGauge();
   const facts = useNeedsFacts();
+  const [more, setMore] = useState(false);
   const inbox = useMemo(() => {
-    const base = inboxV2Of({ sessions, attention, projects, snoozes }, Date.now(), undefined, facts);
+    // IDX-1529: "See all N" asks for every finished chat (inboxV2Of cut the list to doneMax before, so the button showed nothing new).
+    const base = inboxV2Of({ sessions, attention, projects, snoozes }, Date.now(), more ? Number.MAX_SAFE_INTEGER : undefined, facts);
     // The search bar and the Filter menu both narrow every section the same way.
     const pass = <R extends { session: { projectId: string; kind: string } }>(rows: R[]): R[] => rows.filter((r) => (!filter.projectId || r.session.projectId === filter.projectId) && (!filter.kind || r.session.kind === filter.kind));
     const narrow = <R extends { session: { title?: string | null; projectId: string; kind: string } }>(rows: R[]): R[] => pass(narrowInbox(rows, query));
     return { ...base, needsYou: narrow(base.needsYou), running: narrow(base.running), done: narrow(base.done), putAway: narrow(base.putAway) };
-  }, [sessions, attention, projects, snoozes, query, filter, facts]);
-  const [more, setMore] = useState(false);
+  }, [sessions, attention, projects, snoozes, query, filter, facts, more]);
   const [refreshing, setRefreshing] = useState(false);
   const [confirm, setConfirm] = useState<{ id: string; permissionId: string; command: string; title: string; reason?: string } | null>(null);
   const [review, setReview] = useState<{ id: string; p: Permission } | null>(null);
@@ -345,7 +339,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
     if (!conn) return;
     useApp.setState({ inboxNote: null });
     const ok = await laterFromInbox(conn, id);
-    if (!ok) useApp.setState({ inboxNote: V.approveFailed });
+    if (!ok) useApp.setState({ inboxNote: V.laterFailed });
   };
   // Ticket 1382: Continue on a chat a restart cut off (the Mac sends its one restart note; nothing is answered for you).
   const continueRestart = async (id: string) => {
@@ -356,7 +350,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
   const archive = async (id: string) => {
     if (!conn) return;
     useApp.setState({ inboxNote: null });
-    try { upsertSession(await conn.call('session.archive', { id })); } catch { useApp.setState({ inboxNote: V.approveFailed }); }
+    try { upsertSession(await conn.call('session.archive', { id })); } catch { useApp.setState({ inboxNote: V.archiveFailed }); }
   };
   const refresh = async () => {
     if (!conn) return;
@@ -438,7 +432,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
           <Section first={!hasNeeds} title={PHONE_WORDS.groups.working} count={inbox.running.length} testID="inbox-running">
             {inbox.running.map((r, i) => (
               <Swipe key={r.session.id} right={{ word: PHONE_WORDS.buttons.later, run: () => armed.arm(V.undoLater, () => void later(r.session.id)) }}>
-                <RunningRow r={r} first={i === 0} projectName={projectName} gauge={near[r.session.kind]} onLater={() => void later(r.session.id)} />
+                <RunningRow r={r} first={i === 0} projectName={projectName} gauge={gaugeOf(r.session)} onLater={() => void later(r.session.id)} />
               </Swipe>
             ))}
           </Section>
@@ -450,7 +444,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
               const word = statusWord(r.session.status);
               return (
                 <Swipe key={r.session.id} right={{ word: PHONE_WORDS.buttons.later, run: () => armed.arm(V.undoLater, () => void later(r.session.id)) }} left={conn ? { word: CHAT_ACTIONS.archive.label, run: () => armed.arm(I.undoArchive, () => void archive(r.session.id)) } : undefined}>
-                  <DoneRow r={r} word={word} first={i === 0} projectName={projectName} gauge={near[r.session.kind]} />
+                  <DoneRow r={r} word={word} first={i === 0} projectName={projectName} gauge={gaugeOf(r.session)} />
                 </Swipe>
               );
             })}
@@ -471,7 +465,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
           <Row variant="nav" first title={I.seeResults} onPress={() => go({ name: 'results' })} disabled={!hasResults} testID="open-results" />
           {hasResults ? null : <T style={[TYPE.meta, st.note, { color: c['ink-3'] }]} testID="results-needs">{PHONE_COMPAT.copy.needsFeature(featureSince('results.v1'))}</T>}
           <Row variant="nav" title={V.projects.title} onPress={() => go({ name: 'projects' })} testID="home-projects" />
-          {glance ? <UsageGlance text={glance.text} percent={glance.percent} onPress={() => go({ name: 'usage' })} /> : null}
+          {glance ? <UsageGlance text={glance.text} bar={glance.bar} onPress={() => go({ name: 'usage' })} /> : null}
         </View>
       </>
     );

@@ -703,6 +703,7 @@ export function registerCoreHandlers(
   server.handle('session.transcript', (p) => s.sessions.transcriptMessages(p.id));
   server.handle('session.keepChatBranch', (p) => s.sessions.keepChatBranch(p.id, p.messageId));
   server.handle('session.startOver', (p) => s.sessions.startOver(p.id));
+  server.handle('session.startInFolder', (p) => s.sessions.startInProjectFolder(p.id));
   server.handle('session.takeQueued', (p) => s.sessions.takeQueued(p.id, p.then));
   server.handle('session.cancelQueued', (p) => s.sessions.cancelQueued(p.id, p.messageId));
   server.handle('session.promoteQueued', (p) => s.sessions.promoteQueued(p.id, p.messageId));
@@ -730,6 +731,7 @@ export function registerCoreHandlers(
   server.handle('session.setMode', (p) => s.sessions.setMode(p.id, p.mode, p.phoneName));
   server.handle('session.rename', (p) => s.sessions.rename(p.id, p.title));
   server.handle('session.smartSummarise', (p) => s.sessions.smartSummarise(p.id));
+  server.handle('session.smartModels', () => s.sessions.smartTitleModels());
   server.handle('session.archive', async (p) => {
     const session = await s.sessions.archive(p.id);
     s.views.closeForSession(p.id);

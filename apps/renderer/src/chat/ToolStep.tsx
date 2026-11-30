@@ -20,7 +20,7 @@ import { IMAGE_LOAD_FAILED } from './ImageChip';
 import type { ToolCall } from './timeline';
 
 import {
-  bashExit, bashHeadline, bashOutput, bashTitle, failureReason, isBackgroundBash, retryReason, editPairs, EDIT_TOOLS, formatElapsed, keyValues, matchCount, previewText, readRange, SEARCH_TOOLS,
+  bashExit, bashHeadline, bashOutput, bashTitle, bashWellText, failureReason, reasonInWellHead, isBackgroundBash, retryReason, editPairs, EDIT_TOOLS, formatElapsed, keyValues, matchCount, previewText, readRange, SEARCH_TOOLS,
   closeOpenFence, collapseRepeats, resultFormat, searchLinks, type StepStatus, stepElapsed, stepStatus, str, todos, toolSummary, toolTitle, toolUseError, isPastChatTool, pastChatLine, pastChatCount,
 } from './toolSteps';
 import { plural } from '../lib/format';
@@ -293,7 +293,7 @@ export function ToolDetail({ call, status }: { call: ToolCall; status: StepStatu
     if (status === 'running') return out.trim() === '' ? null : <OutputBlock text={out.trimEnd()} chipFor={call} lines={QUIET_WORK.stepWellLines} />;
     return (
       // The command and what it printed, together in one well (no second fold inside an open step), cut after a few lines.
-      <OutputBlock text={[bashTitle(input).described ? `# ${bashTitle(input).title}` : '', `$ ${str(input, 'command') ?? ''}`, out.trimEnd()].filter((x) => x.trim() !== '').join('\n')} error={err} chipFor={call} lines={QUIET_WORK.stepWellLines} />
+      <OutputBlock text={bashWellText(input, output)} error={err} chipFor={call} lines={QUIET_WORK.stepWellLines} />
     );
   }
   if (EDIT_TOOLS.includes(name)) return <div className="flex flex-col gap-2"><EditDiff name={name} input={input} panel={refOfCall(call)} />{err ? result : null}</div>;
@@ -500,8 +500,9 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
           </span>
         ) : null}
       </div>
-      {/* Closed, a failed step says why in one line; open, its well shows the whole output. */}
-      {reason && !open ? <Truncate text={reason} data-failure-reason className={cn('mb-1 block text-xs text-error-foreground', STEP_GRID.body)} /> : null}
+      {/* Closed, a failed step says why in one line; open, its well shows the output. ticket 1499: a failed step opens by itself, and when its
+          well's first lines are all script (the error sits behind Show more), the reason line stays so the error is on screen once. */}
+      {reason && (!open || !reasonInWellHead(bashWellText(call.input, call.output), reason, QUIET_WORK.stepWellLines, RENDERER.toolOutputPreviewChars)) ? <Truncate text={reason} data-failure-reason className={cn('mb-1 block text-xs text-error-foreground', STEP_GRID.body)} /> : null}
       <ToolImages call={call} />
       {/* What the step opens starts on the label column: a command and its output in one well, a diff, a list of links. */}
       <Disclosure open={open}><div {...fold.panelProps} data-step-output className={cn('mb-1 mt-0.5 min-w-0', STEP_GRID.body)}><ToolDetail call={call} status={status} /></div></Disclosure>

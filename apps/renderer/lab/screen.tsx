@@ -925,12 +925,13 @@ function ownerLimitUsage(now: number) {
   const read = (accountId: string, windows: { id: string; percent: number; resetsAt: number }[]) => ({
     accountId, updatedAt: now - CAPTURE_FIXTURE.minuteMs, check: { at: now - CAPTURE_FIXTURE.minuteMs, source: 'sdk-usage' as const, basis: 'measured' as const, ok: true }, windows,
   });
+  // ticket 1505: the owner's mix on 26 Nov: two spent, one 30% left, one 88% left, two full, the rest with no reading.
   return {
-    personal: read('personal', [{ id: 'five_hour', percent: 18, resetsAt: now + 4 * H }, { id: 'seven_day', percent: 99, resetsAt: now + 2 * D }]),
-    second: read('second', [{ id: 'five_hour', percent: 4, resetsAt: now + 3 * H }, { id: 'seven_day', percent: 11, resetsAt: now + 5 * D }]),
-    dubmate: read('dubmate', [{ id: 'seven_day', percent: 8, resetsAt: now + 3 * D }]),
-    agy: read('agy', [{ id: 'claude_and_gpt_models_weekly', percent: 46, resetsAt: now + 4 * D }, { id: 'gemini_models_5h', percent: 10, resetsAt: now + 2 * H }]),
-    cursor: read('cursor', [{ id: 'plan_weekly', percent: 62, resetsAt: now + 9 * D }, { id: 'cursor_models_weekly', percent: 100, resetsAt: now + 9 * D }]),
-    grok: read('grok', [{ id: 'weekly', percent: 100, resetsAt: now + 1 * D }]),
+    personal: read('personal', [{ id: 'seven_day', percent: 100, resetsAt: now + 3 * D }]),
+    second: read('second', [{ id: 'seven_day', percent: 12, resetsAt: now + 4 * D }]),
+    dubmate: read('dubmate', [{ id: 'seven_day', percent: 70, resetsAt: now + 13 * H }]),
+    agy: read('agy', [{ id: 'claude_and_gpt_models_weekly', percent: 0, resetsAt: now + 4 * D }]),
+    cursor: read('cursor', [{ id: 'cursor_models_weekly', percent: 100, resetsAt: now + 1 * D - 60_000 }]),
+    grok: read('grok', [{ id: 'weekly', percent: 100, resetsAt: now + 1 * D - 60_000 }]),
   };
 }

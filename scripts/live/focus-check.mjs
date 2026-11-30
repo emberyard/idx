@@ -449,7 +449,8 @@ async function audit() {
 let TABLE = [];
 async function hints() {
   const labels = TABLE.filter((s) => s.scope === 'app' && s.keys.some((k) => /(mod|ctrl|alt)\+/.test(k))).map((s) => ({ id: s.id, label: s.label, keys: s.keys })); // the table's own label (a menu's short label, "Details", also names a fold)
-  const btns = await fx(`__fx.actionButtons(${JSON.stringify(labels)})`);
+  // IDX-1518 (owner pick, 26 Nov): the Projects row keeps its key (mod+0) but does not draw or tip it on purpose; IDX-1537: Inbox and Activity are foot icons whose tooltip names the key.
+  const btns = (await fx(`__fx.actionButtons(${JSON.stringify(labels)})`)).filter((b) => !/nav-projects\b/.test(b.where));
   for (const b of btns.slice(0, 20)) {
     const k = `${SIZE}|hint|${b.where}|${b.name}`; if (SEEN_TRIGGERS.has(k)) continue; SEEN_TRIGGERS.add(k);
     await fx(`__fx.focusKbd(${b.id})`); await sleep(700);
@@ -515,7 +516,7 @@ async function escText() {
     const n = await fx('__fx.layerCount()');
     await key('Escape'); await settle(260);
     const n2 = await fx('__fx.layerCount()');
-    const settingsOpen = await M.eval(`!!document.querySelector('[role=dialog][data-size=settings]:not([data-closing])') || !!document.querySelector('[data-kit=dialog][data-size=settings]')`);
+    const settingsOpen = await M.eval(`!!document.querySelector('[role=dialog][data-size=settings]:not([data-closing])') || !!document.querySelector('[data-kit=dialog][data-size=settings]') || !!document.querySelector('[data-settings-page]')`);
     if (n > 1 && (n2 !== n - 1 || !settingsOpen)) add('esc', 'Settings', `one Esc on "${inSettings.name}" inside Settings closed ${n - n2} layers`);
   }
   await escAll();

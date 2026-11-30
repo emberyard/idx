@@ -145,6 +145,7 @@ import { ErrorBoundary } from './ErrorBoundary';
 import { RecoveryScreen } from '../startfailure/RecoveryScreen';
 import type { RecoveryReport } from '@idx/protocol/config-db-safety';
 import { useTruncationTitles } from '../lib/useTruncationTitles';
+import { hasChatPanel, shownView } from './chatSurface';
 import { useGlobalShortcuts } from './useGlobalShortcuts';
 import { useReconnectNotice } from './useReconnectNotice';
 import { productName } from '../lib/productName';
@@ -294,7 +295,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   useBrowserPrefsSync(); // ticket 527
   // ticket 1165: under LAYOUT.settingsTopNavBelow the Settings list is a Select at the top of the page, so the sidebar slot stays empty.
   const settingsReturn = useIdx((s) => s.settingsReturn);
-  const shown = view === 'settings' ? (settingsReturn && settingsReturn !== 'settings' ? settingsReturn : 'chat') : view;
+  const shown = shownView(view, settingsReturn);
   const drawerOpen = useIdx((s) => s.drawer.open);
 
   if (boot.status === 'idle' || boot.status === 'loading') {
@@ -313,12 +314,13 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
         topBar={<TopBar />}
         sidebar={<Sidebar />}
         main={<>{shown === 'projects' || shown === 'archive' ? <ProjectsPage /> : shown === 'home' ? <InboxPage /> : shown === 'chats' ? <Suspense fallback={<LazyFallback />}><LazyAllChatsPage /></Suspense> : shown === 'activity' ? <Suspense fallback={<LazyFallback />}><ActivityPage /></Suspense> : shown === 'memory' ? <Suspense fallback={<LazyFallback />}><MemoryPage /></Suspense> : shown === 'scheduled' ? <Suspense fallback={<LazyFallback />}><ScheduledPage /></Suspense> : shown === 'outputs' ? <Suspense fallback={<LazyFallback />}><OutputsPage /></Suspense> : shown === 'tiles' ? <Suspense fallback={<LazyFallback />}><TilesView /></Suspense> : <><ChatColumns />{drawerOpen ? <LazySlot label="Loading terminal"><LazyTerminalDrawer /></LazySlot> : null}</>}{view === 'settings' ? <LazySlot label="Loading settings"><LazySettingsShell /></LazySlot> : null}</>}
-        panel={projectId ? (
+        // A page that is not a chat (Activity, Home, Projects, All chats, Archive…) has no panel or Details column; the stored open/closed state and tab are untouched, so they are back with the chat.
+        panel={projectId && hasChatPanel(shown) ? (
           <ErrorBoundary label="This panel">
             <RightPanel views={paneViews(projectId)} />
           </ErrorBoundary>
         ) : null}
-        details={projectId ? (
+        details={projectId && hasChatPanel(shown) ? (
           <ErrorBoundary label="Details">
             <DetailsColumn views={paneViews(projectId)} />
           </ErrorBoundary>

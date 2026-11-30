@@ -9,8 +9,8 @@ import { ActivityMapper, type ActivityEvent } from './activity.js';
 export type MapperEvent =
   | { kind: 'message'; message: DriverMessage }
   | { kind: 'delta'; messageId: string; part: 'text' | 'thinking'; text: string }
-  /** `sub`: inside a subagent (counts for files changed, not for the turn's own tool count). */
-  | { kind: 'toolUse'; id: string; name: string; input: unknown; sub?: true }
+  /** `sub`: inside a subagent (not the turn's own tool count); `parent` = the Agent call it runs under (IDX-1495: decides whose files it wrote). */
+  | { kind: 'toolUse'; id: string; name: string; input: unknown; sub?: true; parent?: string }
   | { kind: 'toolResult'; id: string; isError: boolean; toolUseResult: unknown; sub?: true }
   /** ticket 271: the pictures of a tool result just emitted as `message`; the driver saves them and re-emits the message with their paths. */
   | { kind: 'toolImages'; message: DriverMessage; images: Array<{ mediaType: string; data: string }> }
@@ -197,7 +197,7 @@ export class TranscriptMapper {
       const part = blockToPart(block);
       if (part === undefined || (part.type === 'thinking' && part.text.trim() === '')) continue;
       added.push(part);
-      if (part.type === 'tool_use') extra.push({ kind: 'toolUse', id: part.id, name: part.name, input: part.input, sub: true });
+      if (part.type === 'tool_use') extra.push({ kind: 'toolUse', id: part.id, name: part.name, input: part.input, sub: true, parent });
     }
     if (added.length === 0) return extra;
     const prev = this.#subOpen.get(id) ?? { id, sessionId: this.#sessionId, role: 'assistant', parts: [], ts: this.#now(), parentToolUseId: parent };

@@ -159,7 +159,10 @@ describe('IDX-277: Remove from IDX never deletes; Also delete files is separate 
     expect(readFileSync(join(a.folder!, '.credentials.json'), 'utf8')).toBe('SECRET-LOGIN');
     expect(db.prepare('SELECT COUNT(*) AS n FROM profiles WHERE id = ?').get(a.id)).toEqual({ n: 0 });
     const left = await profiles.retired();
-    expect(left).toEqual([expect.objectContaining({ path: a.folder, label: 'Work', origin: 'idx-made', exists: true, inUse: false, sizeBytes: 12, sizeComplete: true })]);
+    // 12 bytes of login plus the chat-retention settings file the app writes into every Claude folder it makes (IDX-1508).
+    const { statSync } = await import('node:fs');
+    const retention = ['settings.json', '.idx-retention.json'].reduce((n, f) => n + statSync(join(a.folder!, f)).size, 0);
+    expect(left).toEqual([expect.objectContaining({ path: a.folder, label: 'Work', origin: 'idx-made', exists: true, inUse: false, sizeBytes: 12 + retention, sizeComplete: true })]);
   });
 
   it('a create that fails leaves nothing behind and nothing on the list', async () => {

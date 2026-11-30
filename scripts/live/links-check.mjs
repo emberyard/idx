@@ -103,7 +103,7 @@ try {
   // 1b. reorder the Browser panel's tabs (ticket 341): only on request, kept by main per project
   const tabsMain = () => run.main.eval(`__idxWindows.browserState(${JSON.stringify(proj.id)}).tabs.map((t) => t.id)`);
   const tabsDom = () => M.eval(`[...document.querySelectorAll('[data-browser-tab]')].map((e) => e.dataset.browserTab)`);
-  // IDX-659 added a side-tabs button to the tab row (24 px): at the default 503 px panel three tabs no longer fit and the strip shows "N more" by design. Widen the window for this block so the three tabs sit in the strip.
+  // At the default 503 px panel three tabs no longer fit and the strip shows "N more" by design. Widen the window for this block so the three tabs sit in the strip.
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1800,height:960})`);
   await sleep(600);
   await M.eval(`window.idx.browser.open(${JSON.stringify(proj.id)}, ${JSON.stringify(`${FIX}/page?b=2`)})`);
@@ -143,7 +143,7 @@ try {
   await sleep(800);
   const strip = await M.eval(`(() => {
     const tabs = [...document.querySelectorAll('[data-browser-tab]')].map((e) => { const r = e.getBoundingClientRect(); const x = e.querySelector('[data-tab-close]'); const xr = x?.getBoundingClientRect(); return { w: r.width, left: r.left, right: r.right, xRight: xr?.right ?? null, xVisible: x ? getComputedStyle(x).visibility === 'visible' : null, active: !!e.querySelector('[aria-selected=true]') }; });
-    const more = (document.querySelector('[data-all-tabs]')?.innerText || [...document.querySelectorAll('button')].find((b) => /^All tabs/.test((b.innerText || '').trim()))?.innerText || '').trim() || null;
+    const more = (document.querySelector('[data-testid=all-tabs]')?.innerText || document.querySelector('[data-all-tabs]')?.innerText || [...document.querySelectorAll('button')].find((b) => /^All tabs/.test((b.innerText || '').trim()))?.innerText || '').trim() || null;
     return { tabs, more };
   })()`);
   check('1c tabs: with 10 tabs each tab in the strip keeps at least 96 px (the rest are in "All tabs N")', strip.tabs.length >= 1 && strip.tabs.length < 10 && strip.tabs.every((t) => t.w >= 95.5) && !!strip.more, strip);
@@ -201,7 +201,12 @@ try {
   await click(PAGE, true);
   await until('cmd-click opened', async () => (await ext()).length === n3 + 1, 5000);
   check('3 ⌘-click opens the other way (the default browser)', (await ext()).length === n3 + 1 && (await ext()).at(-1) === PLAIN, await ext());
-  await M.eval(`${PAGE}.closest('[class~="group/link"]').querySelector('button[data-other-way]').click()`);
+  // IDX-1433: the "open the other way" button lives in a hover bar (`[data-link-bar]`, a portal shown after the pointer rests on the link), not inside the link's own group.
+  const pc = await M.eval(`(() => { const r = ${PAGE}.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+  await M.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pc.x - 20, y: pc.y - 30 });
+  await M.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pc.x, y: pc.y });
+  await until('hover bar', () => M.eval(`!!document.querySelector('[data-link-bar] button[data-other-way]')`), 8000);
+  await M.eval(`document.querySelector('[data-link-bar] button[data-other-way]').click()`);
   await until('hover button opened', async () => (await ext()).length === n3 + 2, 5000);
   check('3 the hover "open the other way" button does the same', (await ext()).length === n3 + 2 && (await ext()).at(-1) === PLAIN, await ext());
   await M.eval(`(() => { const a = ${PAGE}; a.focus(); a.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true, cancelable: true })); })()`);
@@ -239,8 +244,10 @@ try {
   // 7. Settings: Open links in, and the remembered site listed and removable
   await M.eval(`window.__idxTest.actions.openSettings('general')`);
   await until('settings', () => M.eval(`!!document.querySelector('[data-setting-key=linkMode]')`), 8000);
-  await M.eval(`document.querySelector('[data-setting-key=linkMode] button[aria-label^="Open links in"]')?.click()`);
-  await until('link choices', () => M.eval(`!!document.querySelector('[role=menu]')`), 4000);
+  await sleep(800); // IDX-1433: let Settings finish opening (a menu pressed during its focus move closes at once)
+  // IDX-1433: a real pointer press (CDP), not a synthetic .click(): the menu opens on pointerdown and the Settings dialog moves focus while it opens.
+  const openLinkMenu = async () => { const c = await M.eval(`(() => { const b = document.querySelector('[data-setting-key=linkMode] button[aria-label^="Open links in"]'); b?.scrollIntoView({ block: 'center' }); const r = b?.getBoundingClientRect(); return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null; })()`); if (!c) return false; await M.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: c.x, y: c.y, button: 'left', clickCount: 1 }); await M.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: c.x, y: c.y, button: 'left', clickCount: 1 }); return true; };
+  await until('link choices', async () => { const open = () => M.eval(`!!document.querySelector('[role=menu] [role^=menuitem]')`); if (!(await open())) await openLinkMenu(); await sleep(700); return open(); }, 12000);
   const st = await M.eval(`(document.querySelector('[data-setting-key=linkMode]')?.innerText ?? '') + '\\n' + (document.querySelector('[role=menu]')?.innerText ?? '')`);
   check('7 Settings > General shows "Open links in" with its three choices', ['Built-in browser', 'Default browser', 'Ask each time'].every((s) => st.includes(s)), st);
   await M.eval(`document.querySelector('[role=menu]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);

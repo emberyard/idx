@@ -50,14 +50,15 @@ async function seed() {
   await until('debug port free', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);
   const db = new DatabaseSync(join(DIR, 'data', 'idx.db'));
   const now = Date.now();
-  const sess = (id, title, last, o = {}) => db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, provider_session_id, created_at, updated_at, last_event_at, last_activity_at, pinned, preview)
-    VALUES (?, ?, 'personal', 'claude', ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, pid, title, o.status ?? 'idle', `prov-${id.slice(-3)}`, last - H, last, last, last, o.pinned ? 1 : 0, o.preview ?? title);
+  const sess = (id, title, last, o = {}) => db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, provider_session_id, created_at, updated_at, last_event_at, last_activity_at, pinned, preview, labels)
+    VALUES (?, ?, 'personal', 'claude', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, pid, title, o.status ?? 'idle', `prov-${id.slice(-3)}`, last - H, last, last, last, o.pinned ? 1 : 0, o.preview ?? title, o.labels ? JSON.stringify(o.labels) : null);
   let m = 0;
   const msg = (sid, role, parts, ts) => db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)').run(`seed-${++m}`, sid, role, JSON.stringify(parts), ts);
   const text = (t) => [{ type: 'text', text: t }];
   // 1. A chat idle for 3 h: quotes, one changed file, a big usage row.
   const t1 = now - 3 * H;
-  sess(CHAT.labels, 'Chat labels', t1, { preview: 'Build the IDX-702 chat labels', status: 'done' });
+  // IDX-1530: a chat's ticket is its stored label (from its git branch); the ticket in the text above is not read.
+  sess(CHAT.labels, 'Chat labels', t1, { preview: 'Build the IDX-702 chat labels', status: 'done', labels: { ticket: 'IDX-702' } });
   msg(CHAT.labels, 'user', text('Build the IDX-702 chat labels'), t1 - 60_000);
   msg(CHAT.labels, 'assistant', text('Labels are in.\nThe sidebar shows them now.'), t1 - 50_000);
   msg(CHAT.labels, 'system', [{ type: 'files_changed', files: [{ path: 'apps/renderer/src/labels.ts', add: 3, del: 1 }] }], t1 - 40_000);

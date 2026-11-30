@@ -1,0 +1,7 @@
+{
+  "headline": "Agents ask you through a question card, so a question never hides in a finished reply",
+  "new": [
+    "A new working rule, Ask with the question tool, is on by default: an agent that needs your answer before it can go on asks with its question tool, which shows as Needs you, on the Dock badge and as a banner. Otherwise it states its default and carries on.",
+    "It applies to chats started or first messaged after the update. Settings ▸ Working rules turns it off or edits its text."
+  ]
+}

@@ -22,7 +22,8 @@ describe('no loader left on for ever', () => {
     usePhone.setState({ loadFailed: 'timed out' });
     render(<ConnContext.Provider value={{ call, retryNow: vi.fn() } as unknown as Connection}><Home /></ConnContext.Provider>);
     expect(screen.queryByTestId('skeleton')).toBeNull();
-    expect(screen.getByTestId('lists-failed').textContent).toContain('timed out');
+    // IDX-1529: the reason in plain words (rpcReason), never the raw error text.
+    expect(screen.getByTestId('lists-failed').textContent).toContain('The Mac took too long to answer.');
     await userEvent.click(screen.getByTestId('lists-retry'));
     expect(call).toHaveBeenCalled();
     await waitFor(() => expect(usePhone.getState().loadFailed).toBe('boom'));

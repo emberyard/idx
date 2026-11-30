@@ -91,13 +91,13 @@ describe('the turn-end card on the phone', () => {
     expect(screen.queryByTestId('send-failure')).toBeNull();
     expect(screen.getByTestId('open-pr')).toHaveTextContent('Open PR');
   });
-  it('a failing card shows send and re-run, and See changes as a link', () => {
+  it('a failing card shows send (no re-run: the Mac refuses pr.rerunFailed from a phone), and See changes as a link', () => {
     usePhone.setState({ conn: 'online' });
     putPr('s1', { pr: pr(), checks: [chk('build', 'fail')], loaded: true });
     withConn(<TurnEndCard result={result()} sessionId="s1" working={false} />);
     const card = screen.getByTestId('turn-end-card');
     expect(within(card).getByTestId('send-failure')).toHaveTextContent('Send failure to agent');
-    expect(within(card).getByTestId('rerun-checks')).toHaveTextContent('Re-run failed checks');
+    expect(within(card).queryByTestId('rerun-checks')).toBeNull();
     const see = within(card).getByTestId('see-changes');
     expect(see.tagName).toBe('A');
     expect(see.className).not.toContain('btn');

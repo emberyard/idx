@@ -121,17 +121,19 @@ try {
   await openChat(bgw.id);
   await send(bgw, '!bg start');
   // Stop while the list is still on screen. Waiting for it to leave (extra === null) races the job ending, and the next check then has nothing to open.
-  const s3 = await watch(bgw, async (x) => x.status !== 'working' && x.extra !== null && /^1 running\b/.test(x.extra.header ?? '') && x.t > 1500, 30000, strip);
+  const s3 = await watch(bgw, async (x) => x.status !== 'working' && x.extra !== null && /^Background work · 1 running\b/.test(x.extra.header ?? '') && x.t > 1500, 30000, strip);
   const bgSamples = s3.filter((x) => x.extra !== null);
-  check('3 after the turn the chat is idle and the Background work list says 1 running', bgSamples.length > 2 && ['idle', 'done'].includes(bgSamples.at(-1).status) && /^1 running\b/.test(bgSamples.at(-1).extra.header), bgSamples.at(-1));
+  check('3 after the turn the chat is idle and the Background work list says 1 running', bgSamples.length > 2 && ['idle', 'done'].includes(bgSamples.at(-1).status) && /^Background work · 1 running\b/.test(bgSamples.at(-1).extra.header), bgSamples.at(-1));
   await M.eval(`document.querySelector('[data-testid=background-work] [data-bg-toggle][aria-expanded=false]')?.click()`);
   const opened = await strip();
   // IDX-955: #733 (IDX-884): a dev server row shows a short plain name; the full sentence/command is in the hover.
   const hoverFull = await M.eval(`[...document.querySelectorAll('[data-testid=background-work] [title], [data-testid=background-work] [aria-description]')].some((e) => /npm run dev/.test(e.getAttribute('title') || e.getAttribute('aria-description') || ''))`);
   check('3 opening the summary shows the short job name (Dev server), the command in its hover', /Dev server/.test(opened?.text ?? '') && hoverFull, { opened, hoverFull });
   check('3 the live line does not repeat it', bgSamples.every((x) => x.line === null || x.line.kind !== 'background'), bgSamples.find((x) => x.line?.kind === 'background'));
-  await until('background task ended', async () => (await strip()) === null, 20000).catch(() => undefined);
-  check('3 the list goes when the background task ends', (await strip()) === null && (await line()) === null);
+  // IDX-1517 (#1491): the one Background work block stays under the reply after the job ends (the ending is a note in it, until the person writes again),
+  // so "the list goes" became "nothing is counted as running any more".
+  await until('background task ended', async () => !/\d+ running/.test((await strip())?.header ?? ''), 20000).catch(() => undefined);
+  check('3 the running count goes when the background task ends (the block keeps the ended note)', !/\d+ running/.test((await strip())?.header ?? '') && (await line()) === null);
 
   // ---------- 5. silent for 100 s ----------
   const z = await chat();
@@ -156,8 +158,9 @@ try {
   await openChat(f.id);
   await send(f, '!long:20000 follow');
   const workOpen = () => M.eval(`(() => { const b = [...document.querySelectorAll('[data-work-label]')].map((l) => l.closest('button')).at(-1); return b ? b.getAttribute('aria-expanded') : null; })()`);
-  await until('follow opens the running block', async () => (await workOpen()) === 'true', 15000).catch(() => {});
-  check('6 follow on: the running work block opens by itself', (await workOpen()) === 'true', await workOpen());
+  // IDX-1433: `followWorkDefault` (chat/follow.ts) now keeps the running block FOLDED: the running turn has one sign, the line at the foot, so the block no longer opens by itself.
+  await until('running block drawn', async () => (await workOpen()) !== null, 15000).catch(() => {});
+  check('6 follow on: the running work block stays folded (the single running line is its sign)', (await workOpen()) === 'false', await workOpen());
   const stepStates = () => M.eval(`[...document.querySelectorAll('[data-tool-step]')].map((d) => d.querySelector('button')?.getAttribute('aria-expanded'))`);
   const during = await stepStates();
   check('6 follow on: at most one step is open while it runs', during.filter((x) => x === 'true').length <= 1, during);

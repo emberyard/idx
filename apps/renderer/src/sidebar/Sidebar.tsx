@@ -1,23 +1,24 @@
 import { useEdgeFadeY } from '../lib/useEdgeFade';
 import { useProjectCardsSync } from '../projects/cards';
 import { hintShortcut } from '../keys/hints';
-import { APP_MEMORY, keysFor, PHONE_ENTRY, SIDEBAR_FOOTER, SIDEBAR_LAYOUT, SIDEBAR_NAV } from '#config';
+import { APP_MEMORY, keysFor, PHONE_ENTRY, SIDEBAR_FOOTER, SIDEBAR_LAYOUT, SIDEBAR_NAV, shortcutInfo } from '#config';
 
-import { SCHEDULES } from '@idx/protocol/config-schedules';
-import { BookOpen, CalendarClock, ChartNoAxesColumn, ChevronDown, CircleAlert, LayoutList, Plus, Search, Settings, Smartphone, SquarePen } from 'lucide-react';
-import { PhonePairSheet } from '../settings/PhonePairSheet';
+import { Bell, BookOpen, ChevronDown, CircleAlert, Gauge, LayoutList, Plus, Search, Settings, Smartphone, SquarePen } from 'lucide-react';
 import type React from 'react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useArchive } from '../archive/useArchive';
 import { cn } from '../lib/cn';
 import { formatShortcut } from '../lib/format';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
+import { useNeedsYouList } from '../store/attention';
+import { attentionBadge } from '@idx/protocol/chat-facts';
 import { loadAllSessions } from '../store/hydrate';
 import { focusedProjectId, isListedProject, projectLabel, sidebarChats, thisProjectId } from '../store/selectors';
 import { IconButton, Row, Tooltip } from '../ui';
 import { useHintSlotStore } from '../ui/Toast';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { placeNoun } from '../shell/placeMenu';
+import { EmptyChatsOffer } from './EmptyChats';
 import { ChatsList } from './ChatsList';
 
 import { OtherProjects } from './OtherProjects';
@@ -41,21 +42,14 @@ import { usePrefs } from '../theme/prefs';
 import { UpdateCentreEngine } from '../shell/UpdateCentre';
 import { StatusUpdateSlot } from '../shell/StatusUpdateSlot';
 
-function NavItem({ icon, label, keys, current, onClick, count, title, testId, roving, failedDot, countTone = 'attn', strong = false, hideKey = false }: { icon: ReactNode; label: string; keys?: string | undefined; current: boolean; onClick: () => void; count?: number | undefined; title?: string | undefined; testId?: string; roving?: boolean; failedDot?: boolean; countTone?: 'attn' | 'danger'; /** The row that does the daily thing (New chat) reads in the full ink; the others in the quiet one. */ strong?: boolean; /** The key still opens the row's hint when it is pressed; it is just not drawn. */ hideKey?: boolean }) {
-  // ticket 1164 (K2): the nav row is the kit `Row` (nav, 32). The count and the key hint share the right edge; the hint takes the count's place on hover (no shift).
+function NavItem({ icon, label, keys, current, onClick, testId, roving, strong = false, hideKey = false }: { icon: ReactNode; label: string; keys?: string | undefined; current: boolean; onClick: () => void; testId?: string; roving?: boolean; /** The row that does the daily thing (New chat) reads in the full ink; the others in the quiet one. */ strong?: boolean; /** The key still opens the row's hint when it is pressed; it is just not drawn. */ hideKey?: boolean }) {
+  // ticket 1164 (K2): the nav row is the kit `Row` (nav, 32). The key hint sits at the right edge.
   const shownKeys = hideKey ? undefined : keys;
-  const hasMeta = count !== undefined || !!shownKeys;
   return (
     <Row variant="nav" size="md" title={label} leading={icon} selected={false}
       onClick={() => { onClick(); if (keys) hintShortcut(keys, label); }}
       controlProps={{ ...(testId ? { 'data-testid': testId } : {}), ...(roving ? { 'data-roving': 'nav' } : {}), 'aria-current': current ? 'true' : undefined, className: cn(strong ? '[&_[data-row-title]]:text-sidebar-foreground' : '[&_[data-row-title]]:text-sidebar-muted-foreground', current && '[&_[data-row-title]]:text-sidebar-foreground') }}
-      {...(hasMeta ? { meta: (
-        <span className="grid text-right text-xs tabular-nums">
-          {count === undefined && shownKeys ? <span data-nav-key className="col-start-1 row-start-1 font-mono type-caption text-sidebar-header-foreground">{formatShortcut(shownKeys)}</span> : null}
-          {count !== undefined ? <span data-reveal-rest="" className="col-start-1 row-start-1 flex justify-end gap-1.5 transition-quick">{countTone === 'danger' ? <CircleAlert aria-hidden data-glyph="error" className="my-auto size-icon-sm shrink-0 text-danger" /> : failedDot ? <span aria-hidden data-failed-dot className="my-auto size-1.5 shrink-0 rounded-full bg-error" /> : null}<Tooltip bare label={title ?? ''}><span data-nav-count={count} data-tone={countTone} aria-description={title} className={`font-normal ${countTone === 'danger' ? 'text-danger' : 'text-attn-text'}`}>{count}</span></Tooltip></span> : null}
-          {count !== undefined && shownKeys ? <span data-reveal="" className="col-start-1 row-start-1 transition-quick"><span className="text-muted-foreground">{formatShortcut(shownKeys)}</span></span> : null}
-        </span>
-      ) } : {})} />
+      {...(shownKeys ? { meta: <span data-nav-key className="font-mono type-caption text-sidebar-header-foreground">{formatShortcut(shownKeys)}</span> } : {})} />
   );
 }
 
@@ -82,9 +76,7 @@ export function Sidebar() {
   const onProjects = useIdx((s) => s.view === 'projects');
   const onActivity = useIdx((s) => s.view === 'activity');
   const onMemory = useIdx((s) => s.view === 'memory');
-  const onScheduled = useIdx((s) => s.view === 'scheduled');
-  const [phoneSheet, setPhoneSheet] = useState(false);
-  const low = useLowestAccount();
+  const onDevices = useIdx((s) => s.view === 'settings' && s.settingsSection === 'phone');
   const build = useBuildLabel();
   const onNewChat = useIdx((s) => s.activeProjectId === null && s.view === 'chat');
   // ticket 737 (Simpler layout): no Your turn filter; its stored switch is kept. (ticket 1163: the Watch list is gone; a stored 'watch' switch is ignored.)
@@ -111,7 +103,7 @@ export function Sidebar() {
   useEffect(() => { if (store.getState().recentLoad.status === 'idle') void loadAllSessions(client, store); }, [client, store]);
   return (
     <SidebarHold.Provider value={hold}>
-      <nav ref={ref} aria-label="Sidebar" data-sidebar-edge {...pointerFocus} data-new-chat={onNewChat || undefined} data-projects={onProjects || undefined} data-window-role={focused ? 'project' : 'main'}
+      <nav ref={ref} aria-label="Sidebar" data-sidebar-edge data-new-chat={onNewChat || undefined} data-projects={onProjects || undefined} data-window-role={focused ? 'project' : 'main'}
         className={cn('@container surface-grain flex h-full w-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground ')}>
         {focused ? <ProjectSwitcher projectId={focused} /> : (
           <div className="flex flex-col pr-2 pl-3 pt-2">
@@ -122,7 +114,9 @@ export function Sidebar() {
               onClick={() => { void actions.newChat(); const k = keysFor('chat.new'); if (k) hintShortcut(k, 'New chat'); }} />
             <NavItem roving testId="nav-search" icon={<Search aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Search" keys={keysFor('palette')} current={false}
               onClick={() => store.setState({ paletteOpen: true })} />
-            {/* Two rows only (owner, 21 Nov): New chat and Search. What needs you is the bell in the sidebar's top band and the status strip's count; the Projects page opens from the Projects label below. Their keys and the command palette entries stay. */}
+            {/* Owner pick (27 Nov): the top is New chat, Search and Projects. Inbox and Activity are icons in the foot, each one entry. */}
+            <NavItem roving testId="nav-projects" icon={<LayoutList aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={shortcutInfo('projects.go').label}
+              keys={keysFor('projects.go')} hideKey current={onProjects} onClick={() => actions.openProjects()} />
           </div>
         )}
         {/* ticket 617: each optional part can be hidden (Settings ▸ General ▸ Sidebar, or right-click its header); the engine always runs. */}
@@ -146,12 +140,15 @@ export function Sidebar() {
                 {current ? <ThisProject projectId={current} header={false} /> : null}
                 <ChatsList labelled />
                 <SettledSection />
+                <EmptyChatsOffer />
               </>
             ) : (
               <>
                 {/* Design v5: Projects (every open project is one row: its chevron and name; the one with the chat on screen is open), then Recents (chats with no project), then the one muted "All chats · N" row. */}
                 <OtherProjects currentId={null} labelled />
                 <ChatsList labelled />
+                {/* ticket 1496 (H3): an offer only; it archives nothing until clicked. */}
+                <EmptyChatsOffer />
               </>
             )}
           </div>
@@ -163,55 +160,33 @@ export function Sidebar() {
         <StatusUpdateSlot />
         {/* A shortcut tip shows here, in the flow, never floating over the composer or the chat (ui/Toast `useHintSlot`). */}
         <div ref={useHintSlotStore.getState().set} data-hint-slot className="shrink-0 pr-2 pl-3 empty:hidden" />
-        {/* Design v5: the footer is one 44 px row of 32 px icon buttons: settings and usage, and at the right the update button (the bell is in the top band).
-            Limits live in the window's status strip under the main area, not here. */}
-        <footer data-testid="sidebar-footer" className="flex h-11 min-w-0 shrink-0 items-center gap-0.5 pr-2 pl-3.5">
+        {/* The foot is one row of icons: Inbox (its Needs you count), Activity (its near-limit dot), Memory, Settings and the phone; at the right the update button when one is ready.
+            Scheduled opens from the Activity page and ⌘K. */}
+        <footer data-testid="sidebar-footer" data-sidebar-footer className="flex h-11 min-w-0 shrink-0 items-center gap-0.5 pr-2 pl-3">
+          <InboxIcon />
+          <ActivityIcon current={onActivity} />
           <Tooltip label={APP_MEMORY.copy.pageTitle}>
-            <IconButton label={APP_MEMORY.copy.pageTitle} size="md" variant="quiet" data-testid="memory-button" aria-pressed={onMemory} onClick={() => actions.openMemory()}>
+            <IconButton label={APP_MEMORY.copy.pageTitle} size="md" variant="quiet" className="shrink min-w-6" data-testid="memory-button" aria-pressed={onMemory} onClick={() => actions.openMemory()}>
               <BookOpen />
             </IconButton>
           </Tooltip>
           <Tooltip label={build ? SIDEBAR_FOOTER.settingsWithBuild(build) : SIDEBAR_FOOTER.settings} keys={keysFor('settings.open')}>
-            <IconButton label={SIDEBAR_FOOTER.settings} size="md" variant="quiet" data-testid="settings-button" onClick={() => actions.openSettings()}>
+            <IconButton label={SIDEBAR_FOOTER.settings} size="md" variant="quiet" className="shrink min-w-6" data-testid="settings-button" onClick={() => actions.openSettings()}>
               <Settings />
             </IconButton>
           </Tooltip>
-          <Tooltip label={low ? SIDEBAR_FOOTER.lowest(low.label, low.window, low.left) : SIDEBAR_FOOTER.insights} keys={keysFor('activity.go')}>
-            <IconButton label={SIDEBAR_FOOTER.insights} size="md" variant="quiet" data-testid="activity-button" aria-pressed={onActivity} className="relative" onClick={() => actions.openActivity()}>
-              <ChartNoAxesColumn />
-              {low ? <LimitDot /> : null}
-            </IconButton>
-          </Tooltip>
-          <Tooltip label={SCHEDULES.copy.title}>
-            <IconButton label={SCHEDULES.copy.title} size="md" variant="quiet" data-testid="scheduled-button" aria-pressed={onScheduled} onClick={() => actions.openScheduled()}>
-              <CalendarClock />
-            </IconButton>
-          </Tooltip>
-          {/* ticket 1362: the one way in from the main app to use this app from the iPhone: a pairing sheet (QR, one line, the state). */}
+          {/* The one way in from the main app to use this app from the iPhone: Settings ▸ Phone, the one home for devices (list, add, how they connect). */}
           <Tooltip label={PHONE_ENTRY.label}>
-            <IconButton label={PHONE_ENTRY.label} size="md" variant="quiet" data-testid="phone-entry-button" aria-pressed={phoneSheet} onClick={() => setPhoneSheet(true)}>
+            <IconButton label={PHONE_ENTRY.label} size="md" variant="quiet" className="shrink min-w-6" data-testid="phone-entry-button" aria-pressed={onDevices} onClick={() => actions.openSettings('phone')}>
               <Smartphone />
             </IconButton>
           </Tooltip>
           <span className="ml-auto flex shrink-0 items-center"><FooterUpdateSlot /></span>
         </footer>
-        <PhonePairSheet open={phoneSheet} onOpenChange={setPhoneSheet} />
       </nav>
     </SidebarHold.Provider>
   );
 }
-
-/**
- * ticket 617: mark the control a pointer pressed (`data-pointer`), so its focus ring stays off (styles.css); a key press or leaving it clears the mark,
- * so keyboard focus always shows the ring. One handler for the whole sidebar instead of one per control.
- */
-const pointerFocus = {
-  onPointerDownCapture: (e: React.PointerEvent<HTMLElement>) => { (e.target as HTMLElement).closest('button, [role="button"], a')?.setAttribute('data-pointer', ''); },
-  onKeyDownCapture: (e: React.KeyboardEvent<HTMLElement>) => { if (e.key !== 'Shift' && e.key !== 'Meta' && e.key !== 'Alt' && e.key !== 'Control') (e.target as HTMLElement).removeAttribute?.('data-pointer'); },
-  // ticket 925: a blur because the whole window lost focus (⌘Tab away) keeps the mark: coming back, Chromium restores focus to the clicked row and,
-  // after a keyboard app switch, drew the ring as if the row were selected by keyboard.
-  onBlurCapture: (e: React.FocusEvent<HTMLElement>) => { if (document.hasFocus()) (e.target as HTMLElement).removeAttribute?.('data-pointer'); },
-};
 
 /** ticket 174: archived chats per project, kept fresh for the project menu's "Archived chats (N)". Renders nothing. */
 function ArchiveCounts(): null {
@@ -241,5 +216,42 @@ function ProjectSwitcher({ projectId }: { projectId: string }) {
       <NavItem roving testId="nav-search" icon={<Search aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Search" keys={keysFor('palette')} current={false}
         onClick={() => store.setState({ paletteOpen: true })} />
     </div>
+  );
+}
+
+const footIcon = 'relative shrink min-w-6';
+
+/** The Inbox: what waits on you. A foot icon with the one Needs you count as a small badge (red with the alert mark when every item is a failure). */
+function InboxIcon() {
+  const actions = useActions();
+  const items = useNeedsYouList();
+  const on = useIdx((s) => s.view === 'home');
+  const failed = items.filter((i) => i.waiting.cause === 'error').length;
+  const badge = attentionBadge(items.length, failed);
+  const name = shortcutInfo('inbox.go').label;
+  const label = badge.count > 0 ? `${name}, ${badge.title}` : name;
+  return (
+    <Tooltip label={label} keys={keysFor('inbox.go')}>
+      <IconButton label={label} size="md" variant="quiet" className={footIcon} data-testid="nav-inbox" aria-pressed={on} onClick={() => actions.openHome()}>
+        <Bell />
+        {badge.count > 0 ? <span aria-hidden data-nav-count={badge.count} data-tone={badge.allFailed ? 'danger' : 'attn'} className={cn('pointer-events-none absolute right-0 top-0 min-w-4 rounded-full bg-sidebar px-0.5 text-center text-2xs tabular-nums', badge.allFailed ? 'text-danger' : 'text-attn-text')}>{badge.allFailed ? <CircleAlert aria-hidden data-glyph="error" className="inline size-3 align-[-2px] text-danger" /> : null}{badge.count}</span> : null}
+      </IconButton>
+    </Tooltip>
+  );
+}
+
+/** Activity (limits, cost, time, scheduled work). The amber dot warns of an account near its limit; its words are in the tooltip. */
+function ActivityIcon({ current }: { current: boolean }) {
+  const actions = useActions();
+  const low = useLowestAccount();
+  const name = shortcutInfo('activity.go').label;
+  const label = low ? `${name}, ${SIDEBAR_FOOTER.lowest(low.label, low.window, low.left)}` : name;
+  return (
+    <Tooltip label={label} keys={keysFor('activity.go')}>
+      <IconButton label={label} size="md" variant="quiet" className={footIcon} data-testid="nav-activity" aria-pressed={current} onClick={() => actions.openActivity()}>
+        <Gauge />
+        {low ? <LimitDot /> : null}
+      </IconButton>
+    </Tooltip>
   );
 }

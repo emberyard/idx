@@ -62,6 +62,25 @@ describe('IDX-1163 Inbox model (pure)', () => {
     expect(withTurn.find((r) => r.session.id === 'a')).toMatchObject({ exact: true, startedAt: NOW - 90_000 });
     expect(withTurn.find((r) => r.session.id === 'b')?.exact).toBe(false);
   });
+  it('IDX-1478: a chat whose turn ended while its own agents still run stays in Working, agents listed; ended agents and waiting chats do not', () => {
+    const lane = (sessionId: string, pid: number, o: Record<string, unknown> = {}) => ({ sessionId, pid, startedAt: NOW - 40 * MIN + pid, alive: true, kind: 'agent' as const, program: 'claude', name: `Lane ${pid}`, ...o });
+    const sessions = {
+      lead: makeSession({ id: 'lead', projectId: 'p2', status: 'done' }),
+      gone: makeSession({ id: 'gone', projectId: 'p1', status: 'idle' }),
+      ask: makeSession({ id: 'ask', projectId: 'p1', status: 'idle' }),
+      own: makeSession({ id: 'own', projectId: 'p1', status: 'working', lastActivityAt: NOW - MIN }),
+    };
+    const agents = { lead: [lane('lead', 2), lane('lead', 1)], gone: [lane('gone', 3, { alive: false, endedAt: NOW - MIN })], ask: [lane('ask', 4)], own: [lane('own', 5)] };
+    const rows = workingRows({ sessions, projects: P, pendingArchive: {}, waiting: new Set(['ask']), agents });
+    expect(rows.map((r) => r.session.id)).toEqual(['lead', 'own']);
+    const lead = rows[0]!;
+    expect(lead).toMatchObject({ agentsOnly: true, exact: true, startedAt: NOW - 40 * MIN + 1 });
+    expect(lead.agents.map((a) => a.pid)).toEqual([1, 2]);
+    expect(rows[1]).toMatchObject({ agentsOnly: false });
+    expect(rows[1]!.agents.map((a) => a.pid)).toEqual([5]);
+    // Without the scan the old rule holds.
+    expect(workingRows({ sessions, projects: P, pendingArchive: {}, waiting: new Set() }).map((r) => r.session.id)).toEqual(['own']);
+  });
   it('quiet shows after 30 s of silence and not before; unknown is not invented', () => {
     expect(quietMs(undefined, NOW)).toBeNull();
     expect(quietMs(NOW - 10_000, NOW)).toBeNull();

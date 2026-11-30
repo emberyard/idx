@@ -2,6 +2,7 @@ import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { Button } from './Button';
+import { returnFocus } from './focus';
 import { Tooltip } from './Tooltip';
 
 it('shows on focus immediately, on hover after a delay, and describes the trigger', async () => {
@@ -90,4 +91,16 @@ it('describe: false shows the tooltip but adds no aria-describedby (the anchor a
   act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift' })); btn.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); });
   expect(screen.getByRole('tooltip')).toHaveTextContent('Merge when checks pass');
   expect(btn).not.toHaveAttribute('aria-describedby');
+});
+
+// ticket 1551: Esc on a menu hands focus back to its button; the tip that popped up on that stood over the Browser page and froze it as a still.
+it('a focus a closing layer hands back shows no tip; the same control reached by the keyboard does', () => {
+  render(<Tooltip label="More browser actions"><Button>more</Button></Tooltip>);
+  const btn = screen.getByRole('button', { name: 'more' });
+  act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); returnFocus(btn); });
+  expect(document.activeElement).toBe(btn);
+  expect(screen.queryByRole('tooltip')).toBeNull();
+  act(() => btn.blur());
+  act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' })); btn.focus(); });
+  expect(screen.getByRole('tooltip')).toHaveTextContent('More browser actions');
 });

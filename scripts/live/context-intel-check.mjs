@@ -9,6 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import * as nav from './nav.mjs';
 import { hostRpc, launch, livePorts, openProject, rendererFor, results, sleep, until } from './lib.mjs';
 
 const OUT = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? mkdtempSync(join(tmpdir(), 'idx-context-intel-'));
@@ -60,17 +61,16 @@ try {
   await sleep(800);
   await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText))?.click()`);
   await openProject(M, project.id);
-  await M.eval(`(() => { const s = window.__idxTest; return s.actions.openChat(${JSON.stringify(project.id)}, ${JSON.stringify(chat.id)}); })()`);
-  await sleep(400);
-  await M.eval(`window.__idxTest.actions.openPanel('details')`);
-  await until('details panel', () => M.eval(`!!document.querySelector('[data-testid=details-panel]')`), 15000);
+  await nav.chat(M, chat.id, { projectId: project.id });
+  // IDX-1433: the side panel (`aside[aria-label=Panel]`, `[data-testid=details-panel]`) is retired; Details is the chat header's Info pane (nav.pane 'info').
+  await nav.pane(M, 'info');
   // IDX-790: the Layers tab is gone. The dated rows still come from context.layers (checked above).
   const ui = await M.eval(`(() => ({
     toggle: !!document.querySelector('[data-testid=context-layers-toggle]'),
     tab: [...document.querySelectorAll('button')].some((b) => (b.innerText || '').trim() === 'Layers'),
     list: !!document.querySelector('[data-testid=context-layers]'),
   }))()`);
-  check('Details has no Layers tab or layers list', ui.toggle === false && ui.tab === false && ui.list === false, ui);
+  check('the Info pane (Details) has no Layers tab or layers list', ui.toggle === false && ui.tab === false && ui.list === false, ui);
 } finally {
   host?.close();
   await run?.close();

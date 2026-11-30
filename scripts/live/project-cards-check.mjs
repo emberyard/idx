@@ -33,7 +33,7 @@ const LONG_NAME = `hostile-${'n'.repeat(92)}`;
 const UNBROKEN = 'U'.repeat(220);
 /** name, files, git setup, what a correct card says. */
 const FIXTURES = [
-  { name: 'alpha-live', want: { desc: 'Alpha Live: A live cockpit for tests', state: 'Active', unsaved: false, suggest: false, meta: /alpha-live-origin\.git/ } },
+  { name: 'alpha-live', want: { desc: 'Alpha Live: A live cockpit for tests', state: 'Active', unsaved: false, suggest: false, meta: /example\.com:acme\/alpha-live-origin/ } },
   { name: 'bravo-dirty', want: { desc: 'Bravo Dirty: Has an edit that is not committed', state: 'Active', unsaved: true, suggest: false } },
   { name: 'charlie-old', want: { desc: 'Charlie Old: Nothing happened here for months', state: 'Dormant', unsaved: false, suggest: true } },
   { name: 'delta-olddirty', want: { desc: 'Delta: Old but with an edit that is not committed', state: 'Dormant', unsaved: true, suggest: false } },
@@ -59,6 +59,9 @@ function seedFolders() {
         git(bare, ['init', '-q', '--bare']);
         git(dir, ['remote', 'add', 'origin', bare]);
         git(dir, ['push', '-q', '-u', 'origin', 'main']);
+        // IDX-1433: the card cuts a remote that is a local path (or any text over `remoteMaxChars`) from the END, and a temp path is longer than 80 characters, so the
+        // repo name was lost (an app wart, reported). The push is done; name the remote by a short https url, which the card shows as host/path.
+        git(dir, ['remote', 'set-url', 'origin', `https://example.com/acme/${name}-origin.git`]);
       }
     } };
   };

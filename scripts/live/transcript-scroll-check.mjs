@@ -19,6 +19,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
+import * as nav from './nav.mjs';
 
 const LIVE = process.env.IDX_SCROLL_LIB ?? new URL('.', import.meta.url).pathname;
 const { hold, hostRpc, launch, log, rendererFor, ROOT, sleep, until, watchUntilEnds, whileLive, openAllProjects, livePorts } = await import(pathToFileURL(join(LIVE, 'lib.mjs')).href);
@@ -58,9 +59,10 @@ try {
   await M.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {});
   await openAllProjects(M);
   await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`));
-  await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
-  await sleep(500);
-  const openChat = (re) => M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => ${re}.test(b.innerText))?.click()`);
+  // IDX-1433: chats open through the window's store (nav.mjs); the project row has no Expand button now and a folded project draws no chat rows.
+  const ids = { long: 'long', other: 'other' };
+  const openChat = (re) => nav.chat(M, /other/.test(re) ? ids.other : ids.long, { projectId: proj.id });
+  const inFront = (id) => M.eval(`(() => { const s = window.__idxTest.getState(); return (s.activeSessionByProject?.[s.activeProjectId ?? ''] ?? null) === ${JSON.stringify(id)}; })()`);
   await openChat('/long messy/i');
   await until('long chat', () => M.eval(`/Finished step/.test(document.querySelector('[role=log]')?.innerText ?? '')`));
   await until('scroller', () => M.eval(`!!document.querySelector('[data-transcript-scroller]')`), 8000);
@@ -176,10 +178,10 @@ try {
   await sendHost('long', 'stream f');
   await until('stream f', working, 15000);
   await openChat('/other short/i');
-  await until('other chat', () => M.eval(`[...document.querySelectorAll('[data-chat-row] button')].some((b) => /other short/i.test(b.innerText) && b.getAttribute('aria-current') === 'true')`), 8000);
-  await hold('stayed on the other chat', () => M.eval(`[...document.querySelectorAll('[data-chat-row] button')].some((b) => /other short/i.test(b.innerText) && b.getAttribute('aria-current') === 'true')`), 1500);
+  await until('other chat', () => inFront(ids.other), 8000);
+  await hold('stayed on the other chat', () => inFront(ids.other), 1500);
   await openChat('/long messy/i');
-  await until('long chat back', () => M.eval(`[...document.querySelectorAll('[data-chat-row] button')].some((b) => /long messy/i.test(b.innerText) && b.getAttribute('aria-current') === 'true')`), 8000);
+  await until('long chat back', () => inFront(ids.long), 8000);
   await M.eval(RECORD);
   const stillThere = await whileLive('still streaming after the switch', working, { minMs: 200, maxMs: 6000 });
   const f = await stopRec('f-switch-back');

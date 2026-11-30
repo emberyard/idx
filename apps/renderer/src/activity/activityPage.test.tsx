@@ -77,6 +77,16 @@ afterEach(() => { useAccountMeta.setState({ details: {}, usage: {}, loaded: fals
 
 const cards = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[data-testid=activity-limit-card]')];
 
+describe('Activity page: Scheduled opens from its header (the sidebar footer has no Scheduled icon)', () => {
+  it('the header names Scheduled and opens the schedules page', async () => {
+    const { user, store } = renderWithIdx(<ActivityPage />, { client: host(), state });
+    const link = screen.getByTestId('activity-open-scheduled');
+    expect(link).toHaveAccessibleName('Scheduled');
+    await user.click(link);
+    expect(store.getState().view).toBe('scheduled');
+  });
+});
+
 describe('Activity page: limits (ticket 1165)', () => {
   it('shows each account as a card: reached first, then the highest percent, then the metered account; the rest in one muted line', async () => {
     renderWithIdx(<ActivityPage />, { client: host(), state });
@@ -86,18 +96,25 @@ describe('Activity page: limits (ticket 1165)', () => {
     // IDX-1183 r2: the sentence about CLIs that do not report limits is gone.
     expect(screen.queryByTestId('activity-no-limit')).toBeNull();
   });
-  it('a reached card says Limit reached with the time left, names the chats it paused, and the 91% card says Near limit', async () => {
+  it('a reached card says Limit reached (one state word) and when it resets, names the chats it paused, and the 91% card says Running low', async () => {
     renderWithIdx(<ActivityPage />, { client: host(), state });
     const work = await waitFor(() => { const c = cards().find((x) => x.dataset.account === 'work'); if (!c) throw new Error('no card'); return c; });
-    expect(within(work).getAllByTestId('activity-limit-reached')[0]).toHaveTextContent(/Limit reached · resets in 1h 0\dm/);
+    expect(within(work).getAllByTestId('activity-limit-percent')[0]).toHaveTextContent(/^Limit reached$/);
+    expect(within(work).getAllByTestId('activity-limit-reached')[0]).toHaveTextContent(/^Resets .* · in 1h 0\dm$/);
+    // One state word per row: never "Near" beside "Limit reached"; the bar is a full red track (nothing left).
+    expect(within(work).getAllByTestId('activity-limit-percent')[0]!.closest('[data-limit-row]')!.textContent).not.toMatch(/Near|Running low/);
+    expect(within(work).getAllByTestId('activity-limit-meter')[0]).toHaveAttribute('data-state', 'reached');
+    expect(within(work).getAllByTestId('activity-limit-meter')[0]).toHaveAttribute('data-used', '100');
     expect(within(work).getByRole('button', { name: 'Write the release note' })).toBeInTheDocument();
     // IDX-1183: no CLI reports paused chats; the card says "likely" and says why on hover.
     expect(within(work).getByTestId('activity-limit-paused')).toHaveAttribute('data-inferred');
     expect(within(work).getByTestId('activity-limit-paused')).toHaveAttribute('aria-description', expect.stringContaining('Inferred by IDX'));
     expect(tipOf(within(work).getByTestId('activity-limit-paused'))).toContain('Inferred by IDX');
     const max = cards().find((x) => x.dataset.account === 'max')!;
-    expect(max).toHaveTextContent('Near limit');
-    expect(within(max).getAllByTestId('activity-limit-percent')[0]).toHaveTextContent('91%');
+    expect(max).toHaveTextContent('Running low');
+    expect(within(max).getAllByTestId('activity-limit-percent')[0]).toHaveTextContent('9% left');
+    // The fill is what is USED (91%), the same direction as Details.
+    expect((within(max).getAllByTestId('activity-limit-meter')[0]!.querySelector('[data-limit-fill]') as HTMLElement).style.width).toBe('91%');
   });
   it('the reset line gives a local clock time and the countdown', async () => {
     renderWithIdx(<ActivityPage />, { client: host(), state });
@@ -294,8 +311,8 @@ describe('the Inbox line and the footer (ticket 1165)', () => {
     useAccountMeta.setState({ usage: { max: usageOf('max', 91, NOW + 2 * 24 * HOUR + 4 * HOUR) } });
     const b = renderWithIdx(<InboxLimitsLine />, { state });
     const line = screen.getByTestId('inbox-limits-line');
-    expect(line).toHaveTextContent('Near limit');
-    expect(line).toHaveTextContent('Claude Max · weekly 91% · resets');
+    expect(line).toHaveTextContent('Running low');
+    expect(line).toHaveTextContent('Claude Max · weekly 9% left · resets');
     await b.user.click(line);
     expect(b.store.getState().view).toBe('activity');
   });

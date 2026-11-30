@@ -52,6 +52,16 @@ describe('chat groups', () => {
     expect(store.getState().columns.p1?.focus).toBe(0);
   });
 
+  it('IDX-1487: the divider sits inside its column (the column sheet clips overflow), so all of it can be grabbed', () => {
+    renderWithIdx(<ChatColumns />, { state: two({ permissions: {} }) });
+    ro.resizeAll(2000);
+    const handle = document.querySelector('[role=separator][aria-label^="Resize chats 1 and 2"]') as HTMLElement;
+    expect(handle.closest('[data-chat-column="0"]')).not.toBeNull();
+    const c = handle.className.split(/\s+/);
+    expect(c).toContain('right-0');
+    expect(c.some((x) => x.includes('translate-x'))).toBe(false);
+  });
+
   it('each group shows its own panes and lights only its own pane buttons; the window panel steps aside', () => {
     usePaneStore.setState({ byChat: {
       'chat:a': { columns: [{ id: 'c', size: 1, stacks: [{ id: 's', size: 1, tabs: ['files'], active: 'files' }] }] },

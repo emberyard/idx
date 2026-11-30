@@ -5,10 +5,11 @@ export {
   ACCOUNTS, ACCOUNT_DIAGNOSE, ACCOUNT_KINDS, ACCOUNT_KIND_INFO, CONNECTIONS, ACCOUNT_CAPABILITIES, CAPABILITY_IDS, CAPABILITY_LABELS, CAPABILITY_COPY, ACCOUNT_WIZARD, GOOGLE_ROUTES, googleRoute, AGENT_CHOICE_LABEL, ANTIGRAVITY, GEMINI,
   BROWSER, BROWSER_ATTACH, ANNOTATE, annotationPageKey, formatAnnotation, formatPageContext, resolveAttachErrors, BROWSER_DEVICES, BROWSER_LOAD, BROWSER_PREFS, resolveSearchTemplate, resolveStartUrl, isSignInPage, isLocalHostName, recentUrl, searchQueryOf, BROWSER_THROTTLE, LISTS, LIST_CAPS, ARCHIVE_PAGE, PROJECTS_PAGE, GLOSSARY,
   APPROVALS, APPROVAL_RISK, approvalRiskLine, PERMISSIONS, TRUST, TRUST_LEVELS, TRUST_LEVEL_IDS, DEFAULT_TRUST_LEVEL, trustLevelMode, trustLevelOfMode,
-  INTERRUPT, HOST_WINDOW, ACP_TURN, STOP_ERROR, describeStopError, echoesStopError, stopExcerpt, stopIsRetryable, CHAT_PILL, QUEUED_WORD, SENDING, SEND_LATENCY, sendingCopyFor, TURN_USAGE, TURN_ACTUALS, CHANGED_FILES, STOP_CONFIRM, QUIET_WORK, BACKGROUND_REPLY, COMPACT_ROW, CHAT_STOP, MENUS, YANTRA_IMPORT, WINDOW_TITLE, CHAT_PROCESSES, parseModelIds, checkModelId, geminiPermissionModes, cursorPermissionModes, cursorUnavailableModes, geminiVersionStatus, grokPermissionModes,
+  INTERRUPT, HOST_WINDOW, ACP_TURN, STOP_ERROR, describeStopError, echoesStopError, stopExcerpt, stopIsRetryable, CHAT_PILL, QUEUED_WORD, SENDING, SEND_LATENCY, sendingCopyFor, TURN_USAGE, TURN_ACTUALS, CHANGED_FILES, STOP_CONFIRM, QUIET_WORK, BACKGROUND_REPLY, TASK_END_ROWS, COMPACT_ROW, CHAT_STOP, MENUS, YANTRA_IMPORT, WINDOW_TITLE, CHAT_PROCESSES, parseModelIds, checkModelId, geminiPermissionModes, cursorPermissionModes, cursorUnavailableModes, geminiVersionStatus, grokPermissionModes,
 } from '@idx/protocol/config';
 export { CONTEXT_MAP, CONTEXT_CHANGES, CONTEXT_REVIEW, CONTEXT_RING } from '@idx/protocol/config';
 export { TRANSCRIPT_CHECK } from '@idx/protocol/config';
+export { CLI_MARKUP } from '@idx/protocol/config';
 export { AGENT_PRESENCE, SWITCHABLE_AGENTS, agentSwitchedOff } from '@idx/protocol/config';
 export { CLI_LOADED, SUBAGENT_BOARD, AGENT_RUNS } from '@idx/protocol/config';
 export type { AnnotationKind, AnnotationTarget } from '@idx/protocol/config';
@@ -24,7 +25,7 @@ export { AGENT_FEATURES, EFFORT_CLIS, agentFeatureMatrix, type AgentFeatureState
 export { CAPABILITIES, CAPABILITIES_PAGE, CAPABILITIES_REVISION, CAPABILITIES_SEEN_KEY, unsetMeans, labHome, labStaysInLabs } from '@idx/protocol/config-default-on';
 export { APPROVAL_CONTROL } from '@idx/protocol/config-approval-control';
 export { USAGE_TIMELINE, shortcutFeatureId, menuFeatureId, pageFeatureId, settingsFeatureId, panelFeatureId } from '@idx/protocol/config-usage-timeline';
-export { PROJECT_MENU, WINDOW_PLACE, USAGE_STRIP, STATUS_STRIP, SIDEBAR_FOOTER, PHONE_ENTRY, ATTENTION_BELL, USAGE_BAR, USAGE_PAGE, USAGE_ACTIVITY, ACTIVITY_TEACH, CHART_AXIS, USAGE_SAMPLES, USAGE_ABSENT, CLI_PATH, CACHE_WARM, COST_BAR, CHAT_HEADER_METER, CHAT_TOTALS, PRICE_TABLE, usagePercent, usageLimitLabel, usageAbsentCommand, USAGE_LIMIT_LABELS, modelScopeOf, MODEL_WINDOW_PREFIX } from '@idx/protocol/config';
+export { PROJECT_MENU, WINDOW_PLACE, USAGE_STRIP, STATUS_STRIP, SIDEBAR_FOOTER, PHONE_ENTRY, DEVICES, USAGE_BAR, USAGE_PAGE, USAGE_ACTIVITY, ACTIVITY_TEACH, CHART_AXIS, USAGE_SAMPLES, USAGE_ABSENT, CLI_PATH, CACHE_WARM, COST_BAR, CHAT_HEADER_METER, CHAT_TOTALS, PRICE_TABLE, usagePercent, usageLimitLabel, usageAbsentCommand, USAGE_LIMIT_LABELS, modelScopeOf, MODEL_WINDOW_PREFIX } from '@idx/protocol/config';
 export { HEADLESS, CLI_BRIDGE } from '@idx/protocol/config';
 export { MOTION_RULES } from '@idx/protocol/config';
 export type { ProjectMenuCommand } from '@idx/protocol/config';
@@ -47,7 +48,7 @@ export { PROJECT_ROLLUP } from '@idx/protocol/config';
 export { DEV_MARKER, NIGHTLY_MARKER, appIdentity, devBadgeLabel, devMainAge, devMarkedTitle, nightlyMarkedTitle, nightlyStatusLine } from '@idx/protocol/config';
 export { NIGHTLY_CHANNEL } from '@idx/protocol/config';
 export type { NightlyAction, NightlyInfo, NightlyBuildInfo } from '@idx/protocol/config';
-export { SIDEBAR_ITEMS, SIDEBAR_ITEM_IDS, SIDEBAR_LAYOUT, type SidebarItemId } from '@idx/protocol/config';
+export { EMPTY_CHATS, SIDEBAR_FIND, SIDEBAR_ITEMS, SIDEBAR_ITEM_IDS, SIDEBAR_LAYOUT, type SidebarItemId } from '@idx/protocol/config';
 export { CHAT_HISTORY } from '@idx/protocol/config';
 export { SIDEBAR_NAV, LIVE_REORDER, PROJECT_CLOSE, TAB_WARM, TAB_MODE_MARK, STRIP_SLOTS, TAB_DRAG, NEEDS_YOU, FILE_OPEN, SENT_FILES, AGE_LABELS, COMPACT_TIME, revealInFolderLabel, showInFolderLabel, showHereLabel, otherClickHint } from '@idx/protocol/config';
 export { FOLDER_DROP, ACTION_COPY, PANEL_MENU, CHAT_INFO, PANES, GROUPS, PANEL_EMPTY, CHAT_ACTIONS, CHAT_MENU, MENU_DANGER, CHAT_ACTION_SURFACES, menuBarLabel } from '@idx/protocol/config';
@@ -108,10 +109,13 @@ export { OPEN_PLACE } from '@idx/protocol/config';
 export type { OpenKind, OpenTab } from '@idx/protocol/config';
 export { LAST_USED } from '@idx/protocol/config';
 // ticket 920: Past chats (every CLI's saved chats on this Mac, read-only).
-export { PALETTE_MATCH, SETTINGS_SEARCH } from '@idx/protocol/config-settings-search';
+export { PALETTE_MATCH, PALETTE_VIEW, SETTINGS_SEARCH, type PaletteKind } from '@idx/protocol/config-settings-search';
 export { SETTING_HOMES, homeKeys, settingsOf, type Home, type HomePlace, type SettingsEntryId } from '@idx/protocol/config-settings-homes';
-export { LIMIT_CONTINUE, LIMIT_CONTINUE_COPY, detectLimitMessage } from '@idx/protocol/config-limit-continue';
+export { LIMIT_CONTINUE, LIMIT_CONTINUE_COPY, agentAccountName, detectLimitMessage, LIMIT_SENTENCE } from '@idx/protocol/config-limit-continue';
+export { CONTEXT_METER, LIMIT_VIEW } from '@idx/protocol/config-limits';
 export { RECALL, RECALL_CLI_NAMES, RECALL_CLIS, recallWords, isRecallTool, type RecallCliId } from '@idx/protocol/config-recall';
+// ticket 1497: one chat link form (idx://chat/<id>) for answers, tools and the phone.
+export { CHAT_LINK, chatHref, chatIdFromHref, chatLinkMarkdown } from '@idx/protocol/config-chat-links';
 export { LIBRARY, OUTPUTS, libraryDateSince, parseLibraryQuery, outputContinueText, type LibraryDatePreset } from '@idx/protocol/config-search';
 export { DATA_PAGE } from '@idx/protocol/config';
 // ticket 1340: Claude sign-ins already on this Mac (a Keychain slot or a folder of their own).
@@ -142,3 +146,4 @@ export const DATE_TIME = {
   yearWidth: 4,
 } as const;
 export { CHAT_AGENTS } from '@idx/protocol/config-chat-agents';
+export type { TaskEndVerb } from '@idx/protocol/config';

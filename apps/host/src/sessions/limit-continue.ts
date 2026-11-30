@@ -34,6 +34,8 @@ export interface LimitContinueDeps {
   addRow: (id: string, message: Message) => void;
   /** Arms a wait only for a wait decision. The caller turns auto-arm on for this call alone. */
   limitHit: (id: string, hit: { resetsAt?: number | undefined; ts: number; text?: string | undefined }) => void;
+  /** IDX-1497: the new chat continues `parentId` (both chats show the link). A failure never stops the hand-off. */
+  linkChats?: ((parentId: string, childId: string) => void) | undefined;
   /** A worker chat's parent. Absent, or undefined, means this chat is not a worker. The parent account is never changed. */
   parentOf?: ((id: string) => { mainId: string; task?: string | undefined } | undefined) | undefined;
 }
@@ -222,6 +224,7 @@ export class LimitContinueService {
           projectId: session.projectId, kind: decision.agent as SessionKind, profileId: decision.profileId,
           title: LIMIT_CONTINUE_COPY.handoffTitle, permissionMode: 'ask',
         });
+        try { this.d.linkChats?.(sessionId, created.id); } catch (e) { this.d.log(`limit continue ${sessionId}: link failed: ${e instanceof Error ? e.message : String(e)}`); }
         await this.d.send(created.id, handoffBody(messages, now));
         outcome = LIMIT_CONTINUE_COPY.handed(agentName);
         for (const title of notes) this.say(sessionId, title);

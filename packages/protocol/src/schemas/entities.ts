@@ -313,6 +313,11 @@ export const UsageWindow = z.object({
   covered: z.boolean().optional(),
   /** IDX-364: when the rejection was reported (epoch ms); a rejection with no reset time expires from here. */
   statusAt: Timestamp.optional(),
+  /**
+   * When THIS window's figure was last reported (epoch ms). A report that names other windows only does not move it, so a window kept
+   * from an older report shows its own age. Absent on figures stored before it was tracked (the account's `updatedAt` stands in).
+   */
+  at: Timestamp.optional(),
 });
 export type UsageWindow = z.infer<typeof UsageWindow>;
 /** IDX-747: the last attempt to read an account's usage (event, poll or Re-check). `reportedAt` = when the figures were measured; a failure keeps the old figures. */
@@ -902,6 +907,29 @@ export const NoticePart = z.object({
   /** IDX-739: "Stop asking for <label> in this project?" after enough Allows of one held kind in Bypass. `answer` once he chose. */
   /** IDX-742: IDX answered a question or plan for the person while they were away; `chose` is the option it picked (the row offers Change). */
   awayChoice: z.object({ chose: z.string().max(300) }).optional(),
+  /**
+   * IDX-1546: the record of a question, plan, form or approval once it is over: what was asked, what the person did, who and when.
+   * The title carries the one-line version; the fold opens to this. Built by the host from the stored request (`@idx/protocol/decision-record`).
+   */
+  decision: z.object({
+    kind: z.enum(['question', 'plan', 'form', 'approval']),
+    outcome: z.enum(['answered', 'skipped', 'away', 'allowed', 'denied', 'always', 'approved', 'kept_planning']),
+    who: z.enum(['mac', 'phone', 'agent', 'rule', 'away', 'none']),
+    /** The phone's name, or the words of the rule that answered. */
+    by: z.string().max(200).optional(),
+    at: Timestamp,
+    /** What was asked: the question text, the plan, the command, a form's message. */
+    asked: z.string().max(4000),
+    questions: z.array(z.object({
+      header: z.string().max(200).optional(),
+      question: z.string().max(2000),
+      multiSelect: z.boolean(),
+      options: z.array(z.object({ label: z.string().max(300), description: z.string().max(600).optional(), chosen: z.boolean() })).max(20),
+      /** What the person typed instead of an option. */
+      other: z.string().max(2000).optional(),
+    })).max(10).optional(),
+    note: z.string().max(2000).optional(),
+  }).optional(),
   /** ticket 824: what a Bypass chat's request was for: the whole command, the verdict and the rule the app already recorded. */
   approval: z.object({ command: z.string().max(4000), level: z.enum(['safe', 'caution', 'serious']), reason: z.string().max(500), ruleId: z.string().max(100).optional() }).optional(),
   /** IDX-916: the request ran in Bypass with something risky in it (the person was told): its kinds and how to undo it, when that is possible. */
@@ -1142,7 +1170,7 @@ const SafeProviderId = z.string().regex(/^[A-Za-z0-9-]+$/);
 /** What a terminal runs after the login shell starts. */
 export const TerminalLaunch = z.discriminatedUnion('type', [
   z.object({ type: z.literal('shell') }),
-  z.object({ type: z.literal('claude'), resumeId: SafeProviderId.optional(), remoteControl: z.boolean().optional() }),
+  z.object({ type: z.literal('claude'), resumeId: SafeProviderId.optional(), remoteControl: z.boolean().optional(), /** IDX-1540: this conversation started in Claude Code's Code Mode, so a resume must set it too. */ codeMode: z.boolean().optional() }),
   /** Host pauses the chat driver (one-writer rule), then runs `claude --resume <providerSessionId>`. */
   z.object({ type: z.literal('claude-handoff'), sessionId: Id, remoteControl: z.boolean().optional() }),
   z.object({ type: z.literal('command'), file: Id, args: z.array(z.string()) }),
@@ -1487,6 +1515,8 @@ export const HostSettings = z.object({
   projectMemory: z.boolean().optional(),
   /** IDX-1132: smart titles. Absent = off. */
   smartTitles: z.enum(SMART_TITLES.engines).optional(),
+  /** IDX-1553: which installed Ollama model writes smart titles. Null or absent = Automatic (the smallest installed chat model). */
+  smartTitlesModel: z.string().min(1).max(SMART_TITLES.modelNameMax).nullable().optional(),
   /** ticket 458: Grok chats also load the user's Claude Code MCP servers, skills and hooks. Absent / false = lean (the default). */
   grokUseClaudeSetup: z.boolean().optional(),
   /** IDX-459: an explicit `cursor-agent` path. Empty or absent = find it automatically. */

@@ -45,6 +45,13 @@ describe('IDX-398 detectDetached', () => {
     expect(detectDetached('sleep 1 & echo hi')).toEqual([]);
     expect(detectDetached('echo "tom & jerry"')).toEqual([]);
   });
+  it('IDX-1546: a background piece the same call kills is not a job; a real nohup job next to it still is', () => {
+    expect(detectDetached('du -sh ~/Library /Applications > /tmp/du.txt 2>&1 & sleep 20; kill %1; cat /tmp/du.txt')).toEqual([]);
+    expect(detectDetached('du -sh ~/Library & sleep 20; kill $!')).toEqual([]);
+    expect(detectDetached('du -sh ~/Library & pid=$!; sleep 20; kill -9 $pid')).toEqual([]);
+    expect(detectDetached('du -sh ~/Library & nohup python3 pull.py > pull.log 2>&1 & sleep 5; kill %1').map((j) => j.command)).toEqual(['nohup python3 pull.py > pull.log 2>&1']);
+    expect(detectDetached('nohup python3 pull.py > pull.log 2>&1 &')).toHaveLength(1);
+  });
   it('two jobs in one call take their pids in order; `[1] 123` from job control counts', () => {
     expect(detectDetached('a.sh & b.sh &', '[1] 101\n[2] 102\n').map((j) => j.pid)).toEqual([101, 102]);
     expect(splitBackground('x > l 2>&1 & echo $!')).toEqual({ background: ['x > l 2>&1'], rest: 'echo $!' });
@@ -161,5 +168,13 @@ describe('IDX-884 endlessJob / shortJobName / progressBarPercent', () => {
     expect(progressBarPercent(['building 100%', 'ready'], 'npm run dev')).toBeNull();
     expect(progressBarPercent(['Transferred 5/10, 50%'], 'npm run dev')).toBeNull();
     expect(progressBarPercent([])).toBeNull();
+  });
+});
+
+describe('IDX-1495: a background row is named by its real command', () => {
+  it('a status echo and a time limit never name a job', () => {
+    expect(plainCommand('cd /x && pnpm check:pr > out.log 2>&1; echo exit ${PIPESTATUS[0]}')).toBe('pnpm check:pr');
+    expect(plainCommand('timeout 580 pnpm check:pr > out.log 2>&1')).toBe('pnpm check:pr');
+    expect(readableJobName('timeout -s KILL 10m node build.mjs; echo "rc=$?"')).toBe('build');
   });
 });

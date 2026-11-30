@@ -105,13 +105,15 @@ export function sortChats(items: AllChatItem[], sort: AllChatsSort): AllChatItem
 
 export const listChats = (items: readonly AllChatItem[], q: ChatQuery, sort: AllChatsSort): AllChatItem[] => sortChats(filterChats(items, q), sort);
 
-/** How many chats each top filter would show (the counts on the filter tabs), with the project and CLI filters applied. */
-export function filterCounts(items: readonly AllChatItem[], projectId: string | null, agent: AgentChoice | null): Record<AllChatsFilter, number> {
+/**
+ * How many chats each top filter would show (the counts on the filter tabs): the same project, agent and search the list applies, so a tab's
+ * number and the list under it never disagree (ticket 1504). Archived chats are counted from `archivedItems` (null = not loaded yet: no number).
+ */
+export function filterCounts(items: readonly AllChatItem[], projectId: string | null, agent: AgentChoice | null, search: { query: string; hits?: ReadonlyMap<string, string> | undefined; archivedItems?: readonly AllChatItem[] | null } = { query: '' }): Record<AllChatsFilter, number> {
   const out = { all: 0, active: 0, needsYou: 0, pinned: 0, settled: 0, archived: 0 } as Record<AllChatsFilter, number>;
-  for (const c of items) {
-    if (projectId !== null && (projectId === NO_PROJECT ? !c.quick : c.project.id !== projectId)) continue;
-    if (agent !== null && c.agent !== agent) continue;
-    for (const f of ALL_CHATS.filters) if (matchesFilter(c, f)) out[f] = (out[f] ?? 0) + 1;
+  for (const f of ALL_CHATS.filters) {
+    const pool = f === 'archived' ? search.archivedItems ?? [] : items;
+    out[f] = filterChats(pool, { filter: f, projectId, agent, query: search.query, ...(search.hits ? { hits: search.hits } : {}) }).length;
   }
   return out;
 }

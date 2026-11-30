@@ -75,7 +75,8 @@ const readMs = async (M, what) => {
   } catch { await M.eval('window.__lat?.stop?.()').catch(() => null); return null; }
 };
 
-const switchTo = (C, id) => C.eval(`(() => { window.__idxTest.actions.openProject(${JSON.stringify(id)}); return true; })()`);
+// IDX-1433: the switch is an action call (no click event any more), so the clock starts in the same task as the call.
+const switchTo = (C, id) => C.eval(`(() => { if (window.__lat && window.__lat.t0 === null) window.__lat.t0 = performance.now(); window.__idxTest.actions.openProject(${JSON.stringify(id)}); return true; })()`);
 const pageReady = (C, sessionId) => C.eval(`window.__idxTest.getState().messagesLoad[${JSON.stringify(sessionId)}]?.status === 'ready'`);
 
 try {

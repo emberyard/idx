@@ -56,3 +56,22 @@ it('a danger tab that is not picked wears a shield, so the risk is not colour al
   expect(bypass.querySelector('[data-tab-check]')).toBeNull();
   expect(bypass.className).toContain('text-danger-text');
 });
+
+it('segmented: the track takes the kit radius token (Tabs: md) and its segments sit one step inside it (sm), as Segmented does', async () => {
+  const { KIT } = await import('@idx/tokens');
+  render(<Tabs variant="segmented" label="Trust level" value="a" onValueChange={() => {}} items={[{ value: 'a', label: 'Ask' }, { value: 'b', label: 'Edits' }]} />);
+  expect(KIT.Tabs.radius).toBe('md');
+  expect(screen.getByRole('tablist').className).toMatch(new RegExp(`\\brounded-${KIT.Tabs.radius}\\b`));
+  for (const t of screen.getAllByRole('tab')) expect(t.className).toMatch(/\brounded-sm\b/);
+});
+
+it('IDX-1515: a long tab label shrinks and truncates inside its own box, so it never runs under the close button', () => {
+  render(<Tabs label="Runs" variant="underline" value="a" onValueChange={() => undefined} onClose={() => undefined}
+    items={[{ value: 'a', label: 'IDX-1504 All chats page fixes and more words', title: 'IDX-1504 All chats page fixes and more words', className: 'max-w-details-tab' }]} />);
+  const tab = screen.getByRole('tab');
+  expect(tab.className.split(/\s+/)).not.toContain('shrink-0');
+  expect(tab.className.split(/\s+/)).toContain('min-w-0');
+  expect(tab.querySelector('span.truncate')).not.toBeNull();
+  const close = screen.getByRole('button', { name: /Close IDX-1504/ });
+  expect(close.className.split(/\s+/)).toContain('shrink-0');
+});

@@ -6,7 +6,7 @@ Ticket IDX-1207. Basis: `origin/dev` 38d07fb53, read from code (nothing run); op
 
 | Surface | Top level | Count |
 |---|---|---|
-| Desktop | Sidebar nav: New chat, Inbox, Projects, Activity; footer Settings and a usage meter | 4 places + Settings |
+| Desktop | Sidebar nav: New chat, Search, Projects; foot icons Inbox, Activity, Memory, Settings, phone | 3 rows + 5 foot icons |
 | Desktop views in the store | chat, home (Inbox), projects, archive, activity, chats, tiles, settings, cockpit (dead alias) | 9 ids, 8 reachable |
 | Desktop Settings | 10 entries + Advanced (Labs, Diagnostics, About) | 13 pages |
 | Desktop right panel | Files, Browser, Changes, Terminal, Details | 5 tabs |
@@ -155,7 +155,7 @@ Ticket IDX-1207. Basis: `origin/dev` 38d07fb53, read from code (nothing run); op
 
 | Thing | Phone web | iOS | Desktop |
 |---|---|---|---|
-| Tab names | Inbox, Projects (labels, route home) | Inbox, Projects (tab ids inbox, projects) | Inbox, Projects, Activity in sidebar |
+| Tab names | Inbox, Projects (labels, route home) | Inbox, Projects (tab ids inbox, projects) | Projects row; Inbox and Activity foot icons in sidebar |
 | Third place for Usage | Settings row "Usage" (page #/usage) | Settings row "Usage" | Activity view |
 | Settings entry | Gear "Settings" in Inbox header | Gear "Settings" in Inbox header and Mac card | Settings page and Settings ▸ Phone |
 | Results screen | none (Result card in chat and Inbox) | "Results" screen via "See finished results" | none (Inbox rows) |
@@ -333,7 +333,7 @@ Ranked by how much each costs a daily user. Rows 1 to 10 are the top ten.
 |---|---|---|
 | Inbox | Home | apps/phone/src/app.tsx (route name 'home', tab id 'home', label "Inbox") |
 | Inbox | Activity | packages/protocol/src/config-phone-v2.ts activityTitle "Activity"; desktop sidebar has Activity (usage and time), phone has none |
-| Inbox | Needs you (rail) | apps/renderer/src/sidebar/NeedsYouRail.tsx; phone Inbox section "Needs you"; desktop Inbox row counts the same chats |
+| Inbox | Needs you (rail) | apps/renderer/src/sidebar/NeedsYouRail.tsx; phone Inbox section "Needs you"; desktop Inbox foot icon counts the same chats |
 | Waiting | Needs you | PHONE_REMOTE.app.waiting "Needs you"; PHONE_NATIVE.next.title "Next waiting"; "N more waiting" |
 | Needs you | Asked for you | PHONE_V2.copy.event.needs "Asked for you" (in drop list of config-phone-words.ts) |
 | Needs you | Needs a look | PHONE_REMOTE.push.copy.state.supervisor "Needs a look" (stuck chat alert) |

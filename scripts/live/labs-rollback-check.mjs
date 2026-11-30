@@ -16,6 +16,7 @@
 //   5. Its confirm: severity danger, says the backup is put back, lists what is lost (the chat made in this run, by title), names the backup.
 //   6. Cancel: nothing changes (no idx.db.replaced-*, the backup still there, no download requested).
 //   7. Confirm on a dev build: the updater is never used; the guided DMG + restore steps show instead (nothing clicked further).
+import * as nav from './nav.mjs';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -69,6 +70,7 @@ try {
   await until('host ready', () => host.call('host.ping', {}).then(() => true), 20000);
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   A = await rendererFor(PORTS, first.id);
+  await A.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => undefined); // IDX-1433: a hidden window has no page focus; as the other suites do
   await until('window ready', () => A.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`));
   const path = join(DIR, 'projects', 'alpha');
   mkdirSync(path, { recursive: true });
@@ -136,19 +138,20 @@ try {
   await B.shot(join(OUT, 'labs-B-limited.png'));
 
   // ---------- 3b. switches that still act on their own; finished rows are not switches ----------
-  const ACTING = ['chats.auto-park', 'chats.gemini-terminal'].map((id) => [id, LABS.features.find((f) => f.id === id).name]);
+  const ACTING = ['chats.auto-park', 'chats.gemini-terminal'].map((id) => { const f = LABS.features.find((x) => x.id === id); return [id, f.name, f.ships]; });
   const listed = async (id) => A.eval(`document.querySelector(${JSON.stringify(`[data-lab="${id}"]`)})?.dataset.labState ?? null`);
   const hostState = async (id) => (await host.call('labs.get', {})).features.find((f) => f.id === id)?.state ?? null;
   const gone = await A.eval(`(${JSON.stringify([...FINISHED_LABS])}).filter((id) => document.querySelector('[data-lab="' + id + '"]'))`);
   check('3b finished Labs rows are not on the page', gone.length === 0, gone);
-  for (const [id, name] of ACTING) {
+  // IDX-1433: chats.gemini-terminal ships On now (config `ships`); each row is checked against its own declared default, never a guessed one.
+  for (const [id, name, ships] of ACTING) {
     const st = await listed(id);
     const text = await A.eval(`document.querySelector(${JSON.stringify(`[data-lab="${id}"]`)})?.innerText ?? ''`);
-    check(`3b ${name} is listed and ships Off`, st === 'off' && text.includes(name), { st, text: text.slice(0, 80) });
+    check(`3b ${name} is listed and ships ${ships}`, st === ships && text.includes(name), { st, text: text.slice(0, 80) });
   }
   const tab = (id, label) => A.eval(`(() => { const li = document.querySelector(${JSON.stringify(`[data-lab="${id}"]`)}); const sw = li?.querySelector('input[role="switch"]'); if (!sw) return false; const wantOn = ${JSON.stringify(label)} === 'On'; if (sw.checked !== wantOn) sw.click(); return true; })()`);
-  // Settings is itself a dialog now; a confirm is any OTHER dialog.
-  const OTHER_DIALOG = `[...document.querySelectorAll('[role="dialog"]')].some((d) => !d.querySelector('[data-settings-dialog]') && !d.hasAttribute('data-settings-dialog'))`;
+  // Settings is itself a (whole-window) dialog; a confirm is any OTHER dialog.
+  const OTHER_DIALOG = `[...document.querySelectorAll('[role="dialog"]')].some((d) => !d.querySelector('[data-settings-page]') && !d.hasAttribute('data-settings-page'))`;
   for (const id of ['chats.gemini-terminal']) {
     check(`3b ${id} On has no confirm`, await tab(id, 'On') && !(await A.eval(OTHER_DIALOG)));
     await until(`${id} on`, async () => ((await hostState(id)) === 'on' ? true : null), 5000, 100);
@@ -172,7 +175,8 @@ try {
 
   // ---------- 4. Install previous version ----------
   for (const f of ['db-marker.json', 'version-schemas.json']) { try { log(f, readFileSync(join(DIR, 'data', f), 'utf8')); } catch (e) { log(f, 'missing'); } }
-  await A.eval(`window.__idxTest.setState({ view: 'settings', settingsSection: 'about' }); true`);
+  // IDX-1433: open Settings the way the app does (a bare setState left the Settings dialog half open and the composer kept the focus).
+  await nav.settings(A, 'about');
   const btn = await until('rollback button', () => A.eval(`(() => { const b = document.querySelector('[data-testid="rollback-open"]'); return b ? { text: b.textContent, disabled: b.disabled } : null; })()`), 20000);
   const desc = await A.eval(`document.querySelector('[data-testid="rollback-description"]')?.textContent ?? ''`);
   check(`4 the shipped ROLLBACK.knownSchemas knows the previous release ${PREV} (schema ${PREV_SCHEMA})`, Number.isInteger(PREV_SCHEMA), { PREV, table: Object.keys(ROLLBACK.knownSchemas).at(-1) });
@@ -187,7 +191,8 @@ try {
   check('5 the confirm is a danger dialog that says the backup is put back first', dialog.severity === 'danger' && /cannot open data saved by this version/.test(text) && /puts back the backup/.test(text), dialog);
   check('5 it lists what is lost: the chat made after the backup, by title', /chat(s)? started since then/.test(lost) && /Rollback canary chat|New chat/.test(lost), lost);
   check('5 it names the backup it uses and says the current file is kept', text.includes(BACKUP) && /never deleted/.test(text), text.slice(0, 400));
-  const focused = await A.eval(`document.activeElement?.textContent ?? ''`);
+  // IDX-1433: the dialog moves focus to Cancel when it has finished opening; poll for it instead of reading it in the first frame.
+  const focused = await until('Cancel focused', () => A.eval(`(() => { const t = document.activeElement?.textContent ?? ''; return t.trim() === 'Cancel' ? t : null; })()`), 4000, 100).catch(async () => A.eval(`document.activeElement?.outerHTML?.slice(0, 160) ?? ''`));
   check('5 Cancel has the focus (danger dialog)', focused.trim() === 'Cancel', focused);
   await A.shot(join(OUT, 'rollback-confirm.png'));
 
@@ -196,7 +201,8 @@ try {
   await until('dialog closed', async () => ((await A.eval(`!!document.querySelector('[data-testid="rollback-confirm"]')`)) ? null : true), 5000);
   const files = readdirSync(join(DIR, 'data'));
   check('6 Cancel changes nothing: no idx.db.replaced-*, the backup is still there', !files.some((f) => f.startsWith('idx.db.replaced-')) && readdirSync(BACKUPS).includes(BACKUP), files);
-  check('6 nothing was downloaded: only the Atom list and the yml were asked for', requests.every((u) => u.endsWith('releases.atom') || u.endsWith('latest-mac.yml')) && requests.length >= 2, requests);
+  // IDX-1433: a bare GET / (the updater's base-url probe) is not a download and is not counted.
+  check('6 nothing was downloaded: only the Atom list and the yml were asked for', requests.filter((u) => u !== '/').every((u) => u.endsWith('releases.atom') || u.endsWith('latest-mac.yml')) && requests.length >= 2, requests);
 
   // ---------- 7. a dev build never uses the updater: the guided path ----------
   await A.eval(`document.querySelector('[data-testid="rollback-open"]').click()`);

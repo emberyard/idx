@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { cacheTtlOf, classify, TurnTracker } from '../src/turn.js';
+import { cacheTtlOf, classify, TurnTracker, turnDurationMs } from '../src/turn.js';
 import { errorResult, result } from './fixtures/builders.js';
 
 const ctx = { interrupted: false, durationMs: 192_000, summaryId: 'turn:x', sessionId: 'idx-s1', now: 5 };
@@ -28,6 +28,30 @@ describe('turn', () => {
       { type: 'files_changed', files: [{ path: '/p/a.ts', add: 1, del: 1 }] },
     ] });
     expect(outcome).toEqual({ status: 'done', attention: 'done' });
+  });
+  it('IDX-1495: a background worker\'s edits never land on the lead\'s reply; a foreground subagent\'s still do', () => {
+    const t = new TurnTracker();
+    const edit = (id: string, path: string, parent: string) => {
+      t.observe({ kind: 'toolUse', id, name: 'Write', input: { file_path: path, content: 'x' }, sub: true, parent });
+      t.observe({ kind: 'toolResult', id, isError: false, toolUseResult: undefined, sub: true });
+    };
+    // Turn 1: the lead starts a background worker (run_in_background) and a foreground one; the CLI also reports a third as backgrounded.
+    t.observe({ kind: 'toolUse', id: 'bg', name: 'Agent', input: { description: 'IDX-1477 secret value leak', prompt: 'p', run_in_background: true } });
+    t.observe({ kind: 'toolUse', id: 'fg', name: 'Agent', input: { description: 'Review', prompt: 'p' } });
+    t.observe({ kind: 'toolUse', id: 'moved', name: 'Agent', input: { description: 'Moved', prompt: 'p' } });
+    t.observe({ kind: 'task', part: { type: 'task', taskId: 't3', taskType: 'local_agent', description: 'Moved', status: 'running', background: true, startedAt: 1, toolUseId: 'moved' } });
+    edit('w1', '/wt/secret/test/fixtures/fake-vault.mjs', 'bg');
+    edit('w2', '/p/src/review.ts', 'fg');
+    edit('w3', '/wt/moved/STATUS.log', 'moved');
+    const first = t.finish(result(), ctx).summary;
+    expect(first?.parts.find((p) => p.type === 'files_changed')).toEqual({ type: 'files_changed', files: [{ path: '/p/src/review.ts', add: 1, del: 0 }] });
+    // Turn 2: the lead continues on its own while the worker started in turn 1 keeps writing in its worktree.
+    t.observe({ kind: 'toolUse', id: 'own', name: 'Edit', input: { file_path: '/p/a.ts', old_string: 'a', new_string: 'b' } });
+    t.observe({ kind: 'toolResult', id: 'own', isError: false, toolUseResult: undefined });
+    edit('w4', '/wt/secret/host/test/toolbox-secret.test.ts', 'bg');
+    edit('w5', '/wt/other/x.ts', 'unknown-parent');
+    const second = t.finish(result(), ctx).summary;
+    expect(second?.parts.find((p) => p.type === 'files_changed')).toEqual({ type: 'files_changed', files: [{ path: '/p/a.ts', add: 1, del: 1 }] });
   });
   it('emits no summary for tool-free turns and resets between turns', () => {
     const t = new TurnTracker();
@@ -113,5 +137,15 @@ describe('turn', () => {
     expect(t.finish(result({ usage, modelUsage: mu({ small: 3, big: 40 }) }), ctx).summary?.parts[0]).toMatchObject({ model: 'big' });
     // Nothing known: no model field at all.
     expect(t.finish(result({ usage, modelUsage: {} }), ctx).summary?.parts[0]).not.toHaveProperty('model');
+  });
+});
+
+describe('turnDurationMs (ticket 1547)', () => {
+  it('counts from the start IDX saw, never from a missing one (that was now minus 0, the whole Unix time)', () => {
+    expect(turnDurationMs(1_000, 4_000, 9_999)).toBe(3_000);
+    expect(turnDurationMs(0, 0, undefined)).toBe(0);
+    expect(turnDurationMs(undefined, 1_796_025_027_898, undefined)).toBe(0);
+    expect(turnDurationMs(undefined, 1_796_025_027_898, 12_345.6)).toBe(12_346);
+    expect(turnDurationMs(5_000, 4_000, undefined)).toBe(0);
   });
 });

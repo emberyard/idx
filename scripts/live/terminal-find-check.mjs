@@ -114,6 +114,9 @@ try {
   await W.eval(`window.getSelection()?.removeAllRanges()`);
   await key(W, 'Escape', 'Escape', 27);
 
+  // IDX-1433: the "New things are on" notice (top right, over the terminal) catches the pointer; close it before the pointer checks.
+  await W.eval(`(() => { for (const b of document.querySelectorAll('[role=status] button')) if (/^(close|dismiss)/i.test(b.getAttribute('aria-label') || '') && /New things are on/.test(b.closest('[role=status]')?.innerText ?? '')) b.click(); })()`);
+  await sleep(400);
   // FILE PATHS (IDX-317): src/hello.ts:12:5 in output is a link that opens the Files panel on that line; a path that does not exist is not.
   mkdirSync(join(path, 'src'), { recursive: true });
   writeFileSync(join(path, 'src', 'hello.ts'), Array.from({ length: 40 }, (_, i) => `export const line${i + 1} = ${i + 1};`).join('\n') + '\n');

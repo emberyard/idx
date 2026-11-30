@@ -1,3 +1,4 @@
+import type { LimitBar } from '@idx/protocol/limit-view';
 import { useEffect, useState, type ReactNode } from 'react';
 import { WAY_COPY, clockDay, relTime } from '@idx/phone-core';
 import { Keyboard, Platform, StyleSheet, View, type NativeSyntheticEvent, type NativeScrollEvent } from 'react-native';
@@ -123,12 +124,12 @@ export function Group({ children, tone, testID, raised }: { children: ReactNode;
 }
 
 /** Inbox usage: one quiet row at the end of the list (no box). A short meter, the words in the second ink, a chevron. At least 44 pt. */
-export function UsageGlance({ text, percent, onPress }: { text: string; percent: number; onPress: () => void }) {
+export function UsageGlance({ text, bar, onPress }: { text: string; bar: LimitBar; onPress: () => void }) {
   const { c } = useTheme();
   return (
     <Row variant="nav" first testID="usage-glance" onPress={onPress} accessibilityLabel={text}>
       <View style={s.glanceBody}>
-        <Meter percent={percent} width={SPACE.xxl} />
+        <Meter bar={bar} width={SPACE.xxl} />
         <T style={[TYPE.secondary, TYPE.num, s.shrink, s.grow, { color: c['ink-2'] }]} numberOfLines={1}>{text}</T>
       </View>
     </Row>

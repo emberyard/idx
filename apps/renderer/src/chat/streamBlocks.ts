@@ -60,3 +60,17 @@ function splitFresh(text: string): StreamBlocks {
   }
   return { done, tail: lines.slice(start).join('\n'), tailInFence: fence !== null };
 }
+
+/**
+ * ticket 1499: a link still being written ("… and a [link](https://exa") shows only its words until its ")" arrives. Its raw address
+ * used to be drawn as text, wrapped the line, and then the line folded back when the link closed: the reply jumped a line up and
+ * down once per link while it streamed (live:motion, layout shift 0.19). An image still being written shows nothing yet. Inside an
+ * inline code span nothing is changed.
+ */
+export function hidePartialLink(tail: string): string {
+  const m = /(!?)\[([^[\]\n]*)\]\([^()\s]*$/.exec(tail);
+  if (!m) return tail;
+  const before = tail.slice(0, m.index);
+  if ((before.match(/`/g) ?? []).length % 2 === 1) return tail;
+  return before + (m[1] ? '' : m[2]);
+}

@@ -39,6 +39,31 @@ describe('toolbox catalogue', () => {
     expect(trusted.agents).toMatchObject({ claude: true, grok: false, cursor: false });
   });
 
+  it('IDX-1420: a re-import of a server that already holds its keys seals nothing new (no stored secrets pile up)', () => {
+    let sealedCount = 0;
+    const counting = (env: Record<string, string> | undefined) => { if (env && Object.keys(env).length > 0) sealedCount++; return seal(env); };
+    const first = mergeIncoming([], [incoming()], counting, () => 'a').items;
+    expect(sealedCount).toBe(1);
+    mergeIncoming(first, [incoming()], counting, () => 'b');
+    mergeIncoming(first, [incoming({ fromAgent: 'grok' })], counting, () => 'c');
+    expect(sealedCount).toBe(1);
+    // An item with no keys yet still takes the new ones.
+    const keyless = mergeIncoming([], [incoming({ env: {} })], counting, () => 'd').items;
+    const filled = mergeIncoming(keyless, [incoming()], counting, () => 'e').items;
+    expect(sealedCount).toBe(2);
+    expect(filled[0]!.env).toEqual({ TOKEN: 'ref:TOKEN' });
+  });
+
+  it('IDX-1420: a chat with no project lists no project\'s commands or skills; its own project lists its own', () => {
+    const P = '11111111-1111-4111-8111-111111111111';
+    const cmd = item({ id: 'c', kind: 'command', name: 'deploy-alpha', text: '/deploy alpha', scope: 'project', projectId: P, toolsCache: [], command: null, transport: null });
+    const skill = item({ id: 's', kind: 'skill', name: 'alpha-ship', body: 'Steps.', scope: 'project', projectId: P, toolsCache: [], command: null, transport: null });
+    const mine = item({ id: 'u', kind: 'command', name: 'mine', text: '/mine', toolsCache: [], command: null, transport: null });
+    expect(commandInserts([cmd, skill, mine], 'claude', undefined).map((c) => c.name)).toEqual(['mine']);
+    expect(commandInserts([cmd, skill, mine], 'claude', '22222222-2222-4222-8222-222222222222').map((c) => c.name)).toEqual(['mine']);
+    expect(commandInserts([cmd, skill, mine], 'claude', P).map((c) => c.name).sort()).toEqual(['alpha-ship', 'deploy-alpha', 'mine']);
+  });
+
   it('a second import of the same server does not switch other agents on', () => {
     const first = mergeIncoming([], [incoming()], seal, () => 'a').items;
     const second = mergeIncoming(first, [incoming({ fromAgent: 'grok', enabledThere: false })], seal, () => 'b');

@@ -2,7 +2,7 @@
  * Subsystem E entry point (terminals, files, Gemini driver). `startHost` calls `registerSubsystemE(subsystemEContextFrom(host))`
  * so a host started with no flags serves terminal.*, files.* and runs Gemini sessions. `profile.list` stays A's (router).
  */
-import { CLAUDE_HOOKS, DAY_MS, DATA_PERMISSIONS, DEFAULT_PROFILE_ID, GEMINI_TERMINAL, TERMINAL } from '@idx/protocol/config';
+import { CLAUDE_HOOKS, CODE_MODE, DAY_MS, DATA_PERMISSIONS, DEFAULT_PROFILE_ID, GEMINI_TERMINAL, TERMINAL } from '@idx/protocol/config';
 import { OutputIdle, type ActivityKind } from './terminal/output-idle.js';
 import { ClaudeHookServer, HookSignals, type HookSignal } from './terminal/claude-hooks.js';
 import { accountCustomModels } from './accounts/account-env.js';
@@ -44,6 +44,8 @@ export interface SubsystemEContext {
   profileEnvUnset?: ((profileId: string | undefined) => Promise<readonly string[]>) | undefined;
   /** IDX-287: the shared MCP servers file of an account, for terminal launches of Claude (`--mcp-config`). */
   claudeMcpConfig?: ((profileId: string | undefined) => Promise<string | undefined>) | undefined;
+  /** IDX-1540: the Code Mode Labs switch. */
+  codeMode?: ((projectId: string) => boolean) | undefined;
   /** IDX-68: metered accounts need the project's confirm before their env reaches a terminal. */
   checkConsent?: ((profileId: string | undefined, projectId: string) => void) | undefined;
   /** IDX-68: an account's CLI sign-in (`account-login` terminals). */
@@ -135,6 +137,7 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
     checkConsent: ctx.checkConsent,
     accountLogin: ctx.accountLogin,
     claudeMcpConfig: ctx.claudeMcpConfig,
+    codeMode: ctx.codeMode,
     pauseChatForHandoff: (sid, tid) => ctx.pauseChatForHandoff(sid, tid),
     onEnded: ctx.onTerminalEnded,
     onClaudeSession: ctx.onClaudeSession,
@@ -194,6 +197,7 @@ export function subsystemEContextFrom(
     profileEnv: (profileId) => host.profiles.resolveEnv(profileId ?? DEFAULT_PROFILE_ID),
     profileEnvUnset: async (profileId) => (await host.profiles.resolveLaunch(profileId ?? DEFAULT_PROFILE_ID)).unset,
     claudeMcpConfig: async (profileId) => (await host.profiles.resolveLaunch(profileId ?? DEFAULT_PROFILE_ID).catch(() => undefined))?.mcpConfig,
+    codeMode: (projectId) => host.labs?.allows(CODE_MODE.labId, { projectId }) ?? false,
     checkConsent: (profileId, projectId) => host.profiles.requireConsent(profileId ?? DEFAULT_PROFILE_ID, projectId, false),
     ...(host.accounts ? { accountLogin: (id: string, logout?: boolean) => host.accounts!.login(id, logout) } : {}),
     profileModelFor: (sessionId) => host.profiles.get(host.sessions.get(sessionId).profileId).model,

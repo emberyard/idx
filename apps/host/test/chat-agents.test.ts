@@ -17,6 +17,7 @@ function harness(initial: Proc[]) {
   let procs = initial;
   const files = new Map<string, { text: string; mtimeMs: number }>();
   const killed: number[] = [];
+  const cwds = new Map<number, string>();
   const sent: ChatAgentProc[][] = [];
   const etime = (ms: number): string => { const s = Math.floor(ms / 1000); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
   const svc = new ChatAgentsService({
@@ -28,13 +29,13 @@ function harness(initial: Proc[]) {
       plain: procs.map((p) => `${p.pid} ${p.ppid} ${etime(now - p.startedAt)} 0.0 ${p.args}`).join('\n'),
       withEnv: procs.map((p) => `${p.pid} ${p.args} HOME=/Users/me${p.chat ? ` IDX_CHAT_ID=${p.chat}` : ''}${p.secret ? ` ANTHROPIC_API_KEY=${p.secret}` : ''}`).join('\n'),
     }),
-    cwds: async (pids) => new Map(pids.map((pid) => [pid, `/Users/me/lanes/p${pid}`])),
+    cwds: async (pids) => new Map(pids.map((pid) => [pid, cwds.get(pid) ?? `/Users/me/lanes/p${pid}`])),
     readStatus: (path) => files.get(path) ?? null,
     kill: (pid) => { killed.push(pid); },
     setInterval: () => 1, clearInterval: () => undefined,
   });
   return {
-    svc, killed, sent, files,
+    svc, killed, sent, files, cwds,
     at: (ms: number) => { now = ms; }, get now() { return now; },
     set: (p: Proc[]) => { procs = p; },
   };
@@ -56,6 +57,23 @@ describe('IDX-1399 ChatAgentsService', () => {
     expect(items[0]!.name.startsWith('Security audit of the host')).toBe(true);
     expect(JSON.stringify(items)).not.toContain('sk-live-xyz');
     expect(JSON.stringify(items)).not.toContain('HOME=');
+  });
+
+  it('ticket 1505: an agent with no prompt in its command line is named by its CLI and folder ("Claude agent in p701"), never by the bare folder name', async () => {
+    const h = harness([{ ...lane, pid: 701, args: 'claude --model opus' }]);
+    const items = await h.svc.list();
+    expect(items[0]!.name).toBe('Claude agent in p701');
+  });
+
+  it('IDX-1515: a job started in "/" or in the home folder is named by its command, never "/" or the home folder name', async () => {
+    const h = harness([{ ...lane, pid: 702, args: 'python3 /Users/me/tools/pull2.py' }, { ...lane, pid: 703, args: 'sleep 300' }]);
+    h.cwds.set(702, '/');
+    h.cwds.set(703, '/Users/me');
+    const items = await h.svc.list();
+    const names = items.map((i) => i.name);
+    expect(names).toContain('python3 pull2.py');
+    expect(names).toContain('sleep 300');
+    expect(names.some((n) => n === '/' || n === 'me' || n.trim() === '')).toBe(false);
   });
 
   it('a program that exits is kept as Ended, or Finished when its last status line is DONE; it drops off later', async () => {

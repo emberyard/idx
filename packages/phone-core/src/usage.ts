@@ -1,15 +1,30 @@
-import { ACCOUNTS, PHONE_REMOTE, PHONE_USAGE, usagePercent } from '@idx/protocol/config';
-import type { PhoneUsage, PhoneUsageAccount } from '@idx/protocol/schemas';
+import { limitApplies, limitBar, limitBarOf, limitPercentText, limitView, type AccountLimitView, type LimitBar, type LimitState, type LimitWindowView } from '@idx/protocol/limit-view';
+import { LIMIT_VIEW } from '@idx/protocol/config-limits';
+import { PHONE_REMOTE } from '@idx/protocol/config';
+import type { AccountUsage, PhoneUsage, PhoneUsageAccount, Profile } from '@idx/protocol/schemas';
+
+/*
+ * IDX-1529: the phone's limits go through the desktop's one limit view (`@idx/protocol/limit-view`, IDX-1523). It decides each window's
+ * figure, name, state, reset and age; nothing here or in the two phone apps works out a share, a "reached" state or a reset on its own.
+ * `usage/limitSites.test.ts` in both apps fails when a phone file does.
+ */
 
 export type UsageState = 'limited' | 'near' | 'ok' | 'unknown';
 
 export interface UsageWindowView {
   id: string;
+  /** The window's name as the desktop says it ("This week", "5-hour window", "Fable this week"). */
   label: string;
-  /** Whole percent, or null when the CLI gave no figure (the phone says "Unknown", never 0%). */
+  /** Share used, whole points; null when the CLI gave no figure (the phone never says 0% for unknown). */
   percent: number | null;
   resetsAt: number | null;
+  /** "Resets in 45 min" / "Resets Fri 03:30": the desktop's one reset form; null when unknown or past. */
+  reset: string | null;
+  /** "as of 12 min ago" when the figure is older than the desktop's staleness line; null when fresh. */
+  age: string | null;
   state: UsageState;
+  /** IDX-1534: the one bar rule (`limitBar`): fill = share left, state, figure, the one state word. Every phone bar is drawn from this. */
+  bar: LimitBar;
 }
 
 export interface UsageAccountView {
@@ -20,52 +35,111 @@ export interface UsageAccountView {
   reportedAt: number | null;
 }
 
-const ORDER: Record<UsageState, number> = { limited: 0, near: 1, ok: 2, unknown: 3 };
+const STATE: Record<LimitState, UsageState> = { reached: 'limited', near: 'near', ok: 'ok', unknown: 'unknown' };
 
-/** `seven_day_opus` with no table entry reads "Seven day opus": a window the table does not know is still shown, never dropped. */
-export function windowLabel(id: string): string {
-  const known = PHONE_USAGE.copy.window[id];
-  if (known) return known;
-  const words = id.replace(/_/g, ' ').trim();
-  return words ? words[0]!.toUpperCase() + words.slice(1) : id;
+/** The bar of one window: the desktop's rule, without the even-pace tick (a phone has no room for its hover words). */
+export function phoneBar(w: LimitWindowView): LimitBar {
+  return { ...limitBarOf(w), pace: undefined };
 }
 
-function windowState(w: PhoneUsageAccount['windows'][number], percent: number | null): UsageState {
-  if (w.status === 'rejected' || (percent !== null && percent >= 100)) return 'limited';
-  if (w.status === 'allowed_warning' || (percent !== null && percent >= PHONE_USAGE.nearPercent)) return 'near';
-  return percent === null ? 'unknown' : 'ok';
+/** The bar of a share used the Mac reported (no verdict, no warning): for callers holding only a percent. */
+export function phoneBarOfPercent(percent: number | undefined): LimitBar {
+  return { ...limitBar({ percent }), pace: undefined };
+}
+
+/** One window of the desktop's view, in the phone's shape. */
+export function phoneWindow(w: LimitWindowView): UsageWindowView {
+  return {
+    id: w.id, label: w.name, percent: w.used ?? null, resetsAt: w.resetsAt ?? null,
+    reset: w.reset ? LIMIT_VIEW.copy.resets(w.reset) : null, age: w.age ?? null, state: STATE[w.state],
+    bar: phoneBar(w),
+  };
+}
+
+/** A `phone.usage` account as the desktop's `AccountUsage` (an older Mac's answer: no per-window read time, no extra-usage cover). */
+function asAccountUsage(a: PhoneUsageAccount, now: number): AccountUsage {
+  return {
+    accountId: a.label,
+    windows: a.windows.map((w) => ({ id: w.id, ...(w.percent !== undefined ? { percent: w.percent } : {}), ...(w.resetsAt !== undefined ? { resetsAt: w.resetsAt } : {}), ...(w.status !== undefined ? { status: w.status } : {}) })),
+    updatedAt: a.reportedAt ?? now,
+  };
 }
 
 /**
- * One line for the inbox and Activity: the fullest reported window, or null when nothing was reported (never 0% invented).
- * Words are `PHONE_REMOTE.v2.usage.glance`.
+ * The full reading of a `phone.usage` account when the phone also holds `account.usage` (per-window read times, extra-usage cover):
+ * matched through the account's label and CLI, which `phone.usage` carries in place of an id.
  */
-/** The fullest reported window, for the inbox meter (words plus the used share). Null when nothing was reported. */
-export function usageGlanceMeter(u: PhoneUsage | null): { text: string; percent: number } | null {
-  let best: { name: string; window: string; percent: number } | null = null;
-  for (const a of usageView(u)) {
+function fullReading(a: PhoneUsageAccount, full: { profiles: readonly Profile[]; usage: readonly AccountUsage[] | null } | undefined): AccountUsage | undefined {
+  if (!full?.usage) return undefined;
+  const p = full.profiles.find((x) => x.label === a.label && x.provider === a.provider);
+  return p ? full.usage.find((u) => u.accountId === p.id) : undefined;
+}
+
+/**
+ * The Usage screen's rows (the iPhone app reads `phone.usage` for the account list and the Labs switch): each account's windows in the
+ * desktop's order, from the desktop's view; accounts with the one closest to its limit first. Nothing invented.
+ */
+export function usageView(u: PhoneUsage | null, now: number = Date.now(), full?: { profiles: readonly Profile[]; usage: readonly AccountUsage[] | null }): UsageAccountView[] {
+  if (!u?.enabled) return [];
+  const ORDER: Record<UsageState, number> = { limited: 0, near: 1, ok: 2, unknown: 3 };
+  return u.accounts.map((a): UsageAccountView => {
+    const reading = fullReading(a, full) ?? asAccountUsage(a, now);
+    const view = limitView(reading, now);
+    return {
+      label: a.label, provider: a.provider, state: view.tightest ? STATE[view.tightest.state] : 'unknown',
+      windows: view.windows.map(phoneWindow), reportedAt: a.reportedAt ?? null,
+    };
+  }).sort((x, y) => ORDER[x.state] - ORDER[y.state]);
+}
+
+/** The fullest reported window across accounts, for the inbox meter (words plus the used share). Null when nothing was reported. */
+export function usageGlanceMeter(u: PhoneUsage | null, now: number = Date.now(), full?: { profiles: readonly Profile[]; usage: readonly AccountUsage[] | null }): { text: string; percent: number; bar: LimitBar } | null {
+  let best: { name: string; window: string; percent: number; bar: LimitBar } | null = null;
+  for (const a of usageView(u, now, full)) {
     for (const w of a.windows) {
       if (w.percent === null) continue;
-      if (!best || w.percent > best.percent) best = { name: a.label, window: w.label, percent: w.percent };
+      if (!best || w.percent > best.percent) best = { name: a.label, window: w.label, percent: w.percent, bar: w.bar };
     }
   }
-  return best ? { text: PHONE_REMOTE.v2.usage.glance(`${best.name} · ${best.window}`, best.percent), percent: best.percent } : null;
+  return best ? { text: PHONE_REMOTE.v2.usage.glance(`${best.name} · ${best.window}`, limitPercentText(best.percent)), percent: best.percent, bar: best.bar } : null;
 }
 
-export function usageGlance(u: PhoneUsage | null): string | null {
-  return usageGlanceMeter(u)?.text ?? null;
+export function usageGlance(u: PhoneUsage | null, now: number = Date.now()): string | null {
+  return usageGlanceMeter(u, now)?.text ?? null;
 }
 
-/** The Usage screen's rows: windows fullest first (unknown last), accounts with the one closest to its limit first. Nothing invented. */
-export function usageView(u: PhoneUsage | null): UsageAccountView[] {
-  if (!u?.enabled) return [];
-  return u.accounts.map((a) => {
-    const windows = a.windows.map((w): UsageWindowView => {
-      const rounded = w.percent === undefined ? undefined : usagePercent(w.percent, 'points');
-      const percent = rounded === undefined ? null : Math.min(ACCOUNTS.usage.percent, rounded);
-      return { id: w.id, label: windowLabel(w.id), percent, resetsAt: w.resetsAt ?? null, state: windowState(w, percent) };
-    }).sort((x, y) => ORDER[x.state] - ORDER[y.state] || (y.percent ?? -1) - (x.percent ?? -1));
-    const state: UsageState = windows.length === 0 ? 'unknown' : windows.reduce<UsageState>((worst, w) => (w.state !== 'unknown' && ORDER[w.state] < ORDER[worst] ? w.state : worst), 'unknown');
-    return { label: a.label, provider: a.provider, state, windows, reportedAt: a.reportedAt ?? null };
-  }).sort((x, y) => ORDER[x.state] - ORDER[y.state]);
+/** The one number on a Settings row: "81% · This week" (the fullest window), or null. */
+export function usageTopLine(u: PhoneUsage | null, now: number = Date.now(), full?: { profiles: readonly Profile[]; usage: readonly AccountUsage[] | null }): string | null {
+  const top = usageView(u, now, full).flatMap((a) => a.windows).filter((w) => w.percent !== null).sort((a, b) => (b.percent ?? 0) - (a.percent ?? 0))[0];
+  return top ? `${limitPercentText(top.percent ?? undefined)} · ${top.label}` : null;
+}
+
+/**
+ * IDX-1529: the limits of ONE chat: its own account (by `profileId`, never the first account of its CLI) and its own model (a model's
+ * weekly window shows only on chats of that model). Null when the phone holds no reading for that account.
+ */
+export function chatLimitView(session: { profileId?: string | null | undefined; model?: string | null | undefined } | null | undefined, usage: readonly AccountUsage[] | null | undefined, now: number = Date.now()): AccountLimitView | null {
+  if (!session?.profileId || !usage) return null;
+  const u = usage.find((x) => x.accountId === session.profileId);
+  if (!u) return null;
+  const view = limitView(u, now, { model: session.model ?? null });
+  const windows = view.windows.filter((w) => w.model === undefined || limitApplies(w.id, session.model ?? null));
+  return { windows, tightest: view.tightest };
+}
+
+/** The chat's windows for a short list: the one that binds first, then the rest in the desktop's order. */
+export function chatLimitWindows(view: AccountLimitView | null, max: number): LimitWindowView[] {
+  if (!view) return [];
+  const first = view.tightest;
+  return (first ? [first, ...view.windows.filter((w) => w.id !== first.id)] : view.windows).slice(0, max);
+}
+
+/**
+ * The small mark on a chat row: the bar of the window that binds that chat first, only when it is close to or at its limit (the desktop's
+ * own `near` / `reached` state). Undefined otherwise. The row shows its figure ("9% left" / "Limit reached") in the state's colour.
+ */
+export function chatLimitGauge(session: { profileId?: string | null | undefined; model?: string | null | undefined }, usage: readonly AccountUsage[] | null | undefined, now: number = Date.now()): LimitBar | undefined {
+  const t = chatLimitView(session, usage, now)?.tightest;
+  if (!t || t.stale || (t.state !== 'near' && t.state !== 'reached')) return undefined;
+  return phoneBar(t);
 }

@@ -1,7 +1,8 @@
 import { ACCOUNTS, USAGE_BAR, USAGE_STRIP } from '#config';
+import { limitPercentText, limitUsed } from '@idx/protocol/limit-view';
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
 import { BrandIcon } from '../ui/BrandIcon';
-import { Tooltip, Truncate } from '../ui';
+import { LimitRow, limitTextTone, Tooltip, Truncate } from '../ui';
 import { Gauge } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { asOfText, resetText, usageIsStale, useAccountMeta, whenText } from '../accounts/meta';
@@ -12,18 +13,16 @@ import { useIdx } from '../store/context';
 import { useLab } from '../store/labs';
 import { usePrefs } from '../theme/prefs';
 import { headlineWindow } from './barModel';
-import { PaceMeter } from './PaceMeter';
+import { windowBar } from '../activity/limitsModel';
+import { WindowMeter } from './PaceMeter';
 import { stripAccounts, type StripAccount, type StripWindow } from './stripModel';
 
 const C = USAGE_STRIP.copy;
 
-/** A window's bar with the "even pace" tick: where usage would stand if spread evenly over the window. */
-const clampPct = (n: number): number => (Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : 0);
-
+/** A window's bar: the one limit bar (fill = what is left). Its even-pace position is in words beside it, not a tick on a bar this small. */
 export function Bar({ w, className }: { w: StripWindow; className?: string }) {
   return (
-    <PaceMeter percent={w.percent} evenPace={w.evenPace} reached={w.reached} label={`${w.label} usage`} valueText={w.percent === undefined ? C.notReported : C.used(w.percent)}
-      paceLabel={w.evenPace === undefined ? undefined : C.paceTick(w.evenPace)} testId="usage-bar" paceTestId="even-pace" {...(className ? { className } : {})} />
+    <WindowMeter w={w} label={`${w.label} usage`} testId="usage-bar" className={cn('min-w-8 flex-1', className)} />
   );
 }
 
@@ -45,7 +44,7 @@ function Line({ a, now, bar, icon }: { a: StripAccount; now: number; bar: boolea
       {icon ? <BrandIcon id={icon} size="icon-sm" /> : null}
       <Truncate text={a.label} className="max-w-[40%] shrink text-sidebar-foreground/90" />
       {bar ? <Bar w={w} /> : null}
-      <span className="shrink-0 tabular-nums">{w.reached ? C.limitWord : w.percent !== undefined ? C.used(w.percent) : C.notReported}</span>
+      {(() => { const b = windowBar(w); return <span data-state={b.state} className={cn('shrink-0 tabular-nums', limitTextTone(b.state))}>{b.short}</span>; })()}
       {reset ? <span className="min-w-0 shrink truncate text-sidebar-subtle-foreground" data-testid="strip-reset">{reset}</span> : null}
       {usageIsStale(a.asOf, now) && a.asOf !== undefined ? <span data-testid="usage-as-of" className="min-w-0 truncate text-sidebar-subtle-foreground">{ACCOUNTS.copy.usageStaleAsOf(asOfText(a.asOf, now))}</span> : null}
     </span>
@@ -77,7 +76,7 @@ export function UsageStrip({ place }: { place: 'sidebar' | 'topbar' }) {
   const top = shown[0] ? headlineWindow(shown[0]) : undefined;
   const topbar = place === 'topbar';
   const summary = shown.length === 0 ? C.nothingYet
-    : shown.map((a) => { const w = headlineWindow(a); return `${a.label} ${w?.percent !== undefined ? C.usedOf(w.percent, w?.short ?? C.planWord) : C.notReported}`; }).join(', ');
+    : shown.map((a) => { const w = headlineWindow(a); return `${a.label} ${w?.percent !== undefined ? C.figureOf(limitPercentText(limitUsed(w.percent)), w?.short ?? C.planWord) : C.notReported}`; }).join(', ');
   return (
     <div data-testid="usage-strip" data-place={place} className={cn(topbar ? 'app-no-drag flex min-w-0 shrink items-center' : 'px-2 pb-1')}>
       <Tooltip label={C.stripAria(C.title, summary)} className={topbar ? 'min-w-0' : 'w-full'}>
@@ -122,14 +121,9 @@ export function UsageDetails({ accounts, now }: { accounts: readonly StripAccoun
           {!a.reported ? <p className="text-xs text-muted-foreground" data-testid="strip-not-reported">{a.planWindows ? C.notReported : C.notReportedBy(a.cli)}</p> : (
             <ul className="flex flex-col gap-2">
               {a.windows.map((w) => (
-                <li key={w.id} data-usage-window={w.id} className="flex flex-col gap-1">
-                  <span className="flex items-baseline justify-between gap-2 text-xs"><span className="truncate text-foreground">{w.label}</span>
-                    <span className="shrink-0 tabular-nums text-muted-foreground">{w.reached ? 'Limit reached' : w.percent !== undefined ? C.used(w.percent) : C.notReported}</span></span>
-                  <Bar w={w} />
-                  <span className="text-xs text-muted-foreground">
-                    {w.resetsAt !== undefined ? `${C.resets} ${whenText(w.resetsAt, now)}` : `${C.resets}: ${C.notReported.toLowerCase()}`}
-                    {` · ${paceText(w)}`}
-                  </span>
+                <li key={w.id} data-usage-window={w.id}>
+                  <LimitRow className="text-xs" bar={windowBar(w)} name={<span className="truncate text-foreground">{w.label}</span>}
+                    meta={`${w.resetsAt !== undefined ? `${C.resets} ${whenText(w.resetsAt, now)}` : `${C.resets}: ${C.notReported.toLowerCase()}`} · ${paceText(w)}`} />
                 </li>
               ))}
             </ul>

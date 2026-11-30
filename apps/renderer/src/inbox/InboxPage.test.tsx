@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { APPROVALS } from '#config';
 import { HOME_PAGE } from '@idx/protocol/config-home';
+import { CHAT_AGENTS } from '@idx/protocol/config-chat-agents';
 import type { ChatResult } from '@idx/protocol/schemas';
 import { createFakeHost } from '../test/fakeHost';
 import { makeAttention, makePermission, makeProject, makeSession } from '../test/fixtures';
@@ -32,20 +33,44 @@ const result = (sessionId: string, o: Partial<ChatResult> = {}): ChatResult => (
   files: { count: 3, add: 12, del: 2, list: [], diff: true }, workedMs: 60_000, steps: 4, ...o,
 } as ChatResult);
 
-function seed(extra: { sessions?: ReturnType<typeof makeSession>[]; permissions?: ReturnType<typeof makePermission>[]; attention?: ReturnType<typeof makeAttention>[]; results?: ChatResult[]; handlers?: Parameters<typeof createFakeHost>[0] } = {}) {
+function seed(extra: { chatAgents?: Record<string, unknown[]>; sessions?: ReturnType<typeof makeSession>[]; permissions?: ReturnType<typeof makePermission>[]; attention?: ReturnType<typeof makeAttention>[]; results?: ChatResult[]; handlers?: Parameters<typeof createFakeHost>[0] } = {}) {
   const sessions = extra.sessions ?? [];
   const perms: Record<string, ReturnType<typeof makePermission>[]> = {};
   for (const p of extra.permissions ?? []) (perms[p.sessionId] ??= []).push(p);
   const client = createFakeHost({ 'session.results': () => extra.results ?? [], ...extra.handlers });
   return renderWithIdx(<InboxPage />, {
     client,
-    state: { connection: 'open', projects: P, windowProjectIds: ['p1', 'p2'], sessions: Object.fromEntries(sessions.map((s) => [s.id, s])), permissions: perms, attention: extra.attention ?? [], view: 'home' },
+    state: { connection: 'open', projects: P, windowProjectIds: ['p1', 'p2'], sessions: Object.fromEntries(sessions.map((s) => [s.id, s])), permissions: perms, attention: extra.attention ?? [], view: 'home', ...(extra.chatAgents ? { chatAgents: extra.chatAgents as never } : {}) },
   });
 }
 
 afterEach(() => { vi.useRealTimers(); });
 
 const rowOf = (id: string): HTMLElement => screen.getAllByTestId('inbox-row').find((r) => r.getAttribute('data-session') === id)!;
+
+describe('IDX-1478: every running agent across projects in one place', () => {
+  it('a lead chat in another project whose turn ended lists its running agents under Working, in plain words; a waiting chat stays only in Needs you', async () => {
+    const lane = (pid: number, o: Record<string, unknown> = {}) => ({ sessionId: 'lead', pid, startedAt: NOW - 25 * MIN, alive: true, kind: 'agent', program: 'claude', name: `Fix lane ${pid}`, statusLine: 'tests running', statusAt: NOW - MIN, statusPath: `/l/${pid}/STATUS.log`, ...o });
+    seed({
+      sessions: [makeSession({ id: 'lead', projectId: 'p2', title: 'Lead', status: 'done', lastActivityAt: NOW - 20 * MIN }), waiting('w1', 3)],
+      permissions: [ask('w1', 3, { tool: 'AskUserQuestion', isQuestion: true, input: { questions: [{ question: 'Which port?', header: 'Port', multiSelect: false, options: [{ label: '3000', description: '' }] }] } })],
+      chatAgents: { lead: [lane(11), lane(12, { alive: false, endedAt: NOW - MIN })] },
+    });
+    const col = screen.getByTestId('inbox-col-working');
+    const row = within(col).getAllByTestId('inbox-working-row').find((r) => r.getAttribute('data-session') === 'lead')!;
+    expect(row).toBeTruthy();
+    expect(within(row).getByTestId('row-agents-count')).toHaveTextContent(CHAT_AGENTS.copy.count(1));
+    const agents = within(row).getAllByTestId('inbox-working-agent');
+    expect(agents).toHaveLength(1);
+    expect(agents[0]).toHaveTextContent('Fix lane 11');
+    expect(within(agents[0]!).getByTestId('inbox-working-agent-state')).toHaveTextContent(CHAT_AGENTS.copy.working);
+    // No turn to stop on this row: each agent's own Stop lives in Details.
+    expect(within(row).queryByTestId('row-stop')).toBeNull();
+    // Idle versus waiting on you read differently: the waiting chat is in Needs you, never in Working.
+    expect(within(col).queryAllByTestId('inbox-working-row').map((r) => r.getAttribute('data-session'))).not.toContain('w1');
+    expect(within(screen.getByTestId('inbox-col-needs')).getAllByTestId('inbox-row').map((r) => r.getAttribute('data-session'))).toContain('w1');
+  });
+});
 
 describe('the Inbox page (IDX-1163)', () => {
   it('has its root testids, keeps data-home-page, and says what is empty in one line each', async () => {

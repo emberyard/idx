@@ -53,6 +53,9 @@ export interface SupervisorDeps {
 }
 
 const STRAY_POLL_MS = 100;
+/** IDX-1420: pings a proven but busy host gets before it is replaced, and the wait between them. */
+const ADOPT_TRIES = 3;
+const ADOPT_RETRY_MS = 500;
 const PROVE_POLL_MS = 100;
 
 export interface SupervisorOptions {
@@ -171,7 +174,15 @@ export class HostSupervisor {
   async start(): Promise<HostEndpoint> {
     const lock = await this.deps.readLock();
     const alive = lock !== null && this.deps.isPidAlive(lock.pid);
-    if (lock && alive && (await this.prove(lock.port, lock.pid)) && (await this.deps.ping(this.endpointOf(lock)))) {
+    const proven = lock !== null && alive && (await this.prove(lock.port, lock.pid));
+    let answers = proven && (await this.deps.ping(this.endpointOf(lock)));
+    // IDX-1420: a host that proved it holds this desktop's token but missed a ping is busy, not foreign: ask again a few times before it is
+    // stopped and replaced (that would end its running chats).
+    for (let i = 1; lock && proven && !answers && i < ADOPT_TRIES && this.deps.isPidAlive(lock.pid); i++) {
+      await new Promise<void>((r) => { setTimeout(r, ADOPT_RETRY_MS); });
+      answers = await this.deps.ping(this.endpointOf(lock));
+    }
+    if (lock && alive && proven && answers) {
       this.deps.log('info', `adopting running host pid=${lock.pid} port=${lock.port}`);
       this.adoptedPid = lock.pid;
       this.markReady(this.endpointOf(lock));

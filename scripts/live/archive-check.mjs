@@ -13,6 +13,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import * as liveNav from './nav.mjs';
 import { hostRpc, launch, log, rendererFor, results, sleep, until, openAllProjects, livePorts } from './lib.mjs';
 
 const DIR = mkdtempSync(join(tmpdir(), 'idx-archive-scratch-'));
@@ -50,6 +51,8 @@ try {
   mkdirSync(boxPath, { recursive: true });
   db.prepare(`INSERT INTO projects (id, name, path, kind, created_at, last_opened_at, pinned, archived, auto_named, quick) VALUES (?, 'Old experiment', ?, 'sandbox', ?, ?, 0, 0, 0, 0)`).run(BOX, boxPath, now - 30 * DAY, now - 30 * DAY);
   sess('chat-old', BOX, 'Old experiment chat', now - 30 * DAY);
+  // IDX-1433: an EMPTY chat is now archived by its own rule ("auto-archived: empty chat"), so the old chat says something and the sandbox is archived for being idle.
+  db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)').run('old-1', 'chat-old', 'user', JSON.stringify([{ type: 'text', text: 'an old question' }]), now - 30 * DAY);
   db.close();
 
   run = await launch(DIR, PORTS);
@@ -61,7 +64,9 @@ try {
   const click = (expr) => C.eval(`(() => { const e = ${expr}; if (e) e.click(); return !!e; })()`);
   const byText = (sel, re) => `[...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => new RegExp(${JSON.stringify(re)}).test((e.getAttribute('aria-label') || e.innerText || '').trim()))`;
   const toasts = () => C.eval(`[...document.querySelectorAll('[role=status]')].map((e) => e.innerText.replace(/\\s+/g, ' ').trim())`);
-  const chatOrder = () => C.eval(`[...document.querySelectorAll('[data-chat-row]')].map((e) => e.getAttribute('data-chat-row'))`);
+  // IDX-1433: the sidebar no longer lists a project's chats ("This project" is gone), so the live chats and their order are read from the host's list.
+  const hs = await hostRpc(DIR);
+  const chatOrder = async () => (await hs.call('session.list', {})).filter((r) => !r.archived).map((r) => r.id);
 
   // 1. startup sweep: a one-time notice, never silent
   const notice = await until('idle notice', async () => (await toasts()).find((t) => /idle sandbox archived/.test(t)), 15000).catch(() => null);
@@ -82,16 +87,17 @@ try {
   await leaveArchive();
 
   // 2. archive a chat from its row menu
-  await C.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
   await until('chat rows', async () => (await chatOrder()).length >= 3, 8000);
   const before = (await chatOrder()).filter((id) => id.startsWith('chat-') && id !== 'chat-old');
-  check('sidebar lists the three chats', before.length === 3, before);
-  await C.eval(`(() => { const r = document.querySelector('[data-chat-row="chat-b"] button'); const b = r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 20, clientY: b.top + 8 })); })()`);
-  await until('row menu', () => C.eval(`!!${byText('[role=menuitem]', '^Archive')}`), 4000);
-  await click(byText('[role=menuitem]', '^Archive'));
+  check('the host lists the three chats', before.length === 3, before);
+  // The chat is opened through the store and archived from its header menu (the sidebar row menu is not reachable any more).
+  await liveNav.chat(C, 'chat-b', { projectId: alpha.id });
+  await click(byText('button', '^More chat actions$'));
+  await until('chat menu', () => C.eval(`!!${byText('[role=menuitem]', '^Archive(\\s|$)')}`), 4000);
+  await click(byText('[role=menuitem]', '^Archive(\\s|$)'));
   const toast = await until('archive toast', async () => (await toasts()).find((t) => /Archived “Second chat”/.test(t)), 5000).catch(() => null);
   check('toast: Archived “Second chat” with Undo and Archive', !!toast && /Undo/.test(toast) && /Archive/.test(toast), toast);
-  check('row is hidden at once', !(await chatOrder()).includes('chat-b'));
+  check('the chat is hidden at once (pending archive, inside its Undo window)', (await C.eval(`JSON.stringify(window.__idxTest.getState().pendingArchive ?? null)`))?.includes('chat-b') === true);
 
   // 3. The toast's Archive opens the page. That flushes a chat still inside its Undo window, so the page can list it.
   await click(byText('button, [role=button]', '^Archive$'));
@@ -117,13 +123,12 @@ try {
   await click(byText('button', '^Restore Second chat$'));
   await until('row gone from page', async () => !(await text('[data-archive-row]')).some((t) => /Second chat/.test(t)), 8000);
   await leaveArchive();
-  await C.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
   const after = await until('restored row', async () => { const o = (await chatOrder()).filter((id) => id.startsWith('chat-') && id !== 'chat-old'); return o.length === 3 ? o : null; }, 8000).catch(() => null);
   check('restored chat is back at its old place', JSON.stringify(after) === JSON.stringify(before), { before, after });
   check('Projects Archived count is back to 1', await archiveBadge(1));
 
   // 5. IDX-655: delete a project with 3 chats -> the 3 chats stay in the Archive ("beta · deleted project") and restore
-  const h = await hostRpc(DIR);
+  const h = hs;
   await h.call('project.archive', { id: beta.id });
   // The archive list reloads when the page mounts. Leave and come back so the host's archive is on the page.
   await leaveArchive();

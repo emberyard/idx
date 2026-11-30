@@ -57,9 +57,9 @@ describe('IDX-1259 background list', () => {
     sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'working' }) },
     messages: { s1: tasks.map((t, i) => makeMessage({ id: `task:${t.taskId}`, role: 'system', parts: [t], ts: i + 1 })) },
   });
-  it('is not drawn when only sub-agents run: the reply\'s agents block already says it', () => {
+  it('one block holds everything behind the chat: a running sub-agent alone is in it too (one home, one count)', () => {
     renderWithIdx(<BackgroundWork sessionId="s1" />, { state: stateOf([task({ taskId: 'run', status: 'running', description: 'Still going' })]) });
-    expect(screen.queryByTestId('background-work')).toBeNull();
+    expect(screen.getByTestId('background-work').querySelector('[data-bg-summary]')).toHaveTextContent('Background work · 1 running');
   });
   it('still lists a running shell job beside an agent, under one count', async () => {
     const { user } = renderWithIdx(<BackgroundWork sessionId="s1" />, {
@@ -67,8 +67,11 @@ describe('IDX-1259 background list', () => {
     });
     const strip = screen.getByTestId('background-work');
     expect(strip.querySelector('[data-bg-summary]')).toHaveTextContent('2 running');
-    await user.click(strip.querySelector('[data-bg-toggle]') as HTMLElement);
+    // Open while something runs.
+    expect(strip.querySelector('[data-bg-toggle]')).toHaveAttribute('aria-expanded', 'true');
     expect(strip.querySelector('[data-bg-job="sh"]')).toBeTruthy();
+    await user.click(strip.querySelector('[data-bg-toggle]') as HTMLElement);
+    expect(strip.querySelector('[data-bg-job="sh"]')).toBeNull();
   });
 });
 

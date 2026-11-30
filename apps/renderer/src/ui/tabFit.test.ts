@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fitMiddle, layoutTabs, TAB, tabNaturalWidth, tabTextWidth } from './tabFit';
+import { fitMiddle, layoutTabs, TAB, tabKeepsIcon, tabNaturalWidth, tabTextWidth } from './tabFit';
 
 // ticket 1338: an even-width stand-in font (7 px a letter), so widths are exact in a test.
 const m = (s: string): number => s.length * 7;
@@ -46,13 +46,30 @@ describe('ticket 1338 rule (b): the tab in front keeps its width longest', () =>
     expect(w[0]).toBeLessThanOrEqual(150); expect(w[0]).toBeGreaterThanOrEqual(TAB.min);
     expect(w.reduce((a, b) => a + b, 0) + 3 * TAB.gap).toBeLessThanOrEqual(room);
     // Tighter: the others sit at the minimum, and only then the front tab gives way.
-    const tight = layoutTabs(naturals, 2, 3 * TAB.min + 120 + 3 * TAB.gap, TAB.gap);
+    const tight = layoutTabs(naturals, 2, 3 * TAB.min + (TAB.min + 8) + 3 * TAB.gap, TAB.gap);
     expect([tight[0], tight[1], tight[3]]).toEqual([TAB.min, TAB.min, TAB.min]);
-    expect(tight[2]).toBeLessThanOrEqual(120);
+    expect(tight[2]).toBeLessThanOrEqual(TAB.min + 8);
     expect(tight[2]).toBeGreaterThanOrEqual(TAB.min);
   });
   it('no tab is ever under the minimum or over the maximum', () => {
     const w = layoutTabs([40, 900, 300], 0, 200, TAB.gap);
     for (const x of w) { expect(x).toBeGreaterThanOrEqual(TAB.min); expect(x).toBeLessThanOrEqual(TAB.max); }
+  });
+});
+
+describe('a tab at its minimum width keeps a readable name', () => {
+  // The squeezed rule of the clip check: a cut name under 64 px reads as squeezed. The tab in front (with its close button) is the tightest.
+  it('the tab in front, at the minimum, leaves at least 64 px for its name; the others more', () => {
+    expect(tabTextWidth(TAB.min, true)).toBeGreaterThanOrEqual(64);
+    expect(tabTextWidth(TAB.min, false)).toBeGreaterThanOrEqual(64);
+  });
+});
+
+describe('ticket 1551: a row too short for one tab keeps the name, not the icon', () => {
+  it('the icon goes only when the measured room is under the tab minimum', () => {
+    expect(tabKeepsIcon(TAB.min - 1)).toBe(false);
+    expect(tabKeepsIcon(TAB.min)).toBe(true);
+    expect(tabKeepsIcon(400)).toBe(true);
+    expect(tabKeepsIcon(0)).toBe(true); // not measured yet
   });
 });

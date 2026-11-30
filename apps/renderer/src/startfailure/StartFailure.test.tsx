@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { FIRST_RUN } from '#config';
 import { classifyStartFailure, START_FAILURE } from '@idx/protocol/config-start-failure';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
@@ -66,6 +67,20 @@ describe('ticket 531: the shared failure screen, one exit at a time', () => {
     expect(exits()).toEqual(['retry', 'switch', 'cli', 'back', 'copy']);
   });
 
+  // FS-12: the chat's own copy could not be made; it never runs in the project folder unless the person picks that exit.
+  it('a copy that could not be made: the reason in words, Retry first, then "Start in the project folder instead" (this chat only)', async () => {
+    const client = createFakeHost({ 'session.startInFolder': () => ({ ...failed, status: 'idle' }) });
+    const { onRetry } = mount("Start failed: This chat's own copy of the project could not be made: the disk is full.", { surface: 'chat', client });
+    expect(screen.getByTestId('start-failure')).toHaveAttribute('data-kind', 'no-copy');
+    expect(screen.getByTestId('start-failure-reason')).toHaveTextContent('could not be made: the disk is full.');
+    expect(screen.getByTestId('start-failure-fix-body')).toHaveTextContent(START_FAILURE.kinds['no-copy'].fixHint);
+    expect(exits()).toEqual(['retry', 'fix', 'cli', 'back', 'copy']);
+    expect(client.calls.some((c) => c.method === 'session.startInFolder')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: START_FAILURE.kinds['no-copy'].fixLabel }));
+    await waitFor(() => expect(client.calls.filter((c) => c.method === 'session.startInFolder')).toEqual([{ method: 'session.startInFolder', params: { sessionId: 'bad' } }]));
+    expect(onRetry).not.toHaveBeenCalled();
+  });
+
   it('Retry runs the start again', () => {
     const { onRetry } = mount('boom');
     fireEvent.click(screen.getByRole('button', { name: C.retry }));
@@ -90,6 +105,15 @@ describe('ticket 531: the shared failure screen, one exit at a time', () => {
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining('cursor.com/install'));
     fireEvent.click(screen.getByRole('button', { name: C.setPath }));
     expect(store.getState()).toMatchObject({ view: 'settings', settingsSection: 'profiles' });
+  });
+
+  it('IDX-1553: a missing Claude shows its install line from the first-run table, copy-only', () => {
+    const claudeFailed = makeSession({ id: 'bad', projectId: 'p1', profileId: 'personal', kind: 'claude', status: 'idle' });
+    renderWithIdx(<StartFailure sessionId="bad" message="Claude Code not found" surface="chat" onRetry={vi.fn()} />, { client: createFakeHost({}), state: { ...state, sessions: { bad: claudeFailed } } });
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+    expect(screen.getByTestId('start-failure-fix-body')).toHaveTextContent('curl -fsSL https://claude.ai/install.sh | bash');
+    fireEvent.click(screen.getByTestId('start-failure-copy-install'));
+    expect(writeText).toHaveBeenCalledWith(FIRST_RUN.install.claude);
   });
 
   it('not signed in: the steps in words, a button to Accounts, never a login run', () => {

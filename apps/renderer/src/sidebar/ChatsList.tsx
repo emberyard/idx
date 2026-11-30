@@ -1,6 +1,6 @@
 import { useWaitingChats } from '../store/useWaiting';
 import { hintSwitch } from '../keys/hints';
-import { ALL_CHATS, CHAT_LIST, GLOSSARY, RENDERER, STATUS_HINTS } from '#config';
+import { ALL_CHATS, CHAT_LIST, GLOSSARY, LISTS, RENDERER, STATUS_HINTS } from '#config';
 import { type DragEvent, type KeyboardEvent, type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { compactTime } from '../lib/format';
@@ -38,9 +38,10 @@ import { keepIds } from './listKeep';
 import { usePrefs } from '../theme/prefs';
 import { glyphFor } from './status';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
-import { Age, LEADING, RowAgentMark, RowMark, rowMarkKind, SectionHead, SectionLabel } from './marks';
+import { Age, LEADING, RestAge, RowAgentMark, RowMark, rowMarkKind, rowWhenLine, SectionHead, SectionLabel } from './marks';
 import { LABEL_PAD, SECTION_HEAD } from './geometry';
-import { distinctPreview } from './rowDetail';
+import { distinctPreview, standsLine } from './rowDetail';
+import { itemShown } from './layout';
 
 /**
  * One quick chat. ticket 113: it is a place like any project: the same ⋯ / right-click menu (placeMenu), "Open in new window"
@@ -71,6 +72,10 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
   const rowMark = g.hollow ? null : rowMarkKind(g.kind);
   // ticket 314: a chat whose account has reached a plan limit says so, quietly, on its dot's tooltip.
   const limitTip = useLimitTip(row.session?.profileId, row.session?.model, row.session?.id);
+  // ticket 1496 (H1): the time at rest (unless a state mark is there) and, in the hover text, when and where the chat stands.
+  const ageOn = usePrefs((p) => itemShown(p, 'rowAge'));
+  const stands = useIdx((s) => (row.session ? standsLine(row.session, title, s.messages[row.session.id], s.permissions[row.session.id], LISTS.previewChars) : ''));
+  const lastAt = row.activity ?? row.lastAt;
   if (renaming) {
     return (
       <li className="flex min-h-row-slim items-center px-1">
@@ -86,18 +91,18 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
     <li data-menu-open={menuOpen || undefined} data-quick-chat={row.project.id} className={cn('group relative flex items-start rounded-md', DROP_LINE)} {...target}>
       <Row variant="list" size="md" selected={active} className="w-full" rootProps={{ 'data-menu-open': menuOpen || undefined } as never}
         onClick={() => { if (!active) hintSwitch('chat'); onOpen(); }}
-        title={title} titleFull={row.session?.titleFull}
+        title={title} titleFull={[row.session?.titleFull ?? title, rowWhenLine(lastAt, now, stands)].join(' \u00b7 ')}
         {...(row.session ? { leading: <RowAgentMark session={row.session} /> } : {})}
         // Design v5: the one state mark at the right at rest; the age takes its place on hover (the hover actions overlay it).
         meta={
           <span data-row-trail className="flex items-center justify-end gap-1.5">
             {secondary ? <span data-chat-secondary data-reveal-in className="min-w-0 max-w-32 truncate">{secondary}</span> : null}
-            {rowMark ? <span data-row-mark data-reveal-out className="inline-flex pl-2"><RowMark kind={rowMark} label={g.label} {...(limitTip ? { title: `${STATUS_HINTS[g.kind]} \u00b7 ${limitTip}` } : {})} /></span> : null}
-            <span data-reveal-in><Age at={row.activity ?? row.lastAt} now={now} /></span>
+            {rowMark ? <span data-row-mark data-reveal-out className="inline-flex pl-2"><RowMark kind={rowMark} label={g.label} {...(limitTip ? { title: `${STATUS_HINTS[g.kind]} \u00b7 ${limitTip}` } : {})} /></span> : ageOn ? <RestAge at={lastAt} now={now} /> : null}
+            <span data-reveal-in><Age at={lastAt} now={now} /></span>
           </span>
         }
         controlProps={{
-          className: cn(row.session && LEADING, 'gap-0 [&_[data-row-meta]]:pl-0 [&_[data-row-title]]:text-sidebar-muted-foreground', active && 'bg-card inset-ring-1 inset-ring-separator [&_[data-row-title]]:text-sidebar-foreground'),
+          className: cn(row.session && LEADING, 'gap-0 [&_[data-row-meta]]:pl-0 [&_[data-row-title]]:text-sidebar-muted-foreground', active && '[&_[data-row-title]]:text-sidebar-foreground'),
           onDoubleClick: () => setRenaming(true),
           ...pressToDrag,
           onDragStart: (e: DragEvent<HTMLElement>) => { e.dataTransfer.setData(PROJECT_MIME, row.project.id); e.dataTransfer.effectAllowed = 'move'; dragSlop.begin(e); if (reorder) reorderDrag.start(reorder.list, row.project.id); preload().drag.start(row.project.id); },

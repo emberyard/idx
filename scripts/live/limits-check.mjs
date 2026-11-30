@@ -56,12 +56,13 @@ try {
     try { await leaveSettings(); await fn(); } catch (e) { check(`${name}: section ran to the end`, false, String(e.stack ?? e).slice(0, 500)); }
   };
   const strip = () => q('[data-testid=limit-banner]');
-  // IDX-1348: the plan readout is the sidebar footer's usage icon (IDX-1259 #1207 took the account/bar/percent out of the footer, #1226 removed
+  // IDX-1518: the dot and its hover text sits on the Activity icon in the sidebar foot; the hover text is the icon's tooltip.
+  // IDX-1348: the plan readout was the sidebar footer's usage icon (IDX-1259 #1207 took the account/bar/percent out of the footer, #1226 removed
   // the status strip: "the usage icon shows an amber dot when any account has under 30% left and its tooltip names the lowest account").
   // So: no dot = every window healthy; dot = approaching; dot with "· 0% left" = reached. The tooltip is read by keyboard focus (it opens at once).
   // A real hover (CDP mouse) opens the tooltip; a hidden window gets no focus events, so focus() alone would not.
   const chip = async () => {
-    const at = await M.eval(`(() => { const b = document.querySelector('[data-testid=activity-button]'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, dot: !!b.querySelector('[data-limit-dot]') }; })()`);
+    const at = await M.eval(`(() => { const b = document.querySelector('[data-testid=nav-activity]'); if (!b) return null; const d = b.querySelector('[data-limit-dot]'); const r = (d ?? b).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, dot: !!d }; })()`);
     if (!at) return null;
     await M.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y });
     const tip = await until('usage tooltip', () => M.eval(`[...document.querySelectorAll('[data-kit=tooltip]')].map((t) => t.innerText).join(' ').replace(/\\s+/g, ' ').trim() || null`), 3000).catch(() => '');
@@ -109,6 +110,8 @@ try {
     const lastCov = (await diag())[0]?.last;
     check('364: a rejection that extra usage covers is not a limit (and says so)', (await stripGone()) && (await pill())?.state !== 'limit' && /extra usage is covering/.test(coverNote?.title ?? '') && coverNote?.status !== 'rejected' && lastCov?.isUsingOverage === true, { coverNote, pill: await pill(), last: lastCov });
     // a genuine rejection
+    // IDX-1433 (IDX-1286, #1262): the default of `limitContinueMode` is now Automatic (config-control.ts), so the Ask-me-first behaviour below is a stored choice; set it first.
+    await host.call('settings.set', { limitContinueMode: 'ask' });
     await ev(a, { status: 'rejected', rateLimitType: 'seven_day', utilization: 1, resetsAt: 2 * 86400 });
     const s1 = await until('strip', strip, 6000).catch(() => null);
     const hint = await placeholder();
@@ -120,7 +123,7 @@ try {
       /^Claude Personal hit its limit · resets .+/.test(s1 ?? '') && /This chat waits until .+|Waits until /.test(`${s1 ?? ''}\n${hint}`) && !/You can still send/.test(`${s1 ?? ''} ${hint}`)
       && p1?.state === 'limit' && /^Weekly limit reached/.test(p1?.name ?? '') && !/danger|error/.test(p1?.cls ?? '') && u1?.tone === 'empty' && /Personal · weekly · 0% left/.test(u1?.name ?? ''), [p1?.name, u1?.name, hint, s1?.slice(0, 60)]);
     const beforePrompts = clog().length;
-    // IDX-897 / IDX-1286 (#1262): what the host does at a rejection is Settings ▸ Usage limits. "Ask me first" is the default, so the host
+    // IDX-897 / IDX-1286 (#1262): what the host does at a rejection is Settings ▸ Usage limits. "Ask me first" is set above, so the host
     // schedules nothing by itself; "Automatic" with no other account waits for the reset and continues once (source 'auto').
     // IDX-1341: since IDX-1328 the banner's tick / armed line / Undo are one "At the reset" choice (`limit-when`, kit Segmented): the
     // "Continue by itself" option is picked while a continue is armed (its hint names when), pressing it again cancels, pressing it arms again.
@@ -138,7 +141,7 @@ try {
       return { ok: ok(held), ...held };
     };
     const ask0 = await agree('cleared');
-    check('897: by default (Ask me first) the rejection schedules nothing by itself and the choice is empty, nothing sent', ask0.ok && clog().length === beforePrompts, { ...ask0, prompts: clog().length });
+    check('897: with Ask me first (a stored choice) the rejection schedules nothing by itself and the choice is empty, nothing sent', ask0.ok && clog().length === beforePrompts, { ...ask0, prompts: clog().length });
     await pressContinue();
     const armed = await agree('armed');
     check('800: picking Continue by itself schedules one continue at the reset (host and choice agree) and sends nothing yet', armed.ok && /^Waiting for Claude limit · resumes /.test(armed.ui?.hint ?? '') && armed.host[0]?.at > Date.now() && armed.host[0]?.source === 'you' && clog().length === beforePrompts, { ...armed, prompts: clog().length });
@@ -170,7 +173,7 @@ try {
     await ev(a, { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.2, resetsAt: 2 * 86400 });
     check('632: every window healthy -> no toolbar chip and no dot on the usage icon', await M.eval(`!document.querySelector('[data-testid=plan-usage]')`) && (await chip())?.dot === false, await chip());
     await ev(a, { status: 'allowed_warning', rateLimitType: 'seven_day', utilization: 0.9, resetsAt: 2 * 86400 });
-    check('632: ...an approaching window brings the dot back (amber attention, never red), tooltip "weekly · 10% left"', (await chip())?.tone === 'approaching' && /· weekly · 10% left/.test((await chip())?.name ?? '') && (await M.eval(`(() => { const d = document.querySelector('[data-testid=activity-button] [data-limit-dot]'); return !!d && /attn/.test(d.className) && !/danger|error/.test(d.className); })()`)), await chip());
+    check('632: ...an approaching window brings the dot back (amber attention, never red), tooltip "weekly · 10% left"', (await chip())?.tone === 'approaching' && /· weekly · 10% left/.test((await chip())?.name ?? '') && (await M.eval(`(() => { const d = document.querySelector('[data-testid=nav-activity] [data-limit-dot]'); return !!d && /attn/.test(d.className) && !/danger|error/.test(d.className); })()`)), await chip());
     await ev(a, { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.2, resetsAt: 2 * 86400 });
     await ev(a, { status: 'allowed', rateLimitType: 'five_hour', utilization: 0.1, resetsAt: 3600 });
     // Diagnostics row
@@ -180,8 +183,8 @@ try {
     // IDX-1327 (#1286): Diagnostics is one closed row under About and updates; a link to it opens that row in place.
     await until('Diagnostics open in place', () => M.eval(`document.querySelector('[data-also-toggle="diagnostics"]')?.getAttribute('aria-expanded') === 'true' && !!document.querySelector('[data-settings-section="Health"]')`), 10000);
     await M.eval(`window.__idxTest.actions.openActivity()`);
-    const d = await until('activity shows the 10% window', () => M.eval(`(() => { const root = document.querySelector('[data-testid="activity-limits"], [data-testid="activity-page"]'); if (!root) return null; if (!/10%/.test(root.innerText ?? '')) { const more = [...root.querySelectorAll('button, a')].find((el) => /more window/.test(el.textContent ?? '')); if (more && more.getAttribute('aria-expanded') !== 'true') more.click(); } const t = root.innerText ?? ''; return /10%/.test(t) ? t.replace(/\\s+/g, ' ').slice(0, 400) : null; })()`), 10000).catch(() => null);
-    check('364: Settings ▸ Diagnostics says the last rate-limit event in one line', /10%/.test(d ?? ''), d);
+    const d = await until('activity shows the 5-hour window (90% left)', () => M.eval(`(() => { const root = document.querySelector('[data-testid="activity-limits"], [data-testid="activity-page"]'); if (!root) return null; if (!/90% left/.test(root.innerText ?? '')) { const more = [...root.querySelectorAll('button, a')].find((el) => /more window/.test(el.textContent ?? '')); if (more && more.getAttribute('aria-expanded') !== 'true') more.click(); } const t = root.innerText ?? ''; return /90% left/.test(t) ? t.replace(/\\s+/g, ' ').slice(0, 400) : null; })()`), 10000).catch(() => null);
+    check('364: Settings ▸ Diagnostics says the last rate-limit event in one line', /90% left/.test(d ?? ''), d);
   });
 
   await section('364 account + reset', async () => {
@@ -274,6 +277,29 @@ try {
     });
   }
 
+  // IDX-1541: the Details status block ("Limit reached" at the top) must end with the refusal: a real reply after it, or a newer reading with
+  // room, clears it; a refusal still standing keeps showing. The account's own pages and Details read the one limit rule.
+  await reboot({ accountId: 'personal', status: 'allowed', windows: [], updatedAt: Date.now() });
+  await section('1541 stale refusal', async () => {
+    const a = await chat();
+    await openChat(a.id);
+    await M.eval(`__idxTest.actions.openPanel('info'); 0`);
+    const word = () => M.eval(`document.querySelector('[data-info-status-word]')?.textContent ?? null`);
+    await send(a, '!usage:reached');
+    await calm(a);
+    await sleep(700);
+    const standing = await until('Limit reached shows while the refusal stands', async () => ((await word()) === 'Limit reached' ? true : null), 8000).catch(() => false);
+    check('1541: a refusal that still stands (reset ahead, no reply since) says Limit reached in Details', !!standing, await word());
+    await shot('1541-standing');
+    await send(a, 'hello again');
+    await calm(a);
+    await sleep(700);
+    const cleared = await until('status clears after a real reply', async () => ((await word()) !== 'Limit reached' ? true : null), 8000).catch(() => false);
+    check('1541: after a real reply the status block no longer says Limit reached (the reset is still ahead)', !!cleared, await word());
+    check('1541: ...and the message box and pill agree (no wait hint, no limit pill)', !/Limit reached|Waits until/.test(await placeholder()) && (await pill())?.state !== 'limit', [await placeholder(), await pill()]);
+    await shot('1541-cleared');
+  });
+
   // Ticket 1183 took the plan meter off the header (title, CLI, one status pill). The same two windows are the status strip meter and its panel.
   // The 370 sections leave a reported plan window, so the "hidden until reported" check needs an account with no window.
   await reboot({ accountId: 'personal', status: 'allowed', windows: [], updatedAt: Date.now() });
@@ -286,11 +312,11 @@ try {
     check('798: no plan window reported -> the usage icon has no dot', (await chip())?.dot === false, await chip());
     await ev(a, { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.42, resetsAt: 3 * 86400 });
     await ev(a, { status: 'allowed', rateLimitType: 'five_hour', utilization: 0.18, resetsAt: 2 * 3600 });
-    check('798: at weekly 42% and 5-hour 18% used (58% left) the usage icon stays calm: no dot, tooltip is its plain name', (await chip())?.dot === false && /^Usage and activity/.test((await chip())?.name ?? '') && !/% left|credit/i.test((await chip())?.name ?? ''), await chip());
-    await M.eval(`document.querySelector('[data-testid=activity-button]')?.click()`);
+    check('798: at weekly 42% and 5-hour 18% used (58% left) the Activity icon stays calm: no dot, no limit words', (await chip())?.dot === false && !/% left|credit/i.test((await chip())?.name ?? ''), await chip());
+    await M.eval(`document.querySelector('[data-testid=nav-activity]')?.click()`);
     const win = (id) => `document.querySelector('[data-testid=activity-limits] [data-usage-window=${id}]')`;
     const panel = await until('Activity limits', () => M.eval(`(() => { const root = document.querySelector('[data-testid=activity-limits]'); if (!root) return null; const more = [...root.querySelectorAll('button, a')].find((el) => /more window/.test(el.textContent ?? '') && el.getAttribute('aria-expanded') !== 'true'); if (more) more.click(); const w = ${win('seven_day')}, f = ${win('five_hour')}; if (!w || !f) return null; return { weekly: w.innerText.replace(/\\s+/g, ' '), fiveHour: f.innerText.replace(/\\s+/g, ' '), all: document.querySelector('[data-testid=activity-limits]').innerText.replace(/\\s+/g, ' ').slice(0, 400) }; })()`), 10000).catch(() => null);
-    check('798: Usage and activity lists the weekly 42% and the 5-hour 18%, and never shows a credit', /42%/.test(panel?.weekly ?? '') && /18%/.test(panel?.fiveHour ?? '') && !/credit/i.test(panel?.all ?? ''), { panel });
+    check('798: Usage and activity lists the weekly 58% left and the 5-hour 82% left, and never shows a credit', /58% left/.test(panel?.weekly ?? '') && /82% left/.test(panel?.fiveHour ?? '') && !/credit/i.test(panel?.all ?? ''), { panel });
   });
 
 } catch (e) {

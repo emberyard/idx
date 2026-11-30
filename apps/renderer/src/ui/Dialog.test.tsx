@@ -111,3 +111,28 @@ it('an inFront dialog stays the front one when a later dialog opens (ticket 1356
   expect(front).toEqual([false]);
   expect(later).toEqual([]);
 });
+
+it('a danger dialog opened over another keeps Cancel focused: the dialog behind does not hand focus back to its opener (the rollback confirm over Settings)', async () => {
+  function Confirm() {
+    const [n, setN] = useState(0);
+    // a late answer (the list of what is lost) re-renders the dialog; its onOpenChange is a new function each time
+    if (n === 0) queueMicrotask(() => setN(1));
+    return (
+      <Dialog open onOpenChange={(o) => { if (!o) setN(-1); }} severity="danger" title="Install the previous version?">
+        <p>{n === 1 ? 'Lost: 1 chat' : '…'}</p>
+        <Button data-dialog-cancel>Cancel</Button>
+        <Button>Install</Button>
+      </Dialog>
+    );
+  }
+  render(
+    <>
+      <textarea aria-label="Message" />
+      <Dialog open onOpenChange={() => {}} title="Settings"><Button>Close</Button></Dialog>
+      <Confirm />
+    </>,
+  );
+  await screen.findByText('Lost: 1 chat');
+  await new Promise((r) => setTimeout(r, 20));
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }));
+});

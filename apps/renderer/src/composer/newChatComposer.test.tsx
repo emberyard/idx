@@ -27,9 +27,13 @@ describe('IDX-1162: new chat and message box', () => {
     expect(within(strip).getByRole('button', { name: new RegExp(COMPOSER.strip.thisMac) })).toBeInTheDocument();
     expect(screen.queryByTestId('in-chip')).toBeNull();
   });
-  it('a started chat has no place chip in its option row; its strip names the project', () => {
-    renderWithIdx(<Composer />, { client: createFakeHost({}), state: { ...base, activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', profileId: 'gem' }) } } as never });
+  it('a started chat has no place chip in its option row; its strip names the project when the header does not', () => {
+    const named = renderWithIdx(<Composer />, { client: createFakeHost({}), state: { ...base, sidebarOpen: true, view: 'chat', activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', profileId: 'gem' }) } } as never });
     expect(screen.queryByTestId('in-chip')).toBeNull();
+    // ticket 1467: the header's crumb names the project, so the strip would only repeat it.
+    expect(screen.queryByRole('group', { name: COMPOSER.strip.label })).toBeNull();
+    named.unmount();
+    renderWithIdx(<Composer />, { client: createFakeHost({}), state: { ...base, sidebarOpen: false, activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', profileId: 'gem' }) } } as never });
     expect(within(screen.getByRole('group', { name: COMPOSER.strip.label })).getByRole('button', { name: /Checkout app/ })).toBeInTheDocument();
   });
   it('ticket 1266: a started chat keeps the agent mark (fixed; another agent continues the chat); a new chat can change it', () => {

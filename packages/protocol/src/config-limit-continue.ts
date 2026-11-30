@@ -50,10 +50,35 @@ export type LimitStep =
   | { kind: 'account'; profileId: string }
   | { kind: 'agent'; agent: string; profileId?: string | undefined };
 
+/**
+ * IDX-1499: the agent and its account as one name. An account label that already starts with the agent's name (the default
+ * "Gemini", "Grok", "Cursor (your setup)", "Cursor account") is the whole name, so it never reads "Gemini Gemini".
+ * IDX-1502: `sep` is what goes between the two when both are said (the model picker uses " · ").
+ */
+export function agentAccountName(agent: string, account: string, sep = ' '): string {
+  const a = agent.trim();
+  const acc = account.trim();
+  if (!acc) return a;
+  if (!a) return acc;
+  return accountSaysAgent(a, acc) ? acc : `${a}${sep}${acc}`;
+}
+
+/** IDX-1502: true when an account label already starts with its agent's name as a word ("Gemini", "Cursor (your setup)"), not "Grokker". */
+export function accountSaysAgent(agent: string, account: string): boolean {
+  const a = agent.trim();
+  const acc = account.trim();
+  if (!a || !acc) return false;
+  const lowA = a.toLowerCase();
+  const lowAcc = acc.toLowerCase();
+  return lowAcc === lowA || (lowAcc.startsWith(lowA) && /[^\p{L}\p{N}]/u.test(acc.charAt(a.length)));
+}
+
 export const LIMIT_CONTINUE_COPY = {
-  cardTitle: (agent: string, account: string, when?: string, unknown = false): string =>
+  cardTitle: (agent: string, account: string, when?: string, unknown = false): string => {
     // IDX-1328: one short line: who, and when it resets. IDX-1340: when nothing reported a reset, the bar says so once.
-    when ? `${agent} ${account} hit its limit · resets ${when}` : unknown ? `${agent} ${account} hit its limit · reset time not reported` : `${agent} ${account} hit its limit`,
+    const who = agentAccountName(agent, account);
+    return when ? `${who} hit its limit · resets ${when}` : unknown ? `${who} hit its limit · reset time not reported` : `${who} hit its limit`;
+  },
   waiting: (when: string): string => `Waiting until ${when}.`,
   continued: (account: string): string => `Continued on ${account}.`,
   handed: (agent: string): string => `Handed to ${agent}.`,
@@ -117,6 +142,12 @@ export const LIMIT_SIM_LINES: Record<string, LimitSimLine> = {
   },
   dsh: { text: '402 - Insufficient Balance', spoken: true, code: 'rate_limit' },
 };
+
+/**
+ * A refusal is one short sentence ("You've hit your weekly limit · resets 3:30pm"). A longer text is prose that talks about limits (an answer,
+ * a report, a pasted page), never the agent refusing: it must not stop the chat or leave a "Limit reached" row.
+ */
+export const LIMIT_SENTENCE = { maxChars: 600 } as const;
 
 const SOURCE = /limitStatus|expect\(|\bfunction\b|=>|\.tsx\b|\.ts\b|\bimport |\bfrom ['"]|console\./;
 const EXTRA = /out of extra usage|extra usage.{0,40}(covered|overage)|covered by extra usage/i;
@@ -247,6 +278,7 @@ export function usableReset(at: number | undefined, now: number): number | undef
 
 /** A plan-limit sentence, an extra-usage sentence, or null. `now` is only for the reset clock. */
 export function detectLimitMessage(text: string, now: number): LimitPhrase | null {
+  if (text.trim().length > LIMIT_SENTENCE.maxChars) return null;
   const body = spokenLines(text);
   if (!body) return null;
   const excerpt = body.length > 300 ? body.slice(0, 300) : body;

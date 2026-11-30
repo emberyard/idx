@@ -1,7 +1,7 @@
-import { ACCOUNTS, USAGE_ACTIVITY, USAGE_PAGE } from '#config';
+import { USAGE_ACTIVITY, USAGE_PAGE } from '#config';
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
 import { creditOutlook } from '@idx/protocol/observability';
-import { ChevronRight, CircleAlert, Ellipsis, Gauge, Info, RefreshCw, TriangleAlert } from 'lucide-react';
+import { ChevronRight, Ellipsis, Gauge, Info, RefreshCw } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { startAccountMetaFeed, useAccountMeta } from '../accounts/meta';
 import type { UsageDailyRow } from '@idx/protocol/observability';
@@ -11,51 +11,35 @@ import { useAsync } from '../lib/useAsync';
 import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx } from '../store/context';
 import { usePrefs } from '../theme/prefs';
-import { Button, DropdownMenu, EmptyState, IconButton, Input, Skeleton, TextLink, Tooltip, Truncate, type MenuEntry } from '../ui';
+import { Button, DropdownMenu, EmptyState, IconButton, Input, LimitRow, Skeleton, TextLink, Tooltip, Truncate, type MenuEntry } from '../ui';
 import { BrandIcon } from '../ui/BrandIcon';
 import { checkedHuman, minutesAgo, newestCheck, tightestWindow } from '../usage/barModel';
 import { stripAccounts, type StripAccount, type StripWindow } from '../usage/stripModel';
 import { spendOf } from '../usage/usagePageModel';
 import { useRecheck } from '../usage/UsageBar';
 import { useEffect } from 'react';
-import { clockText, leftText, limitCards, pausedChats, windowState, type LimitCard } from './limitsModel';
-import { PaceMeter } from '../usage/PaceMeter';
+import { clockText, leftText, limitCards, pausedChats, windowBar, windowState, type LimitCard } from './limitsModel';
 import { NotReported, Region } from './parts';
 
 const L = USAGE_ACTIVITY.page.copy.limits;
 const P = USAGE_ACTIVITY.page;
 
-/** A window's meter: the kit `Meter` with the tick where an even pace would stand. Ink below the warn line, `attn` from it, `danger` once reached. */
-function WindowMeter({ w }: { w: StripWindow }) {
-  return (
-    <PaceMeter percent={w.percent === undefined ? undefined : Math.min(ACCOUNTS.usage.percent, Math.max(0, w.percent))} evenPace={w.evenPace} reached={w.reached} className="w-full"
-      label={`${w.label} usage`} valueText={w.percent === undefined ? L.notReported : `${w.percent}%`} testId="activity-limit-meter" paceTestId="activity-limit-pace" />
-  );
-}
-
+/**
+ * One window: the shared limit row (name and figure, the bar, then [state word ·] the reset). The bar is what is LEFT, like Details; the
+ * even-pace mark stays here, where there is room for it and its hover words.
+ */
 function WindowBlock({ w, now }: { w: StripWindow; now: number }) {
-  const state = windowState(w);
+  const bar = windowBar(w);
   const left = w.resetsAt === undefined ? undefined : leftText(w.resetsAt - now);
   const reset = w.resetsAt === undefined ? L.resetsUnknown : L.resets(clockText(w.resetsAt, now), left ?? '');
+  const tip = w.applies ? `${w.tooltip}. ${w.applies}` : w.tooltip;
+  const meta = bar.state === 'unknown' ? undefined : `${reset}${bar.state !== 'reached' && w.pace === 'ahead' && w.paceGap !== undefined ? ` · ${L.ahead(Math.abs(w.paceGap))}` : ''}`;
   return (
-    <li data-usage-window={w.id} data-state={state} className="flex flex-col gap-1.5">
-      <span className="flex items-baseline justify-between gap-3">
-        <Tooltip bare label={w.applies ? `${w.tooltip}. ${w.applies}` : w.tooltip}><span className="type-ui" aria-description={w.applies ? `${w.tooltip}. ${w.applies}` : w.tooltip}>{w.label}</span></Tooltip>
-        {w.percent === undefined && !w.reached ? <NotReported /> : <span className="type-ui font-medium tabular-nums" data-testid="activity-limit-percent">{w.percent === undefined ? '' : `${w.percent}%`}</span>}
-      </span>
-      <WindowMeter w={w} />
-      {state === 'reached' ? (
-        <span className="type-meta text-danger-text" data-testid="activity-limit-reached">
-          <CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />
-          {w.resetsAt === undefined ? L.reachedNoReset : L.reachedLine(left ?? '')}
-          <span className="text-muted-foreground"> · {w.resetsAt === undefined ? L.resetsUnknown : clockText(w.resetsAt, now)}</span>
-        </span>
-      ) : (
-        <span className="type-meta text-muted-foreground tabular-nums" data-testid="activity-limit-resets">
-          {state === 'near' ? <span className="mr-1 font-medium text-attn-text"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{L.near} ·</span> : null}
-          {reset}{w.pace === 'ahead' && w.paceGap !== undefined ? ` · ${L.ahead(Math.abs(w.paceGap))}` : ''}
-        </span>
-      )}
+    <li data-usage-window={w.id} data-state={windowState(w)}>
+      <LimitRow className="type-ui" size="md" showPace label={`${w.label} usage`} bar={bar} meta={meta}
+        name={<Tooltip bare label={tip}><span aria-description={tip}>{w.label}</span></Tooltip>}
+        attrs={{ figure: { 'data-testid': 'activity-limit-percent' }, meter: { 'data-testid': 'activity-limit-meter' }, pace: 'activity-limit-pace',
+          meta: { 'data-testid': bar.state === 'reached' ? 'activity-limit-reached' : 'activity-limit-resets' } }} />
     </li>
   );
 }

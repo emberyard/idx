@@ -12,6 +12,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFil
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, hold, hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { QUIET_WORK } from '../../packages/protocol/src/config.ts';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-working-'));
 const LABEL = process.argv[3] ?? 'audit';
@@ -57,7 +58,7 @@ try {
     return {
       live: live ? t(live) : null,
       work: t(document.querySelector('[data-work-label]')),
-      steps: [...document.querySelectorAll('[data-tool-step]')].map((s) => ({ tool: s.getAttribute('data-tool-step'), status: s.getAttribute('data-status'), header: t(s.firstElementChild), summary: t(s.querySelector('[data-tool-summary]')), reason: t(s.querySelector('[data-failure-reason]')), open: s.querySelector('[aria-expanded]')?.getAttribute('aria-expanded'), detail: t(s.querySelector('[role=region], [data-steps] > div > div:nth-child(2)')).slice(0, 400), dupCmd: (t(s).match(/ffprobe -v error/g) ?? []).length })),
+      steps: [...document.querySelectorAll('[data-tool-step]')].map((s) => ({ tool: s.getAttribute('data-tool-step'), status: s.getAttribute('data-status'), header: t(s.firstElementChild), summary: t(s.querySelector('[data-tool-summary]')), reason: t(s.querySelector('[data-failure-reason]')), open: s.querySelector('[aria-expanded]')?.getAttribute('aria-expanded'), detail: t(s.querySelector('[data-step-output]') ?? s.querySelector('[role=region], [data-steps] > div > div:nth-child(2)')).slice(0, 400), dupCmd: (t(s).match(/ffprobe -v error/g) ?? []).length })),
       chips: [...document.querySelectorAll('[data-testid=running-badge], [data-testid=checklist-chip], [data-testid=context-meter]')].map((c) => ({ id: c.getAttribute('data-testid'), text: t(c), title: c.getAttribute('aria-description') || c.getAttribute('title') || c.getAttribute('aria-label') })),
       bgStrip: !!document.querySelector('[data-testid=background-work]'),
       bgHeader: t(document.querySelector('[data-testid=background-work] [data-bg-header]')),
@@ -88,6 +89,8 @@ try {
   await until('foreground wait', async () => stepNamed(await read()) ? true : null, 30000, 400);
   await expandAll();
   await sleep(500);
+  // IDX-1247: a failed step's reason line shows only while the step is closed (open, the error is in its well once), so read it first.
+  const closed = await read();
   await openSteps();
   await openBg();
   await sleep(400);
@@ -96,18 +99,22 @@ try {
   await shots('working');
   const w = facts.working;
   const bashStep = w.steps.find((s) => s.tool === 'Bash');
-  check('1 Bash header reads as a human title (the description), not a shell line', !!bashStep && /List videos and probe their specs/.test(bashStep.header) && !/ls -la|for f in/.test(bashStep.header), bashStep?.header);
+  // IDX-1247 (lead review, 21 Nov): a step row is the verb and the command's first meaningful line in mono; the description Claude wrote is the
+  // row's hover and the first line of its well ("# ..."), never the whole script in the header.
+  check('1 Bash header is "Ran" and the command\'s first line; the description heads its well', !!bashStep && bashStep.header.startsWith(`${QUIET_WORK.stepVerb.Bash} cd ~/Movies/shoot`) && !/for f in/.test(bashStep.header) && /^# List videos and probe their specs/.test(bashStep.detail), { header: bashStep?.header, detail: bashStep?.detail.slice(0, 120) });
   check('1 the command is never printed twice in one step', !!bashStep && bashStep.dupCmd <= 1, bashStep?.dupCmd);
-  const failedStep = w.steps.find((s) => s.status === 'error' && s.tool === 'Bash');
+  const failedStep = closed.steps.find((s) => s.status === 'error' && s.tool === 'Bash');
   check('1 a failed step shows a one-line reason (what failed, not only exit 1)', !!failedStep && /Invalid data found/.test(failedStep.reason) && failedStep.reason.length < 160, failedStep?.reason || failedStep?.header);
   const retried = w.steps.find((s) => s.status === 'retried');
   check('1 a retried step says what was retried and why', !!retried && /Read/.test(`${retried.tool} ${retried.header}`) && /bogus|unexpected parameter/i.test(`${retried.header} ${retried.summary ?? ''} ${retried.detail}`), retried?.header);
   check('2 a Background work list names the upload and the encode while they run', w.bgStrip && w.bgRows.length === 2 && w.bgRows.some((r) => /Upload/.test(r)) && w.bgRows.some((r) => /Encode 720p/.test(r)), w.bgRows);
   check('2 the upload row carries its progress line', w.bgRows.some((r) => /15%/.test(r)), w.bgRows);
-  check('3 the open step names the current work in words (the description), not a raw command', stepNamed(w) && !/pgrep|while /.test(`${w.live ?? ''} ${w.steps.map((s) => s.header).join(' ')}`), { live: w.live, steps: w.steps.map((s) => s.header) });
+  // IDX-1247: the work line names the running step in words (the description); the step row itself shows its command (by design).
+  check('3 the work line names the current work in words (the description), not a raw command', /Wait for the proxy encode to finish/.test(w.live ?? '') && !/pgrep|while /.test(w.live ?? ''), { live: w.live, steps: w.steps.map((s) => s.header) });
+  // IDX-1517 (#1491): the one Background work block's header reads "Background work · 2 running ..." (count via backgroundCount).
   // IDX-632 (H2): one count in one set of words. The header chip shows only while the Background work list is out of view, and then says the same number.
   const runChip = (x) => x.chips.find((c) => c.id === 'running-badge');
-  check('5 one running count: the Background work list says "2 running"; the header chip is hidden while the list is on screen, or says the same', /^2 running\b/.test(w.bgHeader ?? '') && (!runChip(w) || (/^2 running$/.test(runChip(w).text) && /jobs and sub-agents/i.test(runChip(w).title ?? ''))), { bg: w.bgHeader, chips: w.chips });
+  check('5 one running count: the Background work list says "2 running"; the header chip is hidden while the list is on screen, or says the same', /^Background work · 2 running\b/.test(w.bgHeader ?? '') && (!runChip(w) || (/^2 running$/.test(runChip(w).text) && /jobs and sub-agents/i.test(runChip(w).title ?? ''))), { bg: w.bgHeader, chips: w.chips });
 
   await until('settled', async () => (await hostStatus()) !== 'working', 90000);
   await hold('stays settled', async () => (await hostStatus()) !== 'working', 1200);

@@ -6,6 +6,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { CLI_BRIDGE, PROTOCOL_VERSION } from '@idx/protocol/config';
 import { CONTROL_TOOLS } from '@idx/protocol/control-tools';
+import { TOOLBOX_COMPAT } from '@idx/protocol/config-toolbox-compat';
 import { startRpcServer } from '@idx/protocol/rpc/server';
 import { afterEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
@@ -134,6 +135,27 @@ describe('ticket 831 CLI server (real loopback to an app stand-in)', () => {
   it('gives idx_chat_wait longer than the 30s RPC default', () => {
     expect(hostCallTimeoutMs('idx_chat_wait', { timeoutSec: 120 })).toBeGreaterThan(30_000);
     expect(hostCallTimeoutMs('idx_about', {})).toBeUndefined();
+    // IDX-1477: the secret tools wait for the person's Allow (and a command), so they outlive the 30 s default.
+    expect(hostCallTimeoutMs(TOOLBOX_COMPAT.secretTool, {})).toBeGreaterThan(TOOLBOX_COMPAT.secretWaitMs);
+    expect(hostCallTimeoutMs(TOOLBOX_COMPAT.runSecretTool, {})).toBeGreaterThan(TOOLBOX_COMPAT.secretWaitMs + TOOLBOX_COMPAT.runSecret.timeoutMs);
+  });
+
+  it('IDX-1477: tb_secret takes only a name, tb_run_with_secret a command and names; other shapes are refused before the app is asked', async () => {
+    const calls: Calls = [];
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await createBridgeServer(async (tool, args) => { calls.push({ tool, args }); return { ok: true, data: { text: 'ok' } }; }, '1.2.3', [
+      { name: TOOLBOX_COMPAT.secretTool, title: 't', description: 'd', readOnly: true, args: 'secret' },
+      { name: TOOLBOX_COMPAT.runSecretTool, title: 't', description: 'd', readOnly: false, args: 'runSecret' },
+    ], { control: false }).connect(b);
+    const c = new Client({ name: 'test', version: '0' });
+    await c.connect(a);
+    const tools = (await c.listTools()).tools;
+    expect(Object.keys(tools.find((t) => t.name === TOOLBOX_COMPAT.runSecretTool)!.inputSchema.properties ?? {}).sort()).toEqual(['command', 'names']);
+    await c.callTool({ name: TOOLBOX_COMPAT.secretTool, arguments: { name: 'GITHUB' } });
+    await c.callTool({ name: TOOLBOX_COMPAT.runSecretTool, arguments: { command: 'true', names: ['GITHUB'] } });
+    const bad = await c.callTool({ name: TOOLBOX_COMPAT.runSecretTool, arguments: { command: 'true', names: [], extra: 1 } });
+    expect(bad.isError).toBe(true);
+    expect(calls.map((x) => x.tool)).toEqual([TOOLBOX_COMPAT.secretTool, TOOLBOX_COMPAT.runSecretTool]);
   });
 
   it('a socket that accepts and never speaks fails inside the connect budget', async () => {

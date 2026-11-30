@@ -41,9 +41,9 @@ describe('ticket 798: meter beside the chat title', () => {
     expect(meter).toHaveTextContent(CHAT_HEADER_METER.context);
     expect(meter).toHaveTextContent('22%');
     expect(meter.getAttribute('aria-description')).toContain('Weekly');
-    expect(meter.getAttribute('aria-description')).toContain('42%');
+    expect(meter.getAttribute('aria-description')).toContain('58% left');
     expect(meter.getAttribute('aria-description')).toContain('5-hour');
-    expect(meter.getAttribute('aria-description')).toContain('18%');
+    expect(meter.getAttribute('aria-description')).toContain('82% left');
     expect(meter).toHaveTextContent('22%');
     const tip = meter.getAttribute('aria-description')!;
     expect(tip.indexOf('Weekly')).toBeLessThan(tip.indexOf('5-hour'));

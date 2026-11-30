@@ -32,6 +32,10 @@ export function useActionsOr(): Actions | null {
   return useContext(IdxContext)?.actions ?? null;
 }
 export const useClient = (): HostClient => useCtx().client;
+/** ticket 1497: the host client, or null outside an IdxProvider (same idea as useActionsOr). */
+export function useClientOr(): HostClient | null {
+  return useContext(IdxContext)?.client ?? null;
+}
 export const useIdxStore = (): IdxStore => useCtx().store;
 const noSubscribe = (): (() => void) => () => undefined;
 /** ticket 155: a store read that yields `fallback` outside an IdxProvider (leaf rows rendered on their own). */

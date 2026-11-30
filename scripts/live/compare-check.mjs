@@ -12,10 +12,11 @@
 //   - the dialog opens from ⌘K "Try several ways" and, after Start, the try page has one column per run and never says "Not reported".
 // Not run in CI (needs a Mac with Electron). Pictures go to outDir.
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hostRpc, launch, log, rendererFor, results, skipIntro, until, livePorts } from './lib.mjs';
+import { protocolModule } from './protocol-import.mjs';
+import { ROOT, hostRpc, launch, log, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? join(tmpdir(), 'idx-compare-shots');
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-compare-scratch-')));
@@ -25,6 +26,7 @@ const { check, list } = results();
 const LAB = 'chats.try-n-ways';
 const GENV = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' };
 const git = (cwd, args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', '-C', cwd, ...args], { env: GENV, encoding: 'utf8' });
+const { WORKTREE_TASK } = await protocolModule('config-worktree');
 let run;
 
 try {
@@ -52,8 +54,14 @@ try {
   writeFileSync(join(r.lanes[1].worktree, 'new.txt'), 'precious\n');
   const tests = await host.call('compare.runTests', { id: r.id, n: 1 });
   check('Run tests runs the command in that copy and reports passed', tests.lanes[0].tests.state === 'passed', tests.lanes[0].tests);
+  // IDX-1433 (IDX-1286, #1274): Keep brings the chosen copy into the project folder with a merge, and refuses on a protected branch (main) with every copy left as it was.
+  // So the check first proves that refusal, then moves the project to a work branch (the folder stays untouched: nothing was merged) and keeps for real.
+  const refused = await host.call('compare.keep', { id: r.id, n: 1 }).then(() => null, (e) => String(e?.message ?? e));
+  check('keep on a protected branch (main) is refused in words and leaves every copy', refused !== null && refused.includes(WORKTREE_TASK.bring.protectedTarget('main')) && r.lanes.every((l) => existsSync(l.worktree)), refused);
+  git(proj, ['switch', '-q', '-c', 'work']);
   const kept = await host.call('compare.keep', { id: r.id, n: 1 });
-  check('keep one: the others are put away (archived chats), the kept run stays', kept.keptLane === 1 && kept.lanes.map((l) => l.state).join() === 'kept,archived,archived', kept.lanes.map((l) => l.state));
+  // IDX-1433 (IDX-1286, #1274): the other runs are stopped and their copies removed (state `discarded`, branches kept), not archived chats.
+  check('keep one: the others are stopped and their copies removed, the kept run stays', kept.keptLane === 1 && kept.lanes.map((l) => l.state).join() === 'kept,discarded,discarded', kept.lanes.map((l) => l.state));
   const gone = await host.call('compare.discard', { id: r.id, n: 2 });
   check('discard a copy: worktree removed, unsaved work saved on its branch, branch kept', !existsSync(r.lanes[1].worktree) && git(proj, ['show', `${r.lanes[1].branch}:new.txt`]) === 'precious\n' && gone.lanes[1].state === 'discarded', null);
 
@@ -64,7 +72,11 @@ try {
   await run.close(); run = undefined;
 
   // ---------- the window: ⌘K command and the dialog ----------
-  run = await launch(DIR, PORTS);
+  // IDX-1433: the window's Start button waits on the Claude readiness notice (IDX-1436: no Claude on this Mac = held with a Sign in / install path), so give the presence probe a fake `claude`; the lanes still run on the fake driver.
+  mkdirSync(join(DIR, 'bin'), { recursive: true });
+  writeFileSync(join(DIR, 'bin', 'claude'), `#!${process.execPath}\n${readFileSync(join(ROOT, 'scripts/live/fake-claude-sdk.mjs'), 'utf8').replace(/^#!.*\n/, '')}`);
+  chmodSync(join(DIR, 'bin', 'claude'), 0o755);
+  run = await launch(DIR, PORTS, { IDX_CLAUDE_PATH: join(DIR, 'bin', 'claude') });
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`);
   const C = await rendererFor(PORTS, first.id);
@@ -72,17 +84,30 @@ try {
   await skipIntro(C);
   await C.eval(`window.__idxTest.actions.openProject?.(${JSON.stringify(project.id)})`).catch(() => undefined);
   await C.eval(`window.__idxTest.actions.setPaletteOpen(true)`);
+  // IDX-1538: the palette opens on a short start; the command shows once its name is typed.
+  await sleep(300);
+  await C.send('Input.insertText', { text: 'Try several ways' });
   const inPalette = await until('Try several ways is listed', () => C.eval(`document.body.innerText.includes('Try several ways') ? true : null`), 4000).catch(() => false);
   check('⌘K lists "Try several ways" while a project is in front', inPalette === true, null);
-  await C.eval(`document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape'}))`);
   if (inPalette) {
-    await C.eval(`window.__idxTest.actions.setPaletteOpen(true)`);
-    await C.send('Input.insertText', { text: 'Try several ways' });
+    // IDX-1538: the typed name is still in the box and the command is the first row, so Enter runs it.
     await until('filter applied', () => C.eval(`document.body.innerText.includes('Try several ways') ? true : null`), 4000);
     await C.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
     await until('dialog', () => C.eval(`!!document.querySelector('[data-compare-task]')`), 10000)
       .then(async () => {
         check('the dialog opens with the task and the usage line', await C.eval(`!!document.querySelector('[data-compare-task]') && /Uses about \\d+×/.test(document.body.innerText)`), null);
+        // IDX-1433: the dialog's Start stays off until the task is written (the old dialog started with the seeded one); type it like a person.
+        // The default runs are one per agent the host lists; the scratch host has no Codex or Cursor driver ("No driver registered for codex sessions"). Drop Codex and point the
+        // Cursor run at Claude's first model through the row's own model menu, so two Claude runs start.
+        await C.eval(`(() => { const rows = [...document.querySelectorAll('[role=dialog] [data-compare-agent]')]; const codex = rows.find((b) => /Codex/.test(b.getAttribute('aria-label') || '')); codex?.parentElement?.querySelector('button[aria-label="Remove"]')?.click(); })()`);
+        await sleep(300);
+        await C.eval(`[...document.querySelectorAll('[role=dialog] [data-compare-agent]')].find((b) => /Cursor/.test(b.getAttribute('aria-label') || ''))?.click()`);
+        await until('model menu', () => C.eval(`!!document.querySelector('[role=menu] [role^=menuitem]')`), 4000);
+        await C.eval(`document.querySelector('[role=menu] [role^=menuitem]')?.click()`);
+        await sleep(400);
+        await C.eval(`document.querySelector('[data-compare-task]')?.focus()`);
+        await C.send('Input.insertText', { text: 'Add a flag to the CLI' });
+        await until('Start is on', () => C.eval(`[...document.querySelectorAll('button[type=submit]')].some((b) => /^Start \\d+ runs$/.test((b.innerText || '').trim()) && !b.disabled)`), 4000);
         await C.eval(`[...document.querySelectorAll('button[type=submit]')].find((b) => /^Start \\d+ runs$/.test((b.innerText || '').trim()))?.click()`);
         await until('columns', () => C.eval(`document.querySelectorAll('[data-try-lane]').length >= 2`), 10000);
         check('the try page has one column per run and never says Not reported', await C.eval(`document.querySelectorAll('[data-try-lane]').length >= 2 && !document.body.innerText.includes('Not reported')`), null);

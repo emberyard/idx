@@ -8,6 +8,7 @@ import { copyText } from '../lib/clipboard';
 import { ProjectMenu, useDraftBranch } from '../newchat/InRow';
 import { useProjectCardsSync } from '../projects/cards';
 import { PlaceIcon } from '../shell/PlaceIcon';
+import { useHeaderCrumb } from '../shell/headerCrumb';
 import { useClient, useIdx } from '../store/context';
 import { homeTargetProject, isQuickChat, projectLabel } from '../store/selectors';
 import { Button, DropdownMenu, Truncate, toast } from '../ui';
@@ -99,10 +100,14 @@ function StartedStrip({ sessionId }: { sessionId: string }) {
   });
   const badge = useBranchBadge(sessionId);
   const card = useIdx((st) => (project ? st.projectCards[project.id] : undefined));
+  const crumb = useHeaderCrumb();
   if (!project) return null;
   const place = isQuickChat(project) ? PROJECTS_PAGE.noProject : projectLabel(project);
   const branchName = badge?.branch ?? null;
   const ownCopy = branchName ? isOwnCopyBranch({ copy: badge?.copy ?? false, branch: branchName }) : false;
+  // The header already names this chat's project (its crumb opens the project switcher) and a started chat cannot move, so the strip
+  // would only repeat it. The branch name is in the chat's ⋯ menu. A chat on its own copy keeps the strip: Bring in lives in its branch menu.
+  if (crumb?.id === project.id && !ownCopy) return null;
   const projectBranch = card?.git && card.branch ? shortBranch(card.branch) : null;
   const visible = ownCopy ? projectBranch : (branchName && !ownCopy ? shortBranch(branchName) : projectBranch);
   const showBranch = card?.git === true && visible !== null;

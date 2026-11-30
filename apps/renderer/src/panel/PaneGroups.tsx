@@ -1,4 +1,4 @@
-import { ACTION_COPY, PANEL_MENU, PANES } from '#config';
+import { ACTION_COPY, keysFor, PANEL_MENU, PANES } from '#config';
 import { Bot, FileDiff, FileText, FolderTree, Globe, ListChecks, type LucideIcon, Maximize2, Minimize2, PanelRight, PictureInPicture2, SquareTerminal, X } from 'lucide-react';
 import { Fragment, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, useCallback, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
@@ -83,18 +83,26 @@ function Divider({ axis, label, ids, onCommit, onReset }: {
   );
 }
 
-/** The group's header: its kind (icon and name, quiet), then the view's own tabs, then enlarge and close. 40 px. */
-function GroupHeader({ kind, enlarged, onEnlarge, onClose, onSlot, children }: {
-  kind: PanelTab; enlarged: boolean; onEnlarge(): void; onClose(): void; onSlot(el: HTMLElement | null): void; children?: ReactNode;
+/**
+ * Expand: the panel covers the chat (the sidebar stays); the same button, Esc and ⌘⇧J bring the split back at its old width. One state per window
+ * (`panelMaximized`). `blocked` is the reason it can change nothing here (a narrow window, chats side by side): the button stays, dimmed, and says so.
+ */
+export interface PanelExpand { expanded: boolean; blocked: string | null; toggle(): void }
+
+/** The group's header: its kind (icon and name, quiet), then the view's own tabs, then expand and close. 40 px. */
+function GroupHeader({ kind, expand, onClose, onSlot, children }: {
+  kind: PanelTab; expand: PanelExpand; onClose(): void; onSlot(el: HTMLElement | null): void; children?: ReactNode;
 }) {
   const Icon = KIND_ICON[kind];
   const name = PANEL_MENU.tabLabel[kind];
   const popOut = usePanelPopOut((s) => s.byTab[kind]);
   const [menu, setMenu] = useState(false);
   const anchor = useRef<HTMLDivElement>(null);
+  const expanded = expand.expanded && !expand.blocked;
+  const keys = expand.blocked ? undefined : keysFor('panel.maximize');
   const entries: MenuEntry[] = menu ? menuModel([
     ...(popOut ? [{ kind: 'item', id: 'pop-out', label: ACTION_COPY.popOut, icon: PictureInPicture2, description: PANEL_MENU.popOutWhat[kind], onSelect: () => popOut() } satisfies MenuEntry] : []),
-    { kind: 'item', id: 'enlarge', label: enlarged ? PANES.copy.shrink : PANES.copy.enlarge, icon: enlarged ? Minimize2 : Maximize2, onSelect: onEnlarge },
+    { kind: 'item', id: 'expand', label: expanded ? PANES.copy.restore : PANES.copy.expand, icon: expanded ? Minimize2 : Maximize2, disabled: !!expand.blocked, ...(expand.blocked ? { tooltip: expand.blocked } : {}), ...(keys ? { keys } : {}), onSelect: expand.toggle },
     { kind: 'item', id: 'close', label: PANES.copy.close(name), icon: X, onSelect: onClose },
   ]) : [];
   return (
@@ -107,8 +115,8 @@ function GroupHeader({ kind, enlarged, onEnlarge, onClose, onSlot, children }: {
       <div ref={onSlot} data-group-tabs className="flex h-full min-w-0 flex-1 items-center gap-1" />
       {children}
       <div className="flex shrink-0 items-center gap-0.5">
-        <Tooltip label={enlarged ? PANES.copy.shrink : PANES.copy.enlarge}>
-          <IconButton label={enlarged ? PANES.copy.shrink : PANES.copy.enlarge} size="sm" variant="quiet" data-group-enlarge={kind} aria-pressed={enlarged} onClick={onEnlarge}>{enlarged ? <Minimize2 /> : <Maximize2 />}</IconButton>
+        <Tooltip label={expand.blocked ?? (expanded ? PANES.copy.restoreHint : PANES.copy.expandHint)} {...(keys ? { keys } : {})}>
+          <IconButton label={expanded ? PANES.copy.restore : PANES.copy.expand} size="sm" variant="quiet" data-panel-expand={kind} aria-pressed={expanded} disabled={!!expand.blocked} onClick={expand.toggle}>{expanded ? <Minimize2 /> : <Maximize2 />}</IconButton>
         </Tooltip>
         <Tooltip label={PANES.copy.close(name)}>
           <IconButton label={PANES.copy.close(name)} size="sm" variant="quiet" data-group-close={kind} data-pane-close={kind} onClick={onClose}><X /></IconButton>
@@ -120,15 +128,15 @@ function GroupHeader({ kind, enlarged, onEnlarge, onClose, onSlot, children }: {
 }
 
 /** One group: header and body, with the context its view draws its tabs through. */
-function Group({ kind, view, enlarged, onEnlarge, onClose, style, idBase }: {
-  kind: GroupKind; view: ReactNode; enlarged: boolean; onEnlarge(): void; onClose(): void; style: React.CSSProperties; idBase: string;
+function Group({ kind, view, expand, onClose, style, idBase }: {
+  kind: GroupKind; view: ReactNode; expand: PanelExpand; onClose(): void; style: React.CSSProperties; idBase: string;
 }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const value = useMemo(() => ({ kind, slot, closeGroup: onClose }), [kind, slot, onClose]);
   return (
     <GroupContext.Provider value={value}>
       <section data-pane={kind} data-stack-id={kind} aria-label={PANEL_MENU.tabLabel[kind]} style={style} className="flex min-h-40 min-w-60 flex-col">
-        <GroupHeader kind={kind} enlarged={enlarged} onEnlarge={onEnlarge} onClose={onClose} onSlot={setSlot} />
+        <GroupHeader kind={kind} expand={expand} onClose={onClose} onSlot={setSlot} />
         <div id={`${idBase}-panel-${kind}`} data-pane-body className="flex min-h-0 flex-1 flex-col">{view}</div>
       </section>
     </GroupContext.Provider>
@@ -136,12 +144,11 @@ function Group({ kind, view, enlarged, onEnlarge, onClose, style, idBase }: {
 }
 
 /** The tiles: rows of groups by the plan for how many are open and how wide the area is. Sizes are weights kept per chat. */
-export function PaneTiles({ kinds, width, chatKey, views, enlarged, setEnlarged, closeGroup, idBase }: {
+export function PaneTiles({ kinds, width, chatKey, views, expand, closeGroup, idBase }: {
   kinds: readonly GroupKind[]; width: number; chatKey: string | null; views: Partial<Record<PanelTab, ReactNode>>;
-  enlarged: GroupKind | null; setEnlarged(k: GroupKind | null): void; closeGroup(k: GroupKind): void; idBase: string;
+  expand: PanelExpand; closeGroup(k: GroupKind): void; idBase: string;
 }) {
-  const shownKinds = enlarged && kinds.includes(enlarged) ? [enlarged] : kinds;
-  const plan = useMemo(() => planTiles(shownKinds, width), [shownKinds.join(','), width]); // eslint-disable-line react-hooks/exhaustive-deps
+  const plan = useMemo(() => planTiles(kinds, width), [kinds.join(','), width]); // eslint-disable-line react-hooks/exhaustive-deps
   const saved = usePaneStore((s) => (chatKey ? s.sizes[chatKey]?.weights : undefined));
   if (!plan) return null;
   const resolved: Resolved = resolveWeights(plan, saved);
@@ -155,8 +162,7 @@ export function PaneTiles({ kinds, width, chatKey, views, enlarged, setEnlarged,
           <div data-pane-row={ri} className="flex min-h-40 min-w-0" style={{ flex: `${row.weight} 1 0%` }}>
             {row.cells.map((cell, ci) => (
               <Fragment key={cell.kind}>
-                <Group kind={cell.kind} view={views[cell.kind] ?? null} enlarged={enlarged === cell.kind} idBase={idBase}
-                  onEnlarge={() => setEnlarged(enlarged === cell.kind ? null : cell.kind)} onClose={() => closeGroup(cell.kind)}
+                <Group kind={cell.kind} view={views[cell.kind] ?? null} expand={expand} idBase={idBase} onClose={() => closeGroup(cell.kind)}
                   style={{ flex: `${cell.weight} 1 0%` }} />
                 {ci < row.cells.length - 1 ? (
                   <Divider axis="x" label={PANES.copy.divider(name(cell.kind), name(row.cells[ci + 1]!.kind))} ids={[cell.key, row.cells[ci + 1]!.key]}

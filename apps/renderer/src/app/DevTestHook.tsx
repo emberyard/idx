@@ -23,7 +23,7 @@ export function DevTestHook() {
     if (!productName().endsWith(' Dev')) return undefined;
     const w = window as { __idxTest?: unknown; __idxTerm?: unknown };
     w.__idxTest = {
-      getState: store.getState, setState: store.setState, actions, prefs: usePrefs, accountMeta: useAccountMeta,
+      getState: store.getState, setState: store.setState, subscribe: store.subscribe, actions, prefs: usePrefs, accountMeta: useAccountMeta,
       bgAgents: { open: (id: string) => useBgAgentsView.getState().open(id) },
       learn: useLearn,
       /** ticket 1350 live:states: the window's host client, so a check can hold or fail chosen calls (a list loading, a list that failed). */

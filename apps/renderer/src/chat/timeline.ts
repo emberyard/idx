@@ -1,7 +1,8 @@
-import { AGENT_ACTIVITY, APPROVALS, CHAT_LINKS, COMPACT_ROW, INTERRUPT, LIMIT_CONTINUE_COPY, MODELS, TRANSCRIPT_REPAIR } from '#config';
+import { AGENT_ACTIVITY, APPROVALS, CHAT_LINKS, CLI_MARKUP, COMPACT_ROW, INTERRUPT, LIMIT_CONTINUE_COPY, MODELS, TRANSCRIPT_REPAIR } from '#config';
 import { isRunningWork } from './runningWork';
 import { formatTokens } from '../lib/format';
 import { isHookBlockNotice, sameBlock } from './hookBlock';
+import { isGroupableEnd } from './taskEnds';
 import { classifyUserText } from '@idx/protocol/cli-markup';
 import { overExpectation, parseExpectation } from '@idx/protocol/measured';
 import type { Usage } from './usage';
@@ -83,6 +84,9 @@ const isPrompt = (m: Message) => m.role === 'user' && !m.parts.some((p) => p.typ
 /** Task and context rows carry state, not transcript content. */
 const isMeta = (m: Message) => m.parts.length > 0 && m.parts.every((p) => p.type === 'task' || p.type === 'context');
 /** A turn summary (worked / usage / files changed) closes its turn: what follows without a prompt is a new turn. */
+/** ticket 1495: a typed prompt (not a slash command) whose turn holds no reply or step yet. */
+const unanswered = (g: Group): boolean => g.prompt !== null && !promptText(g.prompt).startsWith('/') && !g.msgs.some((m) => m.role === 'assistant' || m.role === 'tool');
+const promptText = (m: Message): string => m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('').trim();
 const closesTurn = (m: Message) => m.role === 'system' && m.parts.some((p) => p.type === 'worked' || p.type === 'usage' || p.type === 'files_changed');
 const isAgentCall = (p: Part, side: Side) => p.type === 'tool_use'
   && ((AGENT_ACTIVITY.subagentTools as readonly string[]).includes(p.name) || side.tasks.get(p.id)?.taskType === 'local_agent');
@@ -555,6 +559,11 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
       rememberClosed(m);
       g = { prompt: m, startedAt: m.ts, msgs: [], closed: false };
       groups.push(g);
+    } else if (g && g.closed && !isMeta(m) && unanswered(g)) {
+      // ticket 1495: the person's prompt closed before any reply (an earlier turn's summary landed after it was sent), so this reply is
+      // its answer, not a turn the agent began on its own ("Continued on its own" under a message the owner had just sent).
+      g.msgs.push(m);
+      g.closed = closesTurn(m);
     } else if (!g || (g.closed && !isMeta(m))) {
       // A reply after a finished turn with no prompt of its own: Claude went on by itself (a background task finished).
       rememberClosed(m);
@@ -581,9 +590,11 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
   foldCompactions(out);
   foldAgentReplies(out);
   foldHookNotices(out);
+  foldTaskEnds(out);
   foldRepeatedBlocks(out);
   foldRepeatedBypass(out);
   dropRepeatedStops(out);
+  foldModelCommands(out);
   markRepeatedModels(out);
   if (divider && dividerAt === null) out.push(divider);
   // The replay stopped the CLI before it answered: prompts at the end of a repaired chat with no reply say so (they are not waiting).
@@ -809,6 +820,29 @@ function foldHookNotices(items: TimelineItem[]): void {
   }
 }
 
+/**
+ * ticket 1495: background tasks that end together are one row. A restart stops every worker at once and each one wrote its own
+ * "Background task stopped" line (7 rows, some open, some folded, each with a done tick). A run of two or more task-end
+ * status lines becomes one notice with `group`; a written reply keeps its own row.
+ */
+const isTaskEnd = (i: TimelineItem): i is Extract<TimelineItem, { kind: 'notice' }> => i.kind === 'notice' && !i.group && isGroupableEnd(i.part);
+const taskEndCache = new WeakMap<NoticePart, { parts: NoticePart[]; item: TimelineItem }>();
+function foldTaskEnds(items: TimelineItem[]): void {
+  for (let i = 0; i < items.length; i++) {
+    const first = items[i]!;
+    if (!isTaskEnd(first)) continue;
+    let j = i + 1;
+    while (j < items.length && isTaskEnd(items[j]!)) j++;
+    if (j - i < 2) continue;
+    const parts = items.slice(i, j).map((x) => (x as Extract<TimelineItem, { kind: 'notice' }>).part);
+    const hit = taskEndCache.get(first.part);
+    const item = hit && hit.parts.length === parts.length && hit.parts.every((p, k) => p === parts[k])
+      ? hit.item : { kind: 'notice' as const, id: first.id, part: first.part, group: parts };
+    taskEndCache.set(first.part, { parts, item });
+    items.splice(i, j - i, item);
+  }
+}
+
 /** ticket 313: the same hook refusing the same call three times in a row is one row that says "3 times". */
 const blockCache = new WeakMap<NoticePart, { n: number; last: NoticePart; item: TimelineItem }>();
 function foldRepeatedBlocks(items: TimelineItem[]): void {
@@ -845,6 +879,29 @@ function foldRepeatedBypass(items: TimelineItem[]): void {
   }
 }
 
+/**
+ * ticket 1495: `/model fable` typed in the chat is ONE quiet line. The bubble, the CLI's own "Set model to `fable (…)`" and the app's
+ * "Model changed to Fable 5.2 · Account" said the same thing three times. The app's line stays (it names the account); without it, the
+ * CLI's line. A /model the CLI did not answer keeps its bubble.
+ */
+function foldModelCommands(items: TimelineItem[]): void {
+  for (let i = 0; i < items.length; i++) {
+    const u = items[i]!;
+    if (u.kind !== 'user' || u.queued || u.images.length > 0 || !CLI_MARKUP.modelCommand.test(u.text.trim())) continue;
+    let out = -1;
+    let sw = -1;
+    for (let j = i + 1; j < items.length && items[j]!.kind !== 'user'; j++) {
+      const it = items[j]!;
+      if (it.kind !== 'notice' || it.group) continue;
+      if (out < 0 && CLI_MARKUP.modelOutput.test(it.part.title)) out = j;
+      else if (sw < 0 && it.part.title.startsWith(SWITCH_HEAD)) sw = j;
+    }
+    if (out < 0) continue;
+    for (const k of (sw >= 0 ? [out, i] : [i]).sort((a, b) => b - a)) items.splice(k, 1);
+    i -= 1;
+  }
+}
+
 /** ticket 221: the app's own "Stopped by you" and the CLI's note for the same stop (after a read-back) are one row, not two. */
 function dropRepeatedStops(items: TimelineItem[]): void {
   for (let i = items.length - 1; i > 0; i--) {
@@ -861,12 +918,17 @@ export function chatTasks(messages: readonly Message[]): TaskPart[] {
 }
 
 type ContextPart = Extract<Part, { type: 'context' }>;
-const contextHit = new WeakMap<Message, { len: number; prev: Message | undefined; last: Message; ctx: ContextPart | null }>();
+interface ContextRead { ctx: ContextPart | null; updating: boolean }
+const contextHit = new WeakMap<Message, { len: number; prev: Message | undefined; last: Message; read: ContextRead }>();
 const usableContext = (p: Part): p is ContextPart => p.type === 'context' && Number.isFinite(p.usedTokens) && Number.isFinite(p.maxTokens) && Number.isFinite(p.percentage);
-const hasContext = (m: Message | undefined): boolean => !!m && m.parts.some(usableContext);
+const isCompactNotice = (p: Part): boolean => p.type === 'notice' && p.kind === 'compact';
+const hasContext = (m: Message | undefined): boolean => !!m && m.parts.some((p) => usableContext(p) || isCompactNotice(p));
 
-/** ticket 62: the newest context-window reading, if any. */
-export function latestContext(messages: readonly Message[]): ContextPart | null {
+/**
+ * The one reading of how full the window is. A reading older than the newest compaction describes a window that no longer exists, so it is
+ * dropped: `ctx` is null and `updating` is true until the CLI reports a reading after the compaction. Never the old figure, never 0.
+ */
+function contextRead(messages: readonly Message[]): ContextRead {
   const head = messages[0];
   const last = messages[messages.length - 1];
   const len = messages.length;
@@ -874,17 +936,29 @@ export function latestContext(messages: readonly Message[]): ContextPart | null 
   const hit = head ? contextHit.get(head) : undefined;
   // A streamed token replaces the last message. A context reading arrives on its own row.
   if (head && hit && last && hit.len === len && prev === hit.prev && (hit.last === last || (!hasContext(hit.last) && !hasContext(last)))) {
-    if (hit.last !== last) contextHit.set(head, { len, prev, last, ctx: hit.ctx });
-    return hit.ctx;
+    if (hit.last !== last) contextHit.set(head, { len, prev, last, read: hit.read });
+    return hit.read;
   }
-  let ctx: ContextPart | null = null;
+  let read: ContextRead = { ctx: null, updating: false };
   for (let i = messages.length - 1; i >= 0; i--) {
+    const parts = messages[i]?.parts ?? [];
     // ticket 80: a reading without usable numbers is skipped (the meter shows the previous one).
-    const c = messages[i]?.parts.find(usableContext);
-    if (c) { ctx = c; break; }
+    const c = parts.find(usableContext);
+    if (c) { read = { ctx: c, updating: false }; break; }
+    if (parts.some(isCompactNotice)) { read = { ctx: null, updating: true }; break; }
   }
-  if (head && last) contextHit.set(head, { len, prev, last, ctx });
-  return ctx;
+  if (head && last) contextHit.set(head, { len, prev, last, read });
+  return read;
+}
+
+/** ticket 62: the newest context-window reading, if any. Null right after a compaction, until the CLI reports again. */
+export function latestContext(messages: readonly Message[]): ContextPart | null {
+  return contextRead(messages).ctx;
+}
+
+/** True from a compaction until the first reading after it: every place says "updating" instead of a number. */
+export function contextUpdating(messages: readonly Message[]): boolean {
+  return contextRead(messages).updating;
 }
 
 const limitHit = new WeakMap<Message, { len: number; prev: Message | undefined; last: Message; notice: NoticePart | null }>();

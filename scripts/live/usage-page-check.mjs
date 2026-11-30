@@ -12,7 +12,7 @@ import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { hostRpc, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
-import { USAGE_ABSENT } from '../../packages/protocol/src/config.ts';
+import { USAGE_ACTIVITY } from '../../packages/protocol/src/config.ts';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-usagepage-'));
 mkdirSync(OUT, { recursive: true });
@@ -45,15 +45,17 @@ try {
     await C.eval(`(() => { const z = window.__idxTest.accountMeta; const now = Date.now(); z.setState((s) => ({ usage: { ...s.usage, ${JSON.stringify(grok.id)}: { accountId: ${JSON.stringify(grok.id)}, updatedAt: now, windows: [{ id: 'weekly', percent: 79, resetsAt: now + 3 * 86400000 }], check: { at: now, source: 'sdk-usage', basis: 'measured', ok: true } } } })); })()`);
     await C.eval(`window.__idxTest.actions.openSettings('usage')`);
     const grokCard = await until('grok card', () => C.eval(`document.querySelector('[data-testid="activity-limit-card"][data-account="${grok.id}"]')?.innerText ?? ''`), 8000).catch(() => '');
-    check('Grok shows the weekly percent', /79%/.test(grokCard), grokCard);
+    check('Grok shows the weekly figure (21% left)', /21% left/.test(grokCard), grokCard);
     // IDX-955: a CLI with no plan window is named only after a read. The scratch host has no Gemini account (Antigravity is a plan-window CLI), so this is proved on DeepSeek when Gemini is absent. The line must name that CLI and must not say the check failed.
     const gem = accounts.find((a) => a.kind === 'gemini-default') ?? accounts.find((a) => a.kind === 'dsh-default');
     if (gem?.id) await C.eval(`(() => { const z = window.__idxTest.accountMeta; const now = Date.now(); z.setState((s) => ({ usage: { ...s.usage, ${JSON.stringify(gem.id)}: { accountId: ${JSON.stringify(gem.id)}, updatedAt: now, windows: [], check: { at: now, source: 'sdk-usage', basis: 'measured', ok: true } } } })); })()`);
     const nameRe = new RegExp(gem?.label ?? 'Gemini', 'i');
+    // IDX-1350 retired the per-card "No plan limit from this agent" suffix: one sentence names the CLIs (USAGE_ACTIVITY ... limits.noLimitOne / noLimitClis).
+    const noLimitWords = (n) => [USAGE_ACTIVITY.page.copy.limits.noLimitOne(n), USAGE_ACTIVITY.page.copy.limits.noLimitClis(n)];
     const card = await until('no-plan line', () => C.eval(`(() => { const bits = [...document.querySelectorAll('[data-testid="activity-no-plan"], [data-testid="activity-limit-card"]')].map((n) => n.innerText); return bits.find((t) => ${nameRe}.test(t)) ?? ''; })()`), 8000).catch(() => '');
-    check('a CLI with no plan window says No plan limit from this agent and its name (#755 dropped the command), never check failed', card.includes(USAGE_ABSENT.notReported) && nameRe.test(card) && !/check failed/i.test(card) && !/Could not check/.test(card), card || gem);
+    check('a CLI with no plan window is named in the one "does not report plan limits" sentence (IDX-1350), never check failed', noLimitWords(gem?.label ?? 'Gemini').some((w) => card.includes(w)) && nameRe.test(card) && !/check failed/i.test(card) && !/Could not check/.test(card), card || gem);
     const bar = await until('no plan limit line', () => C.eval(`(() => { const t = document.querySelector('[data-testid=activity-no-plan]')?.innerText ?? document.querySelector('[data-testid=thin-usage-bar]')?.innerText ?? ''; return ${nameRe}.test(t) ? t : ''; })()`), 8000).catch(() => '');
-    check('the bottom bar says No plan limit from this agent for that CLI and is not orange check failed', bar.includes(USAGE_ABSENT.notReported) && nameRe.test(bar) && !/check failed/i.test(bar), bar);
+    check('the no-plan line names that CLI and is not orange check failed', noLimitWords(gem?.label ?? 'Gemini').some((w) => bar.includes(w)) && nameRe.test(bar) && !/check failed/i.test(bar), bar);
     const claude = accounts.find((a) => a.kind === 'claude-default');
     if (claude) {
       await C.eval(`(() => { const z = window.__idxTest.accountMeta; const now = Date.now(); z.setState((s) => ({ usage: { ...s.usage, ${JSON.stringify(claude.id)}: { accountId: ${JSON.stringify(claude.id)}, updatedAt: now, windows: [{ id: 'seven_day', percent: 12, resetsAt: now + 3 * 86400000 }], check: { at: now, source: 'sdk-usage', basis: 'measured', ok: true } } } })); })()`);
