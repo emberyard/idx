@@ -11036,6 +11036,8 @@ export const INTERRUPT = {
     /** IDX-665: the confirm when messages are queued: Stop stops for real, so they come back to the box instead of running. */
     titleQueued: (n: number) => (n === 1 ? 'Stop this reply? Your queued message comes back to the box.' : `Stop this reply? Your ${n} queued messages come back to the box.`),
     stop: 'Stop', keepGoing: 'Keep going',
+    /** IDX-1550: Esc on a running reply with nothing queued and "Stop with a single Esc" off used to do nothing at all; this one quiet line says what to press. */
+    escNoStop: 'Esc does not stop a reply. Press ⌘. or Stop.',
     stoppedRow: 'Stopped by you', stoppedDetail: 'Everything done so far is kept above.',
     /** IDX-665: Esc sent the queued messages as one (the turn was redirected, not stopped). */
     sentQueued: (n: number) => (n === 1 ? 'Sent your queued message now' : `Sent your ${n} queued messages now, as one`),
