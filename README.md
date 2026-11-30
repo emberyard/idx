@@ -122,6 +122,6 @@ project follows the [Contributor Covenant](CODE_OF_CONDUCT.md).
 
 ## Licence
 
-[MIT](LICENSE). Copyright © 2026 Rahul Soni. Third-party packages bundled in the app and their licences are listed in
+[MIT](LICENSE). Copyright © 2026 Rahul Soni. All earlier versions in this repository's history are also available under the MIT licence. Third-party packages bundled in the app and their licences are listed in
 the app under Settings ▸ About ▸ Third-party notices. Claude, Gemini, Antigravity, Grok, Cursor, Codex, Kimi, OpenCode
 and DeepSeek are trademarks of their owners; IDX is an independent project and is not endorsed by any of them.
