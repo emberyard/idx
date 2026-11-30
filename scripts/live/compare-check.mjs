@@ -84,12 +84,13 @@ try {
   await skipIntro(C);
   await C.eval(`window.__idxTest.actions.openProject?.(${JSON.stringify(project.id)})`).catch(() => undefined);
   await C.eval(`window.__idxTest.actions.setPaletteOpen(true)`);
+  // IDX-1538: the palette opens on a short start; the command shows once its name is typed.
+  await sleep(300);
+  await C.send('Input.insertText', { text: 'Try several ways' });
   const inPalette = await until('Try several ways is listed', () => C.eval(`document.body.innerText.includes('Try several ways') ? true : null`), 4000).catch(() => false);
   check('⌘K lists "Try several ways" while a project is in front', inPalette === true, null);
-  await C.eval(`document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape'}))`);
   if (inPalette) {
-    await C.eval(`window.__idxTest.actions.setPaletteOpen(true)`);
-    await C.send('Input.insertText', { text: 'Try several ways' });
+    // IDX-1538: the typed name is still in the box and the command is the first row, so Enter runs it.
     await until('filter applied', () => C.eval(`document.body.innerText.includes('Try several ways') ? true : null`), 4000);
     await C.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
     await until('dialog', () => C.eval(`!!document.querySelector('[data-compare-task]')`), 10000)
