@@ -1471,7 +1471,7 @@ export type PhoneAccessDefault = (typeof PHONE_ACCESS.defaults)[number];
 
 /**
  * IDX-624: the phone remote. The host serves a small web app for a paired phone and passes an allow-listed subset of its own
- * RPC to it. Off by default. It listens on 127.0.0.1 (reached through Tailscale Serve, which adds HTTPS and limits it to the
+ * RPC to it. On by default for the Mac app (a Mac with its desktop open, `phoneOnByDefault` in start-host.ts); off for a headless host, another platform and tests. It listens on 127.0.0.1 (reached through Tailscale Serve, which adds HTTPS and limits it to the
  * user's own devices); only the explicit "Home Wi-Fi" switch makes it listen on every network (0.0.0.0). Every request needs a
  * paired device's token, except the pairing page and the pairing exchange itself (rate-limited, one-time codes).
  */
