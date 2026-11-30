@@ -3,13 +3,15 @@ import { useSessionActions } from '../store/sessionActions';
 import { useIdxStore } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
 import { usePrefs } from '../theme/prefs';
+import { toast } from '../ui/Toast';
+import { INTERRUPT } from '#config';
 import { queuedMessages } from './stopState';
 
 /**
  * Ticket 1183: what Esc means on a running turn, restored from bb7052d80 (ticket 665, Rahul 27 Oct: queued messages go all at once).
  * Callers skip this while a layer is open (menu, popover, dialog, sheet, panel): that Esc only closes the layer.
  * - Messages queued: they are sent now as one message in place of the running turn (`takeQueued` then redirect). Not a stop.
- * - Nothing queued: nothing, unless Settings > "Stop with a single Esc" is on, in which case the turn stops at once.
+ * - Nothing queued: a one-line hint (ticket 1550), unless Settings > "Stop with a single Esc" is on, in which case the turn stops at once.
  * The Stop button, ⌘. and Ctrl+Enter are separate and are not this function.
  */
 export function useRequestStop(): (sessionId: string) => void {
@@ -22,7 +24,9 @@ export function useRequestStop(): (sessionId: string) => void {
       void sa.sendQueuedNow(sessionId);
       return;
     }
-    if (usePrefs.getState().stopWithSingleEsc) void sa.stopTurn(sessionId);
+    if (usePrefs.getState().stopWithSingleEsc) { void sa.stopTurn(sessionId); return; }
+    // ticket 1550: the key must never be silent. Say once (a repeat replaces the same line) what stops the reply.
+    toast({ title: INTERRUPT.copy.escNoStop, line: true, placement: 'bottom', sessionId, action: { label: INTERRUPT.copy.stop, onClick: () => void sa.stopTurn(sessionId) } });
   }, [store, sa]);
 }
 

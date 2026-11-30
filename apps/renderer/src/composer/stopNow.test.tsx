@@ -6,6 +6,8 @@ import { useGlobalShortcuts } from '../app/useGlobalShortcuts';
 import { usePrefs } from '../theme/prefs';
 import { useOverlayStore } from '../ui/overlay';
 import { Composer } from './Composer';
+import { useToasts } from '../ui/Toast';
+import { INTERRUPT } from '#config';
 
 // IDX-1183 (UX-29, UX-30): Esc only closes things; Stop stops at once. Real key events, no internals.
 const tool = makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'ls' } }] });
@@ -22,12 +24,34 @@ function Shell() { useGlobalShortcuts(); return <Composer />; }
 afterEach(() => { act(() => usePrefs.getState().update({ stopWithSingleEsc: false })); });
 
 describe('Esc only closes things', () => {
-  it('Esc on a running turn stops nothing and asks nothing (default)', async () => {
+  it('Esc on a running turn stops nothing and asks nothing (default), but says what to press (IDX-1550)', async () => {
+    act(() => useToasts.setState({ items: [] }));
     const { user, client } = renderWithIdx(<Composer />, { state: running([prompt, tool]) });
     await user.click(box());
     await user.keyboard('{Escape}{Escape}{Escape}');
     expect(takes(client.calls)).toHaveLength(0);
     expect(screen.queryByTestId('stop-confirm')).toBeNull();
+    const hints = useToasts.getState().items.filter((i) => i.title === INTERRUPT.copy.escNoStop);
+    expect(hints).toHaveLength(1);
+    act(() => hints[0]!.action!.onClick());
+    expect(takes(client.calls)[0]?.params).toEqual({ sessionId: 's1', then: 'stop' });
+  });
+  it('the single-Esc setting shows no hint: it stops', async () => {
+    act(() => useToasts.setState({ items: [] }));
+    act(() => usePrefs.getState().update({ stopWithSingleEsc: true }));
+    const { user } = renderWithIdx(<Composer />, { state: running([prompt, tool]) });
+    await user.click(box());
+    await user.keyboard('{Escape}');
+    expect(useToasts.getState().items.filter((i) => i.title === INTERRUPT.copy.escNoStop)).toHaveLength(0);
+  });
+  it('Esc while a layer is open shows no hint', async () => {
+    act(() => useToasts.setState({ items: [] }));
+    const { user } = renderWithIdx(<Composer />, { state: running([prompt, tool]) });
+    await user.click(box());
+    act(() => useOverlayStore.getState().push());
+    await user.keyboard('{Escape}');
+    act(() => useOverlayStore.getState().pop());
+    expect(useToasts.getState().items).toHaveLength(0);
   });
   it('Esc with no layer open sends every queued message together and does not stop', async () => {
     const { user, client } = renderWithIdx(<Composer />, { state: running([prompt, tool, queued('q1', 'first'), queued('q2', 'second')]) });
