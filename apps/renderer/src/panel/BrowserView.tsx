@@ -36,7 +36,7 @@ import { splitTabs, tabsToShow, useStripRoom } from '../ui/TabOverflow';
 import { matchShortcut, SHORTCUTS } from '../keys/shortcuts';
 import { BrowserTabPicker, TabIcon } from './BrowserTabPicker';
 import { PaneTab, PaneTabList } from '../ui/PaneTab';
-import { measureText, TAB, tabTextWidth, useTabFont, useTabWidths } from '../ui/tabFit';
+import { measureText, TAB, tabKeepsIcon, tabTextWidth, useTabFont, useTabWidths } from '../ui/tabFit';
 import { GroupTabs, useCloseGroupWhenEmpty, useGroup } from './GroupSlot';
 import { useBrowserLayout } from './browserLayout';
 import { type CloseMany, fileNameOf, folderOf, tabLabel, tabsToClose } from './browserTabs';
@@ -416,7 +416,7 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
                 api.moveTab(projectId, from.id, (liveReorder.moved() ? liveReorder.result() : null) ?? (sideOf(e) === 'before' ? { before: t.id } : { after: t.id }));
               }}
               className={TAB_DROP}
-              domId={`browser-tab-${t.id}`} tabId={t.id} selected={t.active} icon={<TabIcon tab={t} />} label={browserTabLabel(t)} onSelect={() => api.selectTab(projectId, t.id)}
+              domId={`browser-tab-${t.id}`} tabId={t.id} selected={t.active} icon={tabKeepsIcon(strip.room) ? <TabIcon tab={t} /> : null} label={browserTabLabel(t)} onSelect={() => api.selectTab(projectId, t.id)}
               // ticket 631, 1338: × on the tab in front; on the others only on hover / keyboard focus, over the tab's end (PaneTab).
               closeLabel={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())} closeKeys={keysFor('close.focused')} onClose={() => closeOne(t)} width={tabWidths?.[i]} />
           ))}
