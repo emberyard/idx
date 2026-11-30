@@ -26,10 +26,10 @@ describe('calmJobName: a plain name from the command, by rules', () => {
 describe('workModel: workers first, their jobs under them, everything ended in one list', () => {
   const tasks = [task({ taskId: 'w1', description: 'RELRUN30 full live run', startedAt: NOW - 1_800_000 }), task({ taskId: 'w2', description: 'REDFIX30 known red suites', startedAt: NOW - 1_700_000 })];
   const procs = [
-    proc({ pid: 1, program: 'node a.mjs', name: 'a', startedAt: NOW - 1_000_000 }),
-    proc({ pid: 2, program: 'node b.mjs', name: 'b', alive: false, startedAt: NOW - 900_000, endedAt: NOW - 800_000 }),
-    proc({ pid: 3, program: 'node c.mjs', name: 'c', startedAt: NOW - 3_000_000 }),
-    proc({ pid: 4, program: 'node a.mjs', name: 'a', alive: false, startedAt: NOW - 500_000, endedAt: NOW - 400_000 }),
+    proc({ pid: 1, program: 'node a.mjs', name: 'node a.mjs', startedAt: NOW - 1_000_000 }),
+    proc({ pid: 2, program: 'node b.mjs', name: 'node b.mjs', alive: false, startedAt: NOW - 900_000, endedAt: NOW - 800_000 }),
+    proc({ pid: 3, program: 'node c.mjs', name: 'node c.mjs', startedAt: NOW - 3_000_000 }),
+    proc({ pid: 4, program: 'node a.mjs', name: 'node a.mjs', alive: false, startedAt: NOW - 500_000, endedAt: NOW - 400_000 }),
   ];
   const m = workModel(tasks, procs, (t) => t.description, 0);
   it('lists the running workers newest first and puts a job under the newest worker that had started', () => {
@@ -42,6 +42,10 @@ describe('workModel: workers first, their jobs under them, everything ended in o
   });
   it('everything that ended is one list (once per name, newest first)', () => {
     expect(m.finished.map((j) => j.name)).toEqual(['a.mjs', 'b.mjs']);
+  });
+  it('a program the chat itself named keeps that name; only a raw command line gets a plain name', () => {
+    const k = workModel([], [proc({ pid: 9, program: 'node watch-ci.js --interval 30', name: 'ci-watch' }), proc({ pid: 10, program: 'node x.mjs 1', name: 'node x.mjs 1' })], (t) => t.description, 0);
+    expect([...k.other.map((j) => j.name)].sort()).toEqual(['ci-watch', 'x.mjs']);
   });
   it('a task with a parent keeps it', () => {
     const k = workModel([tasks[0]!, task({ taskId: 'j', taskType: 'local_bash', description: 'node z.mjs', parentTaskId: 'w1', startedAt: NOW - 100 })], [], (t) => t.description, 0);

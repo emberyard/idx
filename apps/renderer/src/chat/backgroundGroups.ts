@@ -121,7 +121,7 @@ export function workModel(tasks: readonly TaskPart[], procs: readonly ChatAgentP
       names.add(p.name);
     }
     items.push({
-      id: `proc:${p.pid}:${p.startedAt}`, kind: p.kind === 'agent' ? 'worker' : 'job', name: p.kind === 'agent' ? p.name : calmJobName(p.program || p.name), command: p.program || p.name,
+      id: `proc:${p.pid}:${p.startedAt}`, kind: p.kind === 'agent' ? 'worker' : 'job', name: p.kind === 'agent' || (p.name && p.name !== p.program) ? p.name : calmJobName(p.program || p.name), command: p.program || p.name,
       running: p.alive, startedAt: p.startedAt, endedAt: p.endedAt, line: p.alive ? p.statusLine : undefined, stop: p.alive ? { kind: 'proc', pid: p.pid } : undefined, proc: p,
     });
   }

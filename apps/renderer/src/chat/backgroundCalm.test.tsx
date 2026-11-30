@@ -34,6 +34,14 @@ describe('calm Background work', () => {
     expect(block.querySelector('[data-bg-workers]')).toHaveTextContent('RELRUN30 full live run');
   });
 
+  it('nothing opens by itself: showing the line and the list leaves Details closed until the line is pressed', () => {
+    const { store } = renderWithIdx(<Both />, { state: stateOf([task({ taskId: 'w' }), ...jobs(5)]) as never });
+    expect(store.getState().rightPanel.open).toBe(false);
+    expect(useBackgroundAsk.getState().openedByLine).toBe(false);
+    fireEvent.click(within(screen.getByTestId('thread-scroll')).getByRole('button'));
+    expect(store.getState().rightPanel.open).toBe(true);
+  });
+
   it('with 60 jobs, opening the list leaves the transcript block, its height and its scroll position unchanged', () => {
     const { store } = renderWithIdx(<Both />, { state: stateOf([task({ taskId: 'w' }), ...jobs(60)]) as never });
     const scroll = screen.getByTestId('thread-scroll');

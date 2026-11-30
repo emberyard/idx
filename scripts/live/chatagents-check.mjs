@@ -71,12 +71,14 @@ const shotAll = async (scene, sizes = SIZES) => {
     for (const t of ['dark', 'light']) { await theme(t); await sleep(400); await M.shot(join(OUT, `${scene}-${t}-${w}.png`)); }
   }
 };
-const facts = () => M.eval(`(() => {
+// ticket 1552: the list's folds close again when its rows change state; open them before every read.
+const openFolds = () => M.eval(`for (let i = 0; i < 4; i++) { const b = document.querySelector('[data-bg-region] button[aria-expanded=false]:not([data-chat-agent-log]):not([data-chat-agent-stop])'); if (!b) break; b.click(); } 0`);
+const facts = async () => { await openFolds(); return M.eval(`(() => {
   const txt = (e) => (e?.innerText ?? '').replace(/\\s+/g, ' ').trim();
   const rows = [...document.querySelectorAll('[data-bg-region] [data-chat-agent]')].map((r) => ({ pid: r.getAttribute('data-chat-agent'), state: r.getAttribute('data-chat-agent-state'), text: txt(r) }));
   const side = [...document.querySelectorAll('[data-chat-row]')].find((r) => /Lead: overnight lanes/.test(r.innerText));
   return { status: txt(document.querySelector('[data-info-status]')), count: txt(document.querySelector('[data-info-background]')), rows, strip: txt(document.querySelector('[data-bg-summary]')), side: side ? (side.getAttribute('aria-label') || '') + ' ' + txt(side) + ' ' + [...side.querySelectorAll('[aria-label],[title]')].map((e) => e.getAttribute('aria-label') || e.getAttribute('title')).join(' ') : null };
-})()`);
+})()`); };
 
 try {
   step('first launch');
@@ -126,7 +128,6 @@ try {
   // ticket 1552: the thread is one line; the rows live in the Details list: open Details at it, then every fold in it.
   await until('background block', () => M.eval(`!!document.querySelector('[data-bg-open]')`), 40000).catch(() => undefined);
   await M.eval(`document.querySelector('[data-bg-open]')?.click(); 0`);
-  const openFolds = () => M.eval(`for (let i = 0; i < 4; i++) { const b = document.querySelector('[data-bg-region] button[aria-expanded=false]:not([data-chat-agent-log]):not([data-chat-agent-stop])'); if (!b) break; b.click(); } 0`);
   await openFolds();
   if (BEFORE) await until('a host scan had time to run (pollMs)', async () => Date.now() - started.at >= 20000, 30000);
   else await until('agents listed with the newest status', async () => { const f = await facts(); return f.rows.length === 3 && f.rows.some((r) => /issues so far/.test(r.text)); }, 40000).catch(() => undefined);
@@ -186,7 +187,7 @@ try {
 
   if (!BEFORE) {
     step('stop the job');
-    const job = f2.rows.find((r) => /ci-watch/.test(r.text));
+    const job = f2.rows.find((r) => /ci-watch|watch-ci/.test(r.text));
     const jobPid = Number(job?.pid);
     await M.eval(`document.querySelector('[data-bg-region] [data-chat-agent="${jobPid}"] [data-chat-agent-stop]')?.click(); 0`);
     await sleep(500);
