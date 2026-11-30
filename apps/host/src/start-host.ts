@@ -740,7 +740,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   let sessionsRef: SessionService | null = null;
   let orchestrationRef: OrchestrationService | null = null; // IDX-729: built right after the session service (it needs it)
   // IDX-699: the host decides whether work runs; desktop main holds the power blocker.
-  const projectCards = new ProjectCardService({ db, now, log, projects });
+  // IDX-1555: a project worked in from a terminal is not Dormant: the cards read the Past chats index's per-folder times (one cached grouped read; built below).
+  let recallForCards: RecallService | null = null;
+  const projectCards = new ProjectCardService({ db, now, log, projects, outside: () => { const c = recallForCards?.counts(); return c?.known ? c.folders : null; } });
   // IDX-725: Found folders (Labs, ships Off). Constructing it reads nothing; a pass starts only when the renderer asks and the switch is not Off.
   // IDX-509: layered defaults; the pack header and the hand-off template read their text through it.
   const layered = new LayeredDefaultsService({ settings, labs });
@@ -1080,6 +1082,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     noteRead: (sessionId, line) => { sessions.notePastChatRead(sessionId, line); },
     nearestMessage: (sessionId, role, ts) => (db.prepare('SELECT id FROM messages WHERE session_id = ? AND role = ? ORDER BY abs(ts - ?) LIMIT 1').get(sessionId, role, ts) as { id: string } | undefined)?.id,
   });
+  recallForCards = recall;
   sessions.pastChatsOn = () => recall.toolsOn();
   sessions.pastChats = (sessionId) => recall.toolsFor(sessionId, () => { try { return sessions.get(sessionId).providerSessionId ?? undefined; } catch { return undefined; } });
   const outputs = new OutputsService({ db, dataDir: paths.root, now, log, folderOf: (id) => sessions.folderOf(id) });

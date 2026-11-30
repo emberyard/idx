@@ -262,3 +262,19 @@ describe('IDX-1405 chats under the other Claude accounts', () => {
     svc.stop();
   });
 });
+
+describe('IDX-1555 recall.counts', () => {
+  it('one grouped read of the index: chats and newest time per folder, own chats only, cached, and unknown while building or off', async () => {
+    const { svc } = await setup();
+    const c = svc.counts();
+    expect(c.known).toBe(true);
+    expect(c.folders.length).toBeGreaterThan(0);
+    for (const f of c.folders) { expect(f.chats).toBeGreaterThan(0); expect(f.folder).not.toBe(''); }
+    expect(c.folders.map((f) => f.folder).sort()).toEqual(svc.folders({ ownOnly: true }).map((f) => f.folder).filter(Boolean).sort());
+    expect(svc.counts()).toBe(c); // inside the cache window: the same answer, no second read
+    svc.stop();
+    const off = (await setup({ recallIndex: false })).svc;
+    expect(off.counts()).toEqual({ known: false, folders: [] });
+    off.stop();
+  });
+});

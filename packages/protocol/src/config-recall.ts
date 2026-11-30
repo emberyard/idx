@@ -112,6 +112,8 @@ export const RECALL = {
   recent: { defaultLimit: 50, maxLimit: 100 },
   /** IDX-1405: the By folder view: folders per page, and the newest chats shown under each folder. */
   folders: { defaultLimit: 20, maxLimit: 60, chatsEach: 3 },
+  /** IDX-1555: the per-folder counts are one grouped read of the index, kept this long in the host and asked for at most this often by a window. */
+  counts: { cacheMs: 30_000, windowMinMs: 20_000 },
 
   read: {
     /** Characters of messages one read returns (a chat cannot pull months of history into its context at once). */

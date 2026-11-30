@@ -776,6 +776,7 @@ export function registerCoreHandlers(
   server.handle('recall.search', (p) => recall().search(p));
   server.handle('recall.recent', (p) => recall().recent(p));
   server.handle('recall.folders', (p) => recall().folders(p));
+  server.handle('recall.counts', () => recall().counts());
   server.handle('recall.read', (p) => recall().read(p));
   server.handle('recall.status', () => recall().status());
   server.handle('recall.rebuild', () => recall().rebuild());
