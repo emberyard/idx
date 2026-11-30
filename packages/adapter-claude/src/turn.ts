@@ -50,8 +50,17 @@ export class TurnTracker {
   #changes: FileChange[] = [];
   #toolCount = 0;
   #assistantError: string | undefined;
-  /** The CLI's running cost estimate at the previous result (its total is cumulative per query()). */
+  /**
+   * The CLI's running cost estimate at the previous result. Its total is cumulative per query() call AND, since Claude Code 2.1.277,
+   * a resumed or forked call starts from the session's earlier spend (IDX-1519), so a fresh tracker for a resumed chat must be seeded
+   * with the total the chat had already reached (`seedTotalCost`), else the first reply of every resume books the whole history.
+   */
   #lastTotalCost = 0;
+
+  /** IDX-1519: the session's running total before this process started (0 for a new chat or when none was stored). */
+  seedTotalCost(usd: number | undefined): void {
+    this.#lastTotalCost = typeof usd === 'number' && Number.isFinite(usd) && usd > 0 ? usd : 0;
+  }
   /** IDX-155: the model of the turn's last main-thread assistant message. */
   #model: string | undefined;
   /** IDX-505: the prompt size of the turn's last main-thread model call (input + cache reads + cache writes). */
@@ -171,8 +180,11 @@ export class TurnTracker {
     const u = result.usage as Partial<Record<string, unknown>> | undefined;
     if (!u || typeof u['output_tokens'] !== 'number') return undefined;
     const total = n(result.total_cost_usd);
-    const costUsd = Math.max(0, Math.round((total - this.#lastTotalCost) * 1e6) / 1e6);
-    this.#lastTotalCost = total;
+    // A total that went DOWN means the running total started over (a /clear, or a CLI older than 2.1.277 that does not restore it on
+    // resume): what it shows now is the spend since that start, so it is the reply's cost, not 0.
+    const costUsd = total <= 0 ? 0 : Math.round((total >= this.#lastTotalCost ? total - this.#lastTotalCost : total) * 1e6) / 1e6;
+    // A crash result may carry every cost field zeroed (SDK docs): that says nothing about the running total, so keep the old baseline.
+    if (total > 0) this.#lastTotalCost = total;
     const models = Object.values(result.modelUsage ?? {});
     const modelIn = models.reduce((s, m) => s + n(m.inputTokens) + n(m.cacheReadInputTokens) + n(m.cacheCreationInputTokens), 0);
     const modelOut = models.reduce((s, m) => s + n(m.outputTokens), 0);
