@@ -3,6 +3,7 @@
 //   node scripts/batch/land.mjs --prs 604,611,613 [--branch integ-N] [--live] [--push]
 // Does not merge the result and does not close the source PRs.
 import { spawn } from 'node:child_process';
+import { homedir } from 'node:os';
 import { mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +13,7 @@ export const KNOWN_LOAD_FLAKES = ['switch', 'modelmenu', 'sidebar'];
 const CHANGELOG = 'packages/protocol/src/changelog.ts';
 const MIGRATIONS = 'apps/host/src/db/migrations.ts';
 const FRAGMENT_PREFIX = 'packages/protocol/changelog.d/';
-const DEFAULT_WT_ROOT = '/Users/rahulsoni/idx-wt';
+const DEFAULT_WT_ROOT = process.env.IDX_WT_ROOT || join(homedir(), 'idx-wt');
 const DEFAULT_COMMON = '/private/tmp/claude-501/wave8/common.md';
 
 const HUNK = /<<<<<<<[^\n]*\n([\s\S]*?)=======\n([\s\S]*?)>>>>>>>[^\n]*\n?/g;

@@ -13,7 +13,7 @@
 #   --live-checks also run `pnpm live:affected --full` (the live suites) before the build is called ready.
 #   --skip-checks skip typecheck and unit suites (never for a real release; recorded in the manifest).
 # Heavy steps run through IDX_HEAVY_GATE (a script that runs its arguments when a slot is free, e.g. scratchpad slot.sh) when it is set.
-# Secrets come from the GCP vault (needs the gcloud config in ~/.config/claude-vault/gcloud) and are never printed or written to the repo.
+# Secrets come from the GCP vault (needs IDX_VAULT_PROJECT and IDX_VAULT_GCLOUD_CONFIG set) and are never printed or written to the repo.
 # Exit codes: 0 ready; 3 built and signed but NOT notarized; 4 cannot sign; 5 a check failed; 1 anything else.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; REPO="$(cd "$HERE/../.." && pwd)"; LIB="$HERE/local-release-lib.mjs"
@@ -66,8 +66,8 @@ mark "checkout-and-install"
 
 # ---- 3. credentials (names only in the log) ----
 begin "3 signing and notarization credentials"
-export CLOUDSDK_CONFIG="${CLOUDSDK_CONFIG:-$HOME/.config/claude-vault/gcloud}"
-vault() { gcloud secrets versions access latest --project "${IDX_VAULT_PROJECT:-universal-agent-access}" --secret "$1" 2>/dev/null; }
+export CLOUDSDK_CONFIG="${IDX_VAULT_GCLOUD_CONFIG:?set IDX_VAULT_GCLOUD_CONFIG to your gcloud config folder}"
+vault() { gcloud secrets versions access latest --project "${IDX_VAULT_PROJECT:?set IDX_VAULT_PROJECT to your GCP secret-manager project}" --secret "$1" 2>/dev/null; }
 IDENTITY="${IDX_RELEASE_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null | sed -n 's/.*"Developer ID Application: \(.*\)"$/\1/p' | head -1)}"
 [ -n "$IDENTITY" ] || die "no Developer ID Application identity in the login keychain. Owner: import it (the vault holds dev-apple-developer-id-p12)." 4
 say "signing identity: Developer ID Application: $IDENTITY (the certificate stays in the keychain)"

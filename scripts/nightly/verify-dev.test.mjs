@@ -16,7 +16,7 @@ describe('judge', () => {
     assert.equal(judge(['a1', 'b2'], [good('a1'), good('b2')]).ok, true);
   });
   it('refuses a direct push, a forged signature, another account, or a commit GitHub does not list', () => {
-    assert.match(judge(['a1'], [{ ...good('a1'), committer: 'rahul@only4values.com' }]).why, /not merged by GitHub/);
+    assert.match(judge(['a1'], [{ ...good('a1'), committer: 'someone@example.com' }]).why, /not merged by GitHub/);
     assert.match(judge(['a1'], [{ ...good('a1'), verified: false }]).why, /no signature GitHub verified/);
     assert.match(judge(['a1'], [{ ...good('a1'), login: 'someone-else' }]).why, /not a trusted account/);
     assert.match(judge(['a1', 'b2'], [good('a1')]).why, /does not list b2/);
