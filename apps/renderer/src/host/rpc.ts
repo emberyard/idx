@@ -437,6 +437,7 @@ export interface RpcMap {
   'session.setMode': { params: { sessionId: string; mode: PermissionMode }; result: void };
   'session.rename': { params: { sessionId: string; title: string }; result: Session };
   /** Summarise one chat now. The host does not throw when the engine is off or fails. */
+  'session.smartModels': { params: Record<string, never>; result: { reachable: boolean; models: Array<{ name: string; size?: number }> } };
   'session.smartSummarise': { params: { id: string }; result: { status: 'ok' | 'off' | 'failed' | 'capped' | 'busy' | 'empty'; session?: Session } };
   /** Stops the driver and hides the session (history is kept). */
   'session.archive': { params: { sessionId: string }; result: Session };
