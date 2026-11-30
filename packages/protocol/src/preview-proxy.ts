@@ -47,6 +47,10 @@ export function proxyHttp(req: IncomingMessage, res: ServerResponse, target: { h
 export function proxyUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer, target: { host: string; port: number; path: string; headers?: Record<string, string> }): void {
   const upstream = net.connect(target.port, target.host, () => {
     const headers = previewHeaders(req.headers, `${target.host}:${target.port}`, target.headers);
+    // Upgrade and Connection are hop-by-hop for plain requests, but an upgrade must carry them
+    // on, or the far side answers a plain GET and the WebSocket never opens (IDX-1420).
+    const kind = typeof req.headers.upgrade === 'string' ? req.headers.upgrade.replace(/[\r\n]/g, '') : '';
+    if (kind) { headers.connection = 'Upgrade'; headers.upgrade = kind; }
     let raw = `${req.method ?? 'GET'} ${target.path} HTTP/1.1\r\n`;
     for (const [key, value] of Object.entries(headers)) {
       if (value === undefined) continue;

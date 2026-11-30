@@ -18,6 +18,7 @@ import { EMPTY_MESSAGES } from '../store/store';
 import { usePrefs } from '../theme/prefs';
 import type { Profile } from '../host/rpc';
 import { Button, Fold, RadioGroup, Row as KitRow, Tooltip } from '../ui';
+import { contextLevel } from '@idx/protocol/limit-view';
 import { ModeGlyph } from '../ui/ModeGlyph';
 import { type ChatOptionControls, effortControl, effortLabel, useChatOptionControls, useChatOptionsState } from './ChatOptionsPickers';
 import { chipModel, isAutoChoice, buildModelMenu, earlyFor, modelChipLabel, useChatAgent, useChatModels } from './models';
@@ -176,9 +177,8 @@ export function useChatSettingsRows(): { rows: Row[]; started: boolean; account:
     const pct = Math.round(ctx.percentage);
     rows.push({
       id: 'context', section: 'limits', label: R.context, icon: Gauge, value: CHAT_SETTINGS.contextValue(pct), meter: Math.min(100, Math.max(0, ctx.percentage)),
-      // ticket 1171 one meter rule: ink below the warn line, amber with "Near limit" from it, red with "Limit reached" when full.
-      tone: pct >= 100 ? 'danger' : pct >= AGENT_ACTIVITY.contextWarnPercent ? 'attn' : undefined,
-      ...(pct >= 100 ? { note: CHAT_SETTINGS.meterWords.full } : pct >= AGENT_ACTIVITY.contextWarnPercent ? { note: CHAT_SETTINGS.meterWords.near } : {}),
+      // The context meter's own steps (`contextLevel`): ink, amber "Close to full", red "Almost full"; never the plan-limit words.
+      ...(() => { const step = contextLevel(ctx.percentage); return { tone: step.level === 'full' ? 'danger' as const : step.level === 'near' ? 'attn' as const : undefined, ...(step.short ? { note: step.short } : {}) }; })(),
     });
   }
 

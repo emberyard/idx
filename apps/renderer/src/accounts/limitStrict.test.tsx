@@ -101,7 +101,7 @@ describe('ticket 364: one reset-time format, one source of state for strip, plac
     act(() => useAccountMeta.setState({ usage: { personal: warn } }));
     renderWithIdx(<><LimitReached sessionId="s1" /><PlanUsageChip profileId="personal" sessionId="s1" /></>, { state: state(warn) });
     expect(screen.queryByTestId('limit-banner')).toBeNull();
-    expect(screen.getByTestId('plan-usage')).toHaveAccessibleName(/85% of this week's limit · resets/);
+    expect(screen.getByTestId('plan-usage')).toHaveAccessibleName(/15% left of this week's limit · resets/);
   });
 });
 

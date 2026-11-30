@@ -93,9 +93,17 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
     } else log({ event: 'ran', tool, mode });
   }
   // IDX-742: `!ask` (options, one marked Recommended), `!askfree` (no options), `!askrisk` (options about deploying): an AskUserQuestion that waits for an answer.
-  if (/^!ask(free|risk)?$/.test(prompt)) {
+  if (/^!ask(free|risk|draft|preview)?$/.test(prompt)) {
     const kind = prompt.slice(4);
-    const questions = [kind === 'free' ? { question: 'What should the file be called?', header: 'Name', multiSelect: false, options: [] }
+    // `!askdraft`: two long drafts written as text first, then the question that refers to them. `!askpreview`: options that carry a `preview`.
+    if (kind === 'draft' || kind === 'preview') {
+      const drafts = ['Draft 1, support ticket', '', 'Subject: Quota request for 80 CPU and 4 GPU', ...Array.from({ length: 14 }, (_, i) => `Line ${i + 1} of the ticket body that says what we need and why.`), '', 'Draft 2, email', '', 'Hi Satyam,', ...Array.from({ length: 10 }, (_, i) => `Email line ${i + 1}, with the ticket number.`)].join('\n');
+      send({ type: 'assistant', message: { id: `msg_${randomUUID()}`, type: 'message', role: 'assistant', model: 'default', content: [{ type: 'text', text: drafts }], stop_reason: 'tool_use', usage: { input_tokens: 1, output_tokens: 1 } }, parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });
+    }
+    const opt = (label, description, preview) => ({ label, description, ...(preview ? { preview } : {}) });
+    const questions = kind === 'draft' || kind === 'preview' ? [{ question: 'Two drafts above: a new support ticket, then an email. Send both as written?', header: 'Send', multiSelect: false,
+      options: [opt('Send both (Recommended)', 'File the ticket now, then email.', kind === 'preview' ? 'TICKET\nSubject: Quota request\nWe need 80 CPU and 4 GPU.\n\nEMAIL\nHi Satyam, ticket attached.' : ''), opt('Ticket only', 'File the ticket; do not email yet.', kind === 'preview' ? 'TICKET\nSubject: Quota request\nWe need 80 CPU and 4 GPU.' : ''), opt('Change wording', 'Tell me what to change; nothing is sent.')] }]
+      : [kind === 'free' ? { question: 'What should the file be called?', header: 'Name', multiSelect: false, options: [] }
       : kind === 'risk' ? { question: 'Deploy to production now?', header: 'Deploy', multiSelect: false, options: [{ label: 'Yes (Recommended)', description: '' }, { label: 'No', description: '' }] }
       : { question: 'Which test runner?', header: 'Runner', multiSelect: false, options: [{ label: 'jest', description: '' }, { label: 'vitest (Recommended)', description: '' }] }];
     const answer = await ask('AskUserQuestion', { questions });

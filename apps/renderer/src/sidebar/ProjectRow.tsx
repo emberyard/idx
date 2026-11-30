@@ -1,4 +1,4 @@
-import { ALL_CHATS, LISTS, NEEDS_YOU, PROJECT_ROLLUP, SIDEBAR_NAV } from '#config';
+import { ALL_CHATS, LISTS, NEEDS_YOU, PROJECT_ROLLUP, SIDEBAR_FIND, SIDEBAR_NAV } from '#config';
 import { ChevronDown, ChevronRight, Pin } from 'lucide-react';
 import { type DragEvent, type KeyboardEvent, type MouseEvent, memo, useMemo, useRef, useState } from 'react';
 import type { Project } from '../host/rpc';
@@ -9,16 +9,17 @@ import { placeMenu, placeNoun, placeTargets } from '../shell/placeMenu';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
 import { useActions, useIdx, useIdxStore } from '../store/context';
-import { projectLabel, projectChats, projectSummary, selectActiveSessionId } from '../store/selectors';
+import { activityAt, projectLabel, projectChats, projectSummary, selectActiveSessionId } from '../store/selectors';
 import { TryRows } from '../compare/TryRows';
 import { triesFor, tryNeedsCount, useTryHideRev } from '../compare/tryHide';
 import { Row, Tooltip, Truncate } from '../ui';
 import { VirtualList } from '../ui/VirtualList';
 import { modeForProject } from '../store/modes';
 import { usePrefs } from '../theme/prefs';
-import { ModeBadge, projectMarkKind, RowMark } from './marks';
+import { ModeBadge, projectMarkKind, RestAge, RowMark, rowWhenLine } from './marks';
+import { itemShown } from './layout';
 import { glyphFor } from './status';
-import { ICON_SLOT, ROW_NESTED } from './geometry';
+import { ICON_SLOT, ROW_EMPTY, ROW_NESTED } from './geometry';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { useHostSettings } from '../settings/row';
 import { modeBadge } from './rowDetail';
@@ -113,6 +114,9 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
   const hideRev = useTryHideRev();
   const summary = useMemo(() => projectSummary({ sessions, pendingArchive: pending, attention, permissions }, project), [sessions, pending, attention, permissions, project, hideRev]);
   const tag = useSmartTag();
+  // ticket 1496 (H2): when the newest chat in this project was last active: a folded project says it at rest, so the list reads where the latest work was.
+  const latestAt = useMemo(() => { const own = projectChats({ sessions, pendingArchive: pending }, project.id); return own.length > 0 ? Math.max(...own.map(activityAt)) : null; }, [sessions, pending, project.id, hideRev]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ageOn = usePrefs((p) => itemShown(p, 'rowAge'));
   const sectioned = useSectionIndex();
   const nestRev = useNestRev();
   // ticket 1329: a worker is listed under its lead's row, not as a chat of its own.
@@ -169,16 +173,18 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
           className={cn('group', DROP_LINE)}
           rootProps={{ 'data-menu-open': menuOpen || undefined, ...target } as never}
           title={projectLabel(project)}
+          {...(ageOn && latestAt !== null ? { titleFull: [projectLabel(project), SIDEBAR_FIND.projectChats(summary.chats), rowWhenLine(latestAt, now, '')].join(' \u00b7 ') } : {})}
           // Design v5: the fold chevron (down = open, right = folded) and the name; at the right, a folded project's roll-up mark or its chat count.
           leading={expanded ? <ChevronDown aria-hidden data-fold-chevron="open" className="size-icon-sm text-sidebar-muted-foreground" /> : <ChevronRight aria-hidden data-fold-chevron="folded" className="size-icon-sm text-sidebar-muted-foreground" />}
           meta={
             <span data-row-trail data-reveal-out className="inline-flex items-center justify-end">
-              {mark ? <RowMark kind={mark} label={markWords} /> : !expanded && summary.chats > 0 ? <span data-project-count={summary.chats} className="text-xs tabular-nums text-sidebar-subtle-foreground">{summary.chats}</span> : null}
+              {mark ? <RowMark kind={mark} label={markWords} /> : expanded || summary.chats === 0 ? null : ageOn && latestAt !== null ? <span data-project-age className="inline-flex"><RestAge at={latestAt} now={now} /></span>
+                : <span data-project-count={summary.chats} className="text-xs tabular-nums text-sidebar-subtle-foreground">{summary.chats}</span>}
             </span>
           }
           trailing={
             <RowActions inRow label="Project actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots}
-              {...(expanded ? { find: { label: ALL_CHATS.copy.findInProject(projectLabel(project)), run: () => actions.openAllChats(project.id) }, newChat: { label: newChat.label, run: newChat.run } } : {})}
+              {...(expanded ? { find: { label: ALL_CHATS.copy.viewAllIn(projectLabel(project)), run: () => actions.openAllChats(project.id) }, newChat: { label: newChat.label, run: newChat.run } } : {})}
               entries={() => placeMenu(project, actions, { rename: () => setRenaming(true), ...(reorder ? { move: moveEntries(reorder.visible, project.id, (to) => move(project.id, to)) } : {}), openIn, places: placeTargets(store.getState(), project.id), close: () => actions.closeProject(project.id) })} />
           }
           controlProps={{
@@ -220,7 +226,7 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
             renderRow={(x) => <SessionRow key={x.id} session={x} now={now} nested active={active && activeSession === x.id} onSelect={() => void actions.openChat(project.id, x.id)} />} />
           {chats.length === 0 && triesFor(project.id).length === 0 ? (
             <Row variant="list" size="sm" title={SIDEBAR_NAV.copy.noChatsNewChat} leading={<span aria-hidden />}
-              onClick={newChat.run} controlProps={{ className: ROW_NESTED, 'data-new-chat-in': project.id, 'aria-label': newChat.label, 'aria-description': SIDEBAR_NAV.copy.newChatIn(placeNoun(project)) }} />
+              onClick={newChat.run} controlProps={{ className: cn(ROW_NESTED, ROW_EMPTY), 'data-new-chat-in': project.id, 'aria-label': newChat.label, 'aria-description': SIDEBAR_NAV.copy.newChatIn(placeNoun(project)) }} />
           ) : null}
         </div>
       ) : null}

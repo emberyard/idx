@@ -47,7 +47,7 @@ describe('C: a row never shows room the limit bar denies', () => {
     expect(p!.limit.text).toBe(C.limit.limited(null));
     expect(p!.limit.text).toContain('reset time not reported');
     expect(w!.limit).toMatchObject({ tone: 'ok', percentUsed: 39 });
-    expect(w!.limit.text).toBe(C.limit.left(61, 'week', when(now + 50 * HOUR)));
+    expect(w!.limit.text).toBe(C.limit.left(61, 'This week', when(now + 50 * HOUR)));
   });
 
   it('a limited row names the window and its reset when known', () => {
@@ -60,7 +60,7 @@ describe('C: a row never shows room the limit bar denies', () => {
     expect(limitState(personal, roomReport, Date.now(), when, { windowId: null, name: 'Usage', resetsAt: undefined }).tone).toBe('limited');
   });
 
-  it('the picker row of the limited account says Limit reached in the amber token, and the account in use is marked', async () => {
+  it('the picker row of the limited account says Limit reached in the red limit token, and the account in use is marked', async () => {
     useAccountMeta.setState({ usage: { personal: roomReport } });
     const state = {
       activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1', path: '/w' }) }, profiles: [personal, work],
@@ -70,20 +70,22 @@ describe('C: a row never shows room the limit bar denies', () => {
     const models: ModelInfo[] = [{ value: 'opus', displayName: 'Opus', description: '' } as ModelInfo];
     const { user } = renderWithIdx(<Composer />, { client: createFakeHost({ 'account.models': () => ({ models, source: 'cli' }), 'session.models': () => models } as never), state });
     const tray = await openModelTray(user);
-    // Ticket 1379: one column. The agent chip carries the amber dot; the account in use is the quiet heading over its models, with its limit.
+    // Ticket 1379: one column. The agent chip carries the limit dot in the one limit colour (red: reached); the account in use is the quiet heading over its models, with its limit.
     const chip = tray.querySelector('[data-switch-agent="claude"]')!;
     const dot = chip.querySelector('[data-limit-mark]')!;
     expect(dot.getAttribute('data-limit-mark')).toBe('limited');
-    expect(dot.className).toContain('bg-attn');
-    expect(dot.className).not.toMatch(/danger/);
+    expect(dot.className).toContain('bg-danger');
+    expect(dot.className).not.toMatch(/attn/);
     // Ticket 1402: the account row names each account with its own limit; the one in use is ticked and says Limit reached in amber.
     const row = within(tray).getByRole('group', { name: C.accountRow('Claude') });
     const mine = within(row).getByRole('button', { name: /^Personal/ });
     expect(mine).toHaveAttribute('data-in-use');
     const lim = mine.querySelector('[data-account-limit]')!;
     expect(lim.textContent).toBe(C.short.limited);
-    expect(lim.className).toContain('text-attn');
-    expect(lim.className).not.toMatch(/danger/);
+    expect(lim.className).toContain('text-danger-text');
+    expect(lim.className).not.toMatch(/attn/);
+    // Its bar is the one limit bar: an empty red track (nothing left).
+    expect(mine.querySelector('[data-account-bar]')).toHaveAttribute('data-state', 'reached');
     expect(within(tray).getByRole('option', { name: /^Opus/ }).querySelector(`[aria-label="${C.inUse}"], [aria-label="${C.current}"]`)).toBeTruthy();
     // The other account is not at its limit.
     expect(within(row).getByRole('button', { name: /^Work/ }).textContent).not.toMatch(/Limit reached/);
@@ -100,6 +102,15 @@ describe('D: Switch agent offers another account of the same agent first', () =>
     expect(roomyAccount([a[0]!, switchAccount(work, usage('work', [{ id: 'five_hour', percent: 100, status: 'rejected' }]), now, when)], a[0])).toBeNull();
     const aws = makeProfile({ id: 'aws', label: 'AWS', kind: 'claude-bedrock', metered: true });
     expect(roomyAccount([a[0]!, switchAccount(aws, undefined, now, when)], a[0])).toBeNull();
+  });
+
+  it('a default account named like its agent is said once: "Gemini", never "Gemini · Gemini"', () => {
+    const now = Date.now();
+    const gem = switchAccount(makeProfile({ id: 'gem', label: 'Gemini', provider: 'gemini', kind: 'gemini-google' } as never), undefined, now, when);
+    expect(gem.cliName).toBe('Gemini');
+    expect(suggestedLabel(gem)).toBe('Gemini');
+    const named = switchAccount(makeProfile({ id: 'gw', label: 'Work', provider: 'gemini', kind: 'gemini-google' } as never), undefined, now, when);
+    expect(suggestedLabel(named)).toBe('Gemini · Work');
   });
 
   it('an account with no usage reading says nothing (ticket 1350: no filler line), is never room, and comes after one known to have room', () => {

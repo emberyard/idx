@@ -1,5 +1,7 @@
+import { draftPartsOf } from '../composer/paste';
+import { nameHintOf } from '@idx/protocol/name-hint';
 import type { AllChatsFilter } from '#config';
-import { LIBRARY, OUTPUTS } from '#config';
+import { LIBRARY, OUTPUTS, SHELL_MODE } from '#config';
 import { AGENT_CHOICE_LABEL, CLOSE_MANY, EDIT_PROMPT, OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, OPENCODE_CLI, KIMI_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK, LAST_USED, AGENT_PRESENCE, agyPermissionModes } from '#config';
 import { markChatSwitch } from '../obs/obs';
 import { normalizeProjectsTab, resolveSettingsTarget, type Reveal, type SettingsTarget } from '../settings/routes';
@@ -19,7 +21,7 @@ import { REMOTE_HOST } from '@idx/protocol/config-remote-host';
 import { useHostUi } from '../host/hostSession';
 import { toast } from '../ui/Toast';
 import { redactCliOutput } from '@idx/protocol/observability';
-import { plainStop } from '../lib/plainError';
+import { plainSendFailure, plainStop } from '../lib/plainError';
 import { useCloseConfirm } from '../shell/closeProjectConfirm';
 import { isChatStopped, stoppedAnswerText } from '../chat/stoppedAsk';
 import { parseQuestions } from '../chat/toolSteps';
@@ -39,8 +41,9 @@ import { modelStillListed, preferredModel, rememberModel } from '../composer/mod
 import { pendingCopyChoice } from '../composer/copyChoiceMemory';
 import { chatOptionsForProject, rememberChatOptions } from '../composer/chatOptionsPrefs';
 import { paneKey, usePaneStore } from '../panes/paneStore';
+import { allPanes, closePane, hasPane } from '../panes/paneLayout';
 import { closePanelTab, type CloseStep, type FocusPane, nextClose, notePane } from './closeFocused';
-import { focusAreaItem, noteNothing } from './focusAreaUi';
+import { focusAreaItem, focusNewTerminal, holdPanelFocus, noteNothing } from './focusAreaUi';
 import { newTarget } from './newByFocus';
 import { applyManualOrder, moveWithin, pruneManual, type MoveTo } from '../sidebar/manualOrder';
 import { nextWaiting, prevWaiting } from './needsYou';
@@ -79,7 +82,7 @@ export interface Actions {
   /** `as`: ticket 115: open it in the chat view or as `claude` in the chat column's terminal (default: the project's choice). */
   newSession(opts?: { as?: ChatSurface }): Promise<Session | null>;
   /** ticket 461 ⌘T: a new item of the kind that has focus (terminal tab, Browser tab), else a new chat (`newSession`). See store/newByFocus.ts. */
-  newInFocus(pane: FocusPane): Promise<void>;
+  newInFocus(pane: FocusPane, kind?: PanelTab | null): Promise<void>;
   /** ticket 115 / ticket 476: ⌥⌘T "New chat in terminal": opens the blank terminal draft on the CLI last started in a terminal (nothing is created). */
   newTerminalChat(): Promise<Session | null>;
   /** ticket 423 / ticket 476: Start on that draft: creates the session of the draft's CLI (Claude, Grok or Cursor) and its terminal. */
@@ -161,7 +164,7 @@ export interface Actions {
    */
   archiveSession(sessionId: string): void;
   /** ticket 53 ⌘W: closes what has focus, one step of the chain in store/closeFocused.ts. Never deletes anything. */
-  closeFocused(pane: FocusPane, stripProjectId?: string | null): Promise<CloseStep['do']>;
+  closeFocused(pane: FocusPane, stripProjectId?: string | null, kind?: PanelTab | null): Promise<CloseStep['do']>;
   /** ticket 53: a Browser or Terminal tab the user closed, so ⌘⇧T can bring it back. */
   noteClosed(entry: ClosedEntry): void;
   /** Back to the chat with the composer focused (⌘L). */
@@ -286,6 +289,8 @@ export interface Actions {
   keepChatBranch(sessionId: string, markerId: string): Promise<void>;
   /** ticket 375: the CLI has no conversation for this chat: give the same chat a fresh provider session id (title, settings and rows stay). */
   startChatOver(sessionId: string): Promise<void>;
+  /** The chat's own copy could not be made: start it in the project folder instead (this chat only). */
+  startInProjectFolder(sessionId: string): Promise<void>;
   /** ticket 63: a terminal chat: open the chat that already holds it, else import it first, then open it. */
   openTerminalChat(chat: TerminalChat): Promise<void>;
   /** ticket 63: phone access (Remote Control) on/off for one chat; the new state lands in `phone`. */
@@ -427,7 +432,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   }
   const fail = (title: string) => (e: unknown) => {
     // ticket 1434: a CLI's output (launch line, chat token) never reaches a toast; a raw stop reads as its plain reason.
-    toast({ title, description: plainStop(redactCliOutput(e instanceof Error ? e.message : String(e))), tone: 'error' });
+    toast({ title, description: plainStop(redactCliOutput(plainSendFailure(e instanceof Error ? e.message : String(e)))), tone: 'error' });
   };
   /** Why the last newSession / newChat / sendNow failed (read by `send` to tell the composer). */
   let lastFailure: unknown = null;
@@ -452,6 +457,13 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     const message = cli === 'gemini' ? GEMINI_CLI.notFoundMessage : cli === 'grok' ? GROK_CLI.notFoundMessage : cli === 'cursor' ? CURSOR_CLI.notFoundMessage : cli === 'kimi' ? KIMI_CLI.notFoundMessage : cli === 'opencode' ? OPENCODE_CLI.notFoundMessage : CLAUDE_CLI.notFoundMessage;
     if (inSend === 0) toast({ title: message, ...(detail ? { description: detail } : {}), tone: 'warning' });
   };
+  /** A sent message back into the box as it was typed: the text as text, each long paste as its chip again. */
+  const putBack = (key: string, sent: string, nonce: number | undefined) => {
+    const { text, pasted } = draftPartsOf(sent);
+    return { key, text, nonce: (nonce ?? 0) + 1, ...(pasted.length > 0 ? { pasted } : {}) };
+  };
+  /** The words that name a no-project chat's folder: what was typed, else the start of the first paste (never the whole expanded message). */
+  const namingWords = (sent: string): string => { const { text, pasted } = draftPartsOf(sent); return text.trim() ? text : (pasted[0] ?? sent); };
   const notSent = (kept = false): SendResult => ({
     sent: false, cliMissing: cliNotFound(lastFailure) !== null,
     ...(lastFailure instanceof Error ? { error: lastFailure.message } : {}),
@@ -823,7 +835,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const { project, session } = await client.call('session.quickStart', {
         permissionMode: draft.mode,
         asPicked: true,
-        ...(firstPrompt?.trim() ? { firstPrompt: firstPrompt.trim() } : {}),
+        ...(firstPrompt?.trim() ? { firstPrompt: nameHintOf(namingWords(firstPrompt)) } : {}),
         ...(draft.profileId ? { profileId: draft.profileId } : {}),
         ...(draft.profileId && draft.consentFor === draft.profileId ? { meteredConsent: true } : {}),
         ...(draft.model ? { model: draft.model } : {}),
@@ -956,7 +968,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
           const w2 = place(out.id);
           set((s) => ({
             outgoing: removeOutgoing(s.outgoing, w2.key, out.id),
-            composerPut: { key: at, text: lost.text, nonce: (s.composerPut?.nonce ?? 0) + 1 },
+            composerPut: putBack(at, lost.text, s.composerPut?.nonce),
             composerFocus: s.composerFocus + 1,
             ...(lost.attachments.length > 0 ? { composerAttach: { paths: lost.attachments.map((a) => a.path), nonce: (s.composerAttach?.nonce ?? 0) + 1 } } : {}),
           }));
@@ -1010,7 +1022,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         set((s) => ({ outgoing: removeOutgoing(s.outgoing, at, out.id) }));
         return notSent();
       }
-      set((s) => ({ outgoing: patchOutgoing(s.outgoing, at, out.id, { state: 'failed', error: text ? redactCliOutput(text) : undefined }) })); // ticket 1434: kept in local storage, never raw
+      set((s) => ({ outgoing: patchOutgoing(s.outgoing, at, out.id, { state: 'failed', error: text ? redactCliOutput(plainSendFailure(text)) : undefined }) })); // ticket 1434: kept in local storage, never raw
       return notSent(true);
     };
     if (!sessionId) {
@@ -1069,6 +1081,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     activeProjectId: s.activeProjectId,
     layout: {
       sidebarOpen: s.sidebarOpen, rightPanel: s.rightPanel, sizes: s.sizes, drawer: s.drawer,
+      ...(s.panelMaximized && s.rightPanel.open ? { panelExpanded: true } : {}),
       nav: s.nav,
       ...(s.chatHistory.places.length > 0 ? { chatHistory: s.chatHistory } : {}),
       ...(s.dedicatedProjectId ? { dedicatedProjectId: s.dedicatedProjectId } : {}),
@@ -1519,14 +1532,18 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     selectSession,
     newSession,
-    async newInFocus(pane) {
+    async newInFocus(pane, kind) {
       const s = get();
-      notePane(pane); // ticket 633: the area keeps the key while its new item mounts
-      const target = newTarget(s, pane);
+      notePane(pane, kind); // ticket 633: the area keeps the key while its new item mounts
+      const target = newTarget(s, pane, kind);
       const pid = s.activeProjectId;
       if (target === 'none') noteNothing('open');
-      else if (target === 'terminal') await api.openTerminal();
-      else if (target === 'browser' && pid) { preload().browser.newTab(pid); set({ rightPanel: { open: true, tab: 'browser' } }); }
+      else if (target === 'terminal') {
+        // From the panel's terminals the new tab takes focus (the panel holds it meanwhile); from the drawer focus stays in the drawer.
+        const inPanel = pane === 'panel' && holdPanelFocus();
+        const id = await api.openTerminal();
+        if (inPanel && id) focusNewTerminal(id);
+      } else if (target === 'browser' && pid) { preload().browser.newTab(pid); set({ rightPanel: { open: true, tab: 'browser' } }); }
       else await newSession();
     },
     newTerminalChat: () => newSession({ as: 'terminal' }),
@@ -1769,9 +1786,24 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         },
       });
     },
-    async closeFocused(pane, stripProjectId) {
-      notePane(pane); // ticket 633: focus falls to <body> when the focused tab goes; the area must not change with it
-      const step = nextClose(get(), pane, stripProjectId);
+    async closeFocused(pane, stripProjectId, kind) {
+      notePane(pane, kind); // ticket 633: focus falls to <body> when the focused tab goes; the area must not change with it
+      const step = nextClose(get(), pane, stripProjectId, kind);
+      // Pane groups: the group in focus goes, the others stay; the panel goes with the last one. A group that is not open: nothing to close.
+      const closeGroup = (k: PanelTab): boolean => {
+        const key = paneKey(get());
+        const l = usePaneStore.getState().get(key);
+        if (!kind || !key) return false;
+        // The view may have closed its own group already (a Terminal group goes with its last tab): only the panel's state is left to follow.
+        if (!hasPane(l, k)) { const first = allPanes(l)[0]; if (first) api.openPanel(first); else api.closePanel(); return true; }
+        const next = closePane(l, k);
+        const first = allPanes(next)[0];
+        if (first) holdPanelFocus();
+        usePaneStore.getState().set(key, next);
+        if (first) api.openPanel(first); else api.closePanel();
+        return true;
+      };
+      const groupOpen = (k: PanelTab): boolean => hasPane(usePaneStore.getState().get(paneKey(get())), k);
       const focusComposer = () => set((s) => ({ composerFocus: s.composerFocus + 1 }));
       switch (step.do) {
         case 'window':
@@ -1781,13 +1813,20 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
           api.closeSettings();
           break;
         case 'panelTab': {
+          // The panel holds focus while the tab goes (a closed terminal leaves the page and would drop focus to the message box), then the neighbour takes it.
+          if (kind) holdPanelFocus();
           const r = await closePanelTab(step.tab);
+          // The group in focus was closed already (its last tab went): nothing to close, never another group or the chat.
+          if (r === 'none' && kind && !groupOpen(step.tab)) { noteNothing('close'); return 'none'; }
           if (r === 'none') pushClosed({ kind: 'panel', projectId: step.projectId, tab: step.tab });
-          // ticket 633: focus stays in the panel on the neighbour tab; with its last tab the panel goes and the area keeps the key.
-          if (r === 'none' || r === 'last') api.closePanel();
-          else if (r === 'closed') focusAreaItem('panel');
+          // ticket 633: focus stays in the panel on the neighbour tab; with its last tab the panel (pane groups: that group) goes and the area keeps the key.
+          if (r === 'none' || r === 'last') { if (!closeGroup(step.tab)) api.closePanel(); }
+          else if (r === 'closed') focusAreaItem('panel', kind ?? step.tab);
           break;
         }
+        case 'group':
+          if (!groupOpen(step.kind) || !closeGroup(step.kind)) { noteNothing('close'); return 'none'; }
+          break;
         case 'panel':
           pushClosed({ kind: 'panel', projectId: step.projectId, tab: get().rightPanel.tab });
           api.closePanel();
@@ -2153,7 +2192,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     openHome,
     async send({ text, attachments, mode }) {
       // A New chat is opening: the session in front is about to change, so nothing is sent to it (the composer keeps the text).
-      if (get().startingChat) return { sent: false, cliMissing: false };
+      // A second Enter on the No project New chat page joins the start that is running (the `creating` map), like a project draft.
+      const joinsStart = creating.has('') && !get().activeProjectId && selectActiveSessionId(get()) === null;
+      if (get().startingChat && !joinsStart) return { sent: false, cliMissing: false };
       lastFailure = null;
       inSend += 1;
       try {
@@ -2182,7 +2223,15 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
           if (!cur || cur.state !== 'failed') continue;
           const r = await resendOutgoing(at, cur, false);
           if (!r.sent) {
-            if (r.kept !== true) set((s) => ({ composerPut: { key: at, text: cur!.text, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + 1 }));
+            // Signed out / CLI missing took the bubble off the screen: its text AND its pictures and files go back to the box.
+            if (r.kept !== true) {
+              const lost = cur;
+              set((s) => ({
+                composerPut: putBack(at, lost.text, s.composerPut?.nonce),
+                composerFocus: s.composerFocus + 1,
+                ...(lost.attachments.length > 0 ? { composerAttach: { paths: lost.attachments.map((a) => a.path), nonce: (s.composerAttach?.nonce ?? 0) + 1 } } : {}),
+              }));
+            }
             return r;
           }
           last = r;
@@ -2197,7 +2246,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (!out) return;
       set((s) => ({
         outgoing: removeOutgoing(s.outgoing, key, id),
-        composerPut: { key, text: out.text, nonce: (s.composerPut?.nonce ?? 0) + 1 },
+        composerPut: putBack(key, out.text, s.composerPut?.nonce),
         composerFocus: s.composerFocus + 1,
         ...(out.attachments.length > 0 ? { composerAttach: { paths: out.attachments.map((a) => a.path), nonce: (s.composerAttach?.nonce ?? 0) + 1 } } : {}),
       }));
@@ -2224,6 +2273,14 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         toast({ title: START_OVER.copy.toast, tone: 'success' });
       } catch (e) {
         fail("Couldn't start the chat over")(e);
+        throw e;
+      }
+    },
+    async startInProjectFolder(sessionId) {
+      try {
+        putSession(await client.call('session.startInFolder', { sessionId }));
+      } catch (e) {
+        fail("Couldn't start the chat")(e);
         throw e;
       }
     },
@@ -2350,6 +2407,11 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       () => ({ lines: [], reason: 'failed' as const, truncated: false }),
     ),
     async runShell(sessionId, command) {
+      const chars = Array.from(command).length; // the host's limit counts characters, not UTF-16 units
+      if (chars > SHELL_MODE.commandMaxChars) {
+        toast({ title: "The command didn't run", description: SHELL_MODE.copy.tooLong(chars, SHELL_MODE.commandMaxChars), tone: 'warning' });
+        return false;
+      }
       try {
         await client.call('session.runShell', { sessionId, command });
         return true;

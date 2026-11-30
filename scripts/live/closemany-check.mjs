@@ -6,7 +6,7 @@
 // Hidden scratch IDX Dev (fake driver, scratch data dir and HOME, CDP only; no real CLI, no sign-in, no spend). A sandbox project with four
 // seeded chats (one working) and a loopback site. Checks:
 //   1 project menu ▸ More ▸ Open now… lists Browser tabs, Terminals and Chats with counts; the working chat has no Put away.
-//   2 Put away finished (the list's section button) asks with the COUNT of finished chats, Cancel puts nothing away, confirm calls snooze
+//   2 Put away finished (the list's section button) asks with the COUNT of finished chats, Cancel puts nothing away, confirm archives
 //     (the working chat stays), one toast offers Undo, Undo brings them all back. Nothing is archived or deleted.
 //   3 terminals: two shells, right-click a tab ▸ Close all terminals asks "Close 2 terminals?", confirm closes them, Undo opens two fresh ones.
 //   4 helper pages (finished: close helpers always close): a page the app opened for a chat closes when the chat
@@ -17,7 +17,7 @@ import { createServer as createHttp } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { CLOSE_MANY } from '../../packages/protocol/src/config.ts';
+import { CLOSE_MANY, TAB_CLOSE } from '../../packages/protocol/src/config.ts';
 import { hold, hostRpc, launch, livePorts, log, openAllProjects, rendererFor, results, sleep, stallWatch, step, until, untilGone } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-closemany-'));
@@ -47,10 +47,13 @@ try {
   const now = Date.now();
   const chat = (id, title, status, ageMs) => db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, provider_session_id, created_at, updated_at, last_event_at, transcript_mark)
     VALUES (?, ?, 'personal', 'claude', ?, ?, NULL, ?, ?, ?, NULL)`).run(id, proj.id, title, status, now - ageMs - 1000, now - ageMs, now - ageMs);
+  // IDX-1433: a chat with no message is an empty chat and the app archives it at start (IDX-1496), so every seeded chat says one thing.
+  const say = (id, ageMs) => db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)').run(`${id}-m1`, id, 'user', JSON.stringify([{ type: 'text', text: 'hello' }]), now - ageMs - 500);
   chat('cm-front', 'In front', 'idle', 1000);
   chat('cm-a', 'Old idea', 'idle', 3 * 3_600_000);
   chat('cm-b', 'Another', 'idle', 60_000);
   chat('cm-w', 'Busy one', 'working', 500);
+  say('cm-front', 1000); say('cm-a', 3 * 3_600_000); say('cm-b', 60_000); say('cm-w', 500);
   db.close();
 
   step('launch');
@@ -76,7 +79,8 @@ try {
   const click = (sel, text) => M.eval(`(() => { const els = [...document.querySelectorAll(${JSON.stringify(sel)})]; const el = els.find((e) => ${text ? `new RegExp(${JSON.stringify(text)}, 'i').test(e.innerText || e.getAttribute('aria-label') || '')` : 'true'}); if (!el) return false; el.click(); return true; })()`);
   const openNow = () => M.eval(`(async () => { window.__idxTest.actions.openNow(${PID}); return true; })()`);
   const sections = () => M.eval(`(() => Object.fromEntries([...document.querySelectorAll('[data-open-now-section]')].map((s) => [s.dataset.openNowSection, Number(s.dataset.count)])))()`);
-  const snoozed = async () => { const h = await hostRpc(DIR); try { return (await h.call('snooze.list', {})).map((s) => s.sessionId).sort(); } finally { h.close(); } };
+  // IDX-1433: Put away is Archive now (the Open now list calls session.archive; the snooze engine is not used), so this reads the archived chats.
+  const snoozed = async () => { const h = await hostRpc(DIR); try { return (await h.call('session.list', { includeArchived: true })).filter((x) => x.archived).map((x) => x.id).sort(); } finally { h.close(); } };
 
   step('open-now');
   await openNow();
@@ -111,12 +115,11 @@ try {
   await M.eval(`window.__idxTest.actions.openPanel('terminal')`);
   await until('2 terminal tabs', () => M.eval(`document.querySelectorAll('[role=tab][data-tab-id]').length >= 2`), WAIT);
   await M.eval(`(() => { const t = document.querySelector('[role=tab][data-tab-id]'); t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); return true; })()`);
-  await until('tab menu', () => M.eval(`!![...document.querySelectorAll('[role=menuitem]')].find((e) => /Close all terminals/.test(e.innerText))`), WAIT);
-  await click('[role=menuitem]', 'Close all terminals');
-  await until('terminal confirm', () => M.eval(`!!document.querySelector('[data-close-many=terminals]')`), WAIT);
-  const nT = await M.eval(`Number(document.querySelector('[data-close-many=terminals]').dataset.closeManyCount)`);
-  check('3 Close all terminals asks with the count', nT >= 2, nT);
-  await click('[data-close-many=terminals] button', 'Close \\d+ terminals');
+  const nTabs = await M.eval(`document.querySelectorAll('[role=tab][data-tab-id]').length`);
+  // IDX-1433: IDX-1374 gave every tab strip one menu (Close all, no "terminals") and one rule: idle shells close at once; the confirm shows only when a command is still running.
+  await until('tab menu', () => M.eval(`!![...document.querySelectorAll('[role=menuitem]')].find((e) => e.innerText.trim().split('\\n')[0] === ${JSON.stringify(TAB_CLOSE.copy.closeAll)})`), WAIT);
+  await click('[role=menuitem]', `^${TAB_CLOSE.copy.closeAll}(\\s|$)`);
+  check('3 Close all closes idle shells at once (no confirm: nothing is running), and the toast says how many', await until('closed toast', () => M.eval(`!document.querySelector('[data-close-many=terminals]') && document.body.innerText.includes(${JSON.stringify(CLOSE_MANY.copy.closedTerminals(nTabs))})`), WAIT).catch(() => false), nTabs);
   await until('closed', () => M.eval(`document.querySelectorAll('[role=tab][data-tab-id]').length === 0`), WAIT);
   check('3 the terminal tabs are gone', (await M.eval(`document.querySelectorAll('[role=tab][data-tab-id]').length`)) === 0);
   await click('[role=status] button, [data-toast] button', 'Undo');

@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, SUBAGENT_BOARD } from '#config';
+import { AGENT_ACTIVITY, DETAILS, SUBAGENT_BOARD } from '#config';
 import { agentDurationMs, agentIdentity, agentResultLine, agentState, isLaunchAck } from '../details/agentFacts';
 import { agentItemsOf, agentRef } from '../details/useChatItems';
 import type { ItemRef } from '../details/itemRef';
@@ -51,14 +51,27 @@ export function subagentRows(messages: readonly Message[], working: boolean, now
     // A failed run says why: its own error, else the CLI's closing line, else the generic result line.
     const failedWhy = s === 'failed' && task && !task.error && task.summary && !isLaunchAck(task.summary) ? task.summary : null;
     const line = failedWhy ?? agentResultLine(item);
+    // ticket 1495: a general agent is named by what it does ("Side panel PR 1362 review"), never by the bare word "Agent".
+    const generic = type === DETAILS.copy.agentName && description.trim() !== '';
     rows.push({
-      key: `agent:${item.call.id}`, kind: 'agent', name: type, role: description, state: s,
+      key: `agent:${item.call.id}`, kind: 'agent', name: generic ? description : type, role: generic ? '' : description, state: s,
       startedAt: task?.startedAt ?? null, elapsedMs: s === 'running' ? null : ms, endedAt: s === 'running' ? null : task?.endedAt ?? null, lastLine: line ? clip(line) : null, ref: agentRef(item),
     });
   }
   const seen = new Set(rows.map((r) => r.key));
+  const agentCalls = new Set(rows.map((r) => r.key.slice('agent:'.length)));
   for (const t of runningWork(messages, working)) {
-    if (t.taskType === 'local_agent') continue;
+    if (t.taskType === 'local_agent') {
+      // ticket 1495: a running sub-agent with no Agent call in the chat (one resumed after a restart, or whose call is on an older page) is
+      // still a sub-agent: listed, so the tree's rows agree with its running count.
+      if (t.toolUseId && agentCalls.has(t.toolUseId)) continue;
+      const key = `agent:task:${t.taskId}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const line = t.summary ?? null;
+      rows.push({ key, kind: 'agent', name: (t.purpose ?? t.description).split('\n')[0]!.trim() || DETAILS.copy.agentName, role: '', state: 'running', startedAt: t.startedAt, elapsedMs: null, endedAt: null, lastLine: line ? clip(line) : null, ref: null });
+      continue;
+    }
     const key = `job:${t.taskId}`;
     if (seen.has(key)) continue;
     seen.add(key);

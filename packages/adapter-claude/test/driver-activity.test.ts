@@ -127,6 +127,23 @@ describe('ClaudeDriver — IDX-62 agent activity', () => {
     await driver.stop();
   });
 
+  it('a compaction asks for the new context figure at once; an answer still at the old size is not a reading', async () => {
+    const boundary = sys('compact_boundary', { compact_metadata: { trigger: 'manual', pre_tokens: 62000, post_tokens: 9000 } });
+    const run = async (context: { totalTokens: number; maxTokens: number; percentage: number }) => {
+      const t = new FakeTransport({ name: 'compact', sdkVersion: '0.3.296', context, steps: [{ kind: 'awaitInput' }, emit(init()), emit(replay('/compact')), emit(boundary), { kind: 'awaitInput' }] });
+      const { driver, seen } = makeDriver(t);
+      await driver.start(startOpts);
+      await driver.send({ text: '/compact' });
+      await until(() => t.last.calls.some((c) => c.method === 'getContextUsage'), 'context asked right after the compaction');
+      await new Promise((r) => setTimeout(r, 20));
+      const readings = seen.messages.filter((m) => m.id.startsWith('context:'));
+      await driver.stop();
+      return readings;
+    };
+    expect((await run({ totalTokens: 9000, maxTokens: 200000, percentage: 4.5 })).map((m) => m.parts[0])).toEqual([{ type: 'context', usedTokens: 9000, maxTokens: 200000, percentage: 4.5 }]);
+    expect(await run({ totalTokens: 62000, maxTokens: 200000, percentage: 31 })).toEqual([]);
+  });
+
   it('IDX-80: a context answer with missing numbers is skipped, never emitted', async () => {
     const t = new FakeTransport({ ...backgroundThenAutoTurn(), context: { percentage: 12 } as never });
     const { driver, seen } = makeDriver(t);

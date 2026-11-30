@@ -1,3 +1,4 @@
+import { limitBar } from '@idx/protocol/limit-view';
 import { KIT, expectedImpl, kitFor, size, type KitName } from '@idx/tokens';
 import { cleanup, render } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
@@ -36,7 +37,7 @@ const SCENES: Partial<Record<KitName, (variant: string, sz?: string) => ReactEle
   Notice: (v) => <Notice variant={v as NoticeVariant}>x</Notice>,
   Badge: (v) => <Badge variant={v as BadgeVariant}>x</Badge>,
   Chip: (v) => <Chip variant={v as ChipVariant}>x</Chip>,
-  Meter: (v) => <Meter variant={v as 'bar'} percent={5} state="ok" label="Used" />,
+  Meter: (v) => <Meter variant={v as 'bar'} bar={limitBar({ percent: 95 })} label="Used" />,
   Sheet: (v) => <Sheet variant={v as 'action'} onClose={noop}>x</Sheet>,
   Toast: (v) => <Toast variant={v as 'info'}>x</Toast>,
   EmptyState: (v) => <EmptyState variant={v as 'page'}>x</EmptyState>,
@@ -136,8 +137,8 @@ describe('screen reader names and keyboard order of the kit', () => {
     expect(closed).toBe(1);
   });
   it('the Meter is a progressbar with a name and a value', () => {
-    render(<Meter percent={42} state="near" label="Claude 5 hour" />);
-    const bar = document.querySelector('[role="progressbar"]')!;
+    render(<Meter bar={limitBar({ percent: 58 })} label="Claude 5 hour" />);
+    const bar = document.querySelector('[role="meter"]')!;
     expect(bar.getAttribute('aria-valuenow')).toBe('42');
     expect(bar.getAttribute('aria-label')).toBe('Claude 5 hour');
   });

@@ -301,7 +301,7 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   supervisorLimits: { access: 'change', default: null, help: 'Supervisor thresholds per rule (whole numbers).' },
   notifyAttention: { access: 'change', default: true, help: 'Notify when a chat needs you and you are not looking at it.' },
   notifySound: { access: 'change', default: false, help: 'The notification plays a sound.' },
-  notifyFinished: { access: 'change', default: true, help: 'Also notify when a reply finishes in a chat you are not looking at.' },
+  notifyFinished: { access: 'change', /** IDX-1501: off, so a Needs you banner is not lost among finished-reply banners. Only a hand-set true turns it on. */ default: false, help: 'Also notify when a reply finishes in a chat you are not looking at.' },
   notifyKindApproval: { access: 'change', default: true, help: 'A banner when a chat is waiting for an approval.' },
   notifyKindQuestion: { access: 'change', default: true, help: 'A banner when a chat is waiting for an answer.' },
   notifyKindFailure: { access: 'change', default: true, help: 'A banner when a chat stops with an error.' },
@@ -365,6 +365,11 @@ export const CONTROL_COPY = {
   /** IDX-1411: an agent's message into a chat that may do more than the sender may give. */
   targetNeedsActForMe: `That chat may do more without asking than the default allows. Turn on "${CONTROL_GROUPS.dangerous.label}" in Settings to send to it from here.`,
   targetMorePermissive: 'That chat is allowed to do more without asking than this chat may hand out. Ask the person to send it.',
+  /** IDX-1420: Antigravity runs in its own terminal and its terms forbid typed prompts from another app. */
+  antigravityNoSend: 'Antigravity chats run in their own terminal, and the app never types into them. Open the chat and type there.',
+  /** IDX-1420: an agent may allow another chat's request only when its own mode would run it without asking. */
+  approvalAboveCaller: 'This chat may not allow that: it would let the other chat do more than this chat may do without asking. Deny it, or leave it for the person.',
+  approvalHeld: 'That request is on the held list. Only the person can allow it.',
   needsMetered: 'That account is billed per token and this project has not been confirmed for it. The person confirms it once in the app.',
   bypassNeedsDangerous: `Starting or switching a chat to Run without asking needs "${CONTROL_GROUPS.dangerous.label}".`,
   replayed: 'Same key as an earlier call: the first answer is returned and nothing ran again.',

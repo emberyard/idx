@@ -1,5 +1,5 @@
 import { memo, useState, type ReactNode } from 'react';
-import { agentNoteOf, commentRef, reviewCommentsOf } from '@idx/phone-core';
+import { agentNoteOf, commentRef, reviewCommentsOf, taskLabel } from '@idx/phone-core';
 import { PHONE_CHAT_V2, PHONE_REMOTE, STOP_ERROR, UNITS } from '@idx/protocol/config';
 import { plainToolFailure } from '@idx/protocol/tool-failure';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
@@ -74,7 +74,7 @@ function partView(p: Part, results: Map<string, StepResult>, key: number, hideTo
     case 'worked':
       return <Notice key={key}>{A.worked(Math.round(p.durationMs / UNITS.secondMs), p.toolCount)}</Notice>;
     case 'task':
-      return <p key={key} className="step"><span className="step-dot" aria-hidden />{p.purpose ?? p.description ?? p.subagentType ?? p.taskType}</p>;
+      return <p key={key} className="step"><span className="step-dot" aria-hidden />{taskLabel(p)}</p>;
     default:
       return null;
   }

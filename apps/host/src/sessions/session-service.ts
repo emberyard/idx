@@ -2,12 +2,11 @@ import { detectLimitMessage, LIMIT_CONTINUE_COPY } from '@idx/protocol/config-li
 import { APPROVAL_CARD } from '@idx/protocol/config-approval-card';
 import { stepTitleNow } from '@idx/protocol/step-line';
 import { channelFor } from '@idx/protocol/working-rules';
-import { START_FAILURE } from '@idx/protocol/config-start-failure';
+import { COPY_FAILURE, START_FAILURE, classifyStartFailure, copyFailureMessage } from '@idx/protocol/config-start-failure';
 import { redactCliOutput } from '@idx/protocol/observability';
 import { ChatLabeler } from './chat-labeler.js';
 import { SmartTitles } from './smart-title.js';
 import { completeFor } from './smart-engines.js';
-import { stripTicketPrefix } from './chat-labels.js';
 import { chatMeasure, measuredContext, turnMeasure, type ChatMeasure, type TurnMeasure } from '@idx/protocol/measured';
 import type { RulesService } from '../rules/rules-service.js';
 import { randomUUID } from 'node:crypto';
@@ -34,7 +33,7 @@ import type {
 import type {
   AttentionKind, ChatOptions, EffortId, ElicitationAnswer, FileDiff, Message, ModelInfo, Permission, PermissionRisk, Project, PermissionDecision, PermissionMode, PermissionResolution, Session, SessionEvent, SessionKind,
   SessionStatus, UserInput, ReturnedMessage, ShellPart, Part,
-  SessionSearchHit, McpServer, ClaudeDefaults, HostSettings, PhoneState, TerminalChat, RewindMode, RewindPlan, RewindResult,
+  NoticePart, SessionSearchHit, McpServer, ClaudeDefaults, HostSettings, PhoneState, TerminalChat, RewindMode, RewindPlan, RewindResult,
 } from '@idx/protocol/schemas';
 import type { AttentionService } from '../attention/attention-service.js';
 import type { SnoozeService } from '../snooze/snooze-service.js';
@@ -96,6 +95,7 @@ import { JobLedger } from './job-ledger.js';
 import { BackgroundJobs, type BackgroundJobsDeps } from './background-jobs.js';
 import { plainCommand } from '@idx/protocol/jobs';
 import { JUDGE_HOME_MARKER, judgeCwdForWire, summarizeTool } from '@idx/protocol/approvals';
+import { buildDecision, decisionKind, type DecisionWho } from '@idx/protocol/decision-record';
 import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
 import { answersOnlyAction } from '../compare/compare-rules.js';
 import { AWAY_ANSWER } from '@idx/protocol/config-away';
@@ -109,7 +109,7 @@ import type { UsageLedger } from '../usage/usage-ledger.js';
 import { scheduledJobs } from '@idx/protocol/scheduled';
 import type { MemoryDelivery } from '@idx/protocol/app-memory';
 import { copyWanted } from '@idx/protocol/config-worktree';
-import { AGENT_PRESENCE, AGENT_CHOICE_LABEL, SMART_TITLES, ENV_PHONE_DEFAULT_OFF, APPROVALS, CLI_BRIDGE, BACKGROUND_JOBS, TASK_ENDS, SCHEDULED_WORK, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, RESTART_RESUME, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
+import { CODE_MODE, AGENT_PRESENCE, AGENT_CHOICE_LABEL, SMART_TITLES, ENV_PHONE_DEFAULT_OFF, APPROVALS, CLI_BRIDGE, BACKGROUND_JOBS, TASK_ENDS, SCHEDULED_WORK, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, RESTART_RESUME, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 
 /** IDX-625: where a chat works. `host` is a value now so a later remote host is data, not a rewrite. */
@@ -127,6 +127,8 @@ export interface SessionServiceDeps extends HostDeps {
   /** Ticket 625: this chat's own copy (a worktree). Null = none. */
   readonly copyWorkspace?: ((sessionId: string) => string | null) | undefined;
   /** Ticket 625: make the copy before the first launch. Absent = the chat stays in the project folder. */
+  /** FS-12: the person chose the project folder for this chat after its copy failed (the copy service marks it "in the project folder"). */
+  readonly copyInFolder?: ((sessionId: string) => void) | undefined;
   readonly prepareCopy?: ((session: Session, opts?: string | { fromDir?: string; ownCopy?: boolean; shareFrom?: string }) => Promise<void>) | undefined;
   /** Saved per project. `undefined` means the person has not chosen (today's default). */
   readonly copyChoice?: ((projectId: string) => boolean | undefined) | undefined;
@@ -393,6 +395,8 @@ export interface HandoffTarget {
   effort?: string | undefined;
   /** ticket 476: a fresh Cursor terminal chat starts on this model (`--model`). */
   cursorModel?: string | undefined;
+  /** IDX-1540: this Claude conversation runs in Code Mode, so the terminal sets it (new chat with the Labs switch on, or a stored yes). */
+  codeMode?: boolean | undefined;
 }
 
 const isClaudeDriver = (d: SessionDriver): d is ClaudeSessionDriver =>
@@ -479,7 +483,7 @@ export interface AnswerExtra {
   /** IDX-234: the reply to an MCP elicitation. */
   elicitation?: ElicitationAnswer | undefined;
   /** IDX-1183: a person answered (from this Mac or the phone), or another chat did (Act for me): the transcript gets a quiet line saying who decided what and when. */
-  via?: 'mac' | 'phone' | 'agent' | undefined;
+  via?: 'mac' | 'phone' | 'agent' | 'away' | undefined;
   /** IDX-1185: the paired phone's name and path, set by the gateway. Absent keeps the older "your phone" line. */
   phoneName?: string | undefined;
   phonePath?: 'tailscale' | 'lan' | 'away' | 'relay' | undefined;
@@ -534,6 +538,10 @@ export class SessionService {
   private readonly launching = new Map<string, Promise<void>>();
   /** IDX-713: a chat whose start failed inside `create`. The first send right after reuses that failure instead of starting the CLI a second time. */
   private readonly createFailures = new Map<string, number>();
+  /** FS-12: chats whose own copy could not be made, with what to ask for again (Retry). */
+  private readonly copyPending = new Map<string, string | { fromDir?: string; ownCopy?: boolean }>();
+  /** FS-12: chats the person sent to the project folder after their copy failed. */
+  private readonly copyFolderChosen = new Set<string>();
   /** Whether a hand-over resumed the earlier provider session, or had to start a new one. Read once. */
   private readonly handoverNotes = new Map<string, { resumed: boolean; fallback: boolean }>();
   /**
@@ -854,8 +862,10 @@ export class SessionService {
     this.deps.usage?.recordEvent('open', 'chat.new', { sessionId: session.id, projectId: session.projectId, cli: session.kind });
     this.emit(session.id, { type: 'session', session: this.get(session.id) });
     if (input.deferStart !== true && session.kind !== 'shell') {
+      let copyAsk: string | { fromDir?: string; ownCopy: true } = { ownCopy: true };
       try {
         if (input.continueFrom) {
+          copyAsk = input.continueFrom;
           await this.deps.prepareCopy?.(session, input.continueFrom);
         } else {
           const worker = input.copyFromSessionId !== undefined;
@@ -869,10 +879,18 @@ export class SessionService {
                 if (other.projectId === project.id) fromDir = this.cwdFor(other);
               } catch { /* unknown chat: the copy starts from the project */ }
             }
-            await this.deps.prepareCopy?.(session, { ...(fromDir ? { fromDir } : {}), ownCopy: true });
+            copyAsk = { ...(fromDir ? { fromDir } : {}), ownCopy: true };
+            await this.deps.prepareCopy?.(session, copyAsk);
           }
         }
-      } catch (err) { this.deps.log('per-chat copy was not made', err); }
+      } catch (err) {
+        // FS-12: a chat that wanted its own copy never falls back to the shared project folder by itself. Nothing starts; the
+        // start failure says why, Retry tries the copy again, and only the person's "Start in the project folder instead" runs it there.
+        this.deps.log('per-chat copy was not made', err);
+        this.copyPending.set(session.id, copyAsk);
+        this.createFailures.set(session.id, this.deps.now());
+        return this.setStatus(session.id, 'error', { error: launchError('Start', conflict(copyFailureMessage(err))) });
+      }
     }
     if (input.deferStart === true) return this.get(session.id);
     const resumeFrom = input.resumeProvider;
@@ -899,6 +917,47 @@ export class SessionService {
     }
     if (resumeFrom) this.handoverNotes.set(session.id, { resumed, fallback: !resumed });
     return this.get(session.id);
+  }
+
+  /**
+   * FS-12: the person chose to run this chat in the shared project folder after its own copy could not be made. Only this chat;
+   * the project's choice for new chats is not changed. Starts the chat; a message that was not sent stays as it was (its Retry sends it).
+   */
+  async startInProjectFolder(id: string): Promise<Session> {
+    const session = this.get(id);
+    if (!this.copyBlocked(session)) return this.resume(id, { restart: true });
+    this.copyPending.delete(id);
+    this.copyFolderChosen.add(id);
+    this.deps.copyInFolder?.(id);
+    try {
+      const ts = this.deps.now();
+      const message: Message = { id: `copy-in-folder:${newId()}`, sessionId: id, role: 'system', ts, parts: [{ type: 'notice', kind: 'info', title: COPY_FAILURE.inFolderNote, detail: new Date(ts).toISOString(), tone: 'info' }] };
+      this.emit(id, { type: 'message', message: this.store.upsertMessage(message) });
+    } catch (e) { this.deps.log(`session ${id}: folder line failed: ${(e as Error).message}`); }
+    return this.resume(id, { restart: true });
+  }
+
+  /**
+   * FS-12: true while this chat wanted its own copy and has none. Survives a host restart through the stored failure line
+   * (the in-memory set is lost), so a send after a restart still never runs in the project folder unasked.
+   */
+  private copyBlocked(session: Session): boolean {
+    if (this.copyFolderChosen.has(session.id)) return false;
+    if (this.copyPending.has(session.id)) return true;
+    return session.status === 'error' && classifyStartFailure(session.lastError ?? '') === 'no-copy' && !this.deps.copyWorkspace?.(session.id);
+  }
+
+  /** FS-12: before any start of a chat whose copy is missing, try the copy again; a refusal stops the start with the plain reason. */
+  private async copyGate(session: Session): Promise<void> {
+    if (!this.copyBlocked(session)) return;
+    try {
+      await this.deps.prepareCopy?.(session, this.copyPending.get(session.id) ?? { ownCopy: true });
+      this.copyPending.delete(session.id);
+    } catch (err) {
+      this.deps.log('per-chat copy was not made (retry)', err);
+      if (!this.copyPending.has(session.id)) this.copyPending.set(session.id, { ownCopy: true });
+      throw conflict(copyFailureMessage(err));
+    }
   }
 
   /** Read once: whether the hand-over resumed the earlier provider session. */
@@ -1996,11 +2055,14 @@ export class SessionService {
     if (!permission || permission.sessionId !== id) throw notFound('permission', permissionId);
     if (permission.resolvedAs !== undefined) throw conflict('Permission already answered');
     const driver = this.requireLive(id);
+    this.decisionBy.set(permissionId, extra);
+    if (extra.via === 'away' && extra.answers) this.awayAnswersOf.set(permissionId, extra.answers);
     if (permission.elicitation !== undefined) {
       // IDX-234: accept needs the reply object; decline / cancel close it. Nothing else can answer an elicitation.
       const e = extra.elicitation ?? { action: decision === 'allow' ? 'accept' as const : 'decline' as const };
       driver.answerPermission(permissionId, { decision: 'elicitation', action: e.action, ...(e.content ? { content: e.content } : {}) });
       const done = this.onPermissionResolved(id, permissionId, e.action === 'accept' ? 'allow' : e.action === 'decline' ? 'deny' : 'cancelled');
+      this.decisionBy.delete(permissionId);
       if (!done) throw notFound('permission', permissionId);
       return done;
     }
@@ -2013,28 +2075,56 @@ export class SessionService {
       if (extra.mode === 'bypass' && this.get(id).permissionMode !== 'bypass') this.noteBypassFromPhone(id, extra.via === 'phone' ? extra.phoneName : undefined);
       this.update(id, { permissionMode: extra.mode });
     }
-    // The driver normally echoes `permissionResolved`; resolve here too in case it does not.
+    // The driver normally echoes `permissionResolved`; resolve here too in case it does not. The record is written there, once.
     const resolved = this.onPermissionResolved(id, permissionId, decision);
+    this.decisionBy.delete(permissionId);
     if (!resolved) throw notFound('permission', permissionId);
-    if (extra.via || extra.rule) this.noteDecision(id, permission, decision, extra);
     return resolved;
   }
 
+  /** IDX-1546: who answered each request still being answered (set before the CLI can echo the result), read once when it resolves. */
+  private readonly decisionBy = new Map<string, AnswerExtra>();
+
   /**
-   * IDX-1183: every answer a person gave is written into the transcript as a quiet line: who decided, what, when, and from where. It is a stored message, so it survives a reload.
-   * Best effort: a failure to write the line never fails the answer.
+   * IDX-1183 / IDX-1546: every question, plan, form and approval leaves one quiet record in the thread, at the place it was asked: what was
+   * asked, what happened and who did it. It is a stored message (id `decision:<request id>`), so it survives a reload. A question, plan or form
+   * always leaves one (answered, skipped, closed by the agent or a restart). An approval leaves one when a person or a rule the person chose
+   * answered it (the app's own quiet Bypass answers do not). Best effort: a failure to write it never fails the answer.
+   * `by` is absent when the CLI or the host ended the request with nobody pressing.
    */
-  private noteDecision(id: string, permission: Permission, decision: PermissionDecision, by: Pick<AnswerExtra, 'via' | 'rule' | 'phoneName' | 'phonePath'>): void {
+  private noteDecision(id: string, permission: Permission, resolution: PermissionResolution, by: AnswerExtra | undefined): void {
     try {
+      const kind = decisionKind(permission);
+      const pressed = by !== undefined && (by.via !== undefined || by.rule !== undefined);
+      if (by?.via === 'away') return; // `noteAway` writes the record of an answer the app gave while the person was away
+      if (kind === 'approval' && !pressed) return;
+      if (kind !== 'approval' && by !== undefined && !pressed) return; // the app's own answer (a plan approved by Run without asking)
       const ts = this.deps.now();
-      const what = (permission.tool === 'Bash' && typeof (permission.input as { command?: unknown } | null)?.command === 'string' ? (permission.input as { command: string }).command : permission.title ?? permission.tool).split('\n')[0]!.slice(0, APPROVAL_CARD.decisionWhatChars);
-      const verb = decision === 'deny' ? 'Denied' : decision === 'always' ? 'Always allowed' : 'Allowed';
+      const who: DecisionWho = by?.rule !== undefined ? 'rule' : by?.via === 'phone' ? 'phone' : by?.via === 'agent' ? 'agent' : pressed ? 'mac' : 'none';
+      const phone = who === 'phone' ? this.phoneLabel(by!) : undefined;
+      const rule = who === 'rule' ? by!.rule : who === 'agent' ? APPROVAL_CARD.copy.rule.actForMe : undefined;
+      const what = this.askedOf(permission);
+      const verb = resolution === 'deny' || resolution === 'cancelled' ? 'Denied' : resolution === 'always' ? 'Always allowed' : 'Allowed';
+      const approvalTitle = by ? this.decisionTitle(verb, what, by) : `${verb}: ${what}`;
+      const { title, decision } = buildDecision({ permission, resolution, who, by: phone ?? rule, at: ts, answers: by?.answers, message: by?.message, asked: what }, approvalTitle);
       const message: Message = {
         id: `decision:${permission.id}`, sessionId: id, role: 'system', ts,
-        parts: [{ type: 'notice', kind: 'info', title: this.decisionTitle(verb, what, by), detail: new Date(ts).toISOString(), tone: 'info' }],
+        parts: [{ type: 'notice', kind: 'info', title, tone: 'info', decision }],
       };
       this.emit(id, { type: 'message', message: this.store.upsertMessage(message) });
     } catch (e) { this.deps.log(`session ${id}: decision line failed: ${(e as Error).message}`); }
+  }
+
+  /** What a request asked to run, in one line of plain words: the command, else the card's own title, else the tool's summary. */
+  private askedOf(permission: Permission): string {
+    const cmd = permission.tool === 'Bash' && typeof (permission.input as { command?: unknown } | null)?.command === 'string' ? (permission.input as { command: string }).command : undefined;
+    const line = (cmd ?? permission.title ?? summarizeTool(permission.tool, permission.input)).split('\n')[0]!;
+    return line.slice(0, APPROVAL_CARD.decisionWhatChars);
+  }
+
+  private phoneLabel(by: Pick<AnswerExtra, 'phoneName' | 'phonePath'>): string {
+    const path = by.phonePath === 'relay' ? PHONE_RELAY.copy.via : by.phonePath ? PHONE_REMOTE.copy.phonePath[by.phonePath] : undefined;
+    return by.phoneName && path ? `${by.phoneName} through ${path}` : by.phoneName ?? 'your phone';
   }
 
   /**
@@ -2059,9 +2149,7 @@ export class SessionService {
     if (by.rule !== undefined) return C.byRule(verb, by.rule, what);
     if (by.via === 'agent') return C.byRule(verb, C.rule.actForMe, what);
     if (by.via === 'phone') {
-      const path = by.phonePath === 'relay' ? PHONE_RELAY.copy.via : by.phonePath ? PHONE_REMOTE.copy.phonePath[by.phonePath] : undefined;
-      const who = by.phoneName && path ? `${by.phoneName} through ${path}` : by.phoneName ?? 'your phone';
-      return `${verb} by you from ${who}: ${what}`;
+      return `${verb} by you from ${this.phoneLabel(by)}: ${what}`;
     }
     return `${verb} by you from your Mac: ${what}`;
   }
@@ -2811,7 +2899,21 @@ export class SessionService {
     return this.update(id, { providerSessionId });
   }
 
+  /** IDX-1540: only a Claude terminal chat. A conversation remembered as Code Mode stays so; a new one joins when the switch is on. */
   private async pauseForHandoffOnce(id: string): Promise<HandoffTarget> {
+    const t = await this.pauseForHandoffBase(id);
+    if (this.get(id).kind !== 'claude') return t;
+    const key = CODE_MODE.chatKey(id);
+    const row = this.deps.db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined;
+    let codeMode = row?.value === 'true';
+    if (!codeMode && t.fresh === true && this.deps.labs?.allows(CODE_MODE.labId, { projectId: this.get(id).projectId }) === true) {
+      codeMode = true;
+      this.deps.db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, 'true');
+    }
+    return codeMode ? { ...t, codeMode } : t;
+  }
+
+  private async pauseForHandoffBase(id: string): Promise<HandoffTarget> {
     const session = this.get(id);
     if (session.kind === 'gemini') return this.stopForGeminiTerminal(id);
     if (session.kind === 'grok' || session.kind === 'cursor' || session.kind === 'kimi' || session.kind === 'opencode' || session.kind === 'codex') return this.stopForAcpTerminal(id, session.kind);
@@ -3212,6 +3314,7 @@ export class SessionService {
 
   /** Starts the idle check (host start). Idempotent. */
   startLifecycle(intervalMs: number = CHAT_PROCESSES.checkIntervalMs): void {
+    this.cleanLegacyTitles();
     if (this.lifecycleTimer || !this.deps.lifecycle) return;
     this.lifecycleTimer = setInterval(() => {
       if (this.lifecycleInFlight) return;
@@ -3219,6 +3322,11 @@ export class SessionService {
       void this.lifecycleTick().finally(() => { this.lifecycleInFlight = false; });
     }, intervalMs);
     this.lifecycleTimer.unref?.();
+  }
+
+  /** Takes the "KEY · " prefix an older build added off every automatic title (a title the person set is never touched). Idempotent. */
+  cleanLegacyTitles(): void {
+    try { this.labeler.cleanTitles(this.store.listSessions({ includeArchived: true })); } catch (err) { this.deps.log('cleaning old titles failed', err); }
   }
 
   /** The idle stop and cap in effect (Diagnostics shows them). */
@@ -3485,7 +3593,7 @@ export class SessionService {
     const session = this.store.getSession(id);
     const t = raw ? cliTitle(raw) : undefined;
     if (!session || session.titleSource === 'user' || !t) return;
-    if (stripTicketPrefix(session.title) === t.title && session.titleSource === 'cli' && session.titleFull === t.full) return;
+    if (session.title === t.title && session.titleSource === 'cli' && session.titleFull === t.full) return;
     this.update(id, { title: t.title, titleSource: 'cli', titleFull: t.full });
     this.labeler.schedule(id);
     this.deps.projects.retitleSandbox(session.projectId, session.title, t.title);
@@ -3590,7 +3698,7 @@ export class SessionService {
     const inFlight = this.launching.get(session.id); // IDX-713: join, never spawn a second CLI for the same chat
     if (inFlight) return inFlight;
     this.createFailures.delete(session.id); // a new attempt replaces any remembered failure
-    const p = this.launchTracked(session, from).finally(() => { if (this.launching.get(session.id) === p) this.launching.delete(session.id); });
+    const p = this.copyGate(session).then(() => this.launchTracked(session, from)).finally(() => { if (this.launching.get(session.id) === p) this.launching.delete(session.id); });
     this.launching.set(session.id, p);
     return p;
   }
@@ -4171,14 +4279,25 @@ export class SessionService {
     return { approval: { command: cmd.slice(0, APPROVALS.copy.commandMax), level: risk.level, reason: risk.reason.slice(0, APPROVALS.copy.reasonMax), ...(risk.ruleId ? { ruleId: risk.ruleId } : {}) } };
   }
 
-  /** IDX-742: the visible note after IDX answered a question or plan while the person was away. */
+  /** IDX-742 / IDX-1546: the record after IDX answered a question or plan while the person was away: the same row as every other outcome, with Change. */
   noteAway(sessionId: string, permissionId: string, what: string): void {
-    const message: Message = {
-      id: `${AWAY_ANSWER.noticePrefix}${permissionId}`, sessionId, role: 'system', ts: this.deps.now(),
-      parts: [{ type: 'notice', kind: 'info', title: AWAY_ANSWER.copy.note(what), detail: AWAY_ANSWER.copy.noteReason, awayChoice: { chose: what } }],
-    };
+    const permission = this.store.getPermission(permissionId);
+    const ts = this.deps.now();
+    const base = { type: 'notice' as const, kind: 'info' as const, title: AWAY_ANSWER.copy.note(what), detail: AWAY_ANSWER.copy.noteReason, awayChoice: { chose: what } };
+    let part: NoticePart = base;
+    try {
+      if (permission) {
+        const awayAnswers = this.awayAnswersOf.get(permissionId);
+        const built = buildDecision({ permission, resolution: 'allow', who: 'away', at: ts, answers: awayAnswers, asked: what }, base.title);
+        part = { ...base, decision: built.decision };
+      }
+    } catch (e) { this.deps.log(`session ${sessionId}: away record failed: ${(e as Error).message}`); }
+    this.awayAnswersOf.delete(permissionId);
+    const message: Message = { id: `${AWAY_ANSWER.noticePrefix}${permissionId}`, sessionId, role: 'system', ts, parts: [part] };
     this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
   }
+  /** The answers IDX gave for the person while away, kept until its note is written (so the record can mark the chosen option). */
+  private readonly awayAnswersOf = new Map<string, Record<string, string | string[]>>();
 
   /** IDX-585: the judge's verdict for a request, never a failure for the card. */
   private riskOf(p: Permission): PermissionRisk | undefined {
@@ -4214,6 +4333,7 @@ export class SessionService {
     if (!current || current.sessionId !== sessionId) return undefined;
     if (current.resolvedAs !== undefined) return current;
     const resolved = this.store.resolvePermission(permissionId, resolution);
+    this.noteDecision(sessionId, current, resolution, this.decisionBy.get(permissionId));
     if (isWorkerStartTool(current.tool)) {
       const extras = this.workerBatch.takeFolded(sessionId, permissionId);
       const allow = resolution === 'allow' || resolution === 'always';
@@ -4274,7 +4394,10 @@ export class SessionService {
   /** Resolves every still-pending permission as `deny` (they died with the old process). Returns whether any existed. */
   private expirePendingPermissions(id: string): boolean {
     const pending = this.store.pendingPermissions(id);
-    for (const p of pending) this.emit(id, { type: 'permission', permission: this.store.resolvePermission(p.id, 'deny') });
+    for (const p of pending) {
+      this.emit(id, { type: 'permission', permission: this.store.resolvePermission(p.id, 'deny') });
+      this.noteDecision(id, p, 'cancelled', undefined);
+    }
     return pending.length > 0;
   }
 
@@ -4753,6 +4876,19 @@ export class SessionService {
     }
   }
 
+  /**
+   * IDX-1495: a slash command row the CLI wrote back under its own id ("/model fable") that IDX itself sent as one of the chat's newest
+   * prompts. It is already on screen as the person's bubble: never a second bubble, never counted as a turn from a terminal.
+   */
+  private isOwnCommand(id: string, m: { role: Message['role']; parts: Message['parts'] }): boolean {
+    if (m.role !== 'user' || m.parts.length !== 1) return false;
+    const p = m.parts[0]!;
+    if (p.type !== 'text' || !p.text.trim().startsWith('/')) return false;
+    const text = p.text.trim();
+    const recent = this.store.listMessages(id, { limit: CHAT_SYNC.ownCommandLookBack * 4 }).filter((x) => x.role === 'user' && !x.parentToolUseId).slice(-CHAT_SYNC.ownCommandLookBack);
+    return recent.some((x) => x.parts.some((q) => q.type === 'text' && q.text.trim() === text));
+  }
+
   /** IDX-63/77: the "Updated from terminal" marker, then the rows read back (stored, so they survive a relaunch). */
   private showSynced(id: string, rows: ReadonlyArray<{ id: string; role: Message['role']; parts: Message['parts'] }>,
     o: { count: number; key: string; now: number; note?: string | undefined; fork?: boolean | undefined; chatLeaf?: string | undefined; source?: 'terminal' | 'self' | undefined }): void {
@@ -4805,7 +4941,7 @@ export class SessionService {
       // "[Request interrupted…]" notes, are not new).
       let lastKnown = -1;
       history.messages.forEach((m, i) => { if (known_.has(m.id)) lastKnown = i; });
-      const fresh = history.messages.slice(lastKnown + 1).filter((m) => !known_.has(m.id));
+      const fresh = history.messages.slice(lastKnown + 1).filter((m) => !known_.has(m.id) && !this.isOwnCommand(id, m));
       this.store.setTranscriptMark(id, mark);
       // IDX-145: only conversation turns (a prompt, a reply, a tool step) are "added outside IDX". The CLI's own lines
       // after IDX's turn (a slash command's output, `!` bash, memory notes) are shown quietly in place: no "Updated

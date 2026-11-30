@@ -206,9 +206,10 @@ export interface IdxState {
    * ticket 63: text taken back into a chat's composer (a queued message withdrawn to edit). `key` = the composer's draft key
    * (the chat's id); it is placed before anything already typed. Consumed once.
    */
-  composerPut: { key: string; text: string; nonce: number } | null;
+  composerPut: { key: string; text: string; nonce: number; /** Long pastes that go back as chips (not text). */ pasted?: string[] } | null;
   /** ticket 460 A3: the next chat created from the draft in `projectId` is a fork of `parentId` (linked both ways once it exists). */
-  forkPending: { projectId: string; parentId: string } | null;
+  /** ticket 1497: `via: 'handoff'` = Start fresh with notes (linked like a fork, but no fork pack review). */
+  forkPending: { projectId: string; parentId: string; via?: 'handoff' } | null;
   /** ticket 1266: a chat that went on in another agent: the earlier conversation, sent hidden with its next message (by chat id). */
   carryBySession: Record<string, CarriedChat>;
   /** ticket 726: the next chat created from the draft in `projectId` is tagged with this Jira ticket key (set when New chat loaded the ticket into the box). */

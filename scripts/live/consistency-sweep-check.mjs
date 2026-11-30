@@ -551,7 +551,8 @@ for (const [role, rs] of byRole) {
     if (want && FIXED_H.has(kit) && r.m.h !== want) add('kit-size', `${role} ${r.where}`, `${r.m.h} px high (token ${want})`, { h: r.m.h }, r.box);
     if (want && kit === 'row' && !r.m.twoLine && r.m.h !== want) add('kit-size', `${role} ${r.where}`, `row ${r.m.h} px high (token ${want})`, { h: r.m.h }, r.box);
     const rname = SHAPE_RADIUS[r.m.shape] ?? baseR; const wantR = rname ? PX(RADIUS[rname]) : null; const round = rname === 'full';
-    if (wantR !== null && r.m.painted && !(round && r.m.rad >= r.m.h / 2 - 0.5) && (round || r.m.rad !== wantR)) add('kit-radius', `${role} ${r.where}`, `radius ${r.m.rad} px (token ${round ? 'full' : rname} = ${round ? 'half the height' : wantR})`, { rad: r.m.rad }, r.box);
+    // IDX-1518 (#1492): Settings is a window-size dialog that fills the window (ui/Dialog.tsx `whole`), square on purpose; the radius token applies to md/wide dialogs only.
+    if (wantR !== null && !(kit === 'dialog' && size === 'window') && r.m.painted && !(round && r.m.rad >= r.m.h / 2 - 0.5) && (round || r.m.rad !== wantR)) add('kit-radius', `${role} ${r.where}`, `radius ${r.m.rad} px (token ${round ? 'full' : rname} = ${round ? 'half the height' : wantR})`, { rad: r.m.rad }, r.box);
     if (spec.motion && r.m.td && r.m.td !== '0s') { const ms = Math.round(PX(r.m.td.split(',')[0]) * 1000); const t = PX(MOTION[spec.motion]); if (ms !== t && ms !== 0) add('motion', `${role} ${r.where}`, `transition ${ms} ms (token ${spec.motion} = ${t})`); }
   }
   if (INHERITS_TYPE.has(kit)) continue;

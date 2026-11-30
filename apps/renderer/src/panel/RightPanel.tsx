@@ -1,4 +1,5 @@
 import { ArrowLeft } from 'lucide-react';
+import { useMemoryShown } from '../details/memoryShown';
 import { poppedElsewhere, selectActiveSessionId } from '../store/selectors';
 import { PANEL_MENU, PANES } from '#config';
 import { useRegisterPopOut } from './panelPopOut';
@@ -14,7 +15,7 @@ import { type GroupKind, groupKinds } from '../panes/tiling';
 import { useChatScope, useChatSessionId } from '../store/chatScope';
 import { detailsMemory, useChatDetails } from '../details/detailsMemory';
 import { useSubagentBoard } from '../subagents/boardStore';
-import { PaneTiles } from './PaneGroups';
+import { type PanelExpand, PaneTiles } from './PaneGroups';
 
 /**
  * The right side is a pane area of GROUPS, one per kind of tool (Browser, Terminal, Changes, Files, Reports, Opened). Each group has its own
@@ -170,18 +171,24 @@ export function RightPanel({ views, group }: { views: Partial<Record<PanelTab, R
   // as soon as something is opened in it, or when it is asked for.
   const details = useChatDetails(sessionId);
   const board = useSubagentBoard((s) => s.open);
-  const openedEmpty = details.active === null && !board && !openedAsked;
+  const memoryShown = useMemoryShown((s) => sessionId !== null && s.chat === sessionId);
+  const openedEmpty = details.active === null && !board && !memoryShown && !openedAsked;
   const base = useMemo(() => (saved.columns.length > 0 ? saved : openPane(EMPTY_LAYOUT, tab, ASK_INTO_TABS)), [saved, tab]);
   const visible = useMemo(() => (openedEmpty ? withoutEmptyOpened(base) : base), [base, openedEmpty]);
   const kinds = useMemo(() => groupKinds(visible), [visible]);
-  const [enlarged, setEnlarged] = useState<GroupKind | null>(null);
   // Closing a group returns its space; the tool's own shells and pages keep running and come back when it is opened again.
-  const closeGroup = useCallback((k: GroupKind) => { if (enlarged === k) setEnlarged(null); cmd.close(k); }, [cmd, enlarged]);
+  const closeGroup = useCallback((k: GroupKind) => { cmd.close(k); }, [cmd]);
+  // One expand per window: the panel covers the chat. A chat beside other chats, or a window so narrow the panel already covers the chat, has nothing to change.
+  const expand = useMemo<PanelExpand>(() => ({
+    expanded: maximized,
+    blocked: group ? PANES.copy.expandColumns : panelReplaces ? PANES.copy.expandNarrow : null,
+    toggle: () => actions.toggleMaximizePanel(),
+  }), [maximized, group, panelReplaces, actions]);
   // Details sits in this panel only where the shell has no column for it: a chat group's own panes, a window too narrow for a column, a maximized panel.
   const withDetails = (!!group || panelReplaces || maximized) && hasPane(visible, 'info');
   const idBase = group?.idBase ?? 'panel';
   return (
-    <div data-pane-workspace data-groups={kinds.length} data-focused={!passive || undefined} className="relative flex min-h-0 flex-1 flex-col">
+    <div data-pane-workspace data-groups={kinds.length} data-focused={!passive || undefined} tabIndex={-1} className="relative flex min-h-0 flex-1 flex-col outline-none">
       {panelReplaces && !maximized ? (
         <div data-pane-header className="flex h-group-header shrink-0 items-center px-2"><PanelBack /></div>
       ) : null}
@@ -189,7 +196,7 @@ export function RightPanel({ views, group }: { views: Partial<Record<PanelTab, R
         {withDetails ? <DetailsColumn views={views} alone={kinds.length === 0} /> : null}
         {kinds.length > 0 ? (
           <div ref={setArea} data-pane-area className={cn('flex min-h-0 min-w-0 flex-1', withDetails && 'border-l border-separator')}>
-            {<PaneTiles kinds={kinds} width={size?.w ?? 1200} chatKey={paneOwner} views={views} enlarged={enlarged} setEnlarged={setEnlarged} closeGroup={closeGroup} idBase={idBase} />}
+            {<PaneTiles kinds={kinds} width={size?.w ?? 1200} chatKey={paneOwner} views={views} expand={expand} closeGroup={closeGroup} idBase={idBase} />}
           </div>
         ) : null}
       </div>
@@ -207,7 +214,7 @@ export function withoutEmptyOpened(l: PaneLayout): PaneLayout {
 export function onlyEmptyOpened(l: PaneLayout, chat: string | null): boolean {
   if (!allPanes(l).every((k) => k === 'details')) return false;
   const active = chat ? detailsMemory.get(chat).active : null;
-  return active === null && !useSubagentBoard.getState().open;
+  return active === null && !useSubagentBoard.getState().open && (chat === null || useMemoryShown.getState().chat !== chat);
 }
 
 /** Kept for callers that ask whether a pane is open in the project in front (the header buttons). */
@@ -226,6 +233,8 @@ export function PanesFollowChat() {
     const was = prev.current;
     prev.current = key;
     if (was === key || key === null) return;
+    // A draft has no chat, so its panes are kept per project: a switch between two drafts keeps the window's panel as the person left it (open stays open, closed stays closed).
+    if (was !== null && was.startsWith('project:') && key.startsWith('project:')) return;
     const l = usePaneStore.getState().get(key);
     // A layout of Opened alone, with nothing opened in it, is no panes at all: the chat comes back without an empty column.
     const chatId = key.startsWith('chat:') ? key.slice(5) : null;

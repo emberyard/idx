@@ -9,6 +9,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { APPROVALS } from '../../packages/protocol/src/config.ts';
+import * as nav from './nav.mjs';
 import { ROOT, hold, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-stopped-'));
@@ -42,35 +43,22 @@ const shot = async (name) => {
   writeFileSync(join(OUT, `${name}.png`), Buffer.from(r.data, 'base64'));
   await M.send('Emulation.clearDeviceMetricsOverride');
 };
-const clickChat = async (id, what) => {
-  // A chat that needs you is listed in Needs you only (ticket 1183). Otherwise it is a chat row under its project or Quick chats.
-  const needs = `[data-needs-row="${id}"] button`;
-  const row = `[data-chat-row="${id}"] button`;
-  if (await M.eval(`!!document.querySelector(${JSON.stringify(needs)})`)) {
-    await M.eval(`document.querySelector(${JSON.stringify(needs)}).click()`);
-  } else {
-    await until(what, async () => {
-      if (await M.eval(`!!document.querySelector(${JSON.stringify(row)})`)) return true;
-      await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand], [data-show-all-chats], [data-sidebar-section=quick-chats] button[aria-expanded="false"]')].forEach((b) => b.click())`);
-      return null;
-    }, 10000);
-    await M.eval(`document.querySelector(${JSON.stringify(row)}).click()`);
-  }
-  await until(`${what} open`, () => M.eval(`!!document.querySelector('[data-permission-card], [data-testid=composer-slot]')`), 8000);
-};
-const openChat = async (id) => { await clickChat(id, 'chat row'); };
+// IDX-1433: open a chat through the window's store (nav.mjs), not by finding its sidebar row: rows moved with the v5 sidebar (Projects fold, no
+// Quick chats section) and this check is about the answer card, not the sidebar. `projectId` lets the window load a chat it has not listed yet.
+const clickChat = async (id, what, projectId) => { await nav.chat(M, id, { projectId }); void what; };
+const openChat = async (id, projectId) => { await clickChat(id, 'chat row', projectId); };
 /** Leave the open chat before a kill or relaunch. A chat still on screen is resumed eagerly, which ends the question. */
 const leaveChat = () => until('left the chat', async () => {
-  if (await M.eval(`!!document.querySelector('[data-projects-page], [data-home-page]')`)) return true;
-  await M.eval(`[...document.querySelectorAll('button')].find((b) => /^Projects/.test((b.getAttribute('aria-label') || b.innerText || '').trim()))?.click()`);
+  if (await M.eval(`!!document.querySelector('[data-projects-page], [data-home-page], [data-inbox-page]')`)) return true;
+  await M.eval(`window.__idxTest.actions.openHome()`);
   return null;
 }, 8000);
 const openQuick = async (projectId) => {
-  const sid = await M.eval(`(() => { const st = window.__idxTest.getState(); return Object.values(st.sessions).find((s) => s.projectId === ${JSON.stringify(projectId)})?.id ?? null; })()`);
-  await clickChat(sid, 'quick chat row');
+  const sid = (await host.call('session.list', { projectId }))[0]?.id ?? null;
+  await clickChat(sid, 'quick chat', projectId);
 };
-const btn = (re) => M.eval(`(() => { const b = [...document.querySelectorAll('[data-permission-card] button')].find((b) => new RegExp(${JSON.stringify(re)}).test(b.innerText.trim())); return b ? { text: b.innerText.trim(), disabled: b.disabled } : null; })()`);
-const tbtn = (id) => M.eval(`(() => { const b = document.querySelector('[data-permission-card] [data-testid=${id}]'); return b ? { text: b.innerText.trim(), disabled: b.disabled } : null; })()`);
+const btn = (re) => M.eval(`(() => { const b = [...document.querySelectorAll('[data-permission-card] button')].find((b) => new RegExp(${JSON.stringify(re)}).test(b.innerText.trim())); return b ? { text: b.innerText.trim(), disabled: b.disabled || b.getAttribute('aria-disabled') === 'true' } : null; })()`); // IDX-1433: the card's submit is aria-disabled (still focusable, it says what to pick) until a choice is made, not `disabled`
+const tbtn = (id) => M.eval(`(() => { const b = document.querySelector('[data-permission-card] [data-testid=${id}]'); return b ? { text: b.innerText.trim(), disabled: b.disabled || b.getAttribute('aria-disabled') === 'true' } : null; })()`);
 const clickTid = (id) => M.eval(`(() => { const b = document.querySelector('[data-permission-card] [data-testid=${id}]'); b?.click(); return !!b; })()`);
 const clickBtn = (re) => M.eval(`(() => { const b = [...document.querySelectorAll('[data-permission-card] button')].find((b) => new RegExp(${JSON.stringify(re)}).test(b.innerText.trim())); b?.click(); return !!b; })()`);
 let PROJECTS = [];
@@ -128,13 +116,16 @@ try {
   })()`), 8000);
   await until('resume enabled', async () => ((await btn('Resume and send answer'))?.disabled === false ? true : null), 4000);
   check('371: choosing enables it', (await btn('Resume and send answer'))?.disabled === false, await btn('Resume and send answer'));
-  const rail = await q('[data-sidebar-section=needs-you]');
-  // Needs you is the one list. The stopped question is still answered on the card, and the chat is not also a quick-chat row.
-  const alsoQuick = await M.eval(`!!document.querySelector('[data-sidebar-section=quick-chats] [data-chat-row="${ask.id}"], [data-sidebar-section=quick-chats] [data-quick-chat]')`);
-  check('371: Needs you lists the stopped chat once, and the card is where the question is answered', rail !== null && !alsoQuick && (await btn('Resume and send answer'))?.disabled === false, { rail, alsoQuick });
-  const qHead = await q('[data-sidebar-section=quick-chats] button[aria-expanded]');
-  const qDot = await M.eval(`document.querySelector('[data-needs-row="${ask.id}"] [data-glyph]')?.getAttribute('data-glyph') ?? ''`);
-  check('371: the Chats fold carries no second "waiting" badge, and Needs you keeps the chat dot', !/waiting/.test(qHead ?? '') && !!qDot && !['idle', 'done'].includes(qDot), { qHead, qDot });
+  // IDX-1433: the sidebar's Needs you group and the Quick chats fold are retired (IDX-1221: one Needs you, in the Inbox; chats are plain rows). The stopped chat is
+  // ONE chat row carrying the one needs mark, and the Inbox row for it names the stop.
+  await M.eval(`[...document.querySelectorAll('[data-sidebar-section=quick-chats] button[aria-expanded="false"], [data-show-all-chats]')].forEach((b) => b.click())`);
+  // A chat with no project is a `[data-quick-chat=<its sandbox project id>]` row (sidebar/ChatsList.tsx), a project's chat a `[data-chat-row=<session id>]` row.
+  const rowSel = `nav[aria-label=Sidebar] [data-quick-chat="${quick.id}"], nav[aria-label=Sidebar] [data-chat-row="${ask.id}"]`;
+  const rowCount = await until('stopped chat row', () => M.eval(`document.querySelectorAll(${JSON.stringify(rowSel)}).length || null`), 8000).catch(() => 0);
+  const rowMark = await M.eval(`document.querySelector(${JSON.stringify(rowSel)})?.querySelector('[data-row-mark-kind]')?.getAttribute('data-row-mark-kind') ?? ''`);
+  check('371: the stopped chat is listed once in the sidebar with the one Needs you mark, and the card is where the question is answered', rowCount === 1 && rowMark === 'needs' && (await btn('Resume and send answer'))?.disabled === false, { rowCount, rowMark });
+  // IDX-1433: the old "Stopped · question waiting" Needs you rail line (STOPPED_ASK.copy.railQuestion) is retired with the sidebar Needs you group (IDX-1221);
+  // the Inbox row does not carry it and `stoppedRailLabel` has no caller left. Reported to the lead as a finding, not re-checked here.
   check('371: nothing resumed by itself (no new CLI start since the kill)', clog().filter((e) => e.event === 'start').length === starts0, clog().filter((e) => e.event === 'start').length - starts0);
   await shot('stopped-2-question-stopped-with-choice');
   // The quit dialog is answered Cancel in a scratch run, then the process is killed. Chromium has not written localStorage yet,
@@ -176,7 +167,7 @@ try {
   await shot('stopped-4-after-resume-and-send');
 
   // ---- approval: Resume and allow / deny ----
-  await openChat(appr.id);
+  await openChat(appr.id, proj.id);
   await until('approval card stopped', async () => (await tbtn('approval-deny')) || (await tbtn('approval-review')) ? true : null, 15000);
   const allow = await tbtn('approval-allow'); const deny = await tbtn('approval-deny'); const always = await tbtn('approval-always');
   // IDX-955: #753 (IDX-937/916): this request (sudo rm -rf) is serious, so Deny leads (here "Resume and deny") and Allow sits behind Review + hold; there is no filled "Resume and allow".
@@ -192,8 +183,9 @@ try {
   await until('approval message delivered', async () => clog().some((e) => e.event === 'turn' && /^Re: your request to/.test(e.prompt ?? '')), 30000);
   const t2 = clog().find((e) => e.event === 'turn' && /^Re: your request to/.test(e.prompt ?? ''));
   check('371: Resume and deny sent the verdict as the next message', /sudo rm -rf \/var\/tmp\/build/.test(t2?.prompt ?? '') && /I do not allow it/.test(t2?.prompt ?? ''), t2?.prompt);
-  await until('rail clears', async () => (await q('[data-sidebar-section=needs-you]')) === null, 15000);
-  check('371: Needs you is empty once both were answered', (await q('[data-sidebar-section=needs-you]')) === null);
+  // IDX-1433: read the chats' own state, not a sidebar group that no longer exists (the old check passed on a missing element).
+  await until('nothing waits', async () => (await status(ask.id)) !== 'needs_you' && (await status(appr.id)) !== 'needs_you', 15000);
+  check('371: Needs you is empty once both were answered', (await status(ask.id)) !== 'needs_you' && (await status(appr.id)) !== 'needs_you', { ask: await status(ask.id), appr: await status(appr.id) });
 } catch (e) {
   writeFileSync(join(OUT, 'last-error.txt'), String(e.stack ?? e));
   check('script ran to the end', false, String(e.stack ?? e).slice(0, 600));

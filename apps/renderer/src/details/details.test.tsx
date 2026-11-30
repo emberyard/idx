@@ -87,7 +87,7 @@ const state = (messages: Message[], extra: Record<string, unknown> = {}) => ({
 });
 
 /** The reply's agents are ONE block; its done ones are folded until "n done" is pressed. */
-const openDone = () => { const b = document.querySelector('[data-agents-done-fold]'); if (b) fireEvent.click(b); };
+const openDone = () => { const b = document.querySelector('[data-agents-done-fold][aria-expanded="false"]'); if (b) fireEvent.click(b); };
 
 describe('IDX-1259: the reply\'s agents block and the Agents group', () => {
   it('nothing opens by itself: two finished agents are one block with a closed "2 done" fold, the panel stays shut and focus is where it was', () => {

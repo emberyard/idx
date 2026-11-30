@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  LIMIT_CONTINUE, LIMIT_CONTINUE_COPY, LIMIT_SIM_LINES, detectLimitMessage, limitWhenLabel, parseLimitReset, resolveLimitAction, usableReset,
+  LIMIT_CONTINUE, LIMIT_CONTINUE_COPY, LIMIT_SIM_LINES, agentAccountName, detectLimitMessage, limitWhenLabel, parseLimitReset, resolveLimitAction, usableReset,
   type LimitAccount, type ResolveLimitInput,
 } from '../src/config-limit-continue.js';
 
@@ -69,6 +69,13 @@ describe('limit sentences', () => {
   it('keeps a plan sentence that sits beside a source line', () => {
     const text = 'function show() { return 1 }\nYou\'ve hit your weekly limit · resets 3pm';
     expect(detectLimitMessage(text, now)?.kind).toBe('plan');
+  });
+
+  it('a long answer that quotes a limit sentence is prose, not a refusal (IDX-1541)', () => {
+    const answer = `Everything is merged.\n${'A line of the report about the work done tonight.\n'.repeat(20)}Status block reads: Usage limit reached.\nResets Fri 4 Dec 03:30.`;
+    expect(answer.length).toBeGreaterThan(600);
+    expect(detectLimitMessage(answer, now)).toBeNull();
+    expect(detectLimitMessage('Usage limit reached.', now)?.kind).toBe('plan');
   });
 
   it('every simulator sentence detects, and the grok line is marked as not a stored spoken sentence', () => {
@@ -172,6 +179,19 @@ describe('what happens next', () => {
   it('the card sentence names the agent and the account', () => {
     expect(LIMIT_CONTINUE_COPY.cardTitle('Claude', 'Personal', '3:30pm')).toBe('Claude Personal hit its limit · resets 3:30pm');
     expect(LIMIT_CONTINUE_COPY.cardTitle('Gemini', 'Gem')).toBe('Gemini Gem hit its limit');
+    // IDX-1499: a default account named like its agent is said once ("Gemini Gemini hit its limit" on the live card).
+    for (const [agent, label] of [['Gemini', 'Gemini'], ['Grok', 'Grok'], ['Cursor', 'Cursor'], ['Cursor', 'cursor']]) {
+      expect(LIMIT_CONTINUE_COPY.cardTitle(agent!, label!, undefined, true)).toBe(`${label} hit its limit · reset time not reported`);
+    }
+    expect(LIMIT_CONTINUE_COPY.cardTitle('Cursor', 'Cursor (your setup)')).toBe('Cursor (your setup) hit its limit');
+    expect(LIMIT_CONTINUE_COPY.cardTitle('Cursor', 'Cursor account')).toBe('Cursor account hit its limit');
+    expect(LIMIT_CONTINUE_COPY.cardTitle('Claude', 'Claude account 2')).toBe('Claude account 2 hit its limit');
+    // a label that only shares letters with the agent keeps both words
+    expect(LIMIT_CONTINUE_COPY.cardTitle('Grok', 'Grokker')).toBe('Grok Grokker hit its limit');
+    expect(agentAccountName('Gemini', '')).toBe('Gemini');
+    // IDX-1502: the model picker joins with a dot; the default account is still said once.
+    expect(agentAccountName('Gemini', 'Gemini', ' · ')).toBe('Gemini');
+    expect(agentAccountName('Gemini', 'Work', ' · ')).toBe('Gemini · Work');
     expect(LIMIT_CONTINUE.help.length).toBeLessThanOrEqual(80);
     expect(LIMIT_CONTINUE.help.endsWith('.')).toBe(true);
     expect(LIMIT_CONTINUE.ask.length).toBeLessThanOrEqual(14);

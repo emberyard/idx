@@ -31,14 +31,14 @@ describe('pace-aware usage line (IDX-747 P5)', () => {
     const { unmount } = renderWithIdx(<UsageWarning profileId="personal" sessionId="s1" />, { state: { profiles: [personal], sessions: { s1: session } } });
     expect(screen.queryByTestId('usage-warning')).toBeNull();
     act(() => useAccountMeta.setState({ usage: { personal: usage() } }));
-    expect(screen.getByTestId('usage-warning')).toHaveTextContent(/Personal: 5-hour at 82%\. At this pace it runs out ~.+, before the .+ reset\./);
+    expect(screen.getByTestId('usage-warning')).toHaveTextContent(/Personal: 5-hour 18% left\. At this pace it runs out ~.+, before the .+ reset\./);
     unmount();
     resetUsageAnnouncements();
     useAccountMeta.setState({ usage: { personal: below() } });
     setLab('off');
     renderWithIdx(<UsageWarning profileId="personal" sessionId="s1" />, { state: { profiles: [personal], sessions: { s1: session } } });
     act(() => useAccountMeta.setState({ usage: { personal: usage() } }));
-    expect(screen.getByTestId('usage-warning')).toHaveTextContent(/Personal: 5-hour at 82%/);
+    expect(screen.getByTestId('usage-warning')).toHaveTextContent(/Personal: 5-hour 18% left/);
   });
 });
 

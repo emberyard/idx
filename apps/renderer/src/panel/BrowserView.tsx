@@ -6,7 +6,7 @@ import { looksLikeSignIn, siteOf } from '../links/classify';
 import { useLinkMenuEntries } from '../links/LinkParts';
 import { markLoginWarned, shouldWarnLogin } from '../links/loginWarning';
 import {
-  ArrowLeft, ArrowRight, Bug, Crosshair, Ellipsis, FileText, PanelLeft, PanelTop, PictureInPicture2, Plus, RotateCw, Square, TriangleAlert, X,
+  ArrowLeft, ArrowRight, Bug, Crosshair, Ellipsis, FileText, PictureInPicture2, Plus, RotateCw, Square, TriangleAlert, X,
 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { type Bounds, type BrowserState, type BrowserTab, preload } from '../host/preload';
@@ -35,9 +35,8 @@ import { type BrowserMode, keepSeenFront, pageJustAsked, type SeenFront, takeSee
 import { splitTabs, tabsToShow, useStripRoom } from '../ui/TabOverflow';
 import { matchShortcut, SHORTCUTS } from '../keys/shortcuts';
 import { BrowserTabPicker, TabIcon } from './BrowserTabPicker';
-import { BrowserSideTabs } from './BrowserSideTabs';
 import { PaneTab, PaneTabList } from '../ui/PaneTab';
-import { measureText, TAB, tabTextWidth, useTabFont, useTabWidths } from '../ui/tabFit';
+import { measureText, TAB, tabKeepsIcon, tabTextWidth, useTabFont, useTabWidths } from '../ui/tabFit';
 import { GroupTabs, useCloseGroupWhenEmpty, useGroup } from './GroupSlot';
 import { useBrowserLayout } from './browserLayout';
 import { type CloseMany, fileNameOf, folderOf, tabLabel, tabsToClose } from './browserTabs';
@@ -203,8 +202,7 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
     }
     if (before && !gone.has(before)) api.selectTab(projectId, before);
   };
-  // ticket 659: site tabs down the side and full width, remembered per project (this viewer).
-  const sideTabsOn = useBrowserLayout((s) => !!s.byProject[projectId]?.sideTabs);
+  // ticket 659: full width, remembered per project (this viewer).
   useEffect(() => {
     if (onlyTab) return undefined;
     // On coming to another project (not on every return to the Browser tab), its own width: full only if it was left full.
@@ -249,6 +247,9 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
   // Keys pressed while the page itself has focus come from main (it takes them before the page and the app menu).
   useEffect(() => api.onUi((e) => {
     if (e.projectId !== projectId || e.tabId !== active?.id) return;
+    // Pane groups: the Browser and Reports views of a project can both be mounted and share the tab in front. A toggle is answered only by
+    // the view that shows that page (two answers turned ⌘⇧J into on-then-off); All tabs opens the list in whichever view draws it.
+    if (otherKind && (e.action === 'maximize' || e.action === 'annotate')) return;
     if (e.action === 'find') openFind();
     else if (e.action === 'address') { addressRef.current?.focus(); addressRef.current?.select(); }
     else if (e.action === 'device') toggleDevice();
@@ -256,8 +257,8 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
     else if (e.action === 'annotate') { if (annotateLab) annotateToggle.current(); }
     else if (e.action === 'maximize') { if (!onlyTab) actions.toggleMaximizePanel(); }
     // ticket 53: ⌘W in the page closes this tab (the panel's focus chain); a pop-out window closes itself.
-    else if (e.action === 'close') { if (onlyTab) preload().closeThisWindow(); else void actions.closeFocused('panel'); }
-  }), [api, projectId, active?.id, openFind, toggleDevice, onlyTab, actions]);
+    else if (e.action === 'close') { if (onlyTab) preload().closeThisWindow(); else void actions.closeFocused('panel', null, kind === 'sites' ? 'browser' : undefined); }
+  }), [api, projectId, active?.id, otherKind, openFind, toggleDevice, onlyTab, actions]);
   // ticket 53: ⌘W with the panel in focus closes the tab in front (⌘⇧T reopens its URL); the last one takes the panel along.
   const closeActive = useRef<() => Promise<PanelCloseResult>>(async () => 'none');
   closeActive.current = async () => {
@@ -313,7 +314,6 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
   const group = useGroup();
   const grouped = !!group?.slot;
   useCloseGroupWhenEmpty(kind === 'sites' && !onlyTab ? rep.siteTabs.length : 1);
-  const oneRow = kind === 'sites' && !onlyTab && rep.siteTabs.length <= 1 && !sideTabsOn && !grouped;
   const tag = addressTag(shownUrl, failure?.kind ?? null);
   const fileShown = tag === 'file' && !addressFocused && fileNameOf(shownUrl) !== null;
   // ticket 87: the start page has no address field of its own; a new tab (or an empty panel) puts the caret in the
@@ -341,7 +341,7 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
     { kind: 'item', id: 'copy', label: bar.copyAddress, disabled: !page, onSelect: () => void copyUrl() },
     { kind: 'item', id: 'chrome', label: bar.openChrome, disabled: !page, onSelect: () => cmd({ type: 'openIn', app: 'chrome' }) },
     // ticket 639 (ticket 530): Pop out is the panel header's, the same place on every tab.
-  ]), [active, page, cmd, openFind, annotateLab, annotateOpen, annotate.listOpen, annotate.pageKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  ]), [active, page, cmd, openFind, annotateLab, annotateOpen, annotate.listOpen, annotate.pageKey, ]); // eslint-disable-line react-hooks/exhaustive-deps
   // ticket 527: Developer menu = Console (with counts), Device toolbar, DevTools docked / window, Network.
   const problems = (active?.errors ?? 0) + (active?.warnings ?? 0);
   const developer: MenuEntry[] = useMemo(() => menuModel([
@@ -360,8 +360,7 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
   // ticket 631: how many is MEASURED: a tab never shrinks below `browser-tab-min` (title readable, × away from the next tab).
   const stripRef = useRef<HTMLDivElement>(null);
   const strip = useStripRoom(stripRef);
-  const sideTabs = sideTabsOn && kind === 'sites' && !onlyTab;
-  const stripTabs = sideTabs ? [] : rep.siteTabs;
+  const stripTabs = rep.siteTabs;
   const chipShown = useRef(false);
   const tabFont = useTabFont(stripRef.current, stripTabs.length);
   // ticket 1352: the room is measured with the chip as it is drawn. While it is compact, the count of tabs that fit is still worked out with the
@@ -370,7 +369,7 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
   const chipExtra = compactChip.current ? Math.max(0, Math.ceil(measureText(BROWSER_LOAD.tabs.allTabs(state.tabs.length), tabFont) - measureText(String(state.tabs.length), tabFont))) : 0;
   const fullChipRoom = strip.room > 0 ? Math.max(1, strip.room - chipExtra) : strip.room;
   const tabStrip = splitTabs(stripTabs, active?.id, tabsToShow(stripTabs.length, fullChipRoom, TAB.min, TAB.gap, LIST_CAPS.tabStrip, chipShown.current));
-  chipShown.current = tabStrip.overflow.length > 0 && !sideTabs;
+  chipShown.current = tabStrip.overflow.length > 0;
   // ticket 1352: one tab in front and the rest behind "All tabs N": when that tab would keep fewer than `loneTabMinChars` of its name ("Qua…" at
   // 1728 with four panes), the chip shrinks to its count and the tab takes its room.
   const loneName = chipShown.current && tabStrip.visible.length === 1 ? browserTabLabel(tabStrip.visible[0]!) : '';
@@ -417,13 +416,13 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
                 api.moveTab(projectId, from.id, (liveReorder.moved() ? liveReorder.result() : null) ?? (sideOf(e) === 'before' ? { before: t.id } : { after: t.id }));
               }}
               className={TAB_DROP}
-              domId={`browser-tab-${t.id}`} tabId={t.id} selected={t.active} icon={<TabIcon tab={t} />} label={browserTabLabel(t)} onSelect={() => api.selectTab(projectId, t.id)}
+              domId={`browser-tab-${t.id}`} tabId={t.id} selected={t.active} icon={tabKeepsIcon(strip.room) ? <TabIcon tab={t} /> : null} label={browserTabLabel(t)} onSelect={() => api.selectTab(projectId, t.id)}
               // ticket 631, 1338: × on the tab in front; on the others only on hover / keyboard focus, over the tab's end (PaneTab).
               closeLabel={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())} closeKeys={keysFor('close.focused')} onClose={() => closeOne(t)} width={tabWidths?.[i]} />
           ))}
         </PaneTabList>
-          {kind === 'sites' ? allTabs(!sideTabs && tabStrip.overflow.length > 0, compact) : null}
-          {kind === 'sites' && !sideTabs ? tabClose.more : null}
+          {kind === 'sites' ? allTabs(tabStrip.overflow.length > 0, compact) : null}
+          {kind === 'sites' ? tabClose.more : null}
           <span data-strip-tail className="flex shrink-0"><Tooltip label={bar.newTab} keys={keysFor('session.new')}><IconButton label={bar.newTab} size="xs" variant="quiet" onClick={() => api.newTab(projectId)}><Plus /></IconButton></Tooltip></span>
         </div>
     </>
@@ -432,16 +431,9 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
     <div data-testid="browser-view" className="flex min-h-0 flex-1 flex-col" data-tab-close-scope={onlyTab ? undefined : tabClose.scope}>
       {onlyTab ? null : tabClose.overlay}
       {onlyTab ? null : grouped ? <GroupTabs>{stripNode}</GroupTabs> : (
-        // ticket 1247 r2: one control row when there is one page or none: the tab row (with nothing to switch between) folds away and its New tab
-        // button joins the address row. A second page brings the row back.
-        <div data-testid="browser-tabrow" hidden={reportsOnly || oneRow || undefined} className="flex items-center gap-2 px-2 pt-2">
-        {kind === 'sites' ? (
-          // ticket 659: site tabs on top (the strip) or down the side (a list), remembered per project.
-          <Tooltip label={sideTabs ? TABS.topTabs : TABS.sideTabs}>
-            <IconButton label={sideTabs ? TABS.topTabs : TABS.sideTabs} size="xs" variant={sideTabs ? 'secondary' : 'quiet'} data-side-tabs-toggle aria-pressed={sideTabs}
-              onClick={() => useBrowserLayout.getState().set(projectId, { sideTabs: !sideTabs })}>{sideTabs ? <PanelTop /> : <PanelLeft />}</IconButton>
-          </Tooltip>
-        ) : (
+        // The tab row is always shown: one page is still a tab, with New tab beside it.
+        <div data-testid="browser-tabrow" hidden={reportsOnly || undefined} className="flex items-center gap-2 px-2 pt-2">
+        {kind === 'sites' ? null : (
           // ticket 657 + 658: in Reports mode the tab row is hidden, but All tabs (⌘⇧A) still lists every tab, Reports and Sites apart.
           <div className="flex min-w-0 flex-1 items-center">{allTabs(false)}</div>
         )}
@@ -516,9 +508,8 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
               </IconButton>
             </Tooltip>
           )} />
-        <DropdownMenu label={bar.more} align="end" entries={more}
+        <DropdownMenu label={bar.more} align="end" openOn="first" entries={more}
           trigger={(p) => <Tooltip label={bar.more}><IconButton {...p} label={bar.more} size="sm" variant="quiet" disabled={!active}><Ellipsis /></IconButton></Tooltip>} />
-        {oneRow ? <Tooltip label={bar.newTab} keys={keysFor('session.new')}><IconButton label={bar.newTab} size="sm" variant="quiet" data-new-tab-inline onClick={() => api.newTab(projectId)}><Plus /></IconButton></Tooltip> : null}
         {loading ? <div role="progressbar" aria-label={bar.loading} data-testid="browser-progress" className="absolute inset-x-0 bottom-0 h-0.5 animate-pulse-status bg-ring" /> : null}
       </form>
       {active?.device ? <BrowserDeviceBar device={active.device} onChange={(d) => cmd({ type: 'device', device: d })} /> : null}
@@ -531,10 +522,6 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
       {/* The native view's box always fills the rest of the panel; the start page and the popped-out note sit on it. */}
       {reportsOnly ? <div data-testid="reports-body" className="flex min-h-0 flex-1">{rep.list(true)}</div> : (
       <div className="flex min-h-0 flex-1">{onlyTab || kind !== 'reports' ? null : rep.list(false)}
-      {sideTabs ? (
-        <BrowserSideTabs tabs={rep.siteTabs} onSelect={(id) => api.selectTab(projectId, id)} onClose={closeOne} onNew={() => api.newTab(projectId)}
-          onMenu={(e, id) => tabClose.openMenu(id, e.currentTarget)} tail={tabClose.more} />
-      ) : null}
       <div data-testid="browser-body" className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col', active?.device && 'bg-well')}>
         {/* Keyed by project + tab: a change unmounts the old host, whose cleanup hides the OLD placement (v0.1.6). */}
         {showNative ? <NativeViewHost key={`${projectId}:${active.id}`} layoutKey={active.device ? `${active.device.width}x${active.device.height}${active.device.rotated ? 'r' : ''}` : ''} place={place} snapshot={() => api.snapshot(active.id)} /> : null}

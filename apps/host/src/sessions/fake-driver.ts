@@ -192,9 +192,11 @@ export class FakeDriver implements SessionDriver {
       return { messageId: id };
     }
     // A real child turn outlives the delegate call. `!pace` (live orchestration only) stays working, then finishes on its own.
-    if (input.text.trim().startsWith('!pace')) {
+    // A worker's first message is the lead brief, then `Task:` and the task: the marker counts at the start of the task too.
+    const paced = pacedTask(input.text);
+    if (paced !== null) {
       this.setStatus({ status: 'working' });
-      const reply = input.text.trim().slice('!pace'.length).trim() || 'paced';
+      const reply = paced.slice('!pace'.length).trim() || 'paced';
       this.events.emit('message', {
         id: `a-${randomUUID()}`, sessionId: this.sessionId, role: 'assistant',
         parts: [{ type: 'text', text: `echo: ${reply}` }], ts: this.now(),
@@ -244,6 +246,9 @@ export class FakeDriver implements SessionDriver {
       return { messageId: id };
     }
     if (input.text.trim() === '!ctx' || input.text.trim() === '!ctx2') this.#contextProbe(input.text.trim() === '!ctx2');
+    // `!ctx=NN`: one context reading at NN% of a 600k window (live captures of the context meter's steps).
+    const ctxAt = /^!ctx=(\d{1,3})$/.exec(input.text.trim());
+    if (ctxAt) this.#contextAt(Number(ctxAt[1]));
     if (this.autoReply) {
       this.setStatus({ status: 'working' });
       this.events.emit('message', {
@@ -297,6 +302,14 @@ export class FakeDriver implements SessionDriver {
     }
     // The live line's "600.9k in context · 4.1k written so far" (capture only). Absent on the one-step hold.
     this.events.emit('turnUsage', { inputTokens: 600_900, outputTokens: 4_100 });
+  }
+
+  #contextAt(pct: number): void {
+    const max = 600_000;
+    const used = Math.round((max * pct) / 100);
+    this.contextFixture = { sessionId: this.sessionId, cli: 'claude', level: 'breakdown', takenAt: this.now(), usedTokens: used, maxTokens: max,
+      slices: [{ key: 'messages', tokens: Math.round(used * 0.6) }, { key: 'rules', tokens: Math.round(used * 0.1) }, { key: 'tools', tokens: used - Math.round(used * 0.6) - Math.round(used * 0.1) }] };
+    this.events.emit('message', { id: `context:${randomUUID()}`, sessionId: this.sessionId, role: 'system', ts: this.now(), parts: [{ type: 'context', usedTokens: used, maxTokens: max, percentage: pct }] });
   }
 
   /** Ticket 757 live check: two readings. The second adds the skill "review" and a compaction whose summary stays off the transcript. */
@@ -574,4 +587,12 @@ export class FakeDriver implements SessionDriver {
   private record(method: string, ...args: unknown[]): void {
     this.calls.push({ method, args });
   }
+}
+
+/** The text from `!pace` on, when it opens the message or the task after a lead brief (`…\n\nTask:\n!pace …`); else null. */
+export function pacedTask(text: string): string | null {
+  const t = text.trim();
+  if (t.startsWith('!pace')) return t;
+  const task = /(?:^|\n)Task:\n([\s\S]*)$/.exec(t)?.[1]?.trim();
+  return task?.startsWith('!pace') ? task : null;
 }

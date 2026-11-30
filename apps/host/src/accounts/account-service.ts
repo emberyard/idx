@@ -6,6 +6,8 @@ import { dirname, join, resolve } from 'node:path';
 import { detectGeminiAuth, parseAgyModels } from '@idx/adapter-gemini';
 import { revealPath } from '../files/reveal.js';
 import { folderExists, folderInUse } from './account-folders.js';
+import { carryGeminiRetention } from './gemini-retention.js';
+import { ensureRetention, inspectRetention, isShort, repairRetention } from './retention.js';
 import { applyGeminiSettings, applyMcp, applyShare, inspectGeminiSettings, inspectShare, itemsOf, pluginSeed, relink as relinkItem, setupGap, syncPlugins, type ShareMode, type ShareProvider, type ShareRow } from './share-setup.js';
 import { ACCOUNT_CAPABILITIES, ACCOUNT_DIAGNOSE, ACCOUNTS, ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, CLAUDE_CLI, CLI_MARK, CLI_READINESS, CODEX_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, GROK_CLI, cursorBuildIsOld, DATA_PERMISSIONS, GEMINI_CLI, MODELS, UNITS, USAGE_SAMPLES, type AccountKindId, type UsageSampleSource } from '@idx/protocol/config';
 import { ACP_OWN_FOLDER_KINDS } from '@idx/protocol/config-acp-agents';
@@ -185,7 +187,27 @@ export class AccountService {
           .catch((e: unknown) => this.d.log?.(`account ${a.id}: could not copy Gemini settings`, e));
       }
     }
+    // IDX-1508: last, so a home whose settings are rebuilt from yours (retention included) is a no-op; any other Gemini home still keeps
+    // chats as long as you do (its `.gemini/tmp` is your store).
+    if (authType !== undefined) {
+      await carryGeminiRetention(join(a.folder, ACCOUNTS.geminiSettingsRelative), join(userDir, ACCOUNTS.geminiSettingsRelative), this.d.now())
+        .catch((e: unknown) => this.d.log?.(`account ${a.id}: could not carry Gemini chat retention`, e));
+    }
+    // IDX-1508: last, after Share my setup had its chance to link or copy your settings. A folder with no settings file gets your chat
+    // retention (the shared `projects` store is swept by it); a shorter value in a file of the account's own is reported, never changed.
+    if (ACCOUNT_KIND_INFO[a.kind].provider === 'claude') {
+      const r = await ensureRetention({ folder: a.folder, sourceRoot: userDir, now: this.d.now() })
+        .catch((e: unknown) => { this.d.log?.(`account ${a.id}: could not check chat retention`, e); return undefined; });
+      if (r?.action === 'wrote' || r?.action === 'raised') this.d.log?.(`account ${a.id}: chat retention set to ${r.facts?.days ?? '?'} days (${r.action})`);
+      if (r?.action === 'short' && r.facts && !this.#retentionWarned.has(a.id)) {
+        this.#retentionWarned.add(a.id);
+        this.d.log?.(`account ${a.id}: its own settings keep chats ${r.facts.days} days, your setup ${r.facts.yours}; Diagnose offers a Repair`);
+      }
+    }
   }
+
+  /** IDX-1508: accounts whose shorter retention was already logged this run (once each). */
+  readonly #retentionWarned = new Set<string>();
 
   /** Ticket 282: the version each CLI reports for itself (`--version`), looked up at most every few minutes; undefined when it cannot be run. */
   readonly #versions = new Map<string, { at: number; version: string | undefined }>();
@@ -1129,6 +1151,12 @@ export class AccountService {
     if (sharing?.applicable && claude && folder) {
       gap = await setupGap({ folder, sourceRoot: this.d.profiles.defaultClaudeDir(), claudeJson: this.d.profiles.defaultClaudeJson(), mode: sharing.mode, selected: sharing.selected }).catch(() => undefined);
     }
+    // 2c. IDX-1508: how long this account's folder keeps chats against your own setup. Read only; Repair `retention` fixes it.
+    let retention: DiagnoseFacts['retention'];
+    if (claude && folder && out.folderState === 'ok') {
+      const r = await inspectRetention({ folder, sourceRoot: this.d.profiles.defaultClaudeDir() }).catch(() => undefined);
+      if (r && isShort(r)) retention = { days: r.days, yours: r.yours, target: r.target, file: r.file, exists: r.exists };
+    }
     // 3. The CLI's own read-only status (10 s), or for key/cloud accounts whether a key is saved (never its value).
     const lines: string[] = [];
     let launch: LaunchEnv | undefined;
@@ -1238,7 +1266,7 @@ export class AccountService {
     // 5. One next step per problem.
     out.findings = diagnoseFindings({
       cls, cliName: CLI_MARK.products[info.agent], outsideSignInHint: outsideHint, folder, folderState: out.folderState, links: linkFacts, cli,
-      credentialPresent: out.credentialPresent, incomplete, folderMatches: out.folderMatches, outranking: out.outranking, setupGap: gap,
+      credentialPresent: out.credentialPresent, incomplete, folderMatches: out.folderMatches, outranking: out.outranking, setupGap: gap, retention,
     });
     const yes = (b: boolean | undefined): string => (b === undefined ? 'unknown' : b ? 'yes' : 'no');
     const C = ACCOUNT_DIAGNOSE.copy;
@@ -1293,6 +1321,10 @@ export class AccountService {
       if (!folder || !cur) throw new Error(ACCOUNT_DIAGNOSE.copy.repairRefused);
       await syncPlugins({ folder, sourceRoot: this.d.profiles.defaultClaudeDir(), mode: cur.mode, selected: cur.selected }, 'own', this.d.now());
       await applyMcp({ folder, claudeJson: this.d.profiles.defaultClaudeJson(), mode: cur.mode, selected: cur.selected });
+    } else if (repair === 'retention') {
+      const folder = this.d.profiles.folder(id);
+      if (!folder) throw new Error(ACCOUNT_DIAGNOSE.copy.repairRefused);
+      await repairRetention({ folder, sourceRoot: this.d.profiles.defaultClaudeDir(), now: this.d.now() });
     } else throw new Error(ACCOUNT_DIAGNOSE.copy.repairRefused);
     return this.diagnose(id);
   }

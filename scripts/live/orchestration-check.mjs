@@ -46,7 +46,7 @@ try {
     await host.call('labs.set', { id: 'orchestration', state: 'off' });
     let msg = '';
     try { await host.call('orchestration.delegate', { mainId: mainChat.id, task: '  ', cli: 'claude' }); } catch (e) { msg = String(e.message ?? e); }
-    check('A: labs.set off does not refuse delegate (an empty task is still refused)', /Say what the child should do/.test(msg) && !/Orchestration is off/.test(msg), msg);
+    check('A: labs.set off does not refuse delegate (an empty task is still refused)', /Say what the worker should do/.test(msg) && !/Orchestration is off/.test(msg), msg);
     check('A: nothing was created', (await board()).rows.length === 0);
   });
 
@@ -71,7 +71,7 @@ try {
     check('D: a child cannot hand work on', /cannot hand work on/.test(nested), nested);
     let empty = '';
     try { await host.call('orchestration.delegate', { mainId: mainChat.id, task: '  ', cli: 'claude' }); } catch (e) { empty = String(e.message ?? e); }
-    check('D: an empty task is refused', /Say what the child should do/.test(empty), empty);
+    check('D: an empty task is refused', /Say what the worker should do/.test(empty), empty);
   });
 
   await section('E', async () => {

@@ -73,7 +73,8 @@ export function shortRemote(url: string): string | null {
   if (scp && !/^[a-z][a-z0-9+.-]*:\/\//i.test(u)) { host = scp[1]!; path = scp[2]!; }
   else {
     const m = /^[a-z][a-z0-9+.-]*:\/\/(?:[^@/]*@)?([^/:]+)(?::\d+)?\/?(.*)$/i.exec(u);
-    if (!m) return u.length > C.remoteMaxChars ? `${u.slice(0, C.remoteMaxChars - 1)}…` : u; // a local path or an odd url: shown as it is (no credentials can be in a path)
+    // A local path or an odd url: shown as it is (no credentials can be in a path). Too long: the middle is cut, so the end (the repo name) stays.
+    if (!m) return u.length > C.remoteMaxChars ? cutMiddle(u, C.remoteMaxChars) : u;
     host = m[1]!; path = m[2]!;
   }
   path = path.replace(/\.git$/, '').replace(/^\/+|\/+$/g, '');
@@ -385,4 +386,12 @@ export function composeCard(project: Pick<Project, 'id'>, facts: CardFacts | nul
     remote: f.remote, branch: f.branch, dirty: f.dirty, unpushed: f.unpushed, chats: chat.chats, lastActivityAt: at, lastActivitySource: source,
     state, unsaved, unsavedReasons: reasons, suggestArchive: facts !== null && state === 'dormant' && !unsaved, folderMissing: f.folderMissing, sampled: f.sampled, computedAt,
   };
+}
+
+/** `max` characters at most: the start and the end with one … between them (the end is the half that names the repo). */
+export function cutMiddle(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const keep = max - 1;
+  const tail = Math.ceil(keep / 2);
+  return `${text.slice(0, keep - tail)}…${text.slice(text.length - tail)}`;
 }

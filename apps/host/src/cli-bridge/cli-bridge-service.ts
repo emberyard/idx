@@ -11,6 +11,7 @@ import { PANES_DRIVE } from '@idx/protocol/config-panes';
 import type { BrowserDriveAsk, BrowserDriveOp, BrowserDriveResult } from '@idx/protocol/browser-drive';
 import { CONTROL_TOOLS, controlTool, type ControlTool } from '@idx/protocol/control-tools';
 import { RECALL } from '@idx/protocol/config-recall';
+import { chatLinkMarkdown } from '@idx/protocol/config-chat-links';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { HostSettings, type McpAuditRow, type CliBridgeCallResult, type CliBridgeChange, type CliBridgeState, type LabsSnapshot, type OrchBoard, type OrchBringIn, type OrchDelegateParams, type OrchDelegateResult, type OrchRow } from '@idx/protocol/schemas';
 import type { MethodName, MethodParams, MethodResult } from '@idx/protocol/schemas';
@@ -90,6 +91,11 @@ const DEFAULT_MODE = 'ask';
 const NEEDS: Record<string, 'approve' | 'answer' | 'error'> = { permission: 'approve', question: 'answer', error: 'error' };
 const settingShape = (key: string): z.ZodType | undefined => (HostSettings.shape as Record<string, z.ZodType>)[key];
 /** "notifySound" → "notify sound"; for the change log the person reads. */
+/** IDX-1497: `{ link }` for a chat id a link may carry, else nothing. */
+const linkOf = (id: string, title: string | null): { link?: string } => {
+  const link = chatLinkMarkdown(title === null ? null : clip(title, L.titleMaxChars), id);
+  return link ? { link } : {};
+};
 const words = (key: string): string => key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/Usd\b/g, 'USD').toLowerCase();
 const shown = (v: unknown): string => (v === true ? 'on' : v === false ? 'off' : typeof v === 'number' ? String(v) : typeof v === 'string' ? (v === '' ? 'empty' : clip(v, L.shownValueChars)) : v === null || v === undefined ? 'default' : 'changed');
 
@@ -307,7 +313,7 @@ export class CliBridge {
       case 'idx_chat_rename': return this.rename(s('chatId')!, s('title')!, caller);
       case 'idx_chat_set': return this.setChat(s('chatId')!, s('model'), s('mode'), sw, claimed, caller);
       case 'idx_job_stop': return this.stopJob(s('chatId'), s('agentId'), claimed);
-      case 'idx_approval_answer': return this.answer(a, claimed);
+      case 'idx_approval_answer': return this.answer(a, claimed, caller);
       case PANES_DRIVE.tool: return this.driveBrowser(a, caller);
       case RECALL.tools.bridgeSearch: case RECALL.tools.bridgeRead: return this.pastChats(def.name, a, caller);
       case 'idx_search': return this.memoryCall((m) => m.search(caller, this.d.settings.get(), a));
@@ -442,6 +448,8 @@ export class CliBridge {
       ...(state === 'needs_you' && needs.get(x.id) ? { needs: needs.get(x.id)! } : {}),
       archived: x.archived, pinned: x.pinned, lastActivityAt: x.lastActivityAt ?? x.lastEventAt,
       ...(titles ? { title: clip(x.title, L.titleMaxChars) } : {}),
+      // IDX-1497: a Markdown link that opens the chat when clicked (the title is its text only when titles may be shown).
+      ...linkOf(x.id, titles ? x.title : null),
     };
   }
 
@@ -551,7 +559,7 @@ export class CliBridge {
       phones.push({ deviceId: dev.id, name: dev.name, enabled: st?.enabled ?? null, kinds: st ? { ...st.kinds } : null, subscribed: st?.subscribed ?? null });
     }
     return {
-      mac: { notifyAttention: s.notifyAttention ?? true, notifySound: s.notifySound ?? false, notifyFinished: s.notifyFinished !== false },
+      mac: { notifyAttention: s.notifyAttention ?? true, notifySound: s.notifySound ?? false, notifyFinished: s.notifyFinished === true },
       phones,
     };
   }
@@ -696,6 +704,18 @@ export class CliBridge {
     this.notSelf(caller, chatId);
     const x = await this.session(chatId);
     if (x.archived) throw new ControlError('conflict', 'That chat is archived. Undo the archive (idx_undo) or start a new chat.');
+    // IDX-1420: never type into an Antigravity chat (terminal-only; its terms forbid it), whoever asks. A chat the app started sends only
+    // into chats whose approvals the app controls, the same rule as idx_chat_create and idx_worker_start.
+    const profiles = await this.rpc()('profile.list', {}).catch(() => []);
+    // Unreadable accounts: a Gemini-kind chat could be Antigravity, so refuse rather than guess.
+    if (profiles.length === 0 && x.kind === 'gemini') throw new ControlError('not_allowed', CONTROL_COPY.accountsUnknown);
+    const account = profiles.find((p) => p.id === x.profileId);
+    const agent = approvalAgentOf(x.kind, account?.kind ?? null);
+    if (agent === 'antigravity') throw new ControlError('not_allowed', CONTROL_COPY.antigravityNoSend);
+    if (verified !== undefined) {
+      const control = approvalControlOf(x.kind, account?.kind ?? null);
+      if (control !== 'controlled') throw new ControlError('not_allowed', ORCH_MCP.notControlled(agent ? AGENT_CHOICE_LABEL[agent as AgentChoice] ?? agent : x.kind, control));
+    }
     // IDX-1411: the same ceiling as a new chat (modeCeiling): an agent's text runs under the target's own mode, so never into a more permissive one.
     // No verified caller gets the default (Ask first) unless "Act for me" is on; a Plan chat's earlier mode is not stored, so Plan counts as Plan.
     const ceiling = await this.modeCeiling(sw, verified);
@@ -1118,10 +1138,13 @@ export class CliBridge {
 
   // ── Act for me ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-  private async answer(a: Record<string, unknown>, caller: string | undefined): Promise<Data> {
+  private async answer(a: Record<string, unknown>, claimed: string | undefined, verified: string | undefined): Promise<Data> {
     const chatId = a.chatId as string;
     const approvalId = a.approvalId as string;
-    this.notSelf(caller, chatId);
+    // The verified chat wins over a claimed id (a claim is not proof, and leaving it out must not skip these checks).
+    const caller = verified ?? claimed;
+    this.notSelf(claimed, chatId);
+    this.notSelf(verified, chatId);
     const rpc = this.rpc();
     await this.session(chatId);
     const pending = (await rpc('session.messages', { id: chatId, limit: 1 })).pendingPermissions;
@@ -1131,6 +1154,13 @@ export class CliBridge {
     // IDX-1271: a lead never answers its own workers' requests; they reach the person like any other.
     const lead = this.d.orchestration?.mainOf(chatId)?.mainId;
     if (lead !== undefined && caller !== undefined && lead === caller) throw new ControlError('not_allowed', ORCH_MCP.ownApproval);
+    // IDX-1420: a chat the app started may allow another chat's request only if it could run it itself without asking (its own mode is
+    // Run without asking), and never a held one. Deny is always fine; answering a question is not a permission; owner-run callers unchanged.
+    if (verified !== undefined && a.decision === 'allow' && p.isQuestion !== true) {
+      if (p.held) throw new ControlError('not_allowed', CONTROL_COPY.approvalHeld);
+      const own = (await this.session(verified).catch(() => undefined))?.permissionMode ?? DEFAULT_MODE;
+      if (own !== 'bypass') throw new ControlError('not_allowed', CONTROL_COPY.approvalAboveCaller);
+    }
     const r = await rpc('session.answerPermission', {
       id: chatId, permissionId: approvalId, decision: a.decision as 'allow' | 'deny', via: 'agent',
       ...(typeof a.message === 'string' ? { message: a.message } : {}),

@@ -383,9 +383,11 @@ export async function loadSafety(c: Connection): Promise<void> {
 export async function loadUsage(c: Connection): Promise<void> {
   const wave = phoneLoadWave;
   const seq = ++usageSeq;
-  const usage = await c.call('phone.usage', {}).catch(() => null);
+  // IDX-1529: `account.usage` (on the phone's list since ticket 746) carries each window's own read time and the account id, so a chat
+  // shows its own account's limits with their age. A Mac that refuses it keeps the `phone.usage` figures alone.
+  const [usage, accountUsage] = await Promise.all([c.call('phone.usage', {}).catch(() => null), c.call('account.usage', {}).catch(() => null)]);
   if (wave !== phoneLoadWave || seq !== usageSeq) return;
-  useApp.setState({ usage });
+  useApp.setState({ usage, accountUsage: accountUsage ?? null });
 }
 
 export async function loadChat(c: Connection, id: string): Promise<void> {

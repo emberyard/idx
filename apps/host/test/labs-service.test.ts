@@ -47,7 +47,7 @@ describe('LABS registry (IDX-708)', () => {
       // Project memory vectors only reorders search and stays off. Browser chat opens a page on this Mac, so it stays off until the person turns it on.
       // Auto-archive moves chats out of the lists on its own (22 Nov 2026: it archived 114 chats at the first start after it shipped on).
       // IDX-1185: Keep the Mac awake for the phone holds a power assertion while nothing works, so it stays off until the person turns it on.
-      const stayOff = new Set(['desktop.browser', 'chats.auto-park', 'phone.keep-awake']); // ticket 1383: Codex ships on after its real run
+      const stayOff = new Set(['desktop.browser', 'chats.auto-park', 'phone.keep-awake', 'claude.code-mode']); // ticket 1383: Codex ships on after its real run
       if (!f.retired && !stayOff.has(f.id)) expect(f.ships).toBe('on');
       if (stayOff.has(f.id) || f.retired) expect(f.ships).toBe('off');
       expect(f.id.startsWith('test.')).toBe(false);

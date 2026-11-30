@@ -45,6 +45,8 @@ export interface TerminalServiceDeps {
   /** IDX-68: what an account's "Sign in" runs (`account-login` launches). */
   accountLogin?: LaunchDeps['accountLogin']
   claudeMcpConfig?: LaunchDeps['claudeMcpConfig']
+  /** IDX-1540: Labs switch for Claude Code's Code Mode (read at each launch). */
+  codeMode?: LaunchDeps['codeMode']
   pauseChatForHandoff(sessionId: string, terminalId?: string): Promise<HandoffTarget>
   /** IDX-77: a tab closed or its process exited for good (a chat it held comes back). */
   onEnded?: ((terminalId: string) => void) | undefined
@@ -177,7 +179,9 @@ export class TerminalService {
       : offerOnly ? { cwd: p.cwd, profileId: p.profileId, launchLine: undefined, captureClaude: false }
         : await planLaunch(p, this.#launchDeps(), newId)
     const id = newId
-    const launch = saved ? saved.launch as TerminalLaunch | undefined : p.launch?.type === 'shell' ? undefined : p.launch
+    let launch = saved ? saved.launch as TerminalLaunch | undefined : p.launch?.type === 'shell' ? undefined : p.launch
+    // IDX-1540: a new Claude tab started in Code Mode keeps that in its launch, so Run again / Resume sets it too.
+    if (launch?.type === 'claude' && plan.codeMode === true && launch.codeMode !== true) launch = { ...launch, codeMode: true }
     let e: Entry
     try {
       if (o.env === undefined) this.#deps.checkConsent?.(plan.profileId, p.projectId)

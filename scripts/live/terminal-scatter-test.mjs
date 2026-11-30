@@ -139,6 +139,9 @@ try {
   await verify(W, 'moved terminal after the window shrank', drawerId, 'alt');
 
   // 7. Redraw terminal: a misdrawn screen (junk over the frame) is repainted by the TUI itself (SIGWINCH at an unchanged size).
+  // IDX-1433: below the side-by-side width the panel is closed by the shrink in step 6 and stays closed; step 7 needs the alt tab on screen, so restore the size and reopen the Terminal pane.
+  await setBounds(base); await sleep(500);
+  await W.eval(`window.__idxTest.setState({ rightPanel: { open: true, tab: 'terminal' } })`); await sleep(400);
   await clickTab(1);
   await until('alt tab in front', async () => (await inspect(W, 'scat-alt'))?.attached);
   await typeInto('scat-alt', 'x');

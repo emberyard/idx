@@ -50,6 +50,7 @@ export const LAB_HOMES = {
   'desktop.browser': 'phone',
   'phone.voice-notes': 'phone',
   'phone.keep-awake': 'phone',
+  'claude.code-mode': 'profiles',
 } as const;
 export type LabHomeId = keyof typeof LAB_HOMES;
 export type LabHome = (typeof LAB_HOMES)[LabHomeId];
@@ -137,7 +138,7 @@ export const CAPABILITIES: readonly Capability[] = [
   // Ticket 1382: on by default. Limits keep it safe without a prompt (a day-old chat, a crash loop, a chat stopped by you stay put).
   { id: 'restart', name: 'Carry on after a restart', line: 'Chats that were working carry on by themselves. Chats waiting for you ask again.', group: 'chats', control: { kind: 'setting', key: 'autoContinueInterrupted' }, defaultOn: true, show: show('general', 'autoContinueInterrupted') },
   { id: 'tidy', name: 'Archive empty chats', line: 'A chat that never got a message is archived once it sits idle.', group: 'chats', control: { kind: 'setting', key: 'tidyEmptyChats' }, defaultOn: true, show: show('data', 'tidyEmptyChats') },
-  { id: 'finished', name: 'Notify when a chat finishes', line: 'A notification when a reply finishes in a chat you are not looking at.', group: 'chats', control: { kind: 'setting', key: 'notifyFinished' }, defaultOn: true, show: show('notifications', 'notifyFinished') },
+  { id: 'finished', name: 'Notify when a chat finishes', line: 'A notification when a reply finishes in a chat you are not looking at.', group: 'chats', control: { kind: 'setting', key: 'notifyFinished' }, defaultOn: false, reason: 'Off so a banner that needs you is not lost among finished replies.', show: show('notifications', 'notifyFinished') },
   { id: 'smart-titles', name: 'Smart titles', line: 'Busy chats get a short title and summary from a local model on this Mac.', group: 'chats', control: { kind: 'choice', key: 'smartTitles', on: 'local', off: 'off' }, defaultOn: true, show: show('general', 'smartTitles') },
   { id: 'rules-extra', name: 'Working rules for every chat', line: 'Chats are told to save your waiting time and check real behaviour first.', group: 'chats', control: { kind: 'setting', key: 'workingRulesEnabled' }, defaultOn: true, show: show('rules') },
   { id: 'limit-continue', name: 'Carry on after a usage limit', line: 'At a limit reset the chat carries on by itself, using your plan’s quota.', group: 'chats', control: { kind: 'choice', key: 'limitContinueMode', on: 'auto', off: 'ask' }, defaultOn: true, show: show('general', 'limitContinueMode') },
@@ -156,6 +157,7 @@ export const CAPABILITIES: readonly Capability[] = [
   { id: 'away-address', name: 'Away address', line: 'A saved address lets you reach this Mac from elsewhere. You type it yourself.', group: 'needs', control: { kind: 'phone', field: 'away' }, defaultOn: false, reason: 'An address off this Mac needs one explicit yes.', show: show('phone') },
   { id: 'browser-chat', name: 'Browser chat', line: 'A chat page on the phone address. It stays off until you turn it on.', group: 'needs', control: { kind: 'lab', labId: 'desktop.browser' }, defaultOn: false, reason: 'The page is served on the phone address.', show: show('phone') },
   { id: 'phone-keep-awake', name: 'Keep the Mac awake for the phone', line: 'On the power adapter the Mac stays awake so the phone can reach it.', group: 'needs', control: { kind: 'lab', labId: 'phone.keep-awake' }, defaultOn: false, reason: 'It keeps the Mac awake while nothing is working.', show: show('phone') },
+  { id: 'claude-code-mode', name: 'Code Mode (experimental, Claude Code)', line: 'Claude terminal chats start in its experimental Code Mode.', group: 'needs', control: { kind: 'lab', labId: 'claude.code-mode' }, defaultOn: false, reason: 'It is experimental and Claude Code may change or remove it.', show: show('profiles') },
   { id: 'codex', agent: 'codex', name: 'Codex as an agent', line: 'Codex is in the agent picker, and you approve each change it makes.', group: 'agents', control: { kind: 'lab', labId: 'agents.codex' }, defaultOn: true, show: show('profiles') },
 ];
 

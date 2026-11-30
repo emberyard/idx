@@ -15,8 +15,9 @@ const widthOfText = (s: string): number => graphemes(s).reduce((n, g) => n + wid
 /** Sentence enders: Latin ones need a following space or the end, CJK ones end a sentence on their own. */
 const SENTENCE_END = /(?:[.!?]+(?=\s|$))|[。！？]+/gu;
 const URL_RE = /\b(?:https?:\/\/|www\.)[^\s<>"')\]]+/giu;
-// A pasted path: absolute (/Users/x/y), home (~/x), relative (./x, ../x), Windows (C:\x), or src/a/b.ts with 2+ separators.
-const PATH_RE = /(?:[A-Za-z]:\\[^\s]+|(?:~|\.{1,2})?\/[^\s/]+(?:\/[^\s/]*)+|[\w.-]+(?:\/[\w.@-]+){2,})/gu;
+// A pasted path (a match starts only where a run starts, so one long run of word characters is read once, not once per
+// character): absolute (/Users/x/y), home (~/x), relative (./x, ../x), Windows (C:\x), or src/a/b.ts with 2+ separators.
+const PATH_RE = /(?:[A-Za-z]:\\[^\s]+|(?:~|\.{1,2})?\/[^\s/]+(?:\/[^\s/]*)+|(?<![\w.-])[\w.-]+(?:\/[\w.@-]+){2,})/gu;
 // Attachment and paste markers the composer or a CLI leaves in a prompt.
 const MARKER_RE = /\[(?:Image|Pasted text|Pasted image|Attachment|File)[^\]]*\]|<\/?(?:file|image|attachment|system-reminder|command-(?:name|message|args)|local-command-[a-z]+)[^>]*>|(?:^|\s)@[\w./~-]+(?=\s|$)/giu;
 
@@ -97,10 +98,32 @@ export interface TitleOpts {
   maxWidth?: number | undefined;
 }
 
+/** The window's label line above a pasted block, then the block itself (paste.ts `composeMessage`). */
+const PASTE_BLOCK_RE = /(?:^|\n)Pasted text(?: \d+)?:\n(`{3,})\n([\s\S]*?)(?:\n\1|$)/u;
+const PASTE_LABEL_RE = /^Pasted text(?: \d+)?:[ \t]*$/gmu;
+
 /** The cleaned, uncut text of the first meaningful line/sentence, or '' when nothing usable is left. */
 export function cleanChatText(text: string): string {
+  const lead = cleanHead(text);
+  if (lead) return lead;
+  // A message that is only a paste is named from the paste's first words, never from its label.
+  const paste = PASTE_BLOCK_RE.exec(text.slice(0, CHAT_TITLE.readMaxChars * 2).replace(/\r\n?/g, '\n'));
+  if (!paste) return '';
+  // Pasted lines are separate lines (a log, a list), not wrapped prose: the first line that says something names the chat.
+  for (const line of paste[2]!.split('\n')) {
+    const named = cleanHead(line);
+    if (named) return named;
+  }
+  return '';
+}
+
+function cleanHead(text: string): string {
+  // Fences are removed over the whole text (linear), then only the head is read: the title is in the first line or two, and
+  // every later step is bounded, so a huge first message can never hold up the host.
   let t = text.replace(/\r\n?/g, '\n');
   t = t.replace(/```[\s\S]*?(?:```|$)/g, '\n').replace(/~~~[\s\S]*?(?:~~~|$)/g, '\n');
+  t = t.slice(0, CHAT_TITLE.readMaxChars);
+  t = t.replace(PASTE_LABEL_RE, ' ');
   t = t.replace(MARKER_RE, ' ');
   // A leading slash command ("/review the diff") names the work, not the title.
   t = t.replace(/^\s*\/[A-Za-z][\w:-]*(?=\s|$)/, ' ');

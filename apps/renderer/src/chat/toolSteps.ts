@@ -207,6 +207,21 @@ export function bashTitle(input: unknown): { title: string; described: boolean; 
 }
 
 /** ticket 392: started with run_in_background (the result is "started", not a finished run). */
+/** ticket 1247: what an open Bash step's well holds: the description ("# ..."), the command ("$ ..."), then what it printed. */
+export function bashWellText(input: unknown, output: string | null): string {
+  const t = bashTitle(input);
+  return [t.described ? `# ${t.title}` : '', `$ ${str(input, 'command') ?? ''}`, bashOutput(output).trimEnd()].filter((x) => x.trim() !== '').join('\n');
+}
+
+/**
+ * ticket 1499: does the first part of a well (what shows before "Show more") already hold this failure reason? A long script fills the
+ * cut with its own lines, and then the reason line must stay under the open step header, or the error is not on screen at all.
+ */
+export function reasonInWellHead(well: string, reason: string, maxLines: number, maxChars: number): boolean {
+  const { head } = previewText(collapseRepeats(well), maxLines, maxChars);
+  return head.includes(reason.endsWith('…') ? reason.slice(0, -1) : reason);
+}
+
 export const isBackgroundBash = (input: unknown): boolean => obj(input).run_in_background === true;
 
 const clipReason = (s: string): string => (s.length > QUIET_WORK.reasonMaxChars ? `${s.slice(0, QUIET_WORK.reasonMaxChars - 1)}…` : s);
@@ -338,14 +353,14 @@ export function todos(input: unknown): TodoItem[] {
   return Array.isArray(t) ? t.map((x) => ({ content: str(x, 'content') ?? str(x, 'subject') ?? '', status: str(x, 'status') ?? 'pending' })) : [];
 }
 
-export interface Question { question: string; header: string; multiSelect: boolean; options: { label: string; description: string }[] }
+export interface Question { question: string; header: string; multiSelect: boolean; options: { label: string; description: string; /** The SDK's optional per-option preview (plain text: a mockup, a snippet, a draft). */ preview?: string }[] }
 /** AskUserQuestion input → questions (SDK: 1–4 questions, 2–4 options each; "Other" is added by the UI). */
 export function parseQuestions(input: unknown): Question[] {
   return questions(input).map((q) => ({
     question: str(q, 'question') ?? '',
     header: str(q, 'header') ?? '',
     multiSelect: q.multiSelect === true,
-    options: (Array.isArray(q.options) ? q.options : []).map((o) => ({ label: str(o, 'label') ?? '', description: str(o, 'description') ?? '' })),
+    options: (Array.isArray(q.options) ? q.options : []).map((o) => { const preview = str(o, 'preview'); return { label: str(o, 'label') ?? '', description: str(o, 'description') ?? '', ...(preview ? { preview } : {}) }; }),
   }));
 }
 

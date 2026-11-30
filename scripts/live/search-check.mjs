@@ -99,33 +99,27 @@ try {
     await until('palette', () => C.eval(`!!document.querySelector(${JSON.stringify(INPUT)})`), 5000);
     await type(q);
   };
-  const messageRows = () => C.eval(`[...document.querySelectorAll('[role=group][aria-label=Messages] [role=option]')].map((e) => ({ id: e.id, text: e.innerText.replace(/\\s+/g, ' ').trim(), marks: [...e.querySelectorAll('mark')].map((m) => m.textContent) }))`);
-  const chatRowsNow = () => C.eval(`[...document.querySelectorAll('[role=group][aria-label=Chats] [role=option]')].map((e) => e.innerText.replace(/\\s+/g, ' ').trim())`);
+  // IDX-1538: a hit in a chat is a row of the one Chats group: title, project column, agent mark column, age, and the matched line under it.
+  const hitRows = () => C.eval(`[...document.querySelectorAll('[role=group][aria-label=Chats] [role=option]')].filter((e) => e.querySelector('[data-option-second]')).map((e) => ({ id: e.id, title: e.querySelector('[data-option-title]')?.innerText ?? '', project: e.querySelector('[data-palette-project]')?.innerText ?? '', age: (e.querySelector('[data-option-meta]')?.innerText ?? '').trim(), mark: !!e.querySelector('[data-palette-agent] svg'), glyph: !!e.querySelector('[data-palette-icon] [role=img]'), text: e.innerText.replace(/\\s+/g, ' ').trim(), marks: [...e.querySelectorAll('[data-option-second] mark')].map((m) => m.textContent) }))`);
   await openPalette('certificate');
-  // IDX-955: IDX-935 (#754) leaves out a message whose chat is already listed under Chats (the chat row opens it): the three matches are one Chats row plus two Messages rows.
-  const got = await until('message rows', async () => {
-    const r = await messageRows();
-    const chats = await chatRowsNow();
-    const ready = r.length === 2 && r.every((row) => row.marks.some((m) => /certificate/i.test(m))) && chats.some((t) => /Release planning/.test(t) && /signing certificate/.test(t));
-    return ready ? { r, chats } : null;
-  }, 8000).catch(async () => ({ r: await messageRows(), chats: await chatRowsNow() }));
-  const rows = got.r;
-  const chatRows = got.chats;
-  check('⌘K: three results for "certificate": the chat that holds the third is one Chats row, the other two are Messages rows with the match highlighted', rows.length === 2 && rows.every((r) => r.marks.some((m) => /certificate/i.test(m))) && chatRows.some((t) => /Release planning/.test(t) && /signing certificate/.test(t)), { rows, chatRows });
-  const grokRow = rows.find((r) => /Cert rotation/.test(r.text));
-  // IDX-955: IDX-935 (#754): one hint per row (chat · project), a short age ("4h"), and the CLI is the chat's own mark (an icon), not the CLI name in words.
-  const grokMark = await C.eval(`!!document.getElementById('palette-list-opt-message:m-grok')?.querySelector('svg')`);
-  check('⌘K: a row carries the CLI mark (icon), the chat name and the age', !!grokRow && grokMark && /Cert rotation · alpha/.test(grokRow.text) && /\b4h$/.test(grokRow.text) && !/ago/.test(grokRow.text), { grokRow, grokMark });
-  check('⌘K: the archived chat is tagged Archived', rows.some((r) => /Archive/.test(r.text) && /Old notes/.test(r.text)), rows.map((r) => r.text));
-  check('⌘K: the existing groups are still there (Projects/Chats/Commands)', await C.eval(`['Chats'].every((g) => !!document.querySelector('[role=group][aria-label="' + g + '"]'))`));
-  check('⌘K: a fast search names the project on the row and does not say it is searching', rows.some((r) => /alpha/.test(r.text)) && !(await C.eval(`!!document.querySelector('[data-testid=palette-searching]')`)), rows.map((r) => r.text));
+  const rows = await until('hit rows', async () => {
+    const r = await hitRows();
+    return r.length === 3 && r.every((row) => row.marks.some((m) => /certificate/i.test(m))) ? r : null;
+  }, 8000).catch(() => hitRows());
+  check('⌘K: three chats hold "certificate": each is one Chats row with the matched line under its title, the match highlighted', rows.length === 3 && rows.every((r) => r.marks.some((m) => /certificate/i.test(m))), rows);
+  check('⌘K: the chat whose first message matched is listed once, with that line (no Messages group)', rows.some((r) => /Release planning/.test(r.title) && /signing certificate/.test(r.text)) && !(await C.eval(`!!document.querySelector('[role=group][aria-label=Messages]')`)), rows.map((r) => r.text));
+  const grokRow = rows.find((r) => r.id === 'palette-list-opt-message:m-grok');
+  check('⌘K: a row carries its state, the agent mark in its column, the project in its column and the short age', !!grokRow && grokRow.glyph && grokRow.mark && grokRow.project === 'alpha' && grokRow.title === 'Cert rotation' && grokRow.age === '4h', grokRow);
+  check('⌘K: the archived chat is tagged Archived', rows.some((r) => /Archive/.test(r.text) && /Old notes/.test(r.title)), rows.map((r) => r.text));
+  check('⌘K: the kind filters and the prefix hint are under the box; the count says what it counts', await C.eval(`!!document.querySelector('[data-testid=palette-kinds] [role=tab]') && !!document.querySelector('[data-testid=palette-prefixes]') && /\\d+ chats?/.test(document.querySelector('[data-testid=palette-count]')?.innerText ?? '')`));
+  check('⌘K: a fast search does not say it is searching', !(await C.eval(`!!document.querySelector('[data-testid=palette-searching]')`)));
   await C.shot(join(OUT, 'palette-results-1440.png'));
   await type('certificate cli:grok');
   const filtered = await until('grok message only', async () => {
-    const r = await messageRows();
+    const r = (await hitRows()).filter((x) => x.id.includes('message:'));
     return r.length === 1 && r[0].id === 'palette-list-opt-message:m-grok' ? r : null;
-  }, 8000).catch(() => messageRows());
-  check('⌘K: "certificate cli:grok" keeps only the Grok message', filtered.length === 1 && filtered[0].id === 'palette-list-opt-message:m-grok', filtered);  // IDX-955: the row no longer names the CLI in words, so the check is the row id
+  }, 8000).catch(async () => (await hitRows()).filter((x) => x.id.includes('message:')));
+  check('⌘K: "certificate cli:grok" keeps only the Grok message', filtered.length === 1 && filtered[0].id === 'palette-list-opt-message:m-grok', filtered);
   await C.shot(join(OUT, 'palette-filter-1440.png'));
 
   // Enter opens the chat at the matching message and highlights it for a moment
@@ -133,8 +127,8 @@ try {
   // listed as Release planning) no longer has a row that jumps to it: REAL gap, reported on the PR. Meanwhile the jump itself is checked on a
   // message row that is still drawn (the Grok chat's message).
   await type('keychain tool');
-  await until('target row', async () => (await messageRows()).some((r) => /keychain tool/.test(r.text)), 8000);
-  await C.eval(`(() => { const o = [...document.querySelectorAll('[role=group][aria-label=Messages] [role=option]')].find((e) => /keychain tool/.test(e.innerText)); o.click(); })()`);
+  await until('target row', async () => (await hitRows()).some((r) => /keychain tool/.test(r.text)), 8000);
+  await C.eval(`(() => { const o = [...document.querySelectorAll('[role=group][aria-label=Chats] [role=option]')].find((e) => /keychain tool/.test(e.innerText)); o.click(); })()`);
   const revealed = await until('revealed row', () => C.eval(`(() => { const r = document.querySelector('[data-revealed]'); return r ? r.innerText.replace(/\\s+/g, ' ').trim() : null; })()`), 15000).catch(() => null);
   check('open: the chat opens scrolled to the matching message and it is highlighted', !!revealed && /keychain tool/.test(revealed), revealed);
   check('open: the matching message is on screen', await C.eval(`(() => { const r = document.querySelector('[data-revealed]'); if (!r) return false; const b = r.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; })()`));
@@ -161,12 +155,12 @@ try {
   for (const [w, h] of [[720, 500], [900, 520]]) {
     await resizeTo(w, h);
     await openPalette('certificate');
-    await until('message rows narrow', async () => (await messageRows()).length >= 2, 8000);
+    await until('hit rows narrow', async () => (await hitRows()).length >= 3, 8000);
     const m = await C.eval(`(() => { const d = document.querySelector('[role=dialog]'); const dr = d.getBoundingClientRect();
-      const rows = [...document.querySelectorAll('[role=group][aria-label=Messages] [role=option]')];
-      return { rows: rows.length, dialogInside: dr.left >= 0 && dr.right <= innerWidth, spill: rows.filter((r) => r.scrollWidth > r.clientWidth + 1 || r.getBoundingClientRect().right > dr.right + 1).length, ageShown: rows.every((r) => /\\b\\d+[hdmy]$/.test(r.innerText.replace(/\\s+/g, ' ').trim())) }; })()`);
-    // IDX-955: two Messages rows now (IDX-935 / #754 drops the third, its chat is listed under Chats); the age is short ("4h"), not "4h ago".
-    check(`narrow ${w}x${h}: two message rows, inside the window, no sideways spill, the age still shows`, m.rows === 2 && m.dialogInside && m.spill === 0 && m.ageShown, m);
+      const rows = [...document.querySelectorAll('[role=group][aria-label=Chats] [role=option]')];
+      return { rows: rows.length, dialogInside: dr.left >= 0 && dr.right <= innerWidth, spill: rows.filter((r) => r.scrollWidth > r.clientWidth + 1 || r.getBoundingClientRect().right > dr.right + 1).length, ageShown: rows.every((r) => { const m = r.querySelector('[data-option-meta]'); if (!m) return false; const b = m.getBoundingClientRect(); return /^(now|\\d+[hdmy])$/.test(m.innerText.trim()) && b.width > 0 && b.right <= dr.right + 1; }) }; })()`);
+    // IDX-1538: three chat rows (each with its matched line); the age is short ("4h"), not "4h ago".
+    check(`narrow ${w}x${h}: three chat rows, inside the window, no sideways spill, the age still shows`, m.rows === 3 && m.dialogInside && m.spill === 0 && m.ageShown, m);
     await C.shot(join(OUT, `palette-results-${w}.png`));
     await C.eval('window.__idxTest.actions.setPaletteOpen(false)');
   }
@@ -175,8 +169,7 @@ try {
   // 4K picture of the results
   await resizeTo(3840, 2160);
   await openPalette('certificate');
-  // IDX-935: a message whose chat is already under Chats has no third Messages row. Two rows is the whole list.
-  await until('message rows 4k', async () => (await messageRows()).length >= 2, 8000);
+  await until('hit rows 4k', async () => (await hitRows()).length >= 3, 8000);
   await C.shot(join(OUT, 'palette-results-3840.png'));
   await C.eval('window.__idxTest.actions.setPaletteOpen(false)');
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`);
@@ -199,7 +192,7 @@ try {
   const rebuilt = await until('rebuild done', async () => { const s = await host.call('search.status', {}); return s.state === 'ready' ? s : null; }, 30000, 300).catch(() => null);
   check('settings: Rebuild index starts over and finishes ready with the same count', !!rebuilt && rebuilt.indexed >= 130, rebuilt);
   await C.eval(`window.__idxTest.actions.openSettings('data')`);
-  await until('switch still there', () => C.eval(`!!${sw}`), 8000);
+  await until('switch still there', () => C.eval(`!!${sw} && !${sw}.disabled`), 8000); // enabled: it is disabled until the status loads
   await C.eval(`${sw}.click()`);
   const off = await until('off', async () => { const s = await host.call('search.status', {}); return s.state === 'off' ? s : null; }, 8000).catch(() => null);
   check('settings: switching it off empties the index (nothing kept)', !!off && off.indexed === 0, off);

@@ -21,7 +21,7 @@ export class UpstreamPool {
   private live = new Map<string, Live>();
   private idle: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(private timeoutMs = TOOLBOX.probeTimeoutMs, private idleMs = TOOLBOX.idleMs) {}
+  constructor(private timeoutMs: number = TOOLBOX.probeTimeoutMs, private idleMs: number = TOOLBOX.idleMs) {}
 
   async list(spec: SpawnSpec): Promise<UpstreamTool[]> {
     const live = await this.open(spec);
@@ -67,6 +67,9 @@ export class UpstreamPool {
     child.stdout.on('data', (chunk: Buffer) => this.onData(live, chunk));
     child.on('error', (err: NodeJS.ErrnoException) => this.kill(live, err.code === 'ENOENT' ? TOOLBOX.copy.programMissing(spec.command) : this.fail(err, spec)));
     child.on('exit', () => { if (!live.dead) this.kill(live, TOOLBOX.copy.stopped(redact(live.stderr, live.secrets))); });
+    // IDX-1420: a server that closed its input (or exited) makes the next write fail with EPIPE on stdin. Unhandled, that error is thrown
+    // out of the host; handled, the server is stopped like any other end and the waiting request gets the plain reason.
+    child.stdin.on('error', () => { if (!live.dead) this.kill(live, TOOLBOX.copy.stopped(redact(live.stderr, live.secrets))); });
     this.live.set(key, live);
     try {
       await this.request(live, 'initialize', {

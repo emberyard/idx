@@ -4,6 +4,7 @@ import { extname, join, relative } from 'node:path';
 import ignore from 'ignore';
 import { smartDisplayTitle } from '@idx/protocol/config';
 import { PROJECT_MEMORY as M } from '@idx/protocol/config-control';
+import { chatLinkMarkdown } from '@idx/protocol/config-chat-links';
 import { LINK_SYSTEM_ROOTS, realFolder, safeLinkTarget, within } from '@idx/protocol/safe-path';
 import type { Db } from '../db/database.js';
 import { ControlError } from '../cli-bridge/guard.js';
@@ -136,10 +137,22 @@ export class ProjectMemory {
       const score = use ? keyword * M.keywordWeight + vector * M.vectorWeight : keyword;
       return { score, row: h };
     }).sort((a, b) => b.score - a.score);
+    const titles = this.titlesOf([...new Set(hits.map((h) => h.sessionId))]);
     return ranked.map(({ score, row }) => ({
       chatId: row.sessionId, messageId: row.messageId, role: row.role, cli: row.cli, ts: row.ts,
+      ...(titles.has(row.sessionId) ? { title: titles.get(row.sessionId)! } : {}),
+      ...linkOf(row.sessionId, titles.get(row.sessionId) ?? null),
       snippet: row.snippet.slice(0, M.snippetChars), score: Math.round(score * M.probeBytes) / M.probeBytes,
     }));
+  }
+
+  /** IDX-1497: the shown title of each chat a hit names (one query). */
+  private titlesOf(ids: readonly string[]): Map<string, string> {
+    const out = new Map<string, string>();
+    if (ids.length === 0) return out;
+    const rows = this.d.db.prepare(`SELECT id, project_id, kind, title, title_source, status, last_event_at, archived, smart FROM sessions WHERE id IN (${ids.map(() => '?').join(',')})`).all(...ids) as SessionRow[];
+    for (const r of rows) out.set(r.id, chatRow(r).title as string);
+    return out;
   }
 
   private scanFiles(root: string, query: string, limit: number): Data[] {
@@ -200,11 +213,17 @@ export class ProjectMemory {
   }
 }
 
+/** IDX-1497: `{ link }`: a Markdown link that opens the chat when the person clicks it. */
+function linkOf(id: string, title: string | null): { link?: string } {
+  const link = chatLinkMarkdown(title, id);
+  return link ? { link } : {};
+}
+
 function chatRow(r: SessionRow): Data {
   const smart = readSmart(r.smart);
   const title = smartDisplayTitle({ title: r.title, titleSource: r.title_source ?? undefined, smart });
   return {
-    chatId: r.id, cli: r.kind, title, status: r.status, lastEventAt: r.last_event_at, archived: r.archived === 1,
+    chatId: r.id, cli: r.kind, title, ...linkOf(r.id, title), status: r.status, lastEventAt: r.last_event_at, archived: r.archived === 1,
     ...(smart?.summary ? { summary: smart.summary } : {}),
     ...(smart?.tags ? { tags: smart.tags } : {}),
   };

@@ -1,7 +1,6 @@
 import { APP_MEMORY, keysFor, LAYOUT, SIDEBAR_NAV, shortcutInfo } from '#config';
 import { attentionBadge } from '@idx/protocol/chat-facts';
-import { SCHEDULES } from '@idx/protocol/config-schedules';
-import { BookOpen, CalendarClock, Gauge, Inbox, LayoutList, PanelLeft, Settings, SquarePen } from 'lucide-react';
+import { Bell, BookOpen, Gauge, LayoutList, PanelLeft, Settings, SquarePen } from 'lucide-react';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { type ReactNode, useMemo } from 'react';
 import { useNeedsYouList } from '../store/attention';
@@ -46,13 +45,12 @@ export function SidebarRail({ onExpand }: { onExpand: () => void }) {
       <RailButton label="Open sidebar" keys={keysFor('sidebar.toggle')} testId="rail-expand" onClick={onExpand}><PanelLeft aria-hidden className={icon} /></RailButton>
       <RailButton label="New chat" keys={keysFor('chat.new')} selected={onNewChat} testId="rail-new-chat" onClick={() => void actions.newChat()}><SquarePen aria-hidden className={icon} /></RailButton>
       <RailButton label={n > 0 ? `${shortcutInfo('inbox.go').label}, ${badge.title}` : shortcutInfo('inbox.go').label} keys={keysFor('inbox.go')} selected={view === 'home'} testId="rail-inbox" onClick={() => actions.openHome()}>
-        <Inbox aria-hidden className={icon} />
+        <Bell aria-hidden className={icon} />
         {n > 0 ? <span data-nav-count={n} className="absolute right-0 top-0 min-w-4 rounded-full bg-sidebar px-0.5 text-center text-2xs tabular-nums text-attn-text">{n}</span> : null}
         {failed > 0 ? <span aria-hidden data-failed-dot className="absolute bottom-0 right-0 size-1.5 rounded-full bg-error" /> : null}
       </RailButton>
       <RailButton label="Projects" keys={keysFor('projects.go')} selected={view === 'projects'} testId="rail-projects" onClick={() => actions.openProjects()}><LayoutList aria-hidden className={icon} /></RailButton>
       <RailButton label="Activity" keys={keysFor('activity.go')} selected={view === 'activity'} testId="rail-activity" onClick={() => actions.openActivity()}><Gauge aria-hidden className={icon} /></RailButton>
-      <RailButton label={SCHEDULES.copy.title} selected={view === 'scheduled'} testId="rail-scheduled" onClick={() => actions.openScheduled()}><CalendarClock aria-hidden className={icon} /></RailButton>
       {projects.length > 0 ? <span aria-hidden className="my-1 h-px w-6 bg-sidebar-border" /> : null}
       <ul aria-label={SIDEBAR_NAV.copy.projects} className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto">
         {projects.map((id) => {

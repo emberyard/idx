@@ -1,12 +1,14 @@
 import { ACCOUNTS, USAGE_STRIP } from '#config';
 import { SPEND_ALERTS, projectRunOut } from '@idx/protocol/config-spend';
 import { Gauge } from 'lucide-react';
+import { limitPercentText } from '@idx/protocol/limit-view';
 
 import { latestLimit } from '../chat/timeline';
 import type { Message } from '../host/rpc';
 import { useIdx } from '../store/context';
 import { useLab } from '../store/labs';
 import { asOfText, displayUsagePercent, readingMeasuredAt, resetText, topWindow, usageAnnouncement, usageIsStale, useAccountMeta, usageWarns, whenText, windowInfo } from './meta';
+import { useChatLimit } from './limit';
 
 /**
  * ticket 78 / ticket 754: a calm line above the composer only when this chat's account crosses the warning threshold
@@ -38,8 +40,11 @@ function lastUserTs(messages: readonly Message[]): number | undefined {
 
 export function UsageWarning({ profileId, sessionId = null }: { profileId: string | null; sessionId?: string | null }) {
   // A reached limit shows inline (with "Continue with another account"); it silences this line.
+  const { reach } = useChatLimit(sessionId);
   const limit = useIdx((s) => {
     const l = latestLimit(sessionId ? s.messages[sessionId] ?? NONE : NONE);
+    // A refusal counts only while the one limit rule (accounts/limit.ts) still holds it.
+    if (l !== null && l.limitStatus === 'rejected' && reach === null) return null;
     return l !== null && l.limitStatus !== 'allowed' && (l.resetsAt === undefined || l.resetsAt > Date.now()) ? l : null;
   });
   const banner = limit !== null && limit.limitStatus !== 'allowed_warning';
@@ -52,12 +57,13 @@ export function UsageWarning({ profileId, sessionId = null }: { profileId: strin
   const show = usageAnnouncement(sessionId, percent, latestUserTs, now);
   const paceOn = useLab(SPEND_ALERTS.labId).state !== 'off';
   if (banner || !show || !account || !top || !usageWarns(top) || percent === undefined) return null;
-  const measuredAt = readingMeasuredAt(usage);
+  // The age of THIS window's figure (a report about another window does not make it new).
+  const measuredAt = top.at ?? readingMeasuredAt(usage);
   const stale = usageIsStale(measuredAt, now) && measuredAt !== undefined ? ACCOUNTS.copy.usageStaleAsOf(asOfText(measuredAt, now)) : null;
   // ticket 747 P5: when the pace so far says this window runs out BEFORE its reset, say the time instead of only a percent.
   const outAt = paceOn && top.resetsAt !== undefined ? projectRunOut({ percent, resetsAt: top.resetsAt, windowMs: USAGE_STRIP.windowMs[top.id], now }) : null;
   const body = outAt !== null && top.resetsAt !== undefined
-    ? SPEND_ALERTS.copy.pace.runsOut(account.label, windowInfo(top.id, top.resetsAt).short, percent, whenText(outAt, now), whenText(top.resetsAt, now))
+    ? SPEND_ALERTS.copy.pace.runsOut(account.label, windowInfo(top.id, top.resetsAt).short, limitPercentText(percent), whenText(outAt, now), whenText(top.resetsAt, now))
     : ACCOUNTS.copy.approachingLine(windowInfo(top.id, top.resetsAt).short, percent, resetText(top.resetsAt, now) ?? null);
   return (
     <p role="status" data-testid="usage-warning" data-pace={outAt !== null || undefined} className="mb-2 flex items-center gap-1.5 px-1 text-xs text-muted-foreground">

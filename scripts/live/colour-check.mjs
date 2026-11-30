@@ -56,14 +56,20 @@ const ICONS = `(() => {
   const rgb = (css) => { g.clearRect(0, 0, 1, 1); g.fillStyle = '#000'; g.fillStyle = css; g.fillRect(0, 0, 1, 1); return [...g.getImageData(0, 0, 1, 1).data].slice(0, 3); };
   const sat = ([r, g2, b]) => { const mx = Math.max(r, g2, b), mn = Math.min(r, g2, b); return mx === 0 ? 0 : (mx - mn) / mx; };
   // ticket 1191: the hover text is the kit tooltip on the icon (hovered one at a time), not a browser title.
-  const read = async (root) => { const out = []; for (const e of root.querySelectorAll('svg[data-project-icon]')) { const c = rgb(getComputedStyle(e).color); out.push({ slot: e.dataset.projectColour ? Number(e.dataset.projectColour) : null, rgb: c, sat: +sat(c).toFixed(2), title: await __tipOf(e, 900) }); } return out; };
+  const read = async (root) => { const out = []; for (const e of root.querySelectorAll('svg[data-kind]')) { const c = rgb(getComputedStyle(e).color); out.push({ slot: e.dataset.projectColour ? Number(e.dataset.projectColour) : null, rgb: c, sat: +sat(c).toFixed(2), title: await __tipOf(e, 900) }); } return out; };
   return { read };
 })()`;
 // IDX-1259: the header draws no project tabs, so the project icons are read from the sidebar (This project + Other projects, Other projects open).
-const tabIcons = (C) => C.eval(`(() => { const I = ${ICONS}; return I.read(document.querySelector('nav[aria-label=Sidebar]')); })()`);
+// IDX-1433: the sidebar project rows carry no folder icon any more (IDX-1259 / IDX-1221 navigation), so the icons are read where a person still sees them: the Projects page table (and ⌘K below).
+const showProjects = async (C) => {
+  await C.eval(`window.__idxTest.actions.openProjects()`);
+  await until('projects table', () => C.eval(`document.querySelectorAll('[data-projects-page] [data-projects-row] svg[data-kind]').length >= 4`), 10000);
+  await sleep(200);
+};
+const tabIcons = async (C) => { await showProjects(C); return C.eval(`(() => { const I = ${ICONS}; return I.read(document.querySelector('[data-projects-page]')); })()`); };
 const idOf = (C, name) => C.eval(`Object.values(window.__idxTest.getState().projects).find((p) => p.name === ${JSON.stringify(name)})?.id ?? null`);
 const tabSlot = async (C, name) => rowSlot(C, await idOf(C, name));
-const rowSlot = (C, id) => C.eval(`document.querySelector('[data-project-row="${id}"] svg[data-project-colour], [data-this-project="${id}"] svg[data-project-colour]')?.dataset.projectColour ?? null`);
+const rowSlot = async (C, id) => { await showProjects(C); return C.eval(`document.querySelector('[data-projects-row="${id}"] svg[data-project-colour]')?.dataset.projectColour ?? null`); };
 const menuTexts = (C) => C.eval(`[...document.querySelectorAll('[role=menuitem], [role=menuitemcheckbox]')].map((e) => e.innerText.replace(/\\s+/g, ' ').trim())`);
 const clickItem = (C, re) => C.eval(`(() => { const e = [...document.querySelectorAll('[role=menuitem], [role=menuitemcheckbox]')].find((x) => new RegExp(${JSON.stringify(re)}).test(x.innerText.replace(/\\s+/g, ' ').trim())); e?.click(); return !!e; })()`);
 // The project menu is the sidebar row's (right-click on its line). The project must not be in front (that one is the This project section), so put another one in front first.
@@ -109,21 +115,14 @@ try {
   await sleep(500);
   const idRebel = ids[0];
   check('choosing Blue changes the project icon in the sidebar at once', (await tabSlot(C, 'rebel-lekhak')) === '5', await tabSlot(C, 'rebel-lekhak'));
-  const chosenTitle = await C.eval(`(() => { ${TIP_OF} return __tipOf(document.querySelector('nav[aria-label=Sidebar] svg[data-project-colour="5"]')); })()`);
+  await showProjects(C);
+  const chosenTitle = await C.eval(`(() => { ${TIP_OF} return __tipOf(document.querySelector('[data-projects-page] svg[data-project-colour="5"]')); })()`);
   check('...with a hover text that says it is the chosen project colour, not a status', /^Project colour: Blue\./.test(chosenTitle) && /not a status/.test(chosenTitle), chosenTitle);
   const others = (await tabIcons(C)).filter((i) => i.slot === null);
   check('...and the other projects keep the one calm colour', others.length === 4 && new Set(others.map((i) => i.rgb.join(','))).size === 1, others);
-  await C.eval(`window.__idxTest.actions.openProject(${JSON.stringify(idRebel)})`);
-  await sleep(500);
-  const sideIcon = await rowSlot(C, idRebel);
-  check('...and the sidebar (This project) shows the same colour on the folder icon', sideIcon === '5', sideIcon);
-  // The sidebar spec (ticket 382, one channel per meaning): the colour is on the icon only, never on the name or a status.
-  const only = await C.eval(`(() => { const h = document.querySelector('[data-project-row="${idRebel}"] svg[data-project-colour], [data-this-project="${idRebel}"] svg[data-project-colour]'); let e = h; while (e && !e.nextElementSibling) e = e.parentElement; const name = e?.nextElementSibling ?? null; return { icon: h ? getComputedStyle(h).color : null, name: name ? getComputedStyle(name).color : null, nameText: name?.textContent.trim().slice(0, 20) ?? null }; })()`);
-  check('...and ONLY on the icon: the project name keeps the sidebar text colour', !!only.icon && !!only.name && only.icon !== only.name, only);
-  await C.eval(`window.__idxTest.actions.openProject(${JSON.stringify(ids[1])})`);
-  await sleep(500);
-  const otherIcon = await rowSlot(C, idRebel);
-  check('...and its Other projects row shows it', otherIcon === '5', otherIcon);
+  // IDX-1433: "the sidebar (This project) shows it" and "its Other projects row shows it" are retired: the sidebar rows have no folder icon any more (IDX-1259). The Projects table row now carries the one-channel rule.
+  const only = await C.eval(`(() => { const h = document.querySelector('[data-projects-row="${idRebel}"] svg[data-project-colour]'); const name = document.querySelector('[data-projects-row="${idRebel}"] [data-projects-open] span'); return { icon: h ? getComputedStyle(h).color : null, name: name ? getComputedStyle(name).color : null }; })()`);
+  check('...and ONLY on the icon: the project name keeps its own text colour (Projects table)', !!only.icon && !!only.name && only.icon !== only.name, only);
   // command palette
   await C.eval(`window.__idxTest.actions.setPaletteOpen(true)`);
   const palette = await until('palette', () => C.eval(`!!document.querySelector('input[aria-label="Search projects, chats and commands"]')`), 8000).catch(() => false);

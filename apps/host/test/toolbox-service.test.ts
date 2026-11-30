@@ -181,7 +181,9 @@ describe('toolbox catalogue', () => {
     const allowed = box.handle('tb_secret', { name: 'OTHER' }, 'chat-1');
     const again = box.status().asks?.find((a) => a.secret === 'OTHER');
     box.secretDecide(again!.id, 'chat');
-    expect(await allowed).toEqual({ text: 'supersecret-value', isError: false });
+    const shown = await allowed;
+    expect(shown.isError).toBe(false);
+    expect(shown.text).not.toContain('supersecret-value');
     const stored = readFileSync(join(data, TOOLBOX.file), 'utf8');
     expect(stored).not.toContain('supersecret-value');
     expect(logs.join('\n')).not.toContain('supersecret-value');
@@ -189,7 +191,7 @@ describe('toolbox catalogue', () => {
     expect(activity).toContain('tb_secret');
     expect(activity).toContain('Claude');
     expect(activity).not.toContain('supersecret-value');
-    expect(await box.handle('tb_secret', { name: 'OTHER' }, 'chat-1')).toEqual({ text: 'supersecret-value', isError: false });
+    expect(await box.handle('tb_secret', { name: 'OTHER' }, 'chat-1')).toEqual({ text: TOOLBOX_COMPAT.copy.secretReady('OTHER', 'OTHER'), isError: false });
     expect(await box.handle('tb_secret', { name: 'GITHUB' }, 'chat-1')).toEqual({ text: 'Not allowed.', isError: true });
   });
 

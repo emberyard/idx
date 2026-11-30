@@ -7,7 +7,6 @@ import type { TaskPart } from '../chat/timeline';
 import { runningWorkCount } from '../chat/jobs';
 import { hasSubagentWork, liveRows, stateSignature, subagentRows } from './rows';
 import { SubagentBoard } from './SubagentBoard';
-import { SubagentTree } from './SubagentTree';
 import { useSubagentBoard } from './boardStore';
 
 const NOW = Date.now();
@@ -54,7 +53,7 @@ describe('IDX-704 rows', () => {
   });
 });
 
-describe('IDX-704 tree and board', () => {
+describe('IDX-704 board', () => {
   beforeEach(() => useSubagentBoard.getState().set(false));
   afterEach(() => vi.useRealTimers());
   const state = (kind: 'claude' | 'grok' = 'claude', status: 'idle' | 'working' = 'working') => ({
@@ -62,29 +61,6 @@ describe('IDX-704 tree and board', () => {
     sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind, status, title: 'Main chat' } as never) },
     messagesLoad: { s1: { status: 'ready' as const, error: null } },
     messages: { s1: [call('toolu_1', 'explorer', 'Scan the repo'), taskMsg(task({ summary: 'Reading src/app.ts' })), taskMsg(shellTask())] },
-  });
-
-  it('the tree is a closed fold with the count; opening it lists each child with state, elapsed and last line; nothing opens by itself', async () => {
-    const s = state();
-    const { user } = renderWithIdx(<SubagentTree session={s.sessions.s1} nested />, { state: s as never });
-    const tree = await screen.findByText(/1 sub-agent · 1 background job · 2 running/);
-    expect(tree).toBeInTheDocument();
-    expect(document.querySelector('[data-sub-row]')).toBeNull();
-    await user.click(screen.getByRole('button', { name: SUBAGENT_BOARD.copy.treeToggle }));
-    const row = document.querySelector('[data-sub-row="agent:toolu_1"]') as HTMLElement;
-    expect(row).toHaveTextContent('explorer');
-    expect(row).toHaveTextContent('Scan the repo');
-    expect(row).toHaveTextContent('Running · 1m');
-    expect(row).toHaveTextContent('Reading src/app.ts');
-    expect(row.querySelector('[data-cli-mark="claude"]')).not.toBeNull();
-    expect(document.querySelector('[data-sub-row="job:j1"]')).toHaveTextContent('pull2 · all');
-  });
-
-  it('a chat with nothing to show has no tree at all', () => {
-    const s = state();
-    s.messages.s1 = [];
-    renderWithIdx(<SubagentTree session={s.sessions.s1} nested={false} />, { state: s as never });
-    expect(document.querySelector('[data-sub-tree]')).toBeNull();
   });
 
   it('the board groups by chat, counts what runs, and a working chat on a CLI that reports none says "not reported"', async () => {
@@ -112,8 +88,7 @@ describe('IDX-704 tree and board', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
     const s = state();
     s.messages.s1 = [call('toolu_1', 'explorer', 'Scan'), taskMsg(task({ summary: 'first line', startedAt: Date.now() - 5000 }))];
-    const { store } = renderWithIdx(<SubagentTree session={s.sessions.s1} nested={false} />, { state: s as never });
-    act(() => { screen.getByRole('button', { name: SUBAGENT_BOARD.copy.treeToggle }).click(); });
+    const { store } = renderWithIdx(<SubagentBoard />, { state: s as never });
     expect(document.querySelector('[data-sub-last]')?.textContent).toBe('first line');
     const set = (t: TaskPart) => act(() => { store.setState((st) => ({ messages: { ...st.messages, s1: [call('toolu_1', 'explorer', 'Scan'), taskMsg(t)] } })); });
     set(task({ summary: 'second line', startedAt: Date.now() - 5000 }));
@@ -132,13 +107,46 @@ describe('IDX-704 first line', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
     try {
       const base = { activeProjectId: 'p1', projects: {}, profiles: [], sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'working' } as never) }, messagesLoad: { s1: { status: 'ready' as const, error: null } } };
-      const { store } = renderWithIdx(<SubagentTree session={base.sessions.s1} nested={false} />, { state: { ...base, messages: { s1: [call('toolu_1', 'explorer', 'Scan'), taskMsg(task())] } } as never });
+      const { store } = renderWithIdx(<SubagentBoard />, { state: { ...base, messages: { s1: [call('toolu_1', 'explorer', 'Scan'), taskMsg(task())] } } as never });
       await act(async () => { await vi.advanceTimersByTimeAsync(SUBAGENT_BOARD.settleMs + 10); });
-      act(() => { screen.getByRole('button', { name: SUBAGENT_BOARD.copy.treeToggle }).click(); });
       expect(document.querySelector('[data-sub-last]')?.textContent).toBe('Running in the background');
       act(() => { store.setState((st) => ({ messages: { ...st.messages, s1: [call('toolu_1', 'explorer', 'Scan'), taskMsg(task({ summary: 'step 1' }))] } })); });
       await act(async () => { await vi.advanceTimersByTimeAsync(SUBAGENT_BOARD.settleMs + 10); });
       expect(document.querySelector('[data-sub-last]')?.textContent).toBe('step 1');
     } finally { vi.useRealTimers(); }
+  });
+});
+
+describe('ticket 1495: the rows after a restart (8 agents, 5 jobs)', () => {
+  // Hand-written shapes: one general agent started in this reply, seven resumed ones whose Agent calls are not in the loaded chat,
+  // and jobs whose starting call is not loaded (named from the task's own command).
+  const resumed = Array.from({ length: 7 }, (_, i) => taskMsg(task({ taskId: `r${i}`, toolUseId: `old_${i}`, subagentType: undefined, description: `Lane ${i} worker`, startedAt: NOW - 30_000 })));
+  const jobs = [
+    taskMsg(shellTask({ taskId: 'j1', toolUseId: 'gone_1', description: 'cd /w && pnpm check:pr > out.log 2>&1; echo exit ${PIPESTATUS[0]}', startedAt: NOW - 20_000 })),
+    taskMsg(shellTask({ taskId: 'j2', toolUseId: 'gone_2', description: 'timeout 580 pnpm check:pr > out.log 2>&1', startedAt: NOW - 20_000 })),
+  ];
+  const messages = [call('toolu_g', 'general-purpose', 'Side panel PR 1362 review'), taskMsg(task({ taskId: 'g', toolUseId: 'toolu_g', subagentType: 'general-purpose', description: 'Side panel PR 1362 review', startedAt: NOW - 10_000 })), ...resumed, ...jobs];
+
+  it('every running agent has a row, so the rows agree with the running count', () => {
+    const rows = subagentRows(messages, true, NOW);
+    expect(rows.filter((r) => r.kind === 'agent')).toHaveLength(8);
+    expect(rows.filter((r) => r.state === 'running')).toHaveLength(runningWorkCount(messages, true));
+  });
+
+  it('rows carry plain names: never the bare word "Agent", never a status echo or a time limit', () => {
+    const names = subagentRows(messages, true, NOW).map((r) => r.name);
+    expect(names).toContain('Side panel PR 1362 review');
+    expect(names).toContain('Lane 0 worker');
+    expect(names).not.toContain('Agent');
+    expect(names.some((n) => /PIPESTATUS|timeout 580/.test(n))).toBe(false);
+  });
+
+  it('a running row under a minute says so instead of a frozen "0s"', async () => {
+    const s = { activeProjectId: 'p1', projects: {}, profiles: [], sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'working' } as never) }, messagesLoad: { s1: { status: 'ready' as const, error: null } }, messages: { s1: messages } };
+    renderWithIdx(<SubagentBoard />, { state: s as never });
+    await screen.findByTestId('subagent-board');
+    const states = [...document.querySelectorAll('[data-sub-state]')].map((e) => e.textContent);
+    expect(states.length).toBeGreaterThan(0);
+    expect(states.every((t) => t === `Running · ${SUBAGENT_BOARD.copy.underAMinute}`)).toBe(true);
   });
 });

@@ -49,7 +49,9 @@ async function seed() {
   const db = new DatabaseSync(join(DIR, 'data', 'idx.db'));
   const now = Date.now();
   let n = 0;
-  const sess = (projectId, title, ago, archived = 0) => db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, provider_session_id, created_at, updated_at, last_event_at, pinned, permission_mode, preview, archived, archived_at, archived_reason)
+  // IDX-1433: a chat with no message is an empty chat and the app archives it at start (IDX-1496), so each seeded chat holds one message.
+  const sess = (projectId, title, ago, archived = 0) => { const r = sess0(projectId, title, ago, archived); db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)').run(`m-${n}`, sid(n), 'user', JSON.stringify([{ type: 'text', text: title }]), now - ago); return r; };
+  const sess0 = (projectId, title, ago, archived = 0) => db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, provider_session_id, created_at, updated_at, last_event_at, pinned, permission_mode, preview, archived, archived_at, archived_reason)
     VALUES (?, ?, 'personal', 'claude', ?, 'idle', NULL, ?, ?, ?, 0, NULL, NULL, ?, ?, ?)`).run(sid(++n), projectId, title, now - ago, now - ago, now - ago, archived, archived ? now - ago : null, archived ? 'you' : null);
   ids.forEach((id, i) => { for (let k = 0; k < 4; k++) sess(id, ['Fix the login redirect', 'Write the release notes', 'Plan the week', 'Draft the email'][k], (k + 1 + i) * 3_600_000); });
   for (let k = 0; k < 28; k++) sess(ids[k % ids.length], `Archived chat ${k + 1}: ${['tidy the migration', 'an unusually long title that has to be cut so the row stays on one line and the buttons stay in reach', 'short'][k % 3]}`, (k + 2) * DAY, 1);
@@ -81,6 +83,8 @@ try {
   await until('palette', () => C.eval(`!!document.querySelector('[role=option]')`), 5000);
   // Commands sit below the projects and chats: type a word they share, like a person looking for them.
   await C.eval(`(() => { const i = document.querySelector('input[aria-label="Search projects, chats and commands"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'project'); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  // IDX-1538: each kind is capped in All; the Commands filter lists every matching command.
+  await C.eval(`document.querySelector('[data-testid=palette-kind-commands]')?.click()`);
   await sleep(600);
   const cmds = await C.eval(`[...document.querySelectorAll('[role=option]')].map((e) => e.innerText.replace(/\\s+/g, ' ').trim())`);
   check('wording: the palette lists "Go to project…" and no "Open project…"', cmds.some((t) => /^Go to project…/.test(t)) && !cmds.some((t) => /^Open project…/.test(t)), cmds.slice(0, 12));
@@ -89,6 +93,8 @@ try {
     await C.eval(`window.__idxTest.actions.setPaletteOpen(true)`);
     await until('palette', () => C.eval(`!!document.querySelector('input[aria-label="Search projects, chats and commands"]')`), 5000);
     await C.eval(`(() => { const i = document.querySelector('input[aria-label="Search projects, chats and commands"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ${JSON.stringify(query)}); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    // IDX-1538: the words a person looks for here are commands; the Commands filter lists all of them (All caps each kind).
+    await C.eval(`document.querySelector('[data-testid=palette-kind-commands]')?.click()`);
     await sleep(500);
     const o = await C.eval(`[...document.querySelectorAll('[role=option]')].map((e) => e.innerText.replace(/\\s+/g, ' ').trim())`);
     await C.eval(`window.__idxTest.actions.setPaletteOpen(false)`);
@@ -101,7 +107,10 @@ try {
   await C.eval(`window.__idxTest.actions.newChat()`);
   await until('new chat page', () => C.eval(`!!document.querySelector('[data-new-chat-page]')`), 8000);
   check('In: row is not on the New chat page (the sidebar lists projects)', await C.eval(`!document.querySelector('[data-in-row]')`));
-  await C.eval(`window.__idxTest.actions.openChat(${JSON.stringify(ids[0])})`);
+  // IDX-1433: openChat takes (projectId, sessionId) now; open the first listed chat of the first project.
+  await C.eval(`window.__idxTest.actions.openProject(${JSON.stringify(ids[0])}).then(() => true)`);
+  const firstChat = await until('a chat of the first project in the store', () => C.eval(`Object.values(window.__idxTest.getState().sessions).find((x) => x.projectId === ${JSON.stringify(ids[0])} && !x.archived)?.id ?? false`), 10000);
+  await C.eval(`window.__idxTest.actions.openChat(${JSON.stringify(ids[0])}, ${JSON.stringify(firstChat)})`);
   await until('project chat', () => C.eval(`!document.querySelector('[data-new-chat-page]') && !document.querySelector('[data-projects-page]') && !document.querySelector('[data-home-page]')`), 8000);
   check('In: row is hidden inside a project (the project is implied)', await C.eval(`!document.querySelector('[data-in-row]')`));
   await C.eval(`window.__idxTest.actions.newSession()`);

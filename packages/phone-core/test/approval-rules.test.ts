@@ -132,15 +132,15 @@ describe('batch, plural, usage (IDX-1185 PH-19, PH-34, PH-54)', () => {
   });
 
   it('formats percent used and a reset clock', () => {
-    expect(usageUsedLine(63)).toBe(PHONE_USAGE.copy.used(63));
+    expect(usageUsedLine(63)).toBe('37% left');
     expect(usageUsedLine(null)).toBe('Unknown');
-    const at = new Date(2026, 0, 2, 14, 20, 0).getTime();
-    expect(usageResetLine(at)).toBe('Resets 14:20');
-    expect(usageResetLine(null)).toBeNull();
+    // IDX-1529: the desktop's one reset form (limit-view): a duration within 3 hours, else the day and clock.
     const now = new Date(2026, 0, 2, 10, 0, 0).getTime();
-    expect(usageResetLine(at, now)).toBe('Resets 14:20');
-    const later = new Date(2026, 0, 5, 2, 51, 0).getTime();
-    expect(usageResetLine(later, now)).toBe('Resets Mon 02:51');
+    expect(usageResetLine(new Date(2026, 0, 2, 14, 20, 0).getTime(), now)).toBe('Resets Today 14:20');
+    expect(usageResetLine(null)).toBeNull();
+    expect(usageResetLine(now + 45 * 60_000, now)).toBe('Resets in 45 min');
+    expect(usageResetLine(new Date(2026, 0, 5, 2, 51, 0).getTime(), now)).toBe('Resets Mon 02:51');
+    expect(usageResetLine(now - 1, now)).toBeNull();
   });
 });
 
@@ -203,16 +203,12 @@ describe('timeLeftWords (IDX-1259 polish): no zero parts, two units only when th
   });
 });
 
-describe('usageResetIn (IDX-1256)', () => {
-  it('says the time left first, then the day and clock', async () => {
-    const { usageResetIn } = await import('../src/approval-rules.ts');
+describe('usageResetIn (IDX-1256, IDX-1529)', () => {
+  it('is the one reset form, never a second wording', async () => {
+    const { usageResetIn, usageResetLine } = await import('../src/approval-rules.ts');
     const now = new Date(2026, 10, 20, 5, 40).getTime();
-    const at = new Date(2026, 10, 20, 9, 0).getTime();
-    expect(usageResetIn(at, now)).toMatch(/^Resets in 3 h 20 m · \w+ 09:00$/);
-    expect(usageResetIn(now + 25 * 60_000, now)).toMatch(/^Resets in 25 m · /);
-    expect(usageResetIn(now + (2 * 24 * 60 + 90) * 60_000, now)).toMatch(/^Resets in 2 d 1 h · /);
-    expect(usageResetIn(now + 3 * 24 * 60 * 60_000, now)).toMatch(/^Resets in 3 d · /);
-    expect(usageResetIn(now + 60 * 60_000, now)).toMatch(/^Resets in 1 h · /);
+    expect(usageResetIn).toBe(usageResetLine);
+    expect(usageResetIn(new Date(2026, 10, 20, 7, 0).getTime(), now)).toBe('Resets in 1 h 20 min');
     expect(usageResetIn(null, now)).toBeNull();
     expect(usageResetIn(now - 1, now)).toBeNull();
   });

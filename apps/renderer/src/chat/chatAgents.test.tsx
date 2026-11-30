@@ -28,16 +28,23 @@ const state = (agents: ChatAgentProc[]) => ({
   activeSessionByProject: { p1: 's1' },
   chatAgents: { s1: agents },
 });
+const openStrip = async (user: ReturnType<typeof renderWithIdx>['user']) => { const t = screen.getByTestId('background-work').querySelector('[data-bg-toggle][aria-expanded=false]'); if (t) await user.click(t); };
 const host = () => createFakeHost({ 'mcp.status': () => ({ sessionId: null, servers: [] }) as never });
 
 describe('ticket 1399 agents a chat started on its own', () => {
-  it('Details: the top line says "1 agent working", never "Ready… Nothing needs you", and lists each under the lead', () => {
-    renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(), state: state([lane(700), lane(710, { statusLine: 'DONE', alive: false, endedAt: now }), lane(720, { kind: 'job', cli: undefined, name: 'writer', statusLine: undefined, statusPath: undefined })]) });
+  it('Details: the top line says "1 agent working", never "Ready… Nothing needs you", and says the one count; the Background work block lists each', async () => {
+    const agents = [lane(700), lane(710, { statusLine: 'DONE', alive: false, endedAt: now }), lane(720, { kind: 'job', cli: undefined, name: 'writer', statusLine: undefined, statusPath: undefined })];
+    const info = renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(), state: state(agents) });
     const status = screen.getByRole('region', { name: 'Status' });
     // The bare job (no STATUS.log) is listed but never counts as the chat's work (a daemon would keep it Working forever).
     expect(status).toHaveTextContent(CHAT_AGENTS.copy.count(1));
     expect(status).not.toHaveTextContent(/Nothing needs you/);
-    const block = screen.getByRole('region', { name: 'Agents in this chat' });
+    expect(screen.getByRole('region', { name: 'Background work' }).querySelector('[data-info-background]')).toHaveTextContent('1 running · 1 finished');
+    expect(screen.queryByRole('region', { name: 'Agents in this chat' })).toBeNull();
+    info.unmount();
+    const { user } = renderWithIdx(<BackgroundWork sessionId="s1" />, { client: host(), state: state(agents) });
+    await openStrip(user);
+    const block = screen.getByTestId('background-work');
     const rows = block.querySelectorAll('[data-chat-agent]');
     expect([...rows].map((r) => [r.getAttribute('data-chat-agent'), r.getAttribute('data-chat-agent-state')])).toEqual([['700', 'working'], ['720', 'working'], ['710', 'finished']]);
     expect(rows[0]!.querySelector('[data-chat-agent-status]')).toHaveTextContent('09:20 found 3 issues');
@@ -50,7 +57,8 @@ describe('ticket 1399 agents a chat started on its own', () => {
   it('Stop asks first (Cancel focused), then sends one stop for that pid only', async () => {
     const calls: unknown[] = [];
     const client = createFakeHost({ 'mcp.status': () => ({ sessionId: null, servers: [] }) as never, 'chatAgents.stop': (p: unknown) => { calls.push(p); return { stopped: true }; } } as never);
-    const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client, state: state([lane(700)]) });
+    const { user } = renderWithIdx(<BackgroundWork sessionId="s1" />, { client, state: state([lane(700)]) });
+    await openStrip(user);
     await user.click(screen.getByRole('button', { name: `${CHAT_AGENTS.copy.stop} Security audit lane 700` }));
     expect(calls).toEqual([]);
     await user.click(screen.getByRole('button', { name: 'Stop' }));
@@ -65,7 +73,8 @@ describe('ticket 1399 agents a chat started on its own', () => {
       'chatAgents.readLog': (p: unknown) => { reads.push(p); return { found: true, text: '09:00 start\n09:20 found 3 issues\nDONE', bytes: 40, cut: false }; },
       'editor.open': (p: unknown) => { opened.push(p); return {}; },
     } as never);
-    const { user, container } = renderWithIdx(<ChatInfo sessionId="s1" />, { client, state: state([lane(700)]) });
+    const { user, container } = renderWithIdx(<BackgroundWork sessionId="s1" />, { client, state: state([lane(700)]) });
+    await openStrip(user);
     const open = screen.getByRole('button', { name: CHAT_AGENTS.copy.openLog });
     expect(open).toHaveAttribute('aria-expanded', 'false');
     await user.click(open);

@@ -4,7 +4,7 @@
 // source set contains it. A file in no set (docs, tests, tools) selects nothing. A source file the map has never seen,
 // or a stale map, falls back to suite-map.mjs. A source file in >= BASE_SHARE of suites is a base file: a change that
 // touches only base files (plus docs and tests) selects scripts/live/smoke-suites.json. --full is the whole release set.
-//   node scripts/live/select-suites.mjs [--base origin/main] [--files a b ...] [--no-worktree] [--explain] [--full] [--no-coverage]
+//   node scripts/live/select-suites.mjs [--base <ref>; default: origin/dev or origin/main, whichever this branch is closest to] [--files a b ...] [--no-worktree] [--explain] [--full] [--no-coverage]
 //   pnpm live:affected            = select-suites.mjs --run: runs the selected suites, each behind scripts/live/live-lock.sh
 //   pnpm live:affected --list     only print the selection
 //   pnpm live:affected --full     the full release set
@@ -280,6 +280,23 @@ function git(args) {
   return execFileSync('git', ['-C', ROOT, ...args], { encoding: 'utf8' }).split('\n').filter(Boolean);
 }
 
+/** IDX-1433: the branch a PR targets is the candidate with the fewest commits of mine on top of it (dev for lanes, main for a hotfix). `ahead` maps a ref to that count or null when the ref is missing; ties keep the order given. */
+export function pickBase(candidates, ahead) {
+  let best = null;
+  for (const ref of candidates) {
+    const n = ahead(ref);
+    if (n == null) continue;
+    if (best == null || n < best.n) best = { ref, n };
+  }
+  return best ? best.ref : candidates[candidates.length - 1];
+}
+
+function defaultBase() {
+  return pickBase(['origin/dev', 'origin/main'], (ref) => {
+    try { return Number(git(['rev-list', '--count', `${git(['merge-base', ref, 'HEAD'])[0]}..HEAD`])[0]); } catch { return null; }
+  });
+}
+
 function mergeBase(base) {
   try { return git(['merge-base', base, 'HEAD'])[0]; } catch { return base; }
 }
@@ -300,7 +317,7 @@ function changedFiles(base, worktree) {
 }
 
 async function main(argv) {
-  const opt = { base: 'origin/main', worktree: true, explain: false, full: false, run: false, serial: false, files: null, smoke: false, except: [], gate: false, coverage: true, queue: false };
+  const opt = { base: null, worktree: true, explain: false, full: false, run: false, serial: false, files: null, smoke: false, except: [], gate: false, coverage: true, queue: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--') continue;
@@ -324,6 +341,7 @@ async function main(argv) {
     suites = loadSuites().map((s) => s.name).filter((n) => !MEASUREMENT.includes(n));
     console.error(`[live:affected] full set: ${suites.length} suites`);
   } else {
+    if (!opt.base) opt.base = defaultBase();
     const files = opt.files ?? changedFiles(opt.base, opt.worktree);
     const coverageMap = opt.coverage ? loadCoverageMap() : null;
     if (coverageMap) console.error(`[live:affected] coverage map ${coverageMap.date ?? '?'} ${String(coverageMap.commit ?? '').slice(0, 9)} ${mapFresh(coverageMap) ? 'fresh' : 'stale (>30 days): suite-map fallback'}`);

@@ -15,9 +15,14 @@ const parseParts = (raw: string): Part[] => {
 const cut = (s: string, n: number): string => (s.length <= n ? s : s.slice(0, n));
 const firstMatch = (re: RegExp, text: string): RegExpExecArray | null => { const r = new RegExp(re.source, re.flags.replace('g', '')); return r.exec(text); };
 
-/** Every ticket key in a text, in order of appearance. */
+/** Every ticket key in a text, in order of appearance. Used only on what the person types in a New chat box; never on a chat's own messages or titles (a chat's ticket is its stored label). */
 export function ticketKeys(text: string): string[] {
   return [...new Set(text.match(new RegExp(RECAP.ticketPattern.source, 'g')) ?? [])];
+}
+
+/** The ticket in a chat's stored labels JSON (`sessions.labels`), upper case; undefined when none or unreadable. The one place a chat's ticket is read from a row. */
+export function labelTicketOf(raw: string | null | undefined): string | undefined {
+  try { const t = (JSON.parse(raw ?? '{}') as { ticket?: unknown }).ticket; return typeof t === 'string' && t !== '' ? t.toUpperCase() : undefined; } catch { return undefined; }
 }
 
 /** Branch-like tokens (feat/IDX-705-x) in a text. */
@@ -60,12 +65,13 @@ export class ChatRecapReader {
   }
 
   /** The recap's facts for one chat. `transcriptPath` comes from the caller (only the session service knows the account's folder). */
-  recap(session: Pick<Session, 'id' | 'kind' | 'title' | 'titleFull'>, transcriptPath: string | null): ChatRecap {
+  recap(session: Pick<Session, 'id' | 'kind' | 'labels'>, transcriptPath: string | null): ChatRecap {
     const id = session.id;
     const firstAsks = this.texts(id, 'user', 'ASC', RECAP.asksScanned);
     const lastAsks = this.texts(id, 'user', 'DESC', RECAP.asksScanned).reverse();
     const lastReply = this.texts(id, 'assistant', 'DESC', 1)[0] ?? null;
-    const ticket = [session.title, session.titleFull ?? '', ...[...lastAsks].reverse(), ...firstAsks].map((t) => ticketKeys(t)[0]).find((k) => k !== undefined) ?? null;
+    // The chat's ticket is its stored label (from its git branch, or a key the person typed in a title they set). Never read from message text or an app-made title.
+    const ticket = session.labels?.ticket ?? null;
     const messageCount = (this.db.prepare('SELECT COUNT(*) AS n FROM messages WHERE session_id = ?').get(id) as { n: number }).n;
     const compacted = this.db.prepare(`SELECT 1 FROM messages WHERE session_id = ? AND role = 'system' AND parts LIKE '%"kind":"compact"%' LIMIT 1`).get(id) !== undefined;
     return { sessionId: id, kind: session.kind, firstAsks, lastAsks, lastReply, files: this.files(id), ticket, pr: this.pr(id), contextTokens: this.contextTokens(id), compacted, transcriptPath, messageCount };
@@ -153,15 +159,15 @@ export class ChatRecapReader {
 
   /**
    * New chat suggestions: chats of the project (every project when none) active in the last `SUGGEST.windowDays`, not archived,
-   * not shells. Ticket key first, then a branch name, then shared words (`ftsReady` = the IDX-700 index can answer; else the
+   * not shells. Ticket first (a chat whose stored ticket label equals the key typed in the box; never a key found in a chat's text or title), then a branch name, then shared words (`ftsReady` = the IDX-700 index can answer; else the
    * words are matched against titles and first prompts only).
    */
   suggest(p: SuggestParams, opts: { now: number; ftsReady: boolean }): ChatSuggestion[] {
     const limit = p.limit ?? SUGGEST.maxResults;
     const since = opts.now - SUGGEST.windowDays * DAY_MS;
-    const cands = this.db.prepare(`SELECT id, project_id, title, title_full, preview, COALESCE(last_activity_at, last_event_at) AS at FROM sessions
+    const cands = this.db.prepare(`SELECT id, project_id, title, title_full, preview, labels, COALESCE(last_activity_at, last_event_at) AS at FROM sessions
       WHERE archived = 0 AND kind <> 'shell' AND COALESCE(last_activity_at, last_event_at) >= @since ${p.projectId ? 'AND project_id = @pid' : ''}`)
-      .all({ since, ...(p.projectId ? { pid: p.projectId } : {}) }) as Array<{ id: string; project_id: string; title: string; title_full: string | null; preview: string | null; at: number }>;
+      .all({ since, ...(p.projectId ? { pid: p.projectId } : {}) }) as Array<{ id: string; project_id: string; title: string; title_full: string | null; preview: string | null; labels: string | null; at: number }>;
     if (cands.length === 0) return [];
     const byId = new Map(cands.map((c) => [c.id, c]));
     const head = (c: (typeof cands)[number]): string => `${c.title}\n${c.title_full ?? ''}\n${c.preview ?? ''}`.toLowerCase();
@@ -189,7 +195,8 @@ export class ChatRecapReader {
       if (q) for (const s of ftsSessions(q)) ids.add(s);
       push(ids, tier, [token]);
     };
-    for (const key of ticketKeys(p.text)) exact(key, 'ticket');
+    // Same label on both: the chat's stored `labels.ticket` (branch, or a typed title) equals the key in the box. Its text and title are never searched for a key.
+    for (const key of ticketKeys(p.text)) push(cands.filter((c) => labelTicketOf(c.labels) === key.toUpperCase()).map((c) => c.id), 'ticket', [key]);
     for (const b of branchTokens(p.text)) exact(b, 'branch');
     if (out.length >= limit) return out;
     const words = matchWords(p.text);

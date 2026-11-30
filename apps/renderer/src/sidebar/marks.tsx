@@ -9,7 +9,7 @@ import { cn } from '../lib/cn';
 import { StatusGlyph, TextLink, Tooltip, type GlyphKind } from '../ui';
 import { formatAge, plainWhen } from '../lib/format';
 import { modeIcon } from '../composer/modeIcons';
-import { CHAT_PILL, permissionModeInfo } from '#config';
+import { CHAT_PILL, permissionModeInfo, SIDEBAR_FIND } from '#config';
 import type { ModeBadgeInfo } from './rowDetail';
 
 /**
@@ -31,6 +31,23 @@ export function Age({ at, now, what = 'Last activity' }: { at: number; now: numb
       </time>
     </Tooltip>
   );
+}
+
+/**
+ * ticket 1496 (H1): the same age, drawn at rest at a row's right edge (it leaves while the row is hovered, where `Age` and the actions take its
+ * place). Plain text, no tooltip of its own: the row's hover text carries the exact time. Settings ▸ Chat list ▸ Time on chat rows.
+ */
+export function RestAge({ at, now }: { at: number; now: number }) {
+  return (
+    <span data-row-age-rest data-reveal-out className="inline-flex shrink-0 pl-2">
+      <time dateTime={new Date(at).toISOString()} aria-hidden className="type-caption text-sidebar-subtle-foreground tabular-nums">{formatAge(Math.max(0, now - at))}</time>
+    </span>
+  );
+}
+
+/** ticket 1496 (H1): what a chat row's hover text says after the title: when it was last active, then where it stands (empty parts left out). */
+export function rowWhenLine(at: number, now: number, stands: string): string {
+  return [SIDEBAR_FIND.lastActivity(plainWhen(at, now)), stands].filter(Boolean).join(' · ');
 }
 
 /**
@@ -61,17 +78,13 @@ export function SectionLabel({ label, count }: { label: string; count?: ReactNod
 }
 
 /**
- * Design v5: the label row of a sidebar list (Pinned, Projects, Recents): 12 px, medium, sentence case, muted. `onLabel` makes the label a link (the Projects page);
+ * Design v5: the label row of a sidebar list (Pinned, Projects, Recents): 12 px, medium, sentence case, muted, never a link (each page has its own row at the top);
  * `actions` sit at the right end (a +, a quiet menu). 20 px of air above, 6 below (a 16 px line; the + is 20 and reaches past it).
  */
-export function SectionHead({ label, onLabel, labelHint, labelKeys, actions, testId }: { label: string; onLabel?: () => void; labelHint?: string; /** ticket 1353: the shortcut of the label's action, shown in its tooltip. */ labelKeys?: string; actions?: ReactNode; testId?: string }) {
+export function SectionHead({ label, actions, testId }: { label: string; actions?: ReactNode; testId?: string }) {
   return (
     <div data-section-head={testId ?? label} className="relative mt-5 mb-1.5 flex h-4 items-center gap-1.5 pl-2 pr-0">
-      {onLabel ? (
-        <Tooltip label={labelHint ?? label} {...(labelKeys ? { keys: labelKeys } : {})}>
-          <TextLink tone="inherit" data-testid={testId} onClick={onLabel} className="app-no-drag sidebar-head min-w-0 truncate text-sidebar-header-foreground no-underline hover:text-sidebar-foreground hover:underline">{label}</TextLink>
-        </Tooltip>
-      ) : <span data-testid={testId} className="sidebar-head min-w-0 truncate text-sidebar-header-foreground">{label}</span>}
+      <span data-testid={testId} className="sidebar-head min-w-0 truncate text-sidebar-header-foreground">{label}</span>
       {actions ? <span className="ml-auto flex shrink-0 items-center gap-0.5">{actions}</span> : null}
     </div>
   );

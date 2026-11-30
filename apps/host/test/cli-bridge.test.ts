@@ -1,6 +1,6 @@
 import { CLI_BRIDGE } from '@idx/protocol/config';
 import { LEAD, isLeadGate } from '@idx/protocol/config-lead';
-import { CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, ORCH_MCP, type ControlGroup } from '@idx/protocol/config-control';
+import { CONTROL_COPY, CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, ORCH_MCP, type ControlGroup } from '@idx/protocol/config-control';
 import { CONTROL_TOOLS } from '@idx/protocol/control-tools';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { methods, type LabRow, type Message, type MethodName, type OrchBringIn, type OrchRow, type Permission, type Project, type Session } from '@idx/protocol/schemas';
@@ -206,6 +206,16 @@ describe('IDX-932 CLI control surface (host side)', () => {
       expect(((await ok(r.bridge.call('idx_chats_list', {}))).chats as Array<{ title?: string }>)[0]?.title).toBe('Fix the login bug');
     });
 
+    it('IDX-1497 idx_chats_list and idx_chat_status: every chat carries a Markdown link that opens it; the title is its text only with "Chat titles and text"', async () => {
+      r.settings.set({ mcpReadChats: false });
+      const off = (await ok(r.bridge.call('idx_chats_list', {}))).chats as Array<{ id: string; link?: string }>;
+      expect(off.map((x) => x.link)).toEqual(['[Open chat](idx://chat/s1)', '[Open chat](idx://chat/s2)', '[Open chat](idx://chat/s3)']);
+      on(r, 'chatText');
+      const shown = (await ok(r.bridge.call('idx_chats_list', {}))).chats as Array<{ id: string; link?: string }>;
+      expect(shown[0]?.link).toBe('[Fix the login bug](idx://chat/s1)');
+      expect((await ok(r.bridge.call('idx_chat_status', { chatId: 's1' }))).link).toBe('[Fix the login bug](idx://chat/s1)');
+    });
+
     it('idx_chat_status: approvals waiting, last error; unknown chat is not_found', async () => {
       const d = await ok(r.bridge.call('idx_chat_status', { chatId: 's1' }));
       expect(d).toMatchObject({ id: 's1', state: 'needs_you', needs: 'approve', approvalsWaiting: 1, questionsWaiting: 0, lastError: null });
@@ -228,7 +238,7 @@ describe('IDX-932 CLI control surface (host side)', () => {
       expect(a.accounts).toEqual([expect.objectContaining({ id: 'personal', label: 'Personal', cli: 'claude', billedPerToken: false, signedIn: 'signed-in', usage: [{ window: 'week', percent: 40, resetsAt: null, status: null }] })]);
       expect(JSON.stringify(a)).not.toContain('ANTHROPIC_API_KEY');
       expect(JSON.stringify(a)).not.toContain('SECRET');
-      expect(await ok(r.bridge.call('idx_alerts_get', {}))).toMatchObject({ mac: { notifyAttention: true, notifySound: false }, phones: [{ deviceId: 'ph1', enabled: true }] });
+      expect(await ok(r.bridge.call('idx_alerts_get', {}))).toMatchObject({ mac: { notifyAttention: true, notifySound: false, notifyFinished: false }, phones: [{ deviceId: 'ph1', enabled: true }] });
     });
 
     it('idx_approvals_list: what is waiting; what it asks only with "Chat titles and text", and secrets in it are masked', async () => {
@@ -379,6 +389,9 @@ describe('IDX-932 CLI control surface (host side)', () => {
     it('answering needs "Act for me"; then allow/deny reaches the chat once; a second answer is a conflict; unknown is not_found', async () => {
       expect(await err(r.bridge.call('idx_approval_answer', { chatId: 's1', approvalId: 'perm1', decision: 'allow' }), 'switch_off')).toContain(CONTROL_GROUPS.dangerous.label);
       on(r, 'dangerous');
+      // IDX-1420: a calling chat allows another chat's request only from Run without asking.
+      expect(await err(r.bridge.call('idx_approval_answer', { chatId: 's1', approvalId: 'perm1', decision: 'allow' }, 'other-chat'), 'not_allowed')).toBeTruthy();
+      r.app.sessions.push(r.app.chat({ id: 'other-chat', projectId: P1, title: 'Caller', status: 'idle', permissionMode: 'bypass' }));
       expect(await ok(r.bridge.call('idx_approval_answer', { chatId: 's1', approvalId: 'perm1', decision: 'allow' }, 'other-chat'))).toMatchObject({ answered: 'allow' });
       expect(await err(r.bridge.call('idx_approval_answer', { chatId: 's1', approvalId: 'perm1', decision: 'allow' }), 'conflict')).toBeTruthy();
       expect(await err(r.bridge.call('idx_approval_answer', { chatId: 's1', approvalId: 'nope', decision: 'deny' }), 'not_found')).toBeTruthy();
@@ -733,6 +746,51 @@ describe('IDX-1271 orchestration over the agent server', () => {
     expect(await err(as('s3', 'idx_chat_create', { projectId: P1, cli: 'claude' }), 'not_allowed')).toContain('could not read its accounts');
     expect(await err(as('s3', 'idx_worker_start', { cli: 'claude', task: 'x' }), 'not_allowed')).toContain('could not read its accounts');
     delete r.app.fail['profile.list'];
+  });
+
+  it('IDX-1420: an agent allows another chat\'s request only from Run without asking, never a held one; deny always works; owner-run unchanged', async () => {
+    on(r, 'dangerous');
+    const mode = (id: string, m: string) => { r.app.sessions.find((x) => x.id === id)!.permissionMode = m as 'ask'; };
+    const answers = () => r.app.calls.filter((c) => c.method === 'session.answerPermission').length;
+    mode('s3', 'ask');
+    const a0 = answers();
+    expect(await err(as('s3', 'idx_approval_answer', { chatId: 's1', approvalId: 'perm1', decision: 'allow' }), 'not_allowed')).toBe(CONTROL_COPY.approvalAboveCaller);
+    // A claimed id cannot skip the check: the verified chat is used.
+    expect(await err(b.call('idx_approval_answer', { chatId: 's1', approvalId: 'perm1', decision: 'allow' }, 's3', id.token('s3')), 'not_allowed')).toBe(CONTROL_COPY.approvalAboveCaller);
+    mode('s3', 'accept-edits');
+    expect(await err(as('s3', 'idx_approval_answer', { chatId: 's1', approvalId: 'perm1', decision: 'allow' }), 'not_allowed')).toBe(CONTROL_COPY.approvalAboveCaller);
+    expect(answers()).toBe(a0);
+    // A held request waits for the person even when the caller is in Run without asking.
+    mode('s3', 'bypass');
+    r.app.pending.push({ id: 'perm3', sessionId: 's1', tool: 'Bash', input: { command: 'npm publish' }, ts: 6, held: { reason: 'publish', label: 'Publish', key: 'publish' } });
+    expect(await err(as('s3', 'idx_approval_answer', { chatId: 's1', approvalId: 'perm3', decision: 'allow' }), 'not_allowed')).toBe(CONTROL_COPY.approvalHeld);
+    expect(answers()).toBe(a0);
+    expect(await ok(as('s3', 'idx_approval_answer', { chatId: 's1', approvalId: 'perm1', decision: 'allow' }))).toMatchObject({ answered: 'allow' });
+    // Deny works from any mode; the owner-run caller (no verified chat) is unchanged.
+    mode('s3', 'plan');
+    expect(await ok(as('s3', 'idx_approval_answer', { chatId: 's1', approvalId: 'perm3', decision: 'deny' }))).toMatchObject({ answered: 'deny' });
+    r.app.pending.push({ id: 'perm4', sessionId: 's1', tool: 'Bash', input: { command: 'ls' }, ts: 7 });
+    expect(await ok(b.call('idx_approval_answer', { chatId: 's1', approvalId: 'perm4', decision: 'allow' }))).toMatchObject({ answered: 'allow' });
+  });
+
+  it('IDX-1420: nobody types into an Antigravity chat; an agent sends only into chats the app controls', async () => {
+    on(r, 'chats', 'dangerous');
+    r.app.firstProfiles = [{ id: 'anti', label: 'Antigravity', provider: 'gemini', env: {}, kind: 'antigravity-default', metered: false }];
+    r.app.sessions.push(r.app.chat({ id: 'ag', projectId: P1, title: 'Agy', status: 'idle', kind: 'gemini', profileId: 'anti', permissionMode: 'ask' }));
+    const sends = () => r.app.calls.filter((c) => c.method === 'session.send').length;
+    const s0 = sends();
+    expect(await err(as('s3', 'idx_chat_send', { chatId: 'ag', text: 'hi' }), 'not_allowed')).toBe(CONTROL_COPY.antigravityNoSend);
+    expect(await err(b.call('idx_chat_send', { chatId: 'ag', text: 'hi' }), 'not_allowed')).toBe(CONTROL_COPY.antigravityNoSend);
+    // Unreadable accounts: a Gemini-kind chat might be Antigravity, so it is refused, not guessed.
+    r.app.fail['profile.list'] = new Error('down');
+    expect(await err(b.call('idx_chat_send', { chatId: 'ag', text: 'hi' }), 'not_allowed')).toContain('could not read its accounts');
+    delete r.app.fail['profile.list'];
+    expect(sends()).toBe(s0);
+    // An unverified agent (an added ACP agent) is refused for an agent caller, allowed for the owner-run caller.
+    r.app.sessions.push(r.app.chat({ id: 'acp1', projectId: P1, title: 'Added', status: 'idle', kind: 'acp', permissionMode: 'ask' }));
+    expect(await err(as('s3', 'idx_chat_send', { chatId: 'acp1', text: 'hi' }), 'not_allowed')).toBeTruthy();
+    expect(await ok(b.call('idx_chat_send', { chatId: 'acp1', text: 'hi' }))).toMatchObject({ chatId: 'acp1' });
+    expect(await ok(as('s3', 'idx_chat_send', { chatId: 's1', text: 'claude target' }))).toMatchObject({ chatId: 's1' });
   });
 
   it('idx_swarm: state with waiting reason and limit reset, plain-word activity, elapsed time, lead, machine load; mine, state, since and pages', async () => {

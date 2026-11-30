@@ -169,7 +169,7 @@ describe('IDX-1183: answers nobody pressed for say which rule gave them', () => 
     expect(env.sessions.messages(s.id).pendingPermissions.map((p) => p.id)).toEqual(['q']);
     expect(lines(s.id)).toEqual([
       `Allowed by ${TRY_N_WAYS.copy.answersOnlyRule}: ls -la`,
-      `Denied by ${TRY_N_WAYS.copy.answersOnlyRule}: Write`,
+      `Denied by ${TRY_N_WAYS.copy.answersOnlyRule}: Write a.txt`,
     ]);
     const text = env.sessions.messages(s.id).messages.flatMap((m) => m.parts).flatMap((p) => p.type === 'text' ? [p.text] : []);
     expect(text).toContain(TRY_N_WAYS.copy.writeRefused);

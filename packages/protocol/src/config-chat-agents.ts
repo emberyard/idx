@@ -75,6 +75,9 @@ export const CHAT_AGENTS = {
     stopped: 'Stop signal sent',
     notStopped: 'Could not stop it: it is no longer the program this chat started.',
     hover: (program: string, folder: string | null): string => `${program}${folder ? ` · in ${folder}` : ''}\nStarted by this chat (it carries the chat's id).`,
-    endedNote: 'Its process is gone; the exit code is not known.',
+    /** ticket 1505: an agent with no prompt in its command line is named by its CLI and folder, never by the bare folder (a worktree name is not a name). */
+    /** A background job whose command gives no usable name. */
+    jobFallback: 'Background job',
+    inFolder: (cli: string, folder: string): string => `${cli} agent in ${folder}`,
   },
 } as const;

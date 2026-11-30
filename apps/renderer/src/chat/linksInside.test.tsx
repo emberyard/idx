@@ -166,6 +166,15 @@ describe('IDX-1331 ⌘-click, the hover button and the menu open outside', () =>
     expect([...menu.querySelectorAll('[role=menuitem]')].map((e) => e.textContent)).toEqual(expect.arrayContaining(['Open in IDX', 'Open outside', 'Copy link']));
   });
 
+  it('right-click on a path with a line (`src/sync.ts:12:5`): Copy path:line follows Copy path and copies the line too, as in the shared file menu', async () => {
+    const { user } = answer('The bug is in `src/sync.ts:12:5`.');
+    fireEvent.contextMenu(await screen.findByRole('link', { name: 'src/sync.ts:12:5' }));
+    const menu = await screen.findByRole('menu');
+    expect([...menu.querySelectorAll('[role=menuitem]')].map((e) => e.textContent)).toEqual(['Open in IDX', 'Open outside', 'Copy path', 'Copy path:line', 'Reveal in Finder']);
+    await user.click(screen.getByRole('menuitem', { name: 'Copy path:line' }));
+    await waitFor(async () => expect(await navigator.clipboard.readText()).toBe('/Users/sam/notes/src/sync.ts:12:5'));
+  });
+
   it('right-click on a folder of the project: Open in IDX shows it in the Files tab', async () => {
     const { user, store } = answer('`src/queue`');
     fireEvent.contextMenu(await screen.findByRole('link', { name: 'src/queue' }));

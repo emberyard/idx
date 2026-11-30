@@ -15,7 +15,7 @@ import { writeBootLayout } from './BootSkeleton';
 import { SidebarBand } from './TopBar';
 import { SidebarRail } from '../sidebar/SidebarRail';
 import { useReadingFrame } from '../lib/readingFrame';
-import { clamp, DEFAULT_SIZES, detailsFit, detailsRoom, paneAreaBounds, panePlacement, sidebarBounds, sidebarDragValue, sidebarWidthFor } from './layout';
+import { clamp, DEFAULT_SIZES, detailsFit, detailsRoom, paneAreaBounds, panePlacement, sidebarBounds, sidebarDragValue, sidebarWidthFor, undraggedPaneWidth } from './layout';
 
 /** `panelReplaces`: the window is too narrow for chat and panel side by side, so the open panel takes the chat's place (R2-63/64). */
 interface ShellCtx { wide: boolean; /** ticket 1183 (R2A2): under the wide breakpoint the sidebar is the icon rail (docked, 56 px); the full sidebar opens over the page. */ rail: boolean; overlayOpen: boolean; setOverlayOpen(o: boolean | ((o: boolean) => boolean)): void; panelReplaces: boolean }
@@ -92,7 +92,11 @@ export function AppShell({ topBar, sidebar, main, panel, details }: { topBar: Re
   const pb = paneAreaBounds(windowWidth, docked + detailsPx);
   const chatKey = paneLayout;
   const savedWidth = usePaneStore((st) => (chatKey ? st.sizes[chatKey]?.panel : undefined));
-  const panelDefault = clamp((windowWidth - docked) * PANES.areaShare, pb);
+  // An undragged panel leaves the chat's text column its reading width when the window allows it; Files alone is as wide as its tree needs.
+  const kinds = groupKinds(layoutHere);
+  const onlyFiles = kinds.length > 0 ? kinds.length === 1 && kinds[0] === 'files' : askedTab === 'files';
+  const filesWant = usePaneStore((st) => st.filesWant);
+  const panelDefault = undraggedPaneWidth(windowWidth - docked, detailsPx, onlyFiles ? filesWant : null, pb);
   // ticket 1331: the rule asks "would the panes fit beside the chat?", whether or not they are open now. Asked of the open state alone,
   // putting the panel away made room (so it came back), which took the room away (so it left again): a loop that blanked the app.
   useNarrowKeepsChat(panePlacement(windowWidth, docked, wantsDetails && !!details, wantsGroups, detailsW), panelOpen, `${windowWidth}|${docked}`);
@@ -217,11 +221,21 @@ function OverlaySidebar({ closing, children }: { closing: boolean; children: Rea
   return <div data-closing={closing || undefined} inert={closing || undefined} className={cn('absolute inset-y-0 left-0 layer-overlay flex w-72 shadow-dialog', closing ? 'animate-sidebar-out' : enter)}>{children}</div>;
 }
 /** The right panel: its width snaps once (one layout) and the whole panel slides in from the right edge by transform (240 drawer; out: 180 standard). Under the split width it fills the column instead. */
+/** Esc on an expanded panel restores the split: not when a modifier is held, something inside already handled it, or the key is typed into a terminal. */
+export function escRestores(e: { key: string; defaultPrevented: boolean; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; target: EventTarget | null }): boolean {
+  if (e.key !== 'Escape' || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return false;
+  const el = e.target instanceof Element ? e.target : null;
+  return !el?.closest('.xterm, [data-terminal-id], [contenteditable="true"]');
+}
+
 function PanelAside({ placement, maximized, width, closing, children }: { placement: 'dock' | 'replace'; maximized: boolean; width: number; closing: boolean; children: ReactNode }) {
   const enter = useEnterMotion('animate-panel-in');
+  const actions = useActions();
   const fills = maximized || placement === 'replace';
   return (
     <aside aria-label="Panel" data-close-pane="panel" data-placement={placement} data-maximized={maximized} data-closing={closing || undefined} style={fills ? undefined : { width }}
+      // An expanded panel: Esc brings the split back, unless something inside used the key (a menu, a field) or a terminal owns it (a TUI reads Esc).
+      onKeyDown={maximized ? (e) => { if (escRestores(e)) { e.preventDefault(); actions.toggleMaximizePanel(); } } : undefined}
       // ticket 1247 r2 (DESIGN-V3): a docked panel is the panel level (the sidebar's fill) with one hairline on its left edge; filling the column it is the page.
       className={cn('flex flex-col data-[closing]:pointer-events-none data-[closing]:animate-panel-out', enter, fills ? cn('bg-background', closing && !maximized ? 'absolute inset-0 layer-popup' : 'relative min-w-0 flex-1') : 'shrink-0 border-l border-separator',
         // ticket 1181 (1b-6): a docked panel that is leaving is taken out of the flow at its own width, so the column beside it moves at once (and slides, see useFlipOnChange) while the panel slides out over it.

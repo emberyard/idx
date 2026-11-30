@@ -630,7 +630,7 @@ export function LabSettings({ page, mode, find, folded = false }: { page: Settin
     return boot.store.subscribe(put);
   }, [boot, page, mode, find]);
   const [asked, setAsked] = useState(false);
-  // ticket 1362: the entry point (focused, so its name shows) and the sheet it opens.
+  // ticket 1362: the entry point (focused, so its name shows) and Settings ▸ Phone, which it opens.
   useEffect(() => {
     if (find !== 'entry' && find !== 'sheet') return undefined;
     const id = window.setInterval(() => {
@@ -672,7 +672,7 @@ export function LabSettings({ page, mode, find, folded = false }: { page: Settin
     let calm = 0;
     const id = window.setInterval(() => {
       left -= 1;
-      const dialog = document.querySelector('[data-settings-dialog]');
+      const dialog = document.querySelector('[data-settings-page]');
       const buttons = dialog ? [...dialog.querySelectorAll<HTMLButtonElement>('[data-advanced-toggle][aria-expanded="false"]')] : [];
       for (const button of buttons) button.click();
       // Three quiet ticks after the dialog is up: a fold that mounts a moment later still gets opened.

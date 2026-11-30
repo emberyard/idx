@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, ScrollView, useWindowDimensions, View } from 'react-native';
-import { usageView, type Connection } from '@idx/phone-core';
+import { usageTopLine, type Connection } from '@idx/phone-core';
 import { PHONE_REMOTE, PHONE_USAGE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { PhoneAlertKind, PhoneAlerts } from '@idx/protocol/schemas';
@@ -63,8 +63,9 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
   const tone = state === 'online' ? 'ok' : state === 'connecting' ? 'wait' : 'bad';
   // The busiest window, as the one number on the Usage row ("81% · Weekly").
   const usage = useApp((x) => x.usage);
-  const top = usageView(usage).flatMap((a) => a.windows).filter((w) => w.percent !== null).sort((a, b) => (b.percent ?? 0) - (a.percent ?? 0))[0];
-  const glance = top ? `${top.percent}% · ${top.label}` : null;
+  const accountUsage = useApp((x) => x.accountUsage);
+  const profiles = useApp((x) => x.profiles);
+  const glance = usageTopLine(usage, Date.now(), { profiles, usage: accountUsage });
   const remove = () => {
     Alert.alert(S.removeMac, C.revokeConfirm, [
       { text: C.keep, style: 'cancel' },

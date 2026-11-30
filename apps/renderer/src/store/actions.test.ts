@@ -341,6 +341,14 @@ describe('actions', () => {
       rev: expect.any(Number), seenSeq: expect.any(Number), // ticket 731: numbered changes
     });
   });
+  it('an expanded panel is part of the window record, and only while the panel is open', async () => {
+    const { actions } = setup('idle');
+    actions.openPanel('diff');
+    actions.toggleMaximizePanel();
+    expect(pm().persistWindow).toHaveBeenLastCalledWith(expect.objectContaining({ layout: expect.objectContaining({ panelExpanded: true }) }));
+    actions.closePanel();
+    expect(vi.mocked(pm().persistWindow).mock.lastCall?.[0].layout).not.toHaveProperty('panelExpanded');
+  });
   it('opening a project persists the full window state (strip + active project) for restore', async () => {
     const { host, actions } = setup('idle');
     await actions.openProject('p2');

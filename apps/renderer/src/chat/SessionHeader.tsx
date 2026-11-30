@@ -1,10 +1,10 @@
 import { RulesDialog, useChatRules } from './RulesDisclosure';
 import { isAntigravityAgent } from '../store/profiles';
 import { PanelToggles } from '../shell/PanelToggles';
-import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, DETAIL_LEVEL, DETAILS, GEMINI, GEMINI_CLI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, HEADER_TITLE, TURN, WORKING_RULES, KEEP_AWAKE } from '#config';
+import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_MEMORY, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, DETAIL_LEVEL, DETAILS, GEMINI, GEMINI_CLI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, HEADER_TITLE, TURN, WORKING_RULES, KEEP_AWAKE } from '#config';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
-import { Archive, ArrowDownToLine, Coffee, ChevronRight, ExternalLink, GitBranch, GitPullRequest, ListChecks, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MessageSquare, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, ShieldAlert, SquareTerminal, Trash2, X } from 'lucide-react';
+import { Archive, ArrowDownToLine, BookOpen, Coffee, ChevronRight, ExternalLink, GitBranch, GitPullRequest, ListChecks, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MessageSquare, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, ShieldAlert, SquareTerminal, Trash2, X } from 'lucide-react';
 import { type KeyboardEvent, memo, useEffect, useMemo, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useShortcuts } from '../keys/shortcuts';
@@ -67,7 +67,8 @@ import { setChecksOpen } from '../ship/shipStore';
 import { useChatWidthEntries } from './ChatWidthMenu';
 import { useDetailLevelEntries } from './DetailLevelMenu';
 import { chatTasks, latestContext } from './timeline';
-import { useSimpler } from '../store/labs';
+import { useLab, useSimpler } from '../store/labs';
+import { showMemoryView } from '../details/memoryShown';
 
 const chip = 'inline-flex min-h-control-xs min-w-0 shrink items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground [&_svg]:size-icon-sm [&_svg]:shrink-0';
 
@@ -156,11 +157,29 @@ function checklistCount(messages: readonly Message[]): string {
  * ticket 1207: a header title cut in the middle. The tail (its last few characters) never shrinks; the head ellipsizes, so a narrow header reads
  * "Fix the upload re…in Safari" instead of losing the end. A short title is one piece. The full text is the hover title.
  */
+/**
+ * ticket 1467: where the kept tail starts. A cut inside a word read as "…r rename" on a laptop with a panel open; the tail now starts at a word:
+ * back to the start of the word it cut (up to `tailMaxChars`), else forward to the next word, else (one long unbroken word) the plain `tailChars`.
+ */
+export function titleTailStart(text: string, tailChars: number = HEADER_TITLE.tailChars, maxChars: number = HEADER_TITLE.tailMaxChars): number {
+  const cut = text.length - tailChars;
+  if (cut <= 0) return 0;
+  const isSpace = (c: string | undefined) => c !== undefined && /\s/.test(c);
+  if (isSpace(text[cut - 1])) return cut;
+  if (isSpace(text[cut])) return cut + 1;
+  let back = cut;
+  while (back > 0 && !isSpace(text[back - 1])) back--;
+  if (back > 0 && text.length - back <= maxChars) return back;
+  for (let i = cut; i < text.length - 1; i++) if (isSpace(text[i])) return i + 1;
+  return cut;
+}
+
 export function MiddleTitle({ text, full }: { text: string; full: string }) {
   const tailChars = HEADER_TITLE.tailChars;
   if (text.length <= tailChars * 2) return <Truncate text={text} full={full} />;
-  const head = text.slice(0, text.length - tailChars);
-  const tail = text.slice(text.length - tailChars);
+  const at = titleTailStart(text);
+  const head = text.slice(0, at);
+  const tail = text.slice(at);
   return (
     <span data-middle-title title={full} className="flex min-w-0 max-w-full whitespace-pre">
       <span className="min-w-0 overflow-hidden text-ellipsis">{head}</span>
@@ -191,6 +210,8 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   // re-render per message would re-measure the truncated title (a forced layout) for nothing.
   const session = useIdx(useShallow((s: IdxState) => headerFields(sessionId ? s.sessions[sessionId] : undefined)));
   const project = useIdx((s) => (session ? s.projects[session.projectId] : undefined));
+  // The chat memory record (Labs): the chat menu opens it in Details, also in a chat with nothing opened there.
+  const memoryRecord = useLab(CHAT_MEMORY.labId).allows({ projectId: session?.projectId ?? null });
   const usage = useIdx((s) => latestUsage(sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   const metered = useMetered(sessionId);
   const links = useChatLinks(sessionId); // ticket 726 / 627: ticket chip + PR with its checks (Labs, Off reads nothing)
@@ -258,7 +279,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   // ⌘⇧E (shortcut table): rename lives where the title is, so it works while this row is shown.
   useShortcuts({
     'session.rename': () => { if (sessionId) setEditing(true); },
-    // ticket 1207: ⌥⌘. shows this chat as its terminal (the same as ⋯ ▸ More ▸ Show terminal; ⌘⇧. is the way back).
+    // ticket 1207: ⌥⌘. shows this chat as its terminal (the same as ⋯ ▸ Show terminal; ⌘⇧. is the way back).
     'chat.showTerminal': () => { if (toggle.state === 'offered' && !chatTerm) switchSurface('terminal'); },
   }, focused);
   // ticket 218: a crowded header gives up its chips in order so the title keeps room.
@@ -354,6 +375,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         ...detail.all,
         ...(chatTasks(store.getState().messages[sessionId] ?? EMPTY_MESSAGES).length > 0 ? [{ kind: 'item', id: 'background-jobs', label: TASKS_CHIP.menu, icon: Layers, onSelect: () => setJobsOpen(true) } satisfies MenuEntry] : []),
         ...(cli ? [contextEntry()] : []),
+        ...(memoryRecord ? [{ kind: 'item', id: 'memory-record', label: CHAT_MEMORY.copy.open, icon: BookOpen, onSelect: () => showMemoryView(() => actions.openPanel('details'), sessionId) } satisfies MenuEntry] : []),
         // ticket 201: MCP servers are a Claude Code feature; the list needs the chat to be running.
         standardEntry(cli, 'mcp', { kind: 'item', id: 'mcp', label: MCP.copy.menuEntry, icon: Plug, disabled: !live, description: 'State, Reconnect, Turn on or off', onSelect: () => setMcpOpen(true) }),
         // ticket 63: phone access is Claude Code Remote Control (a subscription login, after the first reply).
@@ -463,7 +485,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       {/* Needs you (an approval, a question, an error) owns the header. A finished reply is still your turn to type, and Chat | CLI stays: it is the switch for every CLI that can hand off. */}
       {/* Fixed slot. The status pill and this control both stay: dropping the control made the icons jump between chats. A waiting chat dims it. The reason sits on a wrapper, because a disabled button does not receive hover. The dim is the shared disabled opacity over the full ink, so it is measurably weaker than the live control and stays above the 3:1 icon floor in both themes (the muted ink at that opacity falls under it on a light header). */}
       {/* ticket 1259 (header): in the bar the switch shows only while the chat is shown as its terminal (the way back, ⌘⇧.).
-          Showing it as a terminal is ⋯ ▸ More ▸ Show terminal (chatActions `showTerminal`), so the bar's right zone is the panels and ⋯. */}
+          Showing it as a terminal is ⋯ ▸ Show terminal (chatActions `showTerminal`), so the bar's right zone is the panels and ⋯. */}
       {/* ticket 1273: a chat group's header is narrow: like the bar, it shows the switch only while the chat is shown as its terminal (⋯ has Show terminal). */}
       {toggle.state !== 'hidden' && ((!inBar && !multi) || chatTerm) ? (
         inBar || multi ? (

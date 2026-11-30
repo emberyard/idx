@@ -129,8 +129,19 @@ try {
       const ready = await until('cli menu names the CLIs that are not ready', async () => {
         await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
         await M.eval(`document.querySelector('[data-picker=model]')?.click()`); // ticket 1266: the agents and their "Not set up" state are the model tray's rail
-        text = await M.eval(`(() => { const m = document.querySelector('[data-model-tray]'); return m ? (m.textContent || '').replace(/\\s+/g, ' ') : ''; })()`) || '';
-        return need.every((n) => text.includes(n)) && /Not (set up|installed)|cannot run/.test(text) ? text : null;
+        // IDX-1433: the tray's rail is one mark per agent (aria-label = its name); "Not set up" is in the mark's hover tooltip (chipTip), so hover each wanted mark for real.
+        const names = await M.eval(`(() => { const m = document.querySelector('[data-model-tray]'); return m ? [...m.querySelectorAll('[data-switch-agent]')].map((b) => b.getAttribute('aria-label')) : []; })()`);
+        const tips = [];
+        for (const n of need) {
+          const at = await M.eval(`(() => { const b = [...document.querySelectorAll('[data-model-tray] [data-switch-agent]')].find((x) => x.getAttribute('aria-label') === ${JSON.stringify(n)}); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+          if (!at) continue;
+          await M.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y });
+          const tip = await until(`tooltip of ${n}`, () => M.eval(`(() => { const t = document.querySelector('[role=tooltip]'); return t ? t.innerText.replace(/\\s+/g, ' ') : null; })()`), 3000, 150).catch(() => '');
+          tips.push(`${n}: ${tip}`);
+        }
+        text = `${names.join(' | ')} || ${tips.join(' | ')}`;
+        if (process.env.IDX_DBG) log('DBG tray', text.slice(0, 600));
+        return need.every((n) => text.includes(n)) && (need.length === 0 || need.every((n) => new RegExp(`${n}: .*(Not set up|Not installed|cannot run)`).test(text))) ? text : null;
       }, 12000).catch(() => '');
       await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
       return ready || text;
@@ -151,17 +162,15 @@ try {
     chmodSync(join(so, 'cursor-agent'), 0o755);
     await host.call('settings.set', { cursorPath: join(so, 'cursor-agent') });
     await settled('', 'New chat page, Grok and Cursor signed out, composer on Claude: one line names both, no cards', 'Not set up: Grok, Cursor', ['Grok', 'Cursor']);
-    await M.eval(`document.querySelector('[data-picker=profile]')?.click()`);
-    await until('set up row', () => M.eval(`!![...document.querySelectorAll('[role=menuitem]')].find((e) => (e.innerText || '').trim().startsWith('Set up'))`), 5000);
-    await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => (e.innerText || '').trim().startsWith('Set up'))?.click()`);
-    check('New chat page: Set up… shows one notice each', await until('cards', async () => (await notices()) === 'cursor:signed-out,grok:signed-out', 8000).then(() => true, () => false), await notices());
-    if (await has('[data-testid=cursor-setup-notice]')) await M.shot(join(OUT, 'home-grok-cursor-signed-out.png'));
+    // IDX-1433: the "Set up…" row of the old CLI menu and its per-CLI cards on the New chat page are retired (IDX-1266 / IDX-1388: one model tray; a CLI that cannot run is a mark with a "Not set up" hover and the cards live in Settings ▸ Agents and accounts). The check above covers the no-cards rule.
     // Settings is a dialog over New chat, so it does not unmount the page. Leave for real; the next visit folds the cards again.
     await M.eval(`window.__idxTest.setState({ view: 'projects' })`); await sleep(400);
     renameSync(join(GROK_HOME, 'auth.json.off'), join(GROK_HOME, 'auth.json'));
     await host.call('settings.set', { cursorPath: '' });
     renameSync(join(BIN, 'cursor-agent'), join(BIN, 'cursor-agent.off'));
-    await settled('', 'New chat page, cursor-agent missing, composer on Claude: one line names Cursor', 'Not set up: Cursor', ['Cursor']);
+    // IDX-1433: IDX-1384 — an agent that is not installed on this Mac stays out of the way: no mark in the model tray, no cards (it is not "signed out", it is absent).
+    await settled('', 'New chat page, cursor-agent missing, composer on Claude: no cards', 'Not set up: Cursor');
+    check('New chat page, cursor-agent missing: the model tray has no Cursor mark (a CLI that is not installed stays out of the way)', await until('Cursor mark gone', async () => ((await cliMenuText()).split(' || ')[0].includes('Cursor') ? null : true), 15000).catch(() => false), await cliMenuText());
     renameSync(join(BIN, 'cursor-agent.off'), join(BIN, 'cursor-agent'));
     await settled('', 'New chat page, back to fine: hidden again');
   }
@@ -211,7 +220,8 @@ try {
     return true;
   };
   await until('Start in the terminal offered', () => clickTerminalOffer(), 10000);
-  await until('terminal chat', async () => (await view()) === 'terminal', 15000);
+  // IDX-1433: the offer button is gone; ⌥⌘T (File ▸ New Chat in Terminal) opens the Start card, and Start is the explicit click that creates the session.
+  await until('terminal chat', async () => { if ((await view()) === 'terminal-draft') await M.eval(`document.querySelector('[data-testid=terminal-draft-start]')?.click()`); return (await view()) === 'terminal'; }, 15000);
   check('explicit "Start in the Claude terminal" creates one session', (await sessions()).length === b1.sessions + 1, (await sessions()).length);
   await sleep(500); // the terminal's own CLI start lands a moment after the view
   // The fake CLI is not a real TUI and a chat it holds may fall back to the chat view; the setting is what the next New chat follows.

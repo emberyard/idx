@@ -1,6 +1,6 @@
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { classifyUserText } from '@idx/protocol/cli-markup';
-import { AGENT_ACTIVITY, BACKGROUND_REPLY, CLI_MARKUP, WORKFLOW_ROWS, usagePercent } from '@idx/protocol/config';
+import { AGENT_ACTIVITY, BACKGROUND_REPLY, CLI_MARKUP, WORKFLOW_ROWS } from '@idx/protocol/config';
 import type { ActivityShape, NoticePartShape, TaskPartShape, TaskStatusShape, WorkflowFactsShape } from '@idx/protocol/driver';
 import { mergeWorkflow, workflowFromInput, workflowFromResult } from './workflow.js';
 
@@ -416,14 +416,11 @@ export class ActivityMapper {
     this.#limits.set(window, key);
     if (prev === key || (prev === undefined && status === 'allowed')) return [];
     const label = LIMIT_LABEL[window] ?? 'usage limit';
-    // Real events carry utilization per window under unifiedWindows; older ones at the top level.
-    const windows = isObj(info.unifiedWindows) ? info.unifiedWindows : {};
-    const win = isObj(windows[window]) ? windows[window] : {};
-    const util = typeof win.utilization === 'number' ? win.utilization : info.utilization;
-    const utilization = typeof util === 'number' ? usagePercent(util, 'fraction') : undefined;
+    // The row is written once per verdict change and then kept, so it never carries a percent: a figure frozen here went stale while the
+    // account's live reading moved on (79% in the row next to 81% on the bar). The figure lives only in the account's usage.
     const title = covered ? `Over your ${label} · extra usage is covering it`
       : status === 'rejected' ? `Usage limit reached · ${label}`
-      : status === 'allowed_warning' ? `Approaching your ${label}${utilization !== undefined ? ` · ${utilization}% used` : ''}`
+      : status === 'allowed_warning' ? `Approaching your ${label}`
         : `Usage available again · ${label}`;
     return [{ kind: 'notice', id: `limit:${str(m.uuid) ?? this.#now()}`, part: {
       type: 'notice', kind: 'limit', title, limitStatus: covered ? 'allowed_warning' : status,

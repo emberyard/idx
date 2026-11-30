@@ -97,7 +97,8 @@ try {
   const { first, C } = await open();
   await openProject(C, project);
   await T(C, `return s.actions.openProject(${JSON.stringify(project)})`);
-  await until('this project', () => C.eval(`!!document.querySelector('[data-this-project]')`), 15000);
+  // IDX-1433: no "This project" section in a main window any more; the project in front is the open row under Projects.
+  await until('project in front', () => C.eval(`!!document.querySelector('[data-project-row][data-expanded] [data-chat-row]')`), 15000);
   await C.eval(APPLY);
   await sleep(600);
   await theme(C, 'dark');
@@ -106,21 +107,15 @@ try {
   for (const c of CHATS) {
     const m = await marksIn(C, `[data-chat-row="${c.sid}"] [data-cli-mark]`);
     const hover = await C.eval(`document.querySelector('[data-chat-row="${c.sid}"] button')?.getAttribute('aria-description') ?? ''`);
-    // The default CLI (Claude) has no glyph on a list row; its name is the hover text. Every other CLI keeps the company mark.
-    const ok = c.agent === 'claude'
-      ? m.length === 0 && hover.includes(`Runs on ${c.product}`)
-      : m.length === 1 && m[0].agent === c.agent && m[0].brand === c.agent && m[0].name.startsWith(`Runs on ${c.product}`);
-    check(`sidebar: the ${c.agent} chat row names "${c.product}" (company mark, or the hover text for the default CLI)`, ok, { m, hover });
+    // IDX-1433 (v5 sidebar, IDX-1259): the CLI mark is the leading glyph of every chat row, Claude included; the hover text still names the CLI.
+    const ok = m.length === 1 && m[0].agent === c.agent && m[0].brand === c.agent && m[0].name.startsWith(`Runs on ${c.product}`) && hover.includes(`Runs on ${c.product}`);
+    check(`sidebar: the ${c.agent} chat row names "${c.product}" (company mark and hover text)`, ok, { m, hover });
   }
 
-  // 2. chat header, every chat
-  for (const c of CHATS) {
-    await C.eval(`document.querySelector('[data-chat-row="${c.sid}"] button')?.click()`);
-    await until(`header of ${c.agent}`, () => C.eval(`!![...document.querySelectorAll('[aria-label="Chat"] button[aria-label^="Rename chat"]')].some((b) => b.getAttribute('aria-label').includes(${JSON.stringify(c.title.slice(0, 12))}))`), 10000).catch(() => undefined);
-    await sleep(300);
-    const h = await header(C);
-    check(`header: the ${c.agent} chat names its CLI right after the title, no overlap, no sideways scroll`, !!h?.mark && h.mark.agent === c.agent && (h.mark.text === c.product || h.mark.brand === c.agent) && h.mark.name.startsWith(`Runs on ${c.product}`) && h.after && !h.overlap && !h.scrolls, h);
-  }
+  // 2. chat header: IDX-1433 retired the "header names its CLI right after the title" check. The v5 header (IDX-1259, #1221) carries no CLI mark; a chat
+  // names its CLI on every reply (chat/TurnAuthor.tsx CliMark) and in the Settings chip. Open the chats here only so the composer checks below have a chat in front.
+  // (An Antigravity chat has no composer, so wait on the store, not on nav.chat's drawn-composer test.)
+  for (const c of CHATS) { await C.eval(`window.__idxTest.actions.openChat(${JSON.stringify(project)}, ${JSON.stringify(c.sid)})`); await until(`chat ${c.agent} in front`, () => C.eval(`window.__idxTest.getState().activeSessionByProject[${JSON.stringify(project)}] === ${JSON.stringify(c.sid)}`), 8000); await sleep(200); }
 
   const chipBrand = await C.eval(`document.querySelector('[data-picker="profile"] [data-brand-icon]')?.getAttribute('data-brand-icon') ?? null`);
   // The company mark sits on the chat header. A started chat whose CLI cannot change has no account chip (ticket 1162); the model chip names the model.
@@ -130,10 +125,10 @@ try {
 
   // 3. ⌘K
   await T(C, 'return s.actions.setPaletteOpen(true)');
-  // IDX-955: #754 groups palette chats under their project ("Chats in <project>"), so the group label starts with Chats
-  await until('palette', () => C.eval(`!!document.querySelector('[role=dialog] [role=group][aria-label^=Chats]')`), 5000);
+  // IDX-1538: an empty ⌘K lists the recent chats in one group; the agent mark sits in its own column on every row.
+  await until('palette', () => C.eval(`!!document.querySelector('[role=dialog] [role=group][aria-label="Recent chats"]')`), 5000);
   await sleep(400);
-  const pk = await marksIn(C, '[role=dialog] [role=group][aria-label^=Chats] [data-cli-mark]');
+  const pk = await marksIn(C, '[role=dialog] [role=group][aria-label="Recent chats"] [data-palette-agent] [data-cli-mark]');
   // Every CLI is choosable, so Claude carries its mark in ⌘K the same way the others do.
   check('⌘K: each non-default CLI chat carries its company mark; Claude is the unmarked default', pk.length === 4 && ['gemini', 'antigravity', 'grok', 'cursor'].every((a) => pk.some((m) => m.agent === a)) && !pk.some((m) => m.agent === 'claude'), pk);
   if (SHOTS) for (const t of ['dark', 'light']) { await theme(C, t); await shot(C, `palette-1440-${t}`); }
@@ -142,30 +137,33 @@ try {
   await theme(C, 'dark');
 
   // 4. colour
+  // The chat in front wears the full ink (a selected row), so leave it: the marks are compared at rest (IDX-1433). The project row stays open on Home.
+  await C.eval(`window.__idxTest.actions.openHome()`);
+  await until('Home', () => C.eval(`!!document.querySelector('[data-home-page]')`), 8000);
   // IDX-1190: colour is the default. Monochrome is cliMarkColour false. A mark is never the Needs you amber.
-  const before = await marksIn(C, '[data-this-project] [data-cli-mark]');
+  const before = await marksIn(C, '[data-project-row][data-expanded] [data-cli-mark]');
   const claudeHover = await C.eval(`document.querySelector('[data-chat-row="${CHATS[0].sid}"] button')?.getAttribute('aria-description') ?? ''`);
   const needsNow = await C.eval(`(() => { const e = document.createElement('span'); e.style.color = 'var(--idx-attn-needs)'; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; })()`);
   const paintedDefault = (agent) => (agent === 'grok' || agent === 'cursor' ? 'colour' : 'colour');
-  check('colour by default: every non-default list mark keeps its company mark in colour, none is the Needs you amber, and Claude is named in the hover text', before.length === 4 && before.every((m) => m.tone === 'colour' && m.brand && m.brandTone === paintedDefault(m.agent) && m.colour !== needsNow) && claudeHover.includes('Runs on Claude'), { before, claudeHover, needsNow });
+  check('colour by default: every list mark (Claude included, IDX-1433) keeps its company mark in colour, none is the Needs you amber, and Claude is named in the hover text', before.length === 5 && before.every((m) => m.tone === 'colour' && m.brand && m.brandTone === paintedDefault(m.agent) && m.colour !== needsNow) && claudeHover.includes('Runs on Claude'), { before, claudeHover, needsNow });
   await T(C, 'return s.prefs.getState().update({ cliMarkColour: true })');
   await sleep(400);
   for (const t of ['dark', 'light']) {
     await theme(C, t);
-    const after = await marksIn(C, '[data-this-project] [data-cli-mark]');
+    const after = await marksIn(C, '[data-project-row][data-expanded] [data-cli-mark]');
     const needsHere = await C.eval(`(() => { const e = document.createElement('span'); e.style.color = 'var(--idx-attn-needs)'; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; })()`);
     // Vendor colour stays only when it reaches 3:1 on the window and the sidebar (IDX-1172); a mark that misses draws in ink ('mono'). Expected per mark from the product's own rule, so a surface change cannot hide a wrong one. Ink marks (Grok, Cursor) have no vendor fill and always pass.
     const painted = (agent, brand) => (brandColourReaches(brand ?? agent, t) ? 'colour' : 'mono');
-    check(`${t}: Colour keeps the company mark on the four non-default CLIs, vendor colour only where it reaches 3:1, and none is the Needs you amber`, after.length === 4 && after.every((m) => m.tone === 'colour' && m.brand === m.agent && m.brandTone === painted(m.agent, m.brand) && m.colour !== needsHere), { after, needsHere });
+    check(`${t}: Colour keeps the company mark on all five CLIs, vendor colour only where it reaches 3:1, and none is the Needs you amber`, after.length === 5 && after.every((m) => m.tone === 'colour' && m.brand === m.agent && m.brandTone === painted(m.agent, m.brand) && m.colour !== needsHere), { after, needsHere });
   }
   await T(C, 'return s.prefs.getState().update({ cliMarkColour: false })');
   await sleep(400);
   const amber = await C.eval(`getComputedStyle(document.documentElement).getPropertyValue('--idx-attn-needs').trim()`);
   for (const t of ['dark', 'light']) {
     await theme(C, t);
-    const mono = await marksIn(C, '[data-this-project] [data-cli-mark]');
+    const mono = await marksIn(C, '[data-project-row][data-expanded] [data-cli-mark]');
     const needs = await C.eval(`(() => { const e = document.createElement('span'); e.style.color = 'var(--idx-attn-needs)'; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; })()`);
-    check(`${t}: Monochrome makes every list mark mono, one shared ink, none is the Needs you amber`, mono.length === 4 && mono.every((m) => m.tone === 'mono' && m.brand && m.brandTone === 'mono') && new Set(mono.map((m) => m.colour)).size === 1 && mono.every((m) => m.colour !== needs), { mono, needs, amber });
+    check(`${t}: Monochrome makes every list mark mono, one shared ink, none is the Needs you amber`, mono.length === 5 && mono.every((m) => m.tone === 'mono' && m.brand && m.brandTone === 'mono') && new Set(mono.map((m) => m.colour)).size === 1 && mono.every((m) => m.colour !== needs), { mono, needs, amber });
   }
   await theme(C, 'dark');
 
