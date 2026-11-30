@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, rmSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import Database from 'better-sqlite3';
 import { matchExpression } from '@idx/protocol/config';
 import { RECALL, RECALL_CLIS, recallWords, scrubSecrets, type RecallCliId as RecallCli } from '@idx/protocol/config-recall';
@@ -8,7 +9,7 @@ import { LIBRARY } from '@idx/protocol/config-search';
 import type { RecallFolder, RecallFoldersParams, RecallHit, RecallMessage, RecallRead, RecallRecentParams, RecallSearchParams } from '@idx/protocol/schemas';
 import { restrictDatabaseFiles } from '../db/database.js';
 import { readHead, readLinesFrom } from './lines.js';
-import { geminiWhole, grokSummary, LINE_READERS, listAgySummaries, listChatFiles, listWholeChats, type ChatFile, type LineMeta, type LineOut, type RecallHomes, type Said } from './sources.js';
+import { geminiWhole, grokSummary, LINE_READERS, listAgySummaries, listChatFiles, listFolderFiles, listWholeChats, type ChatFile, type LineMeta, type LineOut, type RecallFs, type RecallHomes, type Said } from './sources.js';
 import { isProbeFolder } from './probe-folders.js';
 
 /**
@@ -67,6 +68,7 @@ interface LineRow {
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS files (path TEXT PRIMARY KEY, chat INTEGER NOT NULL, offset INTEGER NOT NULL, size INTEGER NOT NULL, mtime REAL NOT NULL,
   ino INTEGER NOT NULL, head TEXT NOT NULL, head_len INTEGER NOT NULL, side TEXT);
+CREATE INDEX IF NOT EXISTS files_mtime ON files(mtime);
 CREATE TABLE IF NOT EXISTS chats (id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, cli TEXT NOT NULL, native_id TEXT NOT NULL, path TEXT NOT NULL,
   folder TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '', custom_title TEXT NOT NULL DEFAULT '', first_prompt TEXT NOT NULL DEFAULT '',
   started REAL NOT NULL DEFAULT 0, updated REAL NOT NULL DEFAULT 0, n INTEGER NOT NULL DEFAULT 0, agent INTEGER NOT NULL DEFAULT 0, group_key TEXT NOT NULL DEFAULT '');
@@ -146,39 +148,101 @@ export class RecallIndex {
 
   // ------------------------------------------------------------------ the pass
 
-  /** One pass over every store: new files are read whole, grown files only from where the last pass stopped. */
+  /**
+   * One pass over every store: new files are read whole, grown files only from where the last pass stopped. IDX-1555: the listing is
+   * complete (a file that exists is always remembered); `maxFilesPerPass` only limits how many changed files are READ now (real chats
+   * before sub-agent work, newest first), and a row is dropped only for a file that is really missing.
+   */
   async pass(h: RecallHomes): Promise<PassResult> {
     this.stopped = false;
     const { files, unreadable } = await listChatFiles(h);
     const out: PassResult = { files: files.length, read: 0, bytes: 0, skippedLines: 0, unreadable };
-    const known = new Map((this.db.prepare('SELECT * FROM files').all() as FileRow[]).map((r) => [r.path, r]));
+    const known = new Map((this.db.prepare('SELECT path, size, mtime, ino FROM files').all() as Array<Pick<FileRow, 'path' | 'size' | 'mtime' | 'ino'>>).map((r) => [r.path, r]));
+    const todo: ChatFile[] = [];
     for (const f of files) {
-      if (this.stopped) break;
       const row = known.get(f.path);
       known.delete(f.path);
       if (row && row.size === f.size && row.mtime === f.mtimeMs && row.ino === f.ino) continue;
-      try {
-        const r = await this.readFile(f, row);
-        out.read++;
-        out.bytes += r.bytes;
-        out.skippedLines += r.skipped;
-      } catch (err) {
-        if (!out.unreadable.some((u) => u.cli === f.cli)) out.unreadable.push({ cli: f.cli, reason: err instanceof Error ? err.message.slice(0, RECALL.text.reasonChars) : 'unreadable' });
-      }
+      todo.push(f);
     }
-    // A chat whose file is gone leaves the index (only when the whole store listed fine).
+    // Real chats first (sub-agent files never push them out), each group newest first; the listing is already newest first.
+    const order = [...todo.filter((f) => !f.agent), ...todo.filter((f) => f.agent)].slice(0, RECALL.limits.maxFilesPerPass);
+    for (const f of order) {
+      if (this.stopped) break;
+      await this.readOne(f, out);
+    }
+    // A chat whose file is really gone leaves the index (only when its store listed fine).
     if (!this.stopped) {
       const broken = new Set(out.unreadable.map((u) => u.cli));
-      for (const gone of known.values()) {
-        const chat = this.db.prepare('SELECT cli FROM chats WHERE id = ?').get(gone.chat) as { cli: RecallCli } | undefined;
+      const io = h.fs;
+      for (const gone of known.keys()) {
+        const chat = this.db.prepare('SELECT c.id AS id, c.cli AS cli FROM files f JOIN chats c ON c.id = f.chat WHERE f.path = ?').get(gone) as { id: number; cli: RecallCli } | undefined;
         if (chat && broken.has(chat.cli)) continue;
-        this.dropChat(gone.chat);
-        this.db.prepare('DELETE FROM files WHERE path = ?').run(gone.path);
+        // The listing can miss a file (a folder too big to walk, a read that failed): drop the row only when the file is truly missing.
+        if (await this.stillThere(gone, io)) continue;
+        if (chat) this.dropChat(chat.id);
+        this.db.prepare('DELETE FROM files WHERE path = ?').run(gone);
       }
       this.summaries(h);
       await this.wholeChats(h, out);
       this.hideProbes();
       this.db.prepare("INSERT INTO meta (k, v) VALUES ('lastPassAt', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").run(String(Date.now()));
+    }
+    return out;
+  }
+
+  private async stillThere(path: string, io: RecallHomes['fs']): Promise<boolean> {
+    try { await (io ? io.stat(path) : stat(path)); return true; } catch (err) { return (err as { code?: string }).code !== 'ENOENT' && (err as { code?: string }).code !== 'ENOTDIR'; }
+  }
+
+  private async readOne(f: ChatFile, out: PassResult): Promise<void> {
+    const row = this.db.prepare('SELECT * FROM files WHERE path = ?').get(f.path) as FileRow | undefined;
+    try {
+      const r = await this.readFile(f, row);
+      out.read++;
+      out.bytes += r.bytes;
+      out.skippedLines += r.skipped;
+    } catch (err) {
+      if (!out.unreadable.some((u) => u.cli === f.cli)) out.unreadable.push({ cli: f.cli, reason: err instanceof Error ? err.message.slice(0, RECALL.text.reasonChars) : 'unreadable' });
+    }
+  }
+
+  /**
+   * IDX-1555: the light pass after a chat write. Looks again at the newest known files (at most `hotFiles`) and at the files of the
+   * folder(s) just written to, and reads only what grew or is new. It never lists a store, never drops a row, never runs summaries.
+   */
+  async hot(h: RecallHomes, folders: readonly string[] = []): Promise<PassResult> {
+    this.stopped = false;
+    const io = h.fs ?? { readdir: (d: string) => readdir(d), stat: (f: string) => stat(f) };
+    const out: PassResult = { files: 0, read: 0, bytes: 0, skippedLines: 0, unreadable: [] };
+    const limit = RECALL.limits.hotFiles;
+    const seen = new Set<string>();
+    const todo: ChatFile[] = [];
+    const recent = this.db.prepare(`SELECT f.path AS path, f.size AS size, f.mtime AS mtime, f.ino AS ino, c.cli AS cli, c.native_id AS nativeId, c.folder AS folder, c.agent AS agent
+      FROM files f JOIN chats c ON c.id = f.chat ORDER BY f.mtime DESC LIMIT ?`).all(limit) as Array<{ path: string; size: number; mtime: number; ino: number; cli: RecallCli; nativeId: string; folder: string; agent: number }>;
+    for (const r of recent) {
+      if (this.stopped) return out;
+      seen.add(r.path);
+      let st: Awaited<ReturnType<RecallFs['stat']>>;
+      try { st = await io.stat(r.path); } catch { continue; }
+      out.files++;
+      if (st.size === r.size && st.mtimeMs === r.mtime && st.ino === r.ino) continue;
+      todo.push({ cli: r.cli, path: r.path, format: r.cli === 'antigravity' ? 'claude' : (r.cli as ChatFile['format']), whole: r.cli === 'gemini' && r.path.endsWith('.json'), size: st.size, mtimeMs: st.mtimeMs, ino: st.ino,
+        nativeId: r.nativeId, folder: r.folder, agent: r.agent === 1, ...(r.cli === 'grok' ? { sideFile: join(dirname(r.path), RECALL.stores.grok.summary) } : {}) });
+    }
+    for (const folder of folders) {
+      if (this.stopped) return out;
+      for (const f of await listFolderFiles(h, folder)) {
+        if (seen.has(f.path)) continue;
+        seen.add(f.path);
+        out.files++;
+        const row = this.db.prepare('SELECT size, mtime, ino FROM files WHERE path = ?').get(f.path) as Pick<FileRow, 'size' | 'mtime' | 'ino'> | undefined;
+        if (!row || row.size !== f.size || row.mtime !== f.mtimeMs || row.ino !== f.ino) todo.push(f);
+      }
+    }
+    for (const f of [...todo.filter((x) => !x.agent), ...todo.filter((x) => x.agent)].slice(0, limit)) {
+      if (this.stopped) break;
+      await this.readOne(f, out);
     }
     return out;
   }

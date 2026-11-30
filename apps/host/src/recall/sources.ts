@@ -28,7 +28,17 @@ export interface RecallHomes {
   /** IDX-1405: Kimi Code's home and OpenCode's XDG data home (absent in an old caller: not read). */
   kimi?: string | undefined;
   opencode?: string | undefined;
+  /** IDX-1555: the file-system calls the listing makes (tests count them; absent = node's own). Read-only calls only. */
+  fs?: RecallFs | undefined;
 }
+
+/** The two read-only calls the chat-file listing makes. */
+export interface RecallFs {
+  readdir(dir: string): Promise<string[]>;
+  stat(file: string): Promise<{ size: number; mtimeMs: number; ino: number; isFile(): boolean }>;
+}
+const NODE_FS: RecallFs = { readdir: (d) => readdir(d), stat: (f) => stat(f) };
+const fsOf = (h: RecallHomes): RecallFs => h.fs ?? NODE_FS;
 
 export function recallHomes(home: string, env: Record<string, string | undefined>): RecallHomes {
   const s = RECALL.stores;
@@ -83,13 +93,13 @@ export async function listWholeChats(h: RecallHomes): Promise<WholeList> {
   };
   if (h.kimi) {
     const indexFile = join(h.kimi, 'session_index.jsonl');
-    await add('kimi', async () => { if (!(await statOf(indexFile))) return 'absent'; await readFile(indexFile, { encoding: 'utf8', flag: 'r' }).then(() => undefined); return 'ok'; },
+    await add('kimi', async () => { if (!(await statOf(fsOf(h), indexFile))) return 'absent'; await readFile(indexFile, { encoding: 'utf8', flag: 'r' }).then(() => undefined); return 'ok'; },
       () => listKimi(stores, null), parseKimi as never, (f) => f.size > OUTSIDE_CHATS.maxParseBytes);
   }
   if (h.opencode) {
     const dbFile = opencodeDbPath(stores);
     await add('opencode', async () => {
-      if (!(await statOf(dbFile))) return 'absent';
+      if (!(await statOf(fsOf(h), dbFile))) return 'absent';
       const db = new Database(dbFile, { readonly: true, fileMustExist: true });
       try { db.prepare('SELECT COUNT(*) FROM session_v2').get(); } finally { db.close(); }
       return 'ok';
@@ -127,23 +137,68 @@ export interface SummaryChat {
   fingerprint: string;
 }
 
-const names = async (dir: string): Promise<string[]> => {
+const names = async (io: RecallFs, dir: string): Promise<string[]> => {
   try {
-    const all = await readdir(dir);
+    const all = await io.readdir(dir);
     return all.length > RECALL.limits.maxDirEntries ? [] : all;
   } catch { return []; }
 };
-const statOf = async (file: string) => { try { const s = await stat(file); return s.isFile() ? s : undefined; } catch { return undefined; } };
+const statOf = async (io: RecallFs, file: string) => { try { const s = await io.stat(file); return s.isFile() ? s : undefined; } catch { return undefined; } };
 
-async function fileOf(base: Omit<ChatFile, 'size' | 'mtimeMs' | 'ino'>): Promise<ChatFile | undefined> {
-  const st = await statOf(base.path);
+async function fileOf(io: RecallFs, base: Omit<ChatFile, 'size' | 'mtimeMs' | 'ino'>): Promise<ChatFile | undefined> {
+  const st = await statOf(io, base.path);
   return st ? { ...base, size: st.size, mtimeMs: st.mtimeMs, ino: st.ino } : undefined;
 }
 
 const stripExt = (n: string): string => n.replace(/\.(jsonl|json)$/, '');
 
+/** One Claude project folder: its chat files and, under each `<session>/subagents/`, that chat's sub-agent files (agent work). */
+async function claudeDirFiles(io: RecallFs, d: string): Promise<ChatFile[]> {
+  const S = RECALL.stores;
+  const out: ChatFile[] = [];
+  for (const n of await names(io, d)) {
+    if (n.endsWith('.jsonl')) {
+      const f = await fileOf(io, { cli: 'claude', path: join(d, n), format: 'claude', whole: false, nativeId: stripExt(n), folder: '', agent: false });
+      if (f) out.push(f);
+    } else if (!n.includes('.')) {
+      const sub = join(d, n, S.claude.subagents);
+      for (const a of await names(io, sub)) {
+        if (!a.endsWith('.jsonl')) continue;
+        const f = await fileOf(io, { cli: 'claude', path: join(sub, a), format: 'claude', whole: false, nativeId: `${n}/${stripExt(a)}`, folder: '', agent: true });
+        if (f) out.push(f);
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * IDX-1555: the chat files of ONE working folder, for the hot pass after a chat write (Claude and Grok name their store folder after the
+ * working folder; the other CLIs are found by the slow full listing). Never walks a whole store.
+ */
+export async function listFolderFiles(h: RecallHomes, folder: string): Promise<ChatFile[]> {
+  const io = fsOf(h);
+  const S = RECALL.stores;
+  const out: ChatFile[] = [];
+  const slug = folder.replace(/[^a-zA-Z0-9]/g, '-');
+  const seen = new Set<string>();
+  for (const base of [h.claude, ...(h.claudeMore ?? [])]) {
+    const d = join(base, S.claude.projects, slug);
+    if (seen.has(d)) continue;
+    seen.add(d);
+    out.push(...await claudeDirFiles(io, d));
+  }
+  const root = join(h.grok, S.grok.sessions, encodeURIComponent(folder));
+  for (const id of await names(io, root)) {
+    const f = await fileOf(io, { cli: 'grok', path: join(root, id, S.grok.history), format: 'grok', whole: false, nativeId: id, folder, agent: false, sideFile: join(root, id, S.grok.summary) });
+    if (f) out.push(f);
+  }
+  return out;
+}
+
 /** Every chat file of every CLI, as found now. A store that fails to list is reported in `unreadable`; the rest still work. */
 export async function listChatFiles(h: RecallHomes): Promise<{ files: ChatFile[]; unreadable: Array<{ cli: RecallCli; reason: string }> }> {
+  const io = fsOf(h);
   const files: ChatFile[] = [];
   const unreadable: Array<{ cli: RecallCli; reason: string }> = [];
   const guard = async (cli: RecallCli, fn: () => Promise<void>): Promise<void> => {
@@ -158,31 +213,17 @@ export async function listChatFiles(h: RecallHomes): Promise<{ files: ChatFile[]
       const real = await realpath(root).catch(() => undefined);
       if (!real || seen.has(real)) continue;
       seen.add(real);
-      for (const dir of await names(root)) {
-        const d = join(root, dir);
-        for (const n of await names(d)) {
-          if (n.endsWith('.jsonl')) {
-            const f = await fileOf({ cli: 'claude', path: join(d, n), format: 'claude', whole: false, nativeId: stripExt(n), folder: '', agent: false });
-            if (f) files.push(f);
-          } else if (!n.includes('.')) {
-            // `<session>/subagents/agent-*.jsonl`: the sub-agents of that chat (agent work).
-            const sub = join(d, n, S.claude.subagents);
-            for (const a of await names(sub)) {
-              if (!a.endsWith('.jsonl')) continue;
-              const f = await fileOf({ cli: 'claude', path: join(sub, a), format: 'claude', whole: false, nativeId: `${n}/${stripExt(a)}`, folder: '', agent: true });
-              if (f) files.push(f);
-            }
-          }
-        }
+      for (const dir of await names(io, root)) {
+        files.push(...await claudeDirFiles(io, join(root, dir)));
       }
       }
     }),
     guard('codex', async () => {
       const walk = async (dir: string, depth: number): Promise<void> => {
-        for (const n of await names(dir)) {
+        for (const n of await names(io, dir)) {
           const p = join(dir, n);
           if (n.endsWith('.jsonl')) {
-            const f = await fileOf({ cli: 'codex', path: p, format: 'codex', whole: false, nativeId: stripExt(n).replace(/^rollout-[\dT:-]+-/, ''), folder: '', agent: false });
+            const f = await fileOf(io, { cli: 'codex', path: p, format: 'codex', whole: false, nativeId: stripExt(n).replace(/^rollout-[\dT:-]+-/, ''), folder: '', agent: false });
             if (f) files.push(f);
           } else if (depth > 0 && !n.includes('.')) await walk(p, depth - 1);
         }
@@ -192,26 +233,26 @@ export async function listChatFiles(h: RecallHomes): Promise<{ files: ChatFile[]
     }),
     guard('gemini', async () => {
       const root = join(h.gemini, S.gemini.dir, S.gemini.tmp);
-      for (const dir of await names(root)) {
+      for (const dir of await names(io, root)) {
         const chats = join(root, dir, S.gemini.chats);
-        const list = await names(chats);
+        const list = await names(io, chats);
         if (list.length === 0) continue;
         let folder = '';
         try { folder = (await readFile(join(root, dir, '.project_root'), 'utf8')).trim(); } catch { /* an older layout: hash folder, no root file */ }
         for (const n of list) {
           if (!n.startsWith(S.gemini.filePrefix) || !(n.endsWith('.jsonl') || n.endsWith('.json'))) continue;
-          const f = await fileOf({ cli: 'gemini', path: join(chats, n), format: 'gemini', whole: n.endsWith('.json'), nativeId: stripExt(n), folder, agent: false });
+          const f = await fileOf(io, { cli: 'gemini', path: join(chats, n), format: 'gemini', whole: n.endsWith('.json'), nativeId: stripExt(n), folder, agent: false });
           if (f) files.push(f);
         }
       }
     }),
     guard('grok', async () => {
       const root = join(h.grok, S.grok.sessions);
-      for (const enc of await names(root)) {
+      for (const enc of await names(io, root)) {
         let folder = '';
         try { folder = decodeURIComponent(enc); } catch { folder = enc; }
-        for (const id of await names(join(root, enc))) {
-          const f = await fileOf({ cli: 'grok', path: join(root, enc, id, S.grok.history), format: 'grok', whole: false, nativeId: id, folder, agent: false, sideFile: join(root, enc, id, S.grok.summary) });
+        for (const id of await names(io, join(root, enc))) {
+          const f = await fileOf(io, { cli: 'grok', path: join(root, enc, id, S.grok.history), format: 'grok', whole: false, nativeId: id, folder, agent: false, sideFile: join(root, enc, id, S.grok.summary) });
           if (f) files.push(f);
         }
       }
@@ -220,26 +261,27 @@ export async function listChatFiles(h: RecallHomes): Promise<{ files: ChatFile[]
       // IDX-1405: the transcript's folder name is lossy; each chat's `chats/<md5 of folder>/<id>/meta.json` carries its `cwd` (read-only, capped like every list).
       const folders = new Map<string, string>();
       const chats = join(h.cursor, S.cursor.chats);
-      for (const hash of await names(chats)) {
-        for (const id of await names(join(chats, hash))) {
+      for (const hash of await names(io, chats)) {
+        for (const id of await names(io, join(chats, hash))) {
           const meta = join(chats, hash, id, 'meta.json');
-          const st = await statOf(meta);
+          const st = await statOf(io, meta);
           if (!st || st.size > RECALL.limits.metaBytes) continue;
           try { const j: unknown = JSON.parse(await readFile(meta, 'utf8')); if (isObj(j) && typeof j.cwd === 'string' && j.cwd) folders.set(id, j.cwd); } catch { /* not this chat */ }
         }
       }
       const root = join(h.cursor, S.cursor.projects);
-      for (const slug of await names(root)) {
+      for (const slug of await names(io, root)) {
         const tr = join(root, slug, S.cursor.transcripts);
-        for (const id of await names(tr)) {
+        for (const id of await names(io, tr)) {
           const p = id.endsWith('.jsonl') ? join(tr, id) : join(tr, id, `${id}.jsonl`);
-          const f = await fileOf({ cli: 'cursor', path: p, format: 'cursor', whole: false, nativeId: stripExt(id), folder: folders.get(stripExt(id)) ?? '', agent: false });
+          const f = await fileOf(io, { cli: 'cursor', path: p, format: 'cursor', whole: false, nativeId: stripExt(id), folder: folders.get(stripExt(id)) ?? '', agent: false });
           if (f) files.push(f);
         }
       }
     }),
   ]);
-  return { files: files.sort((a, b) => b.mtimeMs - a.mtimeMs).slice(0, RECALL.limits.maxFilesPerPass), unreadable };
+  // IDX-1555: every file that exists is returned; the per-pass read cap is applied by the pass to what it READS, never to what is remembered.
+  return { files: files.sort((a, b) => b.mtimeMs - a.mtimeMs), unreadable };
 }
 
 /** Antigravity: one row per top-level conversation (its messages are binary; the title and preview are what can be searched). */
