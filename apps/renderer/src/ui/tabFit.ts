@@ -14,7 +14,7 @@ export const TAB = {
 } as const;
 
 /**
- * IDX-1551: a row that cannot give even one tab its minimum (four panes at 1728: the Browser tab, its "All tabs" count and the pane's buttons share about
+ * ticket 1551: a row that cannot give even one tab its minimum (four panes at 1728: the Browser tab, its "All tabs" count and the pane's buttons share about
  * 110 px) lets the tab's icon go, so its name keeps that room: 72 px of name instead of 52 ("Quart…" is not which page is in front). A row with room keeps it.
  */
 export function tabKeepsIcon(room: number): boolean {

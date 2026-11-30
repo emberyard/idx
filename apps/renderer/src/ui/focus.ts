@@ -103,12 +103,12 @@ export function focusIsLost(doc: Document = document): boolean {
   const a = doc.activeElement;
   return !a || a === doc.body || a === doc.documentElement || !a.isConnected;
 }
-/** IDX-1551: the control a closing layer last gave focus back to, and when. */
+/** ticket 1551: the control a closing layer last gave focus back to, and when. */
 let handedBack: { el: Element; at: number } | null = null;
 /** How long after a hand-back the focus event still counts as that hand-back (the event comes in the same tick). */
 const HANDED_BACK_MS = 200;
 /**
- * IDX-1551: true when `el` has just got focus because a closing menu, popover or dialog gave it back (not because the person moved there). A tooltip
+ * ticket 1551: true when `el` has just got focus because a closing menu, popover or dialog gave it back (not because the person moved there). A tooltip
  * is for a control the person moved to; one that popped up on a hand-back stood over the Browser page and froze it as a still after Esc on More.
  */
 export function wasJustHandedBack(el: EventTarget | null | undefined): boolean {

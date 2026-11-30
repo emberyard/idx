@@ -65,7 +65,7 @@ describe('a tab at its minimum width keeps a readable name', () => {
   });
 });
 
-describe('IDX-1551: a row too short for one tab keeps the name, not the icon', () => {
+describe('ticket 1551: a row too short for one tab keeps the name, not the icon', () => {
   it('the icon goes only when the measured room is under the tab minimum', () => {
     expect(tabKeepsIcon(TAB.min - 1)).toBe(false);
     expect(tabKeepsIcon(TAB.min)).toBe(true);
