@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TOOLBOX_COMPAT } from '@idx/protocol/config-toolbox-compat';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ToolboxService } from '../src/toolbox/toolbox-service.js';
 import { QuietFiles } from '../src/trust/quiet-files.js';
 
@@ -53,6 +53,10 @@ async function answer(box: ToolboxService, name: string, decision: 'chat' | 'alw
   }
   throw new Error(`no ask for ${name}`);
 }
+
+// IDX-1551: every test here starts real shell commands. Alone the file takes 7 s; on the busy runner 19 s, and one test or another passed the 5 s default
+// (30 Nov, twice, a different test each time). One limit for the file, not one per test.
+vi.setConfig({ testTimeout: 20_000 });
 
 describe('IDX-1477: a secret value never reaches tool text', () => {
   it('tb_secret (allowed in this chat) returns the name and status, never the value', async () => {
@@ -159,8 +163,7 @@ describe('IDX-1477: a secret value never reaches tool text', () => {
     expect(shown[0]).toMatchObject({ kind: 'run', names: ['GITHUB', 'THIRD'], command: 'echo two' });
     box.secretDecide(shown[0]!.id, 'never');
     expect(await again).toEqual({ text: TOOLBOX_COMPAT.copy.secretRefused, isError: true });
-    // IDX-1551: three real shell runs; 0.6 s alone, 5.9 s on the busy runner (30 Nov), where the 5 s default failed the main gate.
-  }, 20_000);
+  });
 
   it('a run allowed Always in one project is asked again in another', async () => {
     const { box } = rig();
