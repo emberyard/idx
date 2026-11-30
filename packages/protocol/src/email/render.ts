@@ -487,12 +487,12 @@ export function renderUsageLimit(u: UsageLimit, ctx: EmailContext): RenderedEmai
   const body: string[] = [
     row(kicker(`${PRODUCT_NAME} · Usage limit`, clock(ctx.now, ctx.timeZone), tier), 26, 0),
     row(title(head), 0, 0),
-    row(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td class="e-strong" style="${ty('title', 'strong', 'font-size:34px;line-height:40px;')}">${esc(LIMIT_VIEW.copy.figure(pct))}</td>`
+    row(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td class="e-strong" style="${ty('title', 'strong', 'font-size:34px;line-height:40px;')}">${esc(LIMIT_VIEW.copy.short(pct))}</td>`
       + `<td align="right" valign="bottom" class="e-muted" style="${ty('small', 'muted')}">${esc([`${u.window} window`, reset].filter(Boolean).join(' · '))}</td></tr></table>`
       + `<div style="margin-top:8px;">${meter}</div>`, 16, 0),
     row(banner(tier, hit ? 'Chats on this account wait until it resets.' : 'It may run out before it resets.', hit ? 'Switch a chat to another account to keep going.' : 'Nothing has stopped yet.'), 18, 0),
   ];
-  plain.para(`${LIMIT_VIEW.copy.figure(pct)} · ${u.window} window${reset ? ` · ${reset}` : ''}`).para(hit ? 'Chats on this account wait until it resets. Switch a chat to another account to keep going.' : 'Nothing has stopped yet.');
+  plain.para(`${LIMIT_VIEW.copy.short(pct)} · ${u.window} window${reset ? ` · ${reset}` : ''}`).para(hit ? 'Chats on this account wait until it resets. Switch a chat to another account to keep going.' : 'Nothing has stopped yet.');
   if (u.chats?.length) {
     body.push(section(hit ? 'Chats waiting' : 'Chats using it now', u.chats.slice(0, 8).map((c) => `<div style="${ty('body', 'ink', 'padding:3px 0;')}">${c.url ? link(c.url, c.chat) : esc(c.chat)} <span class="e-subtle" style="color:${C.subtle};">· ${esc(c.project)}</span></div>`).join('')));
     plain.heading(hit ? 'Chats waiting' : 'Chats using it now');

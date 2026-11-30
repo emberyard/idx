@@ -24,9 +24,9 @@ describe('one limit view', () => {
     const v = limitView(dubmate, NOW);
     expect(v.windows.map((w) => w.name)).toEqual(['5-hour window', 'This week', 'Fable this week']);
     expect(v.tightest).toMatchObject({ id: 'seven_day', name: 'This week', used: 81, left: 19, state: 'near' });
-    expect(LIMIT_VIEW.direction).toBe('left');
-    expect(limitFigureText(v.tightest!)).toBe('19% left');
-    // The bar still fills with what is used; only the number and its word follow the one direction.
+    // IDX-1549: the words give both shares; the tight form keeps what is left.
+    expect(limitFigureText(v.tightest!)).toBe('81% used · 19% left');
+    expect(limitFigureText(v.tightest!, true)).toBe('19% left');
     expect(v.tightest!.used).toBe(81);
     expect(limitPercentText(100)).toBe('0% left');
   });
@@ -84,11 +84,13 @@ describe('one limit view', () => {
 });
 
 describe('one visual rule for a plan-limit bar', () => {
-  it('the fill is what is LEFT and agrees with the words, for every share the owner saw', () => {
+  it('the fill is what is USED and agrees with the words, for every share the owner saw', () => {
     const rows = [0, 12, 45, 81, 91, 100].map((used) => limitBar({ percent: used }));
+    expect(rows.map((b) => b.used)).toEqual([0, 12, 45, 81, 91, 100]);
     expect(rows.map((b) => b.left)).toEqual([100, 88, 55, 19, 9, 0]);
     expect(rows.map((b) => b.state)).toEqual(['ok', 'ok', 'ok', 'near', 'near', 'reached']);
-    expect(rows.map((b) => b.figure)).toEqual(['100% left', '88% left', '55% left', '19% left', '9% left', '0% left']);
+    expect(rows.map((b) => b.figure)).toEqual(['0% used · 100% left', '12% used · 88% left', '45% used · 55% left', '81% used · 19% left', '91% used · 9% left', '100% used · 0% left']);
+    expect(rows.map((b) => b.short)).toEqual(['100% left', '88% left', '55% left', '19% left', '9% left', '0% left']);
   });
 
   it('Low starts at the same line as the warn threshold everywhere else', () => {
@@ -98,39 +100,39 @@ describe('one visual rule for a plan-limit bar', () => {
   });
 
   it('exactly one state word per row: Low says "Running low"; Reached says only "Limit reached" (never "Near" beside it)', () => {
-    expect(limitBar({ percent: 91 })).toMatchObject({ word: 'Running low', figure: '9% left' });
+    expect(limitBar({ percent: 91 })).toMatchObject({ word: 'Running low', figure: '91% used · 9% left', short: '9% left', used: 91, left: 9 });
     const out = limitBar({ percent: 100, reached: true });
-    expect(out).toMatchObject({ state: 'reached', left: 0, figure: 'Limit reached', word: undefined });
+    expect(out).toMatchObject({ state: 'reached', used: 100, left: 0, figure: 'Limit reached', word: undefined });
     expect([out.figure, out.word].filter(Boolean).join(' ')).not.toMatch(/near|low/i);
     expect(limitBar({ percent: 30 }).word).toBeUndefined();
   });
 
-  it('a full reading with no verdict LOOKS reached (red, empty) but keeps "0% left": only the verdict says "Limit reached"', () => {
-    expect(limitBar({ percent: 100 })).toMatchObject({ state: 'reached', left: 0, figure: '0% left', word: undefined });
+  it('a full reading with no verdict LOOKS reached (red, full) but keeps "100% used · 0% left": only the verdict says "Limit reached"', () => {
+    expect(limitBar({ percent: 100 })).toMatchObject({ state: 'reached', used: 100, left: 0, figure: '100% used · 0% left', short: '0% left', word: undefined });
   });
 
-  it('Not reported draws no bar (left undefined), never an empty one that reads as 0', () => {
-    expect(limitBar({})).toMatchObject({ state: 'unknown', left: undefined, figure: 'Not reported', pace: undefined });
+  it('Not reported draws no bar (used undefined), never an empty one that reads as 0', () => {
+    expect(limitBar({})).toMatchObject({ state: 'unknown', used: undefined, left: undefined, figure: 'Not reported', pace: undefined });
   });
 
   it('an old reading is never painted Low; the verdict alone is Reached at any share', () => {
     expect(limitBar({ percent: 95, stale: true }).state).toBe('ok');
-    expect(limitBar({ percent: 40, reached: true })).toMatchObject({ state: 'reached', left: 0 });
+    expect(limitBar({ percent: 40, reached: true })).toMatchObject({ state: 'reached', used: 100, left: 0 });
   });
 
-  it('the even-pace mark sits where the fill would end at an even pace (left = 100 - elapsed) and says so', () => {
+  it('the even-pace mark sits where the fill would end at an even pace (used = elapsed) and says so', () => {
     const b = limitBar({ percent: 91, evenPace: 70 });
-    expect(b.pace?.left).toBe(30);
-    expect(b.pace?.label).toMatch(/30% would be left/);
+    expect(b.pace?.used).toBe(70);
+    expect(b.pace?.label).toMatch(/70% would be used/);
   });
 
   it('same account, same fill and state, whichever view draws it (Details reads the view, Activity the raw percent)', () => {
     const v = limitView(dubmate, NOW).tightest!;
     expect(limitBarOf(v)).toMatchObject(limitBar({ percent: 81 }));
     const spent = limitView({ accountId: 'a', updatedAt: NOW, windows: [{ id: 'seven_day', percent: 100, resetsAt: at(3, 30, 27) }] }, NOW).tightest!;
-    // A full reading with no verdict LOOKS reached (red, empty) but never claims a refusal: "0% left", and the chat is not blocked.
+    // A full reading with no verdict LOOKS reached (red, full) but never claims a refusal: "100% used · 0% left", and the chat is not blocked.
     expect(spent).toMatchObject({ state: 'reached', reached: false });
-    expect(limitBarOf(spent)).toMatchObject({ state: 'reached', left: 0, figure: '0% left', word: undefined });
+    expect(limitBarOf(spent)).toMatchObject({ state: 'reached', used: 100, left: 0, figure: '100% used · 0% left', word: undefined });
   });
 });
 

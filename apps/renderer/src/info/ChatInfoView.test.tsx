@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
@@ -58,20 +60,22 @@ describe('Details column (v5)', () => {
     // The transcript still holds the notice written when the week crossed 79%.
     const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { messages: { s1: [limit('allowed_warning', 'warn', 'Approaching your weekly limit · 79% used')] } }) });
     const own = section('Limits').querySelector('[data-limits-account="a"]') as HTMLElement;
-    expect(own.querySelector('[data-limit-value]')).toHaveTextContent(/^19% left$/);
+    expect(own.querySelector('[data-limit-value]')).toHaveTextContent(/^81% used · 19% left$/);
     // One state word for the row (Low), in the row's own meta line; never a second sentence.
     expect(own.querySelector('[data-limit-word]')).toHaveTextContent(/^Running low$/);
     expect(own.querySelector('[data-limit-near]')).toBeNull();
     expect(own.textContent).not.toMatch(/79%/);
     expect(own.querySelector('[data-limit-window]')).toHaveTextContent(/^Running low · This week · Resets /);
     expect((own.querySelector('[data-limit-bar]') as HTMLElement).getAttribute('data-state')).toBe('near');
-    await user.click(within(own).getByRole('button', { name: /2 more limits/ }));
+    // IDX-1548: the chat's own account lists all its windows open, no fold.
+    expect(within(own).queryByRole('button', { name: /more limits/ })).toBeNull();
+    expect(own.querySelector('[data-limit-more]')).toBeNull();
     expect([...own.querySelectorAll('[data-limit-other]')].map((r) => r.getAttribute('data-limit-other'))).toEqual(['five_hour', 'seven_day_model_fable']);
-    // Every window gets the same row: name, figure, a bar (fill = what is left), the reset.
-    expect(own.querySelector('[data-limit-other="five_hour"]')).toHaveTextContent(/^5-hour window88% leftResets /);
-    expect(own.querySelector('[data-limit-other="seven_day_model_fable"]')).toHaveTextContent(/^Fable this week86% leftResets /);
-    expect((own.querySelector('[data-limit-other="five_hour"] [data-limit-fill]') as HTMLElement).style.width).toBe('88%');
-    expect((own.querySelector('[data-limit-other="seven_day_model_fable"] [data-limit-fill]') as HTMLElement).style.width).toBe('86%');
+    // Every window gets the same row: name, figure, a bar (fill = what is used), the reset.
+    expect(own.querySelector('[data-limit-other="five_hour"]')).toHaveTextContent(/^5-hour window12% used · 88% leftResets /);
+    expect(own.querySelector('[data-limit-other="seven_day_model_fable"]')).toHaveTextContent(/^Fable this week14% used · 86% leftResets /);
+    expect((own.querySelector('[data-limit-other="five_hour"] [data-limit-fill]') as HTMLElement).style.width).toBe('12%');
+    expect((own.querySelector('[data-limit-other="seven_day_model_fable"] [data-limit-fill]') as HTMLElement).style.width).toBe('14%');
   });
   it('a blocked limit says "Limit reached" in the status and no amber sentence under the account', () => {
     renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { messages: { s1: [limit('rejected', 'error', 'Usage limit reached · 5-hour limit')] } }) });
@@ -273,7 +277,7 @@ describe('Details column (v5)', () => {
     const a = document.querySelector('[data-limits-account="a"]')!;
     const b = document.querySelector('[data-limits-account="b"]')!;
     expect(within(a as HTMLElement).getByText('Personal')).toBeInTheDocument();
-    expect(a.querySelector('[data-limit-value]')).toHaveTextContent(/^16% left$/);
+    expect(a.querySelector('[data-limit-value]')).toHaveTextContent(/^84% used · 16% left$/);
     expect(a.querySelector('[data-limit-value]')).toHaveAttribute('data-low');
     expect(b.querySelector('[data-limit-value]')).toHaveTextContent(/^60% left$/);
     expect(b.querySelector('[data-limit-value]')).not.toHaveAttribute('data-low');
@@ -319,19 +323,19 @@ describe('Details column (v5)', () => {
     // The account's other pool is one click away, never dropped.
     expect(row('cur').querySelector('[data-limit-more]')).toHaveTextContent('1 more limit');
     expect(document.body.textContent).not.toMatch(/claude And Gpt|cursor Models/);
-    // The bar fills with what is left: 54% left fills 54%; a used-up plan is an empty track with the red Reached look, never a full amber bar.
-    expect((row('agy').querySelector('[data-limit-fill]') as HTMLElement).style.width).toBe('54%');
-    // A full window (nothing left) is drawn Reached on every row (this chat's or not): red, empty track, red outline. With no refusal
+    // The bar fills with what is used: 46% used fills 46%; a used-up plan is a full red bar, never a full amber one.
+    expect((row('agy').querySelector('[data-limit-fill]') as HTMLElement).style.width).toBe('46%');
+    // A full window (nothing left) is drawn Reached on every row (this chat's or not): red, full track, red outline. With no refusal
     // from the agent its figure stays "0% left" (only a refusal says "Limit reached").
     expect(row('grok').querySelector('[data-limit-value]')).toHaveTextContent(/^0% left$/);
-    expect((row('grok').querySelector('[data-limit-fill]') as HTMLElement).style.width).toBe('0%');
+    expect((row('grok').querySelector('[data-limit-fill]') as HTMLElement).style.width).toBe('100%');
     expect(row('grok').querySelector('[data-limit-bar]')).toHaveAttribute('data-state', 'reached');
     expect(row('grok').querySelector('[data-limit-bar]')!.className).toContain('ring-danger');
     expect(row('grok').querySelector('[data-limit-value]')!.className).toContain('text-danger-text');
     expect(row('grok').textContent).not.toMatch(/Near|Running low/);
   });
 
-  it('ticket 1505: the bar is what is LEFT on every row (0 left empty, 30 left 30%, 88 left 88%, 100 left full), and a window with no percent is never a bar', async () => {
+  it('ticket 1505: the bar is what is USED on every row (100 used full, 70 used 70%, 12 used 12%, 0 used empty), and a window with no percent is never a bar', async () => {
     const now = Date.now();
     const D = 86_400_000;
     useAccountMeta.setState({ loaded: true, details: {}, usage: {
@@ -343,7 +347,7 @@ describe('Details column (v5)', () => {
     const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { profiles: ['a', 'b', 'c', 'd'].map((id) => makeProfile({ id, label: `Acct ${id}`, provider: 'claude', kind: 'claude-subscription' })) }) });
     await openOthers(user);
     const fill = (id: string) => (document.querySelector(`[data-limits-account="${id}"] [data-limit-fill]`) as HTMLElement).style.width;
-    expect([fill('a'), fill('b'), fill('c'), fill('d')]).toEqual(['0%', '30%', '88%', '100%']);
+    expect([fill('a'), fill('b'), fill('c'), fill('d')]).toEqual(['100%', '70%', '12%', '0%']);
     // One rule on every row: the spent one is red (0% left, no refusal yet); 30% and more left is plain.
     const val = (id: string) => document.querySelector(`[data-limits-account="${id}"] [data-limit-value]`) as HTMLElement;
     expect(val('a')).toHaveTextContent('0% left');
@@ -405,5 +409,27 @@ describe('Details column (v5)', () => {
     expect(others.querySelector('[data-limits-account="c"] [data-limit-value]')).toHaveTextContent('0% left');
     expect(others.querySelector('[data-limits-account="c"] [data-limit-value]')).toHaveAttribute('data-state', 'reached');
     expect(others.querySelector('[data-limits-account="c"] [data-limit-value]')).not.toHaveAttribute('data-low');
+  });
+});
+
+describe('IDX-1548: Details limits and the keyboard-only ring', () => {
+  it('the chat\'s own account lists every window open (no "N more limits" fold); other accounts keep theirs', async () => {
+    const now = Date.now();
+    useAccountMeta.setState({ loaded: true, details: {}, usage: {
+      a: { accountId: 'a', updatedAt: now, windows: [
+        { id: 'five_hour', percent: 12, resetsAt: now + 3_600_000, at: now },
+        { id: 'seven_day', percent: 81, resetsAt: now + 86_400_000, at: now },
+        { id: 'seven_day_model_fable', percent: 14, resetsAt: now + 86_400_000, at: now },
+      ] },
+    } } as never);
+    renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', {}) });
+    const own = section('Limits').querySelector('[data-limits-account="a"]') as HTMLElement;
+    expect(own.querySelector('[data-limits-own-all]')).not.toBeNull();
+    expect(own.querySelector('[data-limit-more]')).toBeNull();
+    expect(own.querySelectorAll('[data-limit-other]')).toHaveLength(2);
+  });
+  it('the stylesheet hides the ring on Details rows and chips unless the keyboard moved focus', () => {
+    const css = readFileSync(join(process.cwd(), 'src/styles.css'), 'utf8');
+    expect(css).toMatch(/html:not\(\[data-focus-kbd\]\) \[data-details-column\] :is\(button, \[role='button'\]\):focus-visible \{ outline: none; \}/);
   });
 });
