@@ -92,7 +92,21 @@ jobs:
         run: node --test scripts/ci/hosted-workflows.test.mjs scripts/ci/no-hosted-runners.test.mjs scripts/ci/classify-diff.test.mjs scripts/ci/run-guards.test.mjs
       - name: Typecheck
         run: pnpm typecheck
-      - name: Test, every package except the Electron app
+      - name: Test, every package except the Electron app, host and protocol
         env:
           npm_config_workspace_concurrency: '1'
-        run: pnpm -r --if-present --filter '!@idx/desktop' test
+        run: pnpm -r --if-present --filter '!@idx/desktop' --filter '!@idx/host' --filter '!@idx/protocol' test
+      # Host and protocol each have test files that fail on Linux in a probe on a Linux box (1 Dec 2026). They are left out here and run
+      # in the daily tier on the Mac: host-git-guard, phone-pairing-folders, phone-review2-attacks, project-memory-links (macOS drive
+      # links, a darwin-only native binary, git identity), and protocol fake-lifeline (macOS process timing).
+      - name: Test protocol
+        if: ${{ !cancelled() }}
+        run: pnpm --dir packages/protocol exec vitest run --exclude test/fake-lifeline.test.ts
+      - name: Test host
+        if: ${{ !cancelled() }}
+        env:
+          GIT_AUTHOR_NAME: ci
+          GIT_AUTHOR_EMAIL: ci@example.invalid
+          GIT_COMMITTER_NAME: ci
+          GIT_COMMITTER_EMAIL: ci@example.invalid
+        run: pnpm --dir apps/host exec vitest run --exclude test/host-git-guard.test.ts --exclude test/phone-pairing-folders.test.ts --exclude test/phone-review2-attacks.test.ts --exclude test/project-memory-links.test.ts
