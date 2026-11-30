@@ -34,15 +34,15 @@ describe('Settings ▸ About (IDX-33)', () => {
     expect(ABOUT.termsUrl).toBe('https://emberyard.github.io/idx-site/legal/terms/');
     expect(ABOUT.privacyUrl).toBe('https://emberyard.github.io/idx-site/legal/privacy/');
   });
-  it('IDX-212: shows the app\'s own proprietary notice and copyright, with the full text on demand', async () => {
+  it('IDX-1417: shows the app\'s own MIT licence and copyright, with the full text on demand', async () => {
     const { user } = renderWithIdx(ui, about);
-    expect(screen.getByText('UNLICENSED')).toBeInTheDocument();
+    expect(screen.getByText('MIT')).toBeInTheDocument();
     const licenceRow = screen.getByText('Licence', { selector: 'span' }).closest('[data-settings-row]') as HTMLElement;
     await user.click(within(licenceRow).getByRole('button', { name: 'More' }));
-    expect(screen.getByText(new RegExp(`proprietary software, private beta use only\\. ${ABOUT.copyright}`))).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(`open source software under the MIT License\\. ${ABOUT.copyright}`))).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Licence text' }));
-    await waitFor(() => expect(screen.getByTestId('app-licence-text')).toHaveTextContent('All rights reserved'));
-    expect(screen.getByTestId('app-licence-text')).toHaveTextContent('not open source');
+    await waitFor(() => expect(screen.getByTestId('app-licence-text')).toHaveTextContent('MIT License'));
+    expect(screen.getByTestId('app-licence-text')).toHaveTextContent('Permission is hereby granted, free of charge');
     expect(screen.getByTestId('app-licence-text')).toHaveTextContent(ABOUT.copyright);
     await user.click(screen.getByRole('button', { name: 'Licence text' })); // the same header closes it
     expect(screen.queryByTestId('app-licence-text')).toBeNull();

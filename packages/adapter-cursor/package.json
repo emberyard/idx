@@ -1,6 +1,7 @@
 {
   "name": "@idx/adapter-cursor",
   "version": "0.1.85",
+  "license": "MIT",
   "private": true,
   "description": "IDX Cursor CLI driver (chat view over `cursor-agent acp`)",
   "type": "module",
