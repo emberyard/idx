@@ -159,7 +159,8 @@ describe('IDX-1477: a secret value never reaches tool text', () => {
     expect(shown[0]).toMatchObject({ kind: 'run', names: ['GITHUB', 'THIRD'], command: 'echo two' });
     box.secretDecide(shown[0]!.id, 'never');
     expect(await again).toEqual({ text: TOOLBOX_COMPAT.copy.secretRefused, isError: true });
-  });
+    // IDX-1551: three real shell runs; 0.6 s alone, 5.9 s on the busy runner (30 Nov), where the 5 s default failed the main gate.
+  }, 20_000);
 
   it('a run allowed Always in one project is asked again in another', async () => {
     const { box } = rig();
