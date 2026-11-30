@@ -6,7 +6,7 @@ import { cn } from '../lib/cn';
 import { formatAge } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { shortPath } from '../browse/Browser';
-import { continueHere, folderName, openPastChat, projectsByFolder, resumePlan, whenText, whereText } from '../recall/pastChat';
+import { continueHere, foldRepeats, folderName, openPastChat, projectsByFolder, resumePlan, whenText, whereText } from '../recall/pastChat';
 import { tuned } from '../theme/prefs';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { isListedProject, projectLabel } from '../store/selectors';
@@ -84,6 +84,19 @@ function Row({ hit, now, projects, projectByFolder, onResume, onRead, inFolder =
   );
 }
 
+/** IDX-1555: the count of chats folded behind a row; a click lists them (the rows are already in hand, nothing is asked of the host). */
+function Repeats({ rest, render }: { rest: RecallHit[]; render(hit: RecallHit): ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div data-testid="past-repeats" data-count={rest.length} className="pl-8">
+      <Button size="xs" variant="quiet" data-testid="past-repeats-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <ChevronDown aria-hidden className={cn('transition-quick', open ? '' : '-rotate-90')} />{open ? P.sameFirstHide : P.sameFirst(rest.length)}
+      </Button>
+      {open ? <div role="list">{rest.map((h) => <div key={h.id} className="py-1">{render(h)}</div>)}</div> : null}
+    </div>
+  );
+}
+
 type View = 'folder' | 'newest';
 const readView = (): View => { try { return localStorage.getItem(P.viewKey) === 'newest' ? 'newest' : 'folder'; } catch { return 'folder'; } };
 
@@ -118,9 +131,12 @@ function FolderGroup({ group, now, projects, projectByFolder, onResume, onRead, 
         ) : null}
       </header>
       <div role="list" aria-label={name} className="flex flex-col px-1">
-        {group.chats.map((hit) => (
-          <div key={hit.id} className="py-1">
-            <Row hit={hit} now={now} projects={projects} projectByFolder={projectByFolder} onResume={onResume} onRead={onRead} inFolder folderMissing={group.missing === true} />
+        {foldRepeats(group.chats).map(({ head, rest }) => (
+          <div key={head.id} className="py-1">
+            <Row hit={head} now={now} projects={projects} projectByFolder={projectByFolder} onResume={onResume} onRead={onRead} inFolder folderMissing={group.missing === true} />
+            {rest.length > 0 ? (
+              <Repeats rest={rest} render={(hit) => <Row hit={hit} now={now} projects={projects} projectByFolder={projectByFolder} onResume={onResume} onRead={onRead} inFolder folderMissing={group.missing === true} />} />
+            ) : null}
           </div>
         ))}
       </div>

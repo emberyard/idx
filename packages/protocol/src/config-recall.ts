@@ -226,6 +226,9 @@ export const RECALL = {
     folderMenu: 'Folder actions',
     addFailed: "Couldn't add the folder",
     folderList: 'Past chats by folder',
+    /** IDX-1555: chats in one folder that begin with the same message (workers, retries) show as one row; this is its count button. */
+    sameFirst: (n: number) => `${n.toLocaleString()} more with the same first message`,
+    sameFirstHide: 'Hide the repeats',
     isProject: 'Project',
     /** IDX-1405: a chat saved under another Claude account's own folder that no chat here holds yet. */
     otherAccountWhy: (account: string) => `Saved under the ${account} account. Read it here; resume it from a chat on that account.`,

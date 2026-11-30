@@ -181,6 +181,24 @@ describe('Projects > Past chats (ticket 1165)', () => {
   });
 });
 
+describe('IDX-1555 repeats fold', () => {
+  afterEach(() => { localStorage.removeItem(RECALL.page.viewKey); });
+  it('chats in one folder with the same first message show as one row with a count that expands; a different one stays apart', async () => {
+    const same = (id: string) => hit(id, { title: `Worker ${id}`, snippet: 'Run the nightly audit' });
+    const chats = [same('1'), same('2'), same('3'), hit('4', { title: 'Other', snippet: 'Something else' }), same('5')];
+    const client = createFakeHost({ 'recall.status': () => status(), 'recall.recent': () => [], 'recall.folders': () => [{ folder: '/code/idx', count: 5, updatedAt: NOW, clis: ['claude'], chats }] } as never);
+    const { user } = renderWithIdx(<PastChatsTab />, { state: ready, client });
+    await screen.findAllByTestId('past-chat-row');
+    expect(screen.getAllByTestId('past-chat-row')).toHaveLength(3); // 1 (+2 folded), 4, 5 (not a neighbour of 1)
+    const toggle = screen.getByTestId('past-repeats-toggle');
+    expect(toggle).toHaveTextContent('2 more with the same first message');
+    expect(client.calls.filter((c) => c.method === 'recall.folders')).toHaveLength(1);
+    await user.click(toggle);
+    expect(screen.getAllByTestId('past-chat-row')).toHaveLength(5);
+    expect(client.calls.filter((c) => c.method.startsWith('recall.') && c.method !== 'recall.status').length).toBe(1);
+  });
+});
+
 describe('IDX-1555 a folder that is gone', () => {
   afterEach(() => { localStorage.removeItem(RECALL.page.viewKey); });
   it('dims Resume with the reason, never calls project.create, and Read still works', async () => {
