@@ -8,7 +8,7 @@ Captured 24 Oct 2026 in an empty scratch dir with a bundled model, or taken from
 
 | CLI (version) | Source | Input | Cache read / write | Reasoning | Cost | Fast / speed | Fixture |
 |---|---|---|---|---|---|---|---|
-| Claude (2.1.295) | SDK `result.usage` + `modelUsage` | `input_tokens` + both cache keys = whole prompt | both, apart (`cache_read_input_tokens`, `cache_creation_input_tokens`) | `output_tokens_details.thinking_tokens` | `total_cost_usd` (API-equivalent, a delta per turn) | `usage.speed` (`standard` / `fast`) | `packages/adapter-claude/test/fixtures/claude-2.1.295-result-usage.json` |
+| Claude (2.1.295) | SDK `result.usage` + `modelUsage` | `input_tokens` + both cache keys = whole prompt | both, apart (`cache_read_input_tokens`, `cache_creation_input_tokens`) | `output_tokens_details.thinking_tokens` | `total_cost_usd` (API-equivalent running total; a reply is the change in it, seeded with the stored total on resume, IDX-1519) | `usage.speed` (`standard` / `fast`) | `packages/adapter-claude/test/fixtures/claude-2.1.295-result-usage.json` |
 | Grok (1.0.67 ACP) | prompt result `_meta.usage` | `inputTokens` = whole prompt | `cachedReadTokens` (subset of input); no write | `reasoningTokens` | `costUsdTicks` / 1e10 | not reported | `packages/adapter-grok/src/fixtures/grok-1.0.67-acp.jsonl` |
 | Gemini (ACP) | `_meta.quota.token_count` | input, output | not reported | not reported | not reported | not reported | `packages/adapter-gemini/src/fixtures` |
 | Antigravity `agy` | stream-json `result.usage` (session-cumulative) | `input_tokens` | `cache_read_tokens` (relation to input unverified) | `thinking_tokens` (also in output) | not reported | not reported | none: signed-in stream not captured |

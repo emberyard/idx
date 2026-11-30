@@ -470,6 +470,16 @@ export class SessionStore {
     return undefined;
   }
 
+  /** IDX-1519: the running `total_cost_usd` the CLI reported at this chat's newest turn (forks carry the copied history's), or undefined when none was stored. */
+  lastTotalCost(sessionId: string): number | undefined {
+    const rows = this.db.prepare(`SELECT parts FROM messages WHERE session_id = ? AND parts LIKE '%"type":"usage"%' ORDER BY ts DESC, rowid DESC LIMIT 5`).all(sessionId) as Array<{ parts: string }>;
+    for (const r of rows) {
+      const u = (parseColumn<Array<Record<string, unknown>>>(r.parts, [], { table: 'messages', id: sessionId, column: 'parts' })).find((p) => p.type === 'usage');
+      if (typeof u?.totalCostUsd === 'number' && Number.isFinite(u.totalCostUsd) && u.totalCostUsd > 0) return u.totalCostUsd;
+    }
+    return undefined;
+  }
+
   // ---- IDX-199 outbox: messages typed while a turn runs, until the agent has read them ----
 
   outboxAdd(row: OutboxEntry): void {
