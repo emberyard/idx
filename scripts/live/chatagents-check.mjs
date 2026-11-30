@@ -73,7 +73,7 @@ const shotAll = async (scene, sizes = SIZES) => {
 };
 const facts = () => M.eval(`(() => {
   const txt = (e) => (e?.innerText ?? '').replace(/\\s+/g, ' ').trim();
-  const rows = [...document.querySelectorAll('[data-bg-own] [data-chat-agent]')].map((r) => ({ pid: r.getAttribute('data-chat-agent'), state: r.getAttribute('data-chat-agent-state'), text: txt(r) }));
+  const rows = [...document.querySelectorAll('[data-bg-region] [data-chat-agent]')].map((r) => ({ pid: r.getAttribute('data-chat-agent'), state: r.getAttribute('data-chat-agent-state'), text: txt(r) }));
   const side = [...document.querySelectorAll('[data-chat-row]')].find((r) => /Lead: overnight lanes/.test(r.innerText));
   return { status: txt(document.querySelector('[data-info-status]')), count: txt(document.querySelector('[data-info-background]')), rows, strip: txt(document.querySelector('[data-bg-summary]')), side: side ? (side.getAttribute('aria-label') || '') + ' ' + txt(side) + ' ' + [...side.querySelectorAll('[aria-label],[title]')].map((e) => e.getAttribute('aria-label') || e.getAttribute('title')).join(' ') : null };
 })()`);
@@ -123,12 +123,14 @@ try {
   // Every step of the audit lane is in its STATUS.log (the fake writes one per 1.5 s).
   const auditLines = () => (existsSync(join(lanes.audit, 'STATUS.log')) ? readFileSync(join(lanes.audit, 'STATUS.log'), 'utf8').trim().split('\n').length : 0);
   await until('audit lane wrote every step', async () => auditLines() >= 3, 20000);
-  // The rows live in the thread's Background work block (Details says the one count): open it first.
-  await until('background block', () => M.eval(`!!document.querySelector('[data-bg-toggle]')`), 40000).catch(() => undefined);
-  await M.eval(`document.querySelector('[data-bg-toggle][aria-expanded=false]')?.click(); 0`);
+  // ticket 1552: the thread is one line; the rows live in the Details list: open Details at it, then every fold in it.
+  await until('background block', () => M.eval(`!!document.querySelector('[data-bg-open]')`), 40000).catch(() => undefined);
+  await M.eval(`document.querySelector('[data-bg-open]')?.click(); 0`);
+  const openFolds = () => M.eval(`for (let i = 0; i < 4; i++) { const b = document.querySelector('[data-bg-region] button[aria-expanded=false]:not([data-chat-agent-log]):not([data-chat-agent-stop])'); if (!b) break; b.click(); } 0`);
+  await openFolds();
   if (BEFORE) await until('a host scan had time to run (pollMs)', async () => Date.now() - started.at >= 20000, 30000);
   else await until('agents listed with the newest status', async () => { const f = await facts(); return f.rows.length === 3 && f.rows.some((r) => /issues so far/.test(r.text)); }, 40000).catch(() => undefined);
-  await M.eval(`document.querySelector('[data-bg-toggle][aria-expanded=false]')?.click(); 0`);
+  await openFolds();
   const f1 = await facts();
   writeFileSync(join(OUT, 'facts-running.json'), JSON.stringify(f1, null, 2));
   check('1 the Background work block lists the three programs, each with its state', f1.rows.length === 3 && f1.rows.every((r) => r.state === 'working'), f1.rows);
@@ -144,12 +146,12 @@ try {
   // Opening is stubbed in a scratch run (stealth.cjs records it in __idxOpenedPaths), so the before build is safe to click too.
   const auditPid = f1.rows.find((r) => /Security audit of the host/.test(r.text))?.pid;
   const openedBefore = await run.main.eval('globalThis.__idxOpenedPaths.length');
-  await M.eval(`document.querySelector('[data-bg-own] [data-chat-agent="${auditPid}"] [data-chat-agent-log]')?.click(); 0`);
-  await until('log lines in IDX', () => M.eval(`document.querySelectorAll('[data-bg-own] [data-chat-agent="${auditPid}"] [data-testid=log-viewer-lines] [data-log-line]').length >= 3`), 8000).catch(() => undefined);
+  await M.eval(`document.querySelector('[data-bg-region] [data-chat-agent="${auditPid}"] [data-chat-agent-log]')?.click(); 0`);
+  await until('log lines in IDX', () => M.eval(`document.querySelectorAll('[data-bg-region] [data-chat-agent="${auditPid}"] [data-testid=log-viewer-lines] [data-log-line]').length >= 3`), 8000).catch(() => undefined);
   await sleep(600);
   const logFacts = {
-    lines: await M.eval(`[...document.querySelectorAll('[data-bg-own] [data-chat-agent="${auditPid}"] [data-log-line]')].map((l) => l.innerText.trim())`),
-    expanded: await M.eval(`document.querySelector('[data-bg-own] [data-chat-agent="${auditPid}"] [data-chat-agent-log]')?.getAttribute('aria-expanded')`),
+    lines: await M.eval(`[...document.querySelectorAll('[data-bg-region] [data-chat-agent="${auditPid}"] [data-log-line]')].map((l) => l.innerText.trim())`),
+    expanded: await M.eval(`document.querySelector('[data-bg-region] [data-chat-agent="${auditPid}"] [data-chat-agent-log]')?.getAttribute('aria-expanded')`),
     opened: (await run.main.eval('globalThis.__idxOpenedPaths')).slice(openedBefore),
   };
   writeFileSync(join(OUT, 'facts-open-log.json'), JSON.stringify(logFacts, null, 2));
@@ -159,9 +161,9 @@ try {
   }
   // A window resize can move Details (side panel / drawer) and rebuild its rows: open the log again at each size if it closed.
   const reopenLog = async () => {
-    await M.eval(`(() => { const b = document.querySelector('[data-bg-own] [data-chat-agent="${auditPid}"] [data-chat-agent-log]'); if (b && b.getAttribute('aria-expanded') !== 'true') b.click(); })(); 0`);
-    await until('log lines again', () => M.eval(`document.querySelectorAll('[data-bg-own] [data-chat-agent="${auditPid}"] [data-log-line]').length >= 3`), 8000).catch(() => undefined);
-    await M.eval(`document.querySelector('[data-bg-own] [data-chat-agent="${auditPid}"] [data-testid=log-viewer-lines]')?.scrollIntoView({ block: 'center' }); 0`);
+    await M.eval(`(() => { const b = document.querySelector('[data-bg-region] [data-chat-agent="${auditPid}"] [data-chat-agent-log]'); if (b && b.getAttribute('aria-expanded') !== 'true') b.click(); })(); 0`);
+    await until('log lines again', () => M.eval(`document.querySelectorAll('[data-bg-region] [data-chat-agent="${auditPid}"] [data-log-line]').length >= 3`), 8000).catch(() => undefined);
+    await M.eval(`document.querySelector('[data-bg-region] [data-chat-agent="${auditPid}"] [data-testid=log-viewer-lines]')?.scrollIntoView({ block: 'center' }); 0`);
     await sleep(300);
   };
   for (const [w, h] of SIZES) {
@@ -170,7 +172,7 @@ try {
     for (const t of ['dark', 'light']) { await theme(t); await sleep(400); await M.shot(join(OUT, `open-log-${t}-${w}.png`)); }
   }
   // Close it again so the later pictures and checks see the rows as before.
-  if (logFacts.expanded === 'true') await M.eval(`document.querySelector('[data-bg-own] [data-chat-agent="${auditPid}"] [data-chat-agent-log]')?.click(); 0`);
+  if (logFacts.expanded === 'true') await M.eval(`document.querySelector('[data-bg-region] [data-chat-agent="${auditPid}"] [data-chat-agent-log]')?.click(); 0`);
 
   step('finish a lane');
   writeFileSync(join(lanes.fix, 'FINISH'), '');
@@ -186,13 +188,13 @@ try {
     step('stop the job');
     const job = f2.rows.find((r) => /ci-watch/.test(r.text));
     const jobPid = Number(job?.pid);
-    await M.eval(`document.querySelector('[data-bg-own] [data-chat-agent="${jobPid}"] [data-chat-agent-stop]')?.click(); 0`);
+    await M.eval(`document.querySelector('[data-bg-region] [data-chat-agent="${jobPid}"] [data-chat-agent-stop]')?.click(); 0`);
     await sleep(500);
     await setBounds(2576, 1449);
     await theme('dark');
     await M.shot(join(OUT, 'stop-confirm-dark-2576.png'));
-    const asked = await M.eval(`!!document.querySelector('[data-bg-own] [data-chat-agent="${jobPid}"] [role=group], [data-bg-own] [data-chat-agent="${jobPid}"] button[data-stop-confirm], [data-bg-own] [data-chat-agent="${jobPid}"]')`);
-    const confirm = await M.eval(`(() => { const row = document.querySelector('[data-bg-own] [data-chat-agent="${jobPid}"]'); const b = [...(row?.querySelectorAll('button') ?? [])].find((x) => x.innerText.trim() === 'Stop'); b?.click(); return !!b; })()`);
+    const asked = await M.eval(`!!document.querySelector('[data-bg-region] [data-chat-agent="${jobPid}"] [role=group], [data-bg-region] [data-chat-agent="${jobPid}"] button[data-stop-confirm], [data-bg-region] [data-chat-agent="${jobPid}"]')`);
+    const confirm = await M.eval(`(() => { const row = document.querySelector('[data-bg-region] [data-chat-agent="${jobPid}"]'); const b = [...(row?.querySelectorAll('button') ?? [])].find((x) => x.innerText.trim() === 'Stop'); b?.click(); return !!b; })()`);
     await until('job gone', async () => !pidsOf().includes(jobPid), 10000).catch(() => undefined);
     const left = pidsOf();
     check('4 Stop asks first, then ends only that pid (the audit lane keeps running)', asked && confirm && !left.includes(jobPid) && left.length === 1, { jobPid, left });

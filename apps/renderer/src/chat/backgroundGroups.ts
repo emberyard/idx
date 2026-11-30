@@ -3,7 +3,7 @@ import type { ChatAgentProc } from '../host/rpc';
 import type { NoticePart, TaskPart } from './timeline';
 
 /*
- * IDX-1552: pure rules for the calm Background work. No model, no network; everything derives from the rows the
+ * ticket 1552: pure rules for the calm Background work. No model, no network; everything derives from the rows the
  * chat already holds. Words are `BACKGROUND_CALM`.
  */
 

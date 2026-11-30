@@ -19,7 +19,7 @@ import { useRawTranscript } from './replayRepair';
 import { buildTimeline, chatTasks } from './timeline';
 
 /*
- * IDX-1552. Details > Background work: failed jobs first (they need you), then the running workers newest first with the jobs each started folded
+ * ticket 1552. Details > Background work: failed jobs first (they need you), then the running workers newest first with the jobs each started folded
  * under it, identical jobs folded with a count, everything that ended in one "N finished" row, the notes in one "N notes" row; all inside one region
  * of bounded height that scrolls on its own. Nothing here is a model call.
  */

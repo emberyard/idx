@@ -70,9 +70,10 @@ const clickUntil = async (what, click, done, tries = 3) => {
 // ticket 755: a running job is the Background work row, not a second chip. Its progress line is that row's muted line.
 const openBg = async () => {
   await M.eval(`document.querySelector('[data-testid=background-work]')?.scrollIntoView({ block: 'center' })`);
-  if ((await M.eval(`document.querySelector('[data-bg-toggle]')?.getAttribute('aria-expanded')`)) !== 'true') {
-    if (!await mouseClick('[data-bg-toggle]')) return false;
-    await sleep(200);
+  // ticket 1552: the thread is one line; its rows are in the Details list the line opens.
+  if (!(await M.eval(`!!document.querySelector('[data-bg-region]')`))) {
+    if (!await mouseClick('[data-bg-open]')) return false;
+    await sleep(400);
   }
   return true;
 };

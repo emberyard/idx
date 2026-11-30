@@ -2,7 +2,7 @@ import { BACKGROUND_JOBS, BACKGROUND_WORK } from '#config';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Message } from '../host/rpc';
-import { BackgroundWork } from '../chat/BackgroundWork';
+import { BackgroundBoth } from '../test/BackgroundBoth';
 import { RunningTray } from '../chat/ChatStatus';
 import type { TaskPart } from '../chat/timeline';
 import { makeMessage, makeProject, makeSession } from '../test/fixtures';
@@ -30,17 +30,15 @@ const state = (tasks: TaskPart[], extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 const openStrip = async (user: { click: (el: Element) => Promise<void> }): Promise<HTMLElement> => {
-  const strip = screen.getByTestId('background-work');
-  const toggle = strip.querySelector('[data-bg-toggle]') as HTMLElement;
-  if (toggle.getAttribute('aria-expanded') !== 'true') await user.click(toggle);
-  return strip;
+  void user; // the rows are in the Details list; nothing to open
+  return screen.getByTestId('bgboth');
 };
 
 beforeEach(() => { resetDetailsMemoryForTests(); vi.mocked(getPreloadMock().openInEditor).mockClear(); vi.mocked(getPreloadMock().revealInFinder).mockClear(); });
 
 describe('IDX-1410: View log opens the log inside IDX', () => {
   it('a running background row: View log opens the job in Details and hands nothing to another app', async () => {
-    const { user, store } = renderWithIdx(<BackgroundWork sessionId="s1" />, { state: state([task()]) });
+    const { user, store } = renderWithIdx(<BackgroundBoth />, { state: state([task()]) });
     const strip = await openStrip(user);
     const row = strip.querySelector('[data-bg-job="b85740z0m"]') as HTMLElement;
     await user.click(within(row).getByRole('button', { name: BACKGROUND_WORK.viewLog }));
@@ -50,7 +48,7 @@ describe('IDX-1410: View log opens the log inside IDX', () => {
   });
 
   it('a failed background row: View log opens the job in Details too', async () => {
-    const { user } = renderWithIdx(<BackgroundWork sessionId="s1" />, { state: state([task({ status: 'failed', endedAt: Date.now() - 1000, error: 'exit 1' })]) });
+    const { user } = renderWithIdx(<BackgroundBoth />, { state: state([task({ status: 'failed', endedAt: Date.now() - 1000, error: 'exit 1' })]) });
     const strip = await openStrip(user);
     const row = strip.querySelector('[data-bg-failed]') as HTMLElement;
     await user.click(within(row).getByRole('button', { name: BACKGROUND_WORK.viewLog }));

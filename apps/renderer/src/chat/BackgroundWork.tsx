@@ -192,7 +192,7 @@ export function useBackgroundFailed(sessionId: string): number {
   return useMemo(() => { const gone = new Set(dismissed); return failedJobs(messages).filter((t) => !gone.has(t.taskId)).length; }, [messages, dismissed]);
 }
 
-/** IDX-1552: the line asked to open Details at the list; the list scrolls to itself and takes focus once per ask, and remembers who opened the panel. */
+/** ticket 1552: the line asked to open Details at the list; the list scrolls to itself and takes focus once per ask, and remembers who opened the panel. */
 export const useBackgroundAsk = create<{ nonce: number; openedByLine: boolean; ask(): void; clear(): void }>((set) => ({
   nonce: 0, openedByLine: false,
   ask: () => set((s) => ({ nonce: s.nonce + 1, openedByLine: true })),
@@ -200,7 +200,7 @@ export const useBackgroundAsk = create<{ nonce: number; openedByLine: boolean; a
 }));
 
 /**
- * IDX-1552: what the agent left running, in the thread, as ONE calm line that never grows: "3 running · 1 finished · oldest 30m", a failed count,
+ * ticket 1552: what the agent left running, in the thread, as ONE calm line that never grows: "3 running · 1 finished · oldest 30m", a failed count,
  * the first workers' names. A press opens Details at the list (the list is bounded and scrolls there); nothing expands in the thread, so the
  * conversation is never pushed away or covered, whatever the number of jobs. Its count is `backgroundCount`, the same one Details and the sidebar say.
  */
