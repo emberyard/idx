@@ -194,7 +194,7 @@ describe('packaging: branded DMG window (IDX-50)', () => {
 });
 
 describe('release pipeline hardening', () => {
-  const workflow = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../../.github/workflows/release.yml'), 'utf8');
+  const workflow = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../../.github/workflows-mac/release.yml'), 'utf8');
   const at = (needle: string): number => {
     const i = workflow.indexOf(needle);
     expect(i, `release.yml is missing: ${needle}`).toBeGreaterThan(-1);
@@ -215,7 +215,7 @@ describe('release pipeline hardening', () => {
   });
 
   it('nightly.yml builds from dev, signs with the release secrets, and publishes only when NIGHTLY_PUBLISH is true (IDX-1113)', () => {
-    const nightly = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../../.github/workflows/nightly.yml'), 'utf8');
+    const nightly = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../../.github/workflows-mac/nightly.yml'), 'utf8');
     expect(nightly).toContain('ref: dev');
     expect(nightly).toContain('package:nightly');
     expect(nightly).toContain('vars.NIGHTLY_PUBLISH');
@@ -274,7 +274,7 @@ describe('release pipeline hardening', () => {
   it('publishes only through promote.sh, which needs the 5 assets and a green release/regression status (IDX-542)', () => {
     const dir = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../');
     const promote = readFileSync(resolve(dir, 'scripts/release/promote.sh'), 'utf8');
-    const promoteYml = readFileSync(resolve(dir, '.github/workflows/promote.yml'), 'utf8');
+    const promoteYml = readFileSync(resolve(dir, '.github/workflows-mac/promote.yml'), 'utf8');
     expect(promote).toContain('draft=false');
     expect(promote).toContain('make_latest=true');
     expect(promote).toContain('release/regression');

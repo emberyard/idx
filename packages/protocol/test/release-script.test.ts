@@ -301,7 +301,7 @@ describe('release flags (IDX-771)', () => {
     expect(waive.status).toBe(0);
     expect(waive.stdout).toContain('WAIVED');
     const watch = readFileSync(`${ROOT}scripts/release/release-watch.sh`, 'utf8');
-    const yml = readFileSync(`${ROOT}.github/workflows/release.yml`, 'utf8');
+    const yml = readFileSync(`${ROOT}.github/workflows-mac/release.yml`, 'utf8');
     expect(watch).toContain('NOT PUBLISHED');
     expect(watch).toContain('--skip-regression');
     expect(watch).toContain('WAIVED');

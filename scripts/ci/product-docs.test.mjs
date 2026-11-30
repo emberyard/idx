@@ -58,6 +58,6 @@ test('IA.md applies the 20 Nov naming rulings and leaves no undecided cell', () 
 });
 
 test('CI runs this test on pull requests into dev and main', () => {
-  for (const f of ['ci.yml', 'ci-dev.yml']) assert.match(read(`.github/workflows/${f}`), /node --test scripts\/ci\/product-docs\.test\.mjs/, f);
+  for (const f of ['ci.yml', 'ci-dev.yml']) assert.match(read(`.github/workflows-mac/${f}`), /node --test scripts\/ci\/product-docs\.test\.mjs/, f);
   assert.match(read('package.json'), /"test:docs": "node --test scripts\/ci\/product-docs\.test\.mjs"/);
 });
