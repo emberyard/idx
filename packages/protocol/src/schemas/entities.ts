@@ -1515,6 +1515,8 @@ export const HostSettings = z.object({
   projectMemory: z.boolean().optional(),
   /** IDX-1132: smart titles. Absent = off. */
   smartTitles: z.enum(SMART_TITLES.engines).optional(),
+  /** IDX-1553: which installed Ollama model writes smart titles. Null or absent = Automatic (the smallest installed chat model). */
+  smartTitlesModel: z.string().min(1).max(SMART_TITLES.modelNameMax).nullable().optional(),
   /** ticket 458: Grok chats also load the user's Claude Code MCP servers, skills and hooks. Absent / false = lean (the default). */
   grokUseClaudeSetup: z.boolean().optional(),
   /** IDX-459: an explicit `cursor-agent` path. Empty or absent = find it automatically. */

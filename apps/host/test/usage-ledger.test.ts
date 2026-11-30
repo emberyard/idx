@@ -30,6 +30,16 @@ function make(opts: { enabled?: boolean; kind?: 'claude-bedrock' | 'antigravity-
   return { db, ledger, dir, logs, setEnabled: (v: boolean) => { on = v; } };
 }
 
+describe('reply time (ticket 1547)', () => {
+  it('a reply time longer than any real reply (a Unix time from a missing start) is stored as not measured, never as a figure', () => {
+    const m = make();
+    m.ledger.recordTurn(session, 'bad', usage({ durationMs: 1_796_025_027_898 }), T0);
+    m.ledger.recordTurn(session, 'ok', usage({ durationMs: 90_000 }), T0);
+    const rows = m.db.prepare(`SELECT id, duration_ms AS d FROM usage_events WHERE kind = 'turn' ORDER BY id`).all() as { id: string; d: number | null }[];
+    expect(rows).toEqual([{ id: 'turn:bad', d: null }, { id: 'turn:ok', d: 90_000 }]);
+  });
+});
+
 describe('UsageLedger.costBar (IDX-626)', () => {
   it('sums CLI-reported cost for one chat and the local day, and leaves a missing figure null', () => {
     const m = make();

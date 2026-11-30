@@ -66,13 +66,13 @@ function build(scene: Scene) {
   const usagePart = (ms: number): Part => ({ type: 'usage', inputTokens: 48_000, outputTokens: 1_100, durationMs: ms, costUsd: 0, totalCostUsd: 0, totalTokens: 49_100 });
   const s1Messages: Message[] = [
     makeMessage({ id: 'u0', sessionId: 's1', role: 'user', parts: [textPart('Two people replied yesterday and are going cold. Draft replies in my voice, short, and tell me which one matters more.')], ts: now - 6 * 60 * min }),
-    ...call('s1', 'r1', 'Read', { file_path: `${ROOT}/threads/arnav.md` }, '1\tArnav: can you share the public link?', now - 6 * 60 * min + 1000),
+    ...call('s1', 'r1', 'Read', { file_path: `${ROOT}/threads/sam.md` }, '1\tSam: can you share the public link?', now - 6 * 60 * min + 1000),
     ...call('s1', 'r2', 'Read', { file_path: `${ROOT}/threads/juho.md` }, '1\tJuho: how do you measure progress?', now - 6 * 60 * min + 2000),
-    makeMessage({ id: 'a0', sessionId: 's1', role: 'assistant', parts: [textPart('Arnav matters more. He asked for the public link and a comparison, and you told him the end of the month. Juho can wait a day.')], ts: now - 6 * 60 * min + 4000 }),
+    makeMessage({ id: 'a0', sessionId: 's1', role: 'assistant', parts: [textPart('Sam matters more. He asked for the public link and a comparison, and you told him the end of the month. Juho can wait a day.')], ts: now - 6 * 60 * min + 4000 }),
     makeMessage({ id: 'turn:0', sessionId: 's1', role: 'system', parts: [{ type: 'worked', durationMs: 41_000, toolCount: 2 } as Part, usagePart(41_000), { type: 'context', usedTokens: 92_000, maxTokens: 1_000_000, percentage: 9.2 } as Part], ts: now - 6 * 60 * min + 5000 }),
     ...(scene === 'chat-running' ? [
       makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('Now check what Juho wrote last, so I can answer him too.')], ts: now - 50_000 }),
-      ...call('s1', 'r3', 'Read', { file_path: `${ROOT}/threads/arnav.md` }, '1\tArnav: can you share the public link?', now - 45_000),
+      ...call('s1', 'r3', 'Read', { file_path: `${ROOT}/threads/sam.md` }, '1\tSam: can you share the public link?', now - 45_000),
       ...call('s1', 'r4', 'Read', { file_path: `${ROOT}/threads/juho.md` }, '1\tJuho: how do you measure progress?', now - 40_000),
       makeMessage({ id: 'a2', sessionId: 's1', role: 'assistant', parts: [{ type: 'tool_use', id: 'b4', name: 'Bash', input: { command: 'tail -n 3 threads/juho.md', description: 'Checking Juho\'s last three messages' } } as Part], ts: now - 20_000 }),
     ] : []),
@@ -88,7 +88,7 @@ function build(scene: Scene) {
     'window.list': () => [{ id: 'w1', kind: 'project', bounds: { x: 0, y: 0, width: CAPTURE_FIXTURE.width, height: CAPTURE_FIXTURE.height }, projectIds: ['p1'], activeProjectId: 'p1', layout: { sidebarOpen: true, activeSessionByProject: { p1: scene === 'home' || scene === 'agy-new' ? null : 's1' }, rightPanel: 'closed', windowRole: 'detached', nav: { ...DEFAULT_NAV, expanded: ['p1'] } } } as never],
     'session.list': () => sessions,
     'session.results': () => [],
-    'session.recap': () => ({ sessionId: 's1', kind: 'claude', firstAsks: ['Two people replied yesterday and are going cold. Draft replies in my voice, short, and tell me which one matters more.'], lastAsks: [], lastReply: 'Arnav matters more. He asked for the public link and a comparison, and you told him the end of the month. Juho can wait a day.', files: { count: 0, add: 0, del: 0, paths: [] }, ticket: null, pr: null, contextTokens: 92_000, compacted: false, transcriptPath: null, messageCount: 6 }) as never,
+    'session.recap': () => ({ sessionId: 's1', kind: 'claude', firstAsks: ['Two people replied yesterday and are going cold. Draft replies in my voice, short, and tell me which one matters more.'], lastAsks: [], lastReply: 'Sam matters more. He asked for the public link and a comparison, and you told him the end of the month. Juho can wait a day.', files: { count: 0, add: 0, del: 0, paths: [] }, ticket: null, pr: null, contextTokens: 92_000, compacted: false, transcriptPath: null, messageCount: 6 }) as never,
     'session.messages': (p: { sessionId: string }) => ({ messages: p.sessionId === 's1' ? s1Messages : [], pendingPermissions: p.sessionId === 's2' ? permissions.s2 : [] }),
     'git.status': () => ({ repo: true, branch: 'main', copy: false, protected: false, defaultBranch: 'main', upstream: 'origin/main', ahead: 0, behind: 0, dirty: 0, lastCommit: null }),
     'branch.badges': () => ({ badges: [{ sessionId: 's1', branch: 'main', worktree: false, dirty: false, ahead: 0, behind: 0, copy: false }] }) as never,

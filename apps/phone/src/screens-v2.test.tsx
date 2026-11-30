@@ -217,7 +217,7 @@ describe('Usage', () => {
     expect(usageGlanceLine(usageRows([profile('g')], [], NOW))).toBeNull();
   });
 
-  it('IDX-1534: every window draws the one bar: 9% left is an amber 9-wide fill with "Running low"; reached is red with no fill and no second word; extra windows get bars', async () => {
+  it('IDX-1534: every window draws the one bar: 91% used is an amber 91-wide fill with "Running low"; reached is a full red bar and no second word; extra windows get bars', async () => {
     seed({ profiles: [profile('a')] });
     const reset = Date.now() + 3_600_000;
     withConn((m) => (m === 'account.usage' ? [{ accountId: 'a', windows: [win('five_hour', 91, reset), win('seven_day', 45, reset), win('seven_day_sonnet', 100, reset)], updatedAt: Date.now() }] : []), <UsageScreen />);
@@ -226,14 +226,14 @@ describe('Usage', () => {
     const bar = (i: number) => meters[i]!.querySelector<HTMLElement>('[role="meter"]')!;
     // sorted by share used: the full window first, then 91, then 45
     expect(meters[0]!.getAttribute('data-state')).toBe('reached');
-    expect(meters[0]!.textContent).toContain('0% left');
+    expect(meters[0]!.textContent).toContain('100% used · 0% left');
     expect(meters[0]!.textContent).not.toMatch(/Running low|Near|Close to the limit/);
-    expect(bar(0).querySelector('i')!.style.width).toBe('0%');
+    expect(bar(0).querySelector('i')!.style.width).toBe('100%');
     expect(meters[1]!.getAttribute('data-state')).toBe('near');
-    expect(meters[1]!.textContent).toContain('9% left · Running low');
-    expect(bar(1).querySelector('i')!.style.width).toBe('9%');
+    expect(meters[1]!.textContent).toContain('91% used · 9% left · Running low');
+    expect(bar(1).querySelector('i')!.style.width).toBe('91%');
     expect(meters[2]!.getAttribute('data-state')).toBe('ok');
-    expect(bar(2).querySelector('i')!.style.width).toBe('55%');
+    expect(bar(2).querySelector('i')!.style.width).toBe('45%');
   });
 
   it('the screen reads account.usage, says Unknown without a number, and a failing Mac leaves Unknown (not 0%)', async () => {
@@ -241,7 +241,7 @@ describe('Usage', () => {
     const ok = withConn((m) => (m === 'account.usage' ? [{ accountId: 'a', windows: [win('five_hour', 42, Date.now() + 3_600_000)], updatedAt: Date.now() }] : []), <UsageScreen />);
     await screen.findAllByTestId('usage-meter');
     expect(screen.getByTestId('usage-unknown').textContent).toContain('Unknown');
-    expect(document.body.textContent).toContain('58% left');
+    expect(document.body.textContent).toContain('42% used · 58% left');
     ok.unmount();
     useV2.setState({ usage: null, usageAt: null });
     withConn((m) => { if (m === 'account.usage') throw new Error('x'); return {}; }, <UsageScreen />);

@@ -1,6 +1,7 @@
 {
   "name": "idx-find",
   "version": "1.0.0",
+  "license": "MIT",
   "private": true,
   "description": "IDX-1356: local Expo module. Finds the Mac on this Wi-Fi with Bonjour (Network.framework NWBrowser) and resolves it to an IPv4 address and port."
 }

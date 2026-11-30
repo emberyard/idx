@@ -731,6 +731,7 @@ export function registerCoreHandlers(
   server.handle('session.setMode', (p) => s.sessions.setMode(p.id, p.mode, p.phoneName));
   server.handle('session.rename', (p) => s.sessions.rename(p.id, p.title));
   server.handle('session.smartSummarise', (p) => s.sessions.smartSummarise(p.id));
+  server.handle('session.smartModels', () => s.sessions.smartTitleModels());
   server.handle('session.archive', async (p) => {
     const session = await s.sessions.archive(p.id);
     s.views.closeForSession(p.id);

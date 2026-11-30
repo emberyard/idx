@@ -92,12 +92,12 @@ export function SegmentedMeter({ segments, label, className }: { segments: reado
 // ---------------------------------------------------------------- Plan-limit bars (one rule)
 
 /**
- * THE plan-limit bar of the desktop app (`LIMIT_VIEW.bar`, `limitBar` in @idx/protocol/limit-view): a fuel gauge whose fill is what is
- * LEFT, so it agrees with "N% left". OK = ink, Low = amber, Reached = an empty track with a red outline and a red start mark (never an
- * empty bar that reads as "no data"), Not reported = no bar. Every limit bar and every limit colour in the app comes from here; a file
+ * THE plan-limit bar of the desktop app (`LIMIT_VIEW.bar`, `limitBar` in @idx/protocol/limit-view): a progress bar whose fill is what is
+ * USED (left to right, like the context meter); the words beside it say both shares. OK = ink, Low = amber, Reached = a full red bar,
+ * Not reported = no bar. Every limit bar and every limit colour in the app comes from here; a file
  * that draws its own limit bar or picks its own limit colour fails `usage/limitSites.test.ts`.
  */
-export interface LimitBarLike { state: 'ok' | 'near' | 'reached' | 'unknown'; left: number | undefined; figure: string; word: string | undefined; pace: { left: number; label: string } | undefined }
+export interface LimitBarLike { state: 'ok' | 'near' | 'reached' | 'unknown'; used: number | undefined; left?: number | undefined; figure: string; short: string; word: string | undefined; pace: { used: number; label: string } | undefined }
 const LIMIT_FILL: Record<LimitBarLike['state'], string> = { ok: 'bg-foreground/70', near: 'bg-attn', reached: 'bg-danger', unknown: 'bg-transparent' };
 const LIMIT_STROKE: Record<LimitBarLike['state'], string> = { ok: 'text-foreground/70', near: 'text-attn', reached: 'text-danger', unknown: 'text-transparent' };
 const LIMIT_TEXT: Record<LimitBarLike['state'], string> = { ok: 'text-foreground', near: 'text-attn-text', reached: 'text-danger-text', unknown: 'text-muted-foreground' };
@@ -109,34 +109,33 @@ export function limitDotTone(state: LimitBarLike['state']): string | undefined {
 type DataAttrs = Readonly<Record<`data-${string}`, string | number | boolean | undefined>>;
 export function LimitMeter({ bar, label, size = 'sm', variant = 'bar', showPace = false, testId, paceTestId, className, attrs }: {
   bar: LimitBarLike; label: string; size?: 'sm' | 'md'; attrs?: DataAttrs | undefined;
-  /** `ring`: the icon-size ring of a one-line readout; same rule (the arc is what is left). */
+  /** `ring`: the icon-size ring of a one-line readout; same rule (the arc is what is used). */
   variant?: 'bar' | 'ring';
   /** The even-pace mark, only where there is room for it and its hover words (Activity). */
   showPace?: boolean; testId?: string | undefined; paceTestId?: string | undefined; className?: string | undefined;
 }) {
-  if (bar.left === undefined || bar.state === 'unknown') return null;
+  if (bar.used === undefined || bar.state === 'unknown') return null;
   const spoken = bar.word ? `${bar.figure}, ${bar.word}` : bar.figure;
-  const aria = { role: 'meter' as const, 'aria-label': label, 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': bar.left, 'aria-valuetext': spoken };
+  const aria = { role: 'meter' as const, 'aria-label': label, 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': bar.used, 'aria-valuetext': spoken };
   if (variant === 'ring') {
     return (
-      <svg {...aria} data-testid={testId} {...attrs} viewBox="0 0 16 16" fill="none" data-kit="meter" data-variant="limit-ring" data-state={bar.state} data-left={bar.left} className={cn('size-icon shrink-0 -rotate-90', className)}>
+      <svg {...aria} data-testid={testId} {...attrs} viewBox="0 0 16 16" fill="none" data-kit="meter" data-variant="limit-ring" data-state={bar.state} data-used={bar.used} className={cn('size-icon shrink-0 -rotate-90', className)}>
         <circle cx="8" cy="8" r="6" pathLength={100} stroke="currentColor" strokeWidth="2" className={bar.state === 'reached' ? 'text-danger' : 'text-overlay-hover'} />
-        {bar.left > 0 ? <circle cx="8" cy="8" r="6" pathLength={100} stroke="currentColor" strokeWidth="2" strokeLinecap="butt" strokeDasharray={`${clamp(bar.left)} 100`} className={LIMIT_STROKE[bar.state]} /> : null}
+        {bar.used > 0 ? <circle cx="8" cy="8" r="6" pathLength={100} stroke="currentColor" strokeWidth="2" strokeLinecap="butt" strokeDasharray={`${clamp(bar.used)} 100`} className={LIMIT_STROKE[bar.state]} /> : null}
       </svg>
     );
   }
   return (
     // Full width by default (a row's bar); a caller in a row of other parts gives its own width (`w-9`, `flex-1`).
     <span className={cn('relative flex min-w-0 shrink-0 items-center', size === 'md' ? 'h-2' : 'h-1', className ?? 'w-full')}>
-      <span role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={bar.left} aria-valuetext={spoken}
-        data-testid={testId} {...attrs} data-kit="meter" data-variant="limit" data-state={bar.state} data-left={bar.left}
+      <span role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={bar.used} aria-valuetext={spoken}
+        data-testid={testId} {...attrs} data-kit="meter" data-variant="limit" data-state={bar.state} data-used={bar.used}
         className={cn('relative block h-full w-full overflow-hidden rounded-full bg-overlay-hover', bar.state === 'reached' && 'ring-1 ring-inset ring-danger')}>
-        <span data-meter-fill data-limit-fill className={cn('block h-full rounded-full', LIMIT_FILL[bar.state])} style={{ width: `${clamp(bar.left)}%` }} />
-        {bar.state === 'reached' ? <span aria-hidden data-limit-end className="absolute inset-y-0 left-0 w-1 rounded-l-full bg-danger" /> : null}
+        <span data-meter-fill data-limit-fill className={cn('block h-full rounded-full', LIMIT_FILL[bar.state])} style={{ width: `${clamp(bar.used)}%` }} />
       </span>
       {showPace && bar.pace ? (
         <Tooltip bare label={bar.pace.label}>
-          <span aria-hidden data-testid={paceTestId} data-pace={bar.pace.left} className="absolute -inset-y-1 w-px bg-foreground" style={{ left: `${clamp(bar.pace.left)}%` }} />
+          <span aria-hidden data-testid={paceTestId} data-pace={bar.pace.used} className="absolute -inset-y-1 w-px bg-foreground" style={{ left: `${clamp(bar.pace.used)}%` }} />
         </Tooltip>
       ) : null}
     </span>

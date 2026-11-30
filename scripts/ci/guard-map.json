@@ -298,6 +298,7 @@
     "apps/renderer/src/chat/Markdown.test.tsx": "Reads apps/renderer/src/styles.css only. The word link is the accessible role of an anchor, not a read of packages/link.",
     "apps/renderer/src/composer/modePlaces.test.tsx": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
     "apps/renderer/src/glossary.test.ts": "Reads its own package only; a wording guard that runs in the daily report (scripts/ci/test-tiers.json), not per change.",
+    "apps/renderer/src/info/ChatInfoView.test.tsx": "Reads only the renderer's own src/styles.css (the keyboard-only focus rule for Details rows, IDX-1548); it imports @idx/protocol by name and reads no file of another package (traced 2026-11-30).",
     "apps/renderer/src/lib/tokenContrast.test.ts": "Reads its own package's source and @idx/tokens through the import graph; no other package's files.",
     "packages/adapter-cursor/src/cursor-driver.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
     "packages/adapter-cursor/src/cursor-map.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",

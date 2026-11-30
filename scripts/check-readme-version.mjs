@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
 const readme = readFileSync(join(root, 'README.md'), 'utf8');
-// The header line looks like: "macOS, Apple Silicon · v0.1.55 · private beta, working name"
+// The header line looks like: "macOS, Apple Silicon · v0.1.55 · open source, MIT"
 const line = readme.split('\n').find((l) => /macOS, Apple Silicon/.test(l) && /\bv\d+\.\d+\.\d+\b/.test(l));
 const found = line?.match(/\bv(\d+\.\d+\.\d+)\b/)?.[1];
 

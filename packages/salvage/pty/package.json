@@ -1,6 +1,7 @@
 {
   "name": "@idx/salvage-pty",
   "version": "0.1.19",
+  "license": "MIT",
   "private": true,
   "description": "IDX PTY manager ported from Yantra (node-pty terminals)",
   "type": "module",

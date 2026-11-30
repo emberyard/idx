@@ -1,0 +1,35 @@
+name: Bug report
+description: Something in IDX does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Security problems go through private reporting (see SECURITY.md), not here. Remove names, paths and keys from anything you paste."
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you saw instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. Open a project\n2. …"
+  - type: input
+    id: version
+    attributes:
+      label: IDX version
+      description: Settings ▸ About.
+    validations:
+      required: true
+  - type: input
+    id: agent
+    attributes:
+      label: Agent CLI and version
+      placeholder: "Claude 2.1.296, Gemini CLI 0.x, …"
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version

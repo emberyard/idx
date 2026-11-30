@@ -1471,7 +1471,7 @@ export type PhoneAccessDefault = (typeof PHONE_ACCESS.defaults)[number];
 
 /**
  * IDX-624: the phone remote. The host serves a small web app for a paired phone and passes an allow-listed subset of its own
- * RPC to it. Off by default. It listens on 127.0.0.1 (reached through Tailscale Serve, which adds HTTPS and limits it to the
+ * RPC to it. On by default for the Mac app (a Mac with its desktop open, `phoneOnByDefault` in start-host.ts); off for a headless host, another platform and tests. It listens on 127.0.0.1 (reached through Tailscale Serve, which adds HTTPS and limits it to the
  * user's own devices); only the explicit "Home Wi-Fi" switch makes it listen on every network (0.0.0.0). Every request needs a
  * paired device's token, except the pairing page and the pairing exchange itself (rate-limited, one-time codes).
  */
@@ -5021,7 +5021,9 @@ export const SMART_TITLES = {
   ollamaBase: 'http://127.0.0.1:11434',
   ollamaTagsPath: '/api/tags',
   ollamaChatPath: '/api/chat',
-  /** Prefer a small instruct model already pulled. Never download one. */
+  /** IDX-1553: the longest model name the setting keeps. */
+  modelNameMax: 200,
+  /** Automatic = the smallest installed chat model (never an embedding one). These name pieces only break a tie between two of the same size. Never download one. */
   localPrefer: ['qwen2.5', 'llama3.2', 'gemma2', 'phi3', 'smollm', 'instruct'] as readonly string[],
   /** Path pieces under the home folder of the IDX Gemini worker. No key lives here. */
   geminiScript: ['.config', 'idx-workers', 'gemini-worker.sh'] as const,
@@ -5042,6 +5044,14 @@ export const SMART_TITLES = {
     caps: (daily: number) => `At most one update a minute per chat, and ${daily} a day.`,
     costNote: (usdIn: number, usdOut: number, inn: number, out: number) =>
       `A model on this Mac is free when it is already installed. Nothing is downloaded. The fast online model is about $${usdIn} per million tokens in and $${usdOut} out (Google list, November 2026). One update sends about ${inn} tokens and asks for about ${out} back, well under a cent. Off until you choose.`,
+    modelHelp: 'Automatic picks the smallest chat model installed in Ollama on this Mac and never an embedding model. To use another one, install it yourself and pick it here. Nothing is downloaded. If Ollama is not running or has no chat model, no titles are written; the online model is the other choice.',
+    modelAutomatic: 'Automatic',
+    /** Shown on the Model row when the engine is Local and Ollama has no chat model to use. */
+    noLocalModel: 'No chat model is installed in Ollama, so no titles are written.',
+    /** The same, when Ollama itself does not answer. */
+    noOllama: 'Ollama is not running, so no titles are written.',
+    /** The chosen model is no longer installed; Automatic is used instead. */
+    chosenGone: (name: string) => `${name} is not installed. Automatic is used.`,
     summarise: 'Summarise this chat',
     summarising: 'Summarising this chat',
     updated: 'Updated the title and description',
@@ -6866,8 +6876,8 @@ export const resolveObserverLimit = (id: ObserverRuleId, raw: number | null | un
 /**
  * About and licences (IDX-33). The three sentences are verbatim from the terms pass (Confluence 224723366,
  * "Terms & compliance — IDX", site copy + footer), with the display name from PRODUCT_NAME.
- * IDX-212 (Rahul 2026-10-14): IDX is private and proprietary ("All rights reserved", repo-root LICENSE, package.json
- * UNLICENSED). Open source is undecided; do not describe IDX as open source anywhere. About shows the notice and its text.
+ * IDX-1417 (owner 2026-11-25): IDX is open source under the MIT License (repo-root LICENSE, every package.json `license`
+ * "MIT"); it replaced IDX-212's "All rights reserved". About shows the licence id, the copyright and the full text.
  */
 /**
  * IDX-751: how many headline lines one What's new entry keeps. The entry's own headlines come first, then fragment
@@ -6905,14 +6915,14 @@ export const WHATS_NEW = {
 export const ABOUT = {
   /** Shown in About and on the macOS bundle (MAC_BUNDLE_INFO.copyright reads this). */
   copyright: 'Copyright © 2026 Rahul Soni',
-  licence: { spdx: 'UNLICENSED', name: 'All rights reserved' },
+  licence: { spdx: 'MIT', name: 'MIT License' },
   /** Native app menu ▸ About sends this renderer command: it opens Settings ▸ About (not the bare native panel). */
   menuCommand: 'show-about',
   siteUrl: 'https://emberyard.github.io/idx-site/',
   termsUrl: 'https://emberyard.github.io/idx-site/legal/terms/',
   privacyUrl: 'https://emberyard.github.io/idx-site/legal/privacy/',
-  /** The source repo is private; the public release feed takes issues. */
-  issuesUrl: 'https://github.com/emberyard/idx-releases/issues',
+  /** IDX-1417: the source repo is public and takes issues (the release feed `emberyard/idx-releases` only serves updates). */
+  issuesUrl: 'https://github.com/emberyard/idx/issues',
   bringYourOwn: `Bring your own Claude Code. ${PRODUCT_NAME} runs the Claude Code you already installed and signed in to. Your usage is billed by Anthropic to your own account.`,
   gemini: `Gemini: use a Gemini API key (recommended by Google). ${PRODUCT_NAME} also includes a built-in terminal for any agent you have installed.`,
   independence: `${PRODUCT_NAME} is an independent product by emberyard, not affiliated with, endorsed by, or sponsored by Anthropic or Google. Claude is a trademark of Anthropic PBC; Gemini and Antigravity are trademarks of Google LLC. Grok (xAI) and Cursor are trademarks of their owners, who do not endorse or sponsor it either.`,
@@ -6934,7 +6944,9 @@ export const ABOUT = {
     chatsLabel: 'Chats',
     chatsHelp: 'Not the stable app, and not the dev app.',
     licenceLabel: 'Licence',
-    licenceHelp: 'Proprietary software. Private beta use only.',
+    licenceHelp: 'Open source under the MIT License.',
+    /** The row's More text: what the licence is and whose copyright. */
+    licenceMore: (name: string, copyright: string, licence: string): string => `${name} is open source software under the ${licence}. ${copyright}.`,
     licenceText: 'Licence text',
     noticesLabel: 'Third-party notices',
     noticesHelp: 'Packages bundled in the app, with their licences.',
@@ -11026,6 +11038,8 @@ export const INTERRUPT = {
     /** IDX-665: the confirm when messages are queued: Stop stops for real, so they come back to the box instead of running. */
     titleQueued: (n: number) => (n === 1 ? 'Stop this reply? Your queued message comes back to the box.' : `Stop this reply? Your ${n} queued messages come back to the box.`),
     stop: 'Stop', keepGoing: 'Keep going',
+    /** IDX-1550: Esc on a running reply with nothing queued and "Stop with a single Esc" off used to do nothing at all; this one quiet line says what to press. */
+    escNoStop: 'Esc does not stop a reply. Press ⌘. or Stop.',
     stoppedRow: 'Stopped by you', stoppedDetail: 'Everything done so far is kept above.',
     /** IDX-665: Esc sent the queued messages as one (the turn was redirected, not stopped). */
     sentQueued: (n: number) => (n === 1 ? 'Sent your queued message now' : `Sent your ${n} queued messages now, as one`),
@@ -13229,6 +13243,12 @@ export const USAGE_LEDGER = {
   /** A feature id is a dotted name (`chat.new`, `palette.open`); anything else is refused. */
   featureIdPattern: /^[a-z][a-z0-9]*(\.[a-z0-9-]+){0,3}$/,
   featureIdMaxChars: 60,
+  /**
+   * ticket 1547: the longest single reply time the ledger believes. A reply measured from a missing start time came out as the whole
+   * Unix time (about 56 years) and made the Activity page read thousands of days. Longer than this = not measured: stored as NULL on
+   * write, left out of every sum on read ("Not reported" when nothing else is left), never shown and never counted as 0.
+   */
+  maxTurnMs: 7 * 24 * 3_600_000,
   /** Per-day rollup shown by `usage.daily`. */
   dailyDefaultDays: 30,
   dailyMaxDays: 400,

@@ -39,6 +39,13 @@ Shipped assets (arm64 only, as before): `IDX-<v>-arm64.dmg`, `.dmg.blockmap`, `I
 - Notarization: the App Store Connect API key (`asc-api-key-id`, `asc-api-issuer-id`, `asc-api-key-p8`, the same key `apps/mobile/scripts/testflight.sh` uses) works with `xcrun notarytool` (checked with `notarytool history`, which Apple accepted). electron-builder and `finalize-dmg.ts` both take it (`APPLE_API_KEY`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`). The vault also holds an Apple ID plus app-specific password (`dev-apple-notarize`) as a fallback that `finalize-dmg.ts` still understands. The key file is written to a temporary file with mode 600 and removed on exit.
 - Upload: the Mac's `gh` login can push to `emberyard/idx-releases` (public repo), so `gh release create` from the Mac is enough. No Actions are involved.
 
+### Environment variables to export first (no defaults; each script stops with a clear line when one is unset)
+
+| Variable | Used by | What it is |
+|---|---|---|
+| `IDX_VAULT_PROJECT` | `scripts/release/local-release.sh`, `apps/mobile/scripts/testflight.sh`, `apps/mobile/scripts/nightly-build.mjs` | The GCP project that holds the secret-manager entries named below |
+| `IDX_VAULT_GCLOUD_CONFIG` | the same three | The gcloud config folder (becomes `CLOUDSDK_CONFIG`) signed in to that project |
+
 ## What stable still needs
 
 1. A commit with the real version. `dev` carries 0.1.85 in `apps/desktop/package.json`; the version bump and changelog entry are made by `release.mjs` on `main`. A real build refuses a version override and needs a changelog entry for its version.
