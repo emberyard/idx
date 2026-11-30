@@ -2,9 +2,10 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { agyConversationMark, encodeProviderId, readGeminiSnapshot } from '@idx/adapter-gemini';
 import { readGrokSnapshot } from '@idx/adapter-grok';
-import { ACCOUNTS, DEFAULT_SESSION_TITLE, GEMINI_CLI, GROK_CLI, OUTSIDE_CHATS, parseSearchQuery, TERMINAL_START } from '@idx/protocol/config';
+import { ACCOUNTS, AGENT_HISTORY_NAMES, DEFAULT_SESSION_TITLE, GEMINI_CLI, GROK_CLI, OUTSIDE_CHATS, parseSearchQuery, TERMINAL_START } from '@idx/protocol/config';
 import type { DriverMessage } from '@idx/protocol/driver';
-import type { OutsideChat, OutsideCli, OutsideList, OutsidePreview, OutsideRef, PermissionMode, Project, Session, SessionSearchHit } from '@idx/protocol/schemas';
+import { OutsideCli } from '@idx/protocol/schemas';
+import type { OutsideChat, OutsideList, OutsidePreview, OutsideRef, PermissionMode, Project, Session, SessionSearchHit } from '@idx/protocol/schemas';
 import type { Db } from '../db/database.js';
 import { notFound, conflict } from '../errors.js';
 import type { LabsService } from '../labs/labs-service.js';
@@ -44,8 +45,8 @@ export interface OutsideDeps {
   onPassListings?: ((calls: { codex: number; kimi: number }) => void) | undefined;
 }
 
-const CLI_NAMES: Record<OutsideCli, string> = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode', antigravity: 'Antigravity' };
-const ALL: readonly OutsideCli[] = ['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'antigravity'];
+const CLI_NAMES: Record<OutsideCli, string> = AGENT_HISTORY_NAMES;
+const ALL: readonly OutsideCli[] = OutsideCli.options;
 
 /** The provider ids an IDX chat may hold this conversation under (the drivers' own forms). */
 export function providerIds(cli: OutsideCli, id: string): string[] {

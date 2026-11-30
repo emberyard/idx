@@ -1084,7 +1084,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   sessions.pastChats = (sessionId) => recall.toolsFor(sessionId, () => { try { return sessions.get(sessionId).providerSessionId ?? undefined; } catch { return undefined; } });
   const outputs = new OutputsService({ db, dataDir: paths.root, now, log, folderOf: (id) => sessions.folderOf(id) });
   const library = new LibrarySearch({ db, sessions, recall, outputs, outside, log });
-  sessions.whenChatText = () => { recall.poke(); };
+  sessions.whenChatText = (id) => { let folder: string | undefined; try { folder = sessions.cwdFor(sessions.get(id)); } catch { /* unknown chat: the newest known files are still looked at */ } recall.poke(folder); };
   sessions.keepOutputs = (sessionId, projectId, title, roots, files) => { outputs.keep(sessionId, projectId, title, roots, files); };
   outputs.backfill((id) => sessions.folderOf(id));
   // IDX-732: the time ledger (your focus, agent working, waiting on you, review, gaps). Same switch as the usage ledger.
