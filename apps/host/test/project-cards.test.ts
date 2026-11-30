@@ -306,3 +306,34 @@ describe('ProjectCardService (IDX-706)', () => {
     fresh.dispose(); service.dispose();
   });
 });
+
+describe('IDX-1555 a folder worked in from a terminal is not Dormant', () => {
+  function setup(outside: (() => Array<{ folder: string; lastActivityAt: number }> | null) | undefined) {
+    env = makeTestEnv();
+    const projects = new ProjectService(env.deps);
+    const old = env.deps.now() - 200 * DAY;
+    const facts: CardFacts = { description: 'd', descriptionSource: 'README.md', stack: [], monorepo: false, git: false, remote: null, branch: null, dirty: null, unpushed: null, lastCommitAt: null, lastFileAt: old, folderMissing: false, sampled: false };
+    const service = new ProjectCardService({ db: env.deps.db, now: env.deps.now, log: () => undefined, projects, tickMs: 1, read: async () => facts, outside });
+    const path = join(env.root, 'code', 'term');
+    mkdirSync(path, { recursive: true });
+    return { service, project: projects.create({ path }), path };
+  }
+  it('recent saved chats in the folder make it Active, with "chat" as the source and no archive suggestion', async () => {
+    let path = '';
+    const s = setup(() => [{ folder: `${path}/`, lastActivityAt: Date.now() }]);
+    path = s.path;
+    s.service.cards(); await s.service.idle();
+    const card = s.service.cards().cards[0]!;
+    expect(card).toMatchObject({ state: 'active', suggestArchive: false, lastActivitySource: 'chat' });
+    s.service.dispose();
+  });
+  it('unknown (null) or no entry for the folder changes nothing: Dormant, archive suggested, as before', async () => {
+    for (const outside of [() => null, () => [{ folder: '/somewhere/else', lastActivityAt: Date.now() }], undefined] as const) {
+      const s = setup(outside);
+      s.service.cards(); await s.service.idle();
+      expect(s.service.cards().cards[0]).toMatchObject({ state: 'dormant', suggestArchive: true });
+      s.service.dispose();
+      env.cleanup();
+    }
+  });
+});

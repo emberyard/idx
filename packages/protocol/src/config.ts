@@ -4367,6 +4367,9 @@ export const PROJECTS_PAGE = {
   needs: 'Needs you',
   working: 'Working',
   needsCount: (n: number) => `${n} ${n === 1 ? 'chat needs' : 'chats need'} you`,
+  /** IDX-1555: chats the agents saved in this folder outside IDX (Claude Code, Codex, Gemini and the rest), from the Past chats index. Nothing shown when unknown. */
+  fromTerminals: (n: number) => (n === 1 ? '1 from a terminal' : `${n.toLocaleString()} from terminals`),
+  fromTerminalsHint: 'Chats your agents saved in this folder outside IDX. Open them from All chats, Saved on this Mac.',
   workingCount: (n: number) => `${n} working`,
   /** IDX-1259 (pages): the Status cell's short words, and the row's one action. */
   needsShort: (n: number) => `${n} ${n === 1 ? 'needs' : 'need'} you`,

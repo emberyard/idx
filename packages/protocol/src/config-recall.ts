@@ -112,6 +112,8 @@ export const RECALL = {
   recent: { defaultLimit: 50, maxLimit: 100 },
   /** IDX-1405: the By folder view: folders per page, and the newest chats shown under each folder. */
   folders: { defaultLimit: 20, maxLimit: 60, chatsEach: 3 },
+  /** IDX-1555: the per-folder counts are one grouped read of the index, kept this long in the host and asked for at most this often by a window. */
+  counts: { cacheMs: 30_000, windowMinMs: 20_000 },
 
   read: {
     /** Characters of messages one read returns (a chat cannot pull months of history into its context at once). */
@@ -185,7 +187,9 @@ export const RECALL = {
     resume: 'Resume',
     open: 'Open',
     read: 'Read',
-    addAndResume: 'Add project and resume',
+    /** IDX-1555: a chat in a folder that is not a project yet says "Resume" like every other chat; the tooltip names the folder it adds. */
+    resumeAddsFolder: (path: string) => `Adds ${path} to your projects, then resumes this chat. Nothing in the folder changes.`,
+    folderMissingWhy: (path: string) => `${path} is not on this Mac any more. You can still read the chat.`,
     readOnly: 'Read only',
     readOnlyWhy: (cli: string) => `${cli} chats can be read here, not resumed`,
     copyResume: 'Copy resume command',
@@ -217,9 +221,16 @@ export const RECALL = {
     moreFolders: 'Show more folders',
     addAsProject: 'Add as project',
     addAsProjectHint: (path: string) => `Adds ${path} to your projects. Nothing in the folder changes.`,
-    added: (name: string) => `Added ${name}`,
+    added: (name: string) => `Added ${name} to Projects`,
+    undo: 'Undo',
+    undoKept: (name: string) => `${name} stays in Projects: chats were started in it.`,
+    undone: (name: string) => `Removed ${name} from Projects`,
+    folderMenu: 'Folder actions',
     addFailed: "Couldn't add the folder",
     folderList: 'Past chats by folder',
+    /** IDX-1555: chats in one folder that begin with the same message (workers, retries) show as one row; this is its count button. */
+    sameFirst: (n: number) => `${n.toLocaleString()} more with the same first message`,
+    sameFirstHide: 'Hide the repeats',
     isProject: 'Project',
     /** IDX-1405: a chat saved under another Claude account's own folder that no chat here holds yet. */
     otherAccountWhy: (account: string) => `Saved under the ${account} account. Read it here; resume it from a chat on that account.`,
