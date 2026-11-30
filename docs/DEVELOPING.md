@@ -4,10 +4,9 @@ Developer reference: how the repo is laid out, how to run, test, package and rel
 [README](../README.md); the contract is `docs/superpowers/specs/2026-10-11-idx-spec.md`; agent rules are `CLAUDE.md`.
 Processes and where state lives: [ARCHITECTURE.md](ARCHITECTURE.md). The release as the scripts do it now: [RUNBOOK.md](RUNBOOK.md). How a live suite is chosen: [LIVE-SUITES.md](LIVE-SUITES.md). Every `package.json` script is listed under [Scripts](#scripts).
 
-IDX is private and closed ("IDX" is a working name: UI strings read `PRODUCT_NAME` in `packages/protocol/src/config.ts`,
-so a rename is one constant; the codename `idx` is fixed: `@idx/*`, `dev.emberyard.idx`). Open source is undecided and
-a separate ticket owns the licence; do not state one. What changed in each version is the in-app What's new list
-(`packages/protocol/src/changelog.ts`) and the Confluence IDX "Release history" page.
+The repo is public and MIT licensed since 30 Nov 2026. "IDX" is still a working name: UI strings read `PRODUCT_NAME` in
+`packages/protocol/src/config.ts`, so a rename is one constant; the codename `idx` is fixed: `@idx/*`, `dev.emberyard.idx`.
+What changed in each version is the in-app What's new list (`packages/protocol/src/changelog.ts`) and the release notes.
 A PR may add a changelog fragment (`packages/protocol/changelog.d/<TICKET>.json`); none is required.
 Never edit `packages/protocol/src/changelog.ts`.
 

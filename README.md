@@ -7,11 +7,11 @@ One window per project, chat and terminal side by side, every sub-agent one clic
 
 &nbsp;macOS, Apple Silicon&nbsp;·&nbsp;v0.1.85&nbsp;·&nbsp;open source, MIT
 
-[Download](https://github.com/emberyard/idx-releases/releases/latest) · [What's new](https://github.com/emberyard/idx-releases/releases) · [Landing page](https://emberyard.github.io/idx-site/) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+[Download](https://github.com/emberyard/idx-releases/releases/latest) · [What's new](https://github.com/emberyard/idx-releases/releases) · [Landing page](https://idx.irahulsoni.com) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 <picture>
-  <source media="(prefers-color-scheme: light)" srcset="https://emberyard.github.io/idx-site/img/hero-light-2560.webp">
-  <img src="https://emberyard.github.io/idx-site/img/hero-dark-2560.webp" alt="IDX: a project window with a chat, the sidebar of projects and chats, and the Files panel" width="100%">
+  <source media="(prefers-color-scheme: light)" srcset="https://idx.irahulsoni.com/assets/img/app-light-2880.webp">
+  <img src="https://idx.irahulsoni.com/assets/img/app-dark-2880.webp" alt="IDX: a project window with a chat, the sidebar of projects and chats, and the Files panel" width="100%">
 </picture>
 
 </div>

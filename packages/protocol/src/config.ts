@@ -6975,9 +6975,9 @@ export const ABOUT = {
   licence: { spdx: 'MIT', name: 'MIT License' },
   /** Native app menu ▸ About sends this renderer command: it opens Settings ▸ About (not the bare native panel). */
   menuCommand: 'show-about',
-  siteUrl: 'https://emberyard.github.io/idx-site/',
+  siteUrl: 'https://idx.irahulsoni.com/',
   termsUrl: 'https://emberyard.github.io/idx-site/legal/terms/',
-  privacyUrl: 'https://emberyard.github.io/idx-site/legal/privacy/',
+  privacyUrl: 'https://idx.irahulsoni.com/privacy.html',
   /** IDX-1417: the source repo is public and takes issues (the release feed `emberyard/idx-releases` only serves updates). */
   issuesUrl: 'https://github.com/emberyard/idx/issues',
   bringYourOwn: `Bring your own Claude Code. ${PRODUCT_NAME} runs the Claude Code you already installed and signed in to. Your usage is billed by Anthropic to your own account.`,

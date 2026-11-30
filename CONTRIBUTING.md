@@ -26,8 +26,9 @@ Never run a real `claude /login`, `gemini`, `agy` or any other sign-in from a te
    "Claude Code".
 6. Write a plain-words description: what changed, how you proved it, and how to roll it back.
 
-CI runs on GitHub-hosted runners only, after a maintainer approves the workflow for a first-time contributor. The
-maintainers track work in an internal tracker; when we merge your pull request we may add its key to the title.
+GitHub Actions is off for this repository, so you will see no automatic checks on your pull request. The maintainer
+runs the full gate on their own machine before a merge, so run `pnpm typecheck`, `pnpm test` and `pnpm lint` yourself
+first. The maintainers track work with ticket keys (IDX-n); when we merge your pull request we may add its key to the title.
 
 ## Sign your commits (DCO)
 
