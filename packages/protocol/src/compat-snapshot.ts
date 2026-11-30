@@ -271,8 +271,8 @@ function classChar(cls: string): string {
 }
 
 /**
- * A string that matches a zod `pattern` the snapshot recorded. Covers literals, escapes, and a character class with `{n}`, `{n,m}`,
- * `+` or `*`. Returns undefined when the pattern is outside that subset, so the caller falls back to a plain string.
+ * A string that matches a zod `pattern` the snapshot recorded. Covers literals, escapes, a character class with `{n}`, `{n,m}`,
+ * `+` or `*`, and a plain group with the same counts or `?`. Returns undefined when the pattern is outside that subset, so the caller falls back to a plain string.
  */
 export function stringMatching(pattern: string): string | undefined {
   let p = pattern;
@@ -299,7 +299,33 @@ export function stringMatching(pattern: string): string | undefined {
       out += ch.repeat(n);
       continue;
     }
-    if ('+*?{(.'.includes(p[i]!)) return undefined;
+    if (p[i] === '(') {
+      // IDX-1554: a plain group, as in the language tag `[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*`. `*` and `?` take it zero times; otherwise once (or `{n}` times).
+      let depth = 1; let end = i + 1;
+      for (; end < p.length && depth > 0; end++) {
+        if (p[end] === '\\') { end++; continue; }
+        if (p[end] === '(') depth++;
+        else if (p[end] === ')') depth--;
+      }
+      if (depth !== 0) return undefined;
+      let inner = p.slice(i + 1, end - 1);
+      if (inner.startsWith('?:')) inner = inner.slice(2);
+      else if (inner.startsWith('?')) return undefined;
+      if (inner.includes('|')) return undefined;
+      i = end;
+      let n = 1;
+      const q = /^\{(\d+)(?:,(\d+))?\}/.exec(p.slice(i));
+      if (q) { n = Number(q[1]); i += q[0].length; }
+      else if (p[i] === '+') { n = 1; i += 1; }
+      else if (p[i] === '*' || p[i] === '?') { n = 0; i += 1; }
+      if (n > 0) {
+        const made = stringMatching(inner);
+        if (made === undefined) return undefined;
+        out += made.repeat(n);
+      }
+      continue;
+    }
+    if ('+*?{.)|'.includes(p[i]!)) return undefined;
     out += p[i];
     i += 1;
   }
