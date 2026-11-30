@@ -18,6 +18,7 @@ import type { AgentChoice } from '#config';
 import { agentOfSession, CliMark } from '../ui/CliMark';
 import { Badge, Button, Card, EmptyState, IconButton, SearchField, Segmented, Skeleton, SkeletonList, StatusGlyph, TextLink, Tooltip, Truncate, TruncatePath, type VirtualListHandle, VirtualList } from '../ui';
 import { aboutLine, hoverText, metaLine, sinceLine, unsavedWhy } from './cards';
+import { useOutsideCount, useOutsideCountsSync } from './outsideCounts';
 import { type ProjectRow, projectRows, sortProjectRows, workingByProject } from './table';
 
 /**
@@ -68,6 +69,17 @@ function StateNote({ card, now, name }: { card: ProjectCard | undefined; now: nu
         </Tooltip>
       ) : null}
     </span>
+  );
+}
+
+/** ticket 1555: how many chats the agents saved in this folder outside the app. Nothing at all when unknown or none. */
+function FromTerminals({ folder }: { folder: string }) {
+  const n = useOutsideCount(folder);
+  if (!n) return null;
+  return (
+    <Tooltip bare label={PROJECTS_PAGE.fromTerminalsHint}>
+      <span data-testid="projects-col-terminals" data-count={n} className="hidden shrink-0 truncate type-meta text-muted-foreground @2xl:block">{PROJECTS_PAGE.fromTerminals(n)}</span>
+    </Tooltip>
   );
 }
 
@@ -130,6 +142,7 @@ function Row({ r, now, where, active, selected, card, agents, clash, onHover, on
         </Tooltip>
       </button>
       <StateNote card={card} now={now} name={name} />
+      <FromTerminals folder={i.project.path} />
       <StatusCell r={r} />
       <span className={cn(COL.activity, 'type-meta text-muted-foreground')}>{formatAge(now - i.lastAt)}</span>
       {/* The row's actions have a slot of their own (no column is ever drawn over): shown on hover, focus or the keyboard row. */}
@@ -200,6 +213,7 @@ export function ProjectsTable({ onAllChats, onAdd, selectedId, onSelect }: { onA
   const here = useIdx((s) => s.windowProjectIds);
   const myId = useIdx((s) => s.windowId);
   const cards = useIdx((s) => s.projectCards);
+  useOutsideCountsSync();
   const openByWindow = useIdx((s) => s.openByWindow);
   const load = useIdx((s) => s.recentLoad);
   const query = useIdx((s) => s.nav.homeFilter);

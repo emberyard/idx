@@ -3,12 +3,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { RECALL, RECALL_CLIS } from '#config';
 import type { RecallFolder, RecallHit, RecallStatus } from '../host/rpc';
 import { closePastChat, usePastChat } from '../recall/pastChat';
+import { useToasts } from '../ui/Toast';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { PastChatsTab } from './PastChatsTab';
 
-afterEach(() => { closePastChat(); });
+afterEach(() => { closePastChat(); useToasts.setState({ items: [] }); });
 const NOW = Date.now();
 const hit = (id: string, over: Partial<RecallHit> = {}): RecallHit => ({
   id, cli: 'claude', nativeId: `n-${id}`, title: `Chat ${id}`, folder: '/code/idx', startedAt: NOW - 3 * 86_400_000, updatedAt: NOW - 2 * 3_600_000, agent: false,
@@ -74,12 +75,29 @@ describe('Projects > Past chats (ticket 1165)', () => {
     const client = host([hit('1', { folder: '/code/other' })], { 'project.create': () => makeProject({ id: 'p9', name: 'other', kind: 'repo', path: '/code/other' }), 'outside.open': () => makeSession({ id: 's9', projectId: 'p9' }) });
     const { user, store } = renderWithIdx(<PastChatsTab />, { state: ready, client });
     const btn = await screen.findByTestId('past-chat-resume');
-    expect(btn).toHaveTextContent('Add project and resume');
+    // IDX-1555: the same word as every other chat; no "Add as project" button at row level.
+    expect(btn).toHaveTextContent(/^Resume$/);
+    expect(screen.queryByText('Add project and resume')).toBeNull();
+    expect(screen.queryByText(RECALL.page.addAsProject)).toBeNull();
     expect(client.calls.some((c) => c.method === 'project.create')).toBe(false);
     await user.click(btn);
     await waitFor(() => expect(client.calls.find((c) => c.method === 'outside.open')?.params).toMatchObject({ projectId: 'p9', cli: 'claude', nativeId: 'n-1' }));
     expect(client.calls.filter((c) => c.method === 'project.create').map((c) => c.params)).toEqual([{ path: '/code/other' }]);
     expect(store.getState().projects.p9).toBeDefined();
+    await waitFor(() => expect(useToasts.getState().items.map((t) => t.title)).toContain('Added other to Projects'));
+  });
+
+  it('IDX-1555: Undo on the toast removes the project the click added (IDX data only)', async () => {
+    const mk = () => host([hit('1', { folder: '/code/other' })], { 'project.create': () => makeProject({ id: 'p9', name: 'other', kind: 'repo', path: '/code/other' }), 'outside.open': () => makeSession({ id: 's9', projectId: 'p9' }),
+      'project.archive': () => makeProject({ id: 'p9' }), 'project.delete': () => undefined });
+    const client = mk();
+    const { user, store } = renderWithIdx(<PastChatsTab />, { state: ready, client });
+    await user.click(await screen.findByTestId('past-chat-resume'));
+    await waitFor(() => expect(useToasts.getState().items.some((t) => t.action?.label === RECALL.page.undo)).toBe(true));
+    useToasts.getState().items.find((t) => t.action?.label === RECALL.page.undo)!.action!.onClick();
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'project.delete')).toBe(true));
+    expect(client.calls.filter((c) => c.method === 'project.delete').map((c) => c.params)).toEqual([{ projectId: 'p9' }]);
+    await waitFor(() => expect(store.getState().projects.p9).toBeUndefined());
   });
 
   it('ticket 1405: a Codex chat resumes here too (IDX-1167 adopts Codex threads); Read and Copy resume command stay', async () => {
@@ -163,6 +181,41 @@ describe('Projects > Past chats (ticket 1165)', () => {
   });
 });
 
+describe('IDX-1555 repeats fold', () => {
+  afterEach(() => { localStorage.removeItem(RECALL.page.viewKey); });
+  it('chats in one folder with the same first message show as one row with a count that expands; a different one stays apart', async () => {
+    const same = (id: string) => hit(id, { title: `Worker ${id}`, snippet: 'Run the nightly audit' });
+    const chats = [same('1'), same('2'), same('3'), hit('4', { title: 'Other', snippet: 'Something else' }), same('5')];
+    const client = createFakeHost({ 'recall.status': () => status(), 'recall.recent': () => [], 'recall.folders': () => [{ folder: '/code/idx', count: 5, updatedAt: NOW, clis: ['claude'], chats }] } as never);
+    const { user } = renderWithIdx(<PastChatsTab />, { state: ready, client });
+    await screen.findAllByTestId('past-chat-row');
+    expect(screen.getAllByTestId('past-chat-row')).toHaveLength(3); // 1 (+2 folded), 4, 5 (not a neighbour of 1)
+    const toggle = screen.getByTestId('past-repeats-toggle');
+    expect(toggle).toHaveTextContent('2 more with the same first message');
+    expect(client.calls.filter((c) => c.method === 'recall.folders')).toHaveLength(1);
+    await user.click(toggle);
+    expect(screen.getAllByTestId('past-chat-row')).toHaveLength(5);
+    expect(client.calls.filter((c) => c.method.startsWith('recall.') && c.method !== 'recall.status').length).toBe(1);
+  });
+});
+
+describe('IDX-1555 a folder that is gone', () => {
+  afterEach(() => { localStorage.removeItem(RECALL.page.viewKey); });
+  it('dims Resume with the reason, never calls project.create, and Read still works', async () => {
+    const chats = [hit('3', { cli: 'gemini', title: 'Old work', folder: '/work/gone' })];
+    const client = createFakeHost({ 'recall.status': () => status(), 'recall.recent': () => [], 'recall.folders': () => [{ folder: '/work/gone', count: 1, updatedAt: NOW, clis: ['gemini'], chats, missing: true }] } as never);
+    const { user } = renderWithIdx(<PastChatsTab />, { state: ready, client });
+    const resume = await screen.findByTestId('past-chat-resume');
+    expect(resume).toBeDisabled();
+    await user.hover(resume.parentElement as HTMLElement);
+    expect(await screen.findByText(RECALL.page.folderMissingWhy('/work/gone'))).toBeInTheDocument();
+    await user.click(screen.getByTestId('past-chat-read'));
+    expect(usePastChat.getState().open?.id).toBe('3');
+    expect(client.calls.some((c) => c.method === 'project.create')).toBe(false);
+    expect(screen.queryByTestId('past-folder-menu')).toBeNull();
+  });
+});
+
 describe('ticket 1405 Past chats by folder (the default view)', () => {
   afterEach(() => { localStorage.removeItem(RECALL.page.viewKey); });
   const group = (folder: string, chats: RecallHit[], over: Partial<RecallFolder> = {}): RecallFolder => ({
@@ -187,10 +240,10 @@ describe('ticket 1405 Past chats by folder (the default view)', () => {
     expect(within(idx).getByTestId('past-folder-count')).toHaveTextContent('9 chats');
     expect(within(idx).getAllByTestId('past-chat-row')).toHaveLength(2);
     expect(within(idx).getByTestId('past-folder-project')).toHaveTextContent(RECALL.page.isProject);
-    expect(within(idx).queryByTestId('past-folder-add')).toBeNull();
     // A folder that is not a project offers Add as project; one with no recorded folder offers neither.
-    expect(within(folderOf('stenograph')).getByTestId('past-folder-add')).toHaveTextContent(RECALL.page.addAsProject);
-    expect(within(folderOf(RECALL.page.folderNone)).queryByTestId('past-folder-add')).toBeNull();
+    expect(within(folderOf('stenograph')).getByTestId('past-folder-menu')).toBeInTheDocument();
+    expect(within(folderOf(RECALL.page.folderNone)).queryByTestId('past-folder-menu')).toBeNull();
+    expect(within(idx).queryByTestId('past-folder-menu')).toBeNull();
     expect(within(folderOf(RECALL.page.folderNone)).queryByTestId('past-folder-project')).toBeNull();
   });
 
@@ -198,7 +251,8 @@ describe('ticket 1405 Past chats by folder (the default view)', () => {
     const client = fhost({ 'project.create': () => makeProject({ id: 'p7', name: 'stenograph', kind: 'repo', path: '/work/stenograph' }) });
     const { user, store } = renderWithIdx(<PastChatsTab />, { state: ready, client });
     await screen.findAllByTestId('past-folder');
-    await user.click(within(folderOf('stenograph')).getByTestId('past-folder-add'));
+    await user.click(within(folderOf('stenograph')).getByTestId('past-folder-menu'));
+    await user.click(await screen.findByRole('menuitem', { name: RECALL.page.addAsProject }));
     await waitFor(() => expect(store.getState().projects.p7).toBeDefined());
     expect(client.calls.filter((c) => c.method === 'project.create').map((c) => c.params)).toEqual([{ path: '/work/stenograph' }]);
     expect(client.calls.some((c) => c.method === 'outside.open')).toBe(false);

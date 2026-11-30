@@ -3,6 +3,8 @@ import type { Project, ProjectCard, ProjectCardsResult } from '@idx/protocol/sch
 import type { Db } from '../db/database.js';
 import { type CardFacts, type ChatFacts, composeCard, makeGitRunner, readCardFacts, type RunGit } from './project-cards.js';
 
+const trimSlash = (p: string): string => (p.length > 1 ? p.replace(/\/+$/, '') : p);
+
 interface CacheRow { project_id: string; path: string; facts: string; computed_at: number }
 
 export interface CardServiceDeps {
@@ -11,6 +13,11 @@ export interface CardServiceDeps {
   log: (msg: string, err?: unknown) => void;
   /** The projects a request may name (archived ones too); the default request is the non-archived ones. */
   projects: { list(opts?: { includeArchived?: boolean }): Project[] };
+  /**
+   * IDX-1555: chats the CLIs saved in a folder outside IDX (the Past chats index, one cached grouped read); null = not known (index off or still
+   * building). Only the newest time is used, so a folder worked in daily from a terminal is not Dormant. Never read a store from here.
+   */
+  outside?: (() => Array<{ folder: string; lastActivityAt: number }> | null) | undefined;
   /** Tests: a fake git. */
   runGit?: RunGit | undefined;
   /** Tests: read a folder without touching the disk. */
@@ -45,6 +52,7 @@ export class ProjectCardService {
     const projects = all.filter((p) => !p.quick && (want === null || want.has(p.id)));
     const cache = this.cached();
     const chat = this.chatFacts();
+    const outside = this.outsideLast();
     const cards: ProjectCard[] = [];
     for (const p of projects) {
       const row = cache.get(p.id);
@@ -53,7 +61,10 @@ export class ProjectCardService {
       const age = facts && row ? now - row.computed_at : Number.POSITIVE_INFINITY;
       const stale = facts === null || age >= PROJECT_CARDS.refreshMinMs || (params.refresh === true && age >= PROJECT_CARDS.forceMinMs);
       if (stale && !this.queue.has(p.id)) this.queue.set(p.id, p);
-      cards.push(composeCard(p, facts, chat.get(p.id) ?? { chats: 0, lastChatAt: null }, facts && row ? row.computed_at : null, now));
+      const own = chat.get(p.id) ?? { chats: 0, lastChatAt: null };
+      const out = outside.get(trimSlash(p.path));
+      const lastChatAt = out !== undefined && (own.lastChatAt === null || out > own.lastChatAt) ? out : own.lastChatAt;
+      cards.push(composeCard(p, facts, { chats: own.chats, lastChatAt }, facts && row ? row.computed_at : null, now));
     }
     if (!params.ids && !this.pruned) { this.pruned = true; this.prune(new Set(projects.map((p) => p.id))); }
     if (this.queue.size > 0) this.start();
@@ -71,6 +82,15 @@ export class ProjectCardService {
     try {
       return new Map((this.d.db.prepare('SELECT project_id, path, facts, computed_at FROM project_cards').all() as CacheRow[]).map((r) => [r.project_id, r]));
     } catch (err) { this.d.log('project cards: cache read failed', err); return new Map(); }
+  }
+
+  /** IDX-1555: folder (no trailing slash) to the newest time a CLI saved a chat there. One call per request; empty when unknown. */
+  private outsideLast(): Map<string, number> {
+    const out = new Map<string, number>();
+    try {
+      for (const f of this.d.outside?.() ?? []) { const k = trimSlash(f.folder); out.set(k, Math.max(out.get(k) ?? 0, f.lastActivityAt)); }
+    } catch (err) { this.d.log('project cards: outside activity failed', err); }
+    return out;
   }
 
   /** Chat numbers come from IDX's own database at every request (cheap, and always current). */

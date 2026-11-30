@@ -74,6 +74,7 @@ CREATE TABLE IF NOT EXISTS chats (id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQ
   started REAL NOT NULL DEFAULT 0, updated REAL NOT NULL DEFAULT 0, n INTEGER NOT NULL DEFAULT 0, agent INTEGER NOT NULL DEFAULT 0, group_key TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS chats_group ON chats(group_key);
 CREATE INDEX IF NOT EXISTS chats_native ON chats(native_id);
+CREATE INDEX IF NOT EXISTS chats_folder ON chats(folder);
 CREATE TABLE IF NOT EXISTS msg (id INTEGER PRIMARY KEY, chat INTEGER NOT NULL, seq INTEGER NOT NULL, role TEXT NOT NULL, ts REAL NOT NULL, text TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS msg_chat ON msg(chat, seq);
 CREATE VIRTUAL TABLE IF NOT EXISTS msg_fts USING fts5(text, content='msg', content_rowid='id', tokenize='porter unicode61');
@@ -590,6 +591,12 @@ export class RecallIndex {
       clis: (r.clis ?? '').split(',').filter((c): c is RecallCli => known.has(c)).sort((a, b) => RECALL_CLIS.indexOf(a) - RECALL_CLIS.indexOf(b)),
       chats: this.recent({ folder: r.folder, exact: true, limit: F.chatsEach, ...(p.cli ? { cli: p.cli } : {}), ...(p.ownOnly ? { ownOnly: true } : {}) }),
     }));
+  }
+
+  /** IDX-1555: chats and the newest time per folder, in one grouped read of this index (own chats only; no store is read). */
+  folderCounts(): Array<{ folder: string; chats: number; lastActivityAt: number }> {
+    const rows = this.db.prepare("SELECT folder, COUNT(*) AS chats, MAX(updated) AS last FROM chats WHERE n > 0 AND agent = 0 AND folder != '' GROUP BY folder").all() as Array<{ folder: string; chats: number; last: number }>;
+    return rows.map((r) => ({ folder: r.folder, chats: r.chats, lastActivityAt: r.last }));
   }
 
   /** IDX-1405: names the app account whose folder holds a chat file (set by the service; absent = no account folders). */

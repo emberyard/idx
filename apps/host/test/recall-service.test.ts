@@ -42,6 +42,16 @@ async function setup(store: Partial<HostSettings> = {}): Promise<{ svc: RecallSe
 
 const json = (t: { text: string }): Record<string, unknown> => JSON.parse(t.text) as Record<string, unknown>;
 
+describe('IDX-1555 folders say when they are gone', () => {
+  it('marks a folder that is not on disk as missing', async () => {
+    const { svc } = await setup();
+    const all = svc.folders({});
+    expect(all.length).toBeGreaterThan(0);
+    for (const f of all) expect(f.missing).toBe(f.folder ? true : undefined); // the fixture folders (/work/...) are not on this disk; '' = no folder recorded
+    svc.stop();
+  });
+});
+
 describe('IDX-920 past chats service', () => {
   it('status, search and the reader (held chat and project named)', async () => {
     const { svc } = await setup();
@@ -250,5 +260,21 @@ describe('IDX-1405 chats under the other Claude accounts', () => {
     expect(all.find((h) => h.nativeId === 'c-main')?.account).toBeUndefined();
     expect(all.find((h) => h.nativeId === 'c-tilde')?.account).toBe('Tilde account');
     svc.stop();
+  });
+});
+
+describe('IDX-1555 recall.counts', () => {
+  it('one grouped read of the index: chats and newest time per folder, own chats only, cached, and unknown while building or off', async () => {
+    const { svc } = await setup();
+    const c = svc.counts();
+    expect(c.known).toBe(true);
+    expect(c.folders.length).toBeGreaterThan(0);
+    for (const f of c.folders) { expect(f.chats).toBeGreaterThan(0); expect(f.folder).not.toBe(''); }
+    expect(c.folders.map((f) => f.folder).sort()).toEqual(svc.folders({ ownOnly: true }).map((f) => f.folder).filter(Boolean).sort());
+    expect(svc.counts()).toBe(c); // inside the cache window: the same answer, no second read
+    svc.stop();
+    const off = (await setup({ recallIndex: false })).svc;
+    expect(off.counts()).toEqual({ known: false, folders: [] });
+    off.stop();
   });
 });
