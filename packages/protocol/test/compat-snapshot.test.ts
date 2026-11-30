@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { PHONE_REMOTE, PROTOCOL_VERSION } from '../src/config.js';
-import { COMPAT_CONTRACT, compareVersions, isReleasedVersion, type Deprecation } from '../src/config-compat.js';
+import { COMPAT_CONTRACT, SKIPPED_VERSIONS, compareVersions, isReleasedVersion, type Deprecation } from '../src/config-compat.js';
 import { methods } from '../src/schemas/methods.js';
 import { events } from '../src/schemas/events.js';
 import { sample, samples, snapshotDiff, snapshotOf, snapshotProblems, stringMatching, validate, validateLenient, type JsonSchema, type ProtocolSnapshot } from '../src/compat-snapshot.js';
@@ -26,8 +26,13 @@ describe('IDX-746 P2 recorded snapshots', () => {
       for (const m of s.phoneMethods) expect(s.methods[m], `${s.version} ${m}`).toBeDefined();
       for (const e of s.phoneEvents) expect(s.events[e], `${s.version} ${e}`).toBeDefined();
     }
+    // IDX-1554: no gap, except the numbers that were never tagged (SKIPPED_VERSIONS): every other patch number has its file.
     const patches = list.map((s) => Number(s.version.split('.')[2]));
-    expect(patches).toEqual(patches.map((_, i) => patches[0]! + i));
+    const skipped = new Set(SKIPPED_VERSIONS.map((v) => Number(v.split('.')[2])));
+    const want: number[] = [];
+    for (let n = patches[0]!; n <= patches.at(-1)!; n++) if (!skipped.has(n)) want.push(n);
+    expect(patches).toEqual(want);
+    for (const v of SKIPPED_VERSIONS) expect(list.some((s) => s.version === v), `${v} is listed as skipped but has a file`).toBe(false);
     expect(list.length).toBeGreaterThanOrEqual(COMPAT_CONTRACT.window);
   });
   it('records no phone methods before the phone gateway (0.1.50) and the allow-list after it', () => {

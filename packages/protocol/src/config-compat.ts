@@ -172,6 +172,12 @@ export const ADDITIVE_OUTPUT_UNIONS: readonly { key: string; note: string }[] = 
  */
 export const UNPUBLISHED_VERSIONS = ['0.1.82'] as const;
 
+/**
+ * IDX-1554: version numbers that were never tagged or built, so no snapshot can exist for them. The stable line went from
+ * 0.1.88 (20 Nov 2026) straight to 0.1.94 (30 Nov 2026): 0.1.89 to 0.1.93 were planning numbers only.
+ */
+export const SKIPPED_VERSIONS = ['0.1.89', '0.1.90', '0.1.91', '0.1.92', '0.1.93'] as const;
+
 /** True when `version` was published. An unpublished tag is not a released phone and not a rollback target. */
 export const isReleasedVersion = (version: string): boolean => !(UNPUBLISHED_VERSIONS as readonly string[]).includes(version);
 
