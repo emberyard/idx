@@ -57,6 +57,7 @@ export class RecallService {
   private stopped = false;
   private lastUnreadable: PassResult['unreadable'] = [];
   /** Reads per calling chat in the current window (a loop of reads stops at `read.perTurn`). */
+  private readonly pokeFolders = new Set<string>();
   private readonly reads = new Map<string, { at: number; n: number }>();
 
   constructor(private readonly d: RecallDeps) {}
@@ -138,18 +139,36 @@ export class RecallService {
     const idx = this.index();
     if (!idx) return Promise.resolve(null);
     this.running = idx.pass(this.homes()).then((r) => { this.lastUnreadable = r.unreadable; return r; }, (err: unknown) => { this.d.log('past chats: a pass failed', err); return null; })
-      .finally(() => { this.running = null; if (this.pokeAgain) { this.pokeAgain = false; this.poke(); } });
+      .finally(() => this.afterRun());
     return this.running;
   }
 
-  /** New chat text was stored. Read only the new bytes, after a short quiet spell, so the index stays current. */
-  poke(): void {
+  /** IDX-1555: the light pass after a chat write (the newest known files and the written folder only; the full listing stays on the timer). */
+  private hotNow(): Promise<PassResult | null> {
+    if (this.running) return this.running;
+    const idx = this.index();
+    if (!idx) return Promise.resolve(null);
+    const folders = [...this.pokeFolders];
+    this.pokeFolders.clear();
+    this.running = idx.hot(this.homes(), folders).catch((err: unknown) => { this.d.log('past chats: a hot pass failed', err); return null; })
+      .finally(() => this.afterRun());
+    return this.running;
+  }
+
+  private afterRun(): void {
+    this.running = null;
+    if (this.pokeAgain && !this.stopped) { this.pokeAgain = false; this.poke(); }
+  }
+
+  /** New chat text was stored (in `folder`, when known). Read only what grew, after a short quiet spell, so the index stays current. */
+  poke(folder?: string): void {
     if (this.stopped || !this.enabled()) return;
+    if (folder) this.pokeFolders.add(folder);
     if (this.pokeTimer) clearTimeout(this.pokeTimer);
     this.pokeTimer = setTimeout(() => {
       this.pokeTimer = null;
       if (this.running) { this.pokeAgain = true; return; }
-      void this.passNow();
+      void this.hotNow();
     }, LIBRARY.pokeMs);
     this.pokeTimer.unref?.();
   }

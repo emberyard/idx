@@ -54,8 +54,10 @@ export const RECALL = {
     batchRows: 200,
     yieldMs: 2,
     maxWholeFileBytes: 32 << 20,
-    /** Files looked at per pass (newest first); more are picked up by the next pass. */
+    /** Files READ per full pass (real chats first, then newest first); the rest are read by the next pass. It never limits what is remembered: a file that still exists keeps its row. */
     maxFilesPerPass: 6000,
+    /** IDX-1555: a hot pass (after a chat write) looks again at this many of the newest known files, plus the written chat's own folder, and reads at most this many. */
+    hotFiles: 200,
     /** A directory with more entries than this is not walked (never a chat folder). */
     maxDirEntries: 20_000,
   },
