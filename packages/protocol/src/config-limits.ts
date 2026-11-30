@@ -8,24 +8,24 @@
  */
 export const LIMIT_VIEW = {
   /**
-   * THE one direction of every plan-limit figure in the desktop app and both phone apps: "left" (what remains). A bar still fills with
-   * what is USED; only the number beside it and its word follow this setting. Change it here and every surface follows.
+   * IDX-1549: a plan-limit bar FILLS with what is USED (left to right, like the context meter) and the words beside it give BOTH figures
+   * ("20% used · 80% left", `copy.figure`). Where room is tight (a chip, a one-line sentence) the words keep "80% left" (`copy.short`):
+   * what a person needs to decide. Change the words here and every surface follows.
    */
-  direction: 'left' as 'left' | 'used',
   /** A reset closer than this reads as a duration ("in 2 h 5 min"); further out it is a clock time with the day ("Fri 03:30"). */
   durationUnderMs: 3 * 60 * 60 * 1000,
   /** A reset further out than this also names the date ("Fri 4 Dec 03:30"): a weekday alone would be ambiguous. */
   dateAfterMs: 6 * 24 * 60 * 60 * 1000,
   /**
-   * THE one visual rule of a plan-limit bar (`limitBar` in limit-view.ts), the same on the desktop and both phone apps. The bar is a fuel
-   * gauge: its fill is what is LEFT, so it agrees with the words "N% left" (full = plenty, empty track = nothing left).
+   * THE one visual rule of a plan-limit bar (`limitBar` in limit-view.ts), the same on the desktop and both phone apps. The bar fills with
+   * what is USED, left to right (a progress bar, like the context meter); the words beside it say both ("20% used · 80% left").
    * - OK: more than `lowLeftPercent` left. Ink fill, ink figure, no state word.
    * - Low: `lowLeftPercent` or less left (the same line as `ACCOUNTS.usage.warnAtPercent`, 80 used; a test keeps them equal), or the
    *   agent's own warning. Amber fill and figure, one word (`copy.low`).
-   * - Reached: the agent's own verdict, or a reading of a full window (100 used, nothing left). Empty track with a red outline and a red
-   *   start mark (so it never reads as "no data"), the figure in red, then the reset. The figure is "Limit reached" only on the verdict;
-   *   a full reading with no verdict says "0% left" (a stored 100 can be a rounded 99.6 the agent still serves, IDX-364). Whether a chat
-   *   is blocked is still decided only by the verdict (`limitReached`).
+   * - Reached: the agent's own verdict, or a reading of a full window (100 used, nothing left). A full red fill with a red outline, the
+   *   figure in red, then the reset. The figure is "Limit reached" only on the verdict; a full reading with no verdict says "100% used ·
+   *   0% left" (a stored 100 can be a rounded 99.6 the agent still serves, IDX-364). Whether a chat is blocked is still decided only by
+   *   the verdict (`limitReached`).
    * - Not reported: no bar at all, the words.
    * Exactly one state word per row; the figure of a reached row is that word.
    */
@@ -54,17 +54,19 @@ export const LIMIT_VIEW = {
       groupFiveHour: (group: string): string => `${group} · 5-hour window`,
       groupWeek: (group: string): string => `${group} this week`,
     },
-    /** A share USED in the one direction (`direction`): "19% left" or "81% used". The word is always beside the number. */
-    figure: (usedPct: number): string => (LIMIT_VIEW.direction === 'left' ? `${Math.max(0, 100 - usedPct)}% left` : `${usedPct}% used`),
+    /** A share USED, beside a bar: both figures, "81% used · 19% left". The word is always beside the number. */
+    figure: (usedPct: number): string => `${usedPct}% used · ${Math.max(0, 100 - usedPct)}% left`,
+    /** Where room is tight (a chip, a sentence): what is left, "19% left". */
+    short: (usedPct: number): string => `${Math.max(0, 100 - usedPct)}% left`,
     reached: 'Limit reached',
     /** The one state word of a Low row (amber). A Reached row's figure is `reached`; an OK row has no word. */
     low: 'Running low',
     notReported: 'Not reported',
     /**
-     * The even-pace mark on a "left" bar: where the fill would end now if the window were used evenly. Fill short of the mark = used
-     * faster than even; past it = slower.
+     * The even-pace mark on a "used" bar: where the fill would end now if the window were used evenly. Fill past the mark = used
+     * faster than even; short of it = slower.
      */
-    paceMark: (leftAtPace: number): string => `Even pace mark: at an even pace about ${leftAtPace}% would be left by now. The fill short of this mark means faster than even.`,
+    paceMark: (usedAtPace: number): string => `Even pace mark: at an even pace about ${usedAtPace}% would be used by now. A fill past this mark means faster than even.`,
     resets: (when: string): string => `Resets ${when}`,
     resetsUnknown: 'Reset time not reported',
     inMinutes: (mins: number): string => `in ${Math.max(1, mins)} min`,

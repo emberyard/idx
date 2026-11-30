@@ -58,7 +58,7 @@ export function UsageMeter({ usage, className, asOf = false }: { usage: AccountU
     // the reset text says. Each row is `display: contents` and keeps its data attribute for tests.
     <div data-testid="usage-meter" className={cn('grid grid-cols-[var(--idx-size-meter-label)_minmax(var(--idx-size-meter-bar-min),1fr)_var(--idx-size-meter-pct)] items-center gap-x-2 gap-y-1 text-xs text-muted-foreground sm:grid-cols-[var(--idx-size-meter-label)_minmax(var(--idx-size-meter-bar-min),1fr)_var(--idx-size-meter-pct)_var(--idx-size-meter-reset)]', className)}>
       {plan.map((w) => {
-        // The one bar rule (fill = what is left; ink, amber when low, red when reached), one state word, then the reset.
+        // The one bar rule (fill = what is used; ink, amber when low, red when reached), one state word, then the reset.
         const bar = limitBar({ percent: w.percent, reached: limitReached(w, now), warning: w.status === 'allowed_warning' });
         const reset = resetText(w.resetsAt, now);
         const info = windowInfo(w.id, w.resetsAt);

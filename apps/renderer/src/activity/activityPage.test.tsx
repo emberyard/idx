@@ -101,10 +101,10 @@ describe('Activity page: limits (ticket 1165)', () => {
     const work = await waitFor(() => { const c = cards().find((x) => x.dataset.account === 'work'); if (!c) throw new Error('no card'); return c; });
     expect(within(work).getAllByTestId('activity-limit-percent')[0]).toHaveTextContent(/^Limit reached$/);
     expect(within(work).getAllByTestId('activity-limit-reached')[0]).toHaveTextContent(/^Resets .* · in 1h 0\dm$/);
-    // One state word per row: never "Near" beside "Limit reached"; the bar is an empty red track (nothing left).
+    // One state word per row: never "Near" beside "Limit reached"; the bar is a full red track (nothing left).
     expect(within(work).getAllByTestId('activity-limit-percent')[0]!.closest('[data-limit-row]')!.textContent).not.toMatch(/Near|Running low/);
     expect(within(work).getAllByTestId('activity-limit-meter')[0]).toHaveAttribute('data-state', 'reached');
-    expect(within(work).getAllByTestId('activity-limit-meter')[0]).toHaveAttribute('data-left', '0');
+    expect(within(work).getAllByTestId('activity-limit-meter')[0]).toHaveAttribute('data-used', '100');
     expect(within(work).getByRole('button', { name: 'Write the release note' })).toBeInTheDocument();
     // IDX-1183: no CLI reports paused chats; the card says "likely" and says why on hover.
     expect(within(work).getByTestId('activity-limit-paused')).toHaveAttribute('data-inferred');
@@ -113,8 +113,8 @@ describe('Activity page: limits (ticket 1165)', () => {
     const max = cards().find((x) => x.dataset.account === 'max')!;
     expect(max).toHaveTextContent('Running low');
     expect(within(max).getAllByTestId('activity-limit-percent')[0]).toHaveTextContent('9% left');
-    // The fill is what is LEFT (9%), the same direction as Details.
-    expect((within(max).getAllByTestId('activity-limit-meter')[0]!.querySelector('[data-limit-fill]') as HTMLElement).style.width).toBe('9%');
+    // The fill is what is USED (91%), the same direction as Details.
+    expect((within(max).getAllByTestId('activity-limit-meter')[0]!.querySelector('[data-limit-fill]') as HTMLElement).style.width).toBe('91%');
   });
   it('the reset line gives a local clock time and the countdown', async () => {
     renderWithIdx(<ActivityPage />, { client: host(), state });

@@ -44,7 +44,7 @@ function Line({ a, now, bar, icon }: { a: StripAccount; now: number; bar: boolea
       {icon ? <BrandIcon id={icon} size="icon-sm" /> : null}
       <Truncate text={a.label} className="max-w-[40%] shrink text-sidebar-foreground/90" />
       {bar ? <Bar w={w} /> : null}
-      {(() => { const b = windowBar(w); return <span data-state={b.state} className={cn('shrink-0 tabular-nums', limitTextTone(b.state))}>{b.figure}</span>; })()}
+      {(() => { const b = windowBar(w); return <span data-state={b.state} className={cn('shrink-0 tabular-nums', limitTextTone(b.state))}>{b.short}</span>; })()}
       {reset ? <span className="min-w-0 shrink truncate text-sidebar-subtle-foreground" data-testid="strip-reset">{reset}</span> : null}
       {usageIsStale(a.asOf, now) && a.asOf !== undefined ? <span data-testid="usage-as-of" className="min-w-0 truncate text-sidebar-subtle-foreground">{ACCOUNTS.copy.usageStaleAsOf(asOfText(a.asOf, now))}</span> : null}
     </span>
