@@ -26,6 +26,24 @@ describe('planLaunch', () => {
       { pauseChatForHandoff: async () => ({ providerSessionId: 'prov-9', cwd: '/real', profileId: 'work' }), claudeMcpConfig })
     expect(h.launchLine).toBe("command claude --resume prov-9 --mcp-config '/d/accounts/w/claude/idx-mcp.json'")
   })
+  it('IDX-1540: Code Mode: the variable is set only with the switch on, only for a new Claude start; a stored yes survives the switch going Off', async () => {
+    const v = 'CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=\'1\' command claude'
+    const on = { ...noHandoff, codeMode: () => true }
+    const off = { ...noHandoff, codeMode: () => false }
+    expect((await planLaunch({ ...base, launch: { type: 'claude' } }, on)).launchLine).toBe(v)
+    expect(await planLaunch({ ...base, launch: { type: 'claude' } }, on)).toMatchObject({ codeMode: true })
+    expect((await planLaunch({ ...base, launch: { type: 'claude' } }, off)).launchLine).toBe('command claude')
+    expect((await planLaunch({ ...base, launch: { type: 'claude' } }, noHandoff)).launchLine).toBe('command claude')
+    // A resume of a conversation that was not started in Code Mode never gets it, even with the switch on.
+    expect((await planLaunch({ ...base, launch: { type: 'claude', resumeId: 'abc-1' } }, on)).launchLine).toBe('command claude --resume abc-1')
+    // A tab that started in Code Mode keeps it on resume with the switch Off.
+    expect((await planLaunch({ ...base, launch: { type: 'claude', resumeId: 'abc-1', codeMode: true } }, off)).launchLine).toBe(`${v} --resume abc-1`)
+    // A chat handoff follows the target's flag only; other CLIs never get it.
+    const h = (t: object, d = off) => planLaunch({ ...base, launch: { type: 'claude-handoff', sessionId: 's1' } }, { ...d, pauseChatForHandoff: async () => ({ providerSessionId: 'prov-9', cwd: '/real', ...t }) })
+    expect((await h({ codeMode: true })).launchLine).toBe(`${v} --resume prov-9`)
+    expect((await h({}, on as never)).launchLine).toBe('command claude --resume prov-9')
+    expect((await h({ kind: 'grok', providerSessionId: 'g-1', codeMode: true })).launchLine).not.toContain('CODE_MODE')
+  })
   it('handoff pauses the chat driver first and resumes its provider session', async () => {
     const order: string[] = []
     const pauseChatForHandoff = vi.fn(async (sid: string) => { order.push(`pause:${sid}`); return { providerSessionId: 'prov-9', cwd: '/real', profileId: 'bedrock' } })

@@ -22,6 +22,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { hold, hostRpc, launch, log, rendererFor, results, sleep, stallWatch, step, until, openAllProjects, livePorts } from './lib.mjs';
 import { writeFileSync } from 'node:fs';
+import * as nav from './nav.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-annotate-'));
 mkdirSync(OUT, { recursive: true });
@@ -66,11 +67,8 @@ try {
     await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`);
     const M = await rendererFor(PORTS, first.id);
     await openAllProjects(M);
-    // The project in front is "This project" (`data-this-project-row`); the others are `data-project-row`.
-    await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row], [data-this-project-row]').length >= 1`), WAIT);
-    await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
-    await sleep(500);
-    await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /annotate chat/i.test(b.innerText))?.click()`);
+    // IDX-1433: the "This project" section is gone; open the chat through the store (nav.mjs).
+    await nav.chat(M, 'chat-an', { projectId: proj.id });
     await until('chat open', () => M.eval(`document.querySelectorAll('[data-web-link]').length >= 1`), WAIT);
     await M.eval(`window.__idxTest.prefs.getState().update({ linkMode: 'panel' })`);
     await M.eval(`document.querySelector('[data-web-link]').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))`);

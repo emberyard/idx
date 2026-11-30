@@ -1,4 +1,4 @@
-import { AGENT_CHOICE_LABEL, CLI_CHIP, type AgentChoice } from '#config';
+import { AGENT_CHOICE_LABEL, agentAccountName, type AgentChoice } from '#config';
 import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
 import { ChevronDown, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -98,7 +98,7 @@ function AgentRow({ profiles, models, pick, onPick, onRemove, canRemove }: {
     for (const a of g.accounts) {
       const accountModels = models[a.id] ?? [];
       const accountMenu = menuFor(a, accountModels);
-      entries.push({ kind: 'label', id: `h-${a.id}`, label: multi ? CLI_CHIP.label(g.name, a.label) : g.name });
+      entries.push({ kind: 'label', id: `h-${a.id}`, label: multi ? agentAccountName(g.name, a.label, ' \u00b7 ') : g.name });
       for (const r of rowsOf(a, accountMenu)) {
         entries.push({
           kind: 'item', id: `${pick.profileId}:${r.key}`, label: r.label,

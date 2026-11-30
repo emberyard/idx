@@ -158,10 +158,26 @@ function bashVerdict(raw: string, outer: WalkContext, depth: number): BypassVerd
     // IDX-916: `cd X` moves where the rest of the line's relative paths start (`cd .. && rm -rf proj2` deletes outside the project).
     const lead = stripPrefixes(seg.words);
     if ((lead[0] === 'cd' || lead[0] === 'pushd') && seg.redirects.length === 0) { ctx = { ...ctx, base: cdTarget(lead[1], ctx) }; continue; }
-    for (const f of heredocFiles) written.set(plainPath(subst(f.target, vars)), f.body); // IDX-1411: re-expanded as the line sets variables
+    // IDX-1411 / IDX-1420: a here-doc's body becomes what its file holds at the step that writes it (the cat or tee step), in line order, with
+    // the target expanded as the line has set variables by then. A step before it, or a later `echo … > f`, sees what f holds at that point.
+    const prog = base(lead[0] ?? '');
+    if (prog === 'cat' || prog === 'tee') {
+      const outs = (prog === 'tee' ? positionals(lead.slice(1)) : seg.redirects).map(plainPath);
+      for (const f of heredocFiles) {
+        if (f.used || f.prog !== prog) continue;
+        const target = plainPath(subst(f.target, vars));
+        if (outs.includes(target)) { written.set(target, f.body); f.used = true; }
+      }
+    }
     // IDX-916: a script this line wrote a moment ago (`echo 'rm -rf ~/x' > /tmp/a.sh; bash /tmp/a.sh`) is read as the command it holds.
     const script = ranWritten(seg, written);
-    if (script !== null) { const v = bashVerdict(script, ctx, depth + 1); if (stopAt(v, ctx)) return v; }
+    if (script !== null) {
+      const v = bashVerdict(script.text, ctx, depth + 1);
+      if (stopAt(v, ctx)) return v;
+      // IDX-1420: a script run by python / node / perl / ruby (or a `#!` line naming one) is code for it, judged like `python3 -c`.
+      const code = script.runner ? inlineCodeVerdict(script.runner, ['-c', script.text], ctx) : null;
+      if (code && stopAt(code, ctx)) return code;
+    }
     noteWritten(seg, written);
     const ran = ranDownload(seg, downloads);
     if (ran) { const r = held('pipe-to-shell', 'runs a downloaded script', `Runs a script just downloaded: ${ran}`, { ruleId: 'pipe-to-shell', level: 'serious' }); if (stopAt(r, ctx)) return r; }
@@ -272,33 +288,38 @@ function noteWritten(seg: Segment, written: Map<string, string>): void {
  * an `echo '…' > f` script. Returns the (unexpanded) target and body pairs; the caller expands variables in the target as the line is walked.
  * A body fed to a shell or a pipe is already a step of the line. (`cat > f <<< "text"` needs nothing: here-string text is never stripped.)
  */
-function heredocWrites(cmd: string): { target: string; body: string }[] {
-  const out: { target: string; body: string }[] = [];
+function heredocWrites(cmd: string): { prog: 'cat' | 'tee'; target: string; body: string; used?: boolean }[] {
+  const out: { prog: 'cat' | 'tee'; target: string; body: string; used?: boolean }[] = [];
   for (const h of heredocs(cmd)) {
     if (!h.closed || /(?<!\|)\|(?!\|)/.test(h.head.slice(h.head.indexOf('<<')))) continue;
     const head = h.head.replace(/<<-?\s*['"]?[A-Za-z_][A-Za-z0-9_]*['"]?/, '');
     for (const seg of splitCommand(head).segments) {
       const w = stripPrefixes(seg.words);
       const prog = base(w[0] ?? '');
-      if (prog === 'tee') for (const t of positionals(w.slice(1))) out.push({ target: t, body: h.body });
+      if (prog === 'tee') for (const t of positionals(w.slice(1))) out.push({ prog: 'tee', target: t, body: h.body });
       // Only stdout (`>`, `>>`, `1>`, `&>`) is where cat writes; `2> log` and `< in` are not its output file.
-      if (prog === 'cat') for (const piece of head.split(/&&|\|\||[;&|(\n]/).filter((x) => /^\s*(?:[A-Za-z_]\w*=\S*\s+)*cat\b/.test(x))) for (const m of piece.matchAll(/(?:^|\s)(?:1|&)?>>?\s*("[^"]*"|'[^']*'|[^\s;&|<>]+)/g)) out.push({ target: m[1]!.replace(/^(["'])(.*)\1$/, '$2'), body: h.body });
+      if (prog === 'cat') for (const piece of head.split(/&&|\|\||[;&|(\n]/).filter((x) => /^\s*(?:[A-Za-z_]\w*=\S*\s+)*cat\b/.test(x))) for (const m of piece.matchAll(/(?:^|\s)(?:1|&)?>>?\s*("[^"]*"|'[^']*'|[^\s;&|<>]+)/g)) out.push({ prog: 'cat', target: m[1]!.replace(/^(["'])(.*)\1$/, '$2'), body: h.body });
     }
   }
   return out.filter((r) => r.target !== '/dev/null' && r.target !== '-');
 }
 
 /** IDX-916: the text of a file this line wrote, when this step runs it (`bash f`, `sh f`, `./f`, `source f`); null otherwise. */
-function ranWritten(seg: Segment, written: ReadonlyMap<string, string>): string | null {
+function ranWritten(seg: Segment, written: ReadonlyMap<string, string>): { text: string; runner: string | null } | null {
   if (written.size === 0) return null;
   const w = stripPrefixes(seg.words);
   if (w.length === 0) return null;
   const direct = written.get(plainPath(w[0]!));
-  if (direct !== undefined) return direct;
-  if (!SCRIPT_RUNNERS.includes(base(w[0]!))) return null;
+  // IDX-1420: `./f` runs what its `#!` line names.
+  if (direct !== undefined) return { text: direct, runner: (/^#!([^\n]*)/.exec(direct)?.[1] ?? '').split(/[\s/]+/).find((x) => CODE_RUNNER.test(x)) ?? null };
+  const prog = base(w[0]!);
+  if (!SCRIPT_RUNNERS.includes(prog)) return null;
   const file = positionals(w.slice(1))[0];
-  return file === undefined ? null : (written.get(plainPath(file)) ?? null);
+  const text = file === undefined ? undefined : written.get(plainPath(file));
+  return text === undefined ? null : { text, runner: CODE_RUNNER.test(prog) ? prog : null };
 }
+/** IDX-1420: runners whose script is code for them, not shell steps. */
+const CODE_RUNNER = /^(?:python[\d.]*|node|perl|ruby|deno|bun)$/;
 
 /** A shell or an interpreter that runs code it reads on stdin. */
 const RUNS_STDIN = /^((ba|z|da|k)?sh|fish|python[\d.]*|node|perl|ruby|php|osascript)$/;

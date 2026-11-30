@@ -144,7 +144,7 @@ describe('ticket 76 sidebar windows', () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: { ...ready, ...s, activeProjectId: 'p1', windowProjectIds: ['p1', 'p400', ...Array.from({ length: 20 }, (_, i) => `p${i + 2}`)] } });
     expect(within(screen.getByRole('list', { name: 'Pinned projects' })).getAllByRole('listitem').map((li) => li.getAttribute('data-project-row'))).toEqual(['p400']);
     expect(within(screen.getByRole('list', { name: 'Open projects' })).getAllByRole('listitem')).toHaveLength(21); // design v5: the project in front is a row too; the other 479 are one Projects page away
-    await user.click(screen.getByTestId('projects-head'));
+    await user.click(screen.getByTestId('nav-projects'));
     expect(store.getState()).toMatchObject({ activeProjectId: null, view: 'projects', paletteOpen: false });
     expect(screen.queryByRole('dialog')).toBeNull();
   });

@@ -1,9 +1,6 @@
 import { PhoneSettings } from '../PhoneSettings';
 
-/**
- * Phone (ticket 1165): Phone access (pairing merged in) · Paired phones · New chats · Advanced ▸ Tailscale setup. The per-phone alert rows still sit under
- * each paired phone (they move to Notifications with lane L1; their component is untouched).
- */
+/** Phone: the one home for devices (paired devices, Add a device, how devices reach this Mac), then the phone settings in one fold. */
 export function Phone() {
   return <PhoneSettings />;
 }

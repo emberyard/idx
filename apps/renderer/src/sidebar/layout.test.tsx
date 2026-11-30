@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
+import { DEFAULT_NAV } from '../store/nav';
 import { DEFAULT_PREFS, sanitizePrefs, usePrefs } from '../theme/prefs';
 import { SettingsView } from '../settings/SettingsView';
 import { Sidebar } from './Sidebar';
@@ -17,6 +20,28 @@ const state = { recentLoad: { status: 'ready' as const, error: null }, projects,
 const sections = () => [...document.querySelectorAll('[data-sidebar-section]')].map((e) => e.getAttribute('data-sidebar-section'));
 
 beforeEach(() => { localStorage.clear(); usePrefs.setState({ ...DEFAULT_PREFS }); });
+
+describe('sidebar highlights: one calm language', () => {
+  it('the chat in front is the kit selected fill, never an outline; an empty project line is a quiet secondary line', () => {
+    const empty = { p3: makeProject({ id: 'p3', name: 'empty', kind: 'repo', path: '/code/empty' }) };
+    const quick = { q1: makeProject({ id: 'q1', name: 'chat-q1', kind: 'sandbox' }) };
+    const st = { ...state, projects: { ...projects, ...empty, ...quick }, windowProjectIds: ['p1', 'p2', 'p3'], activeProjectId: 'q1',
+      sessions: { ...sessions, q: makeSession({ id: 'q', projectId: 'q1', title: 'Quick one', createdAt: now, lastEventAt: now }) } };
+    renderWithIdx(<Sidebar />, { state: { ...st, nav: { ...DEFAULT_NAV, expanded: ['p1', 'p3'] } } });
+    for (const el of document.querySelectorAll('nav [data-chat-row] > button')) {
+      expect(el.className).not.toMatch(/inset-ring|outline-|\bborder\b/);
+      expect(el.className).not.toContain('bg-card');
+    }
+    const front = document.querySelector('[data-quick-chat] > button, [data-chat-row="q"] > button') as HTMLElement | null;
+    if (front) expect(front).toHaveAttribute('data-selected', 'true');
+    const line = document.querySelector('[data-new-chat-in="p3"]') as HTMLElement;
+    expect(line.className).toContain('[&_[data-row-title]]:text-sidebar-subtle-foreground');
+  });
+
+  it('no sidebar source draws an outline or an inset ring around a row', () => {
+    for (const f of ['SessionRow.tsx', 'ChatsList.tsx', 'ProjectRow.tsx']) expect(readFileSync(join(__dirname, f), 'utf8')).not.toContain('inset-ring');
+  });
+});
 
 describe('sidebar layout (ticket 617)', () => {
   it('row details are off by default and their words are in the row hover text', () => {
@@ -51,12 +76,17 @@ describe('sidebar layout (ticket 617)', () => {
     expect(store.getState().nav.expanded).not.toContain('p1');
   });
 
-  it('a mouse click on a section header never leaves a focus ring mark; a key press clears the pointer mark', () => {
+  it('the focus ring in the sidebar is for the keyboard only: it needs the keyboard mark on the page (Tab or a list key), a pointer press clears it', () => {
     renderWithIdx(<Sidebar />, { state });
+    const root = document.documentElement;
     const b = document.querySelector('[data-section-head="projects-head"] button') as HTMLElement;
     fireEvent.pointerDown(b);
-    expect(b).toHaveAttribute('data-pointer');
+    expect(root).not.toHaveAttribute('data-focus-kbd');
     fireEvent.keyDown(b, { key: 'ArrowDown' });
-    expect(b).not.toHaveAttribute('data-pointer');
+    expect(root).toHaveAttribute('data-focus-kbd');
+    fireEvent.pointerDown(b);
+    expect(root).not.toHaveAttribute('data-focus-kbd');
+    expect(readFileSync(join(__dirname, '..', 'styles.css'), 'utf8')).toContain("html:not([data-focus-kbd]) nav[aria-label='Sidebar'] :focus-visible { outline: none; }");
   });
+
 });

@@ -25,6 +25,9 @@ function seed(): Db {
   s.run('c', P1, 'Old websocket work', NOW - 20 * DAY_MS, 0, 'websocket reconnect logic again'); // outside 14 days
   s.run('d', P2, 'Other project websocket reconnect', NOW - DAY_MS, 0, 'websocket reconnect elsewhere');
   s.run('e', P1, 'Archived websocket reconnect', NOW - DAY_MS, 1, 'websocket reconnect');
+  // Chat a's ticket label (from its git branch). Chat b names a ticket only in its title and first prompt text: that is not a label.
+  db.prepare("UPDATE sessions SET labels = '{\"ticket\":\"IDX-702\"}' WHERE id = 'a'").run();
+  s.run('f', P1, 'IDX-702 notes', NOW - DAY_MS, 0, 'IDX-702 pasted into the first prompt');
   return db;
 }
 
@@ -50,7 +53,7 @@ describe('recap', () => {
     add(db, 'a', 'assistant', [{ type: 'text', text: 'Opened https://github.com/emberyard/idx/pull/470' }, { type: 'tool_use', id: 'tm', name: 'Bash', input: { command: 'gh pr merge 470 --squash --delete-branch' } }], 18);
     add(db, 'a', 'user', [{ type: 'tool_result', id: 'tm', output: '', isError: false }], 19);
     add(db, 'a', 'assistant', text('Merged and the branch is gone.'), 20);
-    const r = new ChatRecapReader(db).recap({ id: 'a', kind: 'claude', title: 'Labels for chats' }, '/x/a.jsonl');
+    const r = new ChatRecapReader(db).recap({ id: 'a', kind: 'claude', labels: { ticket: 'IDX-702' } }, '/x/a.jsonl');
     expect(ChatRecap.parse(r)).toEqual(r);
     expect(r.firstAsks[0]).toBe('Start IDX-702 labels');
     expect(r.lastAsks.at(-1)).toBe('now open the PR');
@@ -71,11 +74,14 @@ describe('recap', () => {
     add(db, 'b', 'user', [{ type: 'tool_result', id: 'x1', output: '', isError: false }, { type: 'tool_result', id: 'x2', output: 'not mergeable', isError: true }], 4);
     add(db, 'b', 'assistant', text('see https://github.com/o/r/pull/5'), 5);
     const reader = new ChatRecapReader(db);
-    const r = reader.recap({ id: 'b', kind: 'claude', title: 't' }, null);
+    const r = reader.recap({ id: 'b', kind: 'claude' }, null);
     expect(r.contextTokens).toBeNull();
     expect(r.pr).toEqual({ url: 'https://github.com/o/r/pull/5', number: 5, merged: false });
     expect(r.ticket).toBeNull();
     expect(r.files.count).toBe(0);
+    // IDX-1530: a key in the asks or the title is not the chat's ticket; only its stored label is.
+    add(db, 'b', 'user', text('Start IDX-9999 now'), 6);
+    expect(reader.recap({ id: 'b', kind: 'claude' }, null).ticket).toBeNull();
     expect(reader.mergedChats()).toEqual([]);
   });
 
@@ -96,10 +102,25 @@ describe('suggest', () => {
     const reader = new ChatRecapReader(db);
     const hits = reader.suggest({ text: 'continue IDX-702 and the websocket reconnect', projectId: P1 }, { now: NOW, ftsReady: false });
     hits.forEach((h) => ChatSuggestion.parse(h));
-    expect(hits.map((h) => [h.sessionId, h.tier])).toEqual([['a', 'ticket'], ['b', 'words']]);
+    expect(hits.map((h) => [h.sessionId, h.tier])).toEqual([['a', 'ticket'], ['b', 'words']]); // f names the key in its title and prompt only: no label, no ticket match
     expect(hits[1]!.matched).toEqual(['websocket', 'reconnect']);
     // No project: every project's chats.
     expect(reader.suggest({ text: 'websocket reconnect', projectId: null }, { now: NOW, ftsReady: false }).map((h) => h.sessionId).sort()).toEqual(['b', 'd']);
+  });
+
+  it('IDX-1530: a ticket suggestion needs the same stored label on the chat; a key in its title, preview or text is not enough', () => {
+    const db = seed();
+    const idx = new ChatSearchIndex(db);
+    add(db, 'f', 'user', text('please look at IDX-702 again'), NOW - DAY_MS);
+    idx.fillAll();
+    const reader = new ChatRecapReader(db);
+    const only = (text_: string) => reader.suggest({ text: text_, projectId: P1 }, { now: NOW, ftsReady: idx.ready() }).filter((h) => h.tier === 'ticket').map((h) => h.sessionId);
+    expect(only('continue IDX-702')).toEqual(['a']);
+    expect(only('continue idx-702')).toEqual([]); // the typed key is read as typed text (upper case); a lower-case word is not a key
+    db.prepare("UPDATE sessions SET labels = '{\"ticket\":\"idx-702\"}' WHERE id = 'f'").run();
+    expect(only('continue IDX-702').sort()).toEqual(['a', 'f']);
+    db.prepare("UPDATE sessions SET labels = 'not json' WHERE id = 'f'").run();
+    expect(only('continue IDX-702')).toEqual(['a']);
   });
 
   it('one shared word is not enough; a single typed word suggests nothing', () => {

@@ -72,7 +72,8 @@ const chipEnabled = (M, kind) => M.eval(`(() => { const b = document.querySelect
 async function pick(M, kind, re) {
   await M.eval(`document.querySelector('[data-picker=${kind === 'profile' ? 'model' : kind}]').click()`);
   const account = kind === 'profile' ? { id: re.id, agent: re.provider } : null;
-  const ok = await until(`${kind} menu row ${account ? re.label : re}`, () => M.eval(`(${pickInTray})(${JSON.stringify(account ? null : re)}, ${JSON.stringify(account)})`), 6000);
+  // IDX-1433: the tray lists "Recent" models first; a row that is not recent (the Default model) shows after "All models", so open that list when the row is not there yet.
+  const ok = await until(`${kind} menu row ${account ? re.label : re}`, async () => (await M.eval(`(${pickInTray})(${JSON.stringify(account ? null : re)}, ${JSON.stringify(account)})`)) || (await M.eval(`(() => { document.querySelector('[data-model-tray] [data-switch-all]')?.click(); return false; })()`)), 6000);
   await sleep(250);
   return ok;
 }
@@ -202,7 +203,8 @@ try {
   const s2b = await until('session without a model', async () => (await allSessions()).find((s) => ![s1.id, s2.id].includes(s.id) && s.kind === 'gemini'), 15000);
   await sleep(800);
   const startedChip = await chip(M, 'model');
-  check('draft switched to Gemini shows Default model, started chat shows Default model (never Auto, "Fake Large" or a raw alias)', /^Model: Default model$/.test(draftChip ?? '') && startedChip === 'Model: Default model' && !/Auto/.test(draftChip ?? '') && !/Auto/.test(startedChip ?? ''), { draftChip, startedChip, model: s2b.model });
+  // IDX-1433: each CLI remembers its own last model (IDX-468..475): Gemini was last picked on "Gemini 4 Neon" (section 5), so the draft starts there; the intent (ticket 176) is that Claude's "Fake Large" never leaks across.
+  check('draft switched to Gemini shows Gemini\'s own remembered model, started chat shows the same (never Auto, Claude\'s "Fake Large" or a raw alias)', draftChip === 'Model: Gemini 4 Neon' && startedChip === 'Model: Gemini 4 Neon' && s2b.model === 'gemini-4-neon' && !/Auto/.test(draftChip ?? '') && !/Auto/.test(startedChip ?? ''), { draftChip, startedChip, model: s2b.model });
   const fixedCli = await M.eval(`(() => { const chip = document.querySelector('[data-picker=profile]'); const mark = document.querySelector('[data-cli-mark]'); return { chip: chip ? chip.getAttribute('aria-label') : null, mark: mark ? (mark.getAttribute('aria-label') || mark.textContent || '') : '' }; })()`);
   check('started chat: the CLI is fixed (no composer CLI chip; the header names Gemini), model and mode chips stay editable', fixedCli.chip === null && /Gemini/.test(fixedCli.mark) && (await chipEnabled(M, 'model')) && (await chipEnabled(M, 'mode')), fixedCli);
 
@@ -231,10 +233,11 @@ try {
   await until('auto chat open', async () => /hello auto/i.test(await M.eval('document.body.innerText')), 8000);
   check('footer: no token line under the answer; the stored turn still has in and out', (await M.eval(`document.querySelectorAll('[data-testid=answer-usage]').length === 0`)) && (usage2?.inputTokens ?? 0) > 0 && (usage2?.outputTokens ?? 0) > 0, { in: usage2?.inputTokens, out: usage2?.outputTokens });
   await M.eval(`document.querySelector('[data-picker=model]').click()`); // IDX-230 (#123): the header chip is gone; "Used in this chat" is the end of the composer's Model menu
-  const summary = await until('models summary', () => M.eval(`(() => { const m = document.querySelector('[role=menu]'); return m ? m.innerText.replace(/\\s+/g, ' ') : null; })()`), 4000);
-  check('Model menu lists the models used in this chat with replies, time and tokens', /Used in this chat/i.test(summary) && /fake-gemini-flash · 1 reply/i.test(summary), summary);
+  // IDX-1433: the one model picker (a tray, `[data-model-tray]`) lists the models used in the chat in its `[data-used-models]` block (IDX-1388) once the list is expanded (All models), not a [role=menu].
+  const summary = await until('models summary', () => M.eval(`(() => { document.querySelector('[data-model-tray] [data-switch-all]')?.click(); const m = document.querySelector('[data-model-tray] [data-used-models]'); return m ? m.innerText.replace(/\\s+/g, ' ') : null; })()`), 4000);
+  check('Model menu lists the models used in this chat with replies, time and tokens', /fake-gemini-flash · 1 reply/i.test(summary), summary);
   await M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await M.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); // IDX-311: a real Esc key (the menu listens for keys on itself), as a person would press it
-  await until('model menu closed', () => M.eval(`!document.querySelector('[role=menu]')`), 4000);
+  await until('model menu closed', () => M.eval(`!document.querySelector('[data-model-tray]')`), 4000);
   await sleep(300);
   const switched = () => M.eval(`(document.body.innerText.match(/Model changed to /g) || []).length`);
   await pick(M, 'model', 'fake-gemini-pro'); await pick(M, 'model', 'fake-gemini-flash'); await pick(M, 'model', '^Default model'); // ends where it began

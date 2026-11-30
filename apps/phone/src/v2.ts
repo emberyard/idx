@@ -1,5 +1,8 @@
 import { create } from 'zustand';
-import { ACCOUNTS, PHONE_REMOTE, UNITS, usagePercent } from '@idx/protocol/config';
+import { PHONE_REMOTE } from '@idx/protocol/config';
+import { LIMIT_VIEW } from '@idx/protocol/config-limits';
+import { limitPercentText, limitView, type LimitBar } from '@idx/protocol/limit-view';
+import { phoneBar } from '@idx/phone-core';
 import { PHONE_COMPAT, legacyFeatures } from '@idx/protocol/config-compat';
 import { phoneLabFromSnapshot } from '@idx/protocol/config-phone-v2';
 import type { AccountUsage, ChatResult, ModelInfo, Profile } from '@idx/protocol/schemas';
@@ -82,47 +85,50 @@ export async function loadModels(conn: Connection, profileId: string): Promise<v
 
 // ---- Usage ---------------------------------------------------------------------------------------------------------------------
 
-export interface UsageMeter { id: string; label: string; percent: number; resetsAt: number | undefined; reached: boolean; warn: boolean }
+export interface UsageMeter {
+  id: string;
+  /** The desktop's name for the window ("This week", "5-hour window"). */
+  label: string;
+  /** Share used, whole points (only windows with a figure become meters). */
+  percent: number;
+  resetsAt: number | undefined;
+  /** "Resets in 45 min" / "Resets Fri 03:30" (the desktop's one form); undefined when unknown or past. */
+  reset: string | undefined;
+  /** "as of 12 min ago" when the figure is older than the desktop's staleness line. */
+  age: string | undefined;
+  /** A standing `rejected` verdict (never a percentage alone). */
+  reached: boolean;
+  warn: boolean;
+  /** IDX-1534: the one bar rule (fill = share left, state, figure, word). */
+  bar: LimitBar;
+}
 export interface UsageRow { profile: Profile; kind: 'meters' | 'unknown' | 'billed'; meters: UsageMeter[]; asOf: number | undefined }
 
-const infoOnly = new Set<string>(ACCOUNTS.usage.infoOnly);
-const windowLabel = (id: string): string => ACCOUNTS.usage.windows.find((w) => w.id === id)?.label ?? id.replace(/_/g, ' ');
-
 /**
- * One row per account the phone can name. A window shows only when the CLI reported a percent and its reset is still ahead (the
- * desktop's `usageGlance` rule); an account with nothing reported is "Unknown", never 0%; a key-billed account is listed apart.
+ * One row per account the phone can name, through the desktop's one limit view (IDX-1523, IDX-1529): its names, its "reached" rule (a
+ * standing rejected verdict, never 100% alone), its hidden windows, its reset form and each figure's own age. A window past its reset
+ * shows nothing; an account with nothing reported is "Unknown", never 0%; a key-billed account is listed apart.
  */
 export function usageRows(profiles: readonly Profile[], usage: readonly AccountUsage[], now: number): UsageRow[] {
   const byId = new Map(usage.map((u) => [u.accountId, u]));
-  return profiles.filter((p) => !String(p.kind ?? '').startsWith('antigravity')).map((p): UsageRow => {
+  // IDX-1529: an agent switched off or not on this Mac (IDX-1384, IDX-1387) is left out, as on every other phone list.
+  return profiles.filter((p) => !String(p.kind ?? '').startsWith('antigravity') && p.available !== false).map((p): UsageRow => {
     if (p.metered) return { profile: p, kind: 'billed', meters: [], asOf: undefined };
     const u = byId.get(p.id);
-    const meters = (u?.windows ?? [])
-      .filter((w) => w.percent !== undefined && (w.resetsAt === undefined || w.resetsAt > now) && !infoOnly.has(w.id))
-      .map((w): UsageMeter => {
-        const percent = Math.min(ACCOUNTS.usage.percent, usagePercent(w.percent ?? 0, 'points') ?? 0);
-        return { id: w.id, label: windowLabel(w.id), percent, resetsAt: w.resetsAt, reached: w.status === 'rejected' && w.covered !== true, warn: percent >= ACCOUNTS.usage.warnAtPercent };
-      })
-      .sort((a, b) => b.percent - a.percent);
+    const view = limitView(u, now);
+    const meters = view.windows.filter((w) => w.used !== undefined).map((w): UsageMeter => ({
+      id: w.id, label: w.name, percent: w.used!, resetsAt: w.resetsAt, reset: w.reset ? LIMIT_VIEW.copy.resets(w.reset) : undefined,
+      age: w.age, reached: w.reached, warn: w.state === 'near', bar: phoneBar(w),
+    })).sort((a, b) => b.percent - a.percent);
     return { profile: p, kind: meters.length > 0 ? 'meters' : 'unknown', meters, asOf: u?.updatedAt };
   });
-}
-
-/** "2 h 10 min", "45 min", "3 days": the time left until a reset. */
-export function untilText(at: number, now: number): string | null {
-  if (at <= now) return null;
-  const min = Math.max(1, Math.round((at - now) / UNITS.minuteMs));
-  if (min < 60) return `${min} min`;
-  if (min < 24 * 60) { const h = Math.floor(min / 60); const m = min % 60; return m === 0 ? `${h} h` : `${h} h ${m} min`; }
-  const d = Math.round(min / (24 * 60));
-  return `${d} day${d === 1 ? '' : 's'}`;
 }
 
 /** The one-line glance on the phone's Home: the fullest window across accounts, or null when nothing was reported. */
 export function usageGlanceLine(rows: readonly UsageRow[]): string | null {
   let best: { name: string; m: UsageMeter } | null = null;
   for (const r of rows) for (const m of r.meters) if (!best || m.percent > best.m.percent) best = { name: r.profile.label, m };
-  return best ? V.usage.glance(`${best.name} · ${best.m.label}`, best.m.percent) : null;
+  return best ? V.usage.glance(`${best.name} · ${best.m.label}`, limitPercentText(best.m.percent)) : null;
 }
 
 // ---- Result --------------------------------------------------------------------------------------------------------------------

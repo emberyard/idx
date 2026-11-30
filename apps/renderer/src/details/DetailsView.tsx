@@ -1,4 +1,5 @@
 import { APP_MEMORY, BACKGROUND_WORK, BROWSER_LOAD, CHAT_MEMORY, CLI_FEATURES, CLI_LOADED, CONTEXT_CHANGES, CONTEXT_INTEL, DETAILS, HEALTH, keysFor, LIST_CAPS, PANEL_EMPTY, shortcutInfo } from '#config';
+import { useMemoryShown } from './memoryShown';
 import { Bot, BookOpen, Copy, Ellipsis, FileCode, FileImage, FileJson, FileSpreadsheet, FileText, FileType, History, Layers, type LucideIcon, PanelRight, Radio, Square, SquareTerminal } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { ChatLinksProvider } from '../chat/ChatLinks';
@@ -267,7 +268,9 @@ export function DetailsView({ projectId }: { projectId: string }) {
   // ticket 460 A2: the chat memory record view replaces the body the same way, behind Labs ▸ Chat memory record.
   const memoryLab = useLab(CHAT_MEMORY.labId);
   const memoryOn = memoryLab.allows({ projectId });
-  const [memoryFor, setMemoryFor] = useState<string | null>(null);
+  // Kept in a small store, not here: the chat menu opens it too (a plain chat has nothing opened in Details to keep the pane up).
+  const memoryFor = useMemoryShown((s) => s.chat);
+  const setMemoryFor = useMemoryShown.getState().set;
   const showMemory = memoryOn && chat !== null && memoryFor === chat && !showLoaded;
   // Ticket 757 slice 3: Details ▸ Layers, behind Labs ▸ Context layers. Read only, project scope.
   const layersOn = useLab(CONTEXT_INTEL.labId).allows({ projectId });

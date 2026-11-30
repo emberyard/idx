@@ -90,9 +90,9 @@ describe('IDX-62 activity mapping — compaction, retries, limits', () => {
     expect(notices(run([ev]))[0]!.part).toMatchObject({ limitStatus: 'allowed_warning', tone: 'warning', title: 'Over your weekly limit · extra usage is covering it' });
   });
 
-  it('reads a warning\'s utilization from its window in unifiedWindows', () => {
+  it('a warning row never freezes a percent: the live figure lives in the account usage, not in a kept row', () => {
     const ev = { type: 'rate_limit_event', rate_limit_info: { status: 'allowed_warning', resetsAt: 1791844800, rateLimitType: 'five_hour', unifiedWindows: { five_hour: { utilization: 0.83, resetsAt: 1791844800 } } }, uuid: 'w1', session_id: SID } as unknown as SDKMessage;
-    expect(notices(run([ev]))[0]!.part.title).toBe('Approaching your 5-hour limit · 83% used');
+    expect(notices(run([ev]))[0]!.part.title).toBe('Approaching your 5-hour limit');
   });
 
   it('a SessionStart notice that says the same thing on the next launch keeps its row id', () => {

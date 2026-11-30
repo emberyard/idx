@@ -56,8 +56,8 @@ describe('ticket 78: Settings ▸ Accounts polish', () => {
     const { user } = open(client);
     const row = (await screen.findByText('Personal', { selector: '[data-testid="account-name"]' })).closest('[data-account]') as HTMLElement;
     expect(await within(row).findByTestId('account-auto-label')).toHaveTextContent('Claude · Max · me@example.com');
-    expect(await within(row).findByRole('meter', { name: '5-hour window usage' })).toHaveAttribute('aria-valuenow', '42');
-    expect(within(row).getByRole('meter', { name: 'This week usage' })).toHaveAttribute('aria-valuenow', '61');
+    expect(await within(row).findByRole('meter', { name: '5-hour window usage' })).toHaveAttribute('aria-valuenow', '58');
+    expect(within(row).getByRole('meter', { name: 'This week usage' })).toHaveAttribute('aria-valuenow', '39');
     expect(within(row).getByTestId('usage-asof')).toHaveTextContent(/^As last reported at /); // ticket 198
     await user.click(within(row).getByRole('button', { name: 'Personal: more' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Rename' }));
@@ -126,7 +126,7 @@ describe('ticket 78: the calm usage warning near the composer', () => {
     expect(screen.queryByTestId('usage-warning')).toBeNull();
     act(() => useAccountMeta.setState({ usage: { personal: usage('personal', 84, 50) } }));
     // Spend alerts left Labs and stay on, so a window that runs out before its reset uses the pace line.
-    expect(screen.getByTestId('usage-warning')).toHaveTextContent(/Personal: 5-hour at 84%\. At this pace it runs out ~.+?, before the .+ reset\./);
+    expect(screen.getByTestId('usage-warning')).toHaveTextContent(/Personal: 5-hour 16% left\. At this pace it runs out ~.+?, before the .+ reset\./);
     // ticket 81: the weekly window reads as a plain phrase. A further rise does not invent a second line.
     act(() => useAccountMeta.setState({ usage: { personal: usage('personal', 10, 90) } }));
     expect(screen.getAllByTestId('usage-warning')).toHaveLength(1);
@@ -143,7 +143,7 @@ describe('ticket 78: the calm usage warning near the composer', () => {
     expect(screen.queryByTestId('usage-warning')).toBeNull();
     act(() => useAccountMeta.setState({ usage: { personal: usage('personal', 96, 50) } }));
     expect(screen.getAllByTestId('usage-warning')).toHaveLength(1);
-    expect(screen.getByTestId('usage-warning')).toHaveTextContent(/Personal: 5-hour at 96%\. At this pace it runs out/);
+    expect(screen.getByTestId('usage-warning')).toHaveTextContent(/Personal: 5-hour 4% left\. At this pace it runs out/);
     expect(screen.getByTestId('usage-warning')).not.toHaveTextContent('86%');
     expect(screen.getByTestId('usage-warning')).not.toHaveTextContent('Personal has used');
   });

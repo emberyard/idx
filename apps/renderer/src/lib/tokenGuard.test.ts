@@ -91,7 +91,6 @@ export function deprecatedFamilies(src: string): string[] {
 const DEPRECATED_BASELINE: Record<string, string> = {
   // Ticket 1172 (lane S) moved every file it owns; lanes M and A, wave 2 and the polish lanes moved theirs. What is left is `tab-active`, an alias of the
   // selected overlay (polish lane P3).
-  'panel/BrowserSideTabs.tsx': 'tab-active',
   'panel/BrowserTabPicker.tsx': 'tab-active',
 };
 /** Phone web (apps/phone/src, CSS var names). */
@@ -157,10 +156,12 @@ describe('meaning-map guard: amber means Needs you, red means stop and read', ()
   const ATTN_FILES = [
     // The usage icon's dot: an account near its plan limit (it will soon wait on you).
     /^usage\/lowLimit\.tsx$/,
-    // Design v5: the footer bell's count and its risk chips (a request that needs care): they exist because chats wait on you.
-    /^shell\/AttentionBell\.tsx$/,
     // ticket 1259 round 2: the New chat page's Needs you area; its dot is amber because chats there wait on you.
     /^newchat\/HomeBoard\.tsx$/,
+    // Settings ▸ Phone: a pairing not seen for weeks waits on you to keep or remove it (its key can still connect).
+    /^settings\/Devices\.tsx$/,
+    // Settings covers the window: its header's "N need you" is amber because chats wait on you.
+    /^settings\/SettingsView\.tsx$/,
     // ticket 1265: the Details column's tool-server dot is amber only for a server that needs the person to sign in (it waits on them).
     /^info\/ChatInfoView\.tsx$/,
     // Ticket 1264: a folded sidebar group's roll-up dots; the amber one says a chat inside waits on you.

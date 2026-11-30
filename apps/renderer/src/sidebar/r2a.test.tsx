@@ -128,9 +128,14 @@ describe('UX-59 / UX-60: the sidebar is two Tab stops (nav, then chats), moved w
     await user.keyboard('{End}');
     // ticket 1264: the last stop of the chat list is View all chats.
     expect(document.activeElement!.closest('[data-chat-row], [data-testid="sidebar-view-all-chats"]')).not.toBeNull();
+    // The foot's five icons are ordinary Tab stops, after the chat list.
+    await user.tab();
+    expect(screen.getByTestId('nav-inbox')).toHaveFocus();
+    for (let i = 0; i < 4; i++) await user.tab();
+    expect(screen.getByTestId('phone-entry-button')).toHaveFocus();
     await user.tab();
     expect(screen.getByRole('button', { name: 'after' })).toHaveFocus();
-    await user.tab({ shift: true });
+    for (let i = 0; i < 6; i++) await user.tab({ shift: true });
     expect(document.activeElement!.closest('[data-chat-row], [data-testid="sidebar-view-all-chats"]')).not.toBeNull();
   });
 
@@ -159,11 +164,11 @@ describe('RM-25 / RM-28 / R2-23: quieter rows, Activity as a row', () => {
     expect(row.querySelector('[data-state-word]')).toBeNull();
   });
 
-  it('Activity is the footer icon labelled "Usage and activity", not a row in the nav list (ticket 1259)', async () => {
+  it('Activity is a worded row in the nav list, not a footer icon (owner pick, 26 Nov)', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: world(base()) });
     const footer = document.querySelector('footer')!;
-    expect(screen.queryByRole('button', { name: /^Activity/ })).toBeNull();
-    await user.click(within(footer).getByRole('button', { name: 'Usage and activity' }));
+    expect(within(footer).queryByRole('button', { name: 'Usage and activity' })).toBeNull();
+    await user.click(screen.getByTestId('nav-activity'));
     expect(store.getState().view).toBe('activity');
   });
 });

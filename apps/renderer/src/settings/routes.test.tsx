@@ -1,5 +1,6 @@
+import { SETTINGS_PAGES } from '@idx/protocol/config-settings-look';
 import { describe, expect, it } from 'vitest';
-import { ABOUT, DATA_REMOVAL, GUIDE, LABS, SETTINGS_NAV } from '#config';
+import { ABOUT, DATA_REMOVAL, GUIDE, LABS } from '#config';
 import { createFakeHost } from '../test/fakeHost';
 import { createActions } from '../store/actions';
 import { createIdxStore } from '../store/store';
@@ -38,8 +39,8 @@ describe('IDX-1165: SETTINGS_ROUTES', () => {
     expect(Object.keys(SETTINGS_ROUTES).sort()).toEqual(Object.keys(EXPECTED).sort());
     for (const [id, route] of Object.entries(EXPECTED)) expect(resolveSettingsTarget(id), id).toEqual(route);
   });
-  it('the 13 pages are the 10 entries and the 3 of Advanced; an unknown id lands on General', () => {
-    expect(SETTINGS_PAGE_IDS).toEqual(['capabilities', ...[...SETTINGS_NAV.entries, ...SETTINGS_NAV.advanced].map((e) => e.id)]);
+  it('the stored pages are the ones the Settings list names (IDX-1441); an unknown id lands on General', () => {
+    expect([...SETTINGS_PAGE_IDS].sort()).toEqual(Object.keys(SETTINGS_PAGES).sort());
     expect(resolveSettingsTarget('nope')).toEqual({ view: 'settings', section: 'general' });
     expect(resolveSettingsTarget(undefined)).toEqual({ view: 'settings', section: 'general' });
   });

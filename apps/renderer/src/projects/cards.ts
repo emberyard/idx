@@ -91,7 +91,12 @@ export function metaLine(c: ProjectCard | undefined): string {
 export const unsavedWhy = (c: ProjectCard): string[] => c.unsavedReasons.map((r) => (r === 'dirty' ? COPY.unsavedWhy.dirty(c.dirty ?? 0) : r === 'unpushed' ? COPY.unsavedWhy.unpushed(c.unpushed ?? 0) : COPY.unsavedWhy.noRemote));
 
 /** "last activity 3d ago" / "no activity found". */
-export const sinceLine = (c: ProjectCard, now: number): string => (c.lastActivityAt === null ? COPY.never : COPY.since(formatAge(now - c.lastActivityAt)));
+export const sinceLine = (c: ProjectCard, now: number): string => {
+  if (c.lastActivityAt === null) return COPY.never;
+  const age = formatAge(Math.max(0, now - c.lastActivityAt));
+  // formatAge says "now" under a minute: that is its own phrase, not "now ago".
+  return age === formatAge(0) ? COPY.sinceJustNow : COPY.since(age);
+};
 
 /** The multi-line hover text: what it is, the stack and remote, the state and age, what is unsaved. Plain text (the kit tooltip, one line per row). */
 export function hoverText(c: ProjectCard | undefined, now: number): string {

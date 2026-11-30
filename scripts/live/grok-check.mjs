@@ -26,8 +26,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, clickButton, hold, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 import { press, pressNamed } from './dogfood-lib.mjs';
-import { GLOSSARY } from '../../packages/protocol/src/config.ts';
-import { pickInTray } from './picker-dom.mjs';
+import { CHAT_ACTIONS, CLI_MARK, GLOSSARY, MODEL_SWITCHER } from '../../packages/protocol/src/config.ts';
+// ticket 1379: a not-set-up agent's state is its rail mark's hover tooltip, "<name>: Not set up" (ModelSwitcher chipState).
+const NOT_READY = (cli) => MODEL_SWITCHER.copy.chipTip(CLI_MARK.names[cli], MODEL_SWITCHER.copy.notReady);
+import { pickInTray, effortRow, pickEffort, closeTray } from './picker-dom.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-grok-'));
 mkdirSync(OUT, { recursive: true });
@@ -73,6 +75,22 @@ const newChatIn = (M, projectId) => M.eval(`(() => {
 async function menuRows(M, kind) {
   return M.eval(`(async () => { document.querySelector('[data-picker=${kind === 'profile' ? 'model' : kind}]').click(); await new Promise((r) => setTimeout(r, 400));
     const t = [...document.querySelectorAll('[role^=menuitem], [role=option]')].map((e) => e.innerText.split('\\n')[0].trim()); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return t; })()`);
+}
+// IDX-1433 (ticket 1388, #1345): effort lives in the model tray's Effort row, not in a chip. These open the tray (when it is closed), act, and close it with Esc.
+async function effortNow(M, close = true) {
+  await M.eval(`(() => { if (!document.querySelector('[data-model-tray]')) { const t = document.querySelector('[data-picker=model]'); if (t && !t.disabled) t.click(); } })()`);
+  const r = await until('effort row', () => M.eval(`(${effortRow})()`), 5000).catch(() => null);
+  if (close) await M.eval(`(${closeTray})()`);
+  if (close) await sleep(250);
+  return r;
+}
+async function chooseEffort(M, level) {
+  await effortNow(M, false);
+  const ok = await until(`effort ${level}`, () => M.eval(`(${pickEffort})(${JSON.stringify(level)})`), 5000).catch(() => false);
+  await sleep(300);
+  await M.eval(`(${closeTray})()`);
+  await sleep(250);
+  return !!ok;
 }
 // IDX-710 / IDX-711: every row of a picker's menu with its state (first line, dimmed, second line). `more` also opens the
 // "More models (N)" drill-down in place and returns its rows (the Back row left out) as `sub`.
@@ -126,7 +144,7 @@ try {
   const pre = await host.call('grok.check', {});
   check('grok.check finds the fake, its version and a saved login', pre.found === true && pre.version === '0.2.99' && pre.path === join(BIN, 'grok') && pre.auth === 'login', pre);
   // IDX-532: the host preloads Grok's model list at start with a promptless probe (the fake logs one `session`, never a `prompt`), and kills it.
-  const listed = await host.call('account.models', { id: grok.id });
+  const listed = await host.call('account.models', { id: grok.id, refresh: true }, 20_000); // IDX-1389 (2d734fd1e2): a bare call is cache-only; refresh asks the agent now
   check('IDX-532: account.models answers the real list with no chat ever started (promptless probe)', listed.source === 'acp' && listed.models.map((m) => m.value).includes('fake-grok-a') && !listed.stale && !listed.refreshing, listed);
   check('IDX-532: the probe sent no prompt, no model switch and no authenticate; it created no chat', events().every((e) => !['prompt', 'set_model', 'set_config_option', 'authenticate'].includes(e.event)) && (await host.call('session.list', {})).length === 0, events().map((e) => e.event));
   await until('probe gone', async () => grokProcs().length === 0 ? true : null, 8000);
@@ -152,14 +170,13 @@ try {
   check('Grok mode menu: Ask first, Edits only, Plan only and Run without asking; no More modes, no Auto, no Don\'t ask', ['Ask first', 'Edits only', 'Plan only', GLOSSARY.bypass].every((m) => live.includes(m)) && !live.includes('More modes') && !live.includes('Auto') && !dontAsk, modes);
   const models0 = await menuRows(M, 'model');
   check('IDX-532: Grok model menu on a brand-new chat already lists the CLI\'s models (Default model, nothing of Claude\'s, never "No models listed", the Auto row is gone)', models0.some((m) => m === 'Default model') && !models0.some((m) => m === 'Auto') && models0.some((m) => /Fake Grok A/.test(m)) && models0.some((m) => /Fake Grok B/.test(m)) && !models0.some((m) => /Fake Large|Opus|Sonnet|No models listed/.test(m)), models0);
-  const modelSearch = await M.eval(`(async () => { document.querySelector('[data-picker=model]').click(); await new Promise((r) => setTimeout(r, 300)); const m = document.querySelector('[role=menu]'); const s = m?.querySelector('[data-model-search]'); const effortEl = [...(m?.querySelectorAll('[role=menuitem]') ?? [])].find((e) => /^Effort\\b/.test((e.innerText || '').trim())); const effort = effortEl ? effortEl.innerText.replace(/\\s+/g, ' ').trim() : null; document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return { placeholder: s?.placeholder ?? null, effort }; })()`);
-  // IDX-1191: the row label is "Effort" and the current level sits beside it (it used to read "Effort: <level>").
-  // A list of eight models or fewer has no search box (the field appears once the list is longer; the model-menu suite covers that).
-  const shortList = models0.filter((m) => m !== 'Effort' && !/^Effort\b/.test(m)).length <= 8;
-  check('model menu: a short Grok list has no search box, and the Effort row names the current level', shortList && modelSearch.placeholder === null && /^Effort\b/.test(modelSearch.effort ?? '') && /\b(Default|Low|Medium|High|Max|xhigh)\b/.test(modelSearch.effort ?? ''), modelSearch);
+  // IDX-1379/1388 (#1335, #1345): the tray always has its search box; the Effort row (not a menu item or chip) names the levels and the current one.
+  const effort0 = await effortNow(M);
+  check('model tray: the Effort row lists the model\'s levels and starts on the agent\'s default (nothing picked)', !!effort0 && !effort0.none && ['Extra high', 'High', 'Medium', 'Low'].every((l) => effort0.levels.includes(l)) && effort0.current === null, effort0);
   const chipDraft = await chip(M, 'model');
-  check('IDX-470: the draft model chip reads "Model: Default model" (never "Model: Auto" or "Model: default")', chipDraft === 'Model: Default model', chipDraft);
-  check('IDX-532/499: the effort chip is live before the first send (the preloaded list carries the effort levels)', (await chip(M, 'effort')) === 'Thinking effort: Default', await chip(M, 'effort'));
+  // IDX-1388 (bbe30a1ba0): the chip names the model the chat runs (the agent's default resolves to Fake Grok A), never "Default model", "Auto" or "default".
+  check('IDX-470: the draft model chip names the model Grok starts on (never "Model: Auto" or "Model: default")', chipDraft === 'Model: Fake Grok A', chipDraft);
+  check('IDX-532/499: the effort levels are live before the first send (the preloaded list carries them)', !!effort0 && effort0.levels.length === 4, effort0);
   check('draft: no Grok process and no session yet', grokProcs().length === 0 && (await host.call('session.list', {})).filter((s) => s.kind === 'grok').length === 0);
   await sendText(M, 'hello grok');
   const s = await until('a grok session', async () => (await host.call('session.list', {})).find((x) => x.kind === 'grok'), 20000);
@@ -174,7 +191,7 @@ try {
   const models1 = await menuRows(M, 'model');
   check('after the chat started the model menu lists the CLI\'s models', models1.some((m) => /Fake Grok A/.test(m)) && models1.some((m) => /Fake Grok B/.test(m)), models1);
   const chipStarted = await chip(M, 'model');
-  check('IDX-470: after the first send the chip still reads "Model: Default model" (same word before and after, never Auto)', chipStarted === 'Model: Default model' && chipStarted === chipDraft, chipStarted);
+  check('IDX-470: after the first send the chip still names the same model (same word before and after, never Auto)', chipStarted === 'Model: Fake Grok A' && chipStarted === chipDraft, chipStarted);
   await M.eval(`__idxTest.prefs.getState().update({ moreModesInMenu: true }); 0`); // IDX-1406: Auto is listed only with Settings ▸ Advanced on
   const grokModes = await M.eval(`(async () => { document.querySelector('[data-picker=mode]').click(); await new Promise((r) => setTimeout(r, 400)); const more = [...document.querySelectorAll('[role=menuitem]')].find((e) => e.innerText.startsWith('More modes')); if (more) { more.click(); await new Promise((r) => setTimeout(r, 300)); } const t = [...document.querySelectorAll('[role=menuitemcheckbox]')].map((e) => e.textContent); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return t; })()`);
   check('IDX-470: Grok\'s Auto line is Grok\'s own, not Claude\'s classifier', grokModes.some((t) => /^Auto/.test(t) && /Grok/.test(t)) && !grokModes.some((t) => /classifier/i.test(t)), grokModes);
@@ -185,17 +202,17 @@ try {
   check('the chat is in the sidebar', row);
 
   // ---------- 3b. ticket 499: reasoning effort and the fast model (fake advertises configOptions like the real capture) ----------
-  const effortChip = await chip(M, 'effort');
-  check('499: Grok\'s effort chip is live after the first reply and starts on Default', effortChip === 'Thinking effort: Default', effortChip);
-  const levels = await menuRows(M, 'effort');
-  check('499: its menu lists exactly the levels the model advertised (Extra high, High, Medium, Low)', ['Default', 'Extra high', 'High', 'Medium', 'Low'].every((l) => levels.includes(l)) && levels.length === 5, levels);
-  check('499: choosing Medium works', await pick(M, 'effort', '^Medium'));
+  const effortStart = await effortNow(M);
+  check('499: Grok\'s effort row is live after the first reply and starts on the default', !!effortStart && effortStart.current === null && !effortStart.canReset, effortStart);
+  const levels = effortStart?.levels ?? [];
+  check('499: the row lists exactly the levels the model advertised (Extra high, High, Medium, Low)', ['Extra high', 'High', 'Medium', 'Low'].every((l) => levels.includes(l)) && levels.length === 4, levels);
+  check('499: choosing Medium works', await chooseEffort(M, 'Medium'));
   const cfg = await until('set_config_option effort', () => events().find((e) => e.event === 'set_config_option' && e.configId === 'reasoning_effort'), 10000);
   check('499: the host sent session/set_config_option {configId: reasoning_effort, value: "medium"} as a plain string (IDX-503)', cfg.value === 'medium' && cfg.shape === 'string', cfg);
   // IDX-464: the fake saw the call before the app stored the choice and redrew the chip; wait for that state, then assert it.
-  const settled = await until('effort stored and chip redrawn', async () => (await host.call('session.list', {})).find((x) => x.id === s.id)?.chatOptions?.effort === 'medium' && (await chip(M, 'effort')) === 'Thinking effort: Medium', 5000).catch(() => false);
+  const settled = await until('effort stored and chip redrawn', async () => (await host.call('session.list', {})).find((x) => x.id === s.id)?.chatOptions?.effort === 'medium' && (await effortNow(M))?.current === 'Medium', 5000).catch(() => false);
   check('499: the chat keeps the effort', settled || (await host.call('session.list', {})).find((x) => x.id === s.id)?.chatOptions?.effort === 'medium');
-  check('499: the chip reads Medium', settled || (await chip(M, 'effort')) === 'Thinking effort: Medium', await chip(M, 'effort'));
+  check('499: the Effort row reads Medium', settled || (await effortNow(M))?.current === 'Medium', await effortNow(M));
   const promptsBefore = events().filter((e) => e.event === 'prompt').length;
   await host.call('session.send', { id: s.id, input: { text: 'again with effort' } });
   await until('turn with effort', () => events().filter((e) => e.event === 'prompt').length > promptsBefore, 10000);
@@ -208,8 +225,8 @@ try {
   check('499: the fast model is a model of its own in the list (Fake Grok B Fast)', await pick(M, 'model', 'Fake Grok B'));
   const modelCfg = await until('set_config_option model', () => events().find((e) => e.event === 'set_config_option' && e.configId === 'model' && e.value === 'fake-grok-b'), 10000);
   check('499: the model switch went through the typed model option, not session/set_model', modelCfg.shape === 'string' && !events().some((e) => e.event === 'set_model' && e.via === 'method'), modelCfg);
-  const levelsB = await menuRows(M, 'effort');
-  check('499: the fast model lists no Extra high, and the Medium choice is kept', !levelsB.includes('Extra high') && levelsB.includes('High') && (await chip(M, 'effort')) === 'Thinking effort: Medium', { levelsB, chip: await chip(M, 'effort') });
+  const levelsB = await effortNow(M);
+  check('499: the fast model lists no Extra high, and the Medium choice is kept', !!levelsB && !levelsB.levels.includes('Extra high') && levelsB.levels.includes('High') && levelsB.current === 'Medium', levelsB);
   check('499: Default model goes back to the model Grok started on (the Auto model row is gone)', await pick(M, 'model', '^Default model'));
   await until('model A again', () => events().filter((e) => e.event === 'set_model' && e.via === 'config').at(-1)?.modelId === 'fake-grok-a', 10000);
 
@@ -231,7 +248,8 @@ try {
     return o.says.length >= 2 && (await host.call('session.list', {})).find((x) => x.id === s.id)?.status === 'working' ? o : false;
   }, 10000).catch(async () => ({ failed: await M.eval(STORY_LIVE) }));
   check('661: mid-turn, both sentences Grok wrote between its steps are in the chat flow (not folded)', Array.isArray(mid.says) && /AWS has no 48 GB card free, so I'll look at Daytona\./.test(mid.says[0] ?? '') && /RTX 5090 fits/.test(mid.says[1] ?? ''), mid);
-  check('661: mid-turn, exactly one steps row is live and follow mode has opened it', mid.live === 1 && mid.open >= 1, mid);
+  // IDX-1259 (f12f51caf1, follow.ts followWorkDefault): the running block stays folded (one running line at the foot says what it does); an open one stays open.
+  check('661: mid-turn, exactly one steps row is live and it stays folded (the running line names the step)', mid.live === 1 && mid.open === 0, mid);
   await M.shot(join(OUT, 'grok-story-live.png'));
   await until('story done', async () => (await host.call('session.list', {})).find((x) => x.id === s.id)?.status === 'done', 15000);
   await sleep(400);
@@ -273,9 +291,10 @@ try {
   await host.call('session.send', { id: s.id, input: { text: '!slow queue head' } });
   await until('4b working', async () => (await statusOf()) === 'working', 10000);
   // The finished Usage bar names every account (including Gemini). The hint itself must still be the queue line and must not name another CLI.
-  check('4b: while Grok works the hint reads "↵ queue in Grok · ⌘↵ stop and send" and never names Gemini', await until('hint', async () => {
+  // IDX-1266 (05413b9c37): the key hint is in words now.
+  check('4b: while Grok works the hint reads "Enter queues it in Grok · ⌘ Enter stops it and sends" and never names Gemini', await until('hint', async () => {
     const hint = await M.eval(`(() => { const f = document.querySelector('form[aria-label="Composer"]'); return f?.getAttribute('aria-description') || f?.getAttribute('title') || ''; })()`);
-    return hint.includes('↵ queue in Grok · ⌘↵ stop and send') && !/Gemini/.test(hint);
+    return hint.includes('Enter queues it in Grok · ⌘ Enter stops it and sends') && !/Gemini/.test(hint);
   }, 8000).then(() => true, () => false));
   const q2 = await host.call('session.send', { id: s.id, input: { text: 'queued second' } });
   const q3 = await host.call('session.send', { id: s.id, input: { text: 'queued third' } });
@@ -401,7 +420,8 @@ try {
     const t0 = Date.now();
     const shown = await until('5a wake turn shown', async () => (await bodyText(M)).includes(wakeText), 15000).then(() => true, () => false);
     check(`5a: a turn Grok ran on its own shows in the open chat with no send (${Date.now() - t0} ms)`, shown);
-    const divider = await M.eval(`document.querySelector('[data-synced-self]')?.getAttribute('aria-label') ?? null`);
+    // IDX-1433: the marker's name is on its inner separator (ThreadMarker), not on the data-synced-self wrapper.
+    const divider = await M.eval(`document.querySelector('[data-synced-self] [role=separator]')?.getAttribute('aria-label') ?? null`);
     check('5a: under a calm "Continued on its own · 1 new message" divider, never "Updated from terminal"', divider === 'Continued on its own · 1 new message' && !(await bodyText(M)).includes('Updated from terminal'), divider);
     check('5a: Grok\'s own wake prompt is not shown as Rahul\'s message', !(await bodyText(M)).includes('scheduled task fired'));
     // ticket 755: the wake turn names its steps. The clock is the header, so the row is "Worked · 1 step".
@@ -421,13 +441,18 @@ try {
   const clickSurface = (name) => M.eval(`(() => { const want = ${JSON.stringify(name)}; const r = [...document.querySelectorAll('[role=radio], button')].find((e) => (e.innerText || '').trim() === want || (e.getAttribute('aria-label') || '').trim() === want); if (r) r.click(); return !!r; })()`);
   const sha = (x) => createHash('sha1').update(String(x)).digest('hex').slice(0, 10);
   await until('chat quiet before the switch', async () => (await host.call('session.list', {})).find((x) => x.id === s.id)?.status === 'done', 15000);
-  const tg = await until('the Terminal segment is offered', async () => { const r = (await surface('Show as Grok')) || (await surface('Grok CLI')); return r && r.disabled !== 'true' ? r : null; }, 10000);
-  const onChat = (await surface('Chat'))?.checked === 'true' || (await surface('Show as Grok')) !== null;
-  check('5b: Chat | Terminal is in the header, Terminal offered, naming `grok`', /Grok/.test(tg.title ?? '') && onChat, tg);
+  // IDX-1259 (SessionHeader, chat.showTerminal): in the bar the Chat | Terminal switch shows only while the chat is a terminal (the way back); the way in is
+  // the chat action Show terminal (⌥⌘., CHAT_ACTIONS.showTerminal). So: no way back is shown yet, and the key is what offers the terminal.
+  const onChat = (await surface('Back to chat')) === null && (await surface('Show as Grok')) === null && (await surface('Grok CLI')) === null;
+  // IDX-1433 (review): also prove the way in is offered: the chat menu (header ⋯, or its More group) lists Show terminal, enabled.
+  const findShow = `[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((e) => (e.innerText || '').trim().startsWith(${JSON.stringify(CHAT_ACTIONS.showTerminal.label)}))`;
+  await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
+  const offered = await until('Show terminal in the chat menu', () => M.eval(`(() => { const e = ${findShow}; if (e) return e.getAttribute('aria-disabled') === 'true' ? 'dimmed' : 'enabled'; const more = [...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => /^More$/.test((x.innerText || '').trim())); if (more && !window.__idxMoreOpen) { window.__idxMoreOpen = true; more.click(); } return null; })()`), 5000).catch(() => null);
+  await M.eval(`window.__idxMoreOpen = false; document.querySelectorAll('[role=menu]').forEach((m) => m.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))`);
+  check('5b: the chat is shown as a chat (no way back yet) and Show terminal is the way in (⌥⌘.)', onChat && offered === 'enabled', { onChat, offered });
   check('5b: before the switch the chat\'s Grok process is running', acpProcs().length === 1, acpProcs());
   const termBefore = events().filter((e) => e.event === 'terminal').length;
-  if (await surface('Show as Grok')) await clickSurface('Show as Grok');
-  else await clickSurface('Grok CLI');
+  await press(M, '.', { mods: 5, code: 'Period', vk: 190 }); // ⌥⌘. = chat.showTerminal
   await until('one-writer heads-up', () => clickButton(M, '^Open in terminal$'), 8000);
   const te = await until('terminal started', () => events().filter((e) => e.event === 'terminal').at(-1) && events().filter((e) => e.event === 'terminal').length > termBefore ? events().filter((e) => e.event === 'terminal').at(-1) : null, 20000);
   check('5b: one writer: the chat\'s Grok process was stopped BEFORE the terminal CLI started', acpProcs().length === 0, acpProcs());
@@ -478,9 +503,14 @@ try {
     const draft0 = await M.eval(`window.__idxTest.getState().draft.profileId`);
     await M.eval(`window.__idxTest.setState((s) => ({ activeProjectId: null, draft: { ...s.draft, profileId: null }, claudeCheckNonce: s.claudeCheckNonce + 1 }))`);
     await M.eval(`document.querySelector('[data-picker=model]')?.click()`); // ticket 1266: the agents and their "Not set up" state are the model tray's rail
-    const folded = await until('cli menu names Grok', () => M.eval(`(() => { const m = document.querySelector('[data-model-tray]'); const t = m ? (m.textContent || '').replace(/\\s+/g, ' ') : ''; return /Grok/.test(t) ? t : null; })()`), 8000).catch(() => '');
+    const folded = await until('tray says Grok is not set up', () => {
+    // IDX-1433 (review): the mark's place in the rail proved nothing (AGENT_ORDER already puts it after Claude). Hover the mark and read its
+    // tooltip, where ticket 1379 put the state: "<name>: Not set up".
+      return M.eval(`(() => { const m = document.querySelector('[data-model-tray] [data-switch-agent=grok]'); if (!m) return null; if (window.__idxHoverMark !== m) { window.__idxHoverMark = m; m.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' })); } const tip = [...document.querySelectorAll('[role=tooltip]')].map((e) => e.innerText.trim()).find((x) => x.includes(${JSON.stringify(NOT_READY('grok'))})); return tip ? 'grok: ' + tip : null; })()`);
+    }, 8000).catch(() => '');
+    const trayText = await M.eval(`(document.querySelector('[data-model-tray]')?.innerText || '').replace(/\\s+/g, ' ').slice(0, 300)`).catch(() => null);
     await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
-    check('New chat page, signed out, composer on Claude: Grok is named on the one "Not set up" line, no Grok card', /Grok/.test(folded) && /Not (set up|installed)/.test(folded) && await M.eval(`!document.querySelector('[data-testid=grok-setup-notice]')`), { folded });
+    check('New chat page, signed out, composer on Claude: the tray says Grok is not set up on this Mac, no Grok card', /grok/.test(folded) && await M.eval(`!document.querySelector('[data-testid=grok-setup-notice]')`), { folded, tray: trayText });
     await M.eval(`window.__idxTest.setState((s) => ({ draft: { ...s.draft, profileId: ${JSON.stringify(grok.id)} }, claudeCheckNonce: s.claudeCheckNonce + 1 }))`);
     check('New chat page, signed out: one inline notice (run `grok` once)', await until('Home grok signed-out', () => M.eval(`document.querySelector('[data-testid=grok-setup-notice]')?.getAttribute('data-kind') === 'signed-out'`), 15000).then(() => true, () => false));
     if (process.argv[2]) { mkdirSync(process.argv[2], { recursive: true }); await M.shot(join(process.argv[2], 'grok-home-signed-out.png')).catch(() => undefined); }
@@ -530,7 +560,8 @@ try {
   const realMenu = await menuDetail(M, 'model', true);
   const realTop = realMenu.top.map((r) => r.text);
   const realAll = [...realTop, ...(realMenu.sub ?? []).map((r) => r.text)].filter((t) => /^Grok 4/.test(t));
-  check('real capture: one list holds Grok 4.7, Grok 4.7 Fast and the two older models, each once, with search and no More models row', realTop.includes('Grok 4.7') && realTop.includes('Grok 4.7 Fast') && !realTop.some((t) => /^More models/.test(t)) && realTop.filter((t) => /^Grok 4/.test(t)).length === 4 && new Set(realAll).size === 4, realMenu);
+  // IDX-1388 (bbe30a1ba0): the default model's row reads "Grok 4.7 (default)" beside the "Default model" row; each model is still listed once.
+  check('real capture: one list holds Grok 4.7, Grok 4.7 Fast and the two older models, each once, with search and no More models row', realTop.some((t) => /^Grok 4\.7( \(default\))?$/.test(t)) && realTop.includes('Grok 4.7 Fast') && !realTop.some((t) => /^More models/.test(t)) && realTop.filter((t) => /^Grok 4/.test(t)).length === 4 && new Set(realAll).size === 4, realMenu);
   rmSync(REPLAY, { force: true });
 
   // ---------- 7c. IDX-660 / IDX-739: Bypass, answered by IDX with the held list ----------

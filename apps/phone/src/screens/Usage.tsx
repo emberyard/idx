@@ -1,14 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ACCOUNTS, ACCOUNT_KIND_INFO, DEV_MARKER, PHONE_REMOTE } from '@idx/protocol/config';
+import { useEffect, useMemo } from 'react';
+import { ACCOUNT_KIND_INFO, DEV_MARKER, PHONE_REMOTE } from '@idx/protocol/config';
 import type { BrandIconId } from '@idx/protocol/brand-icons';
-import { usageResetIn, usageResetLine, usageUsedLine } from '@idx/phone-core';
+import { usageUsedLine } from '@idx/phone-core';
 import { useConn } from '../app';
 import { usePhone } from '../store';
 import { BrandIcon, Header, Section, ago } from '../parts/ui';
 import { loadUsage, useV2, usageRows, type UsageRow } from '../v2';
 import { MacCard } from '../parts/MacCard';
 import { Skeleton } from './Home';
-import { Button, EmptyState, Meter, Notice, RowButton, RowItem, RowTitle, Sheet } from '../kit';
+import { EmptyState, LimitRow, Notice, RowItem, RowTitle } from '../kit';
 
 const U = PHONE_REMOTE.v2.usage;
 const MARKS = new Set<string>(['claude', 'gemini', 'grok', 'cursor', 'codex', 'kimi', 'opencode', 'antigravity']);
@@ -30,26 +30,14 @@ function AccountTitle({ profile }: { profile: UsageRow['profile'] }) {
   );
 }
 
-function Meters({ row, onSwitch }: { row: UsageRow; onSwitch?: (() => void) | undefined }) {
+/** IDX-1529: no Switch account here: `session.setAccount` is not on the phone's list, so the Mac refused every pick (and nothing said so). */
+function Meters({ row }: { row: UsageRow }) {
   return (
     <>
-      {row.meters.map((m) => {
-        const reached = m.reached || m.percent >= 100;
-        const reset = usageResetIn(m.resetsAt ?? null) ?? usageResetLine(m.resetsAt ?? null);
-        return (
-          <Meter key={m.id} data-testid="usage-meter" percent={m.percent} state={reached ? 'reached' : m.warn ? 'near' : 'ok'} label={`${row.profile.label} ${m.label}`}
-            head={(
-              /* IDX-1256: the percent is the first read; the window's name sits beside it, quieter. */
-              <div className="usage-head" data-state={reached ? 'reached' : m.warn ? 'near' : 'ok'}>
-                <b className="usage-pct">{usageUsedLine(m.percent)}</b>
-                <span className="usage-window">{m.label}</span>
-              </div>
-            )}>
-            {reset ? <Notice as="small" data-testid="usage-reset">{reset}</Notice> : null}
-            {reached && onSwitch ? <Button data-testid="switch-account" onClick={onSwitch}>{ACCOUNTS.copy.switchAccount}</Button> : null}
-          </Meter>
-        );
-      })}
+      {row.meters.map((m) => (
+        // IDX-1534: every window is the same row (name, bar, figure and its one word, reset); "reached" is the desktop's standing verdict.
+        <LimitRow key={m.id} data-testid="usage-meter" name={m.label} label={`${row.profile.label} ${m.label}`} bar={m.bar} reset={[m.reset, m.age].filter(Boolean).join(' · ') || undefined} />
+      ))}
     </>
   );
 }
@@ -66,8 +54,6 @@ export function UsageScreen() {
   const usage = useV2((s) => s.usage);
   const usageAt = useV2((s) => s.usageAt);
   useEffect(() => { if (online) void loadUsage(conn); }, [conn, online]);
-  const sessions = usePhone((s) => s.sessions);
-  const [switching, setSwitching] = useState<UsageRow | null>(null);
   const rows = useMemo(() => usageRows(profiles, usage ?? [], Date.now()), [profiles, usage]);
   const plan = rows.filter((r) => r.kind === 'meters');
   const billed = rows.filter((r) => r.kind === 'billed');
@@ -75,7 +61,6 @@ export function UsageScreen() {
   const fullest = plan.flatMap((r) => r.meters).reduce<(typeof plan)[number]['meters'][number] | null>((best, m) => (!best || m.percent > best.percent ? m : best), null);
   const fresh = usageAt !== null && Date.now() - usageAt < 10_000;
   const reported = plan.length > 0;
-  const others = (row: UsageRow) => profiles.filter((p) => p.id !== row.profile.id && p.provider === row.profile.provider && !p.metered);
   return (
     <main className="screen screen-edge" data-testid="usage-screen">
       {/* IDX-1180: the standard pushed header, with Back (this screen was a dead end: no way back but the browser). */}
@@ -91,7 +76,7 @@ export function UsageScreen() {
             {plan.map((r) => (
               <RowItem variant="setting" key={r.profile.id} data-testid="usage-account">
                 <AccountTitle profile={r.profile} />
-                <Meters row={r} onSwitch={others(r).length > 0 ? () => setSwitching(r) : undefined} />
+                <Meters row={r} />
               </RowItem>
             ))}
             {unknown.map((r) => (
@@ -114,18 +99,6 @@ export function UsageScreen() {
             ))}
           </ul>
         </Section>
-      ) : null}
-      {switching ? (
-        <Sheet variant="action" onClose={() => setSwitching(null)} aria-label={ACCOUNTS.copy.switchAccount} data-testid="switch-account-sheet">
-          <h2>{ACCOUNTS.copy.switchAccount}</h2>
-          {others(switching).map((p) => (
-            <RowButton key={p.id} data-testid={`switch-to-${p.id}`} onClick={() => {
-              const chat = Object.values(sessions).find((s) => s.profileId === switching.profile.id);
-              setSwitching(null);
-              if (chat) void conn.call('session.setAccount', { id: chat.id, profileId: p.id });
-            }}>{p.label}</RowButton>
-          ))}
-        </Sheet>
       ) : null}
     </main>
   );

@@ -66,6 +66,20 @@ describe('ticket 531: the shared failure screen, one exit at a time', () => {
     expect(exits()).toEqual(['retry', 'switch', 'cli', 'back', 'copy']);
   });
 
+  // FS-12: the chat's own copy could not be made; it never runs in the project folder unless the person picks that exit.
+  it('a copy that could not be made: the reason in words, Retry first, then "Start in the project folder instead" (this chat only)', async () => {
+    const client = createFakeHost({ 'session.startInFolder': () => ({ ...failed, status: 'idle' }) });
+    const { onRetry } = mount("Start failed: This chat's own copy of the project could not be made: the disk is full.", { surface: 'chat', client });
+    expect(screen.getByTestId('start-failure')).toHaveAttribute('data-kind', 'no-copy');
+    expect(screen.getByTestId('start-failure-reason')).toHaveTextContent('could not be made: the disk is full.');
+    expect(screen.getByTestId('start-failure-fix-body')).toHaveTextContent(START_FAILURE.kinds['no-copy'].fixHint);
+    expect(exits()).toEqual(['retry', 'fix', 'cli', 'back', 'copy']);
+    expect(client.calls.some((c) => c.method === 'session.startInFolder')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: START_FAILURE.kinds['no-copy'].fixLabel }));
+    await waitFor(() => expect(client.calls.filter((c) => c.method === 'session.startInFolder')).toEqual([{ method: 'session.startInFolder', params: { sessionId: 'bad' } }]));
+    expect(onRetry).not.toHaveBeenCalled();
+  });
+
   it('Retry runs the start again', () => {
     const { onRetry } = mount('boom');
     fireEvent.click(screen.getByRole('button', { name: C.retry }));
@@ -321,5 +335,21 @@ describe('ticket 531: a terminal that cannot start (fake registry that fails eac
     fireEvent.keyDown(root, { key: 'Escape' });
     fireEvent.keyDown(root, { key: 'Enter' });
     expect(retry).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ticket 1434: a failed start never shows the chat token', () => {
+  // Built at run time so the source holds no token-looking literal (the secret scan reads it).
+  const TOKEN = Array.from({ length: 64 }, (_, i) => (i % 16).toString(16)).join('');
+  const NAME = ['IDX', 'CHAT', 'TOKEN'].join('_');
+  const LEAK = `Start failed: Claude failed to start: Claude Code process exited with code 2. stderr: "env":{"${NAME}":"${TOKEN}"}}}} --permission-mode=acceptEdits`;
+  it('screen and Copy details are redacted', async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    render(<StartFailureView kind="exited" message={LEAK} retry={{ label: 'Retry', onClick: () => undefined }} />);
+    expect(document.body.textContent).not.toContain(TOKEN);
+    fireEvent.click(screen.getByRole('button', { name: C.copyDetails }));
+    await waitFor(() => expect(writeText).toHaveBeenCalled());
+    expect(JSON.stringify(writeText.mock.calls)).not.toContain(TOKEN);
   });
 });

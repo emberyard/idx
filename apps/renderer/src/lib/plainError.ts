@@ -1,10 +1,11 @@
+import { SEND_LATENCY } from '#config';
 import { START_FAILURE, classifyStartFailure } from '@idx/protocol/config-start-failure';
 /**
  * ticket 1350: what a person may read about a failure. A message that is a plain sentence is kept; anything that reads like a program talking to a
  * programmer (a stack line, an error code, JSON, an internal call name, a path inside the app, "undefined") is never shown: the caller's own
  * title already says what failed, and the fallback says the one thing that helps. The full message stays in the log and Diagnostics.
  */
-export const PLAIN_ERROR_FALLBACK = 'Try again. If it keeps failing, Settings › Diagnostics has the details.';
+export const PLAIN_ERROR_FALLBACK = 'Try again. If it keeps failing, Settings › About and updates › Diagnostics has the details.';
 
 /** Text that must never reach the screen. Kept in step with the live check (`scripts/live/state-check.mjs`, kind `raw`). */
 export const RAW_ERROR_PATTERNS: readonly RegExp[] = [
@@ -20,8 +21,21 @@ export const RAW_ERROR_PATTERNS: readonly RegExp[] = [
   /\{\s*"[\w-]+"\s*:/, // JSON
   /\b(?:session|project|profile|usage|schedule|host|git|files?|account|window|agent|outside|recall|compare|orch|review)\.[a-z][A-Za-z]+(?:\(|\b failed| timed out|: )/,
   /app\.asar|\/Contents\/(?:Resources|MacOS)\/|\/out\/(?:main|host|renderer)\/|node_modules\/|\/apps\/(?:host|desktop|renderer)\/|\.m?js:\d+(?::\d+)?/,
+  /\bexpected (?:string|number|array|object|boolean)\b.*\b(?:to have|received)\b|-> at [\w.[\]]+|\bInvalid (?:input|option|type)\b/i, // a schema check's own words
   /Cannot read propert|is not a function|is not defined|Unexpected token|Maximum call stack/,
 ];
+
+/**
+ * A failed send's reason for a person: a schema check's own words ("Too big: expected string to have <=4000 characters -> at x") become one
+ * plain sentence from config; the technical text goes to the console only. Anything else is returned as it came.
+ */
+export function plainSendFailure(text: string | null | undefined): string {
+  if (!text) return '';
+  if (!SCHEMA_TEXT.test(text)) return text;
+  console.warn('send refused by the host:', text);
+  return SEND_LATENCY.copy.refused;
+}
+const SCHEMA_TEXT = /\bexpected (?:string|number|array|object|boolean)\b.*\b(?:to have|received)\b|-> at [\w.[\]]+|\bInvalid (?:input|option|type)\b/i;
 
 export const looksRaw = (text: string): boolean => RAW_ERROR_PATTERNS.some((re) => re.test(text));
 

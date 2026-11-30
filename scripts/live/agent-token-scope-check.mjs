@@ -79,13 +79,19 @@ const tryOne = (token, withChat) => new Promise((resolve) => {
   ws.onmessage = (m) => { const d = JSON.parse(String(m.data)); if (d.id !== 1) return; clearTimeout(t); ws.close(); resolve(d.error ? 'error ' + d.error.code : 'ok'); };
 });
 (async () => {
-  for (const token of found) {
-    for (const withChat of [false, true]) {
+  // IDX-1433: the data folder now holds thousands of token-looking strings (browser caches, logs) and one try at a time took 20 minutes, past the release gate's limit.
+  // The same tries, 24 at a time: every string is still tried with and without the chat id.
+  const jobs = [];
+  for (const token of found) for (const withChat of [false, true]) jobs.push([token, withChat]);
+  let next = 0;
+  await Promise.all(Array.from({ length: 24 }, async () => {
+    while (next < jobs.length) {
+      const [token, withChat] = jobs[next++];
       out.tried++;
       const r = await tryOne(token, withChat);
       if (r !== 'refused-connection') out.opened.push({ as: kinds.get(token) ?? 'other string', withChat, answer: r });
     }
-  }
+  }));
   process.stdout.write(JSON.stringify(out));
 })();
 `;

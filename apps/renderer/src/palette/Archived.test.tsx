@@ -23,7 +23,10 @@ describe('ticket 174: ⌘K and the archive', () => {
   it('has Show archived (N), finds an archived item with an Archived tag, and Enter restores and opens it', async () => {
     const client = host();
     const { user, store } = renderWithIdx(<CommandPalette />, { client, state });
+    // the empty box shows only the top commands; the Commands filter lists every one.
+    await user.click(screen.getByTestId('palette-kind-commands'));
     expect(await screen.findByRole('option', { name: /Archive \(1\)/ })).toBeInTheDocument();
+    await user.click(screen.getByTestId('palette-kind-all'));
     await user.type(screen.getByRole('textbox'), 'parser');
     const group = await screen.findByRole('group', { name: 'Archive' });
     const option = within(group).getByRole('option', { name: /Rewrite the parser/ });
@@ -33,8 +36,11 @@ describe('ticket 174: ⌘K and the archive', () => {
     await waitFor(() => expect(store.getState().sessions.s9).toMatchObject({ archived: false }));
   });
   it('archived items stay out of the empty-query list', async () => {
-    renderWithIdx(<CommandPalette />, { client: host(), state });
+    const { user } = renderWithIdx(<CommandPalette />, { client: host(), state });
+    await user.click(screen.getByTestId('palette-kind-commands'));
     await screen.findByRole('option', { name: /^Archive/ });
+    await user.click(screen.getByTestId('palette-kind-all'));
     expect(screen.queryByRole('group', { name: 'Archive' })).toBeNull();
+    expect(screen.queryByRole('option', { name: /Rewrite the parser/ })).toBeNull();
   });
 });

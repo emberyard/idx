@@ -56,8 +56,8 @@ try {
   const calm = (s) => until('chat calm', async () => ['idle', 'done'].includes(await status(s)), 30000);
   const section = async (name, fn) => { try { await fn(); } catch (e) { check(`${name}: section ran to the end`, false, String(e.stack ?? e).slice(0, 500)); } };
   const panel = () => M.eval(`JSON.parse(JSON.stringify(__idxTest.getState().rightPanel))`);
-  const tree = (id) => M.eval(`(() => { const t = document.querySelector('[data-sub-tree="${id}"]'); if (!t) return null; return { count: t.querySelector('[data-sub-count]')?.textContent ?? null, open: t.querySelector('button[aria-expanded]')?.getAttribute('aria-expanded'), at: t.getAttribute('data-updated-at'),
-    rows: [...t.querySelectorAll('[data-sub-row]')].map((r) => ({ key: r.getAttribute('data-sub-row'), state: r.getAttribute('data-sub-state-id'), name: r.querySelector('[data-sub-name]')?.textContent ?? null, role: r.querySelector('[data-row-description]')?.textContent ?? null, stateText: r.querySelector('[data-sub-state]')?.textContent ?? null, last: r.querySelector('[data-sub-last]')?.textContent ?? null, mark: r.querySelector('[data-brand-icon]')?.getAttribute('data-brand-icon') ?? null })) }; })()`);
+  // The work behind a chat is one quiet count on its sidebar row (no nested row); its accessible name carries the names.
+  const mark = (id) => M.eval(`(() => { const r = document.querySelector('[data-chat-row="${id}"]'); const m = r?.querySelector('[data-behind-mark]'); return r ? { count: m?.getAttribute('data-behind-mark') ?? null, label: m?.getAttribute('aria-label') ?? null, nested: !!r.parentElement?.querySelector('[data-sub-tree]') } : null; })()`);
   const openChat = async (id) => {
     if (!(await M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`))) { await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`); await sleep(500); }
     await until('chat row', () => M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`), 10000);
@@ -74,36 +74,20 @@ try {
     await send(a, '!agent explorer 25 0'); await calm(a);
     await send(a, '!agent reviewer 8 1'); await calm(a);
     await send(a, '!bgjob 0 60'); await calm(a);
-    // IDX-756: a shell is a background job, not a sub-agent. Two agent tasks and one job, all running.
-    const t = await until('tree', async () => { const x = await tree(a.id); return x && x.count === '2 sub-agents · 1 background job · 3 running' ? x : null; }, 15000);
-    check('A: the chat row has a fold saying "2 sub-agents · 1 background job · 3 running"', t.count === '2 sub-agents · 1 background job · 3 running', t);
-    check('A: the fold is CLOSED (no child rows drawn)', t.open === 'false' && t.rows.length === 0, t);
+    // IDX-756: a shell is a background job, not a sub-agent. Two agent tasks and one job, all running: one count, 3.
+    const m = await until('row count', async () => { const x = await mark(a.id); return x && x.count === '3' ? x : null; }, 15000).catch(async () => mark(a.id));
+    check('A: the chat row carries one quiet count "3" of the work behind it', m?.count === '3', m);
+    check('A: its hover names what runs ("3 running behind this chat: explorer…")', /^3 running behind this chat: /.test(m?.label ?? '') && /pull2/.test(m?.label ?? ''), m);
+    check('A: no nested sub-agents row under the chat', m?.nested === false, m);
     const p = await panel();
     check('A: nothing opened by itself (the right panel is closed)', p.open === false, p);
-    await M.eval(`document.querySelector('[data-sub-tree="${a.id}"] button[aria-expanded]').click()`);
-    const o = await until('children', async () => { const x = await tree(a.id); return x && x.rows.length === 3 && x.rows.filter((r) => r.key.startsWith('agent:')).every((r) => /step \d+ of/.test(r.last ?? '')) ? x : null; }, 20000).catch(async () => tree(a.id));
-    const ex = o.rows.find((r) => r.name === 'explorer');
-    check('A: a child has its name, role, Claude mark, state and elapsed time', ex && ex.role === 'Check the explorer area' && ex.mark === 'claude' && /^Running · \d+s$/.test(ex.stateText ?? ''), ex);
-    check('A: a child shows its last line', /^explorer: step \d+ of 25$/.test(ex?.last ?? ''), ex);
-    const job = o.rows.find((r) => r.key.startsWith('job:'));
-    check('A: the background job is a child too', job?.state === 'running' && /pull2/.test(job.name ?? ''), job);
-    check('A: running children are not amber (state word uses the muted ink)', await M.eval(`!document.querySelector('[data-sub-tree="${a.id}"] [class*="warning"]')`));
+    check('A: the count is not amber', await M.eval(`!document.querySelector('[data-chat-row="${a.id}"] [data-behind-mark][class*="attn"], [data-chat-row="${a.id}"] [data-behind-mark][class*="warning"]')`));
   });
 
   await section('B', async () => {
-    // Calm: the lines change every second at the source; the tree must not redraw for them (only for a change of state).
-    const ats = new Set();
-    const t0 = Date.now();
-    while (Date.now() - t0 < 6000) {
-      const x = await tree(a.id);
-      if (x) ats.add(x.at);
-      await sleep(500);
-    }
-    check('B: over 6 s of per-second progress the tree redrew at most once (once-a-minute rule)', ats.size <= 2, [...ats]);
-    const done = await until('states', async () => { const x = await tree(a.id); const e = x?.rows.find((r) => r.name === 'explorer'); const r = x?.rows.find((q) => q.name === 'reviewer'); return e?.state === 'done' && r?.state === 'failed' ? x : null; }, 60000).catch(() => null);
-    check('B: the finish and the failure show promptly (state change is not held to a minute)', !!done, await tree(a.id));
-    const r = done?.rows.find((q) => q.name === 'reviewer');
-    check('B: the failed child says why, in red text (no amber)', /could not read the folder/.test(r?.last ?? ''), r);
+    // The explorer finishes and the reviewer fails: the count follows at once (a change of state is never held to a minute).
+    const m = await until('count drops', async () => { const x = await mark(a.id); return x && x.count === '1' ? x : null; }, 60000).catch(async () => mark(a.id));
+    check('B: when two of the three end, the row count reads 1', m?.count === '1', m);
   });
 
   await section('C', async () => {
@@ -127,8 +111,9 @@ try {
 
   await section('D', async () => {
     await M.eval(`document.querySelector('[data-board-chat="${a.id}"] [data-sub-row^="agent:"] button')?.click()`);
-    const ok = await until('agent view', () => M.eval(`!!document.querySelector('[data-testid=agent-view]') && !document.querySelector('[data-testid=subagent-board]')`), 10000).catch(() => false);
-    check('D: a board row opens its chat and the sub-agent in Details (the board steps aside)', ok === true, await panel());
+    // IDX-1433 (IDX-1259): a run opens on its own page in the Agents pane (`agent-run`); the board stays in Details beside it, so "the board steps aside" is retired.
+    const ok = await until('agent run page', () => M.eval(`!!document.querySelector('[data-testid=agent-run]')`), 10000).catch(() => false);
+    check('D: a board row opens its chat and the sub-agent on its own page in the Agents pane', ok === true, await panel());
     check('D: the Details header has no Sub-agents toggle', (await M.eval(`!document.querySelector('[data-testid=subagent-board-toggle]')`)) === true);
     await M.eval('window.__idxTest.actions.setPaletteOpen(true)');
     const FIND = 'input[aria-label="Search projects, chats and commands"]';
@@ -141,7 +126,7 @@ try {
 
   await section('E', async () => {
     const docOver = () => M.eval('document.documentElement.scrollWidth - document.documentElement.clientWidth');
-    const measure = () => M.eval(`(() => { const bad = []; for (const sel of ['[data-testid=subagent-board]', '[data-sub-tree]']) for (const el of document.querySelectorAll(sel)) if (el.scrollWidth > el.clientWidth + 1) bad.push({ sel, sw: el.scrollWidth, cw: el.clientWidth }); return bad; })()`);
+    const measure = () => M.eval(`(() => { const bad = []; for (const sel of ['[data-testid=subagent-board]']) for (const el of document.querySelectorAll(sel)) if (el.scrollWidth > el.clientWidth + 1) bad.push({ sel, sw: el.scrollWidth, cw: el.clientWidth }); return bad; })()`);
     for (const w of [1440, 390]) {
       await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:900})`);
       await sleep(700);
@@ -149,13 +134,12 @@ try {
       await M.eval(`(window.__idxTest.actions.openPanel('details'), 0)`); await sleep(400);
       await M.eval(`document.querySelector('[data-testid=subagent-board-toggle][aria-pressed=true]')?.click()`); await sleep(300);
       const base = await docOver(); // the panel open on a plain item: what the page does at this width without the board
-      await M.eval(`document.querySelector('[data-sub-tree="${a.id}"] button[aria-expanded=false]')?.click()`);
       await M.eval(`(window.__idxTest.actions.openPanel('details'), 0)`); await sleep(400);
       await M.eval(`document.querySelector('[data-testid=subagent-board-toggle]:not([aria-pressed=true])')?.click()`); await sleep(500);
       const bad = await measure();
       const doc = await docOver();
-      const wide = await M.eval(`[...document.querySelectorAll('[data-testid=subagent-board] *, [data-sub-tree] *, aside *')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).slice(0, 4).map((e) => e.tagName + '.' + String(e.className).slice(0, 60) + ' ' + Math.round(e.getBoundingClientRect().right))`);
-      check(`E: no sideways scroll in the tree or the board at ${w} px (page overflow ${doc} vs ${base} with the panel open and no board)`, bad.length === 0 && doc <= base + 1, { bad, doc, base, wide });
+      const wide = await M.eval(`[...document.querySelectorAll('[data-testid=subagent-board] *, aside *')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).slice(0, 4).map((e) => e.tagName + '.' + String(e.className).slice(0, 60) + ' ' + Math.round(e.getBoundingClientRect().right))`);
+      check(`E: no sideways scroll in the sidebar or the board at ${w} px (page overflow ${doc} vs ${base} with the panel open and no board)`, bad.length === 0 && doc <= base + 1, { bad, doc, base, wide });
     }
   });
 } catch (e) {

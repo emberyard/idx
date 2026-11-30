@@ -72,6 +72,7 @@ export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled
     <View ref={probe} style={st.wrap} testID="composer-wrap"><ProbeLayer.Provider value={layer}>
       <Lift level="lift" fill="lift" radius={RADIUS.composer} testID="composer-box" innerStyle={st.box}>
         {notice ? <View style={st.notice}>{notice}</View> : null}
+        {attachments}
         {voice ? null : (
           <Textarea value={value} onChangeText={onChangeText} placeholder={placeholder} autoFocus={!!autoFocus} accessibilityLabel={placeholder} testID="composer" selectionColor={c.link}
             style={[st.input, { color: c['foreground-strong'], backgroundColor: 'transparent', borderWidth: 0, borderRadius: 0 }]} />

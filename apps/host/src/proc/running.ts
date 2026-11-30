@@ -1,8 +1,10 @@
-import { CHAT_PROCESSES, UNITS } from '@idx/protocol/config';
+import { totalmem } from 'node:os';
+import { UNITS } from '@idx/protocol/config';
 import { children, type TrackedChild } from '@idx/protocol/proc';
 import type { RunningProcess, RunningProcesses } from '@idx/protocol/schemas';
 import type { ChatLifecycleSettings } from '../sessions/chat-lifecycle.js';
 import { readPs, type PsRow } from './child-registry.js';
+import { floorFor } from './resource-budget.js';
 
 /** What Running now needs from the chats (session-service + project names). */
 export interface RunningDeps {
@@ -52,7 +54,7 @@ export async function runningProcesses(d: RunningDeps): Promise<RunningProcesses
     processes, terminals,
     totalRssBytes: processes.reduce((n, p) => n + p.rssBytes, 0) + terminals.rssBytes,
     idleStopMinutes: d.idleStopMs() / UNITS.minuteMs,
-    maxLive: d.maxLive() || CHAT_PROCESSES.budget.floorChats,
+    maxLive: d.maxLive() || floorFor(totalmem()), // IDX-1445: the floor this Mac's RAM gets (2 on 8 GB)
     budget: d.view?.() ?? { automatic: false, pressure: 'normal', totalBytes: 0, availableBytes: 0, perChatBytes: 0, maxBytes: 0 },
   };
 }

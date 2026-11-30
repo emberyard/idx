@@ -36,6 +36,9 @@ const paletteText = async () => {
   await sleep(200);
   await M.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true }))`);
   await sleep(400);
+  // IDX-1538: the palette opens on a short start (Needs you, recent chats and projects, six commands); a command shows once its name is typed.
+  await M.eval(`(() => { const i = document.querySelector('[role="dialog"] input'); if (i) { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, 'Lessons'); i.dispatchEvent(new Event('input', { bubbles: true })); } })()`);
+  await sleep(400);
   const t = await M.eval(`document.querySelector('[role="dialog"]')?.innerText ?? ''`);
   await M.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   await sleep(300);

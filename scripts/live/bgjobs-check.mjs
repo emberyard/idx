@@ -71,8 +71,11 @@ try {
     await M.eval(`document.querySelector('[data-testid=background-work] [data-bg-toggle][aria-expanded=false]')?.click()`);
     return read();
   };
-  const needsRow = (s) => M.eval(`(() => { const r = document.querySelector('[data-needs-row="${s.id}"]'); return r ? { reason: r.getAttribute('data-needs-reason'), text: r.innerText.replace(/\\s+/g, ' ') } : null; })()`);
-  const newReplyMark = (s) => M.eval(`[...document.querySelectorAll('[data-chat-row="${s.id}"] [role=img], [data-chat-row="${s.id}"] [aria-label]')].some((e) => /New reply/.test((e.getAttribute('aria-label') ?? '') + (e.getAttribute('title') ?? '')))`);
+  // IDX-1433: the sidebar's Needs you group (`[data-needs-row]`) is retired (IDX-1221, IDX-1259): a chat that needs you is its ordinary row with ONE mark (RowMark: needs | failed),
+  // and the Inbox lists it. `needsRow` reads that mark back as { reason } ('error' for failed, 'approve' for needs), null when the row has neither.
+  const needsRow = (s) => M.eval(`(() => { const r = document.querySelector('[data-chat-row="${s.id}"]'); const m = r?.querySelector('[data-row-mark-kind=needs], [data-row-mark-kind=failed]'); return m ? { reason: m.getAttribute('data-row-mark-kind') === 'failed' ? 'error' : 'approve', text: r.innerText.replace(/\\s+/g, ' ') } : null; })()`);
+  // An unread finished chat has no dot in the v5 row: it reads in full ink and its row description says "Done" (or "New reply") until it is read.
+  const newReplyMark = (s) => M.eval(`/(^| · )(Done|New reply)( · |$)/.test(document.querySelector('[data-chat-row="${s.id}"] > button')?.getAttribute('aria-description') ?? '')`);
   /** The chat's SDK background task (its id is the fake CLI's). */
   const sdkTask = (s) => until('task stored', async () => (await host.call('session.messages', { id: s.id, limit: 200 })).messages.flatMap((m) => m.parts).find((p) => p.type === 'task' && !p.detached)?.taskId ?? null, 10000);
   const section = async (name, fn) => { try { await fn(); } catch (e) { check(`${name}: section ran to the end`, false, String(e.stack ?? e).slice(0, 500)); } };
@@ -116,7 +119,7 @@ try {
     const err = await until('job failure', async () => { const x = await attn(b); return x?.kind === 'error' ? x : null; }, 20000).catch(() => null);
     check('B: a failed job is Needs you (error) with its line', err?.summary === 'Background job failed: python3 pull2.py --all', err);
     const nr = await until('needs row', () => needsRow(b), 8000).catch(() => null);
-    // The Needs you group is the one list for this error (the row is that chat). It is not a second inbox beside the attention record.
+    // The failure is one mark on its own chat row and the attention record; the sidebar has no second Needs you inbox (IDX-1221).
     check('B: the failure is the attention record, not a second sidebar inbox', nr?.reason === 'error' && err?.kind === 'error' && /Background job failed: python3 pull2\.py --all/.test(err?.summary ?? ''), { nr, err });
     const n = await until('notification', async () => { const all = await notes(); return all.length > before ? all.slice(before) : null; }, 8000).catch(() => []);
     check('B: one notification, with the failure line (not "Stopped with an error")', n.length === 1 && /Background job failed: python3 pull2\.py --all/.test(n[0]?.body ?? ''), n);
@@ -172,7 +175,7 @@ try {
     const ended = await until('detached job ended', async () => { const m = (await msgs()).find((x) => x.id === job.id); return m?.parts[0]?.status === 'completed' ? m.parts[0] : null; }, 25000).catch(() => null);
     check('D: when its process is gone it is ended with the exit code unknown (never "Done")', ended?.exitUnknown === true, ended);
     const notice = (await msgs()).find((m) => m.id === `job-ended:${job.id}`)?.parts[0];
-    check('D: the quiet row names the job and says the exit code is not known', notice?.title === 'Background job ended: node upload.mjs' && /exit code is not known/.test(notice?.detail ?? '') && notice?.tone === 'info', notice);
+    check('D: the quiet row names the job and says the exit code is not known', notice?.title === 'Background job ended: Start the upload in the background' /* IDX-1495: the row is named by the agent's own description (the same name Background work lists), not the raw command */ && /exit code is not known/.test(notice?.detail ?? '') && notice?.tone === 'info', notice);
     check('D: the quiet New reply mark, not Needs you', (await attn(d))?.kind === 'done' && (await needsRow(d)) === null, await attn(d));
   });
 
@@ -235,7 +238,7 @@ try {
     await until('row', () => row(t.taskId), 10000);
     await M.eval(`[...document.querySelectorAll('[data-bg-job="${t.taskId}"] button')].find((b) => /^Stop /.test(b.getAttribute('aria-label') ?? '')).click()`);
     await sleep(300);
-    await M.eval(`[...document.querySelectorAll('[data-bg-job="${t.taskId}"] button')].find((b) => b.innerText.trim() === 'Stop')?.click()`);
+    await M.eval(`[...document.querySelectorAll('[data-bg-job="${t.taskId}"] button')].find((b) => b.innerText.trim() === 'Stop' && !/^Stop /.test(b.getAttribute('aria-label') ?? ''))?.click()`); // the confirm's Stop, not the row's own Stop
     const gone = await until('process gone', () => { try { process.kill(t.pid, 0); return false; } catch { return true; } }, 8000).catch(() => false);
     check('E: Stop (after the inline confirm) ends that job\'s process', gone, t.pid);
     const after = (await host.call('session.messages', { id: e.id, limit: 200 })).messages.find((m) => m.id === job.id)?.parts[0];

@@ -1,3 +1,4 @@
+import { limitPercentText, limitUsed } from '@idx/protocol/limit-view';
 import { DEFAULT_PROFILE_ID } from '#config';
 import { usePrefs } from '../theme/prefs';
 import { USAGE_ABSENT, USAGE_BAR, USAGE_STRIP, type AgentChoice } from '#config';
@@ -11,7 +12,9 @@ import { useNow } from '../lib/useNow';
 import { useActions, useIdx } from '../store/context';
 import { profileForProject } from '../store/profiles';
 import { selectActiveSessionId } from '../store/selectors';
-import { IconButton, Meter, Row, TextLink, Tooltip, Truncate } from '../ui';
+import { IconButton, LimitMeter, limitTextTone, Row, TextLink, Tooltip, Truncate } from '../ui';
+import { WindowMeter } from './PaceMeter';
+import { windowBar } from '../activity/limitsModel';
 import { CliMark } from '../ui/CliMark';
 import { Loader } from '../ui/Loader';
 import { Popover } from '../chat/ChatStatus';
@@ -30,7 +33,6 @@ function windowPhrase(w: StripWindow): string {
 }
 
 const agentOf = (p: Profile | undefined): AgentChoice | null => (p ? (brandIconForAccountKind(p.kind ?? p.provider) as AgentChoice | null) : null);
-const pctOf = (w: StripWindow | undefined): number | null => (w?.percent === undefined ? null : Math.min(100, Math.max(0, w.percent)));
 
 /** The short figure on the footer: "42%", "Limit", or why there is none. */
 /** Empty when nothing has been read yet: the footer then names the account only (ticket 1183 R2A2: no "not read" words on the footer). */
@@ -38,7 +40,7 @@ export function previewFigure(a: StripAccount | undefined): string {
   if (!a) return '';
   const w = tightestWindow(a);
   if (w?.reached) return C.limitShort;
-  if (w?.percent !== undefined) return C.usedShort(w.percent);
+  if (w?.percent !== undefined) return limitPercentText(limitUsed(w.percent));
   return a.planWindows ? '' : C.noPlanLimit;
 }
 
@@ -95,7 +97,7 @@ export function SidebarUsage() {
           <Truncate data-testid="usage-who" text={who} full={plan ? `${who} · ${plan}` : who} className="flex-1 type-meta text-sidebar-foreground" />
           {figure ? <span data-testid="usage-figure" className={cn('shrink-0 type-meta tabular-nums', hasFigure ? 'font-medium text-sidebar-foreground' : 'text-sidebar-muted-foreground')}>{figure}</span> : null}
         </span>
-        {hasFigure ? <Meter value={pctOf(w)} label={w ? `${w.label} usage` : C.barAria} valueText={figure} testId="usage-preview-meter" /> : null}
+        {hasFigure && w ? <WindowMeter w={w} label={`${w.label} usage`} testId="usage-preview-meter" /> : null}
       </button>
       <Popover anchor={anchor} open={open} onClose={() => setUsagePanelOpen(false)} label={C.panelTitle} side="top" align="start">
         <UsageDetail accounts={accounts} profiles={profiles} focusId={profile.id} plan={plan} now={now} busy={busy !== null} onRefresh={() => void run()}
@@ -138,10 +140,10 @@ export function UsageDetail({ accounts, profiles, focusId, plan, now, busy, onRe
       {lead ? (
         <section data-testid="usage-hero" data-usage-window={lead.id} className="flex flex-col gap-2 px-2">
           <p className="flex items-baseline gap-2">
-            <span data-testid="usage-hero-figure" className="type-stat tabular-nums">{lead.reached ? C.limitShort : `${lead.percent ?? 0}%`}</span>
-            <span className="type-meta text-muted-foreground">{lead.reached ? C.limitOf(windowPhrase(lead)) : C.usedOf(windowPhrase(lead))}</span>
+            <span data-testid="usage-hero-figure" data-state={windowBar(lead).state} className={cn('type-stat tabular-nums', limitTextTone(windowBar(lead).state))}>{lead.reached ? C.limitShort : limitPercentText(limitUsed(lead.percent))}</span>
+            <span className="type-meta text-muted-foreground">{lead.reached ? C.limitOf(windowPhrase(lead)) : C.forWindow(windowPhrase(lead))}</span>
           </p>
-          <Meter value={pctOf(lead)} label={`${lead.label} usage`} valueText={lead.reached ? C.limitShort : `${lead.percent}%`} testId="usage-hero-meter" size="md" />
+          <LimitMeter bar={windowBar(lead)} label={`${lead.label} usage`} testId="usage-hero-meter" size="md" />
           <ResetLine w={lead} now={now} />
           {others.length > 0 ? (
             <ul className="mt-1 flex flex-col gap-1.5">
@@ -149,10 +151,10 @@ export function UsageDetail({ accounts, profiles, focusId, plan, now, busy, onRe
                 const r = resetParts(w.resetsAt, now);
                 return (
                   <Tooltip key={w.id} bare label={r ? C.resetsBoth(r.relative, r.absolute) : w.label}>
-                  <li data-usage-window={w.id} aria-description={r ? C.resetsBoth(r.relative, r.absolute) : undefined} className="grid grid-cols-[minmax(0,1fr)_4rem_2.5rem] items-center gap-2 type-meta">
+                  <li data-usage-window={w.id} aria-description={r ? C.resetsBoth(r.relative, r.absolute) : undefined} className="grid grid-cols-[minmax(0,1fr)_4rem_4.5rem] items-center gap-2 type-meta">
                     <span className="truncate text-muted-foreground">{w.label}</span>
-                    <Meter value={pctOf(w)} label={`${w.label} usage`} />
-                    <span className="text-right tabular-nums">{w.reached ? C.limitShort : `${w.percent}%`}</span>
+                    <WindowMeter w={w} label={`${w.label} usage`} />
+                    <span data-state={windowBar(w).state} className={cn('text-right tabular-nums', limitTextTone(windowBar(w).state))}>{w.reached ? C.limitShort : limitPercentText(limitUsed(w.percent))}</span>
                   </li>
                   </Tooltip>
                 );
@@ -176,11 +178,11 @@ export function UsageDetail({ accounts, profiles, focusId, plan, now, busy, onRe
             const r = w ? resetParts(w.resetsAt, now) : undefined;
             return (
               <Tooltip key={a.id} bare label={r ? C.resetsBoth(r.relative, r.absolute) : ''}>
-              <div data-bar-detail={a.id} aria-description={r ? C.resetsBoth(r.relative, r.absolute) : undefined} className="grid h-control-sm grid-cols-[1rem_minmax(0,1fr)_4rem_2.5rem] items-center gap-2 type-meta">
+              <div data-bar-detail={a.id} aria-description={r ? C.resetsBoth(r.relative, r.absolute) : undefined} className="grid h-control-sm grid-cols-[1rem_minmax(0,1fr)_4rem_4.5rem] items-center gap-2 type-meta">
                 {mark ? <CliMark agent={mark} always surface="panel" bare /> : <span aria-hidden />}
                 <span className="truncate">{a.label}</span>
-                {w ? <Meter value={pctOf(w)} label={`${a.label} ${w.label} usage`} /> : <span className="truncate text-muted-foreground">{C.unavailableShort}</span>}
-                <span className="text-right tabular-nums">{w ? (w.reached ? C.limitShort : `${w.percent}%`) : ''}</span>
+                {w ? <WindowMeter w={w} label={`${a.label} ${w.label} usage`} /> : <span className="truncate text-muted-foreground">{C.unavailableShort}</span>}
+                <span data-state={w ? windowBar(w).state : undefined} className={cn('text-right tabular-nums', w ? limitTextTone(windowBar(w).state) : undefined)}>{w ? (w.reached ? C.limitShort : limitPercentText(limitUsed(w.percent))) : ''}</span>
               </div>
               </Tooltip>
             );

@@ -1,3 +1,4 @@
+import { limitLeft, limitUsed } from '@idx/protocol/limit-view';
 import { ACCOUNTS, UNITS, USAGE_BAR, USAGE_SAMPLES, modelScopeOf } from '#config';
 import { whenText } from '../accounts/meta';
 import { CREDIT_ROLES, PLAN_ROLES, type StripAccount, type StripWindow } from './stripModel';
@@ -58,7 +59,7 @@ export function headroomOf(a: StripAccount): { free: number; window: StripWindow
   const known = ws.filter((w) => w.percent !== undefined);
   if (known.length === 0) return undefined;
   const fullest = known.reduce((m, w) => ((w.percent ?? 0) > (m.percent ?? 0) ? w : m));
-  return { free: Math.max(0, Math.round(ACCOUNTS.usage.percent - (fullest.percent ?? 0))), window: fullest };
+  return { free: limitLeft(limitUsed(fullest.percent))!, window: fullest };
 }
 
 /**

@@ -123,3 +123,13 @@ export function previewLine(session: Session, messages: readonly Message[] | und
   }
   return session.preview ? plainLine(skipLead(session.preview), max) : '';
 }
+
+/**
+ * ticket 1496 (H1): one line on where a chat stands, for its row's hover text. The preview line, except that a chat not loaded in this window
+ * says its saved summary (when it has one) before its first prompt. Never repeats the title.
+ */
+export function standsLine(session: Session, title: string, messages: readonly Message[] | undefined, permissions: readonly Permission[] | undefined, max: number): string {
+  const quiet = !permissions?.[0] && session.status !== 'working' && session.status !== 'error';
+  const line = quiet && !messages && session.smart?.summary ? plainLine(skipLead(session.smart.summary), max) : previewLine(session, messages, permissions, max);
+  return distinctPreview(title, line);
+}

@@ -52,7 +52,9 @@ account. Any agent can be switched off in Settings, and agents that are not inst
 
 IDX checks the same release feed for updates and installs one only when you click **Restart to update**.
 
-**Platform:** macOS on Apple Silicon only, for now.
+**Platform:** macOS 13 or newer on Apple Silicon only, for now.
+
+**Bring your own agent CLI.** IDX does not include or install any agent. Install and sign in to the CLI you want (for example `claude`) first; IDX starts it with your account and cannot run without one.
 
 ## Build from source
 
@@ -94,8 +96,10 @@ checks with fake CLIs) is [docs/DEVELOPING.md](docs/DEVELOPING.md); the architec
   - the usage meters ask each vendor with your existing sign-in: Anthropic (through the Agent SDK), xAI
     (`cli-chat-proxy.grok.com`, `auth.x.ai`), Cursor (`cursor.com`), Kimi (`api.kimi.com`, `api.moonshot.ai`), and
     Antigravity through `agy` itself;
-  - phone access is on by default: it listens on 127.0.0.1 (reach it through `tailscale serve`) and announces the Mac's
-    name on the local network over Bonjour. Turn it off in Settings ▸ Phone.
+  - **phone access is ON by default on a Mac.** It listens on 127.0.0.1 only (a phone reaches it through
+    `tailscale serve`, which you set up yourself), announces the Mac's name on your local network over Bonjour, and
+    accepts only phones you pair with a one-time code. Nothing reaches it from the internet by itself. Turn it off in
+    Settings ▸ Phone.
 - **Only when you turn them on:** phone alerts (through Apple, Google, Mozilla or Microsoft push services, carrying only
   the project, chat and state), a phone relay you host yourself (`services/relay`, a Cloudflare Worker), voice notes
   through AssemblyAI with your key, email alerts through Resend, the Jira connector, and the Browser panel (Google is
@@ -105,6 +109,10 @@ checks with fake CLIs) is [docs/DEVELOPING.md](docs/DEVELOPING.md); the architec
   ```sh
   git grep -nIoE "https://[a-zA-Z0-9.-]+" -- 'apps/*/src/**' 'packages/*/src/**' ':!*.test.ts' ':!*.test.tsx' ':!**/fixtures/**'
   ```
+
+**Safety on a new install.** A brand-new data folder starts chats in **Edits only**: file edits are approved, anything else
+asks first. **Run without asking** is a mode you choose yourself (even then, a short held list such as publishing, spending
+money or force-pushing still asks).
 
 ## Contributing
 

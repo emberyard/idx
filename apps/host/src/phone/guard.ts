@@ -1,6 +1,7 @@
 import type { TakeResult } from './attachments.js';
+import { nameHintOf } from '@idx/protocol/name-hint';
 import type { StepUpTarget } from './step-up.js';
-import { PHONE_REMOTE, bypassConfirmedFor, type BypassFacts } from '@idx/protocol/config';
+import { PHONE_REMOTE, SEND_LATENCY, bypassConfirmedFor, type BypassFacts } from '@idx/protocol/config';
 
 export type GuardResult = { ok: true; params: unknown } | { ok: false; message: string };
 
@@ -114,6 +115,7 @@ export async function guardCall(method: string, raw: unknown, ctx: GuardContext)
     }
     case 'session.send': {
       const input = record(p.input);
+      if (typeof input.text === 'string' && input.text.length > SEND_LATENCY.phoneMaxChars) return refuse(SEND_LATENCY.copy.phoneTooLong(SEND_LATENCY.phoneMaxChars));
       // A phone never names a file: a raw `images` list is refused, and `attachments` are ids that this phone made.
       if (input.images !== undefined && !(Array.isArray(input.images) && input.images.length === 0)) return refuse(GUARD_COPY.images);
       const { images: _none, attachments, ...inputRest } = input;
@@ -180,7 +182,7 @@ export async function guardCall(method: string, raw: unknown, ctx: GuardContext)
           permissionMode: p.permissionMode ?? PHONE_REMOTE.defaultMode,
           ...(typeof p.profileId === 'string' ? { profileId: p.profileId } : {}),
           ...(typeof p.model === 'string' && p.model ? { model: p.model } : {}),
-          ...(typeof p.firstPrompt === 'string' ? { firstPrompt: p.firstPrompt } : {}),
+          ...(typeof p.firstPrompt === 'string' ? { firstPrompt: nameHintOf(p.firstPrompt) } : {}),
         },
       };
     }

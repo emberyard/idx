@@ -1,0 +1,7 @@
+{
+  "fixed": [
+    "Changing the model with /model in a chat now shows one quiet line instead of your command, the CLI's echo and a second 'Model changed' line; the CLI's line no longer shows raw backticks.",
+    "A slash command typed in the chat no longer shows 'Updated from terminal'.",
+    "The answer to your message no longer reads 'Continued on its own' when an earlier turn's summary arrived after you sent it."
+  ]
+}

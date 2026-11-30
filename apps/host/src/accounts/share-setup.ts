@@ -2,6 +2,7 @@ import { stat } from 'node:fs/promises';
 import { lstat, mkdir, readFile, readlink, realpath, rename, symlink, unlink, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { ACCOUNTS, DATA_PERMISSIONS } from '@idx/protocol/config';
+import { isRetentionOnly } from './retention.js';
 
 /**
  * ticket 279 "Share my setup": the account's own folder LINKS to the user's own files and folders (by reference, nothing copied
@@ -106,7 +107,8 @@ export async function inspectShare(i: ShareInput): Promise<ShareRow[]> {
     const base = { id: it.id, label: it.label, source, target };
     const src = await lst(source);
     const rel = await linksTo(target, source);
-    const tgt = await lst(target);
+    // IDX-1508: a settings file the app wrote only to carry chat retention is not "own": it is replaced when your settings are shared.
+    const tgt = it.guarded && (await isRetentionOnly(i.folder)) ? undefined : await lst(target);
     if (rel === 'yes') {
       // A link we made. When the source is gone it dangles: say so (Re-link puts it back once the source is back).
       rows.push({ ...base, state: src ? 'linked' : 'broken' });
@@ -140,6 +142,8 @@ export async function applyShare(i: ShareInput): Promise<ShareRow[]> {
     }
     const src = await lst(source);
     if (!src) continue; // nothing at the source yet: nothing to share
+    // IDX-1508: the app's own retention-only settings file gives way to your settings (link or copy); ensureRetention runs after.
+    if (it.guarded && (await isRetentionOnly(i.folder))) await unlink(target).catch(() => undefined);
     const tgt = await lst(target);
     if (tgt) continue; // an existing file, folder or link is never replaced
     await mkdir(dirname(target), { recursive: true, mode: DATA_PERMISSIONS.dirMode });

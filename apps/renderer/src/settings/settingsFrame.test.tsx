@@ -26,7 +26,7 @@ describe('IDX-1165: the frame', () => {
     renderWithIdx(ui, { state: { view: 'settings' } });
     const nav = screen.getByTestId('settings-nav');
     const order = [...nav.querySelectorAll('[data-testid^="settings-nav-"]')].map((e) => e.getAttribute('data-testid'));
-    expect(order).toEqual(['settings-nav-capabilities', 'settings-nav-agents', 'settings-nav-limits', 'settings-nav-chats', 'settings-nav-memory', 'settings-nav-toolbox', 'settings-nav-phone', 'settings-nav-voice', 'settings-nav-notifications', 'settings-nav-appearance', 'settings-nav-privacy', 'settings-nav-labs', 'settings-nav-updates']);
+    expect(order).toEqual(['settings-nav-capabilities', 'settings-nav-agents', 'settings-nav-trust', 'settings-nav-limits', 'settings-nav-chats', 'settings-nav-memory', 'settings-nav-toolbox', 'settings-nav-phone', 'settings-nav-voice', 'settings-nav-notifications', 'settings-nav-appearance', 'settings-nav-privacy', 'settings-nav-labs', 'settings-nav-updates']);
     expect(screen.queryByTestId('settings-nav-advanced')).toBeNull();
     expect(document.querySelector('[data-testid="settings-group-tabs"]')).toBeNull();
   });
@@ -71,13 +71,11 @@ describe('IDX-1165: the frame', () => {
     expect(store.getState().view).toBe('activity');
     await screen.findByTestId('activity-page');
   });
-  it('the footer has the Usage and activity icon, right of the gear; it opens activity-page', async () => {
+  it('the sidebar has an Activity row above the projects; it opens activity-page', async () => {
     const project = makeProject({ id: 'p1', name: 'idx', kind: 'repo', path: '/code/idx' });
     const { user, store } = renderWithIdx(<><Sidebar /><Place /></>, { state: { projects: { p1: project }, activeProjectId: 'p1', windowProjectIds: ['p1'], recentLoad: { status: 'ready', error: null } } });
-    const button = screen.getByTestId('activity-button');
-    const gear = screen.getByTestId('settings-button');
-    expect(button).toHaveAccessibleName('Usage and activity');
-    expect(gear.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const button = screen.getByTestId('nav-activity');
+    expect(button).toHaveAccessibleName(/^Activity/);
     await user.click(button);
     expect(store.getState().view).toBe('activity');
     expect(await screen.findByTestId('activity-page')).toBeInTheDocument();

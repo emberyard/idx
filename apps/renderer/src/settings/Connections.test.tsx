@@ -23,7 +23,7 @@ describe('Settings ▸ Connections (audit Later)', () => {
       view: 'settings', activeProjectId: 'p1', activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) },
     } });
     act(() => store.setState({ settingsSection: 'connections' }));
-    expect(screen.getByRole('heading', { name: 'Connections' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Toolbox' })).toBeInTheDocument();
     const list = await screen.findByRole('list', { name: 'Connected tools' });
     const rows = list.querySelectorAll(':scope > li');
     expect([...rows].map((r) => r.textContent)).toEqual([

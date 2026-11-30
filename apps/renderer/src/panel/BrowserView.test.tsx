@@ -154,9 +154,9 @@ describe('BrowserView', () => {
     vi.mocked(pm().browser.onDevServers).mockImplementation((_p, cb) => { live = cb; return () => {}; });
     renderWithIdx(<BrowserView projectId="p1" />);
     act(() => push(state([tab({ url: '', title: '' })])));
-    // ticket 1247 r2: one page, one control row: no tab row, New tab sits in the address row.
-    expect(screen.queryByRole('tablist', { name: 'Browser tabs' })).toBeNull();
-    expect(screen.getByTestId('browser-tabrow')).not.toBeVisible();
+    // One page is still a tab: the tab row is shown, with New tab in it.
+    expect(screen.getByRole('tablist', { name: 'Browser tabs' })).toBeInTheDocument();
+    expect(screen.getByTestId('browser-tabrow')).toBeVisible();
     expect(screen.getByRole('button', { name: 'New tab' })).toBeInTheDocument();
     expect(screen.getByText(PANEL_EMPTY.browser.body)).toBeInTheDocument();
     act(() => live([{ url: 'http://localhost:8080', port: 8080, pid: 7, process: 'python3' }]));
@@ -372,7 +372,7 @@ describe('BrowserView', () => {
     const address = screen.getByRole('textbox', { name: 'Address' });
     expect(address.parentElement?.className).toContain('overflow-hidden');
     expect([...form.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual(
-      ['Back', 'Forward', 'Reload', 'Annotate', 'Developer tools', 'More browser actions', 'New tab']);
+      ['Back', 'Forward', 'Reload', 'Annotate', 'Developer tools', 'More browser actions']);
     expect(screen.queryByRole('button', { name: 'Pop out browser tab' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Reset zoom' })).toBeNull();
   });
@@ -611,29 +611,42 @@ describe('ticket 76: many browser tabs', () => {
       expect(vi.mocked(pm().browser.moveTab).mock.calls).toEqual([['p1', 'a2', { before: 'b' }]]); // c was last: it stays at the end
     });
 
-    it('ticket 659: site tabs down the side, remembered per project; the strip then holds no tabs', async () => {
+    it('a stored side-tabs value from an older build is ignored: the tabs are on top and there is no side list', async () => {
       const { useBrowserLayout } = await import('./browserLayout');
-      act(() => useBrowserLayout.setState({ byProject: {} }));
+      act(() => useBrowserLayout.setState({ byProject: { p1: { sideTabs: true, sideWidth: 300 } } as never }));
       const sites = [tab({ id: 's1', url: 'http://a.test/', title: 'App', active: true }), tab({ id: 's2', url: 'https://docs.test/x', title: 'Docs', active: false })];
-      const { unmount } = renderWithIdx(<BrowserView projectId="p1" />);
-      act(() => push(state(sites)));
-      expect(screen.queryByTestId('browser-side-tabs')).toBeNull();
-      await userEvent.click(screen.getByRole('button', { name: 'Show tabs on the side' }));
-      const list = screen.getByTestId('browser-side-tabs');
-      expect(within(list).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Appa.test/', 'Docsdocs.test/x']);
-      expect(document.querySelectorAll('[data-browser-tab]')).toHaveLength(0);
-      await userEvent.click(within(list).getByRole('tab', { name: /Docs/ }));
-      expect(pm().browser.selectTab).toHaveBeenLastCalledWith('p1', 's2');
-      expect(useBrowserLayout.getState().byProject.p1).toEqual({ sideTabs: true });
-      unmount();
-      const other = renderWithIdx(<BrowserView projectId="p2" />);
-      act(() => push(state(sites)));
-      expect(screen.queryByTestId('browser-side-tabs')).toBeNull(); // another project keeps its own layout
-      other.unmount();
       renderWithIdx(<BrowserView projectId="p1" />);
       act(() => push(state(sites)));
-      expect(screen.getByTestId('browser-side-tabs')).toBeInTheDocument();
-      expect(JSON.parse(localStorage.getItem('idx.browser.layout.v1') ?? '{}').p1).toEqual({ sideTabs: true });
+      expect(screen.getByTestId('browser-tabrow')).toBeVisible();
+      expect([...document.querySelectorAll('[data-browser-tab]')]).toHaveLength(2);
+      expect(document.querySelector('[data-testid="browser-side-tabs"], [data-side-tab]')).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'More browser actions' }));
+      expect(screen.queryByRole('menuitemcheckbox', { name: /side/i })).toBeNull();
+      act(() => useBrowserLayout.setState({ byProject: {} }));
+      localStorage.removeItem('idx.browser.layout.v1');
+    });
+
+    it('one tab is still shown as a tab, with New tab beside it (no tab-less one-row layout)', async () => {
+      renderWithIdx(<BrowserView projectId="p1" />);
+      act(() => push(state([tab({ id: 's1', url: 'http://a.test/', title: 'App', active: true })])));
+      const row = screen.getByTestId('browser-tabrow');
+      expect(row).toBeVisible();
+      expect(within(row).getAllByRole('tab').map((t) => t.textContent)).toEqual(['App']);
+      await userEvent.click(within(row).getByRole('button', { name: 'New tab' }));
+      expect(pm().browser.newTab).toHaveBeenCalledWith('p1');
+      expect(document.querySelector('[data-new-tab-inline]')).toBeNull();
+    });
+
+    it('in a pane group the header holds the tabs and New tab', async () => {
+      const { GroupContext } = await import('./GroupSlot');
+      const slot = document.createElement('div');
+      document.body.appendChild(slot);
+      const sites = [tab({ id: 's1', url: 'http://a.test/', title: 'App', active: true }), tab({ id: 's2', url: 'https://docs.test/x', title: 'Docs', active: false })];
+      renderWithIdx(<GroupContext.Provider value={{ kind: 'browser', slot, closeGroup: () => {} }}><BrowserView projectId="p1" /></GroupContext.Provider>);
+      act(() => push(state(sites)));
+      expect(slot.querySelector('button, [role="tab"]')?.textContent).toContain('App');
+      expect(within(slot).getByRole('button', { name: 'New tab' })).toBeInTheDocument();
+      slot.remove();
     });
 
     it('ticket 659: full width (⌘⇧J, also from the page) is remembered per project and comes back with it', async () => {
@@ -656,7 +669,21 @@ describe('ticket 76: many browser tabs', () => {
       expect(c.store.getState().panelMaximized).toBe(false); // nothing remembered for p2
     });
 
-    it('IDX-1374: the ⋯ control at the strip end (2+ tabs) closes all tabs at once (no confirm) with one Undo; side list has it too', async () => {
+    it('the Browser and Reports views both mounted (pane groups): ⌘⇧J from a site page goes full width once, not on-then-off', async () => {
+      const { useBrowserLayout } = await import('./browserLayout');
+      act(() => useBrowserLayout.setState({ byProject: {} }));
+      const uis: ((e: { projectId: string; tabId: string; action: 'maximize' }) => void)[] = [];
+      vi.mocked(pm().browser.onUi).mockImplementation((cb) => { uis.push(cb as (typeof uis)[number]); return () => {}; });
+      const pushes: ((s: BrowserState) => void)[] = [];
+      vi.mocked(pm().browser.onState).mockImplementation((_p, cb) => { pushes.push(cb); return () => {}; });
+      const opened = { rightPanel: { open: true, tab: 'browser' as const }, activeProjectId: 'p1' };
+      const a = renderWithIdx(<><BrowserView projectId="p1" /><BrowserView projectId="p1" kind="reports" /></>, { state: opened as never });
+      act(() => { for (const p of pushes) p(state([tab()])); });
+      act(() => { for (const u of [...uis]) u({ projectId: 'p1', tabId: 't1', action: 'maximize' }); });
+      expect(a.store.getState().panelMaximized).toBe(true);
+    });
+
+    it('IDX-1374: the ⋯ control at the strip end (2+ tabs) closes tabs at once (no confirm) with one Undo', async () => {
       const { useBrowserLayout } = await import('./browserLayout');
       act(() => useBrowserLayout.setState({ byProject: {} }));
       renderWithIdx(<BrowserView projectId="p1" />);
@@ -669,12 +696,6 @@ describe('ticket 76: many browser tabs', () => {
       await userEvent.click(within(menu).getByRole('menuitem', { name: 'Close others' }));
       expect(vi.mocked(pm().browser.closeTab).mock.calls).toEqual([['p1', 'b'], ['p1', 'c']]); // from the tab in front
       expect(screen.queryByRole('dialog')).toBeNull();
-      await userEvent.click(screen.getByRole('button', { name: 'Show tabs on the side' }));
-      await userEvent.click(within(screen.getByTestId('browser-side-tabs')).getByTestId('browser-tabs-more'));
-      await userEvent.click(await screen.findByRole('menuitem', { name: /Close all/ }));
-      expect(vi.mocked(pm().browser.closeTab).mock.calls.slice(2)).toEqual([['p1', 'a'], ['p1', 'b'], ['p1', 'c']]);
-      const { useToasts } = await import('../ui/Toast');
-      expect(useToasts.getState().items.at(-1)?.title).toBe('Closed 3 tabs');
       act(() => useBrowserLayout.setState({ byProject: {} }));
       localStorage.removeItem('idx.browser.layout.v1');
     });

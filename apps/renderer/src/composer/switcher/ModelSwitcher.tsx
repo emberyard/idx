@@ -1,4 +1,4 @@
-import { ACCOUNTS, AGENT_CHOICE_LABEL, AGENT_PRESENCE, SHORTCUTS, STRIP_SLOTS, CAPABILITY_COPY, CLI_CHIP, MODEL_MENU, MODEL_SWITCHER, MODELS, permissionModeInfo, type AgentChoice } from '#config';
+import { ACCOUNTS, AGENT_CHOICE_LABEL, agentAccountName, AGENT_PRESENCE, SHORTCUTS, STRIP_SLOTS, CAPABILITY_COPY, CLI_CHIP, MODEL_MENU, MODEL_SWITCHER, MODELS, permissionModeInfo, type AgentChoice } from '#config';
 import { formatShortcut, joinSentences, relativeAge } from '../../lib/format';
 import { useUsedModelEntries } from '../../chat/usedModels';
 import { CustomModelDialog, nextCustomList } from '../CustomModelDialog';
@@ -21,14 +21,15 @@ import { usePrefs } from '../../theme/prefs';
 import { BrandIcon } from '../../ui/BrandIcon';
 import { ModelName } from '../../ui/ModelName';
 import { useCmdHeld } from '../../shell/useCmdHeld';
-import { Button, Chip, Dialog, IconButton, Listbox, type ListboxOption, Loader, Popover as KitPopover, Row, SearchField, Segmented, Tooltip, toast } from '../../ui';
+import { Button, Chip, Dialog, IconButton, LimitMeter, limitDotTone, limitTextTone, Listbox, type ListboxOption, Loader, Popover as KitPopover, Row, SearchField, Segmented, Tooltip, toast } from '../../ui';
+import { limitBar } from '@idx/protocol/limit-view';
 import { BilledModelConfirm } from '../BilledModelConfirm';
 import { confirmBilledModel, needsBilledConfirm } from '../billedModel';
 import { chipModel, isAutoChoice, substitution, modelChipLabel, savedCustomModels, shortModelName, splitLatest, useChatModels, useModelsSeen } from '../models';
 const EMPTY_MODELS: readonly ModelInfo[] = [];
 import { tallyModelUse } from '../modelUse';
 import { useChatOptionsState } from '../ChatOptionsPickers';
-import { oneRowPerModel, autoResolvedValue, chipNameOf, compactRows, concreteModelLabel, limitShort, carryMode, effortShown, effortWord, favouriteRows, groupResults, isCurrentRow, menuFor, modelInfoOf, modesOf, moveHighlight, optionsFor, planSwitch, rowsOf, searchRows, sectionsOf, shortcutOf, tokensText, agentGroups, pickerProfiles, accountReaches, chatsForReach, suggestedLabel, type AgentGroup, type PickRow, type RowSection, type SwitchAccount, type SwitchPlan } from './switcherModel';
+import { oneRowPerModel, autoResolvedValue, chipNameOf, compactRows, concreteModelLabel, limitShort, carryMode, effortShown, effortWord, favouriteRows, groupResults, isCurrentRow, menuFor, modelInfoOf, modesOf, moveHighlight, optionsFor, planSwitch, rowsOf, searchRows, sectionsOf, shortcutOf, tokensText, agentGroups, pickerProfiles, accountReaches, chatsForReach, suggestedLabel, type AgentGroup, type PickRow, type RowSection, type SwitchAccount, type SwitchPlan, type LimitState } from './switcherModel';
 import { continueInAgent } from './carry';
 import { accountKey, agentKey, applyScope, hasQuota, isLocalRow, LOCAL_KEY, onlyThese, parseTypedScope, passes, QUOTA_KEY, scopeWords, toggleKey, type ScopeState } from './pickerScope';
 import { selectActiveSessionId } from '../../store/selectors';
@@ -95,7 +96,7 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
   // ticket 1340: an agent with several accounts names the account on the chip; Antigravity is its own agent, not Gemini. Ticket 1402: by its
   // short name ("Opus 5.5 · Dubmate", not "Opus 5.5 · Claude Dubmate" cut to "Claud…").
   const tag = accountTag(profile, profiles);
-  const name = CLI_CHIP.label(cliName, tag ?? undefined);
+  const name = agentAccountName(cliName, tag ?? '', ' \u00b7 '); // a default account named like its agent is said once
   const current = useIdx((s) => chipModel(s, chatId));
   const { models, provider, custom, status } = useChatModels();
   const menu = useMemo(() => menuFor({ provider, agent: agy ? 'antigravity' : cli, cliName }, models, custom), [models, provider, custom, agy, cli, cliName]);
@@ -173,7 +174,10 @@ export function dropAgentPrefix(name: string, agent: string): string {
   return m && m[1]!.toLowerCase() === agent.toLowerCase() ? m[2]! : name;
 }
 
-const toneClass: Partial<Record<string, string>> = { near: 'bg-attn', limited: 'bg-attn' };
+/** A picker limit mark in the one limit colour: amber when low, red when reached (`limitDotTone`). */
+const toneClass: Partial<Record<string, string>> = { near: limitDotTone('near'), limited: limitDotTone('reached') };
+/** The one bar of a picker account (fill = what is left), from its limit state. */
+const pickerBar = (l: LimitState) => limitBar({ percent: l.percentUsed, reached: l.tone === 'limited' });
 const LimitMark = ({ tone }: { tone: string }) => (toneClass[tone] ? <span aria-hidden data-limit-mark={tone} className={cn('inline-block size-2 shrink-0 rounded-full', toneClass[tone])} /> : null);
 
 interface ListState { models: ModelInfo[]; loaded: boolean; at?: number | undefined; stale?: boolean; refreshing?: boolean; detail?: string | undefined; failed?: boolean }
@@ -317,7 +321,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     : (homeGroup && shownAccounts(homeGroup).length > 1 ? viewAccount(homeGroup) : undefined) ?? suggested ?? accounts.find((a) => a.id === currentId) ?? accounts[0];
   const rail = railAccount?.id ?? 'fav';
   /** "Claude · Work · 14% left": an account as a quiet heading inside the list (only when its agent has several). */
-  const accountHeading = (a: SwitchAccount): string => [a.cliName, a.short ?? a.label, limitShort(a.limit).text].filter(Boolean).join(' \u00b7 ');
+  const accountHeading = (a: SwitchAccount): string => [agentAccountName(a.cliName, a.short ?? a.label, ' \u00b7 '), limitShort(a.limit).text].filter(Boolean).join(' \u00b7 ');
   const words = useMemo(() => scopeWords(accounts), [accounts]);
   const scopeQ = useMemo(() => parseTypedScope(query, words), [query, words]);
   // Ticket 1379: an agent is narrowed by its chip now; of the saved includes only the quick filters (Local only, Has quota left) still apply.
@@ -566,7 +570,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     const shortName = (name: string): string => (ownSection ? dropAgentPrefix(name, r.cliName) : name);
     const label = shortName(rowLabel(r, section?.id === 'compact'));
     const meta = factsOf(r);
-    const tip = [label, !r.auto && r.value !== label ? r.value : null, r.description, r.facts, multi(r.agent) ? `${r.cliName} \u00b7 ${r.accountLabel}` : r.cliName].filter(Boolean).join('\n');
+    const tip = [label, !r.auto && r.value !== label ? r.value : null, r.description, r.facts, multi(r.agent) ? agentAccountName(r.cliName, r.accountLabel, ' \u00b7 ') : r.cliName].filter(Boolean).join('\n');
     const open = keyNav && active === r.key && (r.value.length > label.length || label.length > MODEL_SWITCHER.openRowChars);
     return {
       id: r.key,
@@ -680,7 +684,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
                         onContextMenu={(e) => { e.preventDefault(); setMenu({ kind: 'chip', key }); }}
                         onKeyDown={(e) => { if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); hide(agentKeyOf(g)); } else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); setMenu({ kind: 'chip', key }); } }}>
                         <AgentMark agent={g.agent} mark={g.mark ?? g.accounts[0]?.mark} />
-                        {tone ? <span aria-hidden data-limit-mark={tone} className="absolute right-0.5 top-0.5 size-1.5 rounded-full bg-attn" /> : null}
+                        {tone ? <span aria-hidden data-limit-mark={tone} className={cn('absolute right-0.5 top-0.5 size-1.5 rounded-full', toneClass[tone])} /> : null}
                       </IconButton>
                     </Tooltip>
                   );
@@ -707,7 +711,8 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
                         onClick={() => pickAccount(a, stripGroup)} className="max-w-full gap-1.5">
                         {inUse ? <Check aria-hidden className="size-icon-sm shrink-0" /> : null}
                         <span className="max-w-40 truncate font-medium">{a.short ?? a.label}</span>
-                        {lim.text ? <span data-account-limit className={cn('whitespace-nowrap', lim.hot ? 'text-attn-text' : 'text-subtle-foreground')}>{lim.text}</span> : null}
+                        {lim.text ? <span data-account-limit data-state={pickerBar(a.limit).state} className={cn('whitespace-nowrap', pickerBar(a.limit).state === 'ok' || pickerBar(a.limit).state === 'unknown' ? 'text-subtle-foreground' : limitTextTone(pickerBar(a.limit).state))}>{lim.text}</span> : null}
+                        {a.limit.percentUsed !== undefined ? <LimitMeter bar={pickerBar(a.limit)} label={`${a.short ?? a.label} ${lim.text}`} className="w-6 flex-none" attrs={{ 'data-account-bar': true }} /> : null}
                       </Button>
                     </Tooltip>
                   );

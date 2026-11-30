@@ -8,7 +8,7 @@ import { LEAD } from './config-lead.js';
 import { CHAT_PROCESSES, KEEP_AWAKE, PHONE_ACCESS, PRODUCT_NAME, QUIET_FILES, SANDBOX_CLEANUP_DEFAULT_DAYS, SMART_TITLES } from './config.js';
 
 /**
- * Who may do what. Each group is one switch in Settings > Connections (a host setting); the Labs switch for the whole server sits above them.
+ * Who may do what. Each group is one switch in Settings > Toolbox (a host setting); the Labs switch for the whole server sits above them.
  * `read` and `chatText` decide what a CLI may see, `settings` and `chats` what it may change, `dangerous` what could cost money, leak work or
  * act for the person. A group never turns another on. Nothing here ever asks the person: a switch that is off is a plain refusal that names it.
  */
@@ -60,7 +60,7 @@ export const PROJECT_MEMORY = {
   copy: {
     label: 'Project memory for agents',
     help: 'A chat can search and read this project’s chats and text files. Read-only, and it stays on this Mac.',
-    off: 'Project memory is off in Settings > Connections.',
+    off: 'Project memory is off in Settings > Toolbox.',
     noCaller: 'This tool only runs inside a chat, so it stays in that chat’s project.',
     otherProject: 'That chat is in another project.',
     noProject: 'This chat has no project folder to read.',
@@ -96,7 +96,7 @@ export const CONTROL_LIMITS = {
   idempotencyMs: 10 * 60 * 1000,
   idempotencyMax: 500,
   idempotencyKeyChars: 128,
-  /** Rows kept in the change log (Settings > Connections > Recent changes). */
+  /** Rows kept in the change log (Settings > Toolbox > Recent changes). */
   auditMax: 200,
   /** idx_chat_wait: longest and default wait, and how often it looks. */
   waitMaxSec: 120,
@@ -190,7 +190,7 @@ export const ORCH_MCP = {
   orchestrationOff: 'Orchestration is off in Labs. Ask the person to turn it on.',
   quotaAsk: (msg: string) => `${msg} The person decides this in the app.`,
   memorySecret: 'Not saved: the text looks like it holds a key or password.',
-  memoryProposed: 'Saved as a suggestion. The person keeps or dismisses it in Settings > Connections.',
+  memoryProposed: 'Saved as a suggestion. The person keeps or dismisses it in Settings > Toolbox.',
   auditTitle: 'Agent activity',
   auditNone: 'No agent calls yet.',
   auditHelp: 'Every call an agent made to the app, newest first. Reads are listed once a minute per tool.',
@@ -301,7 +301,7 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   supervisorLimits: { access: 'change', default: null, help: 'Supervisor thresholds per rule (whole numbers).' },
   notifyAttention: { access: 'change', default: true, help: 'Notify when a chat needs you and you are not looking at it.' },
   notifySound: { access: 'change', default: false, help: 'The notification plays a sound.' },
-  notifyFinished: { access: 'change', default: true, help: 'Also notify when a reply finishes in a chat you are not looking at.' },
+  notifyFinished: { access: 'change', /** IDX-1501: off, so a Needs you banner is not lost among finished-reply banners. Only a hand-set true turns it on. */ default: false, help: 'Also notify when a reply finishes in a chat you are not looking at.' },
   notifyKindApproval: { access: 'change', default: true, help: 'A banner when a chat is waiting for an approval.' },
   notifyKindQuestion: { access: 'change', default: true, help: 'A banner when a chat is waiting for an answer.' },
   notifyKindFailure: { access: 'change', default: true, help: 'A banner when a chat stops with an error.' },
@@ -352,7 +352,7 @@ export const SCOPED_COPY = {
 } as const;
 
 export const CONTROL_COPY = {
-  switchOff: (label: string) => `"${label}" is off in Settings > Connections > Let agents talk to ${PRODUCT_NAME}. Ask the person to turn it on.`,
+  switchOff: (label: string) => `"${label}" is off in Settings > Toolbox > Let agents talk to ${PRODUCT_NAME}. Ask the person to turn it on.`,
   hiddenSetting: (key: string) => `"${key}" is not a setting an agent may use. Call idx_settings_list for the ones it may.`,
   badValue: (key: string, why: string) => `"${key}" was not changed: ${why}`,
   notFound: (what: string, id: string) => `No ${what} with id "${id}". List them first.`,
@@ -365,6 +365,11 @@ export const CONTROL_COPY = {
   /** IDX-1411: an agent's message into a chat that may do more than the sender may give. */
   targetNeedsActForMe: `That chat may do more without asking than the default allows. Turn on "${CONTROL_GROUPS.dangerous.label}" in Settings to send to it from here.`,
   targetMorePermissive: 'That chat is allowed to do more without asking than this chat may hand out. Ask the person to send it.',
+  /** IDX-1420: Antigravity runs in its own terminal and its terms forbid typed prompts from another app. */
+  antigravityNoSend: 'Antigravity chats run in their own terminal, and the app never types into them. Open the chat and type there.',
+  /** IDX-1420: an agent may allow another chat's request only when its own mode would run it without asking. */
+  approvalAboveCaller: 'This chat may not allow that: it would let the other chat do more than this chat may do without asking. Deny it, or leave it for the person.',
+  approvalHeld: 'That request is on the held list. Only the person can allow it.',
   needsMetered: 'That account is billed per token and this project has not been confirmed for it. The person confirms it once in the app.',
   bypassNeedsDangerous: `Starting or switching a chat to Run without asking needs "${CONTROL_GROUPS.dangerous.label}".`,
   replayed: 'Same key as an earlier call: the first answer is returned and nothing ran again.',

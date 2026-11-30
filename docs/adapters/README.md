@@ -10,7 +10,7 @@ IDX drives six agent CLIs (the big feature table below covers the first five; Ki
 | Grok Build | `packages/adapter-grok`: `grok agent --no-leader stdio` over ACP | [grok.md](grok.md) |
 | Cursor | `packages/adapter-cursor`: `cursor-agent acp` over ACP (`packages/acp`) | [cursor.md](cursor.md) |
 | Codex | `packages/adapter-codex`: `codex app-server` (JSONL JSON-RPC on stdio), own driver; always read-only, every write is an IDX approval | [codex.md](codex.md) |
-| Kimi Code | `packages/adapter-kimi`: `kimi acp` over ACP on the shared base (`packages/acp/src/harness/`); off until Settings > CLIs > Kimi Code is on | [kimi.md](kimi.md) |
+| Kimi Code | `packages/adapter-kimi`: `kimi acp` over ACP on the shared base (`packages/acp/src/harness/`); off until Settings > Agents and accounts > Kimi Code is on | [kimi.md](kimi.md) |
 | OpenCode | `packages/adapter-opencode`: `opencode acp` on the shared ACP harness base | [opencode.md](opencode.md) |
 | DeepSeek Harness (`dsh`), preview | `packages/adapter-dsh`: `dsh acp` over ACP on the shared harness base | [deepseek-harness.md](deepseek-harness.md) |
 | Usage ledger (all CLIs) | `apps/host/src/usage` | [usage.md](usage.md): what each CLI reports per turn |
@@ -34,6 +34,7 @@ IDX drives six agent CLIs (the big feature table below covers the first five; Ki
 | Chat \| Terminal switch | yes | yes (print-mode resume not run) | always a terminal | yes (print-mode resume run live) | yes (print-mode resume run live) |
 | New chat in terminal (⌥⌘T) | yes, with hooks | chat view only, said on the Start card | always | v0.1.40: real TUI, status from terminal output | v0.1.40: real TUI, status from terminal output |
 | Message mid-turn | Send now / Redirect | Send now refused; queued, sent when the turn ends | none | held, sent when the turn ends | held, sent when the turn ends |
+| Code Mode (IDX-1540, Labs `claude.code-mode`, Off) | Claude terminal chats only: the terminal sets `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1` on a new start and on every resume of a chat that began in it; Claude Code asks its own question and the app never answers. Chat view: no (the SDK `settings` env route did not add the REPL tool on 2.1.332) | not offered | not offered | not offered | not offered |
 | Context meter | yes | "Not reported by Gemini" | none | yes | "Not reported by Cursor" |
 | Context map (IDX-537: what fills the window) | yes: the SDK's `/context` data, read when opened | "Not reported by Gemini" (unverified, no source) | none (terminal) | total only; `/context` is advertised but its output is not captured yet | "Not reported by Cursor" (unverified, no source) |
 | What the CLI loaded (IDX-239: Details panel) | memory files, hooks, skills, agents, commands (SDK; hooks via the runtime-only `get_hooks_listing`) | slash commands only; memory, hooks, skills, agents "Not reported" (`/memory`, `/extensions`, `/hooks` output not captured) | none (terminal) | slash commands only (`available_commands_update`); the rest "Not reported" | slash commands only; the rest "Not reported" |
@@ -86,7 +87,7 @@ Not yet in the base (add when a tool needs it): `session/list`, terminal methods
 
 ## Bypass held list (IDX-739)
 
-One classifier (`packages/protocol/src/bypass-policy.ts`, table `BYPASS_HELD` in `config-bypass.ts`) decides for every chat CLI. Held = a normal card that says "Held in Bypass: <reason>"; everything else runs with no card (a quiet "Allowed by Bypass" row for non-trivial ones). Learning: after `BYPASS_HELD.learnAfter` (3) Allows of one learnable kind in a project, one offer row; Yes stores the key in host settings `approvalBypassAllowed` (Settings ▸ Trust & permissions lists it with Ask again and Reset). Never learned: spend, secrets, deletes outside the project, "Always ask" kinds.
+One classifier (`packages/protocol/src/bypass-policy.ts`, table `BYPASS_HELD` in `config-bypass.ts`) decides for every chat CLI. Held = a normal card that says "Held in Bypass: <reason>"; everything else runs with no card (a quiet "Allowed by Bypass" row for non-trivial ones). Learning: after `BYPASS_HELD.learnAfter` (3) Allows of one learnable kind in a project, one offer row; Yes stores the key in host settings `approvalBypassAllowed` (Settings ▸ Trust and permissions lists it with Ask again and Reset). Never learned: spend, secrets, deletes outside the project, "Always ask" kinds.
 
 | CLI | How it is enforced | Evidence (31 Oct 2026) |
 |---|---|---|

@@ -14,6 +14,7 @@ import { parseQuestions } from '../chat/toolSteps';
 import type { Permission } from '../host/rpc';
 import type { NeedsYouEntry } from '../store/attention';
 import { useActions, useClient, useIdx } from '../store/context';
+import { isChatStopped, stoppedRailLabel } from '../chat/stoppedAsk';
 import { useSnoozeOps } from '../store/useSnooze';
 import { placeOf, sessionLabel } from '../store/selectors';
 import { Button, DropdownMenu, IconButton, Input, Kbd, type MenuEntry, Skeleton, StatusGlyph, TextLink, toast, Tooltip } from '../ui';
@@ -96,6 +97,8 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
   const agent = useAgentName(sessionId);
   const request = waiting.requests[0];
   const more = waiting.requests.length - 1;
+  // ticket 371: a question left waiting when its chat stopped says so here ("Stopped · question waiting"); one click resumes it in the chat.
+  const stoppedWords = useIdx((s) => (isChatStopped(s, sessionId) ? stoppedRailLabel(waiting.cause) : null)) || null;
   const tier = request && (kind === 'tool' || kind === 'edit') ? riskTier(request) : null;
   const open = (): void => void actions.openChat(projectId, sessionId);
   const [menu, setMenu] = useState(false);
@@ -206,6 +209,7 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
             onClick={(e) => { anchor.current = e.currentTarget; setMenu(true); }}><Ellipsis aria-hidden /></IconButton>
         </Tooltip>
       </div>
+      {stoppedWords ? <p data-testid="row-stopped" className="type-meta text-muted-foreground">{stoppedWords}</p> : null}
       {kind === 'question' && request && q ? (
         <>
           <p data-testid="row-ask" className="approval-title text-pretty">{q.question}</p>

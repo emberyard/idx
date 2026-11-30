@@ -3,7 +3,9 @@ import { closeSync, constants, fstatSync, lstatSync, openSync, readSync } from '
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { classify, lastStatusLine, parseLsofCwd, parseScan, pickChatPrograms, type ScanRow } from '@idx/protocol/chat-agents';
+import { plainCommand } from '@idx/protocol/jobs';
 import { CHAT_AGENTS } from '@idx/protocol/config-chat-agents';
+import { CLI_MARK } from '@idx/protocol/config';
 import { redact } from '@idx/protocol/observability';
 import type { ChatAgentProc } from '@idx/protocol/schemas';
 
@@ -151,7 +153,7 @@ export class ChatAgentsService {
       const info = classify(r.args, this.home);
       const item: ChatAgentProc = {
         sessionId: r.chatId!, pid: r.pid, startedAt: prev?.[1].item.startedAt ?? startedAt, alive: true,
-        kind: info.kind, program: info.program, name: info.prompt ?? (cwd ? folderName(cwd) : info.program),
+        kind: info.kind, program: info.program, name: info.prompt ?? (info.cli ? (cwd && usableName(folderName(cwd), this.home) ? CHAT_AGENTS.copy.inFolder((CLI_MARK.names as Record<string, string>)[info.cli] ?? info.cli, folderName(cwd)) : (CLI_MARK.names as Record<string, string>)[info.cli] ?? info.cli) : jobName(r.args, info.program, cwd, this.home)),
         ...(info.cli ? { cli: info.cli } : {}), ...(info.model ? { model: info.model } : {}), ...(info.prompt ? { prompt: info.prompt } : {}),
         ...(cwd ? { folder: redact(cwd, { home: this.home }) } : {}),
         ...this.status(cwd),
@@ -224,3 +226,17 @@ export class ChatAgentsService {
 }
 
 const folderName = (p: string): string => p.replace(/\/+$/, '').split('/').pop() || p;
+
+/** A name worth showing: not empty, not a bare slash or tilde, not the home folder's own name (a path piece is not a name). */
+function usableName(n: string, home: string | undefined): boolean {
+  const t = n.trim();
+  if (!/[A-Za-z0-9]/.test(t)) return false;
+  return !(home && t === folderName(home));
+}
+
+/** A job's plain name: what its command is (a script and its key arguments), else its program, else its folder, never a path piece. */
+function jobName(args: string, program: string, cwd: string | null, home: string | undefined): string {
+  const command = redact(plainCommand(args), { home, maxChars: CHAT_AGENTS.commandChars }).replace(/…\[\+\d+ chars\]$/, '…');
+  for (const c of [command, program, cwd ? folderName(cwd) : '']) if (usableName(c, home)) return c.trim();
+  return CHAT_AGENTS.copy.jobFallback;
+}

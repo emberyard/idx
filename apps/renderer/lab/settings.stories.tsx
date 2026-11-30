@@ -16,7 +16,7 @@ function watchLook(testId: string, heading: string): () => void {
   const tick = () => {
     if (stop) return;
     tries += 1;
-    const title = document.querySelector('[data-settings-dialog] h1');
+    const title = document.querySelector('[data-settings-page] h1');
     if (title?.textContent === heading || tries >= 90) return;
     document.querySelector<HTMLElement>(`[data-testid="${testId}"]`)?.click();
     frame = window.requestAnimationFrame(tick);
@@ -96,8 +96,8 @@ export const PhonePortMoved: Story = { render: () => <LabSettings page="phone" m
 export const PhoneOnByDefault: Story = { render: () => <LabSettings page="phone" mode="filled" find="defaultOn" folded /> };
 /** ticket 1362: "Use IDX from your iPhone" in the sidebar footer (focused so its name shows). */
 export const PhoneEntry: Story = { render: () => <LabSettings page="phone" mode="filled" find="entry" folded /> };
-/** ticket 1362: the pairing sheet it opens. */
-export const PhonePairSheet: Story = { render: () => <LabSettings page="phone" mode="filled" find="sheet" folded /> };
+/** What it opens: Settings ▸ Phone, the one home for devices. */
+export const PhoneFromSidebar: Story = { render: () => <LabSettings page="phone" mode="filled" find="sheet" folded /> };
 export const PhoneFolded: Story = { render: () => <LabSettings page="phone" mode="filled" find="ignored" folded /> };
 
 export const RulesEmpty: Story = shot('rules', 'empty');

@@ -21,6 +21,14 @@ describe('what waits on you', () => {
     const attention = [makeAttention({ sessionId: 'a', projectId: 'p1', kind: 'permission', since: 3 }), makeAttention({ sessionId: 'b', projectId: 'p1', kind: 'error', since: 1 }), makeAttention({ sessionId: 'c', projectId: 'p2', kind: 'question', since: 2 })];
     expect(waitingChats({ ...base, attention }).map((w) => [w.sessionId, w.cause])).toEqual([['b', 'error'], ['c', 'question'], ['a', 'permission']]);
   });
+  it('IDX-1481: a question asked with the question tool waits on you even in Run without asking; the same question as plain reply text does not', () => {
+    // The working rule "Ask with the question tool" relies on this: the card is what Needs you, the Dock badge and banners count.
+    const sessions = { ...base.sessions, r: makeSession({ id: 'r', projectId: 'p1', status: 'working', permissionMode: 'bypassPermissions' } as never), t: makeSession({ id: 't', projectId: 'p1', status: 'done' }) };
+    const permissions = { r: [makePermission({ id: 'q1', sessionId: 'r', ts: 7, tool: 'AskUserQuestion', isQuestion: true, input: { questions: [] } })] };
+    // 't' ended its reply with "Which port should I use?": a finished reply (IDX-101), never parsed.
+    const attention = [makeAttention({ sessionId: 't', projectId: 'p1', kind: 'done', since: 6 })];
+    expect(waitingChats({ ...base, sessions, attention, permissions }).map((w) => [w.sessionId, w.cause])).toEqual([['r', 'question']]);
+  });
   it('a pending request counts even before the host reports attention', () => {
     const permissions = { a: [makePermission({ id: 'r1', sessionId: 'a', ts: 5 })] };
     expect(waitingChats({ ...base, attention: [], permissions }).map((w) => w.sessionId)).toEqual(['a']);

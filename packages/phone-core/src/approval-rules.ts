@@ -1,6 +1,8 @@
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { friendlyRpc, isReachabilityError } from './thread.ts';
 import { NEEDS_YOU, PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_USAGE } from '@idx/protocol/config';
+import { limitFigureText, limitResetText } from '@idx/protocol/limit-view';
+import { LIMIT_VIEW } from '@idx/protocol/config-limits';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import type { Risk } from './chatv2.ts';
 
@@ -159,20 +161,18 @@ export function needsYouCount(n: number): string {
 
 /** IDX-1185 PH-34: both phones say how much is used, and when the window resets. A missing figure stays "Unknown". */
 export function usageUsedLine(percent: number | null): string {
-  return percent === null ? PHONE_USAGE.copy.unknown : PHONE_USAGE.copy.used(percent);
+  // IDX-1529: the desktop's one figure text (`limit-view`); only "Unknown" stays the phone's own word.
+  return percent === null ? PHONE_USAGE.copy.unknown : limitFigureText({ used: percent, reached: false });
 }
 
-/** "Resets 14:20" when the window ends within a day (or already ended). A later day names the day: "Resets Sun 02:51". */
+/**
+ * IDX-1529: a limit's reset on the phone is the desktop's one form (`limitResetText`): "Resets in 45 min" when within 3 hours, else
+ * "Resets Tomorrow 03:30" / "Resets Fri 03:30". Null when unknown or already past.
+ */
 export function usageResetLine(resetsAt: number | null, now = Date.now()): string | null {
   if (resetsAt === null || !Number.isFinite(resetsAt)) return null;
-  const d = new Date(resetsAt);
-  const hh = String(d.getHours()).padStart(2, '0');
-  const mm = String(d.getMinutes()).padStart(2, '0');
-  const clock = `${hh}:${mm}`;
-  const dayMs = 24 * 60 * 60 * 1000;
-  if (resetsAt - now < dayMs) return PHONE_USAGE.copy.resets(clock);
-  const day = PHONE_USAGE.copy.weekdays[d.getDay()] ?? '';
-  return PHONE_USAGE.copy.resets(`${day} ${clock}`);
+  const when = limitResetText(resetsAt, now);
+  return when ? LIMIT_VIEW.copy.resets(when) : null;
 }
 
 /**
@@ -189,15 +189,8 @@ export function timeLeftWords(mins: number): string {
   return `${rest} m`;
 }
 
-/** IDX-1256: "Resets in 3 h 20 m · Fri 09:00" (the time left first, then the day and clock). Null when unknown or already past. */
-export function usageResetIn(resetsAt: number | null, now = Date.now()): string | null {
-  if (resetsAt === null || !Number.isFinite(resetsAt) || resetsAt <= now) return null;
-  const left = timeLeftWords((resetsAt - now) / 60_000);
-  const d = new Date(resetsAt);
-  const clock = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-  const day = PHONE_USAGE.copy.weekdays[d.getDay()] ?? '';
-  return PHONE_USAGE.copy.resetsIn(left, `${day} ${clock}`);
-}
+/** The same reset words as `usageResetLine` (kept for callers of the IDX-1256 name; one form only, IDX-1529). */
+export const usageResetIn = usageResetLine;
 
 export type AnswerFailure = 'unreached' | 'answered' | 'refused';
 

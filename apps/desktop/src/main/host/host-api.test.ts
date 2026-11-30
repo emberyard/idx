@@ -110,6 +110,14 @@ describe('HostConnection', () => {
     expect(await refused.denyOnce('s1', 'perm1')).toBe(false);
   });
 
+  it('IDX-1501: "Notify when a chat finishes" is off unless the person turned it on', async () => {
+    const read = async (stored: Record<string, unknown>) => { const h = new HostConnection(() => fakeClient({ 'settings.get': stored }), 1000); h.connect(EP); return (await h.notifyPrefs()).finished; };
+    expect(await read({})).toBe(false);
+    expect(await read({ notifyFinished: false })).toBe(false);
+    expect(await read({ notifyFinished: true })).toBe(true);
+    expect(await read({ notifyAttention: true })).toBe(false);
+  });
+
   it('notification kinds default on, quiet hours read as hours, and a failed snooze list is empty', async () => {
     const c = fakeClient({
       'settings.get': { notifyAttention: true, notifyKindQuestion: false, notifyQuietStart: 22, notifyQuietEnd: 7 },
@@ -120,7 +128,7 @@ describe('HostConnection', () => {
     });
     const host = new HostConnection(() => c, 1000);
     host.connect(EP);
-    expect(await host.notifyPrefs()).toMatchObject({ enabled: true, question: false, approval: true, quietStart: 22, quietEnd: 7, finished: true, sound: false });
+    expect(await host.notifyPrefs()).toMatchObject({ enabled: true, question: false, approval: true, quietStart: 22, quietEnd: 7, finished: false, sound: false });
     expect(await host.workingCount()).toBe(1);
     expect(await host.snoozedIds()).toEqual(['s9']);
     expect(await host.waitingWorkers()).toEqual([{ childId: 'c1', mainId: 'm', projectId: 'p', task: 'Write tests', state: 'queued', createdAt: 5 }]);

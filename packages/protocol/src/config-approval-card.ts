@@ -123,6 +123,10 @@ export const SERIOUS_APPROVAL = {
 } as const;
 
 export const APPROVAL_CARD = {
+  /** A request card never takes more than this share of the thread's height; past it the card scrolls inside, so the text it refers to stays readable above. */
+  maxShare: 0.55,
+  /** ...but never less than this many px: room for the header, the question, two options and the answer buttons. */
+  minPx: 300,
   /** The quiet decision line in the transcript names the command, cut to this many characters. */
   decisionWhatChars: 120,
   /** Steps shown before "Show all" (and line-clamped text for a single long step). */
@@ -142,6 +146,10 @@ export const APPROVAL_CARD = {
   /** Longest pattern shown on the button before it is cut (the full list is in its hover text). */
   alwaysPatternChars: 48,
   copy: {
+    /** Name of the box that shows an option's preview. */
+    previewLabel: (option: string): string => `Preview of ${option}`,
+    /** An option with no preview, when other options of the question have one. */
+    previewNone: 'This option has no preview.',
     /**
      * The plain-words line for a command whose every step IDX can name ("Claude wants to create the folder notes and write notes/today.md").
      * A command it cannot name keeps the count line above; nothing is guessed.
@@ -279,5 +287,46 @@ export const APPROVAL_FLOW = {
     /** Row form: the line before the command when the request is an edit. */
     edit: 'Edit',
     showAll: APPROVAL_CARD.copy.showAllLines,
+  },
+} as const;
+
+/**
+ * IDX-1546: the one record row every question, plan, form and approval leaves in the thread, whatever happened to it (answered, skipped,
+ * closed, allowed, denied, answered for the person while away). The words of every case are here; a surface never spells them.
+ */
+export const DECISION_RECORD = {
+  /** The most options and questions kept in a record, and the longest text of each. */
+  maxQuestions: 10,
+  maxOptions: 20,
+  maxAskedChars: 4000,
+  maxTextChars: 2000,
+  copy: {
+    /** The row's title, by what happened. */
+    answered: (labels: string) => `You answered: ${labels}`,
+    answeredForm: 'You answered a form',
+    declinedForm: 'You declined a form',
+    skippedQuestion: 'You skipped this question',
+    approvedPlan: 'You approved the plan',
+    keptPlanning: 'You kept planning',
+    /** An approval keeps its older wording (verb + who + what), built by the host. */
+    /** The fold's section names. */
+    sectionQuestion: 'Question',
+    sectionOptions: 'Options',
+    sectionPlan: 'Plan',
+    sectionAsked: 'Asked to run',
+    sectionNote: 'Your note',
+    sectionForm: 'Form',
+    chosen: 'You chose this',
+    otherAnswer: 'You wrote',
+    noOptions: 'No options were offered.',
+    /** Who decided and when ("You, on this Mac · 14:52"). `at` is already in the app's time format. */
+    whoLine: {
+      mac: (at: string) => `You, on this Mac · ${at}`,
+      phone: (name: string | undefined, at: string) => `You, on ${name ?? 'your phone'} · ${at}`,
+      away: (app: string, at: string) => `${app}, while you were away · ${at}`,
+      rule: (rule: string, at: string) => `${rule} · ${at}`,
+      agent: (at: string) => `Another chat, for you · ${at}`,
+      none: (at: string) => `Closed with no answer · ${at}`,
+    },
   },
 } as const;

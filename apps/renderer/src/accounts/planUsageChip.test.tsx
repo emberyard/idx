@@ -34,12 +34,12 @@ describe('ticket 198: the plan usage chip in the composer', () => {
     useAccountMeta.setState({ usage: { personal: usage(42, 88) } });
     const { user } = renderWithIdx(<PlanUsageChip profileId="personal" />, { state: { profiles } });
     const chip = screen.getByTestId('plan-usage');
-    expect(chip).toHaveTextContent('Weekly 88%');
+    expect(chip).toHaveTextContent('Weekly 12% left');
     expect(chip).toHaveAttribute('data-tone', 'approaching');
     await user.click(chip);
     const panel = await screen.findByTestId('plan-usage-panel');
-    expect(within(panel).getByRole('meter', { name: '5-hour window usage' })).toHaveAttribute('aria-valuenow', '42');
-    expect(within(panel).getByRole('meter', { name: 'This week usage' })).toHaveAttribute('aria-valuenow', '88');
+    expect(within(panel).getByRole('meter', { name: '5-hour window usage' })).toHaveAttribute('aria-valuenow', '58');
+    expect(within(panel).getByRole('meter', { name: 'This week usage' })).toHaveAttribute('aria-valuenow', '12');
     expect(within(panel).getAllByText(/Resets/)).toHaveLength(2);
     expect(screen.getByTestId('plan-usage-asof')).toHaveTextContent(`As last reported at ${asOfText(REPORTED)}`);
     expect(screen.getByTestId('plan-usage-asof')).toHaveTextContent('not live');
@@ -49,7 +49,7 @@ describe('ticket 198: the plan usage chip in the composer', () => {
     useAccountMeta.setState({ usage: { personal: usage(88, 20) } });
     renderWithIdx(<PlanUsageChip profileId="personal" />, { state: { profiles } });
     expect(screen.getByTestId('plan-usage')).toHaveAttribute('data-tone', 'approaching');
-    expect(screen.getByTestId('plan-usage')).toHaveAccessibleName(/88% of the 5-hour limit · resets/);
+    expect(screen.getByTestId('plan-usage')).toHaveAccessibleName(/12% left of the 5-hour limit · resets/);
     act(() => useAccountMeta.setState({ usage: { personal: usage(0, 20, { windows: [{ id: 'five_hour', status: 'rejected', resetsAt: FUTURE }] }) } }));
     expect(screen.getByTestId('plan-usage')).toHaveAttribute('data-tone', 'reached');
     expect(screen.getByTestId('plan-usage')).toHaveTextContent('5-hour limit reached');

@@ -70,9 +70,9 @@ try {
   const pressKey = (key, code, vk) => M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code, windowsVirtualKeyCode: vk }).then(() => M.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk }));
   // IDX-1259: the window status strip (shell/StatusStrip.tsx) shows one meter per account with plan limits ("N% left" of the headline window:
   // the weekly one, else the 5-hour one) and opens the shared usage panel. The sidebar footer preview is gone. The old thin usage bar is not mounted.
-  // IDX-1259: the sidebar footer is one row of icons. Usage is the "Usage and activity" icon (an amber dot only while an account has under 30% left);
-  // the readout itself (every window, its reset time, when it was checked) is the Limits region of the Activity page.
-  const USAGE_ICON = '[aria-label=Sidebar] [data-testid=activity-button]';
+  // IDX-1518: Activity is a worded row at the top of the sidebar (an amber dot at its end only while an account has under 30% left); the footer has no
+  // Activity icon. The readout itself (every window, its reset time, when it was checked) is the Limits region of the Activity page.
+  const USAGE_ICON = '[aria-label=Sidebar] [data-testid=nav-activity]';
   const LIMIT_CARD = '[data-testid=activity-limit-card]';
   const openActivityPage = async () => { await M.eval(`document.querySelector(${JSON.stringify(USAGE_ICON)})?.click()`); return until('Activity limits', () => q(LIMIT_CARD), 8000).catch(() => null); };
   // The card leads with the tightest window; the others sit behind "N more window(s)".
@@ -81,11 +81,11 @@ try {
 
   /** Each section stands alone (own chat, back at the chat list first) and a failure in one never hides the next. */
   const clog = () => readFileSync(join(DIR, 'fake-claude.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
-  // IDX-1259: Settings is a dialog now (its X is settings-back); Activity is a page whose way back is the sidebar's chat rows.
+  // Settings covers the window (its way back is settings-back); Activity is a page whose way back is the sidebar's chat rows.
   const leaveSettings = async () => {
-    if (await M.eval(`!!document.querySelector('[data-settings-dialog]')`)) {
+    if (await M.eval(`!!document.querySelector('[data-settings-page]')`)) {
       await M.eval(`document.querySelector('[data-testid=settings-back]')?.click()`);
-      await until('settings closed', () => M.eval(`!document.querySelector('[data-settings-dialog]')`), 4000).catch(() => undefined);
+      await until('settings closed', () => M.eval(`!document.querySelector('[data-settings-page]')`), 4000).catch(() => undefined);
     }
     if (await M.eval(`!!document.querySelector('[data-activity-page], [data-testid=activity-page]')`)) {
       await M.eval(`document.querySelector('[data-chat-row] button')?.click()`);
@@ -103,9 +103,9 @@ try {
   await send(a, '!usage warn');
   await calm(a);
   check('198: the composer still has no usage chip once the CLI reported (the number lives on the strip)', (await q('form[aria-label=Composer] [data-testid=plan-usage]')) === null);
-  // IDX-1259: the readout is the Limits region of the Activity page (the sidebar footer keeps only the usage icon). It shows the 5-hour window at 86%, the fullest; no strip, no composer chip.
+  // IDX-1259: the readout is the Limits region of the Activity page (the sidebar footer keeps only the usage icon). It shows the 5-hour window at 14% left (86% used), the fullest; no strip, no composer chip.
   const card754 = await openActivityPage();
-  check('198: the usage readout shows the tightest window the agent reported (5-hour 86% used)', /5-hour/i.test(card754 ?? '') && /86%/.test(card754 ?? '') && (await q('[data-testid=sidebar-usage]')) === null && (await q('[data-testid=usage-strip]')) === null, card754);
+  check('198: the usage readout shows the tightest window the agent reported (5-hour 14% left)', /5-hour/i.test(card754 ?? '') && /14% left/.test(card754 ?? '') && (await q('[data-testid=sidebar-usage]')) === null && (await q('[data-testid=usage-strip]')) === null, card754);
   await openChat(a.id);
   check('198: a chat that opens already over the warning line does not repeat it above the composer', (await q('[data-testid=usage-warning]')) === null);
   await send(a, '!usage:reached');
@@ -118,7 +118,9 @@ try {
   check('314: calm: no error colour on the strip', await M.eval(`!/error/.test(document.querySelector('[data-testid=limit-banner]')?.className ?? 'error')`));
   check('314: the message box still takes text and shows the quiet hint', await M.eval(`(() => { const b = document.querySelector('form[aria-label=Composer] textarea'); return !!b && !b.disabled && /^Waits until /.test(b.placeholder) && !/You can still send/.test(b.placeholder); })()`));
   // IDX-1328: what happens at the reset is one choice, "When it resets:" (Continue by itself / Just tell me), nothing picked by default.
-  check('314: the When it resets choice and Usage settings are offered, nothing picked; no Switch (only one sign-in exists)', await M.eval(`(() => { const o = [...document.querySelectorAll('[data-testid=limit-when] [role=radio]')]; return o.map((x) => x.innerText.trim()).join('|') === 'Continue by itself|Just tell me' && o.every((x) => x.getAttribute('aria-checked') === 'false') && /When it resets:/.test(document.querySelector('[data-testid=limit-fallback]')?.innerText ?? '') && !!document.querySelector('[data-testid=limit-usage]') && ![...document.querySelectorAll('[data-testid=limit-banner] button')].some((b) => /Switch account/.test(b.innerText)); })()`));
+  // IDX-897 / IDX-1328 / ticket 1383 (config-limit-continue.ts `defaultMode: 'auto'`): the host arms "Continue by itself" at the limit on its own, so that option reads picked and "Just tell me" is not. (LimitReached.tsx's "nothing picked" comment predates 1383.)
+  const whenProbe = await M.eval(`(() => { const o = [...document.querySelectorAll('[data-testid=limit-when] [role=radio]')]; return { labels: o.map((x) => x.innerText.trim()).join('|'), checked: o.map((x) => x.getAttribute('aria-checked')), fallback: document.querySelector('[data-testid=limit-fallback]')?.innerText ?? null, usage: !!document.querySelector('[data-testid=limit-usage]'), buttons: [...document.querySelectorAll('[data-testid=limit-banner] button')].map((b) => b.innerText.trim()) }; })()`);
+  check('314: the When it resets choice and Usage settings are offered, Continue by itself armed by the host, Just tell me not; no Switch (only one sign-in exists)', whenProbe.labels === 'Continue by itself|Just tell me' && whenProbe.checked.join() === 'true,false' && /When it resets:/.test(whenProbe.fallback ?? '') && whenProbe.usage && !whenProbe.buttons.some((b) => /Switch account/.test(b)), JSON.stringify(whenProbe));
   check('314: the chat\'s Limit pill says "limit reached" on hover', await M.eval(`(() => { const p = document.querySelector('[data-testid=chat-status-pill][data-state=limit]'); return /limit reached/.test(p?.getAttribute('aria-description') || p?.getAttribute('title') || ''); })()`));
   await M.eval(`[...document.querySelectorAll('[data-testid=limit-when] [role=radio]')].find((o) => /^Just tell me$/.test(o.innerText.trim()))?.click()`);
   check('314: Just tell me is picked and says "We will notify you at <time>" on hover (a reminder only, nothing sent)', await until('tell picked', () => M.eval(`(() => { const o = [...document.querySelectorAll('[data-testid=limit-when] [role=radio]')].find((o) => /^Just tell me$/.test(o.innerText.trim())); return o?.getAttribute('aria-checked') === 'true' ? (o.getAttribute('aria-description') || o.title) : null; })()`), 4000).then((t) => /We will notify you at/.test(t ?? '')).catch(() => false));
@@ -130,8 +132,8 @@ try {
   // Settings ▸ Accounts
   await host.call('account.create', { kind: 'claude-api-key', label: 'Work key', config: { apiKey: 'sk-fake-never-used' } });
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', metaKey: true, bubbles: true }))`);
-  await until('Settings dialog', () => M.eval(`!!document.querySelector('[data-settings-dialog]')`), 6000);
-  // IDX-1259: Settings is a dialog whose list names the page "Agents and accounts" (settings-nav-agents).
+  await until('Settings page', () => M.eval(`!!document.querySelector('[data-settings-page]')`), 6000);
+  // IDX-1259: the Settings list names the page "Agents and accounts" (settings-nav-agents).
   await until('Accounts page', async () => { await M.eval(`document.querySelector('[data-testid=settings-nav-agents]')?.click()`); return M.eval(`!!document.querySelector('[data-account]')`); }, 10000);
   const row = await until('usage in the row', () => M.eval(`document.querySelector('[data-account] [data-testid=usage-asof]')?.innerText ?? null`), 8000).catch(() => null);
   check('198: Settings ▸ Accounts shows "As last reported at <time>" under the bars', !!row && /^As last reported at \d/.test(row), row);
@@ -156,18 +158,18 @@ try {
   await send(a, '!usage warn');
   await calm(a);
   // IDX-1259: the footer is one row of icons; the account's windows are read on the Activity page (Limits).
-  check('626: the usage readout is the icon in the sidebar footer (no text readout, no strip there)', await M.eval(`(() => { const s = document.querySelector(${JSON.stringify(USAGE_ICON)})?.getBoundingClientRect(); const f = document.querySelector('[aria-label=Sidebar] [data-testid=sidebar-footer]')?.getBoundingClientRect(); return !!s && s.height > 0 && s.width > 20 && !!f && s.left >= f.left - 1 && s.right <= f.right + 1 && !document.querySelector('[data-testid=sidebar-usage], [data-testid=usage-strip]'); })()`));
+  check('626: the usage readout is the Activity icon in the sidebar foot, not a top row (no text readout, no strip)', await M.eval(`(() => { const s = document.querySelector(${JSON.stringify(USAGE_ICON)})?.getBoundingClientRect(); const foot = document.querySelector('[aria-label=Sidebar] [data-testid=sidebar-footer]'); return !!s && s.height > 0 && s.width > 20 && !!foot && !!foot.querySelector('[data-testid=nav-activity]') && !document.querySelector('[aria-label=Sidebar] [data-kit=row] [data-testid=nav-activity]') && !document.querySelector('[data-testid=sidebar-usage], [data-testid=usage-strip]'); })()`));
   await openActivityPage();
   const panel = await openAllWindows();
   check('626: the readout shows when the windows reset', await M.eval(`!![...document.querySelectorAll('${LIMIT_CARD} [data-usage-window]')].some((li) => /Resets/.test(li.innerText))`), panel);
   const both = (panel ?? '').replace(/\s+/g, ' ');
-  check('626: the readout lists the 5-hour 86% and the weekly 40% used, each with its reset', await M.eval(`!!document.querySelector('${LIMIT_CARD} [data-usage-window=five_hour]') && !!document.querySelector('${LIMIT_CARD} [data-usage-window=seven_day]')`) && /86%/.test(both) && /40%/.test(both) && /Resets/.test(both), { both });
+  check('626: the readout lists the 5-hour 14% left and the weekly 60% left, each with its reset', await M.eval(`!!document.querySelector('${LIMIT_CARD} [data-usage-window=five_hour]') && !!document.querySelector('${LIMIT_CARD} [data-usage-window=seven_day]')`) && /14% left/.test(both) && /60% left/.test(both) && /Resets/.test(both), { both });
   check('626: the readout is inside the window', await M.eval(`(() => { const p = document.querySelector('${LIMIT_CARD}'); const r = p?.getBoundingClientRect(); return !!p && !!r && r.width > 0 && r.left >= 0 && r.right <= innerWidth + 1; })()`));
   // The readout is what the agent last reported: leaving the page and coming back must keep the figures, never show 0.
   await openChat(a.id);
   await openActivityPage();
   const after = (await openAllWindows()) ?? '';
-  check('747: reopening the readout with no reader keeps the last figures (86% and 40% used, never 0)', /86%/.test(after) && /40%/.test(after) && !/\b0% used/.test(after), after);
+  check('747: reopening the readout with no reader keeps the last figures (14% and 60% left, never 100% left)', /14% left/.test(after) && /60% left/.test(after) && !/\b100% left/.test(after), after);
   await openChat(a.id);
   // Where the old strip lived is still a stored choice: no value draws a strip or a text readout in the sidebar, and the footer icon stays.
   const setWhere = async (where) => {
@@ -177,11 +179,11 @@ try {
   };
   for (const where of ['topbar', 'off', 'sidebar']) {
     await setWhere(where);
-    const back = (await until('footer usage icon', () => M.eval(`!!document.querySelector(${JSON.stringify(USAGE_ICON)})`), 8000).catch(() => false)) === true;
+    const back = (await until('Activity icon', () => M.eval(`!!document.querySelector(${JSON.stringify(USAGE_ICON)})`), 8000).catch(() => false)) === true;
     check(`626: a stored usage place "${where}" still leaves the usage icon in the sidebar footer and draws no strip`, back && await M.eval(`!document.querySelector('[data-testid=sidebar-usage], [data-testid=usage-strip]')`));
   }
   await host.call('labs.set', { id: 'usage.bar', state: 'off' });
-  check('747: with the old Labs usage bar off the sidebar footer keeps its usage icon and no usage strip appears there', await until('footer usage icon', () => M.eval(`!!document.querySelector(${JSON.stringify(USAGE_ICON)})`), 8000).catch(() => false) && await M.eval(`!document.querySelector('[aria-label=Sidebar] [data-testid=usage-strip]')`));
+  check('747: with the old Labs usage bar off the sidebar keeps its Activity icon and no usage strip appears there', await until('Activity icon', () => M.eval(`!!document.querySelector(${JSON.stringify(USAGE_ICON)})`), 8000).catch(() => false) && await M.eval(`!document.querySelector('[aria-label=Sidebar] [data-testid=usage-strip]')`));
   // IDX-521: Log health and the chat timeline (Labs ▸ Health panel and chat timeline). Host RPC only: both are read-only over the log files and stored rows.
   await host.call('labs.set', { id: 'diagnostics.health', state: 'on' });
   const hs = await host.call('health.summary', { window: 'hour' });

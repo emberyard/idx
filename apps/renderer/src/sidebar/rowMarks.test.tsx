@@ -37,11 +37,11 @@ describe('the chat row state mark', () => {
     }
   });
 
-  it('the selected row is the raised fill with a hairline inside it', () => {
+  it('the selected row is the kit selected fill, with no outline or ring', () => {
     const session = makeSession({ title: 'Open one', status: 'idle' });
     renderWithIdx(<SessionRow session={session} active now={Date.now()} onSelect={() => {}} />, { state: { sessions: { [session.id]: session }, view: 'chat', activeProjectId: session.projectId } });
     const button = document.querySelector('[data-chat-row] button')!;
-    expect(button.className).toContain('bg-card');
-    expect(button.className).toContain('inset-ring-separator');
+    expect(button.className).toContain('bg-overlay-selected');
+    expect(button.className).not.toMatch(/inset-ring|bg-card/);
   });
 });

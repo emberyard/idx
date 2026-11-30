@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { mentionsFile, select } from './select-suites.mjs';
+import { mentionsFile, pickBase, select } from './select-suites.mjs';
 
 test('mentionsFile does not treat a longer file name as the shorter one', () => {
   assert.equal(mentionsFile("import './check.mjs'", 'check.mjs'), true);
@@ -31,4 +31,13 @@ test('a script that only contains a longer name does not select that longer suit
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('pickBase picks the branch the work sits on top of (IDX-1433)', () => {
+  const counts = { 'origin/dev': 3, 'origin/main': 140 };
+  assert.equal(pickBase(['origin/dev', 'origin/main'], (r) => counts[r] ?? null), 'origin/dev');
+  assert.equal(pickBase(['origin/dev', 'origin/main'], (r) => ({ 'origin/dev': 120, 'origin/main': 2 })[r] ?? null), 'origin/main');
+  assert.equal(pickBase(['origin/dev', 'origin/main'], (r) => ({ 'origin/dev': 5, 'origin/main': 5 })[r] ?? null), 'origin/dev');
+  assert.equal(pickBase(['origin/dev', 'origin/main'], (r) => (r === 'origin/main' ? 9 : null)), 'origin/main');
+  assert.equal(pickBase(['origin/dev', 'origin/main'], () => null), 'origin/main');
 });

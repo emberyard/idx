@@ -1,4 +1,5 @@
 import { Children, useEffect, useState, type ReactNode } from 'react';
+import { RpcNote } from './RpcNote';
 import { fromTheMac, phoneCard, phoneShip, sendFailureAsk, thirdSendAsk, type PhoneShip } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { REVIEW, SHIP_UI } from '@idx/protocol/config-review';
@@ -96,7 +97,7 @@ export function TurnEndCard({ result, sessionId, working }: { result: ChatResult
       {checksLine(result, ship) ? <p className="ship-row" data-testid="checks-line">{checksLine(result, ship)}</p> : null}
       <ShipActions>
         {bad ? <SendFailure sessionId={sessionId} disabled={!online || working} primary /> : null}
-        {bad ? <Rerun sessionId={sessionId} disabled={!online || working} /> : null}
+        {/* IDX-1529: no Re-run failed checks here: `pr.rerunFailed` is on the phone's never-call list (PHONE_NEVER_CALLS), so the Mac refused every tap. */}
         {see}
         {!bad && ship?.canSendFailure ? <SendFailure sessionId={sessionId} disabled={!online || working} primary={false} /> : null}
       </ShipActions>
@@ -115,16 +116,6 @@ function ShipActions({ children }: { children: ReactNode }) {
  * "Send failure to agent": opens a sheet (Not now on the left, the send on the right) that shows what the agent gets. From the 3rd send for one
  * pull request the Mac asks first ("The agent has tried 3 times on this PR. Send again?", Medium risk) and the same sheet asks again.
  */
-function Rerun({ sessionId, disabled }: { sessionId: string; disabled: boolean }) {
-  const conn = useConn();
-  const [error, setError] = useState<string | null>(null);
-  return (
-    <>
-      <Button data-testid="rerun-checks" disabled={disabled} onClick={() => { setError(null); void conn.call('pr.rerunFailed', { sessionId }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); }}>{C.card.rerunFailed}</Button>
-      {error ? <p className="error-text" role="alert">{error}</p> : null}
-    </>
-  );
-}
 
 function SendFailure({ sessionId, disabled, primary }: { sessionId: string; disabled: boolean; primary: boolean }) {
   const conn = useConn();
@@ -169,7 +160,7 @@ function SendFailure({ sessionId, disabled, primary }: { sessionId: string; disa
                 <pre className="ship-report" data-testid="failure-report"><code>{report}</code></pre>
               </Disclosure>
             ) : null}
-            {error ? <p className="error-text" role="alert">{error}</p> : null}
+            {error ? <RpcNote raw={error} testID="turn-end-error" /> : null}
             <SheetActions layout="ship">
               <Button data-testid="send-failure-cancel" onClick={close}>{C.notNow}</Button>
               <Button variant="primary" data-testid="send-failure-go" disabled={step === 'loading' || step === 'sending' || report === null}

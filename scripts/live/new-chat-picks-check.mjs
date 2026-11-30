@@ -13,6 +13,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, clickProjectNewChat, hostRpc, killLeftovers, launch, livePorts, log, openProject, rendererFor, results, skipIntro, sleep, until } from './lib.mjs';
+import * as nav from './nav.mjs';
 import { pickInTray } from './picker-dom.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-newchatpicks-'));
@@ -64,13 +65,15 @@ const pick = async (kind, re) => {
   await sleep(350);
   return ok;
 };
+// IDX-1433: the New chat "In:" row was replaced by the project button of the context strip (`data-strip=project`, composer/ContextStrip.tsx).
 const pickIn = async (label) => {
-  await M.eval(`document.querySelector('[data-testid=in-chip]')?.click()`);
+  await M.eval(`(document.querySelector('[data-strip=project]') ?? document.querySelector('[data-testid=in-chip]'))?.click()`);
   const ok = await until(`In row ${label}`, () => M.eval(`(() => {
     const hit = [...document.querySelectorAll('[role^=menuitem], [role=option]')].find((e) => (e.innerText || '').trim().split('\\n')[0] === ${JSON.stringify(label)});
     if (hit) { hit.click(); return true; }
     return false;
   })()`), 6000).catch(() => false);
+  if (!ok) log('In row menu rows', await M.eval(`JSON.stringify([...document.querySelectorAll('[role^=menuitem], [role=option]')].map((e) => (e.innerText || '').trim().split('\\n')[0]))`), await M.eval(`JSON.stringify({ inChip: !!document.querySelector('[data-testid=in-chip]'), homeIn: window.__idxTest.getState().homeIn, active: window.__idxTest.getState().activeProjectId })`));
   await sleep(600);
   return ok;
 };
@@ -175,17 +178,17 @@ try {
   await pick('profile', '^Claude'); await pick('mode', 'Plan only'); await pick('profile', '^Grok'); await pick('mode', 'Ask first');
   report.push(await sendAndCompare('C project row +, CLI changed after typing', { text: 'C: typed before the pick', cli: 'Grok', mode: 'Ask first', project: 'alpha' }));
 
-  // D. Sidebar New chat with no project in front (a chat with no project).
+  // D. Sidebar New chat. IDX-1433: it keeps the project in front (alpha), it no longer starts a chat with no project; the no-project draft is E and F below.
   await M.eval(`window.__idxTest.actions.openProjects()`); await sleep(600);
   await M.eval(`(() => { const b = [...document.querySelectorAll('nav[aria-label=Sidebar] button')].find((x) => /^New chat/.test((x.innerText || '').trim())); b?.click(); return !!b; })()`);
   await composer();
   await pick('profile', '^Grok'); await pick('mode', 'Plan only');
   await type('D: no project grok');
-  report.push(await sendAndCompare('D sidebar New chat, no project', { text: 'D: no project grok', cli: 'Grok', mode: 'Plan only', project: null }));
+  report.push(await sendAndCompare('D sidebar New chat keeps the project', { text: 'D: no project grok', cli: 'Grok', mode: 'Plan only', project: 'alpha' }));
 
   // E. ⌘N (the New chat action) from Projects, CLI and mode picked, THEN the In chip moves the draft into alpha.
   await M.eval(`window.__idxTest.actions.openProjects()`); await sleep(600);
-  await M.eval(`window.__idxTest.actions.newChat()`); await composer();
+  await nav.newChat(M, null); await composer(); // IDX-1433: a New chat with no project (the In row exists only there; inside a project it is implied)
   await pick('profile', '^Gemini'); await pick('mode', 'Plan only');
   await type('E: picked then moved');
   const movedIn = await pickIn('alpha');
@@ -195,7 +198,8 @@ try {
 
   await shots('started-chat');
   // F. Inside alpha, picks, then the In chip moves the draft to No project.
-  await clickProjectNewChat(M, alpha.id); await composer();
+  await nav.newChat(M, null); await composer(); // IDX-1433: the In row is hidden inside a project, so start from the no-project draft, move it into alpha, then back out
+  await pickIn('alpha');
   await pick('profile', '^Grok'); await pick('mode', 'Plan only');
   await type('F: moved to no project');
   check('F: the In chip moved the draft to No project', await pickIn('No project'));

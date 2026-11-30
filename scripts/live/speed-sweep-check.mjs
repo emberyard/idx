@@ -174,8 +174,9 @@ async function interactions() {
     for (let i = 0; i < N; i++) {
       o.push(await timed(`document.activeElement?.matches(${JSON.stringify(input)})`, () => click('[data-testid=nav-search]'))); await sleep(300);
       await M.send('Input.insertText', { text: 'demo project ' }); await sleep(500);
+      // IDX-1538: the palette caps each kind and ends it with a "Show N more" row; that row names no project, every other row must match.
       const opts = `[...document.querySelector(${JSON.stringify(input)}).closest('[role=dialog]').querySelectorAll('[role=option]')]`;
-      t.push(await timed(`(() => { const o = ${opts}; return o.length > 0 && o.every((e) => e.textContent.includes('demo project 2')); })()`, () => key('2', { text: '2' }))); await sleep(300);
+      t.push(await timed(`(() => { const o = ${opts}; return o.length > 0 && o.every((e) => /^Show \\d+ more/.test(e.textContent) || e.textContent.includes('demo project 2')); })()`, () => key('2', { text: '2' }))); await sleep(300);
       await key('Escape'); await sleep(400);
     }
     record('search.open', 'Open Search', o); record('search.type', 'Search: key to filtered results', t);

@@ -2,11 +2,12 @@ import { accessSync, chmodSync, constants, existsSync, mkdirSync, renameSync, rm
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { DATA_PERMISSIONS } from '@idx/protocol/config';
-import { DB_SAFETY, type BackupInfo, type BackupReason, type DbProblemKind, type RecoveryReport } from '@idx/protocol/config-db-safety';
+import { DB_SAFETY, type BackupInfo, type BackupReason, type DbProblemKind, type RecoveryReport, type SyncedFolderInfo } from '@idx/protocol/config-db-safety';
+import { syncedDataFolder } from './synced-folder.js';
 import type { Log } from '../context.js';
 import { migrations, type Db } from './database.js';
 import {
-  backupFileName, backupsDir, buildReport, clearRestoreRequest, dbFile, hasAck, listAsides, listBackups, parseBackupName, pruneBackups, readBackupKeep,
+  backupFileName, backupsDir, backupsFolderBytes, buildReport, clearRestoreRequest, dbFile, hasAck, listAsides, listBackups, parseBackupName, pruneBackups, readBackupKeep,
   readBackupPrefs, readMarker, readRestoreRequest, removeStalePartials, restoreBackup, writeBackupKeep, writeMarker, writeRestoreRequest, writeShortenDays,
 } from './recovery-files.js';
 import { hostIsQuiet, incrementalVacuum, maintenanceIsDue, readMaintenanceNote, trimLargeBlobs, vacuumInto, writeMaintenanceNote, type MaintenanceNote } from './retention.js';
@@ -131,7 +132,7 @@ async function runBackup(source: Db, dataDir: string, o: { reason: BackupReason;
     rmSync(`${partial}-shm`, { force: true });
     throw err instanceof DbBackupError ? err : new DbBackupError(err instanceof Error ? err.message : String(err));
   }
-  pruneBackups(dataDir, o.keep);
+  pruneBackups(dataDir, o.keep, Date.now(), migrations.length);
   return listBackups(dataDir).find((b) => b.name === name) ?? { name, bytes: statSync(final).size, createdAt: stamp, reason: o.reason, schema, usable: true };
 }
 
@@ -188,10 +189,20 @@ export function recordCleanState(dataDir: string, schema: number, now: number): 
  * Decides whether the host may open idx.db. Applies a restore asked for in Settings first, then checks the file, then takes
  * the backup before a pending migration. Throws `DbProblemError` with the Recovery screen's report; returns when it is safe to open.
  */
-export async function preflightDatabase(dataDir: string, o: { appSchema: number; now: () => number; log: Log; appVersion: string | null }): Promise<void> {
-  const problem = (kind: DbProblemKind, detail: string, bytes: number, schema: number | null): DbProblemError =>
-    new DbProblemError(buildReport(dataDir, { kind, detail, bytes, schema, appSchema: o.appSchema, now: o.now(), appVersion: o.appVersion }));
+export async function preflightDatabase(dataDir: string, o: { appSchema: number; now: () => number; log: Log; appVersion: string | null; synced?: (dataDir: string) => SyncedFolderInfo | null }): Promise<void> {
+  const problem = (kind: DbProblemKind, detail: string, bytes: number, schema: number | null, synced?: SyncedFolderInfo): DbProblemError =>
+    new DbProblemError(buildReport(dataDir, { kind, detail, bytes, schema, appSchema: o.appSchema, now: o.now(), appVersion: o.appVersion, ...(synced ? { synced } : {}) }));
   const file = dbFile(dataDir);
+
+  // IDX-1444: before anything touches idx.db. A warning: Open it anyway counts for this start only, so it shows again next time.
+  const synced = (o.synced ?? syncedDataFolder)(dataDir);
+  if (synced) {
+    o.log(`data folder is on ${synced.service}: ${synced.realPath}`);
+    if (!hasAck(dataDir, 'synced-folder', o.now())) {
+      const bytes = existsSync(file) ? statSync(file).size : 0;
+      throw problem('synced-folder', `The data folder ${synced.linked ? 'is a link to' : 'is'} ${synced.realPath} (${synced.service}).`, bytes, null, synced);
+    }
+  }
 
   const request = readRestoreRequest(dataDir);
   if (request) {
@@ -246,6 +257,8 @@ export interface BackupStatus {
   /** Files kept aside by earlier recoveries. */
   asides: number;
   dbBytes: number;
+  /** IDX-1443: every byte in the backups folder. */
+  totalBytes: number;
   /** Newest schema this build can open. A backup above this is listed and refused. */
   appSchema: number;
   /** The last quiet shorten, or null when it has never run. */
@@ -267,7 +280,7 @@ export class BackupService {
     return {
       dir: backupsDir(dataDir), keep: readBackupKeep(dataDir), keepDefault: DB_SAFETY.keep.default, keepMin: DB_SAFETY.keep.min, keepMax: DB_SAFETY.keep.max,
       shortenDays: readBackupPrefs(dataDir).shortenDays, shortenDefault: DB_SAFETY.retention.ageDays.default, shortenMin: DB_SAFETY.retention.ageDays.min, shortenMax: DB_SAFETY.retention.ageDays.max,
-      backups: listBackups(dataDir), asides: listAsides(dataDir).length, dbBytes, appSchema: migrations.length,
+      backups: listBackups(dataDir), asides: listAsides(dataDir).length, dbBytes, totalBytes: backupsFolderBytes(dataDir), appSchema: migrations.length,
       maintenance: readMaintenanceNote(dataDir),
     };
   }
@@ -280,7 +293,7 @@ export class BackupService {
   setKeep(keep: number | null, shortenDays?: number | null): { keep: number; shortenDays: number } {
     const n = writeBackupKeep(this.deps.dataDir, keep);
     const days = shortenDays === undefined ? readBackupPrefs(this.deps.dataDir).shortenDays : writeShortenDays(this.deps.dataDir, shortenDays);
-    pruneBackups(this.deps.dataDir, n);
+    pruneBackups(this.deps.dataDir, n, this.deps.now(), migrations.length);
     return { keep: n, shortenDays: days };
   }
 

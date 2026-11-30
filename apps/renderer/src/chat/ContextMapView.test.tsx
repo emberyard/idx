@@ -21,7 +21,7 @@ const state = (kind: string) => ({
   activeProjectId: 'p1', activeSessionByProject: { p1: 's1' },
   projects: { p1: makeProject({ id: 'p1', name: 'site', kind: 'repo', path: '/Users/r/site' }) },
   sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'done', kind: kind as never, providerSessionId: 'prov' }) },
-  messages: { s1: [makeMessage({ id: 'context:r', sessionId: 's1', role: 'system', parts: [{ type: 'context', usedTokens: 150_000, maxTokens: 200_000, percentage: 75 }], ts: 1 })] },
+  messages: { s1: [makeMessage({ id: 'context:r', sessionId: 's1', role: 'system', parts: [{ type: 'context', usedTokens: 170_000, maxTokens: 200_000, percentage: 85 }], ts: 1 })] },
   messagesLoad: { s1: { status: 'ready' as const, error: null } },
 });
 const open = async (kind: string, map: ContextMap | (() => never)) => {

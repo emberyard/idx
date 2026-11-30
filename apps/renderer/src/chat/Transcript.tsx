@@ -6,6 +6,7 @@ import { useClient, useIdx, useIdxStore } from '../store/context';
 import { loadMessages, loadOlderMessages } from '../store/hydrate';
 import { EMPTY_MESSAGES, EMPTY_PERMISSIONS, NO_HISTORY } from '../store/store';
 import { BackgroundWork } from './BackgroundWork';
+import { tailNotes } from './backgroundCount';
 import { WorkflowRows } from './WorkflowRows';
 import { ScheduledWork } from './ScheduledWork';
 import { itemsSig, LiveStatusLine } from './LiveStatusLine';
@@ -33,6 +34,7 @@ import { useDelayedFlag, useHistoryPaging } from './useHistoryPaging';
 import { chatSwitchPainted } from '../obs/obs';
 import { useChatFocused } from '../store/chatScope';
 import { latestSummary, RecapCard } from './RecapCard';
+import { ContinuedLinks } from './ContinuedLinks';
 import { ReplyCard } from './ReplyCard';
 import { FollowContext, followTarget } from './follow';
 import { useLab } from '../store/labs';
@@ -136,6 +138,9 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const [tail, setTail] = useState<number>(LONG_CHAT.tailRows);
   const start = tailStart(shown.length, tail);
   const windowed = start === 0 ? shown : shown.slice(start);
+  // Notes under the last answer about work behind the chat (helpers' own commands, jobs that ended) live in the Background work block, not here.
+  const notes = useMemo(() => tailNotes(items, working), [items, working]);
+  const noteIds = useMemo(() => new Set(notes.map((n) => n.id)), [notes]);
   const shownLen = useRef(shown.length);
   shownLen.current = shown.length;
   const prevStart = useRef(start);
@@ -278,6 +283,8 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         <div aria-hidden className="pointer-events-none sticky top-0 layer-sticky -mb-4 h-4 shrink-0 bg-linear-to-b from-background to-transparent" />
         <h2 className="sr-only">Transcript</h2>
         {/* ticket 1266: the earlier part of a chat that went on in another agent, as it was, above this chat's own messages. */}
+        {/* ticket 1497: the chat this one continues, one link away. */}
+        {start === 0 ? <ContinuedLinks sessionId={sessionId} where="top" /> : null}
         {start === 0 ? <EarlierParts sessionId={sessionId} /> : null}
         <LiveItemsContext.Provider value={stableItems}>
           <FollowContext.Provider value={follow}>
@@ -285,7 +292,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
             // Queued messages are always the trailing items; the live line sits between the steps and them.
             const firstQueued = windowed.findIndex((it) => it.kind === 'user' && it.queued);
             const split = firstQueued < 0 ? windowed.length : firstQueued;
-            const row = (item: (typeof windowed)[number], i: number) => (
+            const row = (item: (typeof windowed)[number], i: number) => noteIds.has(item.id) ? null : (
               <div key={item.id} data-row-id={item.id} className={cn(i > 0 && INSIDE_TURN.has(item.kind) && INSIDE_TURN.has(windowed[i - 1]!.kind) && '-mt-3')}>
                 {mark?.dividerId && itemOwnsMessage(item.id, mark.dividerId) ? <NewSinceDivider /> : null}
                 {item.kind === 'agents-block'
@@ -306,7 +313,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         </LiveItemsContext.Provider>
         {/* ticket 663: what was just sent, on screen before the host has it (the CLI may still be starting). */}
         <OutgoingRowsMemo outKey={sessionId} sessionId={sessionId} />
-        <BackgroundWorkMemo sessionId={sessionId} />
+        <BackgroundWorkMemo sessionId={sessionId} notes={notes} />
         <WorkflowRowsMemo sessionId={sessionId} />
         <ScheduledWorkMemo sessionId={sessionId} />
         {/* ticket 705: where the chat stands, when it is opened after being idle (one per chat: keyed so the open time is per chat). */}
@@ -314,6 +321,8 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         <TranscriptStopErrorMemo sessionId={sessionId} />
         <LiveStatusLine sessionId={sessionId} items={items} slot="after" />
         <ModelSubstitutedNote sessionId={sessionId} />
+        {/* ticket 1497: the chats that continue this one. */}
+        <ContinuedLinks sessionId={sessionId} where="end" />
         <RecapCard key={`recap-${sessionId}`} sessionId={sessionId} summary={latestSummary(items)} />
         {sessionId ? <ReplyCard key={`reply-${sessionId}`} sessionId={sessionId} /> : null}
         {pending.filter((p) => p.sessionId === sessionId).map((p, i) => <PermissionCard key={p.id} permission={p} active={i === 0 && focused} enter={seen !== null && !seen.has(p.id)} />)}

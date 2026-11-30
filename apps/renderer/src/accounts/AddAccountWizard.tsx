@@ -59,7 +59,7 @@ export function WizardNotes({ kind }: { kind: AccountKindId }) {
     <div className="flex flex-col gap-1.5 text-xs">
       <p data-testid="wizard-signin" className="text-muted-foreground">{c.signInText}</p>
       {'warn' in c && c.warn ? <p data-testid="wizard-warn" role="note" className="text-muted-foreground">{c.warn}</p> : null}
-      <TextLink aria-expanded={open} className="inline-flex h-control-xs items-center self-start" onClick={() => setOpen((v) => !v)}>{W.compareHeading}</TextLink>
+      <TextLink aria-expanded={open} className="my-0 inline-flex h-control-xs items-center self-start py-0" onClick={() => setOpen((v) => !v)}>{W.compareHeading}</TextLink>
       {open ? (
         <Table label={W.compareHeading} data-testid="wizard-compare" className="type-meta">
             <thead>

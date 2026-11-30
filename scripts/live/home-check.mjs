@@ -149,17 +149,18 @@ try {
   const box = await C.eval(`(() => { const r = document.querySelector('[data-testid=inbox-row]').getBoundingClientRect(); return { x: Math.round(r.left + 24), y: Math.round(r.top + 12) }; })()`);
   await C.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box.x, y: box.y });
   await sleep(300);
-  // An OLDER chat starts needing you: it would sort first, but with the pointer on the page it joins the end.
-  // IDX-1207 (IDX-1259): Needs you sorts by urgency first, then age, so the older request carries the SAME risk and command as the waiting one; only age differs.
-  await T(C, `const st = s.getState(); const id = ${JSON.stringify(CHAT.back)}; const perm = { id: 'perm-older', sessionId: id, tool: 'Bash', input: { command: 'pnpm test' }, ts: Date.now() - 600000, risk: { level: 'caution', reason: 'Runs a script from the project' } };
-    s.setState({ sessions: { ...st.sessions, [id]: { ...st.sessions[id], status: 'needs_you' } }, permissions: { ...st.permissions, [id]: [perm] }, attention: [...st.attention, { sessionId: id, projectId: ${JSON.stringify(pid)}, kind: 'permission', since: Date.now() - 600000 }] }); return 1`);
+  // A NEWER chat starts needing you: it would sort first, but with the pointer on the page it joins the end.
+  // IDX-1259 (#1265): the Inbox lists a project's waits NEWEST first (`orderByProjectNewest`), so the chat that starts later is the one that moves to the top once the pointer leaves.
+  // IDX-1207 (IDX-1259): Needs you sorts by urgency first, then age, so the later request carries the SAME risk and command as the waiting one; only age differs.
+  await T(C, `const st = s.getState(); const id = ${JSON.stringify(CHAT.back)}; const perm = { id: 'perm-older', sessionId: id, tool: 'Bash', input: { command: 'pnpm test' }, ts: Date.now() - 5000, risk: { level: 'caution', reason: 'Runs a script from the project' } };
+    s.setState({ sessions: { ...st.sessions, [id]: { ...st.sessions[id], status: 'needs_you' } }, permissions: { ...st.permissions, [id]: [perm] }, attention: [...st.attention, { sessionId: id, projectId: ${JSON.stringify(pid)}, kind: 'permission', since: Date.now() - 5000 }] }); return 1`);
   await sleep(600);
   const held = await rows();
   const still = await C.eval(`Math.round(document.querySelector('[data-testid=inbox-row]').getBoundingClientRect().top + 12)`);
   check('3 with the pointer on the page a chat that starts needing you joins the end and the row under the pointer does not move', JSON.stringify(held.needs) === JSON.stringify([CHAT.wait, CHAT.back]) && still === box.y, { held: held.needs, before: box.y, after: still });
   await C.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 40, y: 860 });
   const sorted = await until('resorted after leaving', async () => { const r = (await rows()).needs; return r[0] === CHAT.back ? r : null; }, 12000).catch(async () => (await rows()).needs);
-  check('3 after the pointer leaves, the oldest wait takes the top', JSON.stringify(sorted) === JSON.stringify([CHAT.back, CHAT.wait]), sorted);
+  check('3 after the pointer leaves, the newest wait takes the top', JSON.stringify(sorted) === JSON.stringify([CHAT.back, CHAT.wait]), sorted);
 
   // ---------- 5. layout at 1440, 3840 and narrow ----------
   for (const size of [[1440, 900], [3840, 2160], [720, 600]]) {

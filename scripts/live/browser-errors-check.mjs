@@ -18,6 +18,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { hold, hostRpc, launch, log, rendererFor, results, sleep, stallWatch, step, until, openAllProjects, livePorts } from './lib.mjs';
 import { DatabaseSync } from 'node:sqlite';
+import * as liveNav from './nav.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-browsererrors-'));
 mkdirSync(OUT, { recursive: true });
@@ -72,14 +73,8 @@ try {
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`);
   const M = await rendererFor(PORTS, first.id);
   await openAllProjects(M);
-  await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`), WAIT);
-  await until('errors chat listed', async () => {
-    const listed = await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].some((b) => /errors chat/i.test(b.innerText))`);
-    if (listed) return true;
-    await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
-    return null;
-  }, WAIT);
-  await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /errors chat/i.test(b.innerText))?.click()`);
+  // IDX-1433: no "This project" sidebar section any more; open the chat through the store (nav.mjs).
+  await liveNav.chat(M, 'chat-be', { projectId: proj.id });
   await until('chat open', () => M.eval(`document.querySelectorAll('[data-web-link]').length >= 1`), WAIT);
   await M.eval(`window.__idxTest.prefs.getState().update({ linkMode: 'panel' })`);
   await M.eval(`document.querySelector('[data-web-link]').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))`);
@@ -117,7 +112,7 @@ try {
   step('typed path');
   const GOOD_DIR = join(FILES, 'My Reports');
   mkdirSync(GOOD_DIR);
-  const GOOD = join(GOOD_DIR, 'q#1 page.html');
+  const GOOD = join(GOOD_DIR, 'q#1 page.txt');  // IDX-1433 (ticket 1247): a local .html is a report (Reports tab, no address bar); a .txt stays in the Browser tab
   writeFileSync(GOOD, html('<h1>Local report</h1><p>Text on the page.</p>'));
   await nav(GOOD);
   const goodUrl = `file://${GOOD.split('/').map(encodeURIComponent).join('/')}`;
@@ -126,13 +121,13 @@ try {
   check('1 the bar tags it "Local file"', (await tag()) === 'Local file', await tag());
 
   step('missing file');
-  const MISSING = join(GOOD_DIR, 'gone page.html');
+  const MISSING = join(GOOD_DIR, 'gone page.txt');
   await nav(MISSING);
   await until('missing file explained', async () => (await panel())?.kind === 'notFound', WAIT);
   let p = await panel();
-  check('2 a missing file: plain words naming the file', /isn't here/.test(p.text) && p.text.includes('“gone page.html”'), p.text.slice(0, 160));
+  check('2 a missing file: plain words naming the file', /isn't here/.test(p.text) && p.text.includes('“gone page.txt”'), p.text.slice(0, 160));
   check('2 a missing file: Try again, Copy URL and Show the folder, no Open in my browser', JSON.stringify(p.buttons) === JSON.stringify(['Try again', 'Copy URL', 'Show the folder']), p.buttons);
-  check('2 a missing file: the bar and the panel show the real file:// address, tagged Local file', (await address()).startsWith('file:///') && (await address()).endsWith('gone%20page.html') && p.url === (await address()) && (await tag()) === 'Local file', { addr: await address(), url: p.url });
+  check('2 a missing file: the bar and the panel show the real file:// address, tagged Local file', (await address()).startsWith('file:///') && (await address()).endsWith('gone%20page.txt') && p.url === (await address()) && (await tag()) === 'Local file', { addr: await address(), url: p.url });
   check('2 a missing file: no white native page is left over the explanation', (await attached()).length === 0, await attached());
   await shot('error-missing-file');
   const clicked = await button(/Show the folder/);
@@ -191,8 +186,8 @@ try {
   const menuItem = (re) => M.eval(`(() => { const b = [...document.querySelectorAll('[role^=menuitem]')].find((b) => ${re}.test(b.innerText)); if (b) b.click(); return !!b; })()`);
   const row = () => M.eval(`(() => { const f = document.querySelector('[aria-label=Address]').closest('form'); const bs = [...f.querySelectorAll('button')]; const tops = bs.map((b) => Math.round(b.getBoundingClientRect().top)); return { n: bs.length, oneRow: Math.max(...tops) - Math.min(...tops) <= 2, overflow: f.scrollWidth > f.clientWidth + 1, address: Math.round(f.querySelector('[aria-label=Address]').getBoundingClientRect().width), formWidth: Math.round(f.getBoundingClientRect().width) }; })()`);
   await nav(goodUrl);
-  await until('local file labelled', async () => (await pageUrls()).includes(goodUrl) && (await panel()) === null && (await tag()) === 'Local file' && (await shownAddress()).endsWith('q#1 page.html') ? true : null, WAIT);
-  check('7 a local file is labelled "Local file" and its address reads decoded (no %20), full URL kept as the title', (await tag()) === 'Local file' && !/%20/.test(await shownAddress()) && (await shownAddress()).endsWith('q#1 page.html') && (await address()) === goodUrl, { tag: await tag(), shown: await shownAddress(), full: await address() });
+  await until('local file labelled', async () => (await pageUrls()).includes(goodUrl) && (await panel()) === null && (await tag()) === 'Local file' && (await shownAddress()).endsWith('q#1 page.txt') ? true : null, WAIT);
+  check('7 a local file is labelled "Local file" and its address reads decoded (no %20), full URL kept as the title', (await tag()) === 'Local file' && !/%20/.test(await shownAddress()) && (await shownAddress()).endsWith('q#1 page.txt') && (await address()) === goodUrl, { tag: await tag(), shown: await shownAddress(), full: await address() });
   await M.eval(`(() => { const i = document.querySelector('[aria-label=Address]'); i.focus(); i.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); })()`); // a hidden window may not deliver a real focus event
   await until('address focused', async () => (await shownAddress()) === goodUrl ? true : null, 4000);
   check('7 focusing the address shows the full file:// URL', (await shownAddress()) === goodUrl, await shownAddress());

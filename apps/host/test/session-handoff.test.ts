@@ -36,6 +36,36 @@ function setup(): { made: PausableFake[]; projectId: string } {
   return { made, projectId: projects.create({ path: env.root }).id };
 }
 
+describe('SessionService.pauseForHandoff: Code Mode (IDX-1540)', () => {
+  const fresh = async (labsOn: boolean) => {
+    env = makeTestEnv();
+    const profiles = new ProfileService(env.deps, unlockedSecrets(env.deps));
+    const projects = new ProjectService(env.deps);
+    const attention = new AttentionService(env.deps);
+    const gate = { on: labsOn };
+    sessions = new SessionService({
+      ...env.deps, projects, profiles, attention, labs: { allows: () => gate.on },
+      drivers: { claude: (id) => new PausableFake(id, { now: env.deps.now }) },
+    });
+    const s = await sessions.create({ projectId: projects.create({ path: env.root }).id, kind: 'claude' });
+    const priv = sessions as unknown as { stop(id: string): Promise<void>; update(id: string, p: object): void };
+    await priv.stop(s.id);
+    priv.update(s.id, { providerSessionId: undefined });
+    return { id: s.id, gate };
+  };
+  it('a new terminal chat with the switch on is marked, and the mark survives the switch going Off', async () => {
+    const { id, gate } = await fresh(true);
+    expect(await sessions.pauseForHandoff(id)).toMatchObject({ fresh: true, codeMode: true });
+    await sessions.returnToChat(id).catch(() => undefined);
+    gate.on = false;
+    expect(await sessions.pauseForHandoff(id)).toMatchObject({ codeMode: true });
+  });
+  it('with the switch Off a new terminal chat is not marked', async () => {
+    const { id } = await fresh(false);
+    expect(await sessions.pauseForHandoff(id)).not.toHaveProperty('codeMode');
+  });
+});
+
 describe('SessionService.pauseForHandoff', () => {
   it('pauses the live Claude driver and returns its provider session and cwd', async () => {
     const { made, projectId } = setup();

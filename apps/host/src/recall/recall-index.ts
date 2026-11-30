@@ -9,6 +9,7 @@ import type { RecallFolder, RecallFoldersParams, RecallHit, RecallMessage, Recal
 import { restrictDatabaseFiles } from '../db/database.js';
 import { readHead, readLinesFrom } from './lines.js';
 import { geminiWhole, grokSummary, LINE_READERS, listAgySummaries, listChatFiles, listWholeChats, type ChatFile, type LineMeta, type LineOut, type RecallHomes, type Said } from './sources.js';
+import { isProbeFolder } from './probe-folders.js';
 
 /**
  * IDX-920: the past-chats index. Its own SQLite file (a cache: dropped and rebuilt when its version changes), owner-only. Tables:
@@ -176,9 +177,21 @@ export class RecallIndex {
       }
       this.summaries(h);
       await this.wholeChats(h, out);
+      this.hideProbes();
       this.db.prepare("INSERT INTO meta (k, v) VALUES ('lastPassAt', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").run(String(Date.now()));
     }
     return out;
+  }
+
+  /** IDX-1508: rows an older index kept for an app probe's sessions lose their text (n = 0 hides them in every list and search). */
+  private hideProbes(): void {
+    for (const r of this.db.prepare("SELECT id, folder FROM chats WHERE n > 0 AND folder LIKE '%-probe'").all() as Array<{ id: number; folder: string }>) {
+      if (!isProbeFolder(r.folder)) continue;
+      this.db.transaction(() => {
+        this.db.prepare('DELETE FROM msg WHERE chat = ?').run(r.id);
+        this.db.prepare('UPDATE chats SET n = 0, first_prompt = \'\' WHERE id = ?').run(r.id);
+      })();
+    }
   }
 
   private dropChat(id: number): void {
@@ -272,7 +285,11 @@ export class RecallIndex {
     }
     const head = Math.min(RECALL.text.headBytes, offset);
     const headHash = head > 0 ? sha1(await readHead(f.path, head)) : '';
+    // IDX-1508: a session the app's own model-list probe left in the CLI's store is not a chat: no rows (n = 0 hides it everywhere),
+    // and the file row stays so it is not read again. The CLI's file itself is never touched.
+    const probe = isProbeFolder(meta.folder);
     this.db.transaction(() => {
+      if (probe) { this.db.prepare('DELETE FROM msg WHERE chat = ?').run(chat.id); seq = 0; }
       this.db.prepare(`UPDATE chats SET native_id = ?, folder = ?, title = ?, custom_title = ?, first_prompt = ?, started = ?, updated = ?, n = ?, agent = ?, group_key = ? WHERE id = ?`).run(
         meta.native, meta.folder, meta.title, meta.custom_title, meta.first_prompt, meta.started || meta.updated || f.mtimeMs, meta.updated || f.mtimeMs, seq, meta.agent,
         groupKeyOf(f.cli, meta.folder, meta.first_prompt), chat.id,
@@ -326,6 +343,7 @@ export class RecallIndex {
       out.read++;
       let budget = RECALL.limits.maxDocChars * RECALL.limits.batchRows;
       const texts = said.map((m) => ({ ...m, text: scrubSecrets(m.text).slice(0, RECALL.limits.maxDocChars) })).filter((m) => { budget -= m.text.length; return m.text.length > 0 && budget >= 0; });
+      if (isProbeFolder(c.folder)) texts.length = 0; // IDX-1508: an app probe's session, not a chat
       const first = texts.find((m) => m.role === 'user')?.text ?? '';
       this.db.transaction(() => {
         let id = got?.id;

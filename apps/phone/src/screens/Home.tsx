@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { APPROVAL_TEST_IDS, inboxV2Of, lowRiskBatch, phoneShip, searchLocal, swipeApprovable } from '@idx/phone-core';
+import { APPROVAL_TEST_IDS, inboxV2Of, lowRiskBatch, phoneShip, rpcReason, safeBatchOf, searchLocal } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { ChatResult, Session } from '@idx/protocol/schemas';
@@ -42,7 +42,7 @@ export function Skeleton({ rows = PHONE_WEB.skeletonRows, label = W.loading, lis
   if (failed !== null) {
     return (
       <EmptyAction role="alert" data-testid="lists-failed">
-        <EmptyState lead>{failed}</EmptyState>
+        <EmptyState lead>{rpcReason(failed).text}</EmptyState>
         <Button variant="primary" data-testid="lists-retry" onClick={() => { void loadHome(conn).catch((e: unknown) => usePhone.setState({ loadFailed: e instanceof Error ? e.message : String(e) })); }}>{PHONE_WORDS.buttons.tryAgain}</Button>
       </EmptyAction>
     );
@@ -158,11 +158,9 @@ export function Home() {
   const needs = inbox.needsYou;
   // IDX-1256: an answered card fades out instead of vanishing.
   const leavingNeeds = useLeaving(needs, (r) => r.session.id, LEAVE_MS);
-  const lowBatch = useMemo(() => needs.flatMap((row) => {
-    const p = waiting[row.session.id];
-    if (!p || riskFor(p) !== 'low' || !swipeApprovable(p)) return [];
-    return [{ requestId: p.id, sessionId: row.session.id, risk: 'low' as const, title: p.title ?? p.displayName ?? p.tool }];
-  }), [needs, waiting]);
+  // IDX-1529: the one "Allow all safe" rule, shared with the iPhone app (the Mac's low verdict AND the shared low tier).
+  const lowBatch = useMemo(() => safeBatchOf(needs.map((row) => row.session.id), waiting).map(({ requestId, sessionId, permission: p }) => (
+    { requestId, sessionId, risk: 'low' as const, title: p.title ?? p.displayName ?? p.tool })), [needs, waiting]);
   const allowAll = lowBatch.length > 0 ? (
     <Button variant="secondary" disabled={!online} data-testid={APPROVAL_TEST_IDS.allowAll} onClick={() => {
       if (!online) return;

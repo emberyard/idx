@@ -36,8 +36,8 @@ describe('IDX-1247: the sidebar footer previews the open chat\'s usage', () => {
     const footer = screen.getByTestId('sidebar-usage');
     expect(footer).toHaveAttribute('data-account', 'work');
     expect(within(footer).getByTestId('usage-who')).toHaveTextContent('Company');
-    expect(within(footer).getByTestId('usage-figure')).toHaveTextContent('73%');
-    expect(within(footer).getByRole('meter')).toHaveAttribute('aria-valuenow', '73');
+    expect(within(footer).getByTestId('usage-figure')).toHaveTextContent('27% left');
+    expect(within(footer).getByRole('meter')).toHaveAttribute('aria-valuenow', '27');
   });
 
   it('ticket 1264 (sweep S1): on a page (All chats, Inbox) the footer speaks for the default account, not the chat opened last', () => {
@@ -61,9 +61,9 @@ describe('IDX-1247: the sidebar footer previews the open chat\'s usage', () => {
     await user.click(screen.getByRole('button', { name: /Usage for Company/ }));
     const panel = await screen.findByTestId('usage-detail');
     const hero = within(panel).getByTestId('usage-hero');
-    expect(within(hero).getByTestId('usage-hero-figure')).toHaveTextContent('73%');
+    expect(within(hero).getByTestId('usage-hero-figure')).toHaveTextContent('27% left');
     expect(within(hero).getByTestId('usage-hero-figure')).toHaveClass('type-stat');
-    expect(hero).toHaveTextContent('used the 5-hour window');
+    expect(hero).toHaveTextContent('the 5-hour window');
     expect(within(hero).getByTestId('usage-reset').textContent).toMatch(/^Resets in 3 h 20 m · Today|^Resets in 3 h 20 m · \w{3}/);
     expect(panel.querySelector('[data-bar-detail="personal"]')).not.toBeNull();
     expect(panel).toHaveTextContent('Max');

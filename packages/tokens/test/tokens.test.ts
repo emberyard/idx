@@ -2,12 +2,27 @@ import { describe, expect, it } from 'vitest';
 import { contrast, oklchToSrgb, parseColor, srgbToOklch, toHex } from '../src/color.ts';
 import { paint, resolveToken } from '../src/contrast.ts';
 import { cie76 } from './cie76.ts';
-import { ansi, ANSI_NAMES, CLI_MARK_HUES, COLOR_ROLES, colors, ease, FOCUS_HUE, motion, NO_PURPLE, PROJECT_ACCENT_HUES, radius, size, text, titles, TYPE_ALIASES, typeRoles, windowBackground } from '../src/tokens.ts';
+import { ansi, ANSI_NAMES, CLI_MARK_HUES, COLOR_ROLES, CONTEXT_HUES, colors, ease, FOCUS_HUE, motion, NO_PURPLE, PROJECT_ACCENT_HUES, radius, size, text, titles, TYPE_ALIASES, typeRoles, windowBackground } from '../src/tokens.ts';
 
 describe('colour conversion', () => {
   it('reproduces the reference primary hex (validates the math)', () => {
     expect(toHex(oklchToSrgb(0.488, 0.217, 264))).toBe('#1b4ed8');
     expect(toHex(oklchToSrgb(0.571, 0.21, 264))).toBe('#346bf1');
+  });
+});
+
+describe('context bar colours (IDX-1541): a kind of content never looks like a warning', () => {
+  const roles = ['context-messages', 'context-memory', 'context-servers', 'context-tools'] as const;
+  const hueOf = (v: string) => srgbToOklch(parseColor(v)).h;
+  it('no kind sits in the red or amber band, in either theme, and the kinds stay apart', () => {
+    for (const theme of ['light', 'dark'] as const) {
+      for (const r of roles) {
+        const h = hueOf(colors[theme][r]);
+        expect(h < 8 || h > 100, `${theme} ${r} hue ${h.toFixed(0)}`).toBe(true);
+      }
+    }
+    const hues = Object.values(CONTEXT_HUES).sort((a, b) => a - b);
+    for (let i = 1; i < hues.length; i++) expect(hues[i]! - hues[i - 1]!).toBeGreaterThanOrEqual(30);
   });
 });
 

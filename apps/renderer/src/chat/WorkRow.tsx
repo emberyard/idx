@@ -43,7 +43,7 @@ export function Entry({ entry, live = false, now = 0, foldId }: { entry: WorkEnt
   // Thinking: summarised text when the SDK sends it; an empty block has nothing to open.
   const empty = entry.kind !== 'thinking' || entry.text.trim() === '';
   const fold = useFold(foldId ?? null, useFoldDefault('thinking'), { disabled: empty });
-  if (entry.kind === 'note') return <p className="py-1 text-sm text-foreground">{entry.text}</p>;
+  if (entry.kind === 'note') return <div data-work-note className="min-w-0 py-1 text-sm text-foreground"><Markdown text={entry.text} /></div>;
   if (entry.kind === 'tool') return <ToolStep call={entry.call} live={live} now={now} />;
   return (
     <div data-fold={foldId}>
@@ -135,7 +135,7 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
     </p>
   ) : (
     <Button look="text" variant="quiet" size="sm" {...fold.buttonProps} disabled={empty}
-      {...(usageTitle ? { 'aria-description': usageTitle } : {})} className={cn('type-meta -my-1 justify-start min-w-0 max-w-full text-subtle-foreground', STEP_GRID.button)}>
+      {...(usageTitle ? { 'aria-description': usageTitle } : {})} className={cn('type-meta -my-1 justify-start min-w-0 max-w-full shrink text-subtle-foreground', STEP_GRID.button)}>
       {/* ticket 942: the label never pulses. The live line under the thread is its one moving mark; a pulsing label beside it was a second. */}
       <span data-work-label data-live={item.live || undefined} className="min-w-0 truncate">
         {/* A running block leads with the step it is on (present tense, replaced as it moves on); a finished one with "Worked for <time>". */}
@@ -182,6 +182,7 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
   );
   return (
     <div className="relative py-0.5" data-fold={item.id} data-work-row>
+      {/* ticket 1486: the kit Button is shrink-0; the work line shrinks (and cuts its words) so Open changes stays inside a narrow chat. */}
       <div data-work-head className="group/work flex min-w-0 items-center gap-2">
       {usageTitle ? <Tooltip label={usageTitle} className="min-w-0 max-w-full">{workButton}</Tooltip> : workButton}
       {item.diffMessageId && sessionId ? (

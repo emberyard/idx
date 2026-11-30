@@ -52,15 +52,30 @@ const items = () => agentItemsOf(buildTimeline(reply(), true));
 
 afterEach(() => { usePaneStore.setState({ byChat: {} }); });
 
+describe('IDX-1515 a worker\'s final report', () => {
+  it('is drawn as Markdown (heading, table, code), not as raw text', async () => {
+    const md = '## Findings\n\n| file | state |\n|---|---|\n| a.ts | fixed |\n\nUse `pnpm test` to check.';
+    const msgs = [...reply(), makeMessage({ id: 'sub-d', role: 'assistant', ts: 4, parentToolUseId: 'd', parts: [textPart(md)] })];
+    const run = runOf(agentItemsOf(buildTimeline(msgs, true)).find((i) => i.call.id === 'd')!, 10_000);
+    renderWithIdx(<RunView run={run} index={4} total={5} sessionId="s1" />, { state: stateWith(msgs) });
+    await screen.findByRole('heading', { name: 'Findings' });
+    const note = document.querySelector('[data-work-note]') as HTMLElement;
+    expect(within(note).getByRole('table')).toBeInTheDocument();
+    expect(note).not.toHaveTextContent('|---|');
+    expect(note.querySelector('code')).not.toBeNull();
+  });
+});
+
 describe('IDX-1259 the agents block', () => {
-  it('counts by state in its header, lists every agent that is not done, and folds the done ones', () => {
+  it('counts by state in its header, lists every agent that is not done, and shows a few done ones open with their result line', () => {
     const { container } = renderWithIdx(<AgentsBlock items={items()} sessionId="s1" />, { state: stateWith(reply()) });
-    expect(container.querySelector('[data-agents-header]')).toHaveTextContent('5 agents · 1 working · 1 needs you · 2 stopped · 1 done');
-    expect([...container.querySelectorAll('[data-run-row]')].map((r) => r.getAttribute('data-run-state'))).toEqual(['working', 'needs', 'stopped', 'stopped']);
+    expect(container.querySelector('[data-agents-header]')!.textContent).toBe('5 agents · 1 working · 1 needs you · 2 stopped');
+    expect([...container.querySelectorAll('[data-run-row]')].map((r) => r.getAttribute('data-run-state'))).toEqual(['working', 'needs', 'stopped', 'stopped', 'done']);
     expect(container.querySelector('[data-agents-done-fold]')).toHaveTextContent('1 done');
-    expect(container.querySelector('[data-run-row="d"]')).toBeNull();
-    fireEvent.click(container.querySelector('[data-agents-done-fold]')!);
+    // A finished helper says what it came back with, without a click (up to AGENT_RUNS.doneShownUpTo); the fold still hides it.
     expect(container.querySelector('[data-run-row="d"] [data-run-line]')).toHaveTextContent('12 open, 3 overdue');
+    fireEvent.click(container.querySelector('[data-agents-done-fold]')!);
+    expect(container.querySelector('[data-run-row="d"]')).toBeNull();
   });
   it('colour is for state only: amber asks, red stopped or failed, no outline, no blue', () => {
     const { container } = renderWithIdx(<AgentsBlock items={items()} sessionId="s1" />, { state: stateWith(reply()) });
@@ -84,6 +99,17 @@ describe('IDX-1259 the agents block', () => {
     const { container } = renderWithIdx(<AgentsBlock items={agentItemsOf(buildTimeline(one, true))} sessionId="s1" />, { state: stateWith(one) });
     expect(container.querySelector('[data-agents-header]')).toHaveTextContent('1 agent · 1 working');
     expect(container.querySelector('[data-agents-done-fold]')).toBeNull();
+  });
+  it('ticket 1495: the done count is said once; with every agent done the header is the fold', () => {
+    const one = reply().filter((m) => ['u1', 'a1', 'task:d', 'tool:d'].includes(m.id)).map((m) => (m.id === 'a1' ? { ...m, parts: [use('d', 'Jira open items')] } : m));
+    const { container } = renderWithIdx(<AgentsBlock items={agentItemsOf(buildTimeline(one, false))} sessionId="s1" />, { state: stateWith(one) });
+    expect(container.textContent).not.toMatch(/1 done.*1 done/);
+    const head = container.querySelector('[data-agents-header]')!;
+    expect(head.textContent).toBe('1 agent · 1 done');
+    expect(container.querySelectorAll('[data-agents-done-fold]')).toHaveLength(1);
+    expect(container.querySelector('[data-run-row="d"]')).not.toBeNull();
+    fireEvent.click(head);
+    expect(container.querySelector('[data-run-row="d"]')).toBeNull();
   });
   it('counts come from the runs: failed and stopped are both stopped', () => {
     const runs = runsOf(items(), 10_000, asks);

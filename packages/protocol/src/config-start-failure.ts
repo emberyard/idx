@@ -1,4 +1,5 @@
 import { PRODUCT_NAME } from './config.js';
+import { redactCliOutput } from './observability.js';
 
 /**
  * IDX-531: every start or resume failure screen reads its words from this one table. A new table in its own file
@@ -6,15 +7,17 @@ import { PRODUCT_NAME } from './config.js';
  */
 
 /** What went wrong, in the few ways a start can fail. Everything unrecognised is `unknown`. */
-export type StartFailureKind = 'hung' | 'garbage' | 'silent-exit' | 'no-model' | 'cli-missing' | 'not-signed-in' | 'trust' | 'resume-failed' | 'exited' | 'unknown';
+export type StartFailureKind = 'no-copy' | 'hung' | 'garbage' | 'silent-exit' | 'no-model' | 'cli-missing' | 'not-signed-in' | 'trust' | 'resume-failed' | 'exited' | 'unknown';
 
 /** What "Fix it here" does for a kind: `none` hides the button. */
-export type StartFailureFix = 'model' | 'install' | 'sign-in' | 'trust' | 'start-over' | 'none';
+export type StartFailureFix = 'project-folder' | 'model' | 'install' | 'sign-in' | 'trust' | 'start-over' | 'none';
 
 export const START_FAILURE = {
   /** Message text -> kind, first match wins. The host's own words (a `conflict` message, a spawn error, the CLI's refusal). */
   patterns: [
     // IDX-551: the host's own sentences (see `describeStartProblem`) come first; a sample of the CLI's output must not steer them.
+    // A chat that wanted its own copy of the project and could not have one: never started in the shared folder by itself.
+    { kind: 'no-copy', re: /own copy of the project could not be made/i },
     { kind: 'hung', re: /did not answer within \d+ seconds/i },
     { kind: 'garbage', re: /printed something IDX could not read/i },
     { kind: 'silent-exit', re: /closed right away without printing anything/i },
@@ -26,6 +29,7 @@ export const START_FAILURE = {
     { kind: 'exited', re: /exited with|exit code|terminated|crashed|killed by signal/i },
   ] as readonly { kind: StartFailureKind; re: RegExp }[],
   kinds: {
+    'no-copy': { title: 'This chat could not get its own copy', reason: 'New chats in this project work in their own copy, so they never change the project folder. The copy could not be made, so nothing has started.', fix: 'project-folder', fixLabel: 'Start in the project folder instead', fixHint: 'Only this chat works in the project folder. Other chats keep their own copies.' },
     'hung': { title: 'The agent did not answer', reason: 'It started but never said anything, so IDX stopped it.', fix: 'none', fixLabel: '', fixHint: '' },
     'garbage': { title: 'The agent printed something unreadable', reason: 'It started but did not speak the way IDX expects.', fix: 'none', fixLabel: '', fixHint: '' },
     'silent-exit': { title: 'The agent closed without answering', reason: 'It started and closed again without saying anything.', fix: 'none', fixLabel: '', fixHint: '' },
@@ -75,6 +79,33 @@ export const START_FAILURE = {
   },
 } as const;
 
+/**
+ * FS-12: why a chat's own copy (a git worktree) could not be made, in plain words. The git error itself is only matched here,
+ * never shown raw; anything unrecognised gets the generic line. First match wins.
+ */
+export const COPY_FAILURE = {
+  reasons: [
+    { re: /no space left|ENOSPC|disk (is )?full/i, why: 'the disk is full' },
+    { re: /index\.lock|\.lock['"]?: File exists|another git process/i, why: 'git is busy in this project (a lock file is in the way)' },
+    { re: /file name too long|ENAMETOOLONG|path too long/i, why: 'a path in the project is too long' },
+    { re: /already exists/i, why: 'a folder or branch with the same name is already there' },
+    { re: /permission denied|EACCES|EPERM|read-only file system/i, why: 'the app may not write to that folder' },
+    { re: /not a git repository|bad revision|unknown revision|invalid reference/i, why: 'git could not read this project' },
+  ] as readonly { re: RegExp; why: string }[],
+  unknown: 'git refused to make it',
+  /** The first line of the failure, which `classifyStartFailure` reads as `no-copy`. */
+  message: (why: string): string => `This chat's own copy of the project could not be made: ${why}.`,
+  /** The line in the chat once the person chose the project folder for it. */
+  inFolderNote: 'This chat works in the project folder, not in its own copy.',
+} as const;
+
+/** The plain sentence for a copy that could not be made (`err` is what git or the file system said). */
+export function copyFailureMessage(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  const hit = COPY_FAILURE.reasons.find((r) => r.re.test(raw));
+  return COPY_FAILURE.message(hit ? hit.why : COPY_FAILURE.unknown);
+}
+
 /** Which kind of failure a message is. */
 export function classifyStartFailure(message: string): StartFailureKind {
   for (const p of START_FAILURE.patterns) if (p.re.test(message)) return p.kind;
@@ -99,7 +130,7 @@ const clip = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n -
  * The first line is the reason; `classifyStartFailure` recognises it again on the renderer side.
  */
 export function describeStartProblem(p: StartProblem): string {
-  const lines = (p.lines ?? []).map((l) => clip(l.trim(), START_FAILURE.detect.lineChars)).filter((l) => l !== '').slice(-START_FAILURE.detect.junkLines);
+  const lines = (p.lines ?? []).map((l) => clip(redactCliOutput(l.trim()), START_FAILURE.detect.lineChars)).filter((l) => l !== '').slice(-START_FAILURE.detect.junkLines);
   const sample = lines[0] ? clip(lines[0], START_FAILURE.detect.sampleChars) : '';
   const first = p.kind === 'hung' ? `${p.cli} did not answer within ${p.seconds ?? 0} seconds, so IDX stopped it.`
     : p.kind === 'garbage' ? `${p.cli} printed something IDX could not read${sample ? `: "${sample}"` : '.'}`

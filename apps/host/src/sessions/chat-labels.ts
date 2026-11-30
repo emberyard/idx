@@ -18,16 +18,10 @@ export function ticketIn(text: string, loose = false): string | undefined {
   return undefined;
 }
 
-/** The title with a leading "KEY · " removed (what we added to an automatic title). */
+/** The title with a leading "KEY · " removed: the prefix an older build put on automatic titles. Used only to clean those up. */
 export function stripTicketPrefix(title: string): string {
   const m = /^([A-Z][A-Z0-9]{1,9}-\d{1,6})\s·\s/.exec(title);
   return m ? title.slice(m[0].length) : title;
-}
-
-/** An automatic title with the ticket in front; unchanged when it already names the ticket. */
-export function withTicketPrefix(title: string, ticket: string): string {
-  if (!title || title.toUpperCase().includes(ticket)) return title;
-  return `${ticket}${CHAT_LABELS.titleJoiner}${title}`;
 }
 
 const posix = (p: string): string => p.replace(/\\/g, '/');
@@ -67,7 +61,8 @@ export function prIn(texts: readonly string[]): number | undefined {
 }
 
 export interface LabelInput {
-  title: string;
+  /** The title, only when the person typed it (a key there counts as the ticket). An automatic title and the text of messages never give one. */
+  typedTitle?: string | undefined;
   kind: string;
   model?: string | undefined;
   /** The branch of the chat's folder, when git said one. */
@@ -84,9 +79,8 @@ const clip = (s: string): string => (s.length > CHAT_LABELS.textMax ? s.slice(0,
 /** The labels of one chat. Pure; an empty result is `{}`. */
 export function deriveLabels(input: LabelInput): ChatLabels {
   const out: ChatLabels = {};
-  const asks = input.messages.filter((m) => m.role === 'user' && !m.parentToolUseId).slice(0, CHAT_LABELS.firstAsks).map(textOf);
-  // Ticket: the title, then the branch, then the first asks.
-  const ticket = ticketIn(input.title) ?? (input.branch ? ticketIn(input.branch, true) : undefined) ?? asks.map((t) => ticketIn(t)).find((k) => k !== undefined);
+  // Ticket: a key the person typed in the title, else the branch. Never the text of messages (a pasted prompt names other tickets).
+  const ticket = (input.typedTitle ? ticketIn(input.typedTitle) : undefined) ?? (input.branch ? ticketIn(input.branch, true) : undefined);
   if (ticket) out.ticket = clip(ticket);
   if (input.branch) out.branch = clip(input.branch);
   if (input.kind && input.kind !== 'shell') out.cli = input.kind;
