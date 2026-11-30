@@ -23,14 +23,14 @@ const P = CHAT_FORK.copy.pack;
 const ROOT = '/private/tmp/idx-lab/outreach-console';
 const ASK_1 = 'Two people replied yesterday and are going cold. Draft replies in my voice, short, and tell me which one matters more.';
 const ANSWER_1 = [
-  'Arnav matters more. He asked for the public link and a comparison with Prismor, and you told him the end of the month.',
+  'Sam matters more. He asked for the public link and a comparison with Prismor, and you told him the end of the month.',
   '',
   '| Person | Waiting | Wants |',
   '| --- | --- | --- |',
   '| Alex Example | 23 h | Public link, Prismor comparison |',
   '| Juho Kallio | 20 h | How you measure progress |',
 ].join('\n');
-const ASK_2 = 'Write Arnav\'s reply. Keep the date honest.';
+const ASK_2 = 'Write Sam\'s reply. Keep the date honest.';
 const ANSWER_2 = [
   '“Will do. I\'m reviewing Prismor this week and will send the comparison with the link once it\'s public. When you block destructive commands, is it pattern matching or execution context?”',
   '',
@@ -60,14 +60,14 @@ function messages(now: number): { s0: Message[]; s1: Message[] } {
   const usage = (ms: number): Part => ({ type: 'usage', inputTokens: 48_000, outputTokens: 1_100, durationMs: ms, costUsd: 0, totalCostUsd: 0, totalTokens: 49_100 });
   const s0: Message[] = [
     makeMessage({ id: 'u0', sessionId: 's0', role: 'user', parts: [textPart(ASK_1)], ts: t(40) }),
-    ...call('s0', 'r1', 'Read', { file_path: `${ROOT}/threads/arnav.md` }, '1\tArnav: can you share the public link?', t(39.9)),
+    ...call('s0', 'r1', 'Read', { file_path: `${ROOT}/threads/sam.md` }, '1\tSam: can you share the public link?', t(39.9)),
     ...call('s0', 'r2', 'Read', { file_path: `${ROOT}/threads/juho.md` }, '1\tJuho: how do you measure progress?', t(39.8)),
     makeMessage({ id: 'a0', sessionId: 's0', role: 'assistant', parts: [textPart(ANSWER_1)], ts: t(39.5) }),
     makeMessage({ id: 'turn:0', sessionId: 's0', role: 'system', parts: [{ type: 'worked', durationMs: 41_000, toolCount: 2 } as Part, usage(41_000)], ts: t(39.4) }),
   ];
   const s1: Message[] = [
     makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart(`${pack}\n${ASK_2}`)], ts: t(6) }),
-    ...call('s1', 'r3', 'Read', { file_path: `${ROOT}/threads/arnav.md` }, '1\tArnav: can you share the public link?', t(5.9)),
+    ...call('s1', 'r3', 'Read', { file_path: `${ROOT}/threads/sam.md` }, '1\tSam: can you share the public link?', t(5.9)),
     ...call('s1', 'w1', 'SendUserFile', { files: [`${ROOT}/reply-drafts.md`], display: 'attach' }, '1 file delivered to user.', t(5.7)),
     makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart(ANSWER_2), { type: 'files_changed', files: CHANGED.map((f) => ({ path: f.path, add: f.add, del: f.del })), diff: true } as Part], ts: t(5.5) }),
     makeMessage({ id: 'turn:1', sessionId: 's1', role: 'system', parts: [{ type: 'worked', durationMs: 12_000, toolCount: 2 } as Part, usage(12_000), { type: 'context', usedTokens: 134_500, maxTokens: 1_000_000, percentage: 13.5 } as Part], ts: t(5.4) }),
@@ -82,7 +82,7 @@ const stack = (k: PanelTab) => ({ id: `s-${k}`, tabs: [k], active: k, size: 1 })
 const layoutOf = (kinds: readonly PanelTab[]) => ({ columns: kinds.map((k) => ({ id: `c-${k}`, size: 1 / kinds.length, stacks: [stack(k)] })) });
 const CHANGED = [
   { path: `${ROOT}/compare/prismor.html`, patch: '@@ -1,3 +1,4 @@\n <h1>How we differ from Prismor</h1>\n+<p>Prismor blocks commands by pattern. We hold a command until you have seen what it will touch.</p>\n', add: 97, del: 0, hunkHashes: ['h1'] },
-  { path: `${ROOT}/threads/reply-drafts.md`, patch: '@@ -1,3 +1,3 @@\n # Reply drafts\n-Arnav: later\n+Arnav: the link and a comparison, end of the month\n', add: 24, del: 3, hunkHashes: ['h2'] },
+  { path: `${ROOT}/threads/reply-drafts.md`, patch: '@@ -1,3 +1,3 @@\n # Reply drafts\n-Sam: later\n+Sam: the link and a comparison, end of the month\n', add: 24, del: 3, hunkHashes: ['h2'] },
   { path: `${ROOT}/site/nav.ts`, patch: '@@ -4,2 +4,4 @@\n export const nav = [\n+  { href: "/compare/prismor", label: "Compare" },\n+  { href: "/pricing", label: "Pricing" },\n ];\n', add: 2, del: 0, hunkHashes: ['h3'] },
 ];
 const CONTEXT_MAP = (now: number) => ({

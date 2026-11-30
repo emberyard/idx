@@ -171,7 +171,7 @@ function nightlyUrl() {
 function archiveAndUpload() {
   const plist = checkDistributionProject();
   const vault = (name) => execFileSync('gcloud', ['secrets', 'versions', 'access', 'latest', '--project', (process.env.IDX_VAULT_PROJECT || fail('set IDX_VAULT_PROJECT to your GCP secret-manager project')), '--secret', name],
-    { env: { ...process.env, CLOUDSDK_CONFIG: join(homedir(), '.config/claude-vault/gcloud') }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    { env: { ...process.env, CLOUDSDK_CONFIG: (process.env.IDX_VAULT_GCLOUD_CONFIG || fail('set IDX_VAULT_GCLOUD_CONFIG to your gcloud config folder')) }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
   const keyId = vault('asc-api-key-id');
   const issuer = vault('asc-api-issuer-id');
   const p8 = vault('asc-api-key-p8');

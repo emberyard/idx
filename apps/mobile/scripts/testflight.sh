@@ -10,7 +10,7 @@ if [ "${1:-}" = "--nightly" ]; then shift; exec node "$HERE/scripts/nightly-buil
 TEAM=83QS27FD9B
 BUNDLE=dev.emberyard.idx.phone
 OUT="$(mktemp -d)/idx-testflight"; rm -rf "$OUT"; mkdir -p "$OUT" ~/.appstoreconnect/private_keys
-V="env CLOUDSDK_CONFIG=$HOME/.config/claude-vault/gcloud gcloud secrets versions access latest --project ${IDX_VAULT_PROJECT:?set IDX_VAULT_PROJECT to your GCP secret-manager project} --secret"
+V="env CLOUDSDK_CONFIG=${IDX_VAULT_GCLOUD_CONFIG:?set IDX_VAULT_GCLOUD_CONFIG to your gcloud config folder} gcloud secrets versions access latest --project ${IDX_VAULT_PROJECT:?set IDX_VAULT_PROJECT to your GCP secret-manager project} --secret"
 KEY_ID="$($V asc-api-key-id)"; ISSUER="$($V asc-api-issuer-id)"
 [ -n "$KEY_ID" ] && [ -n "$ISSUER" ] || { echo "ASC key missing in vault" >&2; exit 1; }
 KEY_FILE="$HOME/.appstoreconnect/private_keys/AuthKey_${KEY_ID}.p8"
