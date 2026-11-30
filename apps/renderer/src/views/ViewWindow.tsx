@@ -1,3 +1,4 @@
+import { RestartSheet } from '../shell/RestartSheet';
 import { useWaitingChats } from '../store/useWaiting';
 import { TrafficInset } from '../lib/useTrafficInset';
 import { keysFor, RENDERER } from '#config';
@@ -136,6 +137,7 @@ export function ViewWindow() {
         )}
       </main>
       <CommandPalette />
+      <RestartSheet />
       <PendingAllowWatch />
       <PhoneFindPrompt />
       <ToastViewport />

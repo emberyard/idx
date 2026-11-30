@@ -222,9 +222,10 @@ export class UpdaterController {
     return { phase: 'ready', version, ...(notes && notes.length > 0 ? { notes } : {}), ...(skipped ? { skipped } : {}), ...(this.checkedAt === undefined ? {} : { checkedAt: this.checkedAt }), ...(extra.checking ? { checking: true } : {}), ...(extra.error === undefined ? {} : { error: extra.error }), ...(extra.failedAt === undefined ? {} : { failedAt: extra.failedAt }) };
   }
 
-  async install(): Promise<void> {
+  /** IDX-1558: `confirmed` = the window's own sheet already asked about running chats, so no native question follows. */
+  async install(opts?: { confirmed?: boolean }): Promise<void> {
     if (this.paused || this.status.phase !== 'ready' || this.confirming) return;
-    if (this.d.confirmRestart) {
+    if (this.d.confirmRestart && opts?.confirmed !== true) {
       this.confirming = true;
       let ok = false;
       try { ok = await this.d.confirmRestart(); } catch (err) { this.d.log('warn', `restart confirmation failed: ${String(err)}`); } finally { this.confirming = false; }

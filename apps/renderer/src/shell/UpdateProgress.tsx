@@ -1,9 +1,10 @@
 import { UPDATE_CENTRE } from '#config';
 import { Download, RotateCw } from 'lucide-react';
 import { cn } from '../lib/cn';
-import { preload } from '../host/preload';
 import { useClient } from '../store/context';
 import { Button, Loader, Meter } from '../ui';
+import { ArmedRow } from './RestartSheet';
+import { disarmUpdate, requestRestart, useRestartSheet } from './restartSheetState';
 import { startUpdate } from './UpdateCentre';
 import { useUpdateStatus } from './UpdatePill';
 import { progressOf, useCentre } from './updateCentreState';
@@ -19,7 +20,9 @@ export function UpdateProgress() {
   const client = useClient();
   const app = useUpdateStatus();
   const s = useCentre();
+  const armed = useRestartSheet().armed;
   const p = progressOf(s, app);
+  if (armed) return <section aria-label="Update" role="status" data-testid="update-progress" className="mx-2 mb-1 flex flex-col gap-1.5 rounded-md border border-sidebar-border px-2.5 py-2 type-meta"><ArmedRow onCancel={disarmUpdate} /></section>;
   if (!p) return null;
   const G = C.progress;
   const row = (icon: React.ReactNode, text: string, action?: React.ReactNode, extra?: React.ReactNode) => (
@@ -34,7 +37,7 @@ export function UpdateProgress() {
   );
   switch (p.kind) {
     case 'agents': return row(<Loader className="size-icon-status" />, G.updating(p.name, p.done, p.total));
-    case 'waiting': return row(<RotateCw />, G.waitingIdle, <Button size="sm" variant="secondary" onClick={() => void preload().update.install()}>{G.restartNow}</Button>);
+    case 'waiting': return row(<RotateCw />, G.waitingIdle, <Button size="sm" variant="secondary" onClick={(e) => requestRestart(e.currentTarget)}>{G.restartNow}</Button>);
     case 'restarting': return row(<Loader className="size-icon-status" />, G.restarting);
     case 'done': return row(<Download />, G.updated(p.count));
     case 'failed': return row(<RotateCw />, p.row.status === 'blocked' ? G.blocked(p.row.name, p.row.error ?? '') : G.failed(p.row.name, p.row.error ?? ''),
