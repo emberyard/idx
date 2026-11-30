@@ -1,6 +1,6 @@
 {
   "name": "@idx/protocol",
-  "version": "0.1.94",
+  "version": "0.1.95",
   "license": "MIT",
   "private": true,
   "description": "IDX protocol: zod schemas, RPC methods and events, RPC client/server, and all config constants",

@@ -216,6 +216,29 @@ export function fragmentProblems(items: readonly { key: string; fragment: unknow
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: '0.1.95', date: '2026-11-30',
+    headlines: [
+      'Open source under the MIT licence, and limit bars that fill with what you have used.',
+    ],
+    new: [
+      'The app is open source under the MIT licence. About shows the licence text.',
+      'Smart titles pick any chat model you have installed locally, and Settings > General > Advanced lets you choose the model.',
+    ],
+    improved: [
+      'A plan limit bar fills with what is used and says both figures, for example 20% used, 80% left.',
+      'Details shows every limit of the chat\'s own account without a fold.',
+      'A missing Claude Code shows the install line to copy, like the other agents.',
+      'Esc on a working reply says what stops it: press Command-period or Stop.',
+    ],
+    fixed: [
+      'Activity no longer shows impossible agent hours, and a limit window is listed once.',
+    ],
+    behind: [
+      'The stable release is cut and published from the Mac with the same checks as before.',
+      'Personal names and local paths are gone from scripts and test data.',
+    ],
+  },
+  {
     version: '0.1.94', date: '2026-11-30',
     headlines: [
       'A new look: Inbox, Projects and Activity in the sidebar, and your panels side by side.',
