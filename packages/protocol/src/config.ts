@@ -6932,7 +6932,7 @@ export const resolveObserverLimit = (id: ObserverRuleId, raw: number | null | un
 
 /**
  * About and licences (IDX-33). The three sentences are verbatim from the terms pass
-  * "Terms & compliance — IDX", site copy + footer, with the display name from PRODUCT_NAME.
+ * "Terms & compliance — IDX", site copy + footer, with the display name from PRODUCT_NAME.
  * IDX-1417 (owner 2026-11-25): IDX is open source under the MIT License (repo-root LICENSE, every package.json `license`
  * "MIT"); it replaced IDX-212's "All rights reserved". About shows the licence id, the copyright and the full text.
  */
