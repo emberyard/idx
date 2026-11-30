@@ -423,3 +423,30 @@ describe('Daily chart axis and series colours (30 days)', () => {
     expect(daily.innerHTML).not.toContain('bg-foreground/');
   });
 });
+
+describe('Activity page: scope line (IDX-1559)', () => {
+  const recallStatus = (o: Record<string, unknown>) => ({ enabled: true, state: 'ready' as const, chats: 0, messages: 0, bytes: 0, lastPassAt: null, unreadable: [], ...o });
+  it('says the page covers chats run in this app and how many chats the agents saved on this Mac', async () => {
+    renderWithIdx(<ActivityPage />, { client: host({ 'recall.status': () => recallStatus({ chats: 1234 }) }), state });
+    expect(screen.getByTestId('activity-scope')).toHaveTextContent(C.scope);
+    await waitFor(() => expect(screen.getByTestId('activity-scope-saved')).toHaveTextContent(C.scopeSaved(1234)));
+    expect(screen.getByTestId('activity-scope-saved').textContent).toBe('1,234 chats are saved on this Mac by the agents themselves.');
+  });
+  it('shows the scope and no number when the count is unknown (off, still building, zero, or the call fails)', async () => {
+    for (const handler of [() => recallStatus({ enabled: false, state: 'off' }), () => recallStatus({ state: 'building', chats: 40 }), () => recallStatus({ chats: 0 }), () => { throw new Error('down'); }]) {
+      const { unmount } = renderWithIdx(<ActivityPage />, { client: host({ 'recall.status': handler }), state });
+      await waitFor(() => expect(cards().length).toBe(4));
+      expect(screen.getByTestId('activity-scope')).toHaveTextContent(C.scope);
+      expect(screen.queryByTestId('activity-scope-saved')).toBeNull();
+      expect(screen.queryByTestId('activity-scope-open')).toBeNull();
+      expect(screen.getByTestId('activity-scope').textContent).not.toMatch(/\d/);
+      unmount();
+    }
+  });
+  it('the link opens Projects on the Saved on this Mac tab', async () => {
+    const { user, store } = renderWithIdx(<ActivityPage />, { client: host({ 'recall.status': () => recallStatus({ chats: 5 }) }), state });
+    await user.click(await screen.findByTestId('activity-scope-open'));
+    expect(store.getState().view).toBe('projects');
+    expect(store.getState().projectsTab).toBe('past');
+  });
+});
