@@ -5662,6 +5662,43 @@ export const BACKGROUND_WORK = {
 } as const;
 
 /**
+ * IDX-1552: a calm Background work. The thread says ONE line (never a list, whatever the number of jobs); the list lives in Details, in a region
+ * of bounded height that scrolls on its own: failed first (they need you), then the running work newest first with the jobs a worker started
+ * folded under it, identical jobs folded with a count, finished work in one row, notes in one row. Words and limits only; the renderer decides.
+ */
+export const BACKGROUND_CALM = {
+  /** The thread line: the one count phrase every surface uses, the failed count, then how long the oldest has run. */
+  line: (running: number, finished: number, oldest: string | null): string => [BACKGROUND_WORK.counts(running, finished), oldest ? BACKGROUND_WORK.oldest(oldest) : null].filter(Boolean).join(' · '),
+  lineLabel: (line: string, failed: number): string => `${BACKGROUND_WORK.title}: ${[line, failed > 0 ? BACKGROUND_WORK.failedCount(failed) : null].filter(Boolean).join(', ')}. Open the list in Details.`,
+  /** Workers named on the thread line: this many, then "+N". */
+  namedWorkers: 2,
+  more: (n: number): string => `+${n}`,
+  /** The list's region in Details: its height is this share of the window height, then it scrolls. */
+  regionMaxVh: 45,
+  regionLabel: 'Background work list',
+  /** Identical jobs (the same plain name) fold into one row when there are at least this many. */
+  foldIdenticalFrom: 3,
+  identical: (name: string, n: number, running: number): string => `${name} \u00d7${n}${running > 0 ? ` \u00b7 ${running} running` : ''}`,
+  /** A job's plain name from its command (rules, no model). The whole command stays in the hover and Copy. */
+  liveCheck: (suite: string): string => `Live check: ${suite}`,
+  /** Words dropped before the first meaningful word of a command. */
+  wrappers: ['nohup', 'time', 'nice', 'env', 'exec', 'command', 'sudo', 'caffeinate'],
+  timeouts: ['timeout', 'gtimeout'],
+  interpreters: ['node', 'python', 'python3', 'bash', 'sh', 'zsh', 'tsx', 'bun', 'deno', 'ruby', 'perl'],
+  packageRunners: ['pnpm', 'npm', 'yarn', 'npx', 'bunx'],
+  jobsFold: (n: number): string => `${n} ${n === 1 ? 'job' : 'jobs'}`,
+  otherJobs: 'Other jobs',
+  finishedFold: (n: number): string => `${n} finished`,
+  notesFold: (n: number): string => `${n} ${n === 1 ? 'note' : 'notes'}`,
+  failedHead: 'Failed',
+  /** A note about something deleted: what, and where (the folder holding it). */
+  deletedIn: (what: string, where: string): string => `Deleted "${what}" in ${where}`,
+  deletedMany: (n: number, where: string): string => `Deleted ${n} items in ${where}`,
+  /** The note's opened text: the whole path, and why it ran without asking. */
+  deletedDetail: (paths: readonly string[]): string => `Removed ${paths.join(', ')}. It was outside the project folder. Run without asking is on, so it ran and was noted here.`,
+} as const;
+
+/**
  * IDX-802: a long chat stays quiet. Finished sub-agents share one row, a return shows where new text starts,
  * and your own prompts are one jump apart. Copy only; the renderer decides when each line appears.
  */

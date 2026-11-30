@@ -70,9 +70,10 @@ const clickUntil = async (what, click, done, tries = 3) => {
 // ticket 755: a running job is the Background work row, not a second chip. Its progress line is that row's muted line.
 const openBg = async () => {
   await M.eval(`document.querySelector('[data-testid=background-work]')?.scrollIntoView({ block: 'center' })`);
-  if ((await M.eval(`document.querySelector('[data-bg-toggle]')?.getAttribute('aria-expanded')`)) !== 'true') {
-    if (!await mouseClick('[data-bg-toggle]')) return false;
-    await sleep(200);
+  // ticket 1552: the thread is one line; its rows are in the Details list the line opens.
+  if (!(await M.eval(`!!document.querySelector('[data-bg-region]')`))) {
+    if (!await mouseClick('[data-bg-open]')) return false;
+    await sleep(400);
   }
   return true;
 };
@@ -202,7 +203,8 @@ try {
   const rowsOf = (state) => M.eval(`[...document.querySelectorAll('[data-run-row][data-run-state=${state}]')].map((c) => ({ id: c.getAttribute('data-run-row'), text: c.innerText.replace(/\\s+/g, ' ').trim() }))`);
   const chips = await rowsOf('done');
   const runningRows = await rowsOf('working');
-  const bgOpen = await openBg();
+  // ticket 1552: the thread line opens Details only when pressed, and this step must leave the panel closed (checked below): the list is not opened here.
+  const bgOpen = false;
   const job = await M.eval(`(() => { const f = document.querySelector('[data-run-frame="ag2"]'); const r = f?.querySelector('[data-run-row]'); return r ? { text: r.innerText.replace(/\\s+/g, ' ').trim(), line: f.querySelector('[data-run-line]')?.innerText ?? '', inBg: !!document.querySelector('[data-bg-job="ag2"]') } : null; })()`);
   const chipFacts = (t) => /Map every caller of syncInvoices/.test(t) && /Callers of syncInvoices/.test(t);
   check('1 the thread holds one calm row per finished sub-agent (title, one-line result); a running helper is listed once, in the reply\'s Agents block, and only counted on Background work (IDX-1517)', chips.length === 1 && chipFacts(chips[0].text) && runningRows.length === 1 && job && /Review retry and backoff tests/.test(job.text) && !job.inBg && /Reading sync\.test\.ts/.test(`${job.line} ${job.text}`), { chips, runningRows, job, bgOpen });

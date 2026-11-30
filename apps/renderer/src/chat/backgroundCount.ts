@@ -24,7 +24,7 @@ export interface BackgroundCount {
   oldestStart: number | null;
 }
 
-const lastUserAt = (messages: readonly Message[]): number => {
+export const lastUserAt = (messages: readonly Message[]): number => {
   for (let i = messages.length - 1; i >= 0; i--) { const m = messages[i]!; if (m.role === 'user' && !m.queued) return m.ts; }
   return 0;
 };

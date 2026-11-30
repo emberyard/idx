@@ -34,6 +34,8 @@ import { capabilitiesOf, useAccountCapabilities } from '../accounts/capabilities
 import { agentOfSession, CliMark } from '../ui/CliMark';
 import { agentLine } from '../agentruns/agentName';
 import { useBackgroundCount } from '../chat/backgroundCount';
+import { useBackgroundFailed } from '../chat/BackgroundWork';
+import { BackgroundList } from '../chat/BackgroundCalm';
 import { showAllAgents } from '../agentruns/agentsMemory';
 import { runningChatAgents, useChatAgents } from '../chat/chatAgents';
 import { liveStepText } from '../chat/ToolStep';
@@ -270,7 +272,8 @@ function AgentsBlock({ sessionId }: { sessionId: string }) {
 function BackgroundBlock({ sessionId }: { sessionId: string }) {
   const actions = useActions();
   const c = useBackgroundCount(sessionId);
-  if (c.running + c.finished === 0) return null;
+  const failedN = useBackgroundFailed(sessionId);
+  if (c.running + c.finished + failedN === 0) return null;
   const names = [...c.runningNames, ...c.finishedNames];
   return (
     <Block id="background" title={BACKGROUND_WORK.title}
@@ -278,6 +281,7 @@ function BackgroundBlock({ sessionId }: { sessionId: string }) {
       <Tooltip label={BACKGROUND_WORK.rowTip(c.runningNames, c.finishedNames)}>
         <p data-info-background data-running={c.running} data-finished={c.finished} aria-description={names.join(', ')} className="type-meta text-muted-foreground">{BACKGROUND_WORK.counts(c.running, c.finished)}</p>
       </Tooltip>
+      <BackgroundList sessionId={sessionId} />
     </Block>
   );
 }
