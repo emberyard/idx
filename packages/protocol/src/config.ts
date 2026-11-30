@@ -5659,16 +5659,23 @@ export const BACKGROUND_WORK = {
 } as const;
 
 /**
- * IDX-1552 (design options, not shipped): a calm Background work. The thread says ONE line (never a list); the list lives in Details, workers
- * first, the shell jobs a worker started folded under it, finished jobs in one row, notes in one row. Words only; the renderer decides.
+ * IDX-1552: a calm Background work. The thread says ONE line (never a list, whatever the number of jobs); the list lives in Details, in a region
+ * of bounded height that scrolls on its own: failed first (they need you), then the running work newest first with the jobs a worker started
+ * folded under it, identical jobs folded with a count, finished work in one row, notes in one row. Words and limits only; the renderer decides.
  */
 export const BACKGROUND_CALM = {
-  /** The thread line: the count in the one phrase every surface uses, then how long the oldest has run. */
+  /** The thread line: the one count phrase every surface uses, the failed count, then how long the oldest has run. */
   line: (running: number, finished: number, oldest: string | null): string => [BACKGROUND_WORK.counts(running, finished), oldest ? BACKGROUND_WORK.oldest(oldest) : null].filter(Boolean).join(' · '),
-  lineLabel: (line: string): string => `${BACKGROUND_WORK.title}: ${line}. Open the list in Details.`,
+  lineLabel: (line: string, failed: number): string => `${BACKGROUND_WORK.title}: ${[line, failed > 0 ? BACKGROUND_WORK.failedCount(failed) : null].filter(Boolean).join(', ')}. Open the list in Details.`,
   /** Workers named on the thread line: this many, then "+N". */
   namedWorkers: 2,
   more: (n: number): string => `+${n}`,
+  /** The list's region in Details: its height is this share of the window height, then it scrolls. */
+  regionMaxVh: 45,
+  regionLabel: 'Background work list',
+  /** Identical jobs (the same plain name) fold into one row when there are at least this many. */
+  foldIdenticalFrom: 3,
+  identical: (name: string, n: number, running: number): string => `${name} \u00d7${n}${running > 0 ? ` \u00b7 ${running} running` : ''}`,
   /** A job's plain name from its command (rules, no model). The whole command stays in the hover and Copy. */
   liveCheck: (suite: string): string => `Live check: ${suite}`,
   /** Words dropped before the first meaningful word of a command. */
@@ -5681,17 +5688,11 @@ export const BACKGROUND_CALM = {
   finishedFold: (n: number): string => `${n} finished`,
   notesFold: (n: number): string => `${n} ${n === 1 ? 'note' : 'notes'}`,
   failedHead: 'Failed',
-  copy: 'Copy command',
-  copied: 'Copied',
-  /** A job row's state word and time: "Running · 5m 8s", "Ended · 3m 59s". */
-  ranFor: (word: string, time: string): string => `${word} · ${time}`,
   /** A note about something deleted: what, and where (the folder holding it). */
   deletedIn: (what: string, where: string): string => `Deleted "${what}" in ${where}`,
   deletedMany: (n: number, where: string): string => `Deleted ${n} items in ${where}`,
   /** The note's opened text: the whole path, and why it ran without asking. */
   deletedDetail: (paths: readonly string[]): string => `Removed ${paths.join(', ')}. It was outside the project folder. Run without asking is on, so it ran and was noted here.`,
-  /** The strip under the thread line (option B): one segment per running item; the spoken value. */
-  strip: (running: number, known: number): string => `${running} running${known > 0 ? `, ${known} with progress` : ''}`,
 } as const;
 
 /**

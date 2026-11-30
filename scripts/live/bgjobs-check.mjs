@@ -59,7 +59,7 @@ try {
   const notes = () => run.main.eval('JSON.stringify(globalThis.__idxNotifications ?? [])').then(JSON.parse);
   const attn = async (s) => (await host.call('attention.list', {})).find((a) => a.sessionId === s.id) ?? null;
   const row = async (taskId) => {
-    const read = () => M.eval(`(() => { const r = document.querySelector('[data-testid=background-work] [data-bg-job="${taskId}"]'); if (!r) return null; return {
+    const read = () => M.eval(`(() => { const r = document.querySelector('[data-bg-region] [data-bg-job="${taskId}"]'); if (!r) return null; return {
     name: r.querySelector('[data-bg-name]')?.textContent ?? null, hover: r.querySelector('[data-bg-name]')?.getAttribute('title') || r.querySelector('[data-bg-name]')?.getAttribute('aria-description') || null,
     tail: [...r.querySelectorAll('[data-bg-tail]')].map((e) => e.textContent), meta: r.querySelector('[data-bg-meta]')?.textContent ?? '',
     bar: r.querySelector('[role=meter]')?.getAttribute('aria-valuenow') ?? null, detached: r.hasAttribute('data-bg-detached'),
@@ -68,7 +68,8 @@ try {
     cpu: r.getAttribute('data-bg-cpu') }; })()`);
     const first = await read();
     if (first) return first;
-    await M.eval(`document.querySelector('[data-testid=background-work] [data-bg-toggle][aria-expanded=false]')?.click()`);
+    await M.eval(`document.querySelector('[data-testid=background-work] [data-bg-open]')?.click()`);
+    await sleep(400);
     return read();
   };
   // IDX-1433: the sidebar's Needs you group (`[data-needs-row]`) is retired (IDX-1221, IDX-1259): a chat that needs you is its ordinary row with ONE mark (RowMark: needs | failed),
@@ -132,9 +133,9 @@ try {
     // IDX-644: the chat that started it keeps a trace: its Background work card shows the job as failed, with its last line.
     await openChat(b.id);
     const fr = await until('failed row in its own chat', async () => { const r = await row(id); return r && r.tail.length > 0 ? r : null; }, 12000).catch(() => null);
-    const failedRow = await M.eval(`(() => { const r = document.querySelector('[data-testid=background-work] [data-bg-job="${id}"]'); return r ? { failed: r.hasAttribute('data-bg-failed'), state: r.querySelector('[data-bg-state]')?.textContent ?? null, count: document.querySelector('[data-testid=background-work] [data-bg-failed-count]')?.textContent ?? null } : null; })()`);
+    const failedRow = await M.eval(`(() => { const r = document.querySelector('[data-bg-region] [data-bg-job="${id}"]'); return r ? { failed: r.hasAttribute('data-bg-failed'), state: r.querySelector('[data-bg-state]')?.textContent ?? null, count: document.querySelector('[data-testid=background-work] [data-bg-failed-count]')?.textContent ?? null } : null; })()`);
     check('B: IDX-644 its own chat shows the job row as Failed, with its last line and "1 failed"', !!fr && failedRow?.failed === true && failedRow.state === 'Failed' && failedRow.count === '1 failed' && fr.name === 'pull2 · all' && fr.tail.length === 1, { fr, failedRow });
-    await M.eval(`document.querySelector('[data-testid=background-work] [data-bg-job="${id}"] [data-bg-dismiss]')?.click()`);
+    await M.eval(`document.querySelector('[data-bg-region] [data-bg-job="${id}"] [data-bg-dismiss]')?.click()`);
     await until('failed row dismissed', async () => (await row(id)) === null ? true : null, 4000);
     check('B: IDX-644 Dismiss removes the failed row', (await row(id)) === null);
     await host.call('attention.dismiss', { sessionId: b.id });
@@ -199,7 +200,7 @@ try {
     const id = await sdkTask(v);
     await until('job row with tail', async () => { const x = await row(id); return x && x.tail.length > 0 ? x : null; }, 12000);
     await shot('1-background-row-2576.png');
-    const viewLog = `[...document.querySelectorAll('[data-testid=background-work] [data-bg-job="${id}"] button')].find((b) => b.textContent.trim() === 'View log')`;
+    const viewLog = `[...document.querySelectorAll('[data-bg-region] [data-bg-job="${id}"] button')].find((b) => b.textContent.trim() === 'View log')`;
     check('V: the running row offers View log', await M.eval(`!!${viewLog}`));
     await M.eval(`${viewLog}.click()`);
     // Settled: either the log view is up (new build) or an open was recorded (old build).

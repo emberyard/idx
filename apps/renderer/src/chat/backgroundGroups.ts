@@ -3,7 +3,7 @@ import type { ChatAgentProc } from '../host/rpc';
 import type { NoticePart, TaskPart } from './timeline';
 
 /*
- * ticket 1552 (design options, not shipped): pure rules for the calm Background work. No model, no network; everything derives from the rows the
+ * IDX-1552: pure rules for the calm Background work. No model, no network; everything derives from the rows the
  * chat already holds. Words are `BACKGROUND_CALM`.
  */
 
@@ -76,11 +76,15 @@ export interface WorkItem {
   stop?: { kind: 'task'; taskId: string } | { kind: 'proc'; pid: number } | undefined;
   /** A real parent (a task's `parentTaskId`), when the host reported one. */
   parentId?: string | undefined;
+  /** The chat's own task row, when the item is one (its row reads the output tail, stuck note and log). */
+  task?: TaskPart | undefined;
+  /** The program the chat started on its own, when the item is one (its row has Open log and Stop). */
+  proc?: ChatAgentProc | undefined;
 }
 
 export interface WorkGroup { worker: WorkItem; jobs: WorkItem[]; running: number }
 export interface WorkModel {
-  /** Running workers, each with the running jobs started during its time. */
+  /** Running workers, newest first, each with the running jobs started during its time (newest first). */
   groups: WorkGroup[];
   /** Running jobs no running worker owns. */
   other: WorkItem[];
@@ -107,7 +111,7 @@ export function workModel(tasks: readonly TaskPart[], procs: readonly ChatAgentP
     if (!running && (!isAgentTask(t) || (t.endedAt ?? t.startedAt) < since)) continue;
     items.push({
       id: t.taskId, kind: isAgentTask(t) ? 'worker' : 'job', name: titleOf(t), command: isAgentTask(t) ? undefined : t.description, running, startedAt: t.startedAt, endedAt: t.endedAt,
-      line: t.summary && running ? t.summary : undefined, stop: running ? { kind: 'task', taskId: t.taskId } : undefined, parentId: t.parentTaskId,
+      line: t.summary && running ? t.summary : undefined, stop: running ? { kind: 'task', taskId: t.taskId } : undefined, parentId: t.parentTaskId, task: t,
     });
   }
   const names = new Set<string>();
@@ -118,7 +122,7 @@ export function workModel(tasks: readonly TaskPart[], procs: readonly ChatAgentP
     }
     items.push({
       id: `proc:${p.pid}:${p.startedAt}`, kind: p.kind === 'agent' ? 'worker' : 'job', name: p.kind === 'agent' ? p.name : calmJobName(p.program || p.name), command: p.program || p.name,
-      running: p.alive, startedAt: p.startedAt, endedAt: p.endedAt, line: p.alive ? p.statusLine : undefined, stop: p.alive ? { kind: 'proc', pid: p.pid } : undefined,
+      running: p.alive, startedAt: p.startedAt, endedAt: p.endedAt, line: p.alive ? p.statusLine : undefined, stop: p.alive ? { kind: 'proc', pid: p.pid } : undefined, proc: p,
     });
   }
   const workers = items.filter((i) => i.kind === 'worker' && i.running).sort((a, b) => a.startedAt - b.startedAt);
@@ -129,6 +133,10 @@ export function workModel(tasks: readonly TaskPart[], procs: readonly ChatAgentP
     const owner = byParent ?? [...groups].reverse().find((g) => g.worker.startedAt <= j.startedAt);
     if (owner) { owner.jobs.push(j); owner.running++; } else other.push(j);
   }
+  // Newest first everywhere (the oldest-first order above is only for finding a job's worker).
+  groups.reverse();
+  for (const g of groups) g.jobs.reverse();
+  other.reverse();
   const finished = items.filter((i) => !i.running).sort((a, b) => (b.endedAt ?? b.startedAt) - (a.endedAt ?? a.startedAt));
   return { groups, other, finished };
 }
@@ -159,4 +167,26 @@ export function plainNote(part: NoticePart): { title: string; detail: string } |
   const where = whereOf(first);
   const title = targets.length > 1 ? BACKGROUND_CALM.deletedMany(targets.length, where) : BACKGROUND_CALM.deletedIn(first.replace(/\/+$/, '').split('/').pop() || first, where);
   return { title, detail: BACKGROUND_CALM.deletedDetail(targets) };
+}
+
+export interface Folded { key: string; name: string; items: WorkItem[] }
+
+/**
+ * Identical jobs (the same plain name) fold into one entry with a count once there are `foldIdenticalFrom` of them; the order of first appearance is
+ * kept, so "newest first" stays true. Fewer than that stay single rows.
+ */
+export function foldIdentical(items: readonly WorkItem[]): Folded[] {
+  const byName = new Map<string, WorkItem[]>();
+  for (const i of items) byName.set(i.name, [...(byName.get(i.name) ?? []), i]);
+  const out: Folded[] = [];
+  const done = new Set<string>();
+  for (const i of items) {
+    const same = byName.get(i.name)!;
+    if (same.length >= BACKGROUND_CALM.foldIdenticalFrom) {
+      if (done.has(i.name)) continue;
+      done.add(i.name);
+      out.push({ key: `fold:${i.name}`, name: i.name, items: same });
+    } else out.push({ key: i.id, name: i.name, items: [i] });
+  }
+  return out;
 }

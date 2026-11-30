@@ -1,9 +1,9 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { BACKGROUND_WORK } from '#config';
+import { BACKGROUND_CALM, BACKGROUND_WORK } from '#config';
 import { makeMessage, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
-import { BackgroundWork } from './BackgroundWork';
+import { BackgroundBoth } from '../test/BackgroundBoth';
 import { plainJobName, tailNotes } from './backgroundCount';
 import { buildTimeline, type TaskPart } from './timeline';
 import { AgentsBlock } from '../agentruns/AgentsBlock';
@@ -37,12 +37,16 @@ describe('one Background work block under a reply', () => {
 
   it('one header with the one count and the notes, running rows, one line naming what finished, the notes folded inside', async () => {
     const notes = tailNotes(buildTimeline(messages, false), false);
-    const { user: u } = renderWithIdx(<BackgroundWork sessionId="s1" notes={notes} />, { state: state as never });
-    const block = screen.getByTestId('background-work');
-    expect(block.querySelector('[data-bg-summary]')).toHaveTextContent('Background work · 1 running · 2 finished · 1 note');
-    expect(block.querySelector('[data-bg-job="a"]')).toHaveTextContent('Live check: All chats');
-    expect(block.querySelector('[data-bg-finished]')).toHaveTextContent('2 finished: Nightly build and stage, Chat data census'); // newest first
-    const fold = within(block.querySelector('[data-bg-notes]') as HTMLElement).getByRole('button', { name: BACKGROUND_WORK.notesFold(1) });
+    const { user: u } = renderWithIdx(<BackgroundBoth notes={notes} />, { state: state as never });
+    const block = screen.getByTestId('bgboth');
+    expect(block.querySelector('[data-bg-summary]')).toHaveTextContent(/^1 running · 2 finished · oldest /);
+    expect(block.querySelector('[data-bg-region] [data-bg-job="a"]')).toHaveTextContent('Live check: All chats');
+    // IDX-1552: what finished is one folded row in the Details list, newest first once opened.
+    const done = block.querySelector('[data-bg-finished]') as HTMLElement;
+    expect(done).toHaveTextContent('2 finished');
+    await u.click(within(done).getByRole('button', { name: '2 finished' }));
+    expect([...done.querySelectorAll('[data-bg-name]')].map((e) => e.textContent)).toEqual(['Nightly build and stage', 'Chat data census']);
+    const fold = within(block.querySelector('[data-bg-notes]') as HTMLElement).getByRole('button', { name: BACKGROUND_CALM.notesFold(1) });
     expect(block).not.toHaveTextContent('python3 census.py');
     await u.click(fold);
     expect(block).toHaveTextContent('python3 census.py');
@@ -57,9 +61,9 @@ describe('one Background work block under a reply', () => {
     const call = makeMessage({ id: 'm-ag', role: 'assistant' as const, ts: 2, parts: [{ type: 'tool_use', id: 'toolu_AG', name: 'Agent', input: { subagent_type: 'general-purpose', description: 'IDX-1506 chat library plan', prompt: 'p' } }] as never });
     const helper = taskMsg(task({ taskId: 'h', toolUseId: 'toolu_AG', taskType: 'local_agent', description: 'IDX-1506 chat library plan' }), 7);
     const shell = taskMsg(task({ taskId: 'sh', purpose: 'Remote gate' }), 8);
-    renderWithIdx(<BackgroundWork sessionId="s1" />, { state: { ...state, messages: { s1: [user, call, helper, shell] } } as never });
-    const block = screen.getByTestId('background-work');
-    expect(block.querySelector('[data-bg-summary]')).toHaveTextContent('Background work · 2 running');
+    renderWithIdx(<BackgroundBoth />, { state: { ...state, messages: { s1: [user, call, helper, shell] } } as never });
+    const block = screen.getByTestId('bgboth');
+    expect(block.querySelector('[data-bg-summary]')).toHaveTextContent(/^2 running/);
     expect(block.querySelector('[data-bg-job="h"]')).toBeNull();
     expect(block.querySelector('[data-bg-job="sh"]')).not.toBeNull();
   });
@@ -77,8 +81,8 @@ describe('one Background work block under a reply', () => {
   it('a row\'s Open in Details and View log take the place of its time (the kit slot): the row never grows on hover, and they stay focusable', () => {
     const out = makeMessage({ id: 'r', role: 'user' as const, ts: 9, parts: [{ type: 'tool_result', id: 'toolu_L', output: 'Output is being written to: /tmp/l.output', isError: false }] as never });
     const job = taskMsg(task({ taskId: 'l', toolUseId: 'toolu_L', purpose: 'Live check: Limits' }), 8);
-    renderWithIdx(<BackgroundWork sessionId="s1" />, { state: { ...state, messages: { s1: [user, job, out] } } as never });
-    const row = screen.getByTestId('background-work').querySelector('[data-bg-job="l"]') as HTMLElement;
+    renderWithIdx(<BackgroundBoth />, { state: { ...state, messages: { s1: [user, job, out] } } as never });
+    const row = screen.getByTestId('bgboth').querySelector('[data-bg-job="l"]') as HTMLElement;
     expect(row).toHaveAttribute('data-reveal-group');
     const slot = row.querySelector('[data-reveal-slot]') as HTMLElement;
     expect(slot.querySelector('[data-reveal-rest] [data-bg-meta]')).not.toBeNull();

@@ -1,46 +1,97 @@
-import { act, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { act, fireEvent, screen, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
 import { makeMessage, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
-import { BackgroundWork } from './BackgroundWork';
+import { BackgroundWork, useBackgroundAsk, useDismissedJobs } from './BackgroundWork';
 import { BackgroundList } from './BackgroundCalm';
-import { useBgCalm } from './bgCalmMode';
 import type { TaskPart } from './timeline';
 
-/* ticket 1552 (design options, not shipped): one line in the thread, the list in Details. */
+/* IDX-1552: one calm line in the thread, a bounded scrolling list in Details. */
 const NOW = Date.now();
 const task = (o: Partial<TaskPart>): TaskPart => ({ type: 'task', taskId: 'a', taskType: 'local_agent', description: 'RELRUN30 full live run', status: 'running', background: true, startedAt: NOW - 600_000, ...o });
 const taskMsg = (t: TaskPart, ts: number) => makeMessage({ id: `task:${t.taskId}`, role: 'system' as const, parts: [t], ts });
 const user = makeMessage({ id: 'u1', role: 'user' as const, ts: 1, parts: [{ type: 'text', text: 'go' }] as never });
-const procs = [
-  { sessionId: 's1', pid: 11, startedAt: NOW - 60_000, alive: true, kind: 'job' as const, program: 'gtimeout -k 30 1200 live-lock.sh x pnpm live:menus menus-out', name: 'gtimeout -k 30 1200 live-lock.sh x pnpm live:menus menus-out', statusPath: '/tmp/s' },
-  { sessionId: 's1', pid: 12, startedAt: NOW - 120_000, alive: false, endedAt: NOW - 90_000, kind: 'job' as const, program: 'node watchdog.mjs 1', name: 'node watchdog.mjs 1' },
-];
-const state = { activeProjectId: 'p1', projects: {}, profiles: [], sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'idle' }) }, messages: { s1: [user, taskMsg(task({ taskId: 'w' }), 2), taskMsg(task({ taskId: 'w2', description: 'REDFIX30 known red suites', startedAt: NOW - 500_000 }), 3)] }, chatAgents: { s1: procs } };
-
-afterEach(() => act(() => useBgCalm.getState().set('off')));
+const stateOf = (tasks: TaskPart[], status: 'idle' | 'working' = 'idle') => ({
+  activeProjectId: 'p1', projects: {}, profiles: [], sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status }) },
+  messages: { s1: [user, ...tasks.map((t, i) => taskMsg(t, i + 2))] },
+});
+const jobs = (n: number, name = 'node batch.mjs', status: TaskPart['status'] = 'running'): TaskPart[] =>
+  Array.from({ length: n }, (_, i) => task({ taskId: `j${status}${i}`, taskType: 'local_bash', description: `${name} ${i}`, status, startedAt: NOW - 100_000 + i, endedAt: status === 'running' ? undefined : NOW - 1000 }));
+function Both() {
+  return <div data-testid="both"><div data-testid="thread-scroll"><BackgroundWork sessionId="s1" /></div><BackgroundList sessionId="s1" /></div>;
+}
 
 describe('calm Background work', () => {
-  it('the thread is one line, workers named, no list; the old block is unchanged while off', () => {
-    act(() => useBgCalm.getState().set('A'));
-    renderWithIdx(<BackgroundWork sessionId="s1" />, { state: state as never });
+  it('the thread is one line with the counts, whatever the number of jobs; it has no rows', () => {
+    const few = renderWithIdx(<BackgroundWork sessionId="s1" />, { state: stateOf([task({ taskId: 'w' }), ...jobs(3)]) as never });
+    const fewHtml = screen.getByTestId('background-work').querySelectorAll('li').length;
+    few.unmount();
+    renderWithIdx(<BackgroundWork sessionId="s1" />, { state: stateOf([task({ taskId: 'w' }), ...jobs(60)]) as never });
     const block = screen.getByTestId('background-work');
-    expect(block.querySelector('[data-bg-summary]')?.textContent).toMatch(/^3 running · 1 finished · oldest /);
-    expect(block.querySelector('[data-bg-workers]')).toHaveTextContent('RELRUN30 full live run, REDFIX30 known red suites');
+    expect(block.querySelector('[data-bg-summary]')?.textContent).toMatch(/^61 running · oldest /);
+    expect(block.querySelectorAll('li').length).toBe(fewHtml);
     expect(block.querySelectorAll('li')).toHaveLength(0);
-    expect(block.querySelector('[data-bg-strip]')).toBeNull();
+    expect(block.querySelector('[data-bg-workers]')).toHaveTextContent('RELRUN30 full live run');
   });
-  it('option B adds a strip with one segment per running item', () => {
-    act(() => useBgCalm.getState().set('B'));
-    renderWithIdx(<BackgroundWork sessionId="s1" />, { state: state as never });
-    expect(screen.getByTestId('background-work').querySelectorAll('[data-bg-seg]')).toHaveLength(3);
+
+  it('with 60 jobs, opening the list leaves the transcript block, its height and its scroll position unchanged', () => {
+    const { store } = renderWithIdx(<Both />, { state: stateOf([task({ taskId: 'w' }), ...jobs(60)]) as never });
+    const scroll = screen.getByTestId('thread-scroll');
+    Object.defineProperty(scroll, 'scrollHeight', { value: 4000, configurable: true });
+    scroll.scrollTop = 1234;
+    const before = scroll.innerHTML;
+    fireEvent.click(within(scroll).getByRole('button'));
+    expect(store.getState().rightPanel).toMatchObject({ open: true, tab: 'info' });
+    expect(scroll.innerHTML).toBe(before); // nothing in the thread changed: no rows, no expanded state
+    expect(scroll.scrollTop).toBe(1234);
+    expect(scroll.scrollHeight).toBe(4000);
+    expect(scroll.querySelectorAll('[data-bg-job]')).toHaveLength(0);
   });
-  it('Details: workers first, the job under the worker closed with a count, finished in one row with plain names', () => {
-    act(() => useBgCalm.getState().set('A'));
-    const { container } = renderWithIdx(<BackgroundList sessionId="s1" />, { state: state as never });
-    expect([...container.querySelectorAll('[data-bg-group] [data-bg-kind=worker] [data-bg-name]')].map((e) => e.textContent)).toEqual(['RELRUN30 full live run', 'REDFIX30 known red suites']);
-    expect(container).toHaveTextContent('1 job');
-    expect(container).toHaveTextContent('1 finished');
-    expect(container.querySelector('[data-bg-kind=job] [data-bg-name]')).toBeNull(); // folded: closed by default
+
+  it('the list is a region with a capped height of its own, so a long list scrolls instead of growing', () => {
+    renderWithIdx(<BackgroundList sessionId="s1" />, { state: stateOf([task({ taskId: 'w' }), ...jobs(60)]) as never });
+    const region = screen.getByRole('region', { name: 'Background work list' });
+    expect(region).toHaveAttribute('data-bg-region');
+    expect(region.style.maxHeight).toBe('45vh');
+    expect(region.className).toContain('overflow-y-auto');
+    expect(region).toHaveAttribute('tabindex', '0'); // reachable and scrollable by keyboard
+  });
+
+  it('failed jobs come first and are marked as Needs you from the attention map', () => {
+    useDismissedJobs.setState({ ids: [] });
+    const { container } = renderWithIdx(<BackgroundList sessionId="s1" />, { state: stateOf([task({ taskId: 'w' }), task({ taskId: 'bad', taskType: 'local_bash', description: 'node broken.mjs', status: 'failed', endedAt: NOW - 5000, error: 'exit code 1' })]) as never });
+    const first = container.querySelector('[data-bg-list] > li') as HTMLElement;
+    expect(first).toHaveAttribute('data-bg-failed');
+    expect(first).toHaveAttribute('data-attention', 'needs_you');
+    expect(first.querySelector('[data-bg-needs-you]')).toHaveTextContent('Needs you');
+    expect(first.querySelector('[data-bg-state]')?.className).toContain('text-danger-text');
+  });
+
+  it('running work is newest first', () => {
+    const { container } = renderWithIdx(<BackgroundList sessionId="s1" />, { state: stateOf([task({ taskId: 'old', description: 'Old worker', startedAt: NOW - 900_000 }), task({ taskId: 'new', description: 'New worker', startedAt: NOW - 100_000 })]) as never });
+    expect([...container.querySelectorAll('[data-bg-group] [data-bg-name]')].map((e) => e.textContent)).toEqual(['New worker', 'Old worker']);
+  });
+
+  it('identical jobs fold into one row with a count; a few distinct jobs stay single rows', () => {
+    const same = Array.from({ length: 5 }, (_, i) => task({ taskId: `s${i}`, taskType: 'local_bash', description: 'node same.mjs', startedAt: NOW - 50_000 + i }));
+    const { container } = renderWithIdx(<BackgroundList sessionId="s1" />, { state: stateOf([task({ taskId: 'w', startedAt: NOW - 400_000 }), ...same, task({ taskId: 'other', taskType: 'local_bash', description: 'node unlike.mjs', startedAt: NOW - 40_000 })]) as never });
+    fireEvent.click(screen.getByRole('button', { name: /6 jobs/ })); // the worker's own fold
+    const fold = container.querySelector('[data-bg-same]') as HTMLElement;
+    expect(fold).toHaveAttribute('data-bg-same', '5');
+    expect(fold).toHaveTextContent('same ×5 · 5 running');
+    expect(container.querySelectorAll('[data-bg-same]')).toHaveLength(1);
+  });
+
+  it('Esc in the list returns the keyboard to the message box and closes the panel the line opened', () => {
+    const { store } = renderWithIdx(<Both />, { state: stateOf([task({ taskId: 'w' }), ...jobs(2)]) as never });
+    fireEvent.click(within(screen.getByTestId('thread-scroll')).getByRole('button'));
+    expect(useBackgroundAsk.getState().openedByLine).toBe(true);
+    const region = screen.getByRole('region', { name: 'Background work list' });
+    expect(region).toHaveFocus(); // the ask put the keyboard on the list
+    const focusBefore = store.getState().composerFocus;
+    act(() => { fireEvent.keyDown(region, { key: 'Escape' }); });
+    expect(store.getState().composerFocus).toBe(focusBefore + 1);
+    expect(store.getState().rightPanel.open).toBe(false);
+    expect(useBackgroundAsk.getState().openedByLine).toBe(false);
   });
 });
