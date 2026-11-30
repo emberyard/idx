@@ -80,6 +80,10 @@ export function ActivityPage() {
   };
   const atNow = custom ? parseDay(filters.to) >= parseDay(dayString(Date.now())) : filters.offset === 0;
 
+  // IDX-1559: the scope line. The count is the Past chats index's total once it is ready; unknown (off, building, failed) shows no number.
+  const recall = useAsync(() => client.call('recall.status', {}).catch(() => null), [client]);
+  const savedChats = recall.data && recall.data.enabled && recall.data.state === 'ready' && recall.data.chats > 0 ? recall.data.chats : null;
+
   const projectName = (id: string): string => id;
   const saved = (path: string): void => { toast({ title: A.copy.exported(path) }); };
   const failed = (): void => { toast({ title: A.copy.exportFailed, tone: 'error' }); };
@@ -123,6 +127,9 @@ export function ActivityPage() {
        </div>
       </div>
       <div ref={columnRef} data-page-column data-testid="activity-column" style={{ maxWidth: column }} className="mx-auto flex w-full min-w-0 flex-col gap-10 px-page-gutter pt-6 pb-12">
+        <p data-testid="activity-scope" className="-mb-6 type-meta text-muted-foreground">
+          {H.scope}{savedChats !== null ? <> <span data-testid="activity-scope-saved">{H.scopeSaved(savedChats)}</span> <Button look="text" variant="quiet" size="sm" data-testid="activity-scope-open" className="inline-flex" onClick={() => actions.openProjects('past')}>{H.scopeOpen}</Button></> : null}
+        </p>
         <StatTiles query={query} nonce={nonce} />
         {nothing ? <ActivityTeach /> : null}
         {split !== null ? (
