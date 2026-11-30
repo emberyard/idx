@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UPDATE_CENTRE } from '#config';
@@ -10,6 +10,8 @@ import { renderWithIdx } from '../test/render';
 import { UpdateCentreEngine } from './UpdateCentre';
 import { UpdateButton } from './UpdateButton';
 import { UpdateProgress } from './UpdateProgress';
+import { RestartSheet } from './RestartSheet';
+import { resetRestartSheet } from './restartSheetState';
 import { ageText, agentName, centreView, highlightsOf, itemsOf, pickedOf, progressOf, resetCentre, setCentre, updateLabel, NO_AGENTS, centreState } from './updateCentreState';
 
 const G = UPDATE_CENTRE.progress;
@@ -38,12 +40,13 @@ describe('update centre: pure parts (IDX-1113)', () => {
     const why = 'Nightly did not close within 30 s, so nothing was changed.';
     vi.mocked(p.update.getStatus).mockResolvedValue({ state: 'ready', version: 'Nightly abc', applyError: why, failedAt: 1 });
     vi.mocked(p.update.onStatus).mockImplementation(() => () => {});
-    renderWithIdx(<><UpdateCentreEngine /><UpdateButton /></>, { client: createFakeHost({ 'agentUpdates.get': () => agents([]) } as never) });
+    renderWithIdx(<><UpdateCentreEngine /><UpdateButton /><RestartSheet /></>, { client: createFakeHost({ 'agentUpdates.get': () => agents([]) } as never) });
     await act(async () => {});
     act(() => { setCentre({ popover: true }); });
     expect((await screen.findByTestId('update-centre-app-reason')).textContent).toBe(why);
     await userEvent.click(screen.getByRole('button', { name: UPDATE_CENTRE.popover.tryAgain }));
-    expect(p.update.install).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(p.update.install).toHaveBeenCalledTimes(1)); // the sheet asked the host (nobody running) and installed
+    expect(p.update.install).toHaveBeenCalledWith({ confirmed: true });
   });
   it('counts only what IDX can update and not what the person unticked', () => {
     const view = centreView(READY, agents([row(), row({ id: 'codex', name: 'Codex', mode: 'manual', command: 'x', why: 'y' })]));
@@ -95,13 +98,13 @@ function setup(initial: UpdateStatus, hostAgents: AgentUpdatesState, working = f
   vi.mocked(p.update.onStatus).mockImplementation((cb) => { push = cb; return () => {}; });
   const host = createFakeHost({ 'agentUpdates.get': () => hostAgents });
   host.handlers['agentUpdates.run'] = vi.fn(async () => agents(hostAgents.rows.map((r) => ({ ...r, status: 'updating' as const })), { running: true, done: 0, total: hostAgents.rows.length, current: hostAgents.rows[0]!.name }));
-  const ui = renderWithIdx(<><UpdateCentreEngine /><UpdateButton /><UpdateProgress /></>, { client: host, ...(working ? { state: { sessions: { s1: { id: 's1', status: 'working' } as never } } } : {}) });
+  const ui = renderWithIdx(<><UpdateCentreEngine /><UpdateButton /><UpdateProgress /><RestartSheet /></>, { client: host, ...(working ? { state: { sessions: { s1: { id: 's1', status: 'working' } as never } } } : {}) });
   return { p, host, ui, push: (s: UpdateStatus) => act(() => { push(s); }) };
 }
 
 describe('update centre: screens (IDX-1113)', () => {
-  beforeEach(() => resetCentre());
-  afterEach(() => resetCentre());
+  beforeEach(() => { resetCentre(); resetRestartSheet(); });
+  afterEach(() => { resetCentre(); resetRestartSheet(); });
 
   it('shows no button while nothing is ready', async () => {
     setup({ state: 'none', version: '0.9.1' }, NO_AGENTS);
@@ -210,7 +213,7 @@ describe('update centre: screens (IDX-1113)', () => {
     expect(p.update.install).not.toHaveBeenCalled();
     // the host finishes: the agents are done, no chat works, the app restarts
     await act(async () => { setCentre({ agents: agents([row({ status: 'updated', installed: '1.20.0' })], { running: false, done: 1, total: 1 }) }); });
-    expect(p.update.install).toHaveBeenCalledOnce();
+    await waitFor(() => expect(p.update.install).toHaveBeenCalledOnce());
   });
 
   it('with a chat working the app says "Restart when idle" and restarts only when the chat stops', async () => {
@@ -220,7 +223,7 @@ describe('update centre: screens (IDX-1113)', () => {
     expect(await screen.findByText(G.waitingIdle)).toBeTruthy();
     expect(p.update.install).not.toHaveBeenCalled();
     await act(async () => { ui.store.setState({ sessions: {} }); });
-    expect(p.update.install).toHaveBeenCalledOnce();
+    await waitFor(() => expect(p.update.install).toHaveBeenCalledOnce());
   });
 
   it('a failed agent says what failed in plain words, with Try again that runs just that agent', async () => {

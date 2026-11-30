@@ -210,7 +210,7 @@ const bridge: IdxBridge = {
   },
   update: {
     check: () => invoke<void>(IPC.updateCheck),
-    install: () => invoke<void>(IPC.updateInstall),
+    install: (opts) => (opts ? invoke<void>(IPC.updateInstall, { confirmed: opts.confirmed === true }) : invoke<void>(IPC.updateInstall)),
     skip: () => invoke<void>(IPC.updateSkip),
     getStatus: () => invoke<UpdateStatus>(IPC.updateGetStatus),
     onStatus: (cb) => subscribe<UpdateStatus>(IPC.updateStatus, cb),

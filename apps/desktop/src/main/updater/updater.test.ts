@@ -574,6 +574,19 @@ describe('newest release replaces a downloaded one (IDX-226)', () => {
     expect(c.getStatus()).toMatchObject({ phase: 'ready', version: '0.1.24' });
   });
 
+  it('IDX-1558: a window that already asked the person (confirmed) installs with no native question', async () => {
+    const s = setup();
+    const confirmRestart = vi.fn(async () => false);
+    const c = new UpdaterController({ ...s.deps, confirmRestart });
+    c.check();
+    s.u.emit('update-downloaded', { version: '0.1.24' });
+    const p = c.install({ confirmed: true });
+    await vi.advanceTimersByTimeAsync(5000);
+    await p;
+    expect(confirmRestart).not.toHaveBeenCalled();
+    expect(s.u.quitAndInstall).toHaveBeenCalledOnce();
+  });
+
   it('a downloaded update never restarts the app by itself (ticket 385)', async () => {
     const s = setup();
     const confirmRestart = vi.fn(async () => true);

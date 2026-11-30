@@ -270,6 +270,34 @@ export const UPDATE_RESTART_GUARD = {
   confirmButton: 'Restart Anyway',
 } as const;
 
+/**
+ * IDX-1558: "Restart to Update" asks inside the app, at once, in a sheet under the button that was pressed (it used to wait for the host and then
+ * show a native Mac box). Words only here; the chat list and the "could not check" lines come from QUIT_GUARD.
+ */
+export const UPDATE_RESTART_SHEET = {
+  label: 'Restart to update',
+  checking: 'Checking chats…',
+  /** Titles listed in the sheet; the rest are counted. */
+  maxListed: 5,
+  stateWorking: 'working',
+  stateWaiting: 'waiting for you',
+  more: (n: number) => `and ${n} more`,
+  whenFinish: 'Update when they finish',
+  updateNow: 'Update now',
+  updateAnyway: 'Update anyway',
+  retry: 'Retry',
+  cancel: 'Cancel',
+  /** Under the choices: what each one does. */
+  whenFinishHint: 'Chats keep going. The app restarts once none is working or waiting for you.',
+  nowHint: 'Restarting stops them midway.',
+  /** The quiet row while the update is armed. */
+  armed: 'Updating when your chats finish',
+  armedCancel: 'Cancel update',
+  /** How often an armed update asks the host while a chat is still working or waiting, and after a host that did not answer. */
+  armedPollMs: 3_000,
+  armedRetryMs: 10_000,
+} as const;
+
 /** IDX-41: menu commands that reach a window before its renderer subscribes are held (bounded), not dropped. */
 export const MENU_COMMAND_QUEUE_MAX = 8;
 
