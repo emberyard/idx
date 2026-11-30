@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { preload, type UpdateStatus } from '../host/preload';
 import { cn } from '../lib/cn';
 import { Button, IconButton, Tooltip } from '../ui';
+import { requestRestart, useRestartSheet } from './restartSheetState';
 
 const KEY = RENDERER.storage.updateDismissed;
 const readDismissed = (): string | null => {
@@ -30,7 +31,7 @@ export function useUpdateStatus(): UpdateStatus {
 export function UpdatePill({ compact = false }: { compact?: boolean }) {
   const status = useUpdateStatus();
   const [dismissed, setDismissed] = useState<string | null>(readDismissed);
-  const [busy, setBusy] = useState(false);
+  const busy = useRestartSheet().stage === 'installing';
   useEffect(() => {
     // another window dismissed it
     const on = (e: StorageEvent) => { if (e.key === KEY) setDismissed(e.newValue); };
@@ -39,10 +40,7 @@ export function UpdatePill({ compact = false }: { compact?: boolean }) {
   }, []);
   if (status.state !== 'ready' || status.skipped || dismissed === status.version) return null;
   const { version } = status;
-  const restart = async () => {
-    setBusy(true);
-    try { await preload().update.install(); } finally { setBusy(false); } // resolves when declined: offer it again
-  };
+  // ticket 1558: the click opens the in-app sheet at once (it asks which chats are running); the sheet installs.
   const dismiss = () => {
     try { localStorage.setItem(KEY, version); } catch { /* still hidden in this window */ }
     setDismissed(version);
@@ -58,7 +56,7 @@ export function UpdatePill({ compact = false }: { compact?: boolean }) {
       className={cn('app-no-drag inline-flex h-control-sm animate-popup-in items-center gap-1 rounded-full border border-border bg-popover pr-1 text-sm text-muted-foreground', compact ? 'pl-1' : 'pl-3', failed ? 'min-w-0 shrink' : 'shrink-0')}>
       {compact ? null : <span className={failed ? 'shrink-0' : 'truncate'}>{label}</span>}
       {compact || !failed ? null : <span data-testid="update-pill-reason" className="min-w-0 max-w-96 truncate text-foreground">{failed}</span>}
-      <Button size="sm" variant="secondary" disabled={busy} onClick={() => void restart()}>
+      <Button size="sm" variant="secondary" disabled={busy} onClick={(e) => requestRestart(e.currentTarget)}>
         <RotateCw aria-hidden />{busy ? UPDATE_PILL.restarting : failed ? UPDATE_PILL.tryAgain : UPDATE_PILL.restart}
       </Button>
       <IconButton label={UPDATE_PILL.dismiss} size="xs" shape="round" variant="quiet" onClick={dismiss}>

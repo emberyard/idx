@@ -1,3 +1,4 @@
+import { RestartSheet } from '../shell/RestartSheet';
 import { HOST_WINDOW, OBSERVABILITY } from '#config';
 import { LogViewer } from '../settings/LogViewer';
 import { TrafficInset } from '../lib/useTrafficInset';
@@ -333,6 +334,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
         </div>
       ) : null}
       <CommandPalette />
+      <RestartSheet />
       <RememberDialog />
       <PastChatViewer />
       <StartedElsewhere />

@@ -333,12 +333,16 @@
       [
         "node",
         "scripts/ci/no-hosted-runners.mjs"
+      ],
+      [
+        "node",
+        "scripts/ci/hosted-workflows.mjs"
       ]
     ],
     "tests": [
       {
-        "path": "scripts/ci/public-ci.test.mjs",
-        "why": "IDX-1417: the disabled public CI template stays fork-safe (no secrets, SHA-pinned, read-only). 0.1 s"
+        "path": "scripts/ci/hosted-workflows.test.mjs",
+        "why": "IDX-1423: .github/workflows holds only the fork-safe hosted checks.yml (no secrets, SHA-pinned, read-only) and the Mac workflows moved to workflows-mac. 0.1 s"
       },
       {
         "path": "scripts/ci/no-hosted-runners.test.mjs",

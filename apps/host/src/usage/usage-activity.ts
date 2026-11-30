@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { DATA_PERMISSIONS, USAGE_ACTIVITY, USAGE_LEDGER } from '@idx/protocol/config';
 import type { ActivityGroupBy, ActivityQuery, ActivityResult, ActivityRow, ActivityTotals } from '@idx/protocol/observability';
 import type { Db } from '../db/database.js';
+import { USAGE_EVENTS_FIXED } from './usage-cost-fixed.js';
 
 /**
  * IDX-972: what the usage ledger's turns used, grouped and filtered. Read only, parameterised only (no value is ever put into the SQL text),
@@ -20,7 +21,7 @@ const TOTAL_COLUMNS = `
   SUM(e.cost_source != 'cli') AS unpriced,
   SUM(CASE WHEN e.duration_ms BETWEEN 0 AND ${Math.trunc(USAGE_LEDGER.maxTurnMs)} THEN e.duration_ms END) AS duration_ms,
   COUNT(DISTINCT CASE WHEN s.status = 'error' THEN e.session_id END) AS error_chats`;
-const FROM = `FROM usage_events e LEFT JOIN sessions s ON s.id = e.session_id LEFT JOIN projects p ON p.id = e.project_id LEFT JOIN profiles pr ON pr.id = e.account_id`;
+const FROM = `FROM ${USAGE_EVENTS_FIXED} e LEFT JOIN sessions s ON s.id = e.session_id LEFT JOIN projects p ON p.id = e.project_id LEFT JOIN profiles pr ON pr.id = e.account_id`;
 
 type Param = string | number;
 interface Where { sql: string; args: Param[] }

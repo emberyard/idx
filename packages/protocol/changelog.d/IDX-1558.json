@@ -1,0 +1,10 @@
+{
+  "headline": "Restart to Update answers at once",
+  "fixed": [
+    "Restart to Update now opens a small sheet under the button in the same moment, saying Checking chats. It lists the chats that are working or waiting for you, then you choose Update when they finish, Update now or Cancel. The pause and the grey Mac box are gone.",
+    "If the app cannot check your chats in time, the sheet says so and offers Retry, Update anyway or Cancel. It never updates by itself."
+  ],
+  "new": [
+    "Update when they finish: the app restarts only once no chat is working or waiting for you. A quiet row shows it is waiting, with Cancel update."
+  ]
+}

@@ -1,3 +1,4 @@
+import { resetRestartSheet, sheetState } from '../shell/restartSheetState';
 import { CHAT_WIDTH, DANGER_DIALOGS, DATA_PAGE } from '#config';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { act, screen, waitFor, within } from '@testing-library/react';
@@ -220,7 +221,10 @@ describe('Settings', () => {
     expect(pm().update.check).toHaveBeenCalled();
     act(() => push({ state: 'ready', version: '0.2.0' }));
     await user.click(screen.getByRole('button', { name: 'Restart to update' }));
-    expect(pm().update.install).toHaveBeenCalled();
+    // IDX-1558: the click opens the in-app sheet (mounted once per window by the app shell), which asks the host and installs.
+    expect(sheetState().stage).toBe('checking');
+    expect(pm().update.install).not.toHaveBeenCalled();
+    resetRestartSheet();
   });
   it('about gives visible feedback in every update state, and Check stays available when an update is ready (IDX-226)', async () => {
     let push: (s: UpdateStatus) => void = () => {};

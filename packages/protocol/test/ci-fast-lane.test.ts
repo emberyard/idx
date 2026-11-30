@@ -14,7 +14,7 @@ const rel = (await import(new URL('../../../scripts/ci/related-tests.mjs', impor
 const frag = (await import(new URL('../../../scripts/ci/fragment-check.mjs', import.meta.url).href)) as any;
 const health = (await import(new URL('../../../scripts/dev/dev-health-lib.mjs', import.meta.url).href)) as any;
 const guardMap = (await import(new URL('../../../scripts/ci/guard-map.mjs', import.meta.url).href) as any).loadGuardMap(ROOT);
-const workflow = readFileSync(join(ROOT, '.github/workflows/ci-dev.yml'), 'utf8');
+const workflow = readFileSync(join(ROOT, '.github/workflows-mac/ci-dev.yml'), 'utf8');
 const job = (name: string) => {
   const at = workflow.indexOf(`\n  ${name}:\n`);
   const next = workflow.slice(at + 3).search(/\n  [a-z][a-z0-9-]*:\n/);

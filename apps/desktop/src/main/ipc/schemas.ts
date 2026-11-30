@@ -144,7 +144,7 @@ export const IPC_ARGS = {
   [IPC.recoveryRun]: z.tuple([z.enum(['restoreLatest', 'restoreBackup', 'startFresh', 'openAnyway', 'retry', 'openFolder', 'quit']), z.string().min(1).max(DB_SAFETY.nameMax).optional()]),
   [IPC.dbRestore]: z.tuple([z.string().min(1).max(DB_SAFETY.nameMax)]),
   [IPC.updateCheck]: z.tuple([]),
-  [IPC.updateInstall]: z.tuple([]),
+  [IPC.updateInstall]: z.tuple([]).rest(z.object({ confirmed: z.literal(true) }).strict()),
   [IPC.updateSkip]: z.tuple([]),
   [IPC.updateGetStatus]: z.tuple([]),
   [IPC.nightlyInfo]: z.tuple([]),

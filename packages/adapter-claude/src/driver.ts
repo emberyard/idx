@@ -489,6 +489,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     this.#turnActive = false;
     this.#undelivered = new Map();
     this.#turn = new TurnTracker();
+    this.#turn.seedTotalCost(opts.priorTotalCostUsd);
     this.#interrupted = false;
     this.#autoTurn = false;
     this.#deferredNotices = [];

@@ -70,7 +70,7 @@ test('comments do not count', () => {
 
 test('every workflow in this repo passes, and a bad file in a directory is reported with its name', () => {
   const root = fileURLToPath(new URL('../..', import.meta.url));
-  assert.deepEqual(checkDir(join(root, '.github/workflows')), []);
+  assert.deepEqual(checkDir(join(root, '.github/workflows-mac')), []);
   const d = mkdtempSync(join(tmpdir(), 'no-hosted-'));
   writeFileSync(join(d, 'good.yml'), ok);
   writeFileSync(join(d, 'bad.yaml'), ok.replace(`runs-on: ${RUNS_ON}`, 'runs-on: ubuntu-latest'));
@@ -83,7 +83,7 @@ test('release, promote and nightly are manual only and stop unless confirm=run (
   const { readFileSync } = await import('node:fs');
   const root = fileURLToPath(new URL('../..', import.meta.url));
   for (const f of ['release.yml', 'promote.yml', 'nightly.yml']) {
-    const y = readFileSync(join(root, '.github/workflows', f), 'utf8');
+    const y = readFileSync(join(root, '.github/workflows-mac', f), 'utf8');
     const on = y.slice(y.indexOf('\non:\n'), y.indexOf('\npermissions:'));
     assert.match(on, /^\non:\n  workflow_dispatch:\n/, f);
     assert.doesNotMatch(on, /\n  (push|schedule|pull_request|workflow_run|repository_dispatch|release):/, f);

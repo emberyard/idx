@@ -1,6 +1,6 @@
 # Release runbook
 
-What a release does today. The header of `scripts/release/release.mjs` and `scripts/release/parallel-policy.mjs` are the source for the coordinator. `.github/workflows/release.yml` is the source for what the tagged build uploads. `docs/DEVELOPING.md` keeps the longer history and the measured speed table. When an older sentence there disagrees with this page, follow this page and the scripts.
+What a release does today. The header of `scripts/release/release.mjs` and `scripts/release/parallel-policy.mjs` are the source for the coordinator. `.github/workflows-mac/release.yml` is the source for what the tagged build uploads. `docs/DEVELOPING.md` keeps the longer history and the measured speed table. When an older sentence there disagrees with this page, follow this page and the scripts.
 
 Run it only when the owner says release. Needs git, `gh` (authenticated), pnpm, and Node 22.
 
@@ -17,7 +17,7 @@ node scripts/release/release.mjs <version> --ticket IDX-n [--dry-run] [--local-t
 They are different.
 
 1. Coordinator order, `resolveParallel` in `scripts/release/parallel-policy.mjs`. Parallel is the default. The tag is pushed right after the squash-merge. `--serial` or `IDX_RELEASE_SERIAL=1` waits for the post-merge `gate`, then tags. An explicit `--serial` wins over `--parallel`. This function does not read the GitHub variable below.
-2. Repo variable `RELEASE_PARALLEL`, read by `.github/workflows/release.yml`. When it is the string `true`, the Release job uploads a draft and, once the CI gate is green, dispatches `promote.yml`. Any other value, including unset, does not dispatch `promote.yml`. In that branch the job publishes the draft itself only when `release/regression` is already `success` and the CI gate is green. Otherwise it leaves the draft and exits 0. The current value of the variable was not read in this pass (`gh variable get RELEASE_PARALLEL --repo emberyard/idx`).
+2. Repo variable `RELEASE_PARALLEL`, read by `.github/workflows-mac/release.yml`. When it is the string `true`, the Release job uploads a draft and, once the CI gate is green, dispatches `promote.yml`. Any other value, including unset, does not dispatch `promote.yml`. In that branch the job publishes the draft itself only when `release/regression` is already `success` and the CI gate is green. Otherwise it leaves the draft and exits 0. The current value of the variable was not read in this pass (`gh variable get RELEASE_PARALLEL --repo emberyard/idx`).
 
 `regressionStartDecision` starts `scripts/release/regression.sh` after the tag push in both the parallel order and the serial order. `--no-regression` or `IDX_RELEASE_REGRESSION=off` skips that start. Nothing publishes until `release/regression` is success. The coordinator never passes `--waive`.
 
@@ -92,11 +92,11 @@ The gate leaves out `RELEASE_POST_PUBLISH` (`display`, `colour`, `calm`, `consis
 
 GitHub Actions is off (IDX-1282): cut a stable build with `scripts/release/local-release.sh` and upload it with `scripts/release/local-publish.sh`; see [RELEASING-LOCALLY.md](RELEASING-LOCALLY.md). The workflow description below is the history of what those scripts replace.
 
-`.github/workflows/release.yml` runs on a tag `v*` on the self-hosted macOS ARM64 runner: install, typecheck, build, then tests only when CI's `gate` is not already green on that commit. It signs, notarizes, staples, and uploads to a draft on `emberyard/idx-releases`. With `RELEASE_PARALLEL=true` the upload stays a draft and a later step asks `promote.yml` when the gate is green. The release notes come from the changelog entry (`scripts/release-notes.ts`).
+`.github/workflows-mac/release.yml` runs on a tag `v*` on the self-hosted macOS ARM64 runner: install, typecheck, build, then tests only when CI's `gate` is not already green on that commit. It signs, notarizes, staples, and uploads to a draft on `emberyard/idx-releases`. With `RELEASE_PARALLEL=true` the upload stays a draft and a later step asks `promote.yml` when the gate is green. The release notes come from the changelog entry (`scripts/release-notes.ts`).
 
 `workflow_dispatch` on that workflow runs only when the input `dry_run` is true. That path builds and prints step timings. It does not sign, notarize, upload, or touch the feed. The workflow says GitHub offers the input once the workflow on the default branch has it.
 
-`.github/workflows/promote.yml` and `scripts/release/promote.sh <tag>` flip the draft to published and Latest only when all 5 assets are present and `release/regression` is `success` on the tagged commit. Latest never moves backwards. An early call prints `NOT_READY` and changes nothing. Whichever of the build and the regression finishes last does the flip. Rollback of a bad regression is to leave the draft invisible and cut the next version. If a dispatch fails, run `scripts/release/promote.sh <tag>` (`--dry-run` shows the gates).
+`.github/workflows-mac/promote.yml` and `scripts/release/promote.sh <tag>` flip the draft to published and Latest only when all 5 assets are present and `release/regression` is `success` on the tagged commit. Latest never moves backwards. An early call prints `NOT_READY` and changes nothing. Whichever of the build and the regression finishes last does the flip. Rollback of a bad regression is to leave the draft invisible and cut the next version. If a dispatch fails, run `scripts/release/promote.sh <tag>` (`--dry-run` shows the gates).
 
 `release-watch.sh` checks the run, the signing steps, `release/regression`, the release promoted as Latest with 5 assets, the public feed `latest-mac.yml`, the DMG and zip sha512 and size, and the DMG staple, Gatekeeper and signature. Exit 0 only when every row passes. It also shows the post-publish full-set status. Knobs: `--pr <N>`, `--interval 15`, `--max-min 60`, `--no-download`.
 

@@ -257,7 +257,7 @@ test('report: totals, groups, saved time and teardown problems from ledger lines
 });
 
 test('parity: the gate runs the same commands as the CI workflow', () => {
-  const ci = readFileSync(join(HERE, '../../.github/workflows/ci.yml'), 'utf8');
+  const ci = readFileSync(join(HERE, '../../.github/workflows-mac/ci.yml'), 'utf8');
   const cmds = gatePlan(cfg).boxes.flatMap((b) => b.steps.map((s) => s.cmd));
   for (const c of ["pnpm -r --if-present --filter '!@idx/renderer' test", 'pnpm typecheck', 'pnpm build', 'node scripts/headless/smoke.mjs', 'node scripts/release-notes.ts --check', 'node scripts/check-readme-version.mjs', 'node scripts/check-personal-strings.mjs', 'pnpm drift:fakes', 'node scripts/compat/snapshot.mjs --check']) {
     assert.ok(ci.includes(c), `ci.yml still runs: ${c}`);
