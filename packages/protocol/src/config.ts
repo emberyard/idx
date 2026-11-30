@@ -5632,6 +5632,42 @@ export const BACKGROUND_WORK = {
 } as const;
 
 /**
+ * IDX-1552 (design options, not shipped): a calm Background work. The thread says ONE line (never a list); the list lives in Details, workers
+ * first, the shell jobs a worker started folded under it, finished jobs in one row, notes in one row. Words only; the renderer decides.
+ */
+export const BACKGROUND_CALM = {
+  /** The thread line: the count in the one phrase every surface uses, then how long the oldest has run. */
+  line: (running: number, finished: number, oldest: string | null): string => [BACKGROUND_WORK.counts(running, finished), oldest ? BACKGROUND_WORK.oldest(oldest) : null].filter(Boolean).join(' · '),
+  lineLabel: (line: string): string => `${BACKGROUND_WORK.title}: ${line}. Open the list in Details.`,
+  /** Workers named on the thread line: this many, then "+N". */
+  namedWorkers: 2,
+  more: (n: number): string => `+${n}`,
+  /** A job's plain name from its command (rules, no model). The whole command stays in the hover and Copy. */
+  liveCheck: (suite: string): string => `Live check: ${suite}`,
+  /** Words dropped before the first meaningful word of a command. */
+  wrappers: ['nohup', 'time', 'nice', 'env', 'exec', 'command', 'sudo', 'caffeinate'],
+  timeouts: ['timeout', 'gtimeout'],
+  interpreters: ['node', 'python', 'python3', 'bash', 'sh', 'zsh', 'tsx', 'bun', 'deno', 'ruby', 'perl'],
+  packageRunners: ['pnpm', 'npm', 'yarn', 'npx', 'bunx'],
+  jobsFold: (n: number): string => `${n} ${n === 1 ? 'job' : 'jobs'}`,
+  otherJobs: 'Other jobs',
+  finishedFold: (n: number): string => `${n} finished`,
+  notesFold: (n: number): string => `${n} ${n === 1 ? 'note' : 'notes'}`,
+  failedHead: 'Failed',
+  copy: 'Copy command',
+  copied: 'Copied',
+  /** A job row's state word and time: "Running · 5m 8s", "Ended · 3m 59s". */
+  ranFor: (word: string, time: string): string => `${word} · ${time}`,
+  /** A note about something deleted: what, and where (the folder holding it). */
+  deletedIn: (what: string, where: string): string => `Deleted "${what}" in ${where}`,
+  deletedMany: (n: number, where: string): string => `Deleted ${n} items in ${where}`,
+  /** The note's opened text: the whole path, and why it ran without asking. */
+  deletedDetail: (paths: readonly string[]): string => `Removed ${paths.join(', ')}. It was outside the project folder. Run without asking is on, so it ran and was noted here.`,
+  /** The strip under the thread line (option B): one segment per running item; the spoken value. */
+  strip: (running: number, known: number): string => `${running} running${known > 0 ? `, ${known} with progress` : ''}`,
+} as const;
+
+/**
  * IDX-802: a long chat stays quiet. Finished sub-agents share one row, a return shows where new text starts,
  * and your own prompts are one jump apart. Copy only; the renderer decides when each line appears.
  */

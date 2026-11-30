@@ -1,7 +1,8 @@
-import { AGENT_ACTIVITY, BACKGROUND_JOBS, BACKGROUND_WORK, RENDERER, STUCK_JOBS, UNITS, resolveStuckMinutes } from '#config';
-import { Bot, Eye, Layers, SquareTerminal, TriangleAlert, X, XCircle, type LucideIcon } from 'lucide-react';
+import { AGENT_ACTIVITY, BACKGROUND_CALM, BACKGROUND_JOBS, BACKGROUND_WORK, RENDERER, STUCK_JOBS, UNITS, resolveStuckMinutes } from '#config';
+import { Bot, ChevronRight, Eye, Layers, SquareTerminal, TriangleAlert, X, XCircle, type LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Message } from '../host/rpc';
+import { cn } from '../lib/cn';
 import { formatAge, formatDuration } from '../lib/format';
 import { create } from 'zustand';
 import { useNow } from '../lib/useNow';
@@ -20,6 +21,7 @@ import { ChatAgentRows } from './ChatAgentRows';
 import { useChatAgents } from './chatAgents';
 import { type NoteItem, plainJobName, useBackgroundCount } from './backgroundCount';
 import { NoticeRow } from './AgentActivity';
+import { useBgCalm } from './bgCalmMode';
 
 const NO_NOTES: readonly NoteItem[] = [];
 
@@ -221,7 +223,10 @@ export function BackgroundWork({ sessionId, notes = NO_NOTES }: { sessionId: str
   // Open while something runs or failed; a block that only says what finished or holds notes stays one line until opened.
   const [toggled, setToggled] = useState<boolean | null>(null);
   const open = toggled ?? (count.running > 0 || failed.length > 0);
+  const calm = useBgCalm((s) => s.mode);
   if (count.running + count.finished + failed.length + notes.length === 0 && ownAll.length === 0) return null;
+  // ticket 1552 (design options, not shipped): one line, never a list; the list is in Details.
+  if (calm !== 'off') return <CalmLine sectionRef={ref} sessionId={sessionId} mode={calm} count={count} failed={failed.length} messages={messages} now={now} />;
   return (
     <section ref={ref} data-testid="background-work" aria-label={BACKGROUND_WORK.title} className="transcript-card min-w-0 shrink-0 border-border bg-card text-xs">
       <Button variant="quiet" size="sm" data-bg-header data-bg-toggle aria-expanded={open} onClick={() => setToggled(!open)} className="w-full min-w-0 justify-start gap-2 font-normal">
@@ -249,6 +254,48 @@ export function BackgroundWork({ sessionId, notes = NO_NOTES }: { sessionId: str
             </li>
           ) : null}
         </ul>
+      ) : null}
+    </section>
+  );
+}
+
+/**
+ * ticket 1552 (design options, not shipped): the thread's one line. "N running · N finished · oldest 30m", the one or two workers named (not their
+ * jobs), failures counted. Click opens Details, where the list is; nothing expands here. Option B adds a thin strip: one segment per running item.
+ */
+function CalmLine({ sectionRef, sessionId, mode, count, failed, messages, now }: { sectionRef: React.RefObject<HTMLElement | null>; sessionId: string; mode: 'A' | 'B'; count: ReturnType<typeof useBackgroundCount>; failed: number; messages: readonly Message[]; now: number }) {
+  const actions = useActions();
+  const workers = [
+    ...count.jobs.filter((t) => t.taskType === 'local_agent').map((t) => plainJobName(jobTitle(t, messages))),
+    ...count.ownRunning.filter((p) => p.kind === 'agent').map((p) => p.name),
+  ];
+  const named = workers.slice(0, BACKGROUND_CALM.namedWorkers);
+  const more = workers.length - named.length;
+  const oldest = count.oldestStart !== null ? formatDuration(Math.max(0, now - count.oldestStart)) : null;
+  const line = BACKGROUND_CALM.line(count.running, count.finished, oldest);
+  // A running item with a real percentage fills its segment; one without shows a half-tone segment (never an invented percentage).
+  const segments = [
+    ...count.jobs.map((t) => jobBarPercent(t, messages, t.summary ? [t.summary] : [])),
+    ...count.ownRunning.map(() => null),
+  ];
+  const known = segments.filter((v) => v !== null).length;
+  return (
+    <section ref={sectionRef} data-testid="background-work" data-bg-calm={mode} aria-label={BACKGROUND_WORK.title} className="transcript-card min-w-0 shrink-0 border-border bg-card text-xs">
+      <Button variant="quiet" size="sm" data-bg-header data-bg-open aria-label={BACKGROUND_CALM.lineLabel(line)} onClick={() => actions.openPanel('info')} className="w-full min-w-0 justify-start gap-2 font-normal">
+        <Layers aria-hidden className="size-icon-sm shrink-0" />
+        <span data-bg-summary data-bg-running={count.running} className="shrink-0 font-normal tabular-nums">{line}</span>
+        {failed > 0 ? <span data-bg-failed-count className="shrink-0 font-normal tabular-nums text-danger-text">{BACKGROUND_WORK.failedCount(failed)}</span> : null}
+        {named.length > 0 ? <Truncate text={`· ${named.join(', ')}${more > 0 ? ` ${BACKGROUND_CALM.more(more)}` : ''}`} data-bg-workers className="min-w-0 flex-1 text-left font-normal text-muted-foreground" /> : <span className="flex-1" />}
+        <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
+      </Button>
+      {mode === 'B' && segments.length > 0 ? (
+        <div role="img" aria-label={BACKGROUND_CALM.strip(segments.length, known)} data-bg-strip className="flex h-1 gap-0.5 px-2.5 pb-2.5 pt-0.5 box-content">
+          {segments.map((v, i) => (
+            <span key={i} data-bg-seg={v === null ? 'unknown' : String(v)} className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-overlay-hover">
+              <span className={cn('block h-full rounded-full', v === null ? 'w-full bg-foreground/30' : 'bg-foreground')} style={v === null ? undefined : { width: `${v}%` }} />
+            </span>
+          ))}
+        </div>
       ) : null}
     </section>
   );
