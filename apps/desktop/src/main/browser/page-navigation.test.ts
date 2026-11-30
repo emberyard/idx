@@ -18,8 +18,8 @@ w('projects/docs-repo/docs/notes.json', '{"k":"DOCS-REPO-SECRET"}');
 const SIB = w('Downloads/other/page.html');
 const OWN = w('Downloads/report/sub/next.html');
 const LIB = w('Library/App/index.html');
-const REPORT = w('Library/Caches/rahul-reset/idx-llm-lab/research/DESIGN-EXPLORER-22NOV.html');
-const BUILD = w('Library/Caches/rahul-reset/outreach/dover/build/index.html');
+const REPORT = w('Library/Caches/lab-cache/idx-llm-lab/research/DESIGN-EXPLORER-22NOV.html');
+const BUILD = w('Library/Caches/lab-cache/outreach/dover/build/index.html');
 const href = (p: string): string => pathToFileURL(p).href;
 let n = 0;
 const roots = new PageRoots(() => (n++).toString(16).padStart(32, 'b'));
@@ -40,7 +40,7 @@ describe('IDX-1360 L2-1: a page cannot drive another folder\'s page without a cl
   });
   it('clicked, inside the same top-level tree: query and hash dropped too (L3-2: one clickjacked click must not carry a payload)', () => {
     expect(planPageNavigation(page(ATT), router(SIB, '?q=1#h'), true, roots, homes)).toEqual({ kind: 'load', path: SIB, fileUrl: href(SIB) });
-    // the owner's layout: a report under ~/Library/Caches/rahul-reset links a build in another folder of the same tree
+    // a layout where a report under ~/Library/Caches/lab-cache links a build in another folder of the same tree
     expect(planPageNavigation(page(REPORT), router(BUILD, '#x'), true, roots, homes)).toEqual({ kind: 'load', path: BUILD, fileUrl: href(BUILD) });
   });
   it('crossesFolder: own tree no, another folder yes, not local null (frames are judged with it)', () => {

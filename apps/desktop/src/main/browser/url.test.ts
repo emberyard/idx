@@ -26,7 +26,7 @@ describe('normalizeAddress', () => {
   // ticket 524: a path is a file, never https://users/...
   const H = '/Users/me';
   it.each([
-    ['/Users/rahulsoni/Library/Caches/rahul-reset/videx/research/coverage.html', 'file:///Users/rahulsoni/Library/Caches/rahul-reset/videx/research/coverage.html'],
+    ['/Users/you/Library/Caches/lab-cache/videx/research/coverage.html', 'file:///Users/you/Library/Caches/lab-cache/videx/research/coverage.html'],
     ['/Users/me/My Reports/q#1 final.html', 'file:///Users/me/My%20Reports/q%231%20final.html'],
     ['/tmp/a?b.html', 'file:///tmp/a%3Fb.html'],
     ['~/x.html', 'file:///Users/me/x.html'],
@@ -43,7 +43,7 @@ describe('normalizeAddress', () => {
   ])('path %s → %s', (input, out) => { expect(normalizeAddress(input, S, H)).toBe(out); });
 
   it('ticket 524: no path shape is ever turned into a host', () => {
-    for (const p of ['/Users/rahulsoni/x/coverage.html', '/a.b/c.d', '~/a.b']) expect(normalizeAddress(p, S, H)).toMatch(/^file:\/\/\//);
+    for (const p of ['/Users/you/x/coverage.html', '/a.b/c.d', '~/a.b']) expect(normalizeAddress(p, S, H)).toMatch(/^file:\/\/\//);
   });
 
   it('ticket 524: hosts, localhost and search text keep their behaviour; //host is not a path', () => {

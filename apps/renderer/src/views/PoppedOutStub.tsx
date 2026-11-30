@@ -9,7 +9,7 @@ const WHAT: Record<View['kind'], string> = { session: 'This chat', terminal: 'Th
 
 /**
  * ticket 7: what a project window shows in place of a view that is popped out into its own window. One window per view
- * (Confluence 224657557 §3): the chat's composer, the terminal's xterm, are mounted only where the view is.
+ *: the chat's composer, the terminal's xterm, are mounted only where the view is.
  */
 export function PoppedOutStub({ view }: { view: View }) {
   const actions = useActions();

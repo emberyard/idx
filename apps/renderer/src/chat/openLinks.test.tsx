@@ -19,8 +19,8 @@ vi.mock('shiki', () => ({
 const { Markdown } = await import('./Markdown');
 
 /** IDX-634: the Grok sandbox from Rahul's screenshot (27 Oct): a folder with spaces in it. */
-const SB = '/Users/rahulsoni/Library/Application Support/IDX/sandboxes/2026-10-26-sandbox-r6v6rz';
-const HOME = '/Users/rahulsoni';
+const SB = '/Users/you/Library/Application Support/IDX/sandboxes/2026-10-26-sandbox-r6v6rz';
+const HOME = '/Users/you';
 const DISK: Record<string, 'file' | 'dir'> = {
   [`${SB}/design-bench/skill-test-2/grok.html`]: 'file',
   [`${SB}/design-bench/skill-test-2/gemini.html`]: 'file',

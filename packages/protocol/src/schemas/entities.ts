@@ -1181,7 +1181,7 @@ export const TerminalLaunch = z.discriminatedUnion('type', [
 export type TerminalLaunch = z.infer<typeof TerminalLaunch>;
 
 /**
- * IDX-7 (Confluence 224657557, option B): a view is one session, terminal, diff, file or browser tab (IDX-65), with a stable id, owned by
+ * IDX-7 (option B): a view is one session, terminal, diff, file or browser tab (IDX-65), with a stable id, owned by
  * the host. A window only places views. Phase 1 keeps a row only for a view that is popped out of its project
  * window (`windowId` = its view window); no row = the view is at home in its project window. Hard rule: one row per
  * target (`viewTargetKey`), so a view is never in two windows at once.
