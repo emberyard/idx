@@ -11,7 +11,7 @@ import { notFound, conflict } from '../errors.js';
 import type { LabsService } from '../labs/labs-service.js';
 import type { ChatSearchIndex } from '../search/chat-search-index.js';
 import type { SessionService } from '../sessions/session-service.js';
-import { listAgy, listCodex, listCursor, listGemini, listGrok, listKimi, listOpenCode, parseCodex, parseCursor, parseGemini, parseGrok, parseKimi, parseOpenCode, textOf, type Found, type Parsed, type StoreHomes } from './stores.js';
+import { listAgy, listCodex, listCursor, listGemini, listGrok, listKimi, listOpenCode, newPassListings, parseCodex, parseCursor, parseGemini, parseGrok, parseKimi, parseOpenCode, textOf, type Found, type Parsed, type PassListings, type StoreHomes } from './stores.js';
 
 /**
  * IDX-716 Chats started elsewhere: the host's read-only view of each CLI's own chat store for an IDX project's folder.
@@ -39,6 +39,10 @@ export interface OutsideDeps {
   labs?: LabsService | undefined;
   /** Store roots (tests pass a scratch home). Default: the host's HOME and the CLIs' own env overrides. */
   homes?: (() => StoreHomes) | undefined;
+  /** IDX-1555: true while the Past chats (recall) index is on; it already holds the text of every outside chat, so none is copied into idx.db. */
+  recallOn?: (() => boolean) | undefined;
+  /** IDX-1555: told how many real store reads each background pass made (tests). */
+  onPassListings?: ((calls: { codex: number; kimi: number }) => void) | undefined;
 }
 
 const CLI_NAMES: Record<OutsideCli, string> = AGENT_HISTORY_NAMES;
@@ -93,6 +97,10 @@ export class OutsideChatsService {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private stopped = false;
   private offLabs: (() => void) | undefined;
+  /** IDX-1555: the store listings shared by the projects of the running background pass (empty outside a pass). */
+  private passListings: PassListings | undefined;
+  /** IDX-1555: set once the old `outside|` rows were removed because recall is on; cleared when text is written again (recall turned off). */
+  private purged = false;
 
   constructor(private readonly deps: OutsideDeps) {
     this.offLabs = deps.labs?.subscribe(() => { this.onLabsChanged(); });
@@ -171,12 +179,12 @@ export class OutsideChatsService {
               countUnit: 'messages', readable: true, fingerprint: String(r.lastModified), size: 0,
             }));
           }
-          case 'codex': return await listCodex(h, project.path);
+          case 'codex': return await listCodex(h, project.path, this.passListings);
           case 'gemini': return await listGemini(h, project.path);
           case 'grok': return await listGrok(h, project.path);
           case 'cursor': return await listCursor(h, project.path);
-          case 'kimi': return await listKimi(h, project.path);
-          case 'opencode': return await listOpenCode(h, project.path);
+          case 'kimi': return await listKimi(h, project.path, this.passListings);
+          case 'opencode': return await listOpenCode(h, project.path, this.deps.log);
           case 'antigravity': return await listAgy(h, project.path);
         }
       } catch (err) {
@@ -222,7 +230,7 @@ export class OutsideChatsService {
     const key = outsideKey(project.id, e.cli, e.nativeId);
     const cached = this.summaries.get(key);
     const idx = this.indexed.get(key);
-    const wantIndex = allowed && this.deps.search.enabled() && (idx?.fingerprint !== e.fingerprint || idx.epoch !== this.deps.search.epoch);
+    const wantIndex = allowed && this.deps.search.enabled() && !this.recallOn() && (idx?.fingerprint !== e.fingerprint || idx.epoch !== this.deps.search.epoch);
     if (cached && cached.fingerprint === e.fingerprint && !wantIndex) { e.summary = cached.summary; return; }
     if (!e.readable || e.size > OUTSIDE_CHATS.maxParseBytes) {
       // Antigravity: its own title and preview are what there is to search.
@@ -250,7 +258,32 @@ export class OutsideChatsService {
       docs.unshift({ text, role: lines[i]!.role, ts: Math.max(0, Math.round(e.lastModified)) });
     }
     this.deps.search.putOutside(key, docs);
+    this.purged = false;
     this.indexed.set(key, { fingerprint: e.fingerprint, epoch: this.deps.search.epoch });
+  }
+
+  private recallOn(): boolean {
+    try { return this.deps.recallOn?.() ?? false; } catch { return false; }
+  }
+
+  /**
+   * IDX-1555: with Past chats on, the `outside|` rows idx.db already holds are removed once (chunks, a pause between them, never on the send path).
+   * Returns after the work; a failure is logged and dropped.
+   */
+  async purgeOutsideRows(): Promise<void> {
+    if (this.purged || !this.recallOn()) return;
+    try {
+      let removed = 0;
+      for (;;) {
+        const n = this.deps.search.dropOutsideChunk(OUTSIDE_CHATS.indexPrefix, OUTSIDE_CHATS.purgeChunkRows);
+        removed += n;
+        if (n < OUTSIDE_CHATS.purgeChunkRows || this.stopped || !this.recallOn()) break;
+        await new Promise((r) => { setTimeout(r, OUTSIDE_CHATS.purgeYieldMs).unref?.(); });
+      }
+      this.indexed.clear();
+      this.purged = true;
+      if (removed > 0) this.deps.log(`outside chats: removed ${removed} copied search rows from the main index (Past chats holds that text)`);
+    } catch (err) { this.deps.log('outside chats: removing copied search rows failed', err); }
   }
 
   private unindex(projectId: string, cli: OutsideCli, id: string): void {
@@ -391,11 +424,20 @@ export class OutsideChatsService {
   async pass(): Promise<void> {
     let projects: Project[] = [];
     try { projects = this.deps.projects.list(); } catch (err) { this.deps.log('outside chats: listing projects failed', err); return; }
-    for (const p of projects) {
-      if (this.stopped) return;
-      if (p.archived || !this.allowed(p.id)) continue;
-      try { await this.list(p.id, { refresh: true }); } catch (err) { this.deps.log('outside chats: background read failed', err); }
-      await new Promise((r) => { setTimeout(r, OUTSIDE_CHATS.background.pauseMs).unref?.(); });
+    await this.purgeOutsideRows();
+    // IDX-1555: Codex and Kimi are listed once for the whole pass and shared by its projects.
+    const listings = newPassListings();
+    this.passListings = listings;
+    try {
+      for (const p of projects) {
+        if (this.stopped) return;
+        if (p.archived || !this.allowed(p.id)) continue;
+        try { await this.list(p.id, { refresh: true }); } catch (err) { this.deps.log('outside chats: background read failed', err); }
+        await new Promise((r) => { setTimeout(r, OUTSIDE_CHATS.background.pauseMs).unref?.(); });
+      }
+    } finally {
+      if (this.passListings === listings) this.passListings = undefined;
+      this.deps.onPassListings?.(listings.calls);
     }
   }
 

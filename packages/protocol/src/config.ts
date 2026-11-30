@@ -1398,6 +1398,9 @@ export const OUTSIDE_CHATS = {
   hiddenKeyPrefix: 'outside.hidden:',
   /** The search index's session id for an outside chat: `outside|<projectId>|<cli>|<native id>`. */
   indexPrefix: 'outside|',
+  /** IDX-1555: rows removed per step when the old copies leave idx.db (Past chats on), and the pause between steps. */
+  purgeChunkRows: 2000,
+  purgeYieldMs: 20,
   copy: {
     title: 'Started elsewhere',
     row: (n: number) => `${n} started elsewhere`,
