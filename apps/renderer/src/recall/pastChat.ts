@@ -108,7 +108,7 @@ export async function continueHere(
 }
 
 /**
- * IDX-1555: neighbours in one folder's list that begin with the same message (workers, retries) become one row with the rest behind it.
+ * ticket 1555: neighbours in one folder's list that begin with the same message (workers, retries) become one row with the rest behind it.
  * Pure over the hits the list already holds: same tool and the same first message (case and spacing ignored). A chat with no first
  * message is never folded, and only neighbours fold, so the newest-first order never changes.
  */

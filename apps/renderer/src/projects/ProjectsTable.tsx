@@ -72,7 +72,7 @@ function StateNote({ card, now, name }: { card: ProjectCard | undefined; now: nu
   );
 }
 
-/** IDX-1555: how many chats the agents saved in this folder outside IDX. Nothing at all when unknown or none. */
+/** ticket 1555: how many chats the agents saved in this folder outside the app. Nothing at all when unknown or none. */
 function FromTerminals({ folder }: { folder: string }) {
   const n = useOutsideCount(folder);
   if (!n) return null;

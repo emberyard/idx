@@ -36,7 +36,7 @@ function Row({ hit, now, projects, projectByFolder, onResume, onRead, inFolder =
   onResume(hit: RecallHit): void; onRead(hit: RecallHit): void;
   /** ticket 1405: under its folder's header the second line is the opening message (the folder is already said above). */
   inFolder?: boolean;
-  /** IDX-1555: the folder is gone from the disk: Resume is dimmed with the reason, Read still works. */
+  /** ticket 1555: the folder is gone from the disk: Resume is dimmed with the reason, Read still works. */
   folderMissing?: boolean;
 }) {
   const plan = resumePlan(hit, projectByFolder);
@@ -72,7 +72,7 @@ function Row({ hit, now, projects, projectByFolder, onResume, onRead, inFolder =
             <Button size="sm" variant={plan.kind === 'open-held' ? 'secondary' : 'primary'} data-testid="past-chat-resume" data-plan={plan.kind} disabled={gone} onClick={() => onResume(hit)}
               aria-label={`${label}: ${hit.title}`}>{label}</Button>
           );
-          // IDX-1555: one name for the one action; the tooltip says which folder a click adds (or why it cannot).
+          // ticket 1555: one name for the one action; the tooltip says which folder a click adds (or why it cannot).
           return adds ? <Tooltip label={gone ? P.folderMissingWhy(plan.folder) : P.resumeAddsFolder(plan.folder)}><span className="inline-flex">{btn}</span></Tooltip> : btn;
         })()}
         <Button size="sm" variant="ghost" data-testid="past-chat-read" aria-label={`${P.read}: ${hit.title}`} onClick={() => onRead(hit)}>{P.read}</Button>
@@ -84,7 +84,7 @@ function Row({ hit, now, projects, projectByFolder, onResume, onRead, inFolder =
   );
 }
 
-/** IDX-1555: the count of chats folded behind a row; a click lists them (the rows are already in hand, nothing is asked of the host). */
+/** ticket 1555: the count of chats folded behind a row; a click lists them (the rows are already in hand, nothing is asked of the host). */
 function Repeats({ rest, render }: { rest: RecallHit[]; render(hit: RecallHit): ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
@@ -233,8 +233,8 @@ export function PastChatsTab() {
     }
   }, [client, groupFilters]);
   useEffect(() => { if (!grouped) return; setPhase('loading'); setGroupsDone(false); void loadGroups(0); }, [grouped, loadGroups, state === 'ready' || state === undefined]); // eslint-disable-line react-hooks/exhaustive-deps
-  // IDX-1555: the folder becomes a project through the ordinary `project.create`; one calm toast names it and offers Undo. Undo takes the project
-  // out of IDX only (never anything on disk), and only while nothing but the chat this click opened was created in it.
+  // ticket 1555: the folder becomes a project through the ordinary `project.create`; one calm toast names it and offers Undo. Undo takes the project
+  // out of Projects only (never anything on disk), and only while nothing but the chat this click opened was created in it.
   const addFolder = async (path: string, chatsAllowed = 0): Promise<{ id: string } | null> => {
     try {
       const p = await client.call('project.create', { path });
