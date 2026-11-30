@@ -11,8 +11,8 @@ const ROOT = new URL('../../../', import.meta.url).pathname;
 const lib = (await import(new URL('../../../scripts/ci/classify-changes.mjs', import.meta.url).href)) as any;
 const guardMap = (await import(new URL('../../../scripts/ci/guard-map.mjs', import.meta.url).href) as any).loadGuardMap(new URL('../../../', import.meta.url).pathname);
 const release = (await import(new URL('../../../scripts/release/release.mjs', import.meta.url).href)) as any;
-const workflow = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
-const devWorkflow = readFileSync(join(ROOT, '.github/workflows/ci-dev.yml'), 'utf8');
+const workflow = readFileSync(join(ROOT, '.github/workflows-mac/ci.yml'), 'utf8');
+const devWorkflow = readFileSync(join(ROOT, '.github/workflows-mac/ci-dev.yml'), 'utf8');
 
 const V = '0.1.73';
 const PREV = '0.1.72';

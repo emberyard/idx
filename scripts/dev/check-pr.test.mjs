@@ -60,7 +60,7 @@ test('result lines: FAIL carries the fix command', () => {
 test('every job in ci.yml and ci-dev.yml has a local counterpart in CI_JOBS, and no stale entries', () => {
   const names = new Set();
   for (const f of ['ci.yml', 'ci-dev.yml']) {
-    const yml = readFileSync(new URL(`../../.github/workflows/${f}`, import.meta.url), 'utf8');
+    const yml = readFileSync(new URL(`../../.github/workflows-mac/${f}`, import.meta.url), 'utf8');
     for (const m of yml.slice(yml.indexOf('\njobs:')).matchAll(/^  ([a-z][a-z0-9-]*):\s*$/gm)) names.add(m[1]);
   }
   assert.ok(names.has('gate') && names.has('ticket-key'));

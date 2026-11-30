@@ -48,9 +48,51 @@ COPY_STABLE_SOURCE=/path/to/scratch/IDX COPY_STABLE_DEST=/path/to/scratch/IDX-ni
 
 With neither path set, the tool exits and does not read the real chats folder. `--real-folders` is the opt-in. `--replace` overwrites names already in the nightly folder. The source is never deleted. The destination must be the nightly folder.
 
+## Hosted checks (public repo, IDX-1423)
+
+`emberyard/idx` is public. GitHub Actions is still off; this is how it works once the owner switches it on.
+
+**What runs where.** `.github/workflows/` holds one file, `checks.yml`, on GitHub-hosted Ubuntu. It has no secrets and a read-only token. The five Mac workflows (`ci.yml`, `ci-dev.yml`, `release.yml`, `promote.yml`, `nightly.yml`) are in `.github/workflows-mac/`, a folder GitHub never reads, so switching Actions on cannot queue a job for the owner's Mac. An outside pull request never runs on the Mac: nothing in `.github/workflows/` targets it, and runner group "Default" (id 1) has `allows_public_repositories: false` (read 1 Dec 2026). Releases are built, signed and notarized by the local scripts, never in Actions.
+
+**`checks.yml`.** Triggers: `pull_request` into `dev` and `main`, and `push` to `dev` and `main`. Never `pull_request_target`. Top-level `permissions: contents: read`. A newer run on the same ref cancels the older one (a push to `main` is never cancelled: the commit that gets a release tag needs its own finished `gate`).
+
+| Job (check name) | Runs | Time cap |
+|---|---|---|
+| `ticket-key` (pull requests only) | the title must contain a ticket key; the title is read from the event payload through an env var, never put in the shell line | 2 min |
+| `gate` | frozen-lockfile install; `scripts/ci/hosted-workflows.mjs` and `scripts/ci/no-hosted-runners.mjs`; docs pack, changelog entry, README version, personal strings; the three lint rules (raw controls, motion, icons); the CI script tests; `pnpm typecheck`; `pnpm -r test` for every package except `@idx/desktop` | 45 min |
+
+Left out of `gate`, because it needs the Mac or a window: the Electron binary and the `@idx/desktop` vitest suite, every `pnpm live:*` suite, the iOS simulator and Xcode, signing and notarizing, the headless host smoke, `pnpm drift:fakes`, the compat snapshot, and the secret scan (gitleaks). They stay in the daily and pre-stable tiers on the Mac (`scripts/dev/daily.sh`, `scripts/dev/pre-stable.sh`). The per-change merge gate for `dev` (`scripts/dev/gate.mjs`) is unchanged and still runs on the Mac.
+
+**Fork pull requests.** `pull_request` from a fork gets a read-only token and no secrets. With the approval setting below, the run waits until a person with write access approves it. Never add `pull_request_target`, `workflow_run`, a secret or a self-hosted label to `.github/workflows/`: `node scripts/ci/hosted-workflows.mjs` fails on each (it runs in `gate` and in the always set).
+
+**Allow-list.** Only two actions are used, both pinned to a full commit SHA (read 1 Dec 2026, latest release of each):
+
+| Action | Version | SHA |
+|---|---|---|
+| `actions/checkout` | v7.0.1 | `3d3c42e5aac5ba805825da76410c181273ba90b1` |
+| `actions/setup-node` | v7.1.0 | `949feb2413d6458794dcd2491c4babbbce0c15c1` |
+
+pnpm comes from `corepack` (version from `package.json` `packageManager`); there is no `pnpm/action-setup`. Both actions are GitHub-owned. The org already allows GitHub-owned actions and no others (`github_owned_allowed: true`, `patterns_allowed: []`, read 1 Dec 2026), so no pattern needs adding. Optional extra lock: `sha_pinning_required` (repo and org, now `false`) makes GitHub refuse any action not pinned to a full SHA.
+
+**Owner steps, in this order. Each has an undo. Do not skip ahead; nothing below has been run.** The API refuses the allow-list call while Actions is off (HTTP 409), so the allow-list and the enable go together as one step.
+
+| # | Step | Command | Undo |
+|---|---|---|---|
+| 1 | Fork approval: require approval for all outside contributors (now `first_time_contributors`, which a person with one merged change bypasses) | `gh api -X PUT repos/emberyard/idx/actions/permissions/fork-pr-contributor-approval -f approval_policy=all_external_contributors` (or Settings, Actions, General, "Approval for running fork pull request workflows from contributors"). If GitHub refuses it while Actions is off, do it straight after step 2, before step 3 | same call with `first_time_contributors` |
+| 2 | Allow-list and enable, in one go: only selected actions | `gh api -X PUT repos/emberyard/idx/actions/permissions -F enabled=true -f allowed_actions=selected` then `gh api -X PUT repos/emberyard/idx/actions/permissions/selected-actions -F github_owned_allowed=true -F verified_allowed=false` (add `-F sha_pinning_required=true` to the first call to also force full-SHA pins). The two actions above are GitHub-owned, so nothing else is listed | `gh api -X PUT repos/emberyard/idx/actions/permissions -F enabled=false` |
+| 3 | Optional second lock: take this repo out of the Mac's runner group, so not even a stray `runs-on: self-hosted` could be picked up | `gh api -X DELETE orgs/emberyard/actions/runner-groups/1/repositories/1413548678` | `gh api -X PUT orgs/emberyard/actions/runner-groups/1/repositories/1413548678` |
+| 4 | Let `checks.yml` run once on a branch in this repo: push a branch (or open a pull request from a branch of this repo) and read the result: `gh run list -R emberyard/idx -L 3`, then `gh api repos/emberyard/idx/actions/runs/<id>/jobs --jq '.jobs[] \| [.name,.runner_name,.conclusion]'`: every runner name must start with `GitHub Actions`, never `mac-studio-emberyard`. Fix whatever it shows (the first run is the proof; see "Unproven" below) | close the pull request |
+| 5 | Only after a green run: add `gate` and `ticket-key` back as required checks on `main` (restore from `main-protection-before.json`, the saved copy kept outside the repo, or Settings, Branches) | remove the two required checks |
+
+Fork approval, the allow-list and enabling Actions are repo settings: only the owner changes them.
+
+**What `promote.sh` needs.** `scripts/release/promote.sh` reads the check runs of the tagged commit and takes the newest one named exactly `gate` (`completed success` = green). The hosted job is named `gate`, has no `name:` override and runs on every push to `main` (never cancelled there), so it satisfies the script as it is. The tagged `main` commit needs a finished `gate` before promotion; until step 5 is done and Actions is on, `promote.sh` finds none and waits (`not_ready`). It also needs the `release/regression` commit status, which the local regression script sets and which has nothing to do with Actions.
+
+**Unproven.** `checks.yml` has not run on GitHub. It passed `actionlint`, a YAML parse and the guard tests, and its test step was tried on a Linux box (see the PR). Which tests are Linux-safe is measured only by the first hosted run. If a package fails there for a Mac-only reason, exclude that package in `checks.yml` and list it here; do not make `gate` required until step 4 is green.
+
 ## nightly.yml
 
-File: `.github/workflows/nightly.yml`.
+File: `.github/workflows-mac/nightly.yml` (a disabled folder; see "Hosted checks").
 
 - Schedule `30 18 * * *` UTC (midnight IST) and `workflow_dispatch`.
 - Checks out `dev` on the self-hosted Mac builder.

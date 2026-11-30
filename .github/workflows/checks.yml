@@ -1,0 +1,98 @@
+name: Checks
+
+# IDX-1423: the hosted checks for the public repo. GitHub-hosted Ubuntu only, no secrets, read-only token, no pull_request_target.
+# A pull request from a fork runs here with a read-only token and no secrets (GitHub docs, "Events that trigger workflows"), and the repo
+# setting "Require approval for all external contributors" holds the run until a person with write access approves it.
+# Nothing that signs, notarizes, publishes or needs a secret is in this folder: those workflows are in .github/workflows-mac/, which GitHub
+# never reads. Job names `gate` and `ticket-key` are the check names branch protection on main requires and scripts/release/promote.sh reads.
+# What runs and what is left out: docs/WORKFLOW.md "Hosted checks". scripts/ci/hosted-workflows.mjs keeps this file fork-safe.
+on:
+  pull_request:
+    branches: [dev, main]
+    types: [opened, edited, synchronize, reopened]
+  push:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+# A newer push to the same pull request or the same dev ref cancels the older run. A push to main is never cancelled: the commit that is
+# tagged for a release needs its own finished `gate`.
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  # Every pull request title carries a ticket key (for example IDX-83). No checkout and no token: the title comes from the event
+  # payload through an environment variable and is never put into the shell line.
+  ticket-key:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Pull request title has a ticket key
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if printf '%s' "$PR_TITLE" | grep -Eq '\b[A-Z][A-Z0-9]+-[0-9]+\b'; then
+            echo "ok"
+          else
+            echo "::error::The pull request title must contain a ticket key such as IDX-83"
+            exit 1
+          fi
+
+  # The required check. Frozen install, the repo's own guards, typecheck and the unit tests that can run on Linux.
+  # Left out on purpose, because they need the owner's Mac or a window: the Electron binary and apps/desktop's own vitest suite,
+  # every `pnpm live:*` suite, the iOS simulator and Xcode, signing and notarizing, the headless host smoke (needs a built host and a
+  # logged-in CLI layout), the fake-CLI drift check, gitleaks and the compat snapshot. Those stay in the daily and pre-stable tiers
+  # (scripts/dev/daily.sh, scripts/dev/pre-stable.sh) on the Mac.
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      IDX_HIDE_WINDOWS: '1'
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      # pnpm comes from package.json "packageManager" through corepack: no extra action.
+      - name: pnpm through corepack
+        run: |
+          corepack enable
+          pnpm --version
+      - name: Install, lockfile frozen
+        run: pnpm install --frozen-lockfile
+      - name: Workflow guards (hosted folder is fork-safe, Mac folder never reaches GitHub)
+        run: |
+          node scripts/ci/hosted-workflows.mjs
+          node scripts/ci/no-hosted-runners.mjs
+      - name: Repo checks that need only node
+        run: |
+          node --test scripts/ci/product-docs.test.mjs
+          node scripts/release-notes.ts --check
+          node scripts/check-readme-version.mjs
+          node scripts/check-personal-strings.mjs
+      - name: Lint rules (always set of scripts/ci/test-tiers.json)
+        run: |
+          node scripts/lint/raw-controls.mjs
+          node scripts/lint/motion.mjs
+          node scripts/lint/icons.mjs
+      - name: CI script tests
+        run: node --test scripts/ci/hosted-workflows.test.mjs scripts/ci/no-hosted-runners.test.mjs scripts/ci/classify-diff.test.mjs scripts/ci/run-guards.test.mjs
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Test, every package except the Electron app
+        env:
+          npm_config_workspace_concurrency: '1'
+        run: pnpm -r --if-present --filter '!@idx/desktop' test

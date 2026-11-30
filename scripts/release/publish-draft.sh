@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# IDX-771 / IDX-1136: the legacy publish step from .github/workflows/release.yml (draft -> Latest).
+# IDX-771 / IDX-1136: the legacy publish step from .github/workflows-mac/release.yml (draft -> Latest).
 # A draft becomes public only when BOTH are true on the tagged commit:
 #   1. the CI check named "gate" is green, and
 #   2. commit status release/regression is success.

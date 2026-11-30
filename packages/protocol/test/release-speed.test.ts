@@ -38,7 +38,7 @@ describe('release step timings (IDX-545)', () => {
   });
 
   it('the release workflow pins the store outside the workspace and does not publish on a dry run', () => {
-    const workflow = readFileSync(new URL('../../../.github/workflows/release.yml', import.meta.url), 'utf8');
+    const workflow = readFileSync(new URL('../../../.github/workflows-mac/release.yml', import.meta.url), 'utf8');
     expect(workflow).toContain('Library/Caches/idx-release/pnpm-store');
     expect(workflow).toContain('--store-dir "$npm_config_store_dir"');
     expect(workflow).toContain('fetch-depth: 1');
@@ -48,7 +48,7 @@ describe('release step timings (IDX-545)', () => {
   });
 
   it('one tag cannot run two uploads at once, and the Mac build stops after 90 minutes (IDX-992)', () => {
-    const text = readFileSync(new URL('../../../.github/workflows/release.yml', import.meta.url), 'utf8');
+    const text = readFileSync(new URL('../../../.github/workflows-mac/release.yml', import.meta.url), 'utf8');
     expect(text).toContain('group: release-${{ github.ref }}');
     expect(text).toContain('cancel-in-progress: false');
     const job = text.slice(text.indexOf('build-mac:'), text.indexOf('steps:'));
