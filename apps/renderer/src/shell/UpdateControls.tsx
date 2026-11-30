@@ -1,18 +1,15 @@
 import { UPDATE_NOTES_URL, UPDATE_UI } from '#config';
-import { type ReactElement, useState } from 'react';
+import type { ReactElement } from 'react';
 import { preload, type UpdateStatus } from '../host/preload';
 import { Button } from '../ui';
+import { requestRestart, useRestartSheet } from './restartSheetState';
 
 type Ready = Extract<UpdateStatus, { state: 'ready' }>;
 
-/** Restart goes through main, which asks first when chats are running (the ⌘Q guard) and resolves when declined. */
-export function useRestart(): { busy: boolean; restart: () => Promise<void> } {
-  const [busy, setBusy] = useState(false);
-  const restart = async () => {
-    setBusy(true);
-    try { await preload().update.install(); } finally { setBusy(false); }
-  };
-  return { busy, restart };
+/** IDX-1558: Restart opens the in-app sheet under the pressed button (it asks which chats are running, then installs). */
+export function useRestart(): { busy: boolean; restart: (from?: HTMLElement) => void } {
+  const busy = useRestartSheet().stage === 'installing';
+  return { busy, restart: (from) => requestRestart(from) };
 }
 
 /**
@@ -30,10 +27,10 @@ export function UpdateControls({ status, withCheck = false }: { status: UpdateSt
   return check(status.state === 'checking' ? UPDATE_UI.checking : UPDATE_UI.check, status.state === 'checking' || status.state === 'available' || status.state === 'downloading');
 }
 
-function ReadyButtons({ status, busy, restart, withCheck, check }: { status: Ready; busy: boolean; restart: () => Promise<void>; withCheck: boolean; check: (label: string, disabled?: boolean) => ReactElement }) {
+function ReadyButtons({ status, busy, restart, withCheck, check }: { status: Ready; busy: boolean; restart: (from?: HTMLElement) => void; withCheck: boolean; check: (label: string, disabled?: boolean) => ReactElement }) {
   return (
     <div className="flex flex-wrap items-center justify-end gap-1.5">
-      <Button size="sm" disabled={busy} onClick={() => void restart()}>{UPDATE_UI.restart}</Button>
+      <Button size="sm" disabled={busy} onClick={(e) => restart(e.currentTarget)}>{UPDATE_UI.restart}</Button>
       <Button size="sm" variant="secondary" onClick={() => void preload().openExternal(UPDATE_NOTES_URL(status.version))}>{UPDATE_UI.notes}</Button>
       {status.skipped ? null : <Button size="sm" variant="quiet" onClick={() => void preload().update.skip()}>{UPDATE_UI.skip}</Button>}
       {withCheck ? check(status.checking ? UPDATE_UI.checking : UPDATE_UI.check, status.checking === true) : null}

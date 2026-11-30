@@ -312,7 +312,7 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   handle(IPC.dataRemoveAll, async (e) => { who(e); return (await removal()).removeAllAndQuit(); });
   // A check from About / Retry is the user's: it runs even when an update is ready, and answers in the status (no dialog).
   handle(IPC.updateCheck, (e) => { who(e); d.updater.check({ manual: true, quiet: true }); });
-  handle(IPC.updateInstall, (e) => { who(e); return d.updater.install(); });
+  handle(IPC.updateInstall, (e, args) => { who(e); return d.updater.install(args[0]?.confirmed === true ? { confirmed: true } : undefined); });
   handle(IPC.updateSkip, (e) => { who(e); d.updater.skip(); });
   handle(IPC.updateGetStatus, (e) => { who(e); return d.updater.getStatus(); });
   const nightly = d.nightly;

@@ -9,8 +9,9 @@ import { useClient } from '../store/context';
 import { BrandIcon } from '../ui/BrandIcon';
 import { Button, Check, Dialog, DialogFooter, Fold, IconButton, Loader, Popover, TextLink, Tooltip } from '../ui';
 import { startUpdate } from './UpdateCentre';
+import { requestRestart } from './restartSheetState';
 import { useUpdateStatus } from './UpdatePill';
-import { APP_ROW_ID, centreState, centreView, highlightsOf, itemsOf, pickedOf, setCentre, toggleTick, updateLabel, useCentre, type CentreView, type UpdateItem } from './updateCentreState';
+import { APP_ROW_ID, centreView, highlightsOf, itemsOf, pickedOf, setCentre, toggleTick, updateLabel, useCentre, type CentreView, type UpdateItem } from './updateCentreState';
 
 const C = UPDATE_CENTRE;
 const P = C.popover;
@@ -107,8 +108,8 @@ export function UpdatePopover({ view, anchor, open }: { view: CentreView; anchor
   const label = running ? P.updating : done ? P.done : updateLabel(picked.count, picked.total);
   // ticket 1363: the app's Restart did not install; Try again asks main again (it asks first when chats are running).
   const retryApp = () => {
-    setCentre({ popover: false, phase: 'restarting' });
-    void preload().update.install().finally(() => { if (centreState().phase === 'restarting') setCentre({ phase: 'idle' }); });
+    setCentre({ popover: false });
+    requestRestart(anchor.current);
   };
   const start = () => {
     if (done) { setCentre({ popover: false }); return; }

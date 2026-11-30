@@ -317,6 +317,16 @@ describe('registerIpc: updates (IDX-226)', () => {
     call(IPC.updateCheck, ev());
     expect(d.updater.check).toHaveBeenCalledWith({ manual: true, quiet: true });
   });
+  it('IDX-1558: install without arguments keeps the native question; { confirmed: true } passes through; anything else is refused', () => {
+    const { d, call, ev } = setup();
+    call(IPC.updateInstall, ev());
+    expect(d.updater.install).toHaveBeenLastCalledWith(undefined);
+    call(IPC.updateInstall, ev(), { confirmed: true });
+    expect(d.updater.install).toHaveBeenLastCalledWith({ confirmed: true });
+    expect(() => call(IPC.updateInstall, ev(), { confirmed: false })).toThrow(/invalid arguments/);
+    expect(() => call(IPC.updateInstall, ev(), { confirmed: true, extra: 1 })).toThrow(/invalid arguments/);
+    expect(() => call(IPC.updateInstall, ev('https://evil.dev/'), { confirmed: true })).toThrow(/untrusted/);
+  });
   it('Skip this version reaches the updater', () => {
     const { d, call, ev } = setup();
     call(IPC.updateSkip, ev());

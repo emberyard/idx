@@ -1,0 +1,75 @@
+import { DEFAULT_SESSION_TITLE, QUIT_GUARD, UPDATE_RESTART_SHEET } from '#config';
+import { useSyncExternalStore } from 'react';
+import type { HostClient } from '../host/rpc';
+
+/**
+ * IDX-1558: the sheet "Restart to Update" opens. One small store, so the pill, the sidebar buttons, the progress line and the update centre
+ * all ask the same way, and the sheet (mounted once per window) answers. Plain data and functions; the screen is `RestartSheet.tsx`.
+ */
+
+export interface ActiveChat { id: string; title: string; waiting: boolean }
+export type SheetStage = 'closed' | 'checking' | 'chats' | 'unknown' | 'installing';
+
+export interface SheetState {
+  stage: SheetStage;
+  chats: ActiveChat[];
+  /** The control that was pressed; the sheet hangs under it. */
+  anchor: HTMLElement | null;
+  /** Opened by the update centre on its own (not by a click on this control): the sheet never takes the keyboard. */
+  quiet: boolean;
+  /** Counts each ask, so a late answer to an earlier ask is thrown away. */
+  run: number;
+  /** "Update when they finish" was chosen: the app restarts once no chat is working or waiting, and not before. */
+  armed: boolean;
+}
+
+const fresh = (): SheetState => ({ stage: 'closed', chats: [], anchor: null, quiet: false, run: 0, armed: false });
+let state: SheetState = fresh();
+const subs = new Set<() => void>();
+export const sheetState = (): SheetState => state;
+function set(patch: Partial<SheetState>): void {
+  state = { ...state, ...patch };
+  for (const fn of subs) fn();
+}
+const subscribe = (fn: () => void): (() => void) => { subs.add(fn); return () => { subs.delete(fn); }; };
+export const useRestartSheet = (): SheetState => useSyncExternalStore(subscribe, sheetState, sheetState);
+/** Tests start clean. */
+export function resetRestartSheet(): void { state = fresh(); for (const fn of subs) fn(); }
+
+/** Where the sheet hangs when nothing was pressed (the update centre opens it): a control that stays, never the progress line, which goes away. */
+const ANCHOR_IDS = ['update-centre-button', 'update-pill'];
+
+/** The click: the sheet is on screen in this call, showing "Checking chats…"; the sheet's effect asks the host. */
+export function requestRestart(anchor?: HTMLElement | null, opts: { quiet?: boolean } = {}): void {
+  const el = anchor ?? ANCHOR_IDS.map((id) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)).find((e) => e !== null) ?? document.body;
+  set({ stage: 'checking', chats: [], anchor: el, quiet: opts.quiet === true, run: state.run + 1 });
+}
+export const closeSheet = (): void => set({ stage: 'closed', chats: [] });
+export const retryCheck = (): void => set({ stage: 'checking', chats: [], run: state.run + 1 });
+export const armUpdate = (): void => set({ armed: true, stage: 'closed', chats: [] });
+export const disarmUpdate = (): void => set({ armed: false });
+export const showChats = (chats: ActiveChat[]): void => set({ stage: 'chats', chats });
+export const showUnknown = (): void => set({ stage: 'unknown', chats: [] });
+export const setInstalling = (): void => set({ stage: 'installing' });
+
+/** Host session rows to the chats a restart would cut off: working, or waiting for the person. Archived chats never count. */
+export function activeChats(rows: readonly { id: string; title?: string; status?: string; archived?: boolean }[]): ActiveChat[] {
+  const kinds: Record<string, boolean> = { working: false, needs_you: true };
+  return rows.flatMap((r) => {
+    const status = r.status ?? '';
+    if (r.archived === true || !Object.hasOwn(kinds, status)) return [];
+    return [{ id: r.id, title: r.title && r.title.length > 0 ? r.title : DEFAULT_SESSION_TITLE, waiting: kinds[status] === true }];
+  });
+}
+
+/** Asks the host who is working or waiting. `null` = no answer in time or a failure: never read as "nobody". */
+export async function checkChats(client: Pick<HostClient, 'call'>, timeoutMs: number = QUIT_GUARD.checkTimeoutMs): Promise<ActiveChat[] | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), timeoutMs); });
+  try {
+    const rows = await Promise.race([client.call('session.list', {}).catch(() => null), timeout]);
+    return rows === null || !Array.isArray(rows) ? null : activeChats(rows);
+  } finally { clearTimeout(timer); }
+}
+
+export const stateWord = (c: ActiveChat): string => (c.waiting ? UPDATE_RESTART_SHEET.stateWaiting : UPDATE_RESTART_SHEET.stateWorking);

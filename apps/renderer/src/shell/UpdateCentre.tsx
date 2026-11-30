@@ -1,8 +1,8 @@
 import { AGENT_UPDATES, UPDATE_CENTRE } from '#config';
 import { useEffect } from 'react';
-import { preload } from '../host/preload';
 import { useClient, useIdx } from '../store/context';
 import { toast } from '../ui';
+import { requestRestart } from './restartSheetState';
 import { useUpdateStatus } from './UpdatePill';
 import { ageText, appReady, centreState, centreView, highlightsOf, progressOf, setCentre, useCentre, type CentreView } from './updateCentreState';
 
@@ -57,8 +57,9 @@ export function UpdateCentreEngine() {
     if (s.phase !== 'app-wait') return;
     if (!appReady(app)) { setCentre({ phase: 'idle' }); return; }
     if (working) return;
-    setCentre({ phase: 'restarting' });
-    void preload().update.install().finally(() => { if (centreState().phase === 'restarting') setCentre({ phase: 'idle' }); });
+    // IDX-1558: no chat is working; the sheet still asks about chats waiting for the person (no native box), and never takes the keyboard here.
+    setCentre({ phase: 'idle' });
+    requestRestart(undefined, { quiet: true });
   }, [s.phase, app, working]);
 
   useEffect(() => {

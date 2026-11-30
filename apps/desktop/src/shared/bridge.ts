@@ -485,7 +485,8 @@ export interface IdxBridge {
   };
   readonly update: {
     check(): Promise<void>;
-    install(): Promise<void>;
+    /** IDX-1558: `confirmed` = the window already asked the person (its own sheet), so main shows no native question. */
+    install(opts?: { confirmed: true }): Promise<void>;
     /** IDX-226: "Skip this version": the ready update stops asking until an even newer one appears. */
     skip(): Promise<void>;
     getStatus(): Promise<UpdateStatus>;
