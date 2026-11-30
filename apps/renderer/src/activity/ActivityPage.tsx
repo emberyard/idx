@@ -80,7 +80,7 @@ export function ActivityPage() {
   };
   const atNow = custom ? parseDay(filters.to) >= parseDay(dayString(Date.now())) : filters.offset === 0;
 
-  // IDX-1559: the scope line. The count is the Past chats index's total once it is ready; unknown (off, building, failed) shows no number.
+  // Ticket 1559: the scope line. The count is the Past chats index's total once it is ready; unknown (off, building, failed) shows no number.
   const recall = useAsync(() => client.call('recall.status', {}).catch(() => null), [client]);
   const savedChats = recall.data && recall.data.enabled && recall.data.state === 'ready' && recall.data.chats > 0 ? recall.data.chats : null;
 
