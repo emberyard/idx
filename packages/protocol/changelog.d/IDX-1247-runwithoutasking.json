@@ -1,8 +1,0 @@
-{
-  "headline": "Run without asking is said once, above the message box, and stays on the mode.",
-  "fixed": [
-    "The sentence about Run without asking no longer sits as a permanent line under the message box. It shows once per chat in a session, above the box, with Got it and Change mode, and again whenever you choose that mode.",
-    "The mode below the box shows a small caution mark while a chat runs without asking; hover it for the full sentence. Don't show again still turns the sentence off.",
-    "How long a resend stays fast moved from beside the attach button into the context ring."
-  ]
-}

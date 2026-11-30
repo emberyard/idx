@@ -1,6 +1,0 @@
-{
-  "headline": "Menus and tooltips have a quieter edge in the dark theme",
-  "fixed": [
-    "Menus, popovers and tooltips draw a faint edge and let their shadow lift them, instead of a bright frame."
-  ]
-}

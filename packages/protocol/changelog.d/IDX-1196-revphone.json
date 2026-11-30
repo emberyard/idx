@@ -1,9 +1,0 @@
-{
-  "headline": "A phone keeps a message you typed while an earlier one is still sending, and a chat row removed on the Mac stays gone.",
-  "behind": [
-    "Retrying a connection that is still opening no longer applies the old socket's events or opens an extra one.",
-    "A link with a stray % opens Home instead of crashing the phone.",
-    "A phone removed on the Mac while a call was being checked cannot run that call, and a phone cannot queue frames without limit while the Mac's side is still opening.",
-    "Browser chat sends the message in the shape the Mac expects, and drops a thread paint that lost the race."
-  ]
-}

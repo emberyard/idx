@@ -1,8 +1,0 @@
-{
-  "headline": "An added Claude account now gets your plugins and MCP servers with Share my setup",
-  "fixed": [
-    "Share my setup left out every plugin when one plugin's name contained a word like \"token\". Your plugins that are on are now on in the added account too.",
-    "MCP servers that hold a sign-in key are no longer left out whole: each one is shared with its env and headers left out.",
-    "For an account added earlier, Diagnose says how many plugins and MCP servers from your setup are missing, and Repair brings them in."
-  ]
-}

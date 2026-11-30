@@ -1,8 +1,0 @@
-{
-  "headline": "Inbox and Activity drop the boxes inside boxes",
-  "fixed": [
-    "Inbox: Working and Done today sit on the page with a hairline between the two columns, not inside cards.",
-    "Activity: regions, figures, limits and tables sit on the page, separated by their titles and hairlines.",
-    "Activity says what it will show before anything was recorded, with one step to start."
-  ]
-}
